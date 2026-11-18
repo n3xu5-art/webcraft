@@ -1,0 +1,232 @@
+//! A web site as WebCraft edits it.
+//!
+//! A [`Site`] holds [`Page`]s; each page's body is a tree of [`Element`]s. Every element is a real
+//! HTML element chosen by the designer (a [`Tag`]), not a box that an exporter guesses a tag for.
+//! Layout is described the way CSS lays things out ([`Layout`]: normal flow, a stack that becomes
+//! flexbox, or a grid), never as fixed positions, so the output reflows. Breakpoints override
+//! layout and size from a minimum width up (mobile first).
+//!
+//! The model is plain data. Building it from a design document (FigCraft's, for instance) belongs
+//! in an adapter, kept apart so the source of the design can change without touching export.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+use std::collections::BTreeMap;
+
+/// A whole site: its pages, the language its text is in, and its breakpoints.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Site {
+    pub name: String,
+    /// BCP 47 language tag for `<html lang>` (for example `en`).
+    pub lang: String,
+    pub pages: Vec<Page>,
+    /// Breakpoints, by id. An element's [`Element::at`] refers to these ids.
+    pub breakpoints: Vec<Breakpoint>,
+}
+
+/// One width from which overrides apply, written as `@media (min-width: …)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Breakpoint {
+    pub id: String,
+    /// Minimum viewport width in CSS pixels.
+    pub min_width: f64,
+}
+
+/// One HTML file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    /// The file name without `.html` (`index` for the home page). Links between pages use it.
+    pub slug: String,
+    /// The document title, shown in the browser tab and read first by screen readers.
+    pub title: String,
+    /// The children of `<body>`.
+    pub body: Vec<Element>,
+}
+
+/// One element on a page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Element {
+    pub tag: Tag,
+    /// The layer name. It names the element's CSS class when the element needs one.
+    pub name: String,
+    /// Text inside the element, written before its children.
+    pub text: Option<String>,
+    pub layout: Layout,
+    pub width: Length,
+    pub height: Length,
+    pub style: Style,
+    /// Overrides from a breakpoint up, keyed by [`Breakpoint::id`].
+    pub at: BTreeMap<String, Overrides>,
+    pub children: Vec<Element>,
+}
+
+impl Element {
+    /// An element with no text, normal flow, natural size and no styling.
+    pub fn new(tag: Tag, name: impl Into<String>) -> Self {
+        Self {
+            tag,
+            name: name.into(),
+            text: None,
+            layout: Layout::Flow,
+            width: Length::Auto,
+            height: Length::Auto,
+            style: Style::default(),
+            at: BTreeMap::new(),
+            children: Vec::new(),
+        }
+    }
+
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+
+    pub fn with_layout(mut self, layout: Layout) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    pub fn with_children(mut self, children: Vec<Element>) -> Self {
+        self.children = children;
+        self
+    }
+}
+
+/// The HTML element. Images must say what they show or that they are decorative; links say where
+/// they go. Anything that needs an attribute carries it, so a missing one can't be represented.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tag {
+    Header,
+    Nav,
+    Main,
+    Section,
+    Article,
+    Aside,
+    Footer,
+    Div,
+    /// `h1`–`h6`; levels outside 1–6 are written as the nearest one.
+    Heading(u8),
+    P,
+    Ul,
+    Ol,
+    Li,
+    A {
+        href: Href,
+    },
+    /// A `<button type="button">`.
+    Button,
+    Img {
+        src: String,
+        alt: Alt,
+    },
+}
+
+/// Where a link goes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Href {
+    /// Another page of this site, by [`Page::slug`].
+    Page(String),
+    /// Any other address, written as given.
+    Url(String),
+}
+
+/// An image's text alternative.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Alt {
+    /// What the image shows, for people who can't see it.
+    Text(String),
+    /// The image adds nothing the text doesn't say (`alt=""`).
+    Decorative,
+}
+
+/// How an element lays out its children.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub enum Layout {
+    /// Normal flow: blocks stack, text wraps. Nothing is written.
+    #[default]
+    Flow,
+    /// A row or column of children (flexbox).
+    Stack(Stack),
+    /// A grid of tracks.
+    Grid(Grid),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stack {
+    pub direction: Direction,
+    pub gap: f64,
+    pub wrap: bool,
+    /// Padding `[top, right, bottom, left]` in CSS pixels.
+    pub padding: [f64; 4],
+    pub main: Align,
+    pub cross: Align,
+}
+
+impl Default for Stack {
+    fn default() -> Self {
+        Self { direction: Direction::Column, gap: 0.0, wrap: false, padding: [0.0; 4], main: Align::Start, cross: Align::Stretch }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Row,
+    Column,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Start,
+    Center,
+    End,
+    Stretch,
+    SpaceBetween,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grid {
+    pub columns: Vec<Track>,
+    pub gap: f64,
+    /// Padding `[top, right, bottom, left]` in CSS pixels.
+    pub padding: [f64; 4],
+}
+
+/// A grid column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Track {
+    /// A share of the free space (`fr`).
+    Fr(f64),
+    Px(f64),
+    /// As wide as its content.
+    Auto,
+}
+
+/// A width or height.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Length {
+    /// The element's natural size (hug its contents). Nothing is written.
+    #[default]
+    Auto,
+    /// Fill the parent.
+    Fill,
+    Px(f64),
+    /// Fill the parent up to this many CSS pixels (`max-width`), so lines stay readable.
+    Max(f64),
+}
+
+/// Visual styling. Only what the slice needs so far; the rest arrives with the design panels.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Style {
+    /// CSS colour value for the background (for example `#ffffff`).
+    pub background: Option<String>,
+    /// CSS colour value for the text.
+    pub color: Option<String>,
+    /// Font size in CSS pixels; written in `rem` (16 px each) so it follows the reader's setting.
+    pub font_size: Option<f64>,
+}
+
+/// What a breakpoint changes. `None` keeps the value from below.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Overrides {
+    pub layout: Option<Layout>,
+    pub width: Option<Length>,
+}

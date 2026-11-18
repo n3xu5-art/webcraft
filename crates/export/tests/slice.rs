@@ -1,0 +1,191 @@
+//! The first vertical slice: a small two-page site in auto layout, exported to HTML and CSS and
+//! compared with the files under `tests/golden/`. To update them after a deliberate change, run
+//! `WEBCRAFT_BLESS=1 cargo test -p webcraft-export` and read the diff before committing.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use webcraft_export::{ExportError, export, write_to};
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Site, Stack, Style, Tag, Track};
+
+fn stack(direction: Direction, gap: f64, padding: f64) -> Layout {
+    Layout::Stack(Stack { direction, gap, wrap: false, padding: [padding; 4], main: Align::Start, cross: Align::Stretch })
+}
+
+fn link(text: &str, to: &str) -> Element {
+    Element::new(Tag::Li, "Item").with_children(vec![Element::new(Tag::A { href: Href::Page(to.into()) }, "Link").with_text(text)])
+}
+
+fn header() -> Element {
+    let mut nav_list = Element::new(Tag::Ul, "Menu")
+        .with_layout(stack(Direction::Column, 8.0, 0.0))
+        .with_children(vec![link("Home", "index"), link("About", "about")]);
+    nav_list.at.insert("wide".into(), Overrides { layout: Some(stack(Direction::Row, 24.0, 0.0)), width: None });
+    let mut bar = Element::new(Tag::Header, "Site header")
+        .with_layout(Layout::Stack(Stack {
+            direction: Direction::Column,
+            gap: 12.0,
+            wrap: false,
+            padding: [16.0; 4],
+            main: Align::Start,
+            cross: Align::Start,
+        }))
+        .with_children(vec![Element::new(Tag::Nav, "").with_children(vec![nav_list])]);
+    bar.style = Style { background: Some("#1d2a3a".into()), color: Some("#ffffff".into()), font_size: None };
+    bar.at.insert(
+        "wide".into(),
+        Overrides {
+            layout: Some(Layout::Stack(Stack {
+                direction: Direction::Row,
+                gap: 12.0,
+                wrap: false,
+                padding: [16.0, 32.0, 16.0, 32.0],
+                main: Align::SpaceBetween,
+                cross: Align::Center,
+            })),
+            width: None,
+        },
+    );
+    bar
+}
+
+fn site() -> Site {
+    let mut title = Element::new(Tag::Heading(1), "Title").with_text("Plain files you own");
+    title.style.font_size = Some(40.0);
+    let mut intro = Element::new(Tag::P, "Intro").with_text("Draw a page, get HTML & CSS that reflows.");
+    intro.width = Length::Max(640.0);
+    let card = |h: &str, t: &str| {
+        Element::new(Tag::Article, "Card")
+            .with_layout(stack(Direction::Column, 8.0, 16.0))
+            .with_children(vec![Element::new(Tag::Heading(2), "").with_text(h), Element::new(Tag::P, "").with_text(t)])
+    };
+    let mut cards = Element::new(Tag::Section, "Cards")
+        .with_layout(Layout::Grid(Grid { columns: vec![Track::Fr(1.0)], gap: 16.0, padding: [0.0; 4] }))
+        .with_children(vec![card("Semantic", "Real elements, not boxes."), card("Responsive", "Breakpoints from small up.")]);
+    cards.at.insert(
+        "wide".into(),
+        Overrides { layout: Some(Layout::Grid(Grid { columns: vec![Track::Fr(1.0), Track::Fr(1.0)], gap: 16.0, padding: [0.0; 4] })), width: None },
+    );
+    let home = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![
+            header(),
+            Element::new(Tag::Main, "Content").with_layout(stack(Direction::Column, 24.0, 16.0)).with_children(vec![
+                title,
+                intro,
+                Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn on a canvas".into()) }, "Hero"),
+                cards,
+            ]),
+            Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
+        ],
+    };
+    let about = Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![
+            header(),
+            Element::new(Tag::Main, "").with_children(vec![
+                Element::new(Tag::Heading(1), "").with_text("About"),
+                Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Divider"),
+            ]),
+        ],
+    };
+    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+}
+
+fn golden_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
+}
+
+#[test]
+fn slice_matches_golden_files() {
+    let files = export(&site()).expect("exports");
+    let dir = golden_dir();
+    if std::env::var_os("WEBCRAFT_BLESS").is_some() {
+        write_to(&site(), &dir).expect("writes golden files");
+        return;
+    }
+    for f in &files {
+        let want = std::fs::read_to_string(dir.join(&f.path)).unwrap_or_else(|e| panic!("{}: {e}", f.path));
+        assert_eq!(f.contents, want, "{} differs from its golden file", f.path);
+    }
+    assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["index.html", "about.html", "style.css"]);
+}
+
+#[test]
+fn output_is_semantic_and_reflows() {
+    let files = export(&site()).expect("exports");
+    let all: String = files.iter().map(|f| f.contents.as_str()).collect();
+    for tag in ["<header", "<nav>", "<main", "<h1", "<article", "<footer>", "<ul", "<li>", "<a href=\"about.html\">"] {
+        assert!(all.contains(tag), "missing {tag}");
+    }
+    assert!(all.contains("alt=\"A page being drawn on a canvas\""));
+    assert!(all.contains("<img src=\"rule.png\" alt=\"\">"), "decorative images get an empty alt");
+    assert!(!all.contains("position"), "nothing is positioned absolutely");
+    assert!(!all.contains("<div"), "no wrapper the designer didn't draw");
+    assert!(all.contains("HTML &amp; CSS"), "text is escaped");
+    assert!(all.contains("@media (min-width: 768px)"));
+}
+
+#[test]
+fn elements_without_rules_get_no_class() {
+    let files = export(&site()).expect("exports");
+    let about = &files[1].contents;
+    assert!(about.contains("<main>\n"), "{about}");
+    assert!(about.contains("<h1>About</h1>"), "{about}");
+}
+
+#[test]
+fn breakpoints_write_only_what_changes() {
+    let css = export(&site()).expect("exports").pop().expect("stylesheet").contents;
+    let media = css.split("@media").nth(1).expect("a media block");
+    assert!(media.contains("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);"));
+    assert!(!media.contains("display: grid"), "unchanged values are not repeated:\n{media}");
+    assert!(media.contains("flex-direction: row;"), "a column that becomes a row says so:\n{media}");
+}
+
+#[test]
+fn refuses_links_to_missing_pages() {
+    let mut s = site();
+    s.pages.truncate(1);
+    assert_eq!(export(&s), Err(ExportError::MissingPage { from: "index".into(), to: "about".into() }));
+}
+
+#[test]
+fn refuses_script_links_and_bad_slugs() {
+    let mut s = site();
+    s.pages[1].body.push(Element::new(Tag::A { href: Href::Url(" JavaScript:alert(1)".into()) }, "x"));
+    assert!(matches!(export(&s), Err(ExportError::UnsafeHref(_))));
+    let mut s = site();
+    s.pages[1].slug = "../etc".into();
+    assert!(matches!(export(&s), Err(ExportError::BadSlug(_))));
+}
+
+#[test]
+fn refuses_a_second_main_and_bad_numbers() {
+    let mut s = site();
+    s.pages[1].body.push(Element::new(Tag::Main, ""));
+    assert_eq!(export(&s), Err(ExportError::SecondMain("about".into())));
+    let mut s = site();
+    s.pages[1].body[1].width = Length::Px(f64::NAN);
+    assert!(matches!(export(&s), Err(ExportError::BadNumber(_))));
+}
+
+#[test]
+fn refuses_overrides_for_unknown_breakpoints() {
+    let mut s = site();
+    s.pages[1].body[1].at = BTreeMap::from([("huge".to_owned(), Overrides::default())]);
+    assert_eq!(export(&s), Err(ExportError::BadBreakpoint("huge".into())));
+}
+
+#[test]
+fn deep_trees_are_refused_not_recursed() {
+    let mut el = Element::new(Tag::Div, "");
+    for _ in 0..300 {
+        el = Element::new(Tag::Div, "").with_children(vec![el]);
+    }
+    let mut s = site();
+    s.pages[1].body = vec![el];
+    assert!(matches!(export(&s), Err(ExportError::TooDeep(_))));
+}

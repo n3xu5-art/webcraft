@@ -1,0 +1,5 @@
+*~
+plan/
+/target/
+/out/
+.DS_Store

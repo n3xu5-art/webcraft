@@ -1,0 +1,10 @@
+[package]
+name = "webcraft-model"
+description = "A web site as WebCraft edits it: pages of real HTML elements with layout that reflows, and breakpoints."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
