@@ -175,6 +175,20 @@ two columns.
 
 Depth counts new groups inside new groups; past `MAX_DEPTH`, **can't tell: too many**.
 
+**Settled before WC-06c:**
+- The outer stack is §4's stack applied directly to the bands' bounding boxes, with the cut's
+  direction as its main axis. It doesn't go through the row and column checks of §3, so bands
+  that don't share a cross band (example 9) still make a stack, with **mixed alignment** noted.
+- Each item of that stack, a child or a group, gets the size §4 gives its band. So `Item::Group`
+  carries `width` and `height` like `Item::Child`.
+- Groups are numbered 1, 2, … among the new groups of the container being cut, in reading order;
+  a band of one child takes no number. Numbering starts again inside each group.
+- A group's proposal is the whole decision (§3 steps 1–7) run on the group's size and its
+  children moved into its coordinates. If it can't tell, neither can the container: the same
+  `CantTell` is returned.
+- **Reordered**, at every level: a proposal notes it when its items, in order, aren't in ascending
+  order of the smallest original index each contains (a child's own index; a group's lowest).
+
 ## 7. Reading order and breakpoints
 
 **Reading order is the output order.** The proposal lists the children in the order they'll be
@@ -241,7 +255,7 @@ pub struct Proposal {
 }
 pub enum Item {
     Child { index: usize, width: Length, height: Length },
-    Group { name: String, rect: Rect, proposal: Proposal },  // a new Div; its items index the original children
+    Group { name: String, rect: Rect, width: Length, height: Length, proposal: Proposal },  // a new Div; its items index the original children
 }
 pub enum Note { UnevenGaps(Vec<f64>), MixedAlignment, Reordered, FixedColumns, RowGapDiffers { column: f64, row: f64 } }
 pub enum CantTell { BadRect(usize), Overlap(usize, usize), TooMany, Tangled }

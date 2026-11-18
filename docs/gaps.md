@@ -204,7 +204,8 @@ the test still holds once WC-06c adds cuts).
 
 **Read first:** `docs/reflow.md` §3, §6 and §7; WC-06a's and WC-06b's code.
 
-1. §3 step 7 and §6: horizontal cuts first, then vertical; each band of one child is that child,
+0. Add `width: Length, height: Length` to `Item::Group` (after `rect`), as §10 now says.
+1. §3 step 7 and §6 (including its "Settled before WC-06c" list): horizontal cuts first, then vertical; each band of one child is that child,
    a band of several becomes `Item::Group` named `Row 1`, `Row 2`… (horizontal cuts) or
    `Column 1`… (vertical cuts), numbered within the container being cut; the group's `rect` is its
    children's bounding box in the parent's coordinates, and its `proposal` is `propose` run on the
