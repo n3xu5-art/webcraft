@@ -143,3 +143,24 @@ fn missing_input_exits_one_with_one_line_on_stderr() {
     assert!(stderr.starts_with("webcraft: "), "stderr: {stderr}");
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+#[test]
+fn a_page_without_main_exports_with_a_warning() {
+    let folder = fresh_folder("warning");
+    let input = folder.join("lonely.webcraft");
+    let lonely = Site {
+        name: "Lonely".into(),
+        lang: "en".into(),
+        pages: vec![Page { slug: "lonely".into(), title: "Lonely".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("Alone")] }],
+        breakpoints: vec![],
+    };
+    std::fs::write(&input, to_json(&lonely).expect("the site saves")).expect("writes the site file");
+    let out = folder.join("out");
+
+    let run = run_webcraft(&input, &out);
+    assert!(run.status.success(), "stderr: {}", String::from_utf8_lossy(&run.stderr));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("warning: "), "stderr: {stderr}");
+    assert!(stderr.contains("\"lonely\""), "stderr: {stderr}");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}

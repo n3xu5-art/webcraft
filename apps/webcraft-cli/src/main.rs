@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use webcraft_export::write_to;
+use webcraft_export::{check, write_to};
 use webcraft_model::file::from_json;
 
 #[derive(Parser)]
@@ -42,7 +42,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// Reads the site, writes its files, and prints the path of each one written.
+/// Reads the site, writes its files, prints the path of each one written, then warns about each
+/// problem `check` finds (on stderr).
 fn export(site: &Path, out_dir: &Path) -> Result<(), String> {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
     let site = from_json(&text).map_err(|e| e.to_string())?;
@@ -51,5 +52,11 @@ fn export(site: &Path, out_dir: &Path) -> Result<(), String> {
     for file in &files {
         writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;
     }
-    stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))
+    stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))?;
+    // Warnings never change the exit code, so a failed write to stderr is ignored too.
+    let mut stderr = std::io::stderr().lock();
+    for problem in check(&site) {
+        let _ = writeln!(stderr, "warning: {problem}");
+    }
+    Ok(())
 }

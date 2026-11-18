@@ -15,6 +15,9 @@ use std::path::Path;
 use craft_html::escape_dq;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Scope, Site, Tag, Track};
 
+pub mod check;
+pub use check::{Problem, check};
+
 /// The deepest element tree that is exported. Deeper trees are refused rather than recursed into.
 pub const MAX_DEPTH: usize = 256;
 
