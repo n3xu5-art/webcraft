@@ -1,0 +1,13 @@
+[package]
+name = "webcraft-style"
+description = "Resolves a WebCraft site's layout, size and padding at one width into typed values: the one meaning the exporter and the preview share."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-model = { workspace = true }
+
+[lints]
+workspace = true

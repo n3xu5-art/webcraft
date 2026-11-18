@@ -1,0 +1,143 @@
+//! Resolves a site's layout, sizes and padding at one width into typed values.
+//!
+//! This is the one place that knows what the model means in CSS terms. The exporter writes these
+//! values as CSS text and the preview lays them out; neither decides anything itself, so they can't
+//! disagree. Nothing here is a string.
+//!
+//! Numbers are checked here: a size, gap, padding value or grid track that is negative or not a
+//! number is refused with [`StyleError::BadNumber`].
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Length, Track};
+
+/// How an element's children are laid out at one width.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Display {
+    /// Normal flow: nothing to write.
+    Block,
+    /// A flex container. `justify` and `align` are `None` where the browser's default already does
+    /// what the designer chose (start or stretch along the main axis, stretch or space-between across).
+    Flex { direction: Direction, wrap: bool, justify: Option<Align>, align: Option<Align>, gap: f64 },
+    /// A grid. An empty `columns` means the browser's own column rule.
+    Grid { columns: Vec<Track>, gap: f64 },
+}
+
+/// A width or height at one width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    /// The element's natural size.
+    Auto,
+    /// Shares the parent's main axis: a flex item that grows (`flex: 1 1 0`).
+    Grow,
+    /// The parent's full size (`100%`).
+    Full,
+    /// A fixed size in CSS pixels.
+    Px(f64),
+    /// Fills the parent up to this many CSS pixels.
+    Max(f64),
+}
+
+/// An element's layout and size at one width, with its padding `[top, right, bottom, left]`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resolved {
+    pub display: Display,
+    pub padding: [f64; 4],
+    pub width: Size,
+    pub height: Size,
+}
+
+/// Why an element can't be resolved.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StyleError {
+    /// A size, gap, padding value or grid track that is negative or not a number. `what` names it.
+    BadNumber(String),
+}
+
+impl std::fmt::Display for StyleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StyleError::BadNumber(what) => write!(f, "{what} must be a number of zero or more"),
+        }
+    }
+}
+
+impl std::error::Error for StyleError {}
+
+/// `v` if it is a finite number of zero or more; otherwise [`StyleError::BadNumber`] naming `what`.
+pub fn number(v: f64, what: &str) -> Result<f64, StyleError> {
+    if v.is_finite() && v >= 0.0 { Ok(v) } else { Err(StyleError::BadNumber(what.to_owned())) }
+}
+
+/// Resolves an element's layout and size at one width. `parent` is the layout of the element's
+/// parent at that width, which decides whether a `Fill` size grows along the parent's main axis.
+pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>) -> Result<Resolved, StyleError> {
+    let (display, padding) = match layout {
+        Layout::Flow => (Display::Block, [0.0; 4]),
+        Layout::Stack(s) => {
+            let gap = number(s.gap, "a gap")?;
+            let padding = padding_of(s.padding)?;
+            let display = Display::Flex { direction: s.direction, wrap: s.wrap, justify: main_align(s.main), align: cross_align(s.cross), gap };
+            (display, padding)
+        }
+        Layout::Grid(g) => {
+            for t in &g.columns {
+                if let Track::Fr(v) | Track::Px(v) = t {
+                    number(*v, "a grid column")?;
+                }
+            }
+            let gap = number(g.gap, "a gap")?;
+            let padding = padding_of(g.padding)?;
+            (Display::Grid { columns: g.columns.clone(), gap }, padding)
+        }
+    };
+    let in_row = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Row);
+    let in_column = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Column);
+    let w = size(width, in_row, "width", "max-width")?;
+    let h = size(height, in_column, "height", "max-height")?;
+    Ok(Resolved { display, padding, width: w, height: h })
+}
+
+/// `Fill` grows only along the parent's main axis; across it, it is the full size.
+fn size(len: Length, main_axis: bool, prop: &str, max: &str) -> Result<Size, StyleError> {
+    Ok(match len {
+        Length::Auto => Size::Auto,
+        Length::Fill if main_axis => Size::Grow,
+        Length::Fill => Size::Full,
+        Length::Px(p) => Size::Px(number(p, prop)?),
+        Length::Max(p) => Size::Max(number(p, max)?),
+    })
+}
+
+/// Start and stretch along the main axis are the browser's default, so they are `None`.
+fn main_align(a: Align) -> Option<Align> {
+    match a {
+        Align::Start | Align::Stretch => None,
+        other => Some(other),
+    }
+}
+
+/// Stretch and space-between across the main axis are the browser's default, so they are `None`.
+fn cross_align(a: Align) -> Option<Align> {
+    match a {
+        Align::Stretch | Align::SpaceBetween => None,
+        other => Some(other),
+    }
+}
+
+fn padding_of(p: [f64; 4]) -> Result<[f64; 4], StyleError> {
+    for v in p {
+        number(v, "padding")?;
+    }
+    Ok(p)
+}
+
+/// The layout that applies at the widest breakpoint in `upto` that has an override for `el`, or the
+/// element's own layout if none does. `upto` is the breakpoints at or below the width being looked at.
+pub fn effective_layout<'a>(el: &'a Element, upto: &[Breakpoint]) -> &'a Layout {
+    upto.iter().filter_map(|b| el.at.get(&b.id).and_then(|o| o.layout.as_ref())).next_back().unwrap_or(&el.layout)
+}
+
+/// The width that applies at the widest breakpoint in `upto` that has a width override for `el`.
+pub fn effective_width(el: &Element, upto: &[Breakpoint]) -> Length {
+    upto.iter().filter_map(|b| el.at.get(&b.id).and_then(|o| o.width)).next_back().unwrap_or(el.width)
+}

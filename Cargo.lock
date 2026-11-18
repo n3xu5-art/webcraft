@@ -575,6 +575,7 @@ version = "0.0.1"
 dependencies = [
  "craft-html",
  "webcraft-model",
+ "webcraft-style",
 ]
 
 [[package]]
@@ -590,6 +591,13 @@ name = "webcraft-reflow"
 version = "0.0.1"
 dependencies = [
  "proptest",
+ "webcraft-model",
+]
+
+[[package]]
+name = "webcraft-style"
+version = "0.0.1"
+dependencies = [
  "webcraft-model",
 ]
 

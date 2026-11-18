@@ -14,6 +14,7 @@ use std::path::Path;
 
 use craft_html::escape_dq;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Scope, Site, Tag, Track};
+use webcraft_style::{Display, Resolved, Size, effective_layout, effective_width, number, resolve};
 
 pub mod check;
 pub use check::{Problem, check};
@@ -62,6 +63,14 @@ impl std::fmt::Display for ExportError {
 }
 
 impl std::error::Error for ExportError {}
+
+impl From<webcraft_style::StyleError> for ExportError {
+    fn from(e: webcraft_style::StyleError) -> Self {
+        match e {
+            webcraft_style::StyleError::BadNumber(what) => ExportError::BadNumber(what),
+        }
+    }
+}
 
 /// One output file, by its path relative to the site folder.
 #[derive(Debug, Clone, PartialEq)]
@@ -135,7 +144,7 @@ fn sorted_breakpoints(bps: &[Breakpoint]) -> Result<Vec<Breakpoint>, ExportError
         if !seen.insert(b.id.as_str()) {
             return Err(ExportError::BadBreakpoint(b.id.clone()));
         }
-        num(b.min_width, "a breakpoint's width")?;
+        number(b.min_width, "a breakpoint's width")?;
     }
     let mut out = bps.to_vec();
     out.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
@@ -451,97 +460,86 @@ fn initial(prop: &str) -> &'static str {
     }
 }
 
-fn effective_layout<'a>(el: &'a Element, upto: &[Breakpoint]) -> &'a Layout {
-    upto.iter().filter_map(|b| el.at.get(&b.id).and_then(|o| o.layout.as_ref())).next_back().unwrap_or(&el.layout)
-}
-
-fn effective_width(el: &Element, upto: &[Breakpoint]) -> Length {
-    upto.iter().filter_map(|b| el.at.get(&b.id).and_then(|o| o.width)).next_back().unwrap_or(el.width)
-}
-
 /// Layout and size declarations for an element inside a parent with `parent` layout.
 fn decls(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>) -> Result<Decls, ExportError> {
+    Ok(css(&resolve(layout, width, height, parent)?))
+}
+
+/// The CSS for a resolved layout and size, in the order the stylesheet has always used.
+fn css(r: &Resolved) -> Decls {
     let mut d: Decls = Vec::new();
-    match layout {
-        Layout::Flow => {}
-        Layout::Stack(s) => {
+    match &r.display {
+        Display::Block => {}
+        Display::Flex { direction, wrap, justify, align, gap } => {
             d.push(("display", "flex".to_owned()));
-            if s.direction == Direction::Column {
+            if *direction == Direction::Column {
                 d.push(("flex-direction", "column".to_owned()));
             }
-            if s.wrap {
+            if *wrap {
                 d.push(("flex-wrap", "wrap".to_owned()));
             }
-            let justify = match s.main {
-                Align::Start | Align::Stretch => None,
-                Align::Center => Some("center"),
-                Align::End => Some("flex-end"),
-                Align::SpaceBetween => Some("space-between"),
-            };
             if let Some(j) = justify {
-                d.push(("justify-content", j.to_owned()));
+                d.push(("justify-content", align_value(*j).to_owned()));
             }
-            let items = match s.cross {
-                Align::Stretch | Align::SpaceBetween => None,
-                Align::Start => Some("flex-start"),
-                Align::Center => Some("center"),
-                Align::End => Some("flex-end"),
-            };
-            if let Some(a) = items {
-                d.push(("align-items", a.to_owned()));
+            if let Some(a) = align {
+                d.push(("align-items", align_value(*a).to_owned()));
             }
-            gap(&mut d, s.gap)?;
-            padding(&mut d, s.padding)?;
+            gap_decl(&mut d, *gap);
         }
-        Layout::Grid(g) => {
+        Display::Grid { columns, gap } => {
             d.push(("display", "grid".to_owned()));
-            if !g.columns.is_empty() {
-                let mut cols = Vec::with_capacity(g.columns.len());
-                for t in &g.columns {
-                    cols.push(match t {
-                        Track::Fr(f) => format!("minmax(0, {}fr)", num(*f, "a grid column")?),
-                        Track::Px(p) => format!("{}px", num(*p, "a grid column")?),
+            if !columns.is_empty() {
+                let cols: Vec<String> = columns
+                    .iter()
+                    .map(|t| match t {
+                        Track::Fr(f) => format!("minmax(0, {}fr)", fmt_num(*f)),
+                        Track::Px(p) => format!("{}px", fmt_num(*p)),
                         Track::Auto => "auto".to_owned(),
-                    });
-                }
+                    })
+                    .collect();
                 d.push(("grid-template-columns", cols.join(" ")));
             }
-            gap(&mut d, g.gap)?;
-            padding(&mut d, g.padding)?;
+            gap_decl(&mut d, *gap);
         }
     }
-    let in_row = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Row);
-    let in_column = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Column);
-    size(&mut d, width, "width", "max-width", in_row)?;
-    size(&mut d, height, "height", "max-height", in_column)?;
-    Ok(d)
+    padding_decl(&mut d, r.padding);
+    size_decl(&mut d, r.width, "width", "max-width");
+    size_decl(&mut d, r.height, "height", "max-height");
+    d
 }
 
-fn size(d: &mut Decls, len: Length, prop: &'static str, max: &'static str, main_axis: bool) -> Result<(), ExportError> {
-    match len {
-        Length::Auto => {}
-        Length::Fill if main_axis => d.push(("flex", "1 1 0".to_owned())),
-        Length::Fill => d.push((prop, "100%".to_owned())),
-        Length::Px(p) => d.push((prop, format!("{}px", num(p, prop)?))),
-        Length::Max(p) => d.push((max, format!("{}px", num(p, max)?))),
+/// The CSS value for an alignment. Start and stretch never reach a justify value (`resolve` leaves
+/// them out), so their words are only here to keep the match whole.
+fn align_value(a: Align) -> &'static str {
+    match a {
+        Align::Start => "flex-start",
+        Align::Center => "center",
+        Align::End => "flex-end",
+        Align::Stretch => "stretch",
+        Align::SpaceBetween => "space-between",
     }
-    Ok(())
 }
 
-fn gap(d: &mut Decls, g: f64) -> Result<(), ExportError> {
-    if num(g, "a gap")? != "0" {
+fn size_decl(d: &mut Decls, s: Size, prop: &'static str, max: &'static str) {
+    match s {
+        Size::Auto => {}
+        Size::Grow => d.push(("flex", "1 1 0".to_owned())),
+        Size::Full => d.push((prop, "100%".to_owned())),
+        Size::Px(p) => d.push((prop, format!("{}px", fmt_num(p)))),
+        Size::Max(p) => d.push((max, format!("{}px", fmt_num(p)))),
+    }
+}
+
+fn gap_decl(d: &mut Decls, g: f64) {
+    if fmt_num(g) != "0" {
         d.push(("gap", format!("{}px", fmt_num(g))));
     }
-    Ok(())
 }
 
-fn padding(d: &mut Decls, p: [f64; 4]) -> Result<(), ExportError> {
+fn padding_decl(d: &mut Decls, p: [f64; 4]) {
     let [t, r, b, l] = p;
-    for v in p {
-        num(v, "padding")?;
-    }
     if p.iter().all(|v| *v == 0.0) {
-        return Ok(());
+        return;
     }
     let px = |v: f64| if v == 0.0 { "0".to_owned() } else { format!("{}px", fmt_num(v)) };
     let value = if t == b && r == l && t == r {
@@ -552,7 +550,6 @@ fn padding(d: &mut Decls, p: [f64; 4]) -> Result<(), ExportError> {
         format!("{} {} {} {}", px(t), px(r), px(b), px(l))
     };
     d.push(("padding", value));
-    Ok(())
 }
 
 fn style_decls(el: &Element) -> Result<Decls, ExportError> {
@@ -564,7 +561,7 @@ fn style_decls(el: &Element) -> Result<Decls, ExportError> {
         d.push(("color", css_value(c)));
     }
     if let Some(f) = el.style.font_size {
-        num(f, "a font size")?;
+        number(f, "a font size")?;
         d.push(("font-size", format!("{}rem", fmt_num((f / 16.0 * 10_000.0).round() / 10_000.0))));
     }
     Ok(d)
@@ -573,10 +570,6 @@ fn style_decls(el: &Element) -> Result<Decls, ExportError> {
 /// A designer-entered value, kept to characters that can't end the declaration or the rule.
 fn css_value(v: &str) -> String {
     v.chars().filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>' | '\\') && !c.is_control()).collect::<String>().trim().to_owned()
-}
-
-fn num(v: f64, what: &str) -> Result<String, ExportError> {
-    if v.is_finite() && v >= 0.0 { Ok(fmt_num(v)) } else { Err(ExportError::BadNumber(what.to_owned())) }
 }
 
 /// `16` for 16.0, `1.5` for 1.5.
