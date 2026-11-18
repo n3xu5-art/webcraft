@@ -1,0 +1,19 @@
+[package]
+name = "webcraft-cli"
+description = "The webcraft command line: exports a WebCraft site as plain HTML and CSS files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "webcraft"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+webcraft-model = { workspace = true }
+webcraft-export = { workspace = true }
+
+[lints]
+workspace = true
