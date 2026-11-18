@@ -3,7 +3,7 @@
 
 use webcraft_model::{Grid, Layout, Length, Track};
 
-use super::{Axis, FREE_MIN, Item, Note, Proposal, Rect, TOL, all_within, measure, median, resolve_padding};
+use super::{Axis, FREE_MIN, Item, Note, Proposal, Rect, TOL, all_within, measure, median, reordered, resolve_padding};
 
 /// Clusters one axis's starts (§5.1): sorted, a new cluster begins when a start is more than `TOL`
 /// past the current cluster's first start. Returns each child's cluster, by child index, and the
@@ -32,8 +32,11 @@ fn widest<'a>(children: &'a [Rect], col_of: &[usize], k: usize) -> Option<&'a Re
     })
 }
 
-/// The grid proposal for `children`, or `None` when they are not a grid.
-pub(super) fn propose_grid(inner: (f64, f64), children: &[Rect]) -> Option<Proposal> {
+/// The grid proposal for `rects` (children with their original indices), or `None` when they are
+/// not a grid.
+pub(super) fn propose_grid(inner: (f64, f64), rects: &[(usize, Rect)]) -> Option<Proposal> {
+    let children: Vec<Rect> = rects.iter().map(|(_, r)| r.clone()).collect();
+    let children = children.as_slice();
     let (col_of, col_starts) = clusters(Axis::X, children);
     let (row_of, row_starts) = clusters(Axis::Y, children);
     let cols = col_starts.len();
@@ -121,10 +124,12 @@ pub(super) fn propose_grid(inner: (f64, f64), children: &[Rect]) -> Option<Propo
     // Items in reading order: row by row, left to right within each row (§5.8).
     let mut order: Vec<(usize, usize, usize)> = row_of.iter().zip(&col_of).enumerate().map(|(i, (&r, &c))| (r, c, i)).collect();
     order.sort();
-    let reordered = order.iter().enumerate().any(|(pos, &(_, _, index))| pos != index);
-    let items: Vec<Item> = order.iter().map(|&(_, _, index)| Item::Child { index, width: Length::Auto, height: Length::Auto }).collect();
+    let items: Vec<Item> = order
+        .iter()
+        .map(|&(_, _, pos)| rects.get(pos).map(|&(index, _)| Item::Child { index, width: Length::Auto, height: Length::Auto }))
+        .collect::<Option<_>>()?;
 
-    if reordered {
+    if reordered(&items) {
         notes.push(Note::Reordered);
     }
 

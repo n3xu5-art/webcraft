@@ -3,12 +3,13 @@
 //! Input is the container's inner size and its children's rectangles, in the container's
 //! coordinates. Output is either a [`Proposal`] or a [`CantTell`] with the reason. The function is
 //! pure: the same rectangles give the same proposal, whatever order they were drawn in. See
-//! `docs/reflow.md`. Cuts (§6) are not built yet; where they would be needed the answer is
+//! `docs/reflow.md`. Cuts (§6) nest groups; when there is no cut either way the answer is
 //! [`CantTell::Tangled`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use webcraft_model::{Align, Direction, Layout, Length, Stack};
 
+mod cut;
 mod grid;
 
 /// Tolerance in CSS pixels: edges, gaps and sizes this close count as equal, and bands must share
@@ -18,7 +19,7 @@ pub const TOL: f64 = 4.0;
 pub const SPREAD: f64 = 3.0;
 /// Most children one container may have; more is refused as too many. `docs/reflow.md` §2.
 pub const MAX_CHILDREN: usize = 500;
-/// Most levels of new groups inside new groups. Used by the cuts (§6), which come in WC-06c.
+/// Most levels of new groups inside new groups. `docs/reflow.md` §6.
 pub const MAX_DEPTH: usize = 16;
 
 /// Free space is never smaller than this, whatever the children's size. `docs/reflow.md` §4.
@@ -48,8 +49,9 @@ pub struct Proposal {
 pub enum Item {
     /// An existing child, with its size on each axis.
     Child { index: usize, width: Length, height: Length },
-    /// A new `Div` group. Not produced yet; cuts (§6) come in WC-06c.
-    Group { name: String, rect: Rect, proposal: Proposal },
+    /// A new `Div` group made by a cut (§6). `rect` is in the parent's coordinates; the indices in
+    /// `proposal` refer to the original children.
+    Group { name: String, rect: Rect, width: Length, height: Length, proposal: Proposal },
 }
 
 /// Something the designer should know about a guess.
@@ -102,22 +104,43 @@ pub fn propose(inner: (f64, f64), children: &[Rect]) -> Result<Proposal, CantTel
             }
         }
     }
-    if children.len() == 1 {
-        return Ok(stack(inner, children, Axis::Y));
+    let indexed: Vec<(usize, Rect)> = children.iter().cloned().enumerate().collect();
+    decide(inner, &indexed, 0)
+}
+
+/// The decision of `docs/reflow.md` §3 for one container. `rects` are children that carry their
+/// original index, in ascending order of it; they never overlap (checked once, by `propose`).
+/// `depth` counts the new groups above this container.
+fn decide(inner: (f64, f64), rects: &[(usize, Rect)], depth: usize) -> Result<Proposal, CantTell> {
+    if let [_] = rects {
+        return Ok(stack(inner, rects, Axis::Y));
     }
-    if is_run(children, Axis::X) {
-        return Ok(stack(inner, children, Axis::X));
+    if is_run(rects, Axis::X) {
+        return Ok(stack(inner, rects, Axis::X));
     }
-    if is_run(children, Axis::Y) {
-        return Ok(stack(inner, children, Axis::Y));
+    if is_run(rects, Axis::Y) {
+        return Ok(stack(inner, rects, Axis::Y));
     }
-    if children.len() >= 4
-        && let Some(proposal) = grid::propose_grid(inner, children)
+    if rects.len() >= 4
+        && let Some(proposal) = grid::propose_grid(inner, rects)
     {
         return Ok(proposal);
     }
-    // Cuts (§6) are not built yet.
-    Err(CantTell::Tangled)
+    cut::propose_cuts(inner, rects, depth)
+}
+
+/// The lowest original child index inside an item (a child's own, a group's lowest).
+fn lowest(item: &Item) -> usize {
+    match item {
+        Item::Child { index, .. } => *index,
+        Item::Group { proposal, .. } => proposal.items.iter().map(lowest).min().unwrap_or(usize::MAX),
+    }
+}
+
+/// True when the items, in reading order, are not in ascending order of their lowest original
+/// index: the reading order differs from the drawn order (§7).
+fn reordered(items: &[Item]) -> bool {
+    items.windows(2).any(|w| matches!(w, [a, b] if lowest(a) > lowest(b)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,13 +199,14 @@ fn band_overlap(axis: Axis, a: &Rect, b: &Rect) -> f64 {
 /// True when every pair of children shares a band on the cross axis, and no two neighbours in
 /// main-axis order share a band on the main axis: the children form one row (main `X`) or column
 /// (main `Y`).
-fn is_run(children: &[Rect], main: Axis) -> bool {
+fn is_run(children: &[(usize, Rect)], main: Axis) -> bool {
     let cross = main.other();
-    let all_share_cross = children.iter().enumerate().all(|(i, a)| children.iter().skip(i + 1).all(|b| band_overlap(cross, a, b) > TOL));
+    let rects: Vec<&Rect> = children.iter().map(|(_, r)| r).collect();
+    let all_share_cross = rects.iter().enumerate().all(|(i, a)| rects.iter().skip(i + 1).all(|b| band_overlap(cross, a, b) > TOL));
     if !all_share_cross {
         return false;
     }
-    let mut sorted: Vec<&Rect> = children.iter().collect();
+    let mut sorted = rects;
     sorted.sort_by(|a, b| main.start(a).total_cmp(&main.start(b)));
     sorted.iter().zip(sorted.iter().skip(1)).all(|(a, b)| band_overlap(main, a, b) <= TOL)
 }
@@ -228,9 +252,9 @@ fn all_within(values: impl Iterator<Item = f64>) -> bool {
 }
 
 /// The stack proposal for children already known to form a run on `main`.
-fn stack(inner: (f64, f64), children: &[Rect], main: Axis) -> Proposal {
+fn stack(inner: (f64, f64), children: &[(usize, Rect)], main: Axis) -> Proposal {
     let cross = main.other();
-    let mut ordered: Vec<(usize, &Rect)> = children.iter().enumerate().collect();
+    let mut ordered: Vec<(usize, &Rect)> = children.iter().map(|(index, r)| (*index, r)).collect();
     ordered.sort_by(|a, b| main.start(a.1).total_cmp(&main.start(b.1)));
 
     // Gaps (§4): each at least 0 (two children touching by less than TOL), then the median,
@@ -255,9 +279,14 @@ fn stack(inner: (f64, f64), children: &[Rect], main: Axis) -> Proposal {
     let (cps, cpe, _, _) = resolve_padding(cs, ce, FREE_MIN.max(cross_largest));
 
     // Space between (§4): two or more children, padding on both main sides, nearly equal, with a
-    // median gap well above the padding.
-    let space_between =
-        ordered.len() >= 2 && !m_start_free && !m_end_free && (ms - me).abs() <= TOL && gap_median > SPREAD * ms && gap_median > SPACE_BETWEEN_MIN;
+    // median gap well above the padding and wider than the largest child.
+    let space_between = ordered.len() >= 2
+        && !m_start_free
+        && !m_end_free
+        && (ms - me).abs() <= TOL
+        && gap_median > SPREAD * ms
+        && gap_median > SPACE_BETWEEN_MIN
+        && gap_median > main_largest;
     let (gap, main_align) = if space_between {
         (0.0, Align::SpaceBetween)
     } else {
@@ -301,8 +330,6 @@ fn stack(inner: (f64, f64), children: &[Rect], main: Axis) -> Proposal {
         })
         .collect();
 
-    let reordered = ordered.iter().enumerate().any(|(pos, (index, _))| pos != *index);
-
     // [top, right, bottom, left]
     let padding = match main {
         Axis::X => [cps, mpe, cpe, mps],
@@ -327,7 +354,7 @@ fn stack(inner: (f64, f64), children: &[Rect], main: Axis) -> Proposal {
     if mixed {
         notes.push(Note::MixedAlignment);
     }
-    if reordered {
+    if reordered(&items) {
         notes.push(Note::Reordered);
     }
     Proposal { layout: Layout::Stack(stack), items, notes }

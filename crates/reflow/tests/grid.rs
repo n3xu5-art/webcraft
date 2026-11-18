@@ -59,7 +59,7 @@ fn example_05_five_cards() {
 fn example_14_pinwheel_is_tangled() {
     // No overlap, no row or column, and not a grid: the start of child 3 is a column and row
     // start, but its right edge (100) is 100 px short of its column's widest child (child 0, 200).
-    // No cuts exist yet, so the answer is Tangled.
+    // No cut either way either (tests/cut.rs), so the answer is Tangled.
     let children = [r(0.0, 0.0, 200.0, 100.0), r(200.0, 0.0, 100.0, 200.0), r(100.0, 200.0, 200.0, 100.0), r(0.0, 100.0, 100.0, 200.0)];
     assert_eq!(propose((300.0, 300.0), &children), Err(CantTell::Tangled));
 }

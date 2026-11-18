@@ -245,3 +245,19 @@ fn a_touching_pair_counts_as_a_zero_gap() {
     }
     assert_eq!(got.notes, vec![Note::UnevenGaps(vec![0.0, 20.0])]);
 }
+
+#[test]
+fn two_flush_cards_keep_a_fixed_gap() {
+    // Two 320 px cards flush with the container's edges, 64 px apart. The gap is over 48 and over
+    // 3 × 0, but not wider than a card, so this is a fixed gap, not space between (which would
+    // push the cards apart on a wider page).
+    let children = [r(0.0, 0.0, 320.0, 200.0), r(384.0, 0.0, 320.0, 200.0)];
+    let got = propose((704.0, 200.0), &children).expect("a row");
+    match got.layout {
+        Layout::Stack(s) => {
+            assert_eq!(s.main, Align::Start);
+            assert_eq!(s.gap, 64.0);
+        }
+        other => panic!("expected a stack, got {other:?}"),
+    }
+}

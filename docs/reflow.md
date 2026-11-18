@@ -83,10 +83,12 @@ axis, a measured space larger than `FREE = max(48, the largest child's size on t
 (designers pad symmetrically), or is 0 if both sides are free.
 
 **Space between.** With two or more children, if `ms` and `me` are both padding and within `TOL`
-of each other, and the median gap is more than `SPREAD = 3 ×` that padding *and* more than 48 px,
-propose `main: SpaceBetween` with `gap = 0`. That's the "logo at one end, menu at the other"
-pattern, which should stay at the edges when the page is wider. 3 and 48 are first values for the
-fixtures to confirm.
+of each other, and the median gap is more than `SPREAD = 3 ×` that padding, more than 48 px, *and*
+wider than the largest child on the main axis, propose `main: SpaceBetween` with `gap = 0`. That's
+the "logo at one end, menu at the other" pattern, which should stay at the edges when the page is
+wider. The last condition came from review (WC-06c): without it, two cards flush with the edges
+and 64 px apart would be pushed apart on a wider page, since 3 × a zero padding is nothing. 3 and
+48 are first values for the fixtures to confirm.
 
 **Main alignment otherwise:** `Start` unless only the start side is free (`End`) or both are
 (`Center`). Equal paddings on both sides are padding, not centring.
@@ -120,6 +122,7 @@ doesn't see tags, so this rule lives in WC-07, written down here so it isn't for
 - A measured space or gap that comes out negative (a child drawn past the edge, or two touching by
   less than `TOL`) counts as 0.
 - The median of an even number of gaps is the mean of the middle two; one child has gap 0.
+  Rounding to whole pixels takes halves away from zero (20.5 becomes 21).
 - In **space between**, "that padding" is the main-start padding (the two are within `TOL`).
 - Children **share a cross band** when their cross starts are all within `TOL` and so are their
   cross ends. A child **spans** when its cross start is within `TOL` of `cs` and its cross end
@@ -216,10 +219,10 @@ Container 1000 × 600 unless said otherwise. `[x, y, w, h]`.
 | 3 | Card: title `[16,16,268,32]`, text `[16,64,268,80]`, button `[16,160,100,40]` in 300 × 216 | column, gap 16, padding 16, main and cross `Start`; title and text `Fill` across, button `Auto` |
 | 4 | Six cards in 3 × 2: x 0, 340, 680 (w 320), y 0, 260 (h 240), in 1000 × 500 | grid, 3 × `Fr(1)`, gap 20, padding 0 |
 | 5 | Five cards: example 4 without the last one | grid, the last row part-filled from the left |
-| 6 | Hero: heading `[40,40,440,60]`, text `[40,120,440,80]`, picture `[520,40,440,300]`; three cards `[40,400,293,160] [353,400,293,160] [667,400,293,160]` | column of [group "Row 1": a row of [group "Column 1": a column of (heading, text); picture], group "Row 2": a row of the three cards]. No grid: card 1 starts in the heading's column but ends 147 px short of it |
+| 6 | Hero: heading `[40,40,440,60]`, text `[40,120,440,80]`, picture `[520,40,440,300]`; three cards `[40,400,293,160] [353,400,293,160] [667,400,293,160]` | a column (gap 60, padding 40) of two groups. "Row 1" `[40,40,920,300]`: a row (gap 40) of group "Column 1" `[0,0,440,160]` (a column, gap 20, of heading and text) and the picture, whose height is `Fill` (it's the tallest, at the start). "Row 2" `[40,400,920,160]`: a row of the three cards, gap 21 (the median of 20 and 21, rounded). No grid: card 1 starts in the heading's column but ends 147 px short of it |
 | 7 | Example 1 with each value moved by up to ±3 px | a row of the same three in the same order; gap and padding within 3 px of example 1's |
 | 8 | Two rectangles, the second starting inside the first | can't tell: overlap (0, 1) |
-| 9 | Diagonal: `[0,0,100,100] [200,200,100,100]` in 300 × 300 | column of both (a horizontal cut), in that order, cross `Start` with the note **mixed alignment** |
+| 9 | Diagonal: `[0,0,100,100] [200,200,100,100]` in 300 × 300 | a column of both (a horizontal cut), gap 100, padding 0, main `Start`; cross `Start` with the note **mixed alignment**. Not space between: the gap isn't wider than a child |
 | 10 | Example 3 with the children listed button, text, title | the same as example 3, with the note **reordered** |
 | 11 | 501 children in a row | can't tell: too many, quickly |
 | 12 | Four menu items like example 1's, gaps 20, 20, 36, in 500 × 64 | row, gap 20 (the median), note **uneven gaps** [20, 20, 36] |
