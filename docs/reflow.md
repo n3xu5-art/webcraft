@@ -103,13 +103,27 @@ choice. The designer can pick it.
 
 **Sizes.** The main axis is always `Auto`: one drawing can't tell "hugs its content" from "fills
 what's left", so reflow doesn't guess, and the designer sets `Fill` where it's wanted. On the cross
-axis, if the children don't all share the same cross band (within `TOL`), each child that spans
-from `cs` to the cross end gets `Fill` and the rest `Auto`; if they all share it, all are `Auto`
-(nothing would change, and it would only add rules to the stylesheet).
+axis, `Fill` is proposed only when the cross alignment is `Start` and the children don't all share
+the same cross band (within `TOL`): then each child that spans from `cs` to the content's cross end
+gets `Fill`, and the rest `Auto`. Otherwise all are `Auto`. Sharing one band, `Fill` would change
+nothing and only add rules; centred or end-aligned, the child that spans does so only because it's
+the largest, and `Fill` would stretch it (the first version of this rule made the widest of three
+centred buttons full width, and a header's logo fill the bar's height).
 
 Images are the exception the caller knows about and reflow doesn't: the editor will give an image
 `Max(drawn width)` so it shrinks on small screens but never grows past what was drawn. Reflow
 doesn't see tags, so this rule lives in WC-07, written down here so it isn't forgotten.
+
+**Settled while building (WC-06a).** Questions the rules above left open, now answered:
+- Children are checked for bad rectangles before the container's own size, so a bad child's index
+  is reported even when both are bad.
+- A measured space or gap that comes out negative (a child drawn past the edge, or two touching by
+  less than `TOL`) counts as 0.
+- The median of an even number of gaps is the mean of the middle two; one child has gap 0.
+- In **space between**, "that padding" is the main-start padding (the two are within `TOL`).
+- Children **share a cross band** when their cross starts are all within `TOL` and so are their
+  cross ends. A child **spans** when its cross start is within `TOL` of `cs` and its cross end
+  within `TOL` of the content's cross end (the container's size minus `ce`).
 
 ## 5. A grid
 
@@ -177,7 +191,7 @@ Container 1000 × 600 unless said otherwise. `[x, y, w, h]`.
 | # | Drawing | Expected |
 |---|---|---|
 | 1 | Menu: `[20,20,80,24] [120,20,80,24] [220,20,80,24]` in 400 × 64 | row, gap 20, padding 20 (the 100 px after the last item is free space), main `Start`, cross `Start`, all `Auto` |
-| 2 | Header: logo `[24,16,120,32]`, menu `[700,22,276,20]` in 1000 × 64 | row, `SpaceBetween`, gap 0, padding `16 24`, cross `Center` (both centres at y 32) |
+| 2 | Header: logo `[24,16,120,32]`, menu `[700,22,276,20]` in 1000 × 64 | row, `SpaceBetween`, gap 0, padding `16 24`, cross `Center` (both centres at y 32), both `Auto` |
 | 3 | Card: title `[16,16,268,32]`, text `[16,64,268,80]`, button `[16,160,100,40]` in 300 × 216 | column, gap 16, padding 16, main and cross `Start`; title and text `Fill` across, button `Auto` |
 | 4 | Six cards in 3 × 2: x 0, 340, 680 (w 320), y 0, 260 (h 240), in 1000 × 500 | grid, 3 × `Fr(1)`, gap 20, padding 0 |
 | 5 | Five cards: example 4 without the last one | grid, the last row part-filled from the left |
@@ -188,7 +202,7 @@ Container 1000 × 600 unless said otherwise. `[x, y, w, h]`.
 | 10 | Example 3 with the children listed button, text, title | the same as example 3, with the note **reordered** |
 | 11 | 501 children in a row | can't tell: too many, quickly |
 | 12 | Four menu items like example 1's, gaps 20, 20, 36, in 500 × 64 | row, gap 20 (the median), note **uneven gaps** [20, 20, 36] |
-| 13 | Three buttons in a column, centred: `[400,20,200,40] [425,80,150,40] [410,140,180,40]` in 1000 × 200 | column, gap 20, cross `Center`, padding `20 0` (the 400 px either side is free space) |
+| 13 | Three buttons in a column, centred: `[400,20,200,40] [425,80,150,40] [410,140,180,40]` in 1000 × 200 | column, gap 20, cross `Center`, padding `20 0` (the 400 px either side is free space), all `Auto` |
 | 14 | Pinwheel: `[0,0,200,100] [200,0,100,200] [100,200,200,100] [0,100,100,200]` in 300 × 300 | can't tell: tangled (no overlap, no cut either way, and not a grid) |
 
 **Property tests** (with `proptest`): generate a row, a column or a grid with random counts, sizes

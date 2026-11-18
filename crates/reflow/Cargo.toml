@@ -1,0 +1,13 @@
+[package]
+name = "webcraft-reflow"
+description = "Turns the rectangles of a drawn layout into flow, stack and (later) grid layouts, with a proposal the designer can accept or edit."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-model = { workspace = true }
+
+[lints]
+workspace = true
