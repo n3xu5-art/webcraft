@@ -198,7 +198,7 @@ the test still holds once WC-06c adds cuts).
 
 ---
 
-### WC-06c: cuts and new groups · any (reviewed by the strongest model) · after WC-06b
+### WC-06c: cuts and new groups · any (reviewed by the strongest model) · **done** (`15d78f2`)
 
 **May change:** `crates/reflow/src/` (a new `cut.rs` is fine), new `crates/reflow/tests/cut.rs`.
 
