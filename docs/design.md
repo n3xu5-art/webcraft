@@ -35,7 +35,8 @@ no lists or tables. Those four are where WebCraft has to be good.
   axis, `100%` across it), a fixed px value, or "fill up to" (`max-width`, for readable lines).
 - **No absolute positions.** Something drawn freely on the canvas has to be turned into flow,
   stack or grid before it can be exported. That conversion (guessing rows, columns and gaps from
-  positions, and asking when it can't tell) is the hardest and most valuable piece; it's a brief.
+  positions, and asking when it can't tell) is the hardest and most valuable piece. Its design is
+  `docs/reflow.md`.
 - Text sizes are written in `rem` so they follow the reader's settings; the stylesheet starts
   with `box-sizing: border-box` and images that shrink to fit.
 

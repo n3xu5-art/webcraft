@@ -124,13 +124,121 @@ the model (`Site.tokens`?), how an element refers to one, and how modes (light/d
 
 ---
 
-### WC-06: turning a freely drawn layout into flow, stacks and grids · design
+### WC-06: turning a freely drawn layout into flow, stacks and grids · design · **designed**
 
-The hardest piece (`docs/design.md` §3). Given children with positions and sizes, propose a stack
-(one row or column, with gap and alignment), a grid, or nesting, and say when it can't tell.
-Needs a written algorithm with worked examples and tests from hand-drawn layouts before any code.
-Works on the model's own types plus positions, so it doesn't wait on §6 of the design.
+The design is `docs/reflow.md` (2026-11-18): the rules, the API, and fourteen worked examples that
+become the tests. It's built in four briefs, WC-06a to WC-06d, in order. Every one works in a new
+crate, `crates/reflow`, and nothing else unless it says so. If the code and `docs/reflow.md`
+disagree on an example, the example wins: stop and report which rule gave a different answer
+rather than changing either.
 
+---
+
+### WC-06a: the reflow crate, and rows and columns · any
+
+**May change:** new `crates/reflow/` (`Cargo.toml`, `src/lib.rs`, `tests/stack.rs`). Nothing else.
+The workspace already includes `crates/*`.
+
+**Read first:** `docs/reflow.md` §1–§4 and §10, all of it; `crates/model/src/lib.rs` (`Layout`,
+`Stack`, `Direction`, `Align`, `Length`); `crates/export/Cargo.toml` and the top of
+`crates/export/src/lib.rs` for the package and lint pattern.
+
+1. Package `webcraft-reflow`, depending on `webcraft-model` only (`workspace = true`). Crate root
+   starts with the same `#![deny(...)]` line as the other crates.
+2. The types of §10 exactly: `Rect`, `Proposal`, `Item`, `Note`, `CantTell`, and
+   `pub fn propose(inner: (f64, f64), children: &[Rect]) -> Result<Proposal, CantTell>`. Derive
+   `Clone, Debug, PartialEq` on all of them. Constants `TOL = 4.0`, `SPREAD = 3.0`,
+   `MAX_CHILDREN = 500`, `MAX_DEPTH = 16`, each with a one-line doc comment pointing at the section
+   of `docs/reflow.md` that uses it.
+3. §3 steps 1–5: no children, bad rectangles (`CantTell::BadRect(index)` for the first child with
+   a non-finite value or zero or negative width or height, and also for a non-finite or
+   non-positive `inner`, as index `usize::MAX`), more than `MAX_CHILDREN` (`TooMany`), overlap,
+   one child, a row, a column. Steps 6 and 7 aren't built yet: where the decision would reach them,
+   return `CantTell::Tangled`.
+4. §4 in full: gaps and the uneven-gaps note, measured space, padding or free space, space between,
+   main and cross alignment, sizes. The proposal's `items` are `Item::Child` in reading order, and
+   a `Note::Reordered` when that order differs from `0..n`.
+5. Padding goes into `Stack.padding` as `[top, right, bottom, left]`; for a row, main start is
+   left, for a column it's top.
+
+**Stop and report** if an example below can't be met by the rules as written.
+
+**Tests** (`tests/stack.rs`): examples 1, 2, 3, 7, 8, 10, 11, 12 and 13 from `docs/reflow.md` §8,
+one test each, named after the example (`example_01_menu`, …), asserting the whole `Proposal` (or
+`CantTell`) with `assert_eq!`. For example 7 use fixed offsets you choose within ±3 px and assert
+the layout kind, the order, and that gap and padding are within 3 of example 1's. Plus: no
+children gives `Flow` with no items; a NaN width gives `BadRect`; one child gives a column.
+
+**Don't:** add crates; build grids or cuts; touch `crates/model` or `crates/export`.
+
+**Done when:** `cargo xtask ci` passes.
+
+---
+
+### WC-06b: grids · any · after WC-06a
+
+**May change:** `crates/reflow/src/` (a new `grid.rs` is fine), new `crates/reflow/tests/grid.rs`.
+
+**Read first:** `docs/reflow.md` §3 and §5; WC-06a's code.
+
+1. §3 step 6 and §5 in full: column and row clusters, one cell per child, filled in reading order,
+   tracks (`Fr(1)`, small whole ratios up to 4, or `Px` with `Note::FixedColumns`), the column gap
+   with `Note::RowGapDiffers`, padding as for a stack.
+2. Grid items are in reading order: row by row, left to right.
+3. Where WC-06a returned `Tangled` for "would reach step 6", try the grid first and return
+   `Tangled` only if it doesn't fit (cuts are still WC-06c).
+
+**Tests** (`tests/grid.rs`): examples 4, 5 and 14 (14 is `Tangled`: no grid, and no cuts yet,
+which is still the right answer after WC-06c), plus: a 2 × 2 grid whose columns are 200 and 400
+wide gives `Fr(1.0)` and `Fr(2.0)`; columns 200 and 333 give `Px` with `FixedColumns`; a grid
+with a hole in its middle row is not a grid.
+
+**Done when:** `cargo xtask ci` passes, and WC-06a's tests still pass unchanged.
+
+---
+
+### WC-06c: cuts and new groups · any (reviewed by the strongest model) · after WC-06b
+
+**May change:** `crates/reflow/src/` (a new `cut.rs` is fine), new `crates/reflow/tests/cut.rs`.
+
+**Read first:** `docs/reflow.md` §3, §6 and §7; WC-06a's and WC-06b's code.
+
+1. §3 step 7 and §6: horizontal cuts first, then vertical; each band of one child is that child,
+   a band of several becomes `Item::Group` named `Row 1`, `Row 2`… (horizontal cuts) or
+   `Column 1`… (vertical cuts), numbered within the container being cut; the group's `rect` is its
+   children's bounding box in the parent's coordinates, and its `proposal` is `propose` run on the
+   group's inner size with its children's rectangles moved into the group's coordinates.
+2. Indices in a group's proposal refer to the **original** `children` slice (§10), at any depth.
+3. The outer layout comes from §4 applied to the bands' bounding boxes.
+4. Depth: a group inside a group inside … more than `MAX_DEPTH` deep gives `TooMany`. Use an
+   inner function with a depth argument; the public `propose` starts it at 0.
+5. No cut either way: `Tangled`.
+
+**Tests** (`tests/cut.rs`): examples 6, 9 and 14, asserting the whole proposal for 6 and 9.
+Plus: a page of 20 bands of one child each makes a column with no groups.
+
+**Done when:** `cargo xtask ci` passes and every earlier test still passes unchanged.
+
+---
+
+### WC-06d: property tests · any · after WC-06c
+
+**May change:** workspace `Cargo.toml` (`[workspace.dependencies]`: `proptest = "1"`),
+`crates/reflow/Cargo.toml` (`[dev-dependencies]` only), new `crates/reflow/tests/props.rs`.
+
+**Crates allowed:** `proptest` 1, as a dev-dependency only (the other Craft apps use it).
+
+1. `docs/reflow.md` §8's property tests: generate a row, a column or a grid (2–12 children, sizes
+   20–400, gaps 8–64, paddings 0–40), jitter every value by less than `TOL / 2`, shuffle, and
+   assert the same layout kind comes back with the items in the original reading order.
+2. Any rectangle with a NaN or infinite value gives `BadRect`, never a panic.
+3. Any list of up to 40 random rectangles (overlapping or not) returns *something* without
+   panicking.
+
+**Stop and report** any failing case proptest finds, with its shrunk input: it's either a bug in
+the code or a gap in the design, and the design's owner decides which.
+
+**Done when:** `cargo xtask ci` passes (proptest's default 256 cases per property).
 ---
 
 ### WC-07: the editor shell · design
