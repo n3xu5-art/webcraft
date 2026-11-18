@@ -405,6 +405,104 @@ range is an error; a 300-deep tree is refused.
 **Done when:** `cargo xtask ci` passes; the only golden change is item 2's lines.
 ---
 
+### WC-07d: the editor window (`crates/ui`, `apps/webcraft`) · Sonnet (reviewed by the strongest model) · after WC-07c
+
+A window with the shell every Craft app has, the six areas of `docs/editor.md` §4 as named,
+keyboard-reachable regions (mostly empty for now), menus, files, and undo, with accessibility
+tests from the start. The panels' contents come in WC-07e onwards. This is integration work across
+craft-libs and a patched egui, which is why it's a Sonnet brief.
+
+**May change:** new `crates/ui/` (`webcraft-ui`) and `apps/webcraft/`; the root `Cargo.toml`
+(`[workspace.dependencies]` and a new `[patch.crates-io]` section); `Cargo.lock`. Nothing in the
+other crates. If something there needs to change, stop and say what.
+
+**Read first:** `docs/editor.md` (all; §2, §4, §5, §6, §9 and §10 most); `crates/edit/src/` (the
+public API); craft-libs at revision `62f7a7e4777d9b60f55a18a8865c73bb12297f38` (the one `craft-html`
+is pinned to): the root `Cargo.toml`'s `[patch.crates-io]` egui block, and the crate docs (`lib.rs`
+headers) of `craft-menu`, `craft-keymap`, `craft-dialogs`, `craft-settings`, `craft-window`,
+`craft-quit` and `craft-ui`. For the pattern, FigCraft's `apps/figcraft/src/main.rs` (eframe options,
+`craft_window::Choice::probe`, `craft_menu::mac::install_app_menu`) and
+`crates/ui-egui/src/a11y_tests.rs` (driving keys and reading the AccessKit tree). Clone FigCraft
+and craft-libs read-only into a scratch folder to read them; never depend on FigCraft.
+
+**Pins.** Every craft-libs crate at that one revision. Copy that revision's git
+`[patch.crates-io]` entries exactly: `ecolor`, `emath`, `epaint`, `epaint_default_fonts`, `egui`,
+`egui-winit`, `egui-wgpu`, `egui_glow`, `egui_extras`, `egui_kittest`, `egui_system_font_provider`,
+`eframe`, `egui_demo_lib`, `egui_inspection` (all ArtCraft's egui fork at one revision) and `winit`
+(ArtCraft's winit fork). Not its `vendor/` path entries. A second winit is a failure too. `egui = "0.37"`, `eframe = { version = "0.37", default-features = false,
+features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11"] }`, `egui_kittest = "0.37"`
+(dev). A second egui version in the lock is a failure: `cargo tree -d -e normal | grep -E 'egui|winit'`
+must print nothing.
+
+1. **`crates/ui`**, depending on `webcraft-edit`, `webcraft-export`, `webcraft-model`, `egui`,
+   `craft-menu`, `craft-keymap` (feature `egui`), `craft-ui`. No file system, threads or dialogs
+   here (§9): those go through a trait the app implements.
+   - `pub fn tr(english: &'static str) -> &'static str` returning its argument, used for **every**
+     string a person sees, so translation can come later (FigCraft's convention: the English text
+     is the key). A test greps that `ui` has no other user-visible string literal: list them, and
+     the reviewer checks the list.
+   - `pub trait Files` with `open(&mut self) -> Ask`, `save_as(&mut self, suggested: &str) -> Ask`,
+     `export_folder(&mut self) -> Ask`, `confirm_discard(&mut self, name: &str) -> Ask`,
+     `read(&mut self, path) -> Result<String, String>`, `write(&mut self, path, text)`,
+     `write_site(&mut self, dir, &Site) -> Result<usize, String>`, `tell(&mut self, message: &str)`,
+     and `answers(&mut self) -> Vec<(Ask, Answer)>` (non-blocking, as `craft-dialogs` is: ask now,
+     answer on a later frame). Define `Ask` and `Answer` in `ui` so it doesn't depend on
+     `craft-dialogs`; the app maps them.
+   - `pub struct App` holding the `edit::Document`, the focused region, and a `Box<dyn Files>`;
+     `App::ui(&mut self, ctx: &egui::Context)` draws one frame.
+2. **Regions** (§4): Pages, Layers, Canvas, Properties, Code, Problems, laid out as panels (left:
+   Pages over Layers; right: Properties; bottom: Code beside Problems; centre: Canvas), each with a
+   visible heading and an AccessKit node with that name and a landmark-like role. Contents for now:
+   Pages lists the site's pages (title and slug) and the open one is selected; Problems lists
+   `document.problems()` as sentences; the others show one line saying what will be there ("The
+   layer tree comes next."). **F6** moves focus to the next region and **Shift+F6** to the previous,
+   in that order, wrapping; the new region's name is announced. **Esc** in the canvas clears the
+   selection and focuses Layers.
+3. **Commands and menus.** Command ids in `craft_keymap` (`file.new`, `file.open`, `file.save`,
+   `file.save_as`, `file.export`, `edit.undo`, `edit.redo`, `view.code`, `view.problems`, `app.quit`)
+   with the platform's usual chords (`craft-keymap`'s defaults where it has them). One `MenuBar`
+   (File, Edit, View, Help) laid out by `craft_menu::layout`, drawn in-window with `MenuBarUi` on
+   Linux and Windows and installed natively on macOS (behind `cfg`, as FigCraft does). Every menu
+   item and every shortcut runs the same function. Undo and redo call `Document::undo`/`redo`;
+   the items are disabled when there's nothing to undo or redo (`craft_menu::apply_state`).
+4. **Files.** New, Open, Save, Save As and Export through `Files`. Open reads and calls
+   `Document::open_json`; Save writes `save_json` to the document's path (Save As when it has none);
+   Export asks for a folder and calls `write_site`, then tells how many files were written and lists
+   `problems()` if any (warnings, never blocking). New, Open and Quit with unsaved changes ask
+   `confirm_discard` first (Save, Don't save, Cancel). Errors are told as sentences, never panics.
+   The window title is `name — WebCraft`, with "(edited)" after the name when dirty.
+5. **`apps/webcraft`**: `eframe` with the wgpu renderer and AccessKit; `craft_window::Choice::probe`
+   for the frame; `craft_settings` for a `Prefs { recent: Vec<String> }` (five most recent files,
+   shown under File → Open Recent); `craft_dialogs::Dialogs` implementing `Files`; on macOS,
+   `craft_menu::mac` and `craft_quit`. A new document starts as a one-page site
+   (`index`, title "Home", an empty `main`).
+6. Every crate root gets the usual `#![deny(...)]` line. No unwrap, expect or panic outside tests.
+
+**Tests** (`crates/ui/tests/`, with `egui_kittest`'s harness and its accessibility check on, and a
+fake `Files` that records asks and returns scripted answers):
+- F6 visits the six regions in order and Shift+F6 goes back; each region's name is in the tree.
+- Ctrl+Z after a command undoes it (the document's revision moves; the site equals the one before),
+  and the Undo item is disabled on a fresh document.
+- File → Open from the keyboard (open the menu with F10 or Alt, arrows, Enter) asks `open`; the
+  scripted answer loads the site; the Pages region lists its pages.
+- New on a dirty document asks `confirm_discard`; Cancel leaves the document as it was.
+- Export of the slice site (copy its builder from `crates/export/tests/slice.rs`) calls
+  `write_site` once and tells "3 files written".
+- Problems lists a page without `main` as a sentence.
+
+**Stop and report** if: a second egui ends up in the lock; a craft-libs crate's API differs from
+what this brief assumes in a way that changes the design; the build needs a system library that
+isn't installed (don't install anything; name it).
+
+**Don't:** draw the canvas, the layer tree or properties (WC-07e, 07f); add crates beyond the ones
+named; touch `crates/edit`, `crates/export`, `crates/model` or `crates/preview`; run the app with a
+real window in tests.
+
+**Done when:** `cargo xtask ci` passes; `cargo tree -d -e normal | grep -E 'egui|winit'` prints nothing;
+`cargo run -p webcraft` opens a window (the reviewer checks this by hand and looks at it).
+
+---
+
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
 
 Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
