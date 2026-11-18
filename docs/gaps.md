@@ -312,7 +312,7 @@ site; deleting the last element of a page leaves an empty body.
 
 ---
 
-### WC-07b: one meaning for the model (`crates/style`) · any (reviewed by the strongest model)
+### WC-07b: one meaning for the model (`crates/style`) · any (reviewed by the strongest model) · **done** (`330a787`)
 
 **May change:** new `crates/style/`; `crates/export/src/lib.rs` and `crates/export/Cargo.toml`
 (dependency on `webcraft-style`); `Cargo.lock`. **Not** the golden files or any existing test:
