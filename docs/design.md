@@ -57,6 +57,7 @@ no lists or tables. Those four are where WebCraft has to be good.
   checked at export.
 - **Shared parts** (a header on every page) become components once there's a document format; the
   exporter already writes them as one class.
+- **The editor** is designed in `docs/editor.md`.
 - **Code view:** read-only HTML and CSS beside the canvas first, selecting the element under the
   pointer; editing the code and reading it back comes with the HTML/CSS reader (§7).
 - **Export:** a folder of plain files. Publishing (to a folder, over SFTP, or to a host such as

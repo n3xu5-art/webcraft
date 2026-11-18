@@ -1,0 +1,212 @@
+# The editor (WC-07)
+
+**State:** designed 2026-11-18, not built. Briefs WC-07a onwards in `docs/gaps.md`. This is the
+first part of WebCraft people see, so it's where the suite's accessibility rules (`AGENTS.md`)
+start to bite: every control below is named, reachable from the keyboard, and tested through its
+accessibility tree, from the first brief that adds it.
+
+## 1. What the first editor does
+
+Open or start a site, see a page laid out the way a browser would lay it out, at any width; pick
+elements in a layer tree or on the canvas; change their tag, text, alt text, link, layout, size
+and colours; add and remove elements and pages; see the HTML and CSS it will write; save the
+`.webcraft` file and export the folder. Drawing boxes freely and turning them into layout with
+reflow (`docs/reflow.md`) comes at the end of this list, because everything before it is needed to
+see and fix what reflow proposes.
+
+**Not in the first editor:** the web build (it comes after, §9), images as real files (until
+assets exist, an image shows as a box with its alt text), fonts beyond the default, editing the
+code view, opening existing HTML (WC-08), design tokens (WC-05).
+
+## 2. Crates, and why the edges are where they are
+
+| Crate | What | Depends on |
+|---|---|---|
+| `crates/model` | The site (exists) | — |
+| `crates/style` (new) | **Resolving** an element's layout, size and style at a width into typed values; the one place that knows what the model means in CSS terms | model |
+| `crates/export` | Writes files (exists); its CSS comes from `style` | model, style |
+| `crates/reflow` | Drawing to layout (exists) | model |
+| `crates/edit` (new) | The document being edited: the site, the open page, the selection, commands, undo. No UI | model, export (check), reflow |
+| `crates/preview` (new) | Lays a page out at a width, from `style`, with `taffy`; returns a box per element | model, style, taffy |
+| `crates/ui` (new) | The egui panels; reads `edit`, sends it commands | edit, preview, export, craft-libs shell crates |
+| `apps/webcraft` (new) | The desktop window: eframe, the shell crates, files | ui |
+| `apps/webcraft-cli` | The command line (exists) | — |
+
+Two rules hold the edges:
+
+- **One meaning for the model.** Today the exporter turns layout and sizes into CSS text inline.
+  The preview has to reach the *same* answer, or the canvas lies. So that knowledge moves into
+  `crates/style` as typed values (`display`, flex direction, gaps, track list, width rule, and so
+  on, for a given width), and both the CSS writer and the preview are thin readers of it. The
+  golden files must not change when that happens: they're the proof (WC-07b).
+- **Everything that changes the site is a command.** The UI never edits the model directly. It
+  sends `edit` a command; `edit` applies it, records undo, and says what changed. So keyboard,
+  menus, the canvas, and later the command line, a control channel and the web build all share one
+  path, as the other Craft apps do with their command registries. `edit` has no egui in it and is
+  tested without a window.
+
+## 3. The canvas: laying a page out like a browser
+
+The canvas is a preview of the exported page, not a drawing of shapes. A box is where the browser
+would put the element, at the width you're looking at.
+
+- **Layout engine: `taffy`** (MIT, 0.15). It implements CSS block, flexbox and grid layout to the
+  specification, which is what the exporter writes. Nothing in craft-libs lays out CSS; FigCraft's
+  layout crate models its own auto layout and is an app crate WebCraft can't depend on; writing
+  our own subset would drift from what browsers do. Default features without `parse` (that one
+  pulls in an MPL-2.0 CSS parser, which needs a maintainer's approval to vendor and which we don't
+  need: we hand `taffy` typed styles from `crates/style`, never CSS text). This is the second way
+  of laying out CSS in the suite, so its reason is written here, and the choice is offered upstream
+  with the rest of WebCraft (house rule 16 asks for the gap to be documented).
+- **The browser's own defaults.** Browsers give `body` an 8 px margin, headings and paragraphs
+  margins in `em`, lists a 40 px indent, and headings larger sizes. Those would fight the gaps and
+  padding the designer set, and the preview would have to imitate each one. So the exported
+  stylesheet starts with a short reset (margins 0 on `body`, headings, `p`, lists, `figure` and
+  `blockquote`; lists indented 24 px), and `crates/style` holds those base rules and the default
+  heading sizes as typed values, written by export and read by preview. Line height is 1.2 in both.
+- **Text** is measured and drawn with egui's text layout, through a small `MeasureText` trait in
+  `preview`, so tests use a fixed-width measure and the app uses egui's. The canvas uses the
+  default sans-serif; export adds `font-family: system-ui, sans-serif` on `body` so the two start
+  closer. The canvas will never match every browser's fonts exactly, and the status bar says so
+  once: "Preview: text widths are approximate."
+- **Width.** The canvas shows the page at one width at a time, with a handle on its right edge.
+  Dragging the handle resizes live, and the page reflows as you drag (what people liked most in
+  this kind of tool). The handle is also a slider for the keyboard (arrows by 1 px, Page Up and
+  Down by 16, Home and End to the narrowest and widest), and a field in the toolbar takes a number.
+  Breakpoints are marked on the ruler above the canvas; clicking one jumps to it.
+- **Which breakpoint edits go to.** Edits to layout and width apply at the breakpoint whose range
+  contains the canvas width: below the first breakpoint, the base styles; at or above one, that
+  breakpoint's overrides. The properties panel says which, in words ("Changes apply from 768 px
+  up"), never by colour alone.
+- **Drawing:** boxes and text with egui's painter, from `preview`'s boxes. The selected element has
+  an outline and handles; hovered elements a thinner outline. Images draw as a box with their alt
+  text (or "Decorative image") until assets exist.
+
+## 4. The window
+
+From left to right, with the code view below the canvas:
+
+| Area | Pattern (WAI-ARIA APG) | Holds |
+|---|---|---|
+| Pages | list box | The site's pages; add, rename (slug checked as you type), remove, reorder |
+| Layers | tree view | The open page's element tree: tag and name per row, expand and collapse, move with Alt+Up/Down and Alt+Left/Right (out of / into the previous sibling), delete, add child |
+| Canvas | a drawn surface (§5) | The page at the chosen width |
+| Properties | form groups | Element (tag, name, text, alt, link), Layout, Size, Style, each a labelled group |
+| Code | two read-only text areas, HTML and CSS | The page's output; the selected element's lines highlighted and scrolled into view |
+| Problems | list | `check`'s warnings for the site; Enter selects the element |
+
+Menus come from `craft-menu` and shortcuts from `craft-keymap`: File (New, Open, Save, Save As,
+Export…), Edit (Undo, Redo, Delete, Duplicate), Insert (each tag, as a child of the selection or
+after it), View (Code, Problems, zoom, each breakpoint), Help. F6 moves between areas, as the
+house rules ask. Esc in the canvas clears the selection and returns focus to the layer tree.
+
+**Changing a tag** to one that needs something the old one didn't (an image needs alt text or
+"decorative"; a link needs a target; a header cell needs a scope) opens a small dialog asking for
+it, so the model never holds an image without an alt decision (`AGENTS.md`). Changing away keeps
+the text and children.
+
+## 5. Accessibility of the editor itself
+
+The bar is the suite's (WCAG 2.2 AA as applied to software). What's particular here:
+
+- **The canvas publishes nodes.** Each element's box is an AccessKit node with the role its tag
+  implies (heading with level, link, button, image with its alt, list, landmark), its bounds, and
+  whether it's selected. A screen-reader user can move through the canvas as through a page, and
+  Tab/Shift+Tab move the selection in reading order. Selection changes are announced through a live
+  region ("Selected: heading level 1, Title").
+- **Nothing is drag-only.** Moving elements: the layer tree's keyboard moves. Resizing the canvas:
+  the slider and field. Drawing (§8): a dialog takes x, y, width and height.
+- **Every new control comes with an `egui_kittest` test** that drives it by keyboard and asserts
+  roles, names, states, focus and announcements, with the accessibility check on. A brief isn't
+  done without them.
+- Both themes, high contrast and the system text size are followed through egui and `craft-ui`.
+
+## 6. `edit`: the document, commands and undo
+
+- `Document { site, path: Option<PathBuf>, page: usize, selection: Option<ElementPath>, dirty }`,
+  where `ElementPath` is the list of child indices from the page body down (`[1, 0, 2]`).
+- `Command` is an enum: add an element (tag, where), delete, duplicate, move (to a new parent and
+  index), set tag (with what the new tag needs), set name, text, alt, link, layout, width, height,
+  style, set an override at a breakpoint or clear it, add/rename/remove/move a page, add/edit/
+  remove a breakpoint, apply a reflow proposal (§8). Each carries everything it needs; applying one
+  is `fn apply(&mut Document, Command) -> Result<Change, EditError>`.
+- **Undo** keeps whole snapshots of the site before each command, up to 200, which is simple and
+  correct for sites of this size (a hundred elements a page clones in microseconds). If profiling
+  ever says otherwise, the model moves to shared pointers then. Typing in one text field is one
+  undo step, not one per letter: the UI gives every command from one focus of one field the same
+  `group` number, and a command whose group matches the previous one replaces its result without
+  a new snapshot. No clocks in `edit`, so it stays testable.
+- Commands are refused, not half-applied: an invalid slug, a move into its own descendant, a
+  path that doesn't exist, a breakpoint id in use. The refusal says why in a sentence the UI shows.
+- Saving goes through `model::file`; export through `export::write_to`; both report errors as
+  sentences. Before saving or exporting, `check` runs and its problems show in Problems; they
+  never block.
+
+## 7. The code view
+
+The HTML and CSS come from `export`, regenerated after each command (a page is small; if this ever
+shows up in a profile, regenerate when the code view is visible only). To highlight the selected
+element, `export` gains `export_page_with_map`, which also returns, for each `ElementPath`, the
+line range of its HTML and the line ranges of its CSS rules. It's a second return value of the
+same writer, not a second writer. Read-only for now; editing the code and reading it back needs
+the HTML reader (WC-08).
+
+## 8. Drawing, and reflow in the editor
+
+- **Model:** `Layout` gains `Free`: "drawn, not laid out yet". Children of a `Free` element carry
+  `drawn: Option<Rect>` (a new `Element` field, `None` everywhere else). Export refuses a site with
+  any `Free` element, naming it (`ExportError::NotLaidOut`), and `check` warns about it. The
+  canvas draws `Free` children at their drawn positions, with a dashed outline and the label "Not
+  laid out yet".
+- **Drawing:** a Draw tool (and Insert → Box at…) adds a `div` with a drawn rectangle inside the
+  selected `Free` element; making an element `Free` keeps its children's current boxes as their
+  drawn rectangles, so you can rearrange and lay out again.
+- **Lay out:** a button on a `Free` element runs `reflow::propose` on its children's drawn
+  rectangles and shows the proposal as an overlay: the new layout's lines and gaps, new groups
+  outlined and named, notes listed in words ("The gaps were uneven: 20, 20 and 36 px. They'll all
+  be 20 px."). Accept applies it as one command (layout, order, new groups as `div`s, sizes, and
+  `drawn` cleared); Cancel leaves everything as it was. "Can't tell" shows its reason and which
+  elements, and selects them.
+- **Images** get `Max(drawn width)` on accept (reflow doesn't see tags; `docs/reflow.md` §4).
+
+## 9. Later: the web build
+
+Like the other Craft apps, WebCraft should run in the browser from the same Rust (a
+`apps/webcraft-web` with eframe's web runner and the suite's host bridge, `craft-web-host`, which
+n3xu5's Drive already uses). The first editor keeps that possible: `ui` and `edit` don't touch the
+file system or threads directly (files go through a small trait the desktop app implements with
+`craft-dialogs` and the web app with the host bridge). The live-site editing asked for on
+artcraft#2220 builds on the web build plus WC-08.
+
+## 10. Dependencies and pins
+
+- All craft-libs crates on **one revision** (the one `craft-html` is pinned to, moved forward
+  together), and the workspace copies that revision's `[patch.crates-io]` block for egui and its
+  family (craft-libs pins egui 0.37 to ArtCraft's fork), as FigCraft does. A second egui would not
+  link with `craft-ui`.
+- New third-party crates, each checked against the licence allowlist in the brief that adds it:
+  `taffy` (without `parse`), `eframe`/`egui`/`egui_kittest` (through the patch), and whatever the
+  shell crates bring.
+- **Disk:** an egui and wgpu build is several gigabytes of `target/`. The laptop had 23 GB free on
+  2026-11-18; run `bin/devops-clean.sh` (dry run first) before the first app brief.
+
+## 11. The order of work
+
+1. **WC-07a `edit`** (no UI): document, commands, undo, with tests. Takes any reviewer.
+2. **WC-07b `style`**: move the exporter's layout knowledge into typed resolution; golden files
+   unchanged. The strongest model reviews it (it changes the exporter's core).
+3. **WC-07c `preview`**: `taffy` from `style`, a box per element, at a width; tests with a fixed
+   text measure.
+4. **WC-07d the window**: eframe, the shell crates, menus, open/save/export, empty panels, F6, with
+   kittest tests. Needs its own brief written once 07a–07c are in, against the craft-libs revision
+   chosen then.
+5. **WC-07e** layers and properties, **WC-07f** the canvas, **WC-07g** the code view and its map,
+   **WC-07h** pages, problems and site settings, **WC-07i** drawing and reflow. Each gets its brief
+   when the one before it lands, because each depends on what the window turned out to be.
+
+## 12. Names users see
+
+Area and command names here are ordinary words other tools also use for their own features
+(Pages, Layers, Properties, Code, Problems, Draw, Lay out, Insert), which `standards/naming.md`
+treats as fine. Any name that might belong to someone (a distinctive feature name) is checked and
+recorded in `docs/feature-names.md` in the brief that first shows it.

@@ -243,15 +243,157 @@ the code or a gap in the design, and the design's owner decides which.
 **Done when:** `cargo xtask ci` passes (proptest's default 256 cases per property).
 ---
 
-### WC-07: the editor shell · design
+### WC-07: the editor · design · **designed**
 
-An egui window with the shared craft-libs shell (`craft-ui`, `craft-window`, `craft-menu`,
-`craft-keymap`), a layer tree, a properties panel for tag, alt, link, layout and size, a canvas
-showing the page at a breakpoint's width, and the code view (read-only HTML and CSS of the
-selection). Accessibility rules in `AGENTS.md` apply from the first control. Needs its own design
-note: which shell crates at which craft-libs revision, and how the canvas renders (the suite's
-renderers are in app crates; see §6 of the design).
+The design is `docs/editor.md` (2026-11-18): the crates and why their edges are where they are,
+the canvas (a preview laid out with `taffy` from the same typed styles export writes), the window,
+the editor's own accessibility, commands and undo, the code view, drawing with reflow, and the
+order of work. Briefs WC-07a to WC-07c are below; WC-07d onwards are written when the one before
+lands (`docs/editor.md` §11).
 
+---
+
+### WC-07a: the document, commands and undo (`crates/edit`) · any
+
+**May change:** new `crates/edit/` (`Cargo.toml`, `src/lib.rs` and modules, `tests/`). `Cargo.lock`
+(cargo adds the crate). Nothing else.
+
+**Read first:** `docs/editor.md` §2 and §6; `crates/model/src/lib.rs` and `src/file.rs`;
+`crates/export/src/check.rs` (`check`, `Problem`).
+
+1. Package `webcraft-edit`, depending on `webcraft-model` and `webcraft-export` (`workspace =
+   true`). No other crates. The crate root's `#![deny(...)]` line copied from the export crate.
+2. `pub type ElementPath = Vec<usize>` (child indices from the page body down; `[]` is the body
+   itself and is only valid as a parent).
+3. `pub struct Document { site: Site, page: usize, selection: Option<ElementPath>, dirty: bool,
+   revision: u64, … }` with `Document::new(site)`, `open_json(text) -> Result<Document, EditError>`
+   (through `model::file::from_json`), `save_json(&mut self) -> Result<String, EditError>` (through
+   `to_json`; clears `dirty`), getters for each field, `set_page(usize)` and
+   `select(Option<ElementPath>)` (both checked, not undoable, not commands), and `problems()`
+   (`export::check` on the site).
+4. `pub enum Command`, each variant carrying everything it needs:
+   `Add { parent: ElementPath, index: usize, element: Element }`, `Delete { path }`,
+   `Duplicate { path }` (the copy goes right after the original), `Move { path, parent, index }`,
+   `SetTag { path, tag }`, `SetName { path, name, group: Option<u64> }`,
+   `SetText { path, text: Option<String>, group: Option<u64> }`, `SetLayout { path, layout }`,
+   `SetWidth { path, length }`, `SetHeight { path, length }`, `SetStyle { path, style }`,
+   `SetOverride { path, breakpoint: String, overrides: Option<Overrides> }` (`None` removes it),
+   `AddPage { index, page }`, `EditPage { index, slug, title }`, `RemovePage { index }`,
+   `MovePage { from, to }`, `AddBreakpoint { breakpoint }`,
+   `EditBreakpoint { id, min_width }`, `RemoveBreakpoint { id }`.
+5. `Document::apply(&mut self, command) -> Result<(), EditError>`: all checks first, then the
+   change, so a refused command changes nothing. Refuse: a path or page that doesn't exist, a
+   move into the element itself or its own descendant, a slug that `export` would refuse (only
+   `a-z`, `0-9`, `-`; not empty) or one already used, removing the last page, a breakpoint id
+   already used, removing a breakpoint any element still overrides (say which element, by name
+   and page), a `min_width` that isn't a finite number ≥ 0. `EditError` has a `Display` sentence
+   for each, like `ExportError`.
+6. After a successful apply: `dirty = true`, `revision += 1`; `Add` and `Duplicate` select the new
+   element; `Delete` selects the parent (or nothing if it was at the top level); `Move` selects the
+   moved element at its new path; `RemovePage` of the open page opens the one before it (or the
+   first).
+7. **Undo:** before each applied command, push a snapshot `(site, page, selection)`; at most 200,
+   dropping the oldest. A new command clears redo. `undo()` and `redo()` return `bool` (whether
+   anything happened) and restore the snapshot, set `dirty = true`, `revision += 1`; a selection
+   that no longer points at an element becomes `None`.
+8. **Merging:** a `SetText` or `SetName` with `group: Some(g)` whose previous applied command was
+   the same variant, on the same path, with the same `Some(g)`, pushes no new snapshot (one undo
+   step for one typing session).
+
+**Tests** (`crates/edit/tests/`, one file per area): each command applies and each refusal leaves
+the site unchanged (compare with a clone); undo and redo round-trip several commands exactly;
+history stops at 200; redo is cleared by a new command; merging by group makes one undo step and a
+different group makes two; selection rules of item 6; `open_json` of `save_json` gives an equal
+site; deleting the last element of a page leaves an empty body.
+
+**Don't:** add crates; touch other crates; put any UI, file system or clock code in `edit`.
+
+**Done when:** `cargo xtask ci` passes.
+
+---
+
+### WC-07b: one meaning for the model (`crates/style`) · any (reviewed by the strongest model)
+
+**May change:** new `crates/style/`; `crates/export/src/lib.rs` and `crates/export/Cargo.toml`
+(dependency on `webcraft-style`); `Cargo.lock`. **Not** the golden files or any existing test:
+they're the proof that nothing changed.
+
+**Read first:** `docs/editor.md` §2 and §3; `crates/export/src/lib.rs` in full, especially
+`decls`, `size`, `gap`, `padding`, `style_decls`, `effective_layout`, `effective_width` and
+`Css::rules_for`.
+
+1. Package `webcraft-style`, depending on `webcraft-model` only, with the usual `deny` line.
+2. Move into it, as public functions on typed values (not CSS strings):
+   - `effective_layout` and `effective_width` (unchanged behaviour);
+   - `pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>) ->
+     Result<Resolved, StyleError>` with
+     `pub struct Resolved { pub display: Display, pub padding: [f64; 4], pub width: Size, pub height: Size }`,
+     `pub enum Display { Block, Flex { direction: Direction, wrap: bool, justify: Option<Align>, align: Option<Align>, gap: f64 }, Grid { columns: Vec<Track>, gap: f64 } }`
+     and `pub enum Size { Auto, Grow, Full, Px(f64), Max(f64) }` (`Grow` is today's `flex: 1 1 0`,
+     `Full` today's `100%`). `justify` and `align` are `None` exactly where `decls` writes nothing
+     today. `StyleError::BadNumber(String)` where `decls` returns `ExportError::BadNumber`.
+3. In export, `decls` becomes: `resolve(...)`, then a function `css(&Resolved) -> Decls` that writes
+   the same properties, values and order as today. `ExportError::BadNumber` keeps its message.
+4. Nothing else in export changes: the class naming, the breakpoint diff, `initial`, the base
+   stylesheet and `style_decls` stay where they are.
+
+**Stop and report** if any golden file or existing test would have to change.
+
+**Tests:** `crates/style/tests/resolve.rs`: one test per `Display` and `Size` case, and a non-number
+refused. The export tests and golden files pass **unchanged**: `git diff --stat crates/export/tests`
+must be empty.
+
+**Done when:** `cargo xtask ci` passes and that diff is empty.
+
+---
+
+### WC-07c: the preview (`crates/preview`), and export's base rules · any (reviewed by the strongest model) · after WC-07b
+
+**May change:** new `crates/preview/`; `crates/style/src/` (base rules, item 1); the base
+stylesheet in `crates/export/src/lib.rs` (`Css::finish`) and the golden `style.css` (blessed, item
+2); workspace `Cargo.toml` (`taffy`); `Cargo.lock`.
+
+**Read first:** `docs/editor.md` §3; `crates/style/src/`; `crates/export/src/lib.rs` (`Css::finish`);
+taffy 0.15's documentation for `TaffyTree`, `Style`, `compute_layout_with_measure`.
+
+**Crates allowed:** `taffy = { version = "0.15", default-features = false, features = ["std",
+"taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }`. Never the `parse` feature.
+List the licence of every crate it adds to the lock in the report.
+
+1. In `crates/style`: `pub const LIST_INDENT: f64 = 24.0`, `pub const LINE_HEIGHT: f64 = 1.2`,
+   and `pub fn default_font_size(tag: &Tag) -> f64` (h1 32, h2 24, h3 18.72, h4 16, h5 13.28,
+   h6 10.72, everything else 16).
+2. Export's base stylesheet gains, after the `img` rule:
+   `body, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote { margin: 0; }`,
+   `ul, ol { padding-left: 24px; }` (from `LIST_INDENT`), and
+   `body { font-family: system-ui, sans-serif; line-height: 1.2; }`. Bless the golden files
+   (`WEBCRAFT_BLESS=1 cargo test -p webcraft-export`) and say in the report exactly what changed in
+   `style.css` (only these lines may).
+3. Package `webcraft-preview`, depending on `webcraft-model`, `webcraft-style` and `taffy`.
+   `pub trait MeasureText { fn measure(&self, text: &str, font_size: f64, max_width: Option<f64>) -> (f64, f64); }`
+   and `pub struct FixedMeasure` (every character `0.5 × font_size` wide, lines
+   `LINE_HEIGHT × font_size` high, wrapping at `max_width` by whole characters) for tests.
+4. `pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureText) ->
+   Result<Vec<Placed>, PreviewError>` with `pub struct Placed { pub path: Vec<usize>, pub x: f64,
+   pub y: f64, pub w: f64, pub h: f64 }`, page coordinates, in document order. The body is a block
+   `width` wide. Each element's taffy style comes from `style::resolve` at that width (with
+   `effective_layout` / `effective_width` for the breakpoints at or below it), plus its font size
+   (the element's own, or `default_font_size`); text is a measured leaf; lists get `LIST_INDENT` of
+   left padding; an image with no size is 150 × 100 (the browser's empty-image box is smaller, but
+   the canvas needs something to select). `PreviewError` for a page that doesn't exist and for
+   `StyleError`.
+5. Elements deeper than export's `MAX_DEPTH` are refused, as export does.
+
+**Tests** (`crates/preview/tests/`), on the slice site from `crates/export/tests/slice.rs` (copy
+its builder) with `FixedMeasure`: at 1024 the two cards share a `y` and the second's `x` is the
+first's plus its width plus 16; at 375 they share an `x` and the second is below the first; the
+header is 1024 wide at 1024 and 375 at 375; the `h1`'s `x` is 16 (main's padding); the intro is at
+most 640 wide at 1024; the list items are indented 24 from the list. Plus: a page index out of
+range is an error; a 300-deep tree is refused.
+
+**Don't:** add crates other than `taffy`; draw anything (that's the canvas, WC-07f).
+
+**Done when:** `cargo xtask ci` passes; the only golden change is item 2's lines.
 ---
 
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
