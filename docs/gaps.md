@@ -124,7 +124,7 @@ the model (`Site.tokens`?), how an element refers to one, and how modes (light/d
 
 ---
 
-### WC-06: turning a freely drawn layout into flow, stacks and grids · design · **designed**
+### WC-06: turning a freely drawn layout into flow, stacks and grids · design · **done** (WC-06a to 06d)
 
 The design is `docs/reflow.md` (2026-11-18): the rules, the API, and fourteen worked examples that
 become the tests. It's built in four briefs, WC-06a to WC-06d, in order. Every one works in a new
@@ -223,7 +223,7 @@ Plus: a page of 20 bands of one child each makes a column with no groups.
 
 ---
 
-### WC-06d: property tests · any · after WC-06c
+### WC-06d: property tests · any · **done** (`43ec0c5`)
 
 **May change:** workspace `Cargo.toml` (`[workspace.dependencies]`: `proptest = "1"`),
 `crates/reflow/Cargo.toml` (`[dev-dependencies]` only), new `crates/reflow/tests/props.rs`.
