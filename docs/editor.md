@@ -136,6 +136,10 @@ The bar is the suite's (WCAG 2.2 AA as applied to software). What's particular h
   undo step, not one per letter: the UI gives every command from one focus of one field the same
   `group` number, and a command whose group matches the previous one replaces its result without
   a new snapshot. No clocks in `edit`, so it stays testable.
+- **Pages and their links.** Renaming a page's slug rewrites every link to it, across the site, in
+  the same command (one undo step), so a rename never breaks a link. Removing a page is refused
+  while another page links to it, naming the first link found, as removing a breakpoint is refused
+  while an element overrides it. (Found while building WC-07a.)
 - Commands are refused, not half-applied: an invalid slug, a move into its own descendant, a
   path that doesn't exist, a breakpoint id in use. The refusal says why in a sentence the UI shows.
 - Saving goes through `model::file`; export through `export::write_to`; both report errors as

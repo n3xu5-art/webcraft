@@ -1,0 +1,90 @@
+//! Saving and opening: a saved site opens equal, saving clears dirty, and bad files are refused.
+
+use webcraft_edit::{Command, Document, EditError};
+use webcraft_model::file::FileError;
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Overrides, Page, Site, Stack, Tag};
+
+fn site() -> Site {
+    let mut menu = Element::new(Tag::Ul, "Menu")
+        .with_layout(Layout::Stack(Stack {
+            direction: Direction::Row,
+            gap: 8.0,
+            wrap: false,
+            padding: [0.0; 4],
+            main: Align::Start,
+            cross: Align::Center,
+        }))
+        .with_children(vec![
+            Element::new(Tag::Li, "Item").with_children(vec![Element::new(Tag::A { href: Href::Page("about".into()) }, "Link").with_text("About")]),
+        ]);
+    menu.at.insert("wide".into(), Overrides { layout: None, width: None });
+    let home = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![
+            Element::new(Tag::Nav, "").with_children(vec![menu]),
+            Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn".into()) }, "Hero"),
+        ],
+    };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")] };
+    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+}
+
+#[test]
+fn a_saved_site_opens_equal_to_the_site_it_was_saved_from() {
+    let mut doc = Document::new(site());
+    let text = doc.save_json().unwrap();
+    let opened = Document::open_json(&text).unwrap();
+    assert_eq!(opened.site(), doc.site());
+}
+
+#[test]
+fn an_edited_site_round_trips_through_the_file() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::SetText { path: vec![1], text: Some("Hero text".into()), group: None }).unwrap();
+    doc.apply(Command::Duplicate { path: vec![0] }).unwrap();
+    let text = doc.save_json().unwrap();
+    let opened = Document::open_json(&text).unwrap();
+    assert_eq!(opened.site(), doc.site());
+}
+
+#[test]
+fn saving_clears_dirty_and_keeps_the_revision() {
+    let mut doc = Document::new(site());
+    assert!(!doc.is_dirty());
+    doc.apply(Command::SetName { path: vec![1], name: "Picture".into(), group: None }).unwrap();
+    assert!(doc.is_dirty());
+    let revision = doc.revision();
+    doc.save_json().unwrap();
+    assert!(!doc.is_dirty());
+    assert_eq!(doc.revision(), revision);
+}
+
+#[test]
+fn an_opened_document_is_clean_with_no_history() {
+    let text = Document::new(site()).save_json().unwrap();
+    let mut doc = Document::open_json(&text).unwrap();
+    assert!(!doc.is_dirty());
+    assert_eq!(doc.revision(), 0);
+    assert_eq!(doc.page(), 0);
+    assert_eq!(doc.selection(), None);
+    assert!(!doc.undo());
+}
+
+#[test]
+fn a_file_that_is_not_webcraft_is_refused() {
+    let text = r#"{"format":"something-else","version":1,"site":{}}"#;
+    assert_eq!(Document::open_json(text).unwrap_err(), EditError::File(FileError::BadFormat));
+}
+
+#[test]
+fn a_file_from_a_newer_version_is_refused() {
+    let text = Document::new(site()).save_json().unwrap().replacen("\"version\": 1", "\"version\": 7", 1);
+    assert_eq!(Document::open_json(&text).unwrap_err(), EditError::File(FileError::TooNew(7)));
+}
+
+#[test]
+fn text_that_is_not_json_is_refused() {
+    let err = Document::open_json("this is not a site").unwrap_err();
+    assert!(matches!(err, EditError::File(FileError::Json(_))), "got {err:?}");
+}

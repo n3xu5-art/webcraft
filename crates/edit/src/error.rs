@@ -1,0 +1,67 @@
+//! Why a command or a file operation is refused. Each refusal is a sentence the app can show.
+
+use std::fmt;
+
+use webcraft_model::file::FileError;
+
+use crate::ElementPath;
+
+/// A refused command, a page or element that doesn't exist, or a file that won't open or save.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EditError {
+    /// There is no page with this index.
+    NoPage(usize),
+    /// There is no element at this path.
+    NoElement(ElementPath),
+    /// The path is `[]`, the page body, and this command needs an element.
+    BodyPath,
+    /// A position in a list of children or pages is past the end; `len` is how many there are.
+    NoPosition { index: usize, len: usize },
+    /// An element can't be moved into itself or one of its own children.
+    MoveIntoItself,
+    /// A page name that is empty or uses anything but `a-z`, `0-9` and `-`.
+    BadSlug(String),
+    /// Another page already has this name.
+    DuplicateSlug(String),
+    /// A site needs at least one page.
+    LastPage,
+    /// A breakpoint with this id already exists.
+    BreakpointExists(String),
+    /// There is no breakpoint with this id.
+    NoBreakpoint(String),
+    /// A breakpoint's width is not a finite number of zero or more.
+    BadWidth,
+    /// The breakpoint can't be removed: this element, on this page, still overrides it.
+    Overridden { breakpoint: String, element: String, page: String },
+    /// A page still has links to it: the first one found, by the linking element's name and its page.
+    Linked { page: String, element: String, from: String },
+    /// The file could not be read or written.
+    File(FileError),
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            EditError::NoPage(index) => write!(f, "there is no page number {index}"),
+            EditError::NoElement(path) => write!(f, "there is no element at {path:?}"),
+            EditError::BodyPath => write!(f, "this needs an element, and the page body is not one"),
+            EditError::NoPosition { index, len } => write!(f, "position {index} is out of range; there are {len} places"),
+            EditError::MoveIntoItself => write!(f, "an element can't be moved into itself or into one of its own children"),
+            EditError::BadSlug(slug) => write!(f, "page name {slug:?} is empty or uses characters other than a-z, 0-9 and -"),
+            EditError::DuplicateSlug(slug) => write!(f, "another page is already called {slug:?}"),
+            EditError::LastPage => write!(f, "a site needs at least one page, so the last page can't be removed"),
+            EditError::BreakpointExists(id) => write!(f, "a breakpoint called {id:?} already exists"),
+            EditError::NoBreakpoint(id) => write!(f, "there is no breakpoint called {id:?}"),
+            EditError::BadWidth => write!(f, "a breakpoint's width must be a number of zero or more"),
+            EditError::Overridden { breakpoint, element, page } => {
+                write!(f, "breakpoint {breakpoint:?} can't be removed: element {element:?} on page {page:?} still overrides it")
+            }
+            EditError::Linked { page, element, from } => {
+                write!(f, "page {page:?} can't be removed while {element:?} on page {from:?} links to it")
+            }
+            EditError::File(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}

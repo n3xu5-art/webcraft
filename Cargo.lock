@@ -570,6 +570,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-edit"
+version = "0.0.1"
+dependencies = [
+ "webcraft-export",
+ "webcraft-model",
+]
+
+[[package]]
 name = "webcraft-export"
 version = "0.0.1"
 dependencies = [
