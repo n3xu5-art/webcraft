@@ -1,0 +1,23 @@
+[package]
+name = "webcraft-ui"
+description = "The WebCraft editor window: the six areas, menus, commands and file actions, drawn with egui. No file system, threads or dialogs: those go through the Files trait."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-model = { workspace = true }
+webcraft-edit = { workspace = true }
+webcraft-export = { workspace = true }
+egui = { workspace = true }
+craft-menu = { workspace = true }
+craft-keymap = { workspace = true }
+craft-ui = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true }
+egui = { workspace = true, features = ["default_fonts"] }
+
+[lints]
+workspace = true

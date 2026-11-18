@@ -1,0 +1,192 @@
+//! Every string a person sees goes through `tr`. This reads the crate's sources, finds every
+//! string literal, and checks that each one is either an argument of `tr(…)` (the user-visible
+//! ones, listed by running this test with `--nocapture`) or one of the literals below, which are
+//! not shown to anyone: command ids, shortcut chords, file extensions, accessibility glyph
+//! stand-ins and format templates with no words in them. A new literal fails this test until it
+//! is wrapped in `tr` or added here with the reason.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+/// Literals that are not user-visible text, each with why.
+const NOT_SHOWN: &[(&str, &str)] = &[
+    // Command ids (commands.rs).
+    ("file.new", "command id"),
+    ("file.open", "command id"),
+    ("file.save", "command id"),
+    ("file.save_as", "command id"),
+    ("file.export", "command id"),
+    ("edit.undo", "command id"),
+    ("edit.redo", "command id"),
+    ("view.code", "command id"),
+    ("view.problems", "command id"),
+    ("view.next_area", "command id"),
+    ("view.previous_area", "command id"),
+    ("help.about", "command id"),
+    ("app.quit", "command id"),
+    ("file.open_recent.", "command id prefix"),
+    ("file.no_recent", "command id"),
+    // Default shortcut chords, in craft-keymap's text form.
+    ("Cmd+N", "chord"),
+    ("Cmd+O", "chord"),
+    ("Cmd+S", "chord"),
+    ("Cmd+Shift+S", "chord"),
+    ("Cmd+E", "chord"),
+    ("Cmd+Q", "chord"),
+    ("Cmd+Z", "chord"),
+    ("Cmd+Shift+Z", "chord"),
+    ("Cmd+Y", "chord"),
+    ("Cmd+Shift+K", "chord"),
+    ("Cmd+Shift+M", "chord"),
+    ("F6", "chord"),
+    ("Shift+F6", "chord"),
+    // Format templates: punctuation and placeholders only, or a file name.
+    ("{}: {}", "template"),
+    ("{} ({})", "template"),
+    ("{name} ({}) — {}", "template; the words are tr() arguments"),
+    ("{name} — {}", "template; the words are tr() arguments"),
+    ("{what}: {why}", "template"),
+    ("{} {}", "template"),
+    ("{OPEN_RECENT}{index}", "command id with the recent file's index"),
+    ("", "the name of an element that has none"),
+    ("{count} {}", "template"),
+    ("{}.webcraft", "the file extension of a site"),
+    (". ", "punctuation"),
+    ("\\n- ", "a list bullet"),
+    // The glyphs the in-window menu bar uses, swapped for ones the default fonts can draw.
+    ("⋯", "the menu bar's own overflow mark, swapped for \u{2026}"),
+    ("…", "the glyph that replaces it"),
+    ("√", "check mark the default fonts can draw"),
+    ("•", "radio mark the default fonts can draw"),
+    // Identifiers.
+    ("index", "the slug of the first page"),
+    ("en", "a language tag"),
+    ("webcraft-menu", "egui panel id"),
+    ("webcraft-status", "egui panel id"),
+    ("webcraft-bottom", "egui panel id"),
+    ("webcraft-left", "egui panel id"),
+    ("webcraft-pages", "egui panel id"),
+    ("webcraft-properties", "egui panel id"),
+];
+
+/// One string literal found in a source file.
+struct Literal {
+    file: String,
+    line: usize,
+    text: String,
+    in_tr: bool,
+}
+
+fn scan(file: &str, src: &str) -> Vec<Literal> {
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut line = 1;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match (c, next) {
+            ('\n', _) => {
+                line += 1;
+                i += 1;
+            }
+            ('/', Some('/')) => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            ('/', Some('*')) => {
+                i += 2;
+                while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                    if chars[i] == '\n' {
+                        line += 1;
+                    }
+                    i += 1;
+                }
+                i += 2;
+            }
+            ('\'', _) => {
+                // A character literal ('x', '\n') or a lifetime ('a).
+                if next == Some('\\') {
+                    i += 2;
+                    while i < chars.len() && chars[i] != '\'' {
+                        i += 1;
+                    }
+                    i += 1;
+                } else if chars.get(i + 2) == Some(&'\'') {
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+            }
+            ('"', _) => {
+                let before: String = chars[..i].iter().collect();
+                let before = before.trim_end();
+                let in_tr = before.ends_with("tr(") && !before[..before.len() - 3].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                let start_line = line;
+                let mut text = String::new();
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    if chars[i] == '\\' {
+                        text.push(chars[i]);
+                        i += 1;
+                    }
+                    if chars[i] == '\n' {
+                        line += 1;
+                    }
+                    text.push(chars[i]);
+                    i += 1;
+                }
+                i += 1;
+                out.push(Literal { file: file.to_owned(), line: start_line, text, in_tr });
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+fn literals() -> Vec<Literal> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut out = Vec::new();
+    let mut files: Vec<_> =
+        std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "rs")).collect();
+    files.sort();
+    for path in files {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        out.extend(scan(&name, &std::fs::read_to_string(&path).unwrap()));
+    }
+    out
+}
+
+#[test]
+fn every_user_visible_string_goes_through_tr() {
+    let all = literals();
+    let allowed: BTreeSet<&str> = NOT_SHOWN.iter().map(|(text, _)| *text).collect();
+    let unknown: Vec<String> =
+        all.iter().filter(|l| !l.in_tr && !allowed.contains(l.text.as_str())).map(|l| format!("{}:{}: {:?}", l.file, l.line, l.text)).collect();
+    assert!(unknown.is_empty(), "string literals that are neither tr(…) nor listed as not shown:\n{}", unknown.join("\n"));
+
+    let visible: BTreeSet<&str> = all.iter().filter(|l| l.in_tr).map(|l| l.text.as_str()).collect();
+    println!("{} user-visible strings:", visible.len());
+    for text in &visible {
+        println!("  {text}");
+    }
+    assert!(visible.contains("Save") && visible.contains("Pages"), "the scan finds the strings it should");
+}
+
+#[test]
+fn the_allowlist_has_no_dead_entries() {
+    let all = literals();
+    let used: BTreeSet<&str> = all.iter().filter(|l| !l.in_tr).map(|l| l.text.as_str()).collect();
+    let dead: Vec<&str> = NOT_SHOWN.iter().map(|(text, _)| *text).filter(|text| !used.contains(text)).collect();
+    assert!(dead.is_empty(), "listed as not shown but not in the sources: {dead:?}");
+}
+
+#[test]
+fn the_scanner_reads_comments_chars_and_escapes() {
+    let src = "// \"in a comment\"\nlet a = tr(\"One\"); let b = 'x'; let c = '\\''; let d = \"a \\\" quote\"; fn f<'a>() {} /* \"c\" */ let e = tr( \"Two\" ); let g = other_tr(\"Three\");\n";
+    let found = scan("x.rs", src);
+    let seen: Vec<(&str, bool)> = found.iter().map(|l| (l.text.as_str(), l.in_tr)).collect();
+    assert_eq!(seen, [("One", true), ("a \\\" quote", false), ("Two", true), ("Three", false)]);
+}

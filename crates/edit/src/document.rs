@@ -42,11 +42,26 @@ impl Document {
         Ok(Self::new(from_json(text).map_err(EditError::File)?))
     }
 
-    /// The `.webcraft` text for the site. Clears `dirty`; the revision is unchanged.
-    pub fn save_json(&mut self) -> Result<String, EditError> {
-        let text = to_json(&self.site).map_err(EditError::File)?;
+    /// The `.webcraft` text for the site. Changes nothing: call [`Document::mark_saved`] once the
+    /// text has really been written, so a failed write leaves the document marked as changed.
+    pub fn to_json(&self) -> Result<String, EditError> {
+        to_json(&self.site).map_err(EditError::File)
+    }
+
+    /// Records that the site as it is now has been saved: `dirty` is cleared; the revision is
+    /// unchanged.
+    pub fn mark_saved(&mut self) {
         self.dirty = false;
-        Ok(text)
+    }
+
+    /// Whether [`Document::undo`] would do anything.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Whether [`Document::redo`] would do anything.
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
     }
 
     pub fn site(&self) -> &Site {

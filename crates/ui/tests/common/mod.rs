@@ -1,0 +1,151 @@
+//! A fake `Files` that records what it was asked and answers from a script, and a kittest
+//! harness around `App::ui` with the accessibility check on.
+
+#![allow(dead_code)]
+
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use egui::accesskit::Role;
+use egui::os::OperatingSystem;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::{Harness, kittest::NodeT};
+use webcraft_model::Site;
+
+pub mod slice;
+use webcraft_ui::{Answer, App, Ask, Files, Region};
+
+/// What the fake was asked, and what it was told to answer.
+#[derive(Default)]
+pub struct Log {
+    next: u64,
+    /// The kind of each question asked, in order: `open`, `save_as`, `export_folder`,
+    /// `confirm_discard`.
+    pub asks: Vec<String>,
+    /// The name or file name each question carried.
+    pub details: Vec<String>,
+    /// Answers to give to the next questions of a kind, one each.
+    pub script: HashMap<&'static str, VecDeque<Answer>>,
+    ready: Vec<(Ask, Answer)>,
+    /// Files that can be read.
+    pub files: HashMap<PathBuf, String>,
+    /// Files written, in order.
+    pub written: Vec<(PathBuf, String)>,
+    /// Folders the site was exported into.
+    pub exports: Vec<PathBuf>,
+    /// Messages told.
+    pub told: Vec<String>,
+    /// Make `write` fail with this.
+    pub write_fails: Option<String>,
+}
+
+impl Log {
+    pub fn answer(&mut self, kind: &'static str, answer: Answer) {
+        self.script.entry(kind).or_default().push_back(answer);
+    }
+}
+
+pub struct Fake(pub Rc<RefCell<Log>>);
+
+impl Fake {
+    fn ask(&mut self, kind: &'static str, detail: &str) -> Ask {
+        let mut log = self.0.borrow_mut();
+        log.next += 1;
+        let ask = Ask(log.next);
+        log.asks.push(kind.to_owned());
+        log.details.push(detail.to_owned());
+        if let Some(answer) = log.script.get_mut(kind).and_then(VecDeque::pop_front) {
+            log.ready.push((ask, answer));
+        }
+        ask
+    }
+}
+
+impl Files for Fake {
+    fn open(&mut self) -> Ask {
+        self.ask("open", "")
+    }
+    fn save_as(&mut self, suggested: &str) -> Ask {
+        self.ask("save_as", suggested)
+    }
+    fn export_folder(&mut self) -> Ask {
+        self.ask("export_folder", "")
+    }
+    fn confirm_discard(&mut self, name: &str) -> Ask {
+        self.ask("confirm_discard", name)
+    }
+    fn read(&mut self, path: &Path) -> Result<String, String> {
+        self.0.borrow().files.get(path).cloned().ok_or_else(|| "no such file".to_owned())
+    }
+    fn write(&mut self, path: &Path, text: &str) -> Result<(), String> {
+        let mut log = self.0.borrow_mut();
+        if let Some(why) = log.write_fails.clone() {
+            return Err(why);
+        }
+        log.written.push((path.to_owned(), text.to_owned()));
+        Ok(())
+    }
+    fn write_site(&mut self, dir: &Path, site: &Site) -> Result<usize, String> {
+        self.0.borrow_mut().exports.push(dir.to_owned());
+        webcraft_export::export(site).map(|files| files.len()).map_err(|e| e.to_string())
+    }
+    fn tell(&mut self, message: &str) {
+        self.0.borrow_mut().told.push(message.to_owned());
+    }
+    fn answers(&mut self) -> Vec<(Ask, Answer)> {
+        std::mem::take(&mut self.0.borrow_mut().ready)
+    }
+}
+
+/// An editor with a fake `Files`, in a harness that checks every widget a person can act on has
+/// a name after each run.
+pub fn editor() -> (Harness<'static, App>, Rc<RefCell<Log>>) {
+    let log = Rc::new(RefCell::new(Log::default()));
+    let app = App::new(Box::new(Fake(log.clone())));
+    (harness(app), log)
+}
+
+pub fn harness(app: App) -> Harness<'static, App> {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1100.0, 720.0))
+        .with_os(OperatingSystem::Nix)
+        .with_accessibility_check(true)
+        .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+    harness.run();
+    harness
+}
+
+/// The name of the node that has the keyboard, if any.
+pub fn focused(harness: &Harness<'_, App>) -> Option<String> {
+    harness.root().children_recursive().find(|n| n.accesskit_node().is_focused()).and_then(|n| n.accesskit_node().label())
+}
+
+/// The role and name of the node that has the keyboard.
+pub fn focused_role(harness: &Harness<'_, App>) -> Option<(Role, String)> {
+    harness
+        .root()
+        .children_recursive()
+        .find(|n| n.accesskit_node().is_focused())
+        .map(|n| (n.accesskit_node().role(), n.accesskit_node().label().unwrap_or_default()))
+}
+
+pub fn press(harness: &mut Harness<'_, App>, key: egui::Key) {
+    harness.key_press(key);
+    harness.run();
+}
+
+pub fn press_with(harness: &mut Harness<'_, App>, modifiers: egui::Modifiers, key: egui::Key) {
+    harness.key_press_modifiers(modifiers, key);
+    harness.run();
+}
+
+pub fn region_names() -> Vec<&'static str> {
+    Region::ALL.iter().map(|r| r.name()).collect()
+}
+
+/// Whether a node with this role and name is in the tree.
+pub fn has(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
+    harness.query_by_role_and_label(role, label).is_some()
+}

@@ -32,8 +32,8 @@ fn site() -> Site {
 
 #[test]
 fn a_saved_site_opens_equal_to_the_site_it_was_saved_from() {
-    let mut doc = Document::new(site());
-    let text = doc.save_json().unwrap();
+    let doc = Document::new(site());
+    let text = doc.to_json().unwrap();
     let opened = Document::open_json(&text).unwrap();
     assert_eq!(opened.site(), doc.site());
 }
@@ -43,26 +43,27 @@ fn an_edited_site_round_trips_through_the_file() {
     let mut doc = Document::new(site());
     doc.apply(Command::SetText { path: vec![1], text: Some("Hero text".into()), group: None }).unwrap();
     doc.apply(Command::Duplicate { path: vec![0] }).unwrap();
-    let text = doc.save_json().unwrap();
+    let text = doc.to_json().unwrap();
     let opened = Document::open_json(&text).unwrap();
     assert_eq!(opened.site(), doc.site());
 }
 
 #[test]
-fn saving_clears_dirty_and_keeps_the_revision() {
+fn marking_saved_clears_dirty_and_keeps_the_revision() {
     let mut doc = Document::new(site());
     assert!(!doc.is_dirty());
     doc.apply(Command::SetName { path: vec![1], name: "Picture".into(), group: None }).unwrap();
     assert!(doc.is_dirty());
     let revision = doc.revision();
-    doc.save_json().unwrap();
+    doc.to_json().unwrap();
+    doc.mark_saved();
     assert!(!doc.is_dirty());
     assert_eq!(doc.revision(), revision);
 }
 
 #[test]
 fn an_opened_document_is_clean_with_no_history() {
-    let text = Document::new(site()).save_json().unwrap();
+    let text = Document::new(site()).to_json().unwrap();
     let mut doc = Document::open_json(&text).unwrap();
     assert!(!doc.is_dirty());
     assert_eq!(doc.revision(), 0);
@@ -79,7 +80,7 @@ fn a_file_that_is_not_webcraft_is_refused() {
 
 #[test]
 fn a_file_from_a_newer_version_is_refused() {
-    let text = Document::new(site()).save_json().unwrap().replacen("\"version\": 1", "\"version\": 7", 1);
+    let text = Document::new(site()).to_json().unwrap().replacen("\"version\": 1", "\"version\": 7", 1);
     assert_eq!(Document::open_json(&text).unwrap_err(), EditError::File(FileError::TooNew(7)));
 }
 
@@ -87,4 +88,12 @@ fn a_file_from_a_newer_version_is_refused() {
 fn text_that_is_not_json_is_refused() {
     let err = Document::open_json("this is not a site").unwrap_err();
     assert!(matches!(err, EditError::File(FileError::Json(_))), "got {err:?}");
+}
+
+#[test]
+fn producing_the_text_does_not_mark_the_document_saved() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::SetName { path: vec![1], name: "Picture".into(), group: None }).unwrap();
+    doc.to_json().unwrap();
+    assert!(doc.is_dirty(), "only mark_saved, after a real write, clears dirty");
 }

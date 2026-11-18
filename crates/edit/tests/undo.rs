@@ -70,7 +70,8 @@ fn undo_and_redo_restore_the_page_and_the_selection() {
 fn undo_and_redo_set_dirty_and_raise_the_revision() {
     let mut doc = Document::new(site());
     doc.apply(Command::SetName { path: vec![0, 0], name: "Head".into(), group: None }).unwrap();
-    doc.save_json().unwrap();
+    doc.to_json().unwrap();
+    doc.mark_saved();
     assert!(!doc.is_dirty());
     let revision = doc.revision();
     assert!(doc.undo());
@@ -206,4 +207,14 @@ fn a_merged_edit_still_changes_the_site_and_the_revision() {
     doc.apply(set_text("He", Some(1))).unwrap();
     assert_eq!(doc.revision(), revision + 1);
     assert_eq!(text_of_title(&doc).as_deref(), Some("He"));
+}
+
+#[test]
+fn can_undo_and_can_redo_say_what_undo_and_redo_would_do() {
+    let mut doc = Document::new(site());
+    assert!(!doc.can_undo() && !doc.can_redo());
+    doc.apply(Command::SetName { path: vec![0, 0], name: "Head".into(), group: None }).unwrap();
+    assert!(doc.can_undo() && !doc.can_redo());
+    assert!(doc.undo());
+    assert!(!doc.can_undo() && doc.can_redo());
 }

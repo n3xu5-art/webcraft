@@ -1,0 +1,21 @@
+//! The WebCraft editor window: the six areas of `docs/editor.md` §4 as named, keyboard-reachable
+//! regions, the menus and shortcuts, files and undo. The panels' contents come in later briefs.
+//!
+//! This crate draws with egui and reads and changes the document through `webcraft-edit`. It
+//! touches no file system, thread or dialog: those go through [`Files`], which the desktop app
+//! implements. Every string a person sees goes through [`tr`].
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+mod app;
+mod commands;
+mod files;
+mod i18n;
+mod regions;
+mod site;
+
+pub use app::App;
+pub use craft_keymap::{CommandRef, Platform};
+pub use files::{Answer, Ask, Choice, Files};
+pub use i18n::tr;
+pub use regions::Region;
+pub use site::blank_site;

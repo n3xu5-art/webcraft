@@ -1,0 +1,92 @@
+//! The slice site of `crates/export/tests/slice.rs`: two pages, a header, cards, a footer. It
+//! exports to three files (`index.html`, `about.html`, `style.css`).
+
+#![allow(dead_code)]
+
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Site, Stack, Style, Tag, Track};
+
+fn stack(direction: Direction, gap: f64, padding: f64) -> Layout {
+    Layout::Stack(Stack { direction, gap, wrap: false, padding: [padding; 4], main: Align::Start, cross: Align::Stretch })
+}
+
+fn link(text: &str, to: &str) -> Element {
+    Element::new(Tag::Li, "Item").with_children(vec![Element::new(Tag::A { href: Href::Page(to.into()) }, "Link").with_text(text)])
+}
+
+fn header() -> Element {
+    let mut nav_list = Element::new(Tag::Ul, "Menu")
+        .with_layout(stack(Direction::Column, 8.0, 0.0))
+        .with_children(vec![link("Home", "index"), link("About", "about")]);
+    nav_list.at.insert("wide".into(), Overrides { layout: Some(stack(Direction::Row, 24.0, 0.0)), width: None });
+    let mut bar = Element::new(Tag::Header, "Site header")
+        .with_layout(Layout::Stack(Stack {
+            direction: Direction::Column,
+            gap: 12.0,
+            wrap: false,
+            padding: [16.0; 4],
+            main: Align::Start,
+            cross: Align::Start,
+        }))
+        .with_children(vec![Element::new(Tag::Nav, "").with_children(vec![nav_list])]);
+    bar.style = Style { background: Some("#1d2a3a".into()), color: Some("#ffffff".into()), font_size: None };
+    bar.at.insert(
+        "wide".into(),
+        Overrides {
+            layout: Some(Layout::Stack(Stack {
+                direction: Direction::Row,
+                gap: 12.0,
+                wrap: false,
+                padding: [16.0, 32.0, 16.0, 32.0],
+                main: Align::SpaceBetween,
+                cross: Align::Center,
+            })),
+            width: None,
+        },
+    );
+    bar
+}
+
+pub fn slice_site() -> Site {
+    let mut title = Element::new(Tag::Heading(1), "Title").with_text("Plain files you own");
+    title.style.font_size = Some(40.0);
+    let mut intro = Element::new(Tag::P, "Intro").with_text("Draw a page, get HTML & CSS that reflows.");
+    intro.width = Length::Max(640.0);
+    let card = |h: &str, t: &str| {
+        Element::new(Tag::Article, "Card")
+            .with_layout(stack(Direction::Column, 8.0, 16.0))
+            .with_children(vec![Element::new(Tag::Heading(2), "").with_text(h), Element::new(Tag::P, "").with_text(t)])
+    };
+    let mut cards = Element::new(Tag::Section, "Cards")
+        .with_layout(Layout::Grid(Grid { columns: vec![Track::Fr(1.0)], gap: 16.0, padding: [0.0; 4] }))
+        .with_children(vec![card("Semantic", "Real elements, not boxes."), card("Responsive", "Breakpoints from small up.")]);
+    cards.at.insert(
+        "wide".into(),
+        Overrides { layout: Some(Layout::Grid(Grid { columns: vec![Track::Fr(1.0), Track::Fr(1.0)], gap: 16.0, padding: [0.0; 4] })), width: None },
+    );
+    let home = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![
+            header(),
+            Element::new(Tag::Main, "Content").with_layout(stack(Direction::Column, 24.0, 16.0)).with_children(vec![
+                title,
+                intro,
+                Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn on a canvas".into()) }, "Hero"),
+                cards,
+            ]),
+            Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
+        ],
+    };
+    let about = Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![
+            header(),
+            Element::new(Tag::Main, "").with_children(vec![
+                Element::new(Tag::Heading(1), "").with_text("About"),
+                Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Divider"),
+            ]),
+        ],
+    };
+    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+}
