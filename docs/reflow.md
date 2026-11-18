@@ -146,7 +146,14 @@ A grid is tried only when steps 4 and 5 fail and there are at least 4 children.
 5. **Gap:** the median of the gaps between neighbouring columns. If the median gap between rows
    differs from it by more than `TOL`, keep the column gap and add the note **row gap differs**
    (the model has one gap; §9).
-6. **Padding** as for a stack, from the outermost children.
+6. **Padding** as for a stack, from the outermost children, with the free-space rule on each axis
+   (a grid has no alignment, so a free side just copies the other, or is 0).
+7. **Sizes:** every child is `Auto` both ways; the tracks size the cells.
+8. **Items** in reading order, row by row and left to right in each row, with `Reordered` when
+   that differs from the given order. Notes come in this order: `FixedColumns`, `RowGapDiffers`,
+   `Reordered`.
+9. Column gap: each column's start minus the previous column's end (its widest child's end). Row
+   gap: each row's start minus the previous row's lowest end.
 
 ## 6. Cuts: nesting when nothing simpler fits
 

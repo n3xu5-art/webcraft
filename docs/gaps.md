@@ -191,7 +191,8 @@ children gives `Flow` with no items; a NaN width gives `BadRect`; one child give
 **Tests** (`tests/grid.rs`): examples 4, 5 and 14 (14 is `Tangled`: no grid, and no cuts yet,
 which is still the right answer after WC-06c), plus: a 2 × 2 grid whose columns are 200 and 400
 wide gives `Fr(1.0)` and `Fr(2.0)`; columns 200 and 333 give `Px` with `FixedColumns`; a grid
-with a hole in its middle row is not a grid.
+with a hole in its middle row is not a grid (assert only that the result isn't `Layout::Grid`, so
+the test still holds once WC-06c adds cuts).
 
 **Done when:** `cargo xtask ci` passes, and WC-06a's tests still pass unchanged.
 
