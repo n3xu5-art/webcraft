@@ -405,7 +405,7 @@ range is an error; a 300-deep tree is refused.
 **Done when:** `cargo xtask ci` passes; the only golden change is item 2's lines.
 ---
 
-### WC-07d: the editor window (`crates/ui`, `apps/webcraft`) · Sonnet (reviewed by the strongest model) · after WC-07c
+### WC-07d: the editor window (`crates/ui`, `apps/webcraft`) · Sonnet (reviewed by the strongest model) · **done** (`f17d2da`)
 
 A window with the shell every Craft app has, the six areas of `docs/editor.md` §4 as named,
 keyboard-reachable regions (mostly empty for now), menus, files, and undo, with accessibility
