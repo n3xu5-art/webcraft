@@ -120,7 +120,10 @@ golden files; a missing input file exits 1 with one line on stderr.
 Colours and sizes chosen once and reused (the suite's "variables") should be written as
 `:root { --name: value; }` and used as `var(--name)`. Needs a decision first: where tokens live in
 the model (`Site.tokens`?), how an element refers to one, and how modes (light/dark) map to
-`@media (prefers-color-scheme)`. Write that into `docs/design.md`, then split into an *any* brief.
+`@media (prefers-color-scheme)`. Also: the exported page sets no background, text colour or
+`color-scheme` of its own (seen 2026-11-18 when a dark-mode browser pane drew it transparent over
+dark), so themes should declare all three. Write that into `docs/design.md`, then split into an
+*any* brief.
 
 ---
 
@@ -347,7 +350,7 @@ must be empty.
 
 ---
 
-### WC-07c: the preview (`crates/preview`), and export's base rules · any (reviewed by the strongest model) · after WC-07b
+### WC-07c: the preview (`crates/preview`), and export's base rules · any (reviewed by the strongest model) · **done** (`b0e42c8`)
 
 **May change:** new `crates/preview/`; `crates/style/src/` (base rules, item 1); the base
 stylesheet in `crates/export/src/lib.rs` (`Css::finish`) and the golden `style.css` (blessed, item

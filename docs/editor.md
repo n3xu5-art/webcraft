@@ -70,6 +70,9 @@ would put the element, at the width you're looking at.
   parent in the preview, where a browser shrinks it to its content. Inside a stack or grid, which
   is where reflow puts things, children are blocks in both and they agree. The difference only
   changes where such an element can be clicked on the canvas. (Found reviewing WC-07c.)
+- **Checked against a browser** (2026-11-18, the slice site at 1024 px): every box that doesn't
+  depend on text width matched to 0.1 px (header, `h1`, intro, both cards, the list's indent).
+  Text widths differ, as expected with the fixed test measure.
 - **Text** is measured and drawn with egui's text layout, through a small `MeasureText` trait in
   `preview`, so tests use a fixed-width measure and the app uses egui's. The canvas uses the
   default sans-serif; export adds `font-family: system-ui, sans-serif` on `body` so the two start
