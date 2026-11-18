@@ -1,0 +1,336 @@
+//! Lays out a page at one width the way a browser would, so the editor's canvas draws each element
+//! where the exported page puts it.
+//!
+//! Each element's style comes from `webcraft_style::resolve`, the same meaning the exporter writes
+//! as CSS, and goes to taffy (block, flexbox and grid). Text is measured through [`MeasureText`]:
+//! the app passes egui's text layout, tests pass [`FixedMeasure`]. Nothing here draws anything.
+//!
+//! Positions are in page coordinates, unrounded (taffy's own rounding to whole pixels is switched
+//! off, so a box at 0.5 px stays at 0.5 px).
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+use taffy::geometry::{Rect as TRect, Size as TSize};
+use taffy::style::{
+    AlignContent, AlignItems, AvailableSpace, Dimension, Display as TDisplay, FlexDirection, FlexWrap, GridTemplateComponent, LengthPercentage,
+    MinTrackSizingFunction, Style as TStyle, TrackSizingFunction,
+};
+use taffy::style_helpers::{auto, fr, length, minmax, percent, zero};
+use taffy::tree::NodeId;
+use taffy::{TaffyTree, compute_leaf_layout};
+use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Site, Tag, Track};
+use webcraft_style::{
+    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout, effective_width, number, resolve,
+};
+
+/// The deepest element tree that is laid out; deeper is refused. One value, shared with export.
+pub use webcraft_style::MAX_DEPTH;
+
+/// The size of an image that has no width or height of its own, in CSS pixels.
+const IMAGE_WIDTH: f32 = 150.0;
+const IMAGE_HEIGHT: f32 = 100.0;
+
+/// Measures text. The app implements this with egui's text layout; tests use [`FixedMeasure`].
+pub trait MeasureText {
+    /// The width and height of `text` at `font_size` CSS pixels, wrapped to `max_width` if given.
+    fn measure(&self, text: &str, font_size: f64, max_width: Option<f64>) -> (f64, f64);
+}
+
+/// A measure with fixed metrics, so tests can work out the expected boxes by hand: every character
+/// is half the font size wide, a line is [`LINE_HEIGHT`] times the font size high, and text wraps
+/// between characters at `max_width`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FixedMeasure;
+
+impl MeasureText for FixedMeasure {
+    fn measure(&self, text: &str, font_size: f64, max_width: Option<f64>) -> (f64, f64) {
+        let n = text.chars().count();
+        if n == 0 {
+            return (0.0, 0.0);
+        }
+        let char_width = 0.5 * font_size;
+        let per_line = match max_width {
+            Some(w) if char_width > 0.0 => ((w / char_width).floor() as usize).max(1),
+            _ => n,
+        };
+        let lines = n.div_ceil(per_line);
+        let width = per_line.min(n) as f64 * char_width;
+        (width, lines as f64 * LINE_HEIGHT * font_size)
+    }
+}
+
+/// One element's box on the page, in page coordinates. Text and the body have no box of their own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    /// Child indices from the page body down to the element.
+    pub path: Vec<usize>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// Why a page can't be laid out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreviewError {
+    /// The page index is past the last page of the site.
+    NoSuchPage(usize),
+    /// The page nests elements more than [`MAX_DEPTH`] deep. It holds the page's slug.
+    TooDeep(String),
+    /// A number the style refuses (see `webcraft_style::StyleError`).
+    Style(StyleError),
+    /// taffy failed. It is the debug text of taffy's error.
+    Layout(String),
+}
+
+impl std::fmt::Display for PreviewError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PreviewError::NoSuchPage(i) => write!(f, "there is no page {i}"),
+            PreviewError::TooDeep(p) => write!(f, "page {p:?} nests elements more than {MAX_DEPTH} deep"),
+            PreviewError::Style(e) => e.fmt(f),
+            PreviewError::Layout(e) => write!(f, "layout failed: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for PreviewError {}
+
+/// What a taffy leaf is: text to measure, or an image with a default size.
+enum Leaf {
+    Text { text: String, font_size: f64 },
+    Image,
+}
+
+/// One element that gets a box, in document order.
+struct Entry {
+    path: Vec<usize>,
+    node: NodeId,
+    /// The index in the entries of the element around this one (`None` for a top-level element).
+    parent: Option<usize>,
+}
+
+/// Lays out `page` of `site` at `width` CSS pixels and returns one [`Placed`] per element, in
+/// document order. The body is a block `width` wide; each element's style is resolved at this width.
+pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureText) -> Result<Vec<Placed>, PreviewError> {
+    let p = site.pages.get(page).ok_or(PreviewError::NoSuchPage(page))?;
+    let width = number(width, "the width").map_err(PreviewError::Style)?;
+    for b in &site.breakpoints {
+        number(b.min_width, "a breakpoint's width").map_err(PreviewError::Style)?;
+    }
+    let mut bps: Vec<Breakpoint> = site.breakpoints.clone();
+    bps.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
+    let upto: Vec<Breakpoint> = bps.into_iter().filter(|b| b.min_width <= width).collect();
+
+    let mut build = Build { tree: TaffyTree::new(), upto, slug: &p.slug, out: Vec::new() };
+    build.tree.disable_rounding();
+    let mut kids = Vec::with_capacity(p.body.len());
+    for (i, el) in p.body.iter().enumerate() {
+        kids.push(build.element(el, vec![i], None, None, 16.0, 1)?);
+    }
+    let body_style = TStyle { display: TDisplay::Block, size: TSize { width: length(width), height: auto() }, ..TStyle::default() };
+    let body = build.tree.new_with_children(body_style, &kids).map_err(layout_err)?;
+
+    let available = TSize { width: AvailableSpace::Definite(width as f32), height: AvailableSpace::MaxContent };
+    build
+        .tree
+        .compute_layout_with_measure(body, available, |inputs, _, leaf, style| {
+            compute_leaf_layout(inputs, style, |_, _| 0.0, |known, space| leaf_size(measure, leaf, known, space))
+        })
+        .map_err(layout_err)?;
+
+    // Entries come parents first, so each element's parent's page position is already known.
+    let mut at: Vec<(f64, f64)> = Vec::with_capacity(build.out.len());
+    let mut placed = Vec::with_capacity(build.out.len());
+    for e in &build.out {
+        let l = build.tree.layout(e.node).map_err(layout_err)?;
+        let (ox, oy) = e.parent.and_then(|i| at.get(i).copied()).unwrap_or((0.0, 0.0));
+        let x = ox + f64::from(l.location.x);
+        let y = oy + f64::from(l.location.y);
+        at.push((x, y));
+        placed.push(Placed { path: e.path.clone(), x, y, w: f64::from(l.size.width), h: f64::from(l.size.height) });
+    }
+    Ok(placed)
+}
+
+/// The tree being built for one page, and the entries for the elements that get a box.
+struct Build<'a> {
+    tree: TaffyTree<Leaf>,
+    /// The breakpoints at or below the width, sorted by width.
+    upto: Vec<Breakpoint>,
+    slug: &'a str,
+    out: Vec<Entry>,
+}
+
+impl<'a> Build<'a> {
+    /// Adds `el` and its children and returns its node. `parent_layout` is the parent's layout at
+    /// this width; `parent_font` is the parent's font size, which the element inherits.
+    fn element(
+        &mut self,
+        el: &'a Element,
+        path: Vec<usize>,
+        parent: Option<usize>,
+        parent_layout: Option<&'a Layout>,
+        parent_font: f64,
+        depth: usize,
+    ) -> Result<NodeId, PreviewError> {
+        if depth > MAX_DEPTH {
+            return Err(PreviewError::TooDeep(self.slug.to_owned()));
+        }
+        let font_size = match el.style.font_size {
+            Some(f) => number(f, "a font size").map_err(PreviewError::Style)?,
+            None => match el.tag {
+                Tag::Heading(_) => default_font_size(&el.tag),
+                _ => parent_font,
+            },
+        };
+        let own_layout = effective_layout(el, &self.upto);
+        let resolved = resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout).map_err(PreviewError::Style)?;
+        let style = taffy_style(&resolved, &el.tag);
+
+        let is_image = matches!(el.tag, Tag::Img { .. });
+        let node = if is_image {
+            self.tree.new_leaf_with_context(style, Leaf::Image).map_err(layout_err)?
+        } else {
+            self.tree.new_with_children(style, &[]).map_err(layout_err)?
+        };
+        let idx = self.out.len();
+        self.out.push(Entry { path: path.clone(), node, parent });
+        if is_image {
+            return Ok(node);
+        }
+
+        // The text is a leaf placed before the children, as the browser's anonymous box is.
+        let mut kids = Vec::with_capacity(el.children.len().saturating_add(1));
+        if let Some(text) = &el.text {
+            let leaf = Leaf::Text { text: text.clone(), font_size };
+            kids.push(self.tree.new_leaf_with_context(TStyle::default(), leaf).map_err(layout_err)?);
+        }
+        for (i, child) in el.children.iter().enumerate() {
+            let mut child_path = path.clone();
+            child_path.push(i);
+            kids.push(self.element(child, child_path, Some(idx), Some(own_layout), font_size, depth.saturating_add(1))?);
+        }
+        self.tree.set_children(node, &kids).map_err(layout_err)?;
+        Ok(node)
+    }
+}
+
+/// The taffy size of a leaf: its known size, else what it measures (an image's default size).
+fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Option<f32>>, space: TSize<AvailableSpace>) -> TSize<f32> {
+    match leaf {
+        Some(Leaf::Text { text, font_size }) => {
+            let max_width = match (known.width, space.width) {
+                (Some(w), _) => Some(f64::from(w)),
+                (None, AvailableSpace::Definite(w)) => Some(f64::from(w)),
+                (None, AvailableSpace::MinContent) => Some(0.0),
+                (None, AvailableSpace::MaxContent) => None,
+            };
+            let (w, h) = measure.measure(text.as_str(), *font_size, max_width);
+            TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
+        }
+        Some(Leaf::Image) => TSize { width: known.width.unwrap_or(IMAGE_WIDTH), height: known.height.unwrap_or(IMAGE_HEIGHT) },
+        None => TSize { width: known.width.unwrap_or(0.0), height: known.height.unwrap_or(0.0) },
+    }
+}
+
+/// The taffy style for a resolved element.
+fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
+    let mut s = TStyle::default();
+    match &r.display {
+        Display::Block => s.display = TDisplay::Block,
+        Display::Flex { direction, wrap, justify, align, gap } => {
+            let (justify, align) = (*justify, *align);
+            s.display = TDisplay::Flex;
+            s.flex_direction = match direction {
+                Direction::Row => FlexDirection::Row,
+                Direction::Column => FlexDirection::Column,
+            };
+            s.flex_wrap = if *wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap };
+            // `None` is the browser's default (start, or stretch across), as `resolve` says.
+            s.justify_content = justify.map_or(AlignContent::NORMAL, content_alignment);
+            s.align_items = align.map_or(AlignItems::STRETCH, item_alignment);
+            s.gap = gap_size(*gap);
+        }
+        Display::Grid { columns, gap } => {
+            s.display = TDisplay::Grid;
+            s.grid_template_columns = columns.iter().map(|t| GridTemplateComponent::Single(track(t))).collect();
+            s.gap = gap_size(*gap);
+        }
+    }
+    // A list is indented by `LIST_INDENT` unless its own padding says otherwise (the class rule
+    // beats the `ul` rule in CSS, so any padding above 0 replaces the indent).
+    let [top, right, bottom, left] = r.padding;
+    let indent = matches!(tag, Tag::Ul | Tag::Ol) && r.padding.iter().all(|v| *v <= 0.0);
+    let left = if indent { LIST_INDENT } else { left };
+    s.padding = TRect { top: length(top), right: length(right), bottom: length(bottom), left: length(left) };
+
+    let mut grows = false;
+    for (size, prop) in [(r.width, Axis::Width), (r.height, Axis::Height)] {
+        match size {
+            Size::Auto => {}
+            Size::Grow => grows = true,
+            Size::Full => match prop {
+                Axis::Width => s.size.width = percent(1.0),
+                Axis::Height => s.size.height = percent(1.0),
+            },
+            Size::Px(p) => match prop {
+                Axis::Width => s.size.width = length(p),
+                Axis::Height => s.size.height = length(p),
+            },
+            Size::Max(p) => match prop {
+                Axis::Width => s.max_size.width = length(p),
+                Axis::Height => s.max_size.height = length(p),
+            },
+        }
+    }
+    if grows {
+        // `flex: 1 1 0`: the element shares the parent's main axis.
+        s.flex_grow = 1.0;
+        s.flex_shrink = 1.0;
+        s.flex_basis = length::<f64, Dimension>(0.0);
+    }
+    s
+}
+
+#[derive(Clone, Copy)]
+enum Axis {
+    Width,
+    Height,
+}
+
+fn content_alignment(a: Align) -> AlignContent {
+    match a {
+        Align::Start => AlignContent::FLEX_START,
+        Align::End => AlignContent::FLEX_END,
+        Align::Center => AlignContent::CENTER,
+        Align::Stretch => AlignContent::STRETCH,
+        Align::SpaceBetween => AlignContent::SPACE_BETWEEN,
+    }
+}
+
+fn item_alignment(a: Align) -> AlignItems {
+    match a {
+        Align::Start => AlignItems::FLEX_START,
+        Align::End => AlignItems::FLEX_END,
+        Align::Center => AlignItems::CENTER,
+        // Stretch is the default, and `resolve` never passes space-between across the cross axis.
+        Align::Stretch | Align::SpaceBetween => AlignItems::STRETCH,
+    }
+}
+
+/// A grid column as taffy sizes it: `minmax(0, Nfr)`, a fixed length, or `auto`.
+fn track(t: &Track) -> TrackSizingFunction {
+    match t {
+        Track::Fr(f) => minmax::<TrackSizingFunction>(zero::<MinTrackSizingFunction>(), fr(*f)),
+        Track::Px(p) => length::<f64, TrackSizingFunction>(*p),
+        Track::Auto => auto::<TrackSizingFunction>(),
+    }
+}
+
+fn gap_size(g: f64) -> TSize<LengthPercentage> {
+    TSize { width: length(g), height: length(g) }
+}
+
+fn layout_err(e: taffy::TaffyError) -> PreviewError {
+    PreviewError::Layout(format!("{e:?}"))
+}

@@ -8,7 +8,11 @@
 //! number is refused with [`StyleError::BadNumber`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Length, Track};
+use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Length, Tag, Track};
+
+/// The deepest element tree that is exported or laid out. Deeper trees are refused rather than
+/// recursed into. Export, the preview and the page check all use this one value.
+pub const MAX_DEPTH: usize = 256;
 
 /// How an element's children are laid out at one width.
 #[derive(Clone, Debug, PartialEq)]
@@ -140,4 +144,27 @@ pub fn effective_layout<'a>(el: &'a Element, upto: &[Breakpoint]) -> &'a Layout 
 /// The width that applies at the widest breakpoint in `upto` that has a width override for `el`.
 pub fn effective_width(el: &Element, upto: &[Breakpoint]) -> Length {
     upto.iter().filter_map(|b| el.at.get(&b.id).and_then(|o| o.width)).next_back().unwrap_or(el.width)
+}
+
+/// The indent of a list's items, in CSS pixels. The browser's own is 40; the exported stylesheet and
+/// the preview both use this one.
+pub const LIST_INDENT: f64 = 24.0;
+
+/// The line height as a multiple of the font size, in the exported stylesheet and the preview.
+pub const LINE_HEIGHT: f64 = 1.2;
+
+/// The font size an element has when it sets none, in CSS pixels: the headings' sizes (`h1` to `h6`,
+/// a level outside 1 to 6 is the nearest one) and 16 for everything else.
+pub fn default_font_size(tag: &Tag) -> f64 {
+    match tag {
+        Tag::Heading(level) => match (*level).clamp(1, 6) {
+            1 => 32.0,
+            2 => 24.0,
+            3 => 18.72,
+            4 => 16.0,
+            5 => 13.28,
+            _ => 10.72,
+        },
+        _ => 16.0,
+    }
 }

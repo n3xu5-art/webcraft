@@ -1,0 +1,172 @@
+//! `layout_page` on the slice site (the same builder as `webcraft-export`'s `tests/slice.rs`), at
+//! 1024 and 375 CSS pixels, with `FixedMeasure`. The expected values are worked out by hand in the
+//! comments: a character is half its font size wide, and a line is 1.2 times the font size high.
+
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Site, Stack, Style, Tag, Track};
+use webcraft_preview::{FixedMeasure, Placed, PreviewError, layout_page};
+
+fn stack(direction: Direction, gap: f64, padding: f64) -> Layout {
+    Layout::Stack(Stack { direction, gap, wrap: false, padding: [padding; 4], main: Align::Start, cross: Align::Stretch })
+}
+
+fn link(text: &str, to: &str) -> Element {
+    Element::new(Tag::Li, "Item").with_children(vec![Element::new(Tag::A { href: Href::Page(to.into()) }, "Link").with_text(text)])
+}
+
+fn header() -> Element {
+    let mut nav_list = Element::new(Tag::Ul, "Menu")
+        .with_layout(stack(Direction::Column, 8.0, 0.0))
+        .with_children(vec![link("Home", "index"), link("About", "about")]);
+    nav_list.at.insert("wide".into(), Overrides { layout: Some(stack(Direction::Row, 24.0, 0.0)), width: None });
+    let mut bar = Element::new(Tag::Header, "Site header")
+        .with_layout(Layout::Stack(Stack {
+            direction: Direction::Column,
+            gap: 12.0,
+            wrap: false,
+            padding: [16.0; 4],
+            main: Align::Start,
+            cross: Align::Start,
+        }))
+        .with_children(vec![Element::new(Tag::Nav, "").with_children(vec![nav_list])]);
+    bar.style = Style { background: Some("#1d2a3a".into()), color: Some("#ffffff".into()), font_size: None };
+    bar.at.insert(
+        "wide".into(),
+        Overrides {
+            layout: Some(Layout::Stack(Stack {
+                direction: Direction::Row,
+                gap: 12.0,
+                wrap: false,
+                padding: [16.0, 32.0, 16.0, 32.0],
+                main: Align::SpaceBetween,
+                cross: Align::Center,
+            })),
+            width: None,
+        },
+    );
+    bar
+}
+
+fn site() -> Site {
+    let mut title = Element::new(Tag::Heading(1), "Title").with_text("Plain files you own");
+    title.style.font_size = Some(40.0);
+    let mut intro = Element::new(Tag::P, "Intro").with_text("Draw a page, get HTML & CSS that reflows.");
+    intro.width = Length::Max(640.0);
+    let card = |h: &str, t: &str| {
+        Element::new(Tag::Article, "Card")
+            .with_layout(stack(Direction::Column, 8.0, 16.0))
+            .with_children(vec![Element::new(Tag::Heading(2), "").with_text(h), Element::new(Tag::P, "").with_text(t)])
+    };
+    let mut cards = Element::new(Tag::Section, "Cards")
+        .with_layout(Layout::Grid(Grid { columns: vec![Track::Fr(1.0)], gap: 16.0, padding: [0.0; 4] }))
+        .with_children(vec![card("Semantic", "Real elements, not boxes."), card("Responsive", "Breakpoints from small up.")]);
+    cards.at.insert(
+        "wide".into(),
+        Overrides { layout: Some(Layout::Grid(Grid { columns: vec![Track::Fr(1.0), Track::Fr(1.0)], gap: 16.0, padding: [0.0; 4] })), width: None },
+    );
+    let home = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![
+            header(),
+            Element::new(Tag::Main, "Content").with_layout(stack(Direction::Column, 24.0, 16.0)).with_children(vec![
+                title,
+                intro,
+                Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn on a canvas".into()) }, "Hero"),
+                cards,
+            ]),
+            Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
+        ],
+    };
+    let about = Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![
+            header(),
+            Element::new(Tag::Main, "").with_children(vec![
+                Element::new(Tag::Heading(1), "").with_text("About"),
+                Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Divider"),
+            ]),
+        ],
+    };
+    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+}
+
+fn at(placed: &[Placed], path: &[usize]) -> Placed {
+    placed.iter().find(|p| p.path == path).cloned().unwrap_or_else(|| panic!("no box at {path:?}"))
+}
+
+/// Paths on the index page: body `[0]` is the header, `[1]` the main, `[2]` the footer. In the header,
+/// `[0,0]` is the nav and `[0,0,0]` the menu list, whose items are `[0,0,0,0]` and `[0,0,0,1]`. In
+/// the main, `[1,0]` is the title, `[1,1]` the intro, `[1,3]` the cards section, `[1,3,0]` and `[1,3,1]` the cards.
+#[test]
+fn at_1024_the_cards_share_a_row() {
+    let placed = layout_page(&site(), 0, 1024.0, &FixedMeasure).expect("lays out");
+    let (a, b) = (at(&placed, &[1, 3, 0]), at(&placed, &[1, 3, 1]));
+    // The main is 1024 wide with 16 padding, so the grid is 992 wide: two columns of (992 - 16) / 2.
+    assert_eq!(a.w, 488.0);
+    assert_eq!(a.y, b.y, "same row");
+    assert_eq!(a.x, 16.0);
+    assert_eq!(b.x, a.x + a.w + 16.0, "one gap of 16 between the columns");
+}
+
+#[test]
+fn at_375_the_cards_stack() {
+    let placed = layout_page(&site(), 0, 375.0, &FixedMeasure).expect("lays out");
+    let (a, b) = (at(&placed, &[1, 3, 0]), at(&placed, &[1, 3, 1]));
+    assert_eq!(a.x, b.x, "same column");
+    assert_eq!(a.w, 343.0, "the main is 375 - 32 wide");
+    assert_eq!(b.y, a.y + a.h + 16.0, "one row gap of 16 below the first card");
+}
+
+#[test]
+fn the_header_is_the_width_of_the_page() {
+    let s = site();
+    assert_eq!(at(&layout_page(&s, 0, 1024.0, &FixedMeasure).expect("lays out"), &[0]).w, 1024.0);
+    assert_eq!(at(&layout_page(&s, 0, 375.0, &FixedMeasure).expect("lays out"), &[0]).w, 375.0);
+}
+
+#[test]
+fn the_heading_sits_at_the_mains_padding() {
+    let placed = layout_page(&site(), 0, 1024.0, &FixedMeasure).expect("lays out");
+    assert_eq!(at(&placed, &[1, 0]).x, 16.0);
+}
+
+#[test]
+fn the_intro_is_at_most_640_wide_at_1024() {
+    let placed = layout_page(&site(), 0, 1024.0, &FixedMeasure).expect("lays out");
+    let intro = at(&placed, &[1, 1]);
+    assert_eq!(intro.w, 640.0);
+    assert!(intro.w <= 640.0);
+}
+
+/// The menu's items are `Home` and `About`, 16 px type, so 8 px a character: "Home" is 32 wide.
+#[test]
+fn list_items_are_indented_24_from_the_list() {
+    let s = site();
+    let placed = layout_page(&s, 0, 375.0, &FixedMeasure).expect("lays out");
+    let list = at(&placed, &[0, 0, 0]);
+    assert_eq!(at(&placed, &[0, 0, 0, 0]).x - list.x, 24.0);
+    assert_eq!(at(&placed, &[0, 0, 0, 1]).x - list.x, 24.0, "stacked at 375: each item is indented");
+
+    // At 1024 the menu is a row with a 24 gap: the first item is indented 24, the second follows it.
+    let placed = layout_page(&s, 0, 1024.0, &FixedMeasure).expect("lays out");
+    let list = at(&placed, &[0, 0, 0]);
+    assert_eq!(at(&placed, &[0, 0, 0, 0]).x - list.x, 24.0);
+    assert_eq!(at(&placed, &[0, 0, 0, 1]).x - list.x, 24.0 + 32.0 + 24.0, "24 + the width of Home + the gap");
+}
+
+#[test]
+fn a_page_that_does_not_exist_is_an_error() {
+    assert_eq!(layout_page(&site(), 5, 1024.0, &FixedMeasure), Err(PreviewError::NoSuchPage(5)));
+}
+
+#[test]
+fn a_300_deep_tree_is_refused() {
+    let mut el = Element::new(Tag::Div, "");
+    for _ in 0..300 {
+        el = Element::new(Tag::Div, "").with_children(vec![el]);
+    }
+    let mut s = site();
+    s.pages[0].body = vec![el];
+    assert_eq!(layout_page(&s, 0, 1024.0, &FixedMeasure), Err(PreviewError::TooDeep("index".into())));
+}

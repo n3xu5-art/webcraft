@@ -1,0 +1,15 @@
+[package]
+name = "webcraft-preview"
+description = "Lays out a WebCraft page at one width the way a browser would (taffy), so the editor's canvas draws where the exported page puts each element."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-model = { workspace = true }
+webcraft-style = { workspace = true }
+taffy = { workspace = true }
+
+[lints]
+workspace = true

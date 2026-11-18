@@ -65,6 +65,11 @@ would put the element, at the width you're looking at.
   `blockquote`; lists indented 24 px; heading sizes in `rem`, so they don't depend on the parent),
   and `crates/style` holds those base rules and the heading sizes as typed values, written by export
   and read by preview. Line height is 1.2 in both; other font sizes inherit, as CSS does.
+- **What the preview can't do yet: inline layout.** `taffy` lays out blocks, flex and grid, not
+  lines of inline boxes. A link, button or image sitting directly in normal flow is as wide as its
+  parent in the preview, where a browser shrinks it to its content. Inside a stack or grid, which
+  is where reflow puts things, children are blocks in both and they agree. The difference only
+  changes where such an element can be clicked on the canvas. (Found reviewing WC-07c.)
 - **Text** is measured and drawn with egui's text layout, through a small `MeasureText` trait in
   `preview`, so tests use a fixed-width measure and the app uses egui's. The canvas uses the
   default sans-serif; export adds `font-family: system-ui, sans-serif` on `body` so the two start

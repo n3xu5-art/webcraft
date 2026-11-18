@@ -14,13 +14,13 @@ use std::path::Path;
 
 use craft_html::escape_dq;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Scope, Site, Tag, Track};
-use webcraft_style::{Display, Resolved, Size, effective_layout, effective_width, number, resolve};
+use webcraft_style::{Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, default_font_size, effective_layout, effective_width, number, resolve};
 
 pub mod check;
 pub use check::{Problem, check};
 
-/// The deepest element tree that is exported. Deeper trees are refused rather than recursed into.
-pub const MAX_DEPTH: usize = 256;
+/// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).
+pub use webcraft_style::MAX_DEPTH;
 
 /// The name of the shared stylesheet.
 pub const STYLESHEET: &str = "style.css";
@@ -355,6 +355,14 @@ impl Css {
     fn finish(self, bps: &[Breakpoint]) -> String {
         let mut s = String::new();
         s.push_str("*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nimg {\n  max-width: 100%;\n  height: auto;\n}\n");
+        // The reset: browsers' own margins, list indent, body font and heading sizes would fight the
+        // designer's gaps and padding, and the preview lays out the same values (`webcraft_style`).
+        let _ = write!(s, "\nbody, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote {{\n  margin: 0;\n}}\n");
+        let _ = write!(s, "\nul, ol {{\n  padding-left: {}px;\n}}\n", fmt_num(LIST_INDENT));
+        let _ = write!(s, "\nbody {{\n  font-family: system-ui, sans-serif;\n  line-height: {};\n}}\n", fmt_num(LINE_HEIGHT));
+        for level in 1..=6u8 {
+            let _ = write!(s, "\nh{level} {{\n  font-size: {}rem;\n}}\n", fmt_num(default_font_size(&Tag::Heading(level)) / 16.0));
+        }
         // Links take the text colour of what they're in and keep their underline, so a link on a
         // coloured background is as readable as the text around it (the browser's own link blue
         // was 1.55:1 on a dark header) and is still told apart without colour.
