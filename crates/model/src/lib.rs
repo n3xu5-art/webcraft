@@ -12,8 +12,13 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
+pub mod file;
+
 /// A whole site: its pages, the language its text is in, and its breakpoints.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Site {
     pub name: String,
     /// BCP 47 language tag for `<html lang>` (for example `en`).
@@ -24,7 +29,8 @@ pub struct Site {
 }
 
 /// One width from which overrides apply, written as `@media (min-width: …)`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Breakpoint {
     pub id: String,
     /// Minimum viewport width in CSS pixels.
@@ -32,7 +38,8 @@ pub struct Breakpoint {
 }
 
 /// One HTML file.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Page {
     /// The file name without `.html` (`index` for the home page). Links between pages use it.
     pub slug: String,
@@ -43,7 +50,8 @@ pub struct Page {
 }
 
 /// One element on a page.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Element {
     pub tag: Tag,
     /// The layer name. It names the element's CSS class when the element needs one.
@@ -93,7 +101,8 @@ impl Element {
 
 /// The HTML element. Images must say what they show or that they are decorative; links say where
 /// they go. Anything that needs an attribute carries it, so a missing one can't be represented.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Tag {
     Header,
     Nav,
@@ -143,7 +152,8 @@ pub enum Tag {
 }
 
 /// Which cells a header cell (`th`) heads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Scope {
     /// The cells below it.
     Col,
@@ -152,7 +162,8 @@ pub enum Scope {
 }
 
 /// Where a link goes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Href {
     /// Another page of this site, by [`Page::slug`].
     Page(String),
@@ -161,7 +172,8 @@ pub enum Href {
 }
 
 /// An image's text alternative.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Alt {
     /// What the image shows, for people who can't see it.
     Text(String),
@@ -170,7 +182,8 @@ pub enum Alt {
 }
 
 /// How an element lays out its children.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Layout {
     /// Normal flow: blocks stack, text wraps. Nothing is written.
     #[default]
@@ -181,7 +194,8 @@ pub enum Layout {
     Grid(Grid),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Stack {
     pub direction: Direction,
     pub gap: f64,
@@ -198,13 +212,15 @@ impl Default for Stack {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Direction {
     Row,
     Column,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Align {
     Start,
     Center,
@@ -213,7 +229,8 @@ pub enum Align {
     SpaceBetween,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Grid {
     pub columns: Vec<Track>,
     pub gap: f64,
@@ -222,7 +239,8 @@ pub struct Grid {
 }
 
 /// A grid column.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Track {
     /// A share of the free space (`fr`).
     Fr(f64),
@@ -232,7 +250,8 @@ pub enum Track {
 }
 
 /// A width or height.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Length {
     /// The element's natural size (hug its contents). Nothing is written.
     #[default]
@@ -245,7 +264,8 @@ pub enum Length {
 }
 
 /// Visual styling. Only what the slice needs so far; the rest arrives with the design panels.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Style {
     /// CSS colour value for the background (for example `#ffffff`).
     pub background: Option<String>,
@@ -256,7 +276,8 @@ pub struct Style {
 }
 
 /// What a breakpoint changes. `None` keeps the value from below.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Overrides {
     pub layout: Option<Layout>,
     pub width: Option<Length>,

@@ -1,0 +1,89 @@
+//! The `.webcraft` file: a [`Site`] saved as JSON, with a format name and a version so a later
+//! release can tell what it is reading.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::Site;
+
+/// The `format` every `.webcraft` file carries.
+pub const FORMAT: &str = "webcraft";
+/// The version this release writes, and the newest it reads.
+pub const VERSION: u32 = 1;
+/// Largest file [`from_json`] will read, checked before any parsing.
+pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
+
+/// The whole file: a header and the site.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteFile {
+    pub format: String,
+    pub version: u32,
+    pub site: Site,
+}
+
+/// Why a file can't be read or written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileError {
+    /// The text is longer than [`MAX_FILE_BYTES`]; holds its length in bytes.
+    TooLarge(usize),
+    /// The file's `format` is not `"webcraft"`.
+    BadFormat,
+    /// The file's `version` is newer than this release reads; holds the version.
+    TooNew(u64),
+    /// The text is not JSON, or not a site; holds the parser's message.
+    Json(String),
+    /// Saving would write a file that can't be opened again (a size or position that isn't a
+    /// number, or a site over [`MAX_FILE_BYTES`]); holds why it wouldn't open.
+    WouldNotReopen(String),
+}
+
+impl fmt::Display for FileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FileError::TooLarge(n) => write!(f, "the file is {n} bytes; the limit is {MAX_FILE_BYTES}"),
+            FileError::BadFormat => write!(f, "this is not a WebCraft file"),
+            FileError::TooNew(v) => write!(f, "the file is version {v}; this program reads up to version {VERSION}"),
+            FileError::Json(msg) => write!(f, "the file could not be read: {msg}"),
+            FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for FileError {}
+
+fn json_error(e: serde_json::Error) -> FileError {
+    FileError::Json(e.to_string())
+}
+
+/// Writes a site as pretty-printed `.webcraft` JSON.
+pub fn to_json(site: &Site) -> Result<String, FileError> {
+    let file = SiteFile { format: FORMAT.to_owned(), version: VERSION, site: site.clone() };
+    let text = serde_json::to_string_pretty(&file).map_err(json_error)?;
+    // JSON has no NaN or infinity: serde_json writes them as `null`, which then can't be read
+    // back as a number. Reading the text back here refuses the save instead of writing a file
+    // that would never open.
+    from_json(&text).map_err(|e| FileError::WouldNotReopen(e.to_string()))?;
+    Ok(text)
+}
+
+/// Reads a site from `.webcraft` JSON.
+///
+/// The header is checked before the site is read, so a file from a newer version is refused as
+/// [`FileError::TooNew`] even when it has fields this release doesn't know.
+pub fn from_json(text: &str) -> Result<Site, FileError> {
+    if text.len() > MAX_FILE_BYTES {
+        return Err(FileError::TooLarge(text.len()));
+    }
+    let value: serde_json::Value = serde_json::from_str(text).map_err(json_error)?;
+    if value.get("format").and_then(serde_json::Value::as_str) != Some(FORMAT) {
+        return Err(FileError::BadFormat);
+    }
+    let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
+    if version > u64::from(VERSION) {
+        return Err(FileError::TooNew(version));
+    }
+    let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
+    Ok(file.site)
+}
