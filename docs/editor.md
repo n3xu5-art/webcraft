@@ -213,9 +213,11 @@ artcraft#2220 builds on the web build plus WC-08.
 4. **WC-07d the window**: eframe, the shell crates, menus, open/save/export, empty panels, F6, with
    kittest tests. Needs its own brief written once 07a–07c are in, against the craft-libs revision
    chosen then.
-5. **WC-07e** layers and properties, **WC-07f** the canvas, **WC-07g** the code view and its map,
-   **WC-07h** pages, problems and site settings, **WC-07i** drawing and reflow. Each gets its brief
-   when the one before it lands, because each depends on what the window turned out to be.
+5. **WC-07e** the layer tree, **WC-07f** properties, **WC-07g** the canvas, **WC-07h** the code
+   view and its map, **WC-07i** pages, problems and site settings, **WC-07j** drawing and reflow.
+   Each gets its brief when the one before it lands, because each depends on what the window turned
+   out to be. (Layers and properties were one step until 11-18; they're two different patterns, so
+   they're two briefs.)
 
 ## 12. Names users see
 

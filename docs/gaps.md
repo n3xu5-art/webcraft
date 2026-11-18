@@ -503,6 +503,95 @@ real window in tests.
 
 ---
 
+### WC-07e: the layer tree · Sonnet (reviewed by the strongest model) · after WC-07d
+
+The Layers region becomes a tree of the open page's elements that you can walk, select, add to,
+delete from and rearrange, entirely from the keyboard, following the WAI-ARIA tree view pattern.
+Properties (WC-07f) and the canvas (WC-07g) come after; this brief doesn't draw either.
+
+**May change:** `crates/ui/` only: new modules `src/tree.rs` (the widget) and `src/layers.rs` (the
+region), changes to `src/app.rs`, `src/commands.rs` and `src/regions.rs` where they hook in, and
+new tests in `crates/ui/tests/layers.rs`. Nothing in `crates/edit`: if a command is missing there,
+stop and say which.
+
+**Read first:** `docs/editor.md` §4 (Layers row), §5 and §6; the WAI-ARIA Authoring Practices'
+**tree view** pattern (keyboard interaction and roles; the "file directory treeview" example);
+`crates/ui/src/app.rs` (how `pages` and `problems` draw a region and publish AccessKit nodes, and
+how `run_command` and the keymap work); `crates/ui/tests/common/mod.rs` (the harness);
+`crates/edit/src/command.rs` (`Add`, `Delete`, `Duplicate`, `Move`) and `Document::select`.
+
+1. **`tree.rs`: a reusable tree view**, independent of WebCraft's model, so it can be offered to
+   craft-libs later (house rule 16; craft-libs has no tree view at revision 62f7a7e, and that gap
+   is recorded here). Input: a flat list of rows `{ id, depth, label, has_children }` in display
+   order, the selected id, and the set of expanded ids; output: what happened (selected another
+   id, expanded or collapsed one, or an action key: Delete, Alt+arrows, Enter). It draws only the
+   rows whose ancestors are all expanded, one per line, indented 16 px per level, with a
+   disclosure triangle drawn with the painter (not a glyph: kittest panics on missing glyphs) for
+   rows with children.
+   - **Keys** (APG tree view): Up/Down to the previous/next visible row; Right expands a closed
+     row, or moves to its first child if open; Left collapses an open row, or moves to its parent;
+     Home/End to the first/last visible row. Moving also selects. A click selects; a click on the
+     triangle expands or collapses.
+   - **Focus:** the tree is one focusable widget; Tab enters and leaves it, and the selected row
+     carries the focus within it (roving focus).
+   - **AccessKit:** the tree has role `Tree` and a label; each visible row is a `TreeItem` with its
+     label, `level` (depth + 1), `expanded` (only for rows with children), `selected`, and its
+     position in its set of siblings. The focused row is the tree's active descendant.
+2. **`layers.rs`: the region.** Rows are the open page's elements, depth-first, `id` = the element
+   path. A row's label is the tag's HTML name, then the layer name if it has one (`h1 Title`,
+   `section`), then for text-bearing elements the first 30 characters of their text in quotes
+   (`p "Draw a page, get HTML & CSS…"`). New pages show every row expanded; the expanded set is UI
+   state, kept per page in `App`, and dropped for paths that no longer exist after a command.
+   The tree's selection is the document's (`Document::select`); selecting in the tree changes it,
+   and a selection made elsewhere scrolls its row into view. With nothing on the page, the region
+   says "This page is empty. Use Insert to add an element."
+3. **Commands** (in `commands.rs`, with menu items and chords, all running through `run_command`):
+   - `element.delete` (Delete, also Backspace on macOS) → `Command::Delete`.
+   - `element.duplicate` (Ctrl/Cmd+D) → `Command::Duplicate`.
+   - `element.move_up` / `move_down` (Alt+Up/Down): within its siblings, `Command::Move` to one
+     place earlier/later; at the end, nothing happens and the status line says why.
+   - `element.move_out` (Alt+Left): to its parent's level, just after its parent.
+   - `element.move_in` (Alt+Right): into the previous sibling, as its last child; refused (status
+     line) when there's no previous sibling or it's an `img`.
+   - An **Insert** menu with one item per tag, in the order of `Tag`'s variants, named in plain
+     words ("Header", "Navigation", "Main content", "Section", "Article", "Aside", "Footer",
+     "Box", "Heading 1"… "Heading 6", "Paragraph", "Bulleted list", "Numbered list",
+     "List item", "Link", "Button", "Image", "Figure", "Caption", "Quote", "Table", "Table
+     caption", "Table head", "Table body", "Table row", "Header cell", "Cell"). Each inserts a new
+     element after the selection at the same level (or at the end of the page when nothing is
+     selected), named after the item, and selects it. Elements that need something get a safe
+     start: a link points at the open page's own slug, and a header cell starts with `Scope::Col`.
+     An image's alt text is a decision only the designer can make, so **Image** first opens a small
+     modal (an alt text field, a "Decorative" checkbox, Insert and Cancel) and inserts only on
+     Insert, with `Alt::Text` of what was typed or `Alt::Decorative`. Insert is disabled while the
+     field is empty and Decorative is unticked.
+   - Edit → Delete, Duplicate and Move items are disabled when nothing is selected.
+4. All new visible strings through `tr()`; the strings test's list gains them.
+
+**Tests** (`crates/ui/tests/layers.rs`, the existing harness, accessibility check on), on the
+slice site (`tests/common/slice.rs`):
+- The tree's AccessKit nodes: a `Tree` with `TreeItem`s whose labels, levels, expanded states and
+  selected state match the page.
+- Down/Up walk the visible rows in order and select each (the document's selection follows);
+  Left on an open row collapses it and its children disappear from the tree; Left again moves to
+  the parent; Right expands and then moves to the first child; Home/End.
+- Delete removes the selected element, selects its parent, and Ctrl+Z brings it back.
+- Alt+Up on the second child of a list makes it the first; Alt+Up on the first says so and
+  changes nothing; Alt+Right moves an element into its previous sibling; Alt+Left moves it back
+  out, just after the parent.
+- Insert → Paragraph with a heading selected adds a `p` right after it and selects it; Insert →
+  Image opens the modal, Cancel inserts nothing, Decorative + Insert inserts an image with
+  `Alt::Decorative`.
+- Delete with nothing selected does nothing and the menu item is disabled.
+
+**Don't:** draw properties or the canvas; add drag-and-drop (moves are keyboard and menu only for
+now; dragging comes later, and is never the only way); add crates.
+
+**Done when:** `cargo xtask ci` passes; the reviewer runs the editor, opens a saved slice site and
+walks the tree with the keyboard.
+
+---
+
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
 
 Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
