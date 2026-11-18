@@ -98,5 +98,15 @@ depend on sibling application crates", and core rule 16 doesn't authorise it. So
 
 The exporter's output for the test site (`crates/export/tests/golden/`) and the refusals
 (script links, missing pages, bad names, two `main`s, non-numbers, unknown breakpoints, trees
-deeper than 256) are covered by tests. Nobody has yet opened the output in browsers at different
-widths or with a screen reader: that check comes before the editor work.
+deeper than 256) are covered by tests.
+
+Checked by hand on 2026-11-18 in one Chromium-based browser, served over HTTP:
+- At 375 px everything is one column with no sideways scroll. At 1024 px the header and menu
+  become rows and the cards go to two columns, as the breakpoint says.
+- The accessibility tree shows banner, navigation, main and contentinfo landmarks, a list of two
+  links, headings, and the image by its alt text. The decorative image on About is left out.
+- Found and fixed: links kept the browser's blue on a dark header (1.55:1 contrast). The base
+  stylesheet now makes links inherit their container's text colour and keep the underline
+  (14.5:1 there).
+
+Not checked yet: other browsers, a screen reader, zoom to 400 %, and pages with longer content.

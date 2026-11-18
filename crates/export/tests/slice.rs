@@ -126,6 +126,7 @@ fn output_is_semantic_and_reflows() {
     assert!(!all.contains("<div"), "no wrapper the designer didn't draw");
     assert!(all.contains("HTML &amp; CSS"), "text is escaped");
     assert!(all.contains("@media (min-width: 768px)"));
+    assert!(all.contains("a {\n  color: inherit;\n}"), "links follow their container's text colour");
 }
 
 #[test]

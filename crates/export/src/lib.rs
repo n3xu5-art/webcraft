@@ -327,6 +327,10 @@ impl Css {
     fn finish(self, bps: &[Breakpoint]) -> String {
         let mut s = String::new();
         s.push_str("*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nimg {\n  max-width: 100%;\n  height: auto;\n}\n");
+        // Links take the text colour of what they're in and keep their underline, so a link on a
+        // coloured background is as readable as the text around it (the browser's own link blue
+        // was 1.55:1 on a dark header) and is still told apart without colour.
+        s.push_str("\na {\n  color: inherit;\n}\n");
         if !self.base.is_empty() {
             s.push('\n');
             s.push_str(&self.base);
