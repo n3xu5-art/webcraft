@@ -175,7 +175,7 @@ children gives `Flow` with no items; a NaN width gives `BadRect`; one child give
 
 ---
 
-### WC-06b: grids · any · after WC-06a
+### WC-06b: grids · any · **done** (`28da106`)
 
 **May change:** `crates/reflow/src/` (a new `grid.rs` is fine), new `crates/reflow/tests/grid.rs`.
 
