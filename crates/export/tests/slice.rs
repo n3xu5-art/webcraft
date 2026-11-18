@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use webcraft_export::{ExportError, export, write_to};
-use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Site, Stack, Style, Tag, Track};
+use webcraft_model::{
+    Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Scope, Site, Stack, Style, Tag, Track,
+};
 
 fn stack(direction: Direction, gap: f64, padding: f64) -> Layout {
     Layout::Stack(Stack { direction, gap, wrap: false, padding: [padding; 4], main: Align::Start, cross: Align::Stretch })
@@ -189,4 +191,50 @@ fn deep_trees_are_refused_not_recursed() {
     let mut s = site();
     s.pages[1].body = vec![el];
     assert!(matches!(export(&s), Err(ExportError::TooDeep(_))));
+}
+
+#[test]
+fn figures_and_tables_export_as_written() {
+    let figure = Element::new(Tag::Figure, "Photo").with_children(vec![
+        Element::new(Tag::Img { src: "tea.png".into(), alt: Alt::Text("A cup of tea".into()) }, "Tea"),
+        Element::new(Tag::Figcaption, "").with_text("Tea, served hot"),
+    ]);
+    let cell = |tag: Tag, text: &str| Element::new(tag, "").with_text(text);
+    let col_head = |text: &str| cell(Tag::Th { scope: Scope::Col }, text);
+    let row_head = |text: &str| cell(Tag::Th { scope: Scope::Row }, text);
+    let table = Element::new(Tag::Table, "Prices").with_children(vec![
+        Element::new(Tag::Caption, "").with_text("Prices"),
+        Element::new(Tag::Thead, "").with_children(vec![Element::new(Tag::Tr, "").with_children(vec![col_head("Drink"), col_head("Price")])]),
+        Element::new(Tag::Tbody, "").with_children(vec![
+            Element::new(Tag::Tr, "").with_children(vec![row_head("Tea"), cell(Tag::Td, "2.50")]),
+            Element::new(Tag::Tr, "").with_children(vec![row_head("Coffee"), cell(Tag::Td, "3.00")]),
+        ]),
+    ]);
+    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table] };
+    let site = Site { name: "Menu".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] };
+    let html = export(&site).expect("exports").remove(0).contents;
+
+    let want_figure = "<figure>\n  <img src=\"tea.png\" alt=\"A cup of tea\">\n  <figcaption>Tea, served hot</figcaption>\n</figure>\n";
+    assert!(html.contains(want_figure), "{html}");
+    let want_table = r#"<table>
+  <caption>Prices</caption>
+  <thead>
+    <tr>
+      <th scope="col">Drink</th>
+      <th scope="col">Price</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Tea</th>
+      <td>2.50</td>
+    </tr>
+    <tr>
+      <th scope="row">Coffee</th>
+      <td>3.00</td>
+    </tr>
+  </tbody>
+</table>
+"#;
+    assert!(html.contains(want_table), "{html}");
 }

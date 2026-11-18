@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use craft_html::escape_dq;
-use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Site, Tag, Track};
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Scope, Site, Tag, Track};
 
 /// The deepest element tree that is exported. Deeper trees are refused rather than recursed into.
 pub const MAX_DEPTH: usize = 256;
@@ -232,6 +232,22 @@ impl PageOut<'_> {
                 };
                 return Ok(("img".to_owned(), format!(" src=\"{}\" alt=\"{alt}\"", escape_dq(src))));
             }
+            Tag::Figure => "figure",
+            Tag::Figcaption => "figcaption",
+            Tag::Blockquote => "blockquote",
+            Tag::Table => "table",
+            Tag::Caption => "caption",
+            Tag::Thead => "thead",
+            Tag::Tbody => "tbody",
+            Tag::Tr => "tr",
+            Tag::Th { scope } => {
+                let scope = match scope {
+                    Scope::Col => "col",
+                    Scope::Row => "row",
+                };
+                return Ok(("th".to_owned(), format!(" scope=\"{scope}\"")));
+            }
+            Tag::Td => "td",
         };
         Ok((name.to_owned(), String::new()))
     }
@@ -382,6 +398,16 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::A { .. } => "link",
         Tag::Button => "button",
         Tag::Img { .. } => "image",
+        Tag::Figure => "figure",
+        Tag::Figcaption => "caption",
+        Tag::Blockquote => "quote",
+        Tag::Table => "table",
+        Tag::Caption => "caption",
+        Tag::Thead => "table-head",
+        Tag::Tbody => "table-body",
+        Tag::Tr => "row",
+        Tag::Th { .. } => "heading-cell",
+        Tag::Td => "cell",
     }
 }
 

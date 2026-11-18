@@ -118,6 +118,37 @@ pub enum Tag {
         src: String,
         alt: Alt,
     },
+    /// A `<figure>`: an image or diagram with an optional `figcaption`.
+    Figure,
+    /// A `<figcaption>`, the caption of its parent `figure`.
+    Figcaption,
+    /// A `<blockquote>`: a quotation from another source.
+    Blockquote,
+    /// A `<table>`: data laid out in rows and columns.
+    Table,
+    /// A `<caption>`: the title of its parent `table`.
+    Caption,
+    /// A `<thead>`: the header rows of a table.
+    Thead,
+    /// A `<tbody>`: the body rows of a table.
+    Tbody,
+    /// A `<tr>`: one row of a table.
+    Tr,
+    /// A `<th>` header cell; `scope` says whether it heads a column or a row.
+    Th {
+        scope: Scope,
+    },
+    /// A `<td>`: a data cell.
+    Td,
+}
+
+/// Which cells a header cell (`th`) heads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// The cells below it.
+    Col,
+    /// The cells beside it.
+    Row,
 }
 
 /// Where a link goes.
