@@ -134,7 +134,7 @@ rather than changing either.
 
 ---
 
-### WC-06a: the reflow crate, and rows and columns · any
+### WC-06a: the reflow crate, and rows and columns · any · **done** (`57c5299`)
 
 **May change:** new `crates/reflow/` (`Cargo.toml`, `src/lib.rs`, `tests/stack.rs`). Nothing else.
 The workspace already includes `crates/*`.
