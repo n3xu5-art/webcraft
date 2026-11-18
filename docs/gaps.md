@@ -5,13 +5,14 @@ asking. Take the first one not marked done or waiting. **Who** says what it need
 mechanical work from the brief; *design* needs someone who decides how something should behave
 and writes the brief for the rest first.
 
-Every brief ends with `cargo xtask ci` passing. Don't add crates unless the brief names them; if
+Done briefs stay here, marked with their commit, until the list is tidied. Every brief ends with
+`cargo xtask ci` passing. Don't add crates unless the brief names them; if
 you need one, stop and say so. Don't edit `docs/design.md`'s decided lines; if a brief can't be
 done without changing one, stop and say why.
 
 ---
 
-### WC-01: the page check (warnings a designer sees) · any
+### WC-01: the page check (warnings a designer sees) · any · **done** (`4e3826b`)
 
 **May change:** `crates/export` only (new file `src/check.rs`, `pub mod check;` and a re-export in
 `src/lib.rs`, new test file `tests/check.rs`). Don't change what `export` writes.
@@ -40,7 +41,7 @@ every variant used.
 
 ---
 
-### WC-02: more elements (figure, quote, tables) · any
+### WC-02: more elements (figure, quote, tables) · any · **done** (`ed69d90`)
 
 **May change:** `crates/model/src/lib.rs` (`Tag` only), `crates/export/src/lib.rs` (`PageOut::tag`
 and `tag_word`), `crates/export/tests/`.
@@ -63,7 +64,7 @@ crates/export/tests/golden` is empty).
 
 ---
 
-### WC-03: save and open a site (`.webcraft` JSON) · any
+### WC-03: save and open a site (`.webcraft` JSON) · any · **done** (`e399201`)
 
 **May change:** `crates/model` (new `src/file.rs`, derives in `src/lib.rs`, `Cargo.toml`),
 workspace `Cargo.toml` (`[workspace.dependencies]` only), new `crates/model/tests/file.rs`.
@@ -91,7 +92,7 @@ stack (serde_json's default recursion limit does this: assert it).
 
 ---
 
-### WC-04: `webcraft export` on the command line · any · after WC-03
+### WC-04: `webcraft export` on the command line · any · **done** (`c6fb11c`, item 3 in `4e3826b`)
 
 **May change:** new `apps/webcraft-cli/` (add `"apps/*"` to the workspace members), workspace
 `Cargo.toml`.
@@ -101,7 +102,8 @@ craft-contrib RFC-0012).
 
 1. A binary `webcraft` with one subcommand: `webcraft export <SITE.webcraft> <OUT_DIR>`, which
    reads with `webcraft_model::file::from_json` and writes with `webcraft_export::write_to`.
-2. Errors print one line to stderr, `webcraft: <error>`, and exit 1. No panics.
+2. Errors print one line to stderr, `webcraft: <error>`, and exit 1. No panics. (As built: a
+   usage mistake, such as a missing argument, keeps clap's own message and exit code 2.)
 3. After writing, print one line per file written, then any `check` problems (WC-01) prefixed
    `warning: `.
 
