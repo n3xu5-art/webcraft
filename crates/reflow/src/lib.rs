@@ -3,11 +3,13 @@
 //! Input is the container's inner size and its children's rectangles, in the container's
 //! coordinates. Output is either a [`Proposal`] or a [`CantTell`] with the reason. The function is
 //! pure: the same rectangles give the same proposal, whatever order they were drawn in. See
-//! `docs/reflow.md`. Grids (§5) and cuts (§6) are not built yet; where they would be needed the
-//! answer is [`CantTell::Tangled`].
+//! `docs/reflow.md`. Cuts (§6) are not built yet; where they would be needed the answer is
+//! [`CantTell::Tangled`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use webcraft_model::{Align, Direction, Layout, Length, Stack};
+
+mod grid;
 
 /// Tolerance in CSS pixels: edges, gaps and sizes this close count as equal, and bands must share
 /// more than this to overlap. `docs/reflow.md` §2.
@@ -109,7 +111,12 @@ pub fn propose(inner: (f64, f64), children: &[Rect]) -> Result<Proposal, CantTel
     if is_run(children, Axis::Y) {
         return Ok(stack(inner, children, Axis::Y));
     }
-    // Grids (§5) and cuts (§6) are not built yet.
+    if children.len() >= 4
+        && let Some(proposal) = grid::propose_grid(inner, children)
+    {
+        return Ok(proposal);
+    }
+    // Cuts (§6) are not built yet.
     Err(CantTell::Tangled)
 }
 
@@ -226,8 +233,9 @@ fn stack(inner: (f64, f64), children: &[Rect], main: Axis) -> Proposal {
     let mut ordered: Vec<(usize, &Rect)> = children.iter().enumerate().collect();
     ordered.sort_by(|a, b| main.start(a.1).total_cmp(&main.start(b.1)));
 
-    // Gaps (§4): the median, rounded; uneven gaps are noted.
-    let gaps: Vec<f64> = ordered.iter().zip(ordered.iter().skip(1)).map(|(a, b)| main.start(b.1) - main.end(a.1)).collect();
+    // Gaps (§4): each at least 0 (two children touching by less than TOL), then the median,
+    // rounded; uneven gaps are noted.
+    let gaps: Vec<f64> = ordered.iter().zip(ordered.iter().skip(1)).map(|(a, b)| (main.start(b.1) - main.end(a.1)).max(0.0)).collect();
     let gap_median = median(&gaps).unwrap_or(0.0);
     let gap = gap_median.round().max(0.0);
     let uneven = gaps.iter().any(|g| (g - gap_median).abs() > TOL);

@@ -232,3 +232,16 @@ fn one_child_is_a_column() {
     };
     assert_eq!(got, Ok(want));
 }
+
+#[test]
+fn a_touching_pair_counts_as_a_zero_gap() {
+    // The first two items overlap by 3 px (less than TOL, so not an overlap), then a 20 px gap.
+    // Gaps are [0, 20], not [-3, 20]: the median is 10, not 8.5 (which would round to 9).
+    let children = [r(20.0, 20.0, 80.0, 24.0), r(97.0, 20.0, 80.0, 24.0), r(197.0, 20.0, 80.0, 24.0)];
+    let got = propose((400.0, 64.0), &children).expect("a row");
+    match got.layout {
+        Layout::Stack(s) => assert_eq!(s.gap, 10.0),
+        other => panic!("expected a stack, got {other:?}"),
+    }
+    assert_eq!(got.notes, vec![Note::UnevenGaps(vec![0.0, 20.0])]);
+}
