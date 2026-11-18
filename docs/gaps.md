@@ -253,7 +253,7 @@ lands (`docs/editor.md` §11).
 
 ---
 
-### WC-07a: the document, commands and undo (`crates/edit`) · any
+### WC-07a: the document, commands and undo (`crates/edit`) · any · **done** (`e9ebdee`)
 
 **May change:** new `crates/edit/` (`Cargo.toml`, `src/lib.rs` and modules, `tests/`). `Cargo.lock`
 (cargo adds the crate). Nothing else.
