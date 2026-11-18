@@ -366,7 +366,11 @@ List the licence of every crate it adds to the lock in the report.
 2. Export's base stylesheet gains, after the `img` rule:
    `body, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote { margin: 0; }`,
    `ul, ol { padding-left: 24px; }` (from `LIST_INDENT`), and
-   `body { font-family: system-ui, sans-serif; line-height: 1.2; }`. Bless the golden files
+   `body { font-family: system-ui, sans-serif; line-height: 1.2; }`, and the heading sizes in
+   `rem` so they don't depend on the parent's size as the browser's `em` defaults do:
+   `h1 { font-size: 2rem; }`, `h2 { font-size: 1.5rem; }`, `h3 { font-size: 1.17rem; }`,
+   `h4 { font-size: 1rem; }`, `h5 { font-size: 0.83rem; }`, `h6 { font-size: 0.67rem; }` (from
+   `default_font_size`, divided by 16 and written as `fmt_num` does). Bless the golden files
    (`WEBCRAFT_BLESS=1 cargo test -p webcraft-export`) and say in the report exactly what changed in
    `style.css` (only these lines may).
 3. Package `webcraft-preview`, depending on `webcraft-model`, `webcraft-style` and `taffy`.
@@ -378,8 +382,10 @@ List the licence of every crate it adds to the lock in the report.
    pub y: f64, pub w: f64, pub h: f64 }`, page coordinates, in document order. The body is a block
    `width` wide. Each element's taffy style comes from `style::resolve` at that width (with
    `effective_layout` / `effective_width` for the breakpoints at or below it), plus its font size
-   (the element's own, or `default_font_size`); text is a measured leaf; lists get `LIST_INDENT` of
-   left padding; an image with no size is 150 × 100 (the browser's empty-image box is smaller, but
+   (the element's own; else for a heading `default_font_size`; else the nearest ancestor's own
+   size, as CSS inherits it; else 16); an element's text is a measured leaf placed before its
+   children; lists get `LIST_INDENT` of left padding unless their resolved padding has any side
+   above 0, which then replaces it (the class rule beats the `ul` rule in CSS); an image with no size is 150 × 100 (the browser's empty-image box is smaller, but
    the canvas needs something to select). `PreviewError` for a page that doesn't exist and for
    `StyleError`.
 5. Elements deeper than export's `MAX_DEPTH` are refused, as export does.

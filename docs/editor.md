@@ -62,8 +62,9 @@ would put the element, at the width you're looking at.
   margins in `em`, lists a 40 px indent, and headings larger sizes. Those would fight the gaps and
   padding the designer set, and the preview would have to imitate each one. So the exported
   stylesheet starts with a short reset (margins 0 on `body`, headings, `p`, lists, `figure` and
-  `blockquote`; lists indented 24 px), and `crates/style` holds those base rules and the default
-  heading sizes as typed values, written by export and read by preview. Line height is 1.2 in both.
+  `blockquote`; lists indented 24 px; heading sizes in `rem`, so they don't depend on the parent),
+  and `crates/style` holds those base rules and the heading sizes as typed values, written by export
+  and read by preview. Line height is 1.2 in both; other font sizes inherit, as CSS does.
 - **Text** is measured and drawn with egui's text layout, through a small `MeasureText` trait in
   `preview`, so tests use a fixed-width measure and the app uses egui's. The canvas uses the
   default sans-serif; export adds `font-family: system-ui, sans-serif` on `body` so the two start
