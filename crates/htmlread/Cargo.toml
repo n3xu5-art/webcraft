@@ -1,6 +1,6 @@
 [package]
 name = "webcraft-htmlread"
-description = "A model-free element tree built from HTML the way browsers build one from tag soup: void elements, implicit closes, capped depth and node count. Waits to move into craft-html as its `tree` feature."
+description = "A model-free element tree built from HTML the way browsers build one from tag soup: void elements, implicit closes, capped depth and node count, and a stylesheet reader and cascade over it (`css`). Waits to move into craft-html as its `tree` and `css` features."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

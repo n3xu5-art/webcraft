@@ -6,6 +6,10 @@
 //! with a lower-case name, their attributes with character references decoded, and text. What the
 //! elements mean is the caller's.
 //!
+//! The [`css`] module reads stylesheets and says which declarations each element of a tree ends up
+//! with at a width and in light or dark mode, with `var()` resolved from the root's custom
+//! properties; what a property means stays the caller's.
+//!
 //! The tree rules follow craft-html's `flow` reader:
 //!
 //! - Void elements (`br`, `img`, `meta` and the rest of [`is_void`]) never have children.
@@ -41,6 +45,8 @@
 //! assert_eq!(names, ["ul", "li", "li"]);
 //! assert!(matches!(tree.children.first(), Some(Node::Element(_))));
 //! ```
+
+pub mod css;
 
 use craft_html::{Lexer, Options, Token, unescape, unescape_attr};
 
