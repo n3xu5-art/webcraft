@@ -13,6 +13,7 @@ use egui::{Context, Key, Modifiers, RichText, Sense, StrokeKind, Ui, ViewportCom
 use webcraft_edit::{Document, ElementPath};
 
 use crate::canvas::{self, CanvasState};
+use crate::code::CodeState;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::layers::{ImageDialog, LayersState, element_at};
@@ -91,6 +92,8 @@ pub struct App {
     pub(crate) props: PropertiesState,
     /// The canvas's own state: the page width, and the page as last laid out.
     pub(crate) canvas: CanvasState,
+    /// The code area's own state: the files as last written, and where it has scrolled to.
+    pub(crate) code: CodeState,
     /// The selection as of the last frame, and the document it was in, to say when it changes.
     announced: (u64, Option<ElementPath>),
 }
@@ -122,6 +125,7 @@ impl App {
             image: None,
             props: PropertiesState::default(),
             canvas: CanvasState::default(),
+            code: CodeState::default(),
             announced: (0, None),
         }
     }
@@ -331,6 +335,7 @@ impl App {
         self.image = None;
         self.props = PropertiesState::default();
         self.canvas = CanvasState::default();
+        self.code = CodeState::default();
     }
 
     fn open_path(&mut self, path: &Path) {
@@ -581,7 +586,8 @@ impl App {
         if craft_menu::bar::is_open(ctx) || craft_menu::bar::is_focused(ctx) {
             return;
         }
-        let typing = ctx.text_edit_focused();
+        // The code panes are text fields to the keyboard but take no typing: shortcuts still work in them.
+        let typing = ctx.text_edit_focused() && self.focus != Some(Region::Code);
         if typing {
             self.field_undo_keys(ctx);
         }
@@ -614,7 +620,8 @@ impl App {
         let options = LayoutOptions { label: &translate, ..LayoutOptions::new(tr("WebCraft")) };
         let bar =
             craft_menu::layout(&self.menu_bar(self.keymap.as_ref().map_or(Platform::current(), Keymap::platform)), Target::current(), &options).bar;
-        let gate = Gate { modal: self.dialog_open(), recording_shortcut: false, text_editing: ctx.text_edit_focused() };
+        let gate =
+            Gate { modal: self.dialog_open(), recording_shortcut: false, text_editing: ctx.text_edit_focused() && self.focus != Some(Region::Code) };
         for command in MenuBarUi::new(&bar).gate(gate).style(style).label(&translate).show(ui) {
             self.run_command(&ctx, &command);
         }
@@ -675,11 +682,7 @@ impl App {
             Region::Problems => self.problems(ui),
             Region::Properties => self.properties(ui),
             Region::Canvas => self.canvas(ui),
-            _ => {
-                if let Some(line) = region.coming() {
-                    ui.label(line);
-                }
-            }
+            Region::Code => self.code(ui),
         }
     }
 

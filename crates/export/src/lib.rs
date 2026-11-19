@@ -88,22 +88,75 @@ pub fn runs_code(address: &str) -> bool {
     scheme.starts_with("javascript:") || scheme.starts_with("vbscript:") || scheme.starts_with("data:")
 }
 
+/// A range of lines in an output file: 1-based, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lines {
+    pub first: usize,
+    pub last: usize,
+}
+
+/// Where each element of one page is in its HTML file, by element path (the index of the element
+/// among its siblings, from the page's body down).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageMap {
+    /// The lines of each element, from its opening tag's line to its closing tag's line.
+    pub html: BTreeMap<Vec<usize>, Lines>,
+    /// The class of each element that has one.
+    pub class: BTreeMap<Vec<usize>, String>,
+}
+
+/// Where things are in the files [`export_with_map`] writes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SiteMap {
+    /// One per page, in the order of the site's pages.
+    pub pages: Vec<PageMap>,
+    /// The lines of each class's rules in `style.css`: the base rule first, then one per `@media`
+    /// block the class appears in, in file order.
+    pub css: BTreeMap<String, Vec<Lines>>,
+}
+
 /// Exports every page and the stylesheet. Pages come first, in site order; the stylesheet last.
 pub fn export(site: &Site) -> Result<Vec<OutFile>, ExportError> {
+    export_with_map(site).map(|(files, _)| files)
+}
+
+/// [`export`], and where each element and rule landed. The lines are counted by the writer as it
+/// writes, so the map is of the very text returned.
+pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     let mut css = Css::default();
     let mut files = Vec::with_capacity(site.pages.len().saturating_add(1));
+    let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let mut out = PageOut { page, slugs: &slugs, bps: &bps, css: &mut css, html: String::new(), mains: 0 };
-        for el in &page.body {
-            out.element(el, None, 1)?;
+        let mut out = PageOut {
+            page,
+            slugs: &slugs,
+            bps: &bps,
+            css: &mut css,
+            html: String::new(),
+            lines: 0,
+            path: Vec::new(),
+            map: PageMap::default(),
+            mains: 0,
+        };
+        for (index, el) in page.body.iter().enumerate() {
+            out.element(el, None, 1, index)?;
         }
-        let body = out.html;
-        files.push(OutFile { path: format!("{}.html", page.slug), contents: document(site, page, &body) });
+        let (body, mut map) = (out.html, out.map);
+        // The lines the document writes before the body come first in the file.
+        let head = document_head(site, page);
+        let before = head.matches('\n').count();
+        for lines in map.html.values_mut() {
+            lines.first = lines.first.saturating_add(before);
+            lines.last = lines.last.saturating_add(before);
+        }
+        pages.push(map);
+        files.push(OutFile { path: format!("{}.html", page.slug), contents: document(head, &body) });
     }
-    files.push(OutFile { path: STYLESHEET.to_owned(), contents: css.finish(&bps) });
-    Ok(files)
+    let (sheet, rules) = css.finish(&bps);
+    files.push(OutFile { path: STYLESHEET.to_owned(), contents: sheet });
+    Ok((files, SiteMap { pages, css: rules }))
 }
 
 /// Exports the site into `dir`, creating it if needed, and returns the files written.
@@ -160,7 +213,8 @@ fn sorted_breakpoints(bps: &[Breakpoint]) -> Result<Vec<Breakpoint>, ExportError
     Ok(out)
 }
 
-fn document(site: &Site, page: &Page, body: &str) -> String {
+/// The document up to and including `<body>`.
+fn document_head(site: &Site, page: &Page) -> String {
     let title = if page.title.is_empty() { &site.name } else { &page.title };
     let mut s = String::new();
     s.push_str("<!doctype html>\n");
@@ -169,6 +223,12 @@ fn document(site: &Site, page: &Page, body: &str) -> String {
     let _ = writeln!(s, "<title>{}</title>", escape_dq(title));
     let _ = writeln!(s, "<link rel=\"stylesheet\" href=\"{STYLESHEET}\">");
     s.push_str("</head>\n<body>\n");
+    s
+}
+
+/// The whole document: its head, the body and the closing tags.
+fn document(head: String, body: &str) -> String {
+    let mut s = head;
     s.push_str(body);
     s.push_str("</body>\n</html>\n");
     s
@@ -180,11 +240,32 @@ struct PageOut<'a> {
     bps: &'a [Breakpoint],
     css: &'a mut Css,
     html: String,
+    /// The newlines written into `html` so far: the line the next write ends on.
+    lines: usize,
+    /// The path of the element being written.
+    path: Vec<usize>,
+    /// Where each element is in `html`, counted from its first line (the head isn't in it).
+    map: PageMap,
     mains: usize,
 }
 
 impl PageOut<'_> {
-    fn element(&mut self, el: &Element, parent: Option<&Element>, depth: usize) -> Result<(), ExportError> {
+    /// Writes one line (or more, if the text holds a newline) and counts the newlines written.
+    fn put(&mut self, line: std::fmt::Arguments<'_>) {
+        let before = self.html.len();
+        let _ = writeln!(self.html, "{line}");
+        self.lines = self.lines.saturating_add(self.html.get(before..).map_or(0, |written| written.matches('\n').count()));
+    }
+
+    /// Writes the element at `index` among its siblings, and records its lines.
+    fn element(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<(), ExportError> {
+        self.path.push(index);
+        let done = self.write(el, parent, depth);
+        self.path.pop();
+        done
+    }
+
+    fn write(&mut self, el: &Element, parent: Option<&Element>, depth: usize) -> Result<(), ExportError> {
         if depth > MAX_DEPTH {
             return Err(ExportError::TooDeep(self.page.slug.clone()));
         }
@@ -195,6 +276,10 @@ impl PageOut<'_> {
         }
         let (name, attrs) = self.tag(el)?;
         let class = self.css.rules_for(el, parent, self.bps)?;
+        if let Some(c) = &class {
+            self.map.class.insert(self.path.clone(), c.clone());
+        }
+        let first = self.lines.saturating_add(1);
         let indent = "  ".repeat(depth.saturating_sub(1));
         let mut open = format!("<{name}");
         if let Some(c) = &class {
@@ -203,23 +288,31 @@ impl PageOut<'_> {
         open.push_str(&attrs);
         open.push('>');
         if name == "img" {
-            let _ = writeln!(self.html, "{indent}{open}");
+            self.put(format_args!("{indent}{open}"));
+            self.record(first);
             return Ok(());
         }
         let text = el.text.as_deref().map(escape_dq);
         if el.children.is_empty() {
-            let _ = writeln!(self.html, "{indent}{open}{}</{name}>", text.unwrap_or_default());
+            self.put(format_args!("{indent}{open}{}</{name}>", text.unwrap_or_default()));
+            self.record(first);
             return Ok(());
         }
-        let _ = writeln!(self.html, "{indent}{open}");
+        self.put(format_args!("{indent}{open}"));
         if let Some(t) = text {
-            let _ = writeln!(self.html, "{indent}  {t}");
+            self.put(format_args!("{indent}  {t}"));
         }
-        for child in &el.children {
-            self.element(child, Some(el), depth.saturating_add(1))?;
+        for (index, child) in el.children.iter().enumerate() {
+            self.element(child, Some(el), depth.saturating_add(1), index)?;
         }
-        let _ = writeln!(self.html, "{indent}</{name}>");
+        self.put(format_args!("{indent}</{name}>"));
+        self.record(first);
         Ok(())
+    }
+
+    /// Notes that the element being written spans from line `first` to the last line written.
+    fn record(&mut self, first: usize) {
+        self.map.html.insert(self.path.clone(), Lines { first, last: self.lines });
     }
 
     /// The element name and its attributes (each with a leading space).
@@ -304,6 +397,10 @@ struct Css {
     shared: BTreeMap<String, String>,
     base: String,
     at: BTreeMap<String, String>,
+    /// Each class's rule in `base`, by its lines in that text (the first line is 1).
+    base_lines: BTreeMap<String, Lines>,
+    /// Each breakpoint's rules, as (class, lines in that breakpoint's text, the first line being 1).
+    at_lines: BTreeMap<String, Vec<(String, Lines)>>,
 }
 
 impl Css {
@@ -339,10 +436,12 @@ impl Css {
         let class = self.unique(&stem);
         self.shared.insert(key, class.clone());
         if !base_all.is_empty() {
-            rule(&mut self.base, &class, &base_all, "");
+            let lines = rule(&mut self.base, &class, &base_all, "");
+            self.base_lines.insert(class.clone(), lines);
         }
         for (id, d) in steps {
-            rule(self.at.entry(id.to_owned()).or_default(), &class, &d, "  ");
+            let lines = rule(self.at.entry(id.to_owned()).or_default(), &class, &d, "  ");
+            self.at_lines.entry(id.to_owned()).or_default().push((class.clone(), lines));
         }
         Ok(Some(class))
     }
@@ -359,7 +458,11 @@ impl Css {
         name
     }
 
-    fn finish(self, bps: &[Breakpoint]) -> String {
+    /// The stylesheet, and the lines of each class's rules in it (base rule first, then each
+    /// `@media` block's, in file order). Lines are counted from what the sheet holds when each
+    /// part is added.
+    fn finish(self, bps: &[Breakpoint]) -> (String, BTreeMap<String, Vec<Lines>>) {
+        let mut rules: BTreeMap<String, Vec<Lines>> = BTreeMap::new();
         let mut s = String::new();
         s.push_str("*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nimg {\n  max-width: 100%;\n  height: auto;\n}\n");
         // The reset: browsers' own margins, list indent, body font and heading sizes would fight the
@@ -376,14 +479,24 @@ impl Css {
         s.push_str("\na {\n  color: inherit;\n}\n");
         if !self.base.is_empty() {
             s.push('\n');
+            let before = s.matches('\n').count();
             s.push_str(&self.base);
-        }
-        for bp in bps {
-            if let Some(rules) = self.at.get(&bp.id) {
-                let _ = write!(s, "\n@media (min-width: {}px) {{\n{rules}}}\n", fmt_num(bp.min_width));
+            for (class, lines) in &self.base_lines {
+                rules.entry(class.clone()).or_default().push(shifted(*lines, before));
             }
         }
-        s
+        for bp in bps {
+            if let Some(block) = self.at.get(&bp.id) {
+                let _ = write!(s, "\n@media (min-width: {}px) {{\n", fmt_num(bp.min_width));
+                let before = s.matches('\n').count();
+                s.push_str(block);
+                s.push_str("}\n");
+                for (class, lines) in self.at_lines.get(&bp.id).map_or(&[][..], Vec::as_slice) {
+                    rules.entry(class.clone()).or_default().push(shifted(*lines, before));
+                }
+            }
+        }
+        (s, rules)
     }
 }
 
@@ -438,15 +551,23 @@ fn tag_word(tag: &Tag) -> &'static str {
     }
 }
 
-fn rule(out: &mut String, class: &str, d: &Decls, indent: &str) {
+/// `lines`, in a text that has `before` lines ahead of the one it was counted in.
+fn shifted(lines: Lines, before: usize) -> Lines {
+    Lines { first: lines.first.saturating_add(before), last: lines.last.saturating_add(before) }
+}
+
+/// Appends a rule to `out` (after a blank line if `out` has rules) and returns its lines in `out`.
+fn rule(out: &mut String, class: &str, d: &Decls, indent: &str) -> Lines {
     if !out.is_empty() {
         out.push('\n');
     }
+    let first = out.matches('\n').count().saturating_add(1);
     let _ = writeln!(out, "{indent}.{class} {{");
     for (p, v) in d {
         let _ = writeln!(out, "{indent}  {p}: {v};");
     }
     let _ = writeln!(out, "{indent}}}");
+    Lines { first, last: out.matches('\n').count() }
 }
 
 /// What changed from `prev` to `now`: new or changed values, and the initial value for what's gone.

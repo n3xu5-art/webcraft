@@ -8,6 +8,7 @@
 
 mod app;
 mod canvas;
+mod code;
 mod columns;
 mod commands;
 mod files;

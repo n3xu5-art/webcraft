@@ -649,7 +649,7 @@ impl App {
 
 /// The colour of outlines drawn on the white page: the selection colour that stands out from
 /// white in the current theme.
-fn accent(ui: &Ui) -> Color32 {
+pub(crate) fn accent(ui: &Ui) -> Color32 {
     let selection = ui.visuals().selection;
     if ui.visuals().dark_mode { selection.bg_fill } else { selection.stroke.color }
 }

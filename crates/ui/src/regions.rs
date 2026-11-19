@@ -30,14 +30,6 @@ impl Region {
         }
     }
 
-    /// One line saying what the area will hold, for the areas that are still empty.
-    pub fn coming(self) -> Option<&'static str> {
-        match self {
-            Region::Code => Some(tr("The page's HTML and CSS come next.")),
-            Region::Pages | Region::Layers | Region::Canvas | Region::Properties | Region::Problems => None,
-        }
-    }
-
     pub(crate) fn index(self) -> usize {
         match self {
             Region::Pages => 0,
