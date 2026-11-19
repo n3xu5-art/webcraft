@@ -221,7 +221,9 @@ artcraft#2220 builds on the web build plus WC-08.
    kittest tests. Needs its own brief written once 07a–07c are in, against the craft-libs revision
    chosen then.
 5. **WC-07e** the layer tree, **WC-07f** properties, **WC-07g** the canvas, **WC-07h** the code
-   view and its map, **WC-07i** pages, problems and site settings, **WC-07j** drawing and reflow.
+   view and its map, **WC-07i** pages, problems and site settings, **WC-07j** drawn elements in the
+   core crates and **WC-07k** drawing and Lay out in the editor (one step until 11-19; the core half
+   changes six crates and the file, so it is reviewed apart from the interface).
    Each gets its brief when the one before it lands, because each depends on what the window turned
    out to be. (Layers and properties were one step until 11-18; they're two different patterns, so
    they're two briefs.)

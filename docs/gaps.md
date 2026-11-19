@@ -962,6 +962,116 @@ Bottom larger makes the bottom area 40 px taller; the app crate's prefs test cov
 **Done when:** `cargo xtask ci` passes and the golden files are unchanged; the reviewer opens the
 slice site, adds and renames a page, opens Site settings, and looks.
 
+### WC-07j: drawn elements in the core crates (model, style, reflow, edit, export, preview) · Sonnet (every line outside tests reviewed by the strongest model) · after WC-07i
+
+The first half of `docs/editor.md` §8: what a drawn, not-yet-laid-out container is in the model and
+in every crate that reads the model, and the commands that draw, move, re-draw and accept a reflow
+proposal. No interface: the Draw tool, the Lay out overlay and the Properties fields are WC-07k,
+briefed when this lands. Split from one WC-07j because this half changes six core crates and the
+file format, and is reviewed line by line, while the other half is interface work like 07e–07i.
+
+**May change:** `crates/model/src/` and `tests/` (items 1, 2); `crates/style/src/` (item 3);
+`crates/reflow/src/lib.rs` (item 4, the `Rect` type only); `crates/edit/` (item 5, and its
+`Cargo.toml` to depend on `webcraft-reflow`); `crates/export/src/lib.rs`, `src/check.rs` and their
+tests (item 6); `crates/preview/` (item 7); `crates/ui/` only where a new enum variant must be
+matched to compile (no new behaviour: `Free` shows as "Drawn (not laid out)" where layouts are
+named, and nothing offers it yet). Not the golden files, `Cargo.lock` beyond the new path
+dependency, or the apps.
+
+**Read first:** `docs/editor.md` §6 and §8; `docs/reflow.md` §2, §4 (the image rule), §9, §10;
+`crates/model/src/lib.rs` (`Element`, `Layout`, `Overrides`) and `src/file.rs`; `crates/style`
+(`resolve`, `effective_layout`); `crates/reflow/src/lib.rs` (`Rect`, `Proposal`, `Item`,
+`MAX_DEPTH`); `crates/edit/src/apply.rs` (`validate`, `perform`, how `Move` and `Duplicate` find
+and change parents); `crates/export/src/lib.rs` (`ExportError`, where pages are walked) and
+`check.rs`; `crates/preview/src/lib.rs` (`taffy_style`, `element`).
+
+1. **Model.** `Layout::Free`: "drawn, not laid out yet", serialised as `{"type": "free"}` like the
+   other variants. `pub struct Rect { x, y, w, h: f64 }` (serde, camelCase), the drawn rectangle
+   in CSS pixels from the parent's content box's top-left corner. `Element` gains
+   `drawn: Option<Rect>`, `#[serde(default, skip_serializing_if = "Option::is_none")]`, so files
+   without drawings are byte-for-byte as before; `Element::new` sets `None`.
+   **The rule** (one place, `pub fn drawing_ok(site) -> Result<(), DrawingError>` in model, used by
+   `file` and by `edit`'s tests): a child has `drawn` exactly when its parent's layout is `Free`;
+   every drawn rectangle is finite, with `w` and `h` above 0 and every value within ±100 000;
+   `Free` never appears in an `Overrides`, and an element whose layout is `Free` has no layout
+   overrides. `DrawingError` names the page and element in a sentence ("\"Card\" on page \"index\"
+   is drawn but its parent isn't a drawing").
+2. **The file.** `file::read` refuses a site that breaks the rule (`FileError::BadDrawing(sentence)`),
+   after the JSON is read and before the site is returned; `file::write` refuses the same as
+   `WouldNotReopen`. `VERSION` stays 1: no WebCraft file exists outside this repository yet, and a
+   file with no drawing is unchanged. Say this in a comment beside `VERSION`. Tests: a round trip
+   of a site with a `Free` element; each way of breaking the rule is refused with its sentence; a
+   file written before this change reads the same.
+3. **Style.** `resolve` maps `Free` to `Display::Free` with no padding; sizes resolve as for
+   `Flow`. Nothing else in `style` changes.
+4. **Reflow uses the model's `Rect`.** Delete reflow's own `Rect` and `pub use webcraft_model::Rect`
+   in its place, so there is one rectangle type (`AGENTS.md`: one way to do each thing). Reflow's
+   tests compile unchanged; if a test builds `Rect { .. }` it still does.
+5. **Edit.**
+   - `Command::Unlayout { path, rects: Vec<Rect> }` makes an element `Free` and gives its children,
+     in order, these drawn rectangles (the editor passes their boxes from the preview, so you can
+     rearrange and lay out again). Refused when `rects.len()` isn't the number of children
+     (`EditError::WrongCount`), a rectangle breaks the rule (`EditError::BadRect`), or the element
+     has layout overrides (`EditError::HasLayoutOverrides(breakpoint)`: "clear its layout at
+     \"wide\" first").
+   - `SetLayout` with `Free`, and `SetOverride` with a `Free` layout, are refused
+     (`EditError::FreeNeedsRects`, `EditError::FreeAtBreakpoint`). `SetLayout` from `Free` to any
+     other layout clears the children's `drawn` in the same command.
+   - `Command::SetDrawn { path, rect }` moves or resizes a drawn child. Refused when the parent
+     isn't `Free` (`EditError::NotDrawn`) or the rectangle breaks the rule.
+   - `Command::Draw { parent, rect }` adds a `div` named "Box" (then "Box 2", … , the first free
+     name among its siblings) at the end of a `Free` parent, drawn at `rect`. Refused as `SetDrawn`.
+   - `Add`, `Duplicate` and `Move` keep the rule without new arguments: an element arriving in a
+     `Free` parent is drawn below its lowest sibling (`x` 0, `y` the largest `y + h` plus 16, or 0
+     with no siblings; `w` 160, `h` 48; a duplicate keeps its original's `w` and `h`); one leaving
+     a `Free` parent loses `drawn`. Undo restores both, as it does everything.
+   - `Command::ApplyProposal { path, proposal: webcraft_reflow::Proposal }` replaces a `Free`
+     element's drawing with the proposal, as one command: the element's layout becomes
+     `proposal.layout`; its children are rebuilt in `items` order; an `Item::Child` keeps its
+     element with the item's `width` and `height`, except an image's width, which becomes
+     `Max(drawn width)` (`docs/reflow.md` §4); an `Item::Group` becomes a new `div` with the
+     group's name, layout, width and height, holding its own items the same way; every `drawn` is
+     cleared. Refused, changing nothing, when the element isn't `Free` (`EditError::NotDrawn`) or
+     the proposal doesn't use each child index exactly once, or nests deeper than
+     `webcraft_reflow::MAX_DEPTH` (`EditError::StaleProposal`: "the drawing changed since this
+     proposal was made; lay it out again").
+   - Tests in `tests/commands.rs` and `tests/refusals.rs`: each command and each refusal; after
+     every successful command in those tests, `model::drawing_ok` holds; `ApplyProposal` with a
+     proposal from `reflow::propose` on three drawn boxes in a row gives a row `Stack` in the
+     drawn order with `drawn` cleared; with a cut, gives the new group `div`s; an image child gets
+     `Max`; undo after it gives back the drawing exactly.
+6. **Export and check.** Export refuses a site with any `Free` element or any `drawn` rectangle,
+   naming the first: `ExportError::NotLaidOut { page, element }` ("\"Hero\" on page \"index\" is
+   drawn but not laid out yet; use Lay out on it first"). `check` adds
+   `Problem::NotLaidOut { page, path }` ("page \"index\" has a drawing that isn't laid out yet"),
+   one per `Free` element, with its path, so the Problems list can take you there. The code view
+   already shows export's refusal as its sentence; check that it does with a `Free` element and
+   say so in the report. Golden files unchanged.
+7. **Preview.** A `Free` element is a block whose children are placed at their drawn rectangles:
+   in taffy, `position: absolute` children with `inset` left and top from `drawn.x`/`drawn.y` and
+   size `drawn.w` × `drawn.h`; the element's own height, when it is `Auto`, is at least the largest
+   `y + h` of its children (taffy doesn't grow a block for absolute children; set `min_size`).
+   Text inside drawn children is laid out in their rectangle as everywhere else. Test in
+   `tests/layout.rs`: three drawn boxes come back at their rectangles (offset by the parent's
+   position), and the parent's height covers the lowest.
+
+**Don't:** add interface beyond what compiles; change what export writes for sites without a
+drawing; touch the golden files; add crates other than the `webcraft-reflow` path dependency in
+`edit` (which `docs/editor.md` §2 already lists).
+
+**Done when:** `cargo xtask ci` passes; golden files unchanged; the reviewer has read every changed
+line outside tests, opened the slice site in the editor (nothing looks different) and round-tripped
+a file with a drawing through `webcraft` save and open.
+
+### WC-07k: drawing and Lay out in the editor · Sonnet (reviewed by the strongest model) · after WC-07j
+
+The second half of `docs/editor.md` §8, briefed when WC-07j lands: the Draw tool on the canvas
+(and Insert → Box at…, with X, Y, W and H fields, so drawing isn't drag-only); drawn children shown
+at their rectangles with a dashed outline and "Not laid out yet"; moving and resizing them by
+dragging, arrow keys (1 px, Shift 10 px) and Properties fields; "Draw again" (Unlayout from the
+preview's boxes); the Lay out button with the proposal as an overlay, notes in words, Accept and
+Cancel, and "Can't tell" selecting the elements it names.
+
 ---
 
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
