@@ -962,7 +962,7 @@ Bottom larger makes the bottom area 40 px taller; the app crate's prefs test cov
 **Done when:** `cargo xtask ci` passes and the golden files are unchanged; the reviewer opens the
 slice site, adds and renames a page, opens Site settings, and looks.
 
-### WC-07j: drawn elements in the core crates (model, style, reflow, edit, export, preview) · Sonnet (every line outside tests reviewed by the strongest model) · after WC-07i
+### WC-07j: drawn elements in the core crates (model, style, reflow, edit, export, preview) · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`877ad09`)
 
 The first half of `docs/editor.md` §8: what a drawn, not-yet-laid-out container is in the model and
 in every crate that reads the model, and the commands that draw, move, re-draw and accept a reflow
