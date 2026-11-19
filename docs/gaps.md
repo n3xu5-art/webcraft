@@ -806,6 +806,81 @@ build the code view (WC-07h) or drawing mode (WC-07j); add crates other than `we
 
 ---
 
+### WC-07h: the code view · Sonnet (export changes reviewed line by line by the strongest model) · after WC-07g
+
+The Code region shows the open page's HTML and the site's CSS as export writes them, with the
+selected element's lines highlighted and scrolled into view, and clicking a line of HTML selects
+its element. Read-only: editing the code needs the HTML reader (WC-08). To know which lines belong
+to which element, export returns a **line map** from the same writer that writes the files
+(`docs/editor.md` §7): never a second writer.
+
+**May change:** `crates/export/src/lib.rs` (the map, item 1) and new
+`crates/export/tests/map.rs`; `crates/ui/` (new `src/code.rs`, hooks in `app.rs`, `regions.rs`;
+new `tests/code.rs`). **Not** the golden files: the writer's output must not change, and they're
+the proof.
+
+**Read first:** `docs/editor.md` §7; `crates/export/src/lib.rs` in full (`export`, `document`,
+`PageOut::element`, `Css::rules_for`, `rule`, `Css::finish`); `crates/export/tests/golden/` and
+`slice.rs`; `crates/ui/src/canvas.rs` (how a region caches what it shows per revision).
+
+1. **The map, in export.**
+   - `pub struct Lines { pub first: usize, pub last: usize }` (1-based, inclusive).
+   - `pub struct SiteMap { pub pages: Vec<PageMap>, pub css: BTreeMap<String, Vec<Lines>> }`:
+     `css` maps each class to the line ranges of its rules in `style.css`, base rule first, then one
+     per `@media` block it appears in, in file order.
+   - `pub struct PageMap { pub html: BTreeMap<Vec<usize>, Lines>, pub class: BTreeMap<Vec<usize>, String> }`:
+     for each element path of that page (in the page's order in `SiteMap::pages`), the lines of its
+     HTML from its opening tag's line to its closing tag's line (one line when it's written on one),
+     and its class if it has one.
+   - `pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportError>` does the
+     writing and records lines **as it writes**; `export` becomes `export_with_map(site).map(|(f, _)| f)`.
+     Count lines from the start of each file (so the `<head>` lines before `<body>` count). Don't
+     re-scan the output text for tags or class names afterwards.
+   - **Stop and report** if recording lines would need the output to change.
+2. **`code.rs`, the region.** Two read-only panes side by side, headed "HTML (index.html)" (the
+   open page's file) and "CSS (style.css)", each a monospace text view with line numbers and its
+   own scroll area. They regenerate (with `export_with_map`) when the document's revision or open
+   page changes, cached like the canvas's layout.
+   - **Highlight:** the selected element's HTML lines and each of its CSS ranges get a background
+     in the selection colour (as the canvas uses it) and the first of each is scrolled into view
+     when the selection changes. An element without a class highlights no CSS, and the CSS pane
+     says so in one line under its heading: "This element has no styles of its own." Several
+     elements sharing a class highlight the same CSS (that's true: it's one rule).
+   - **Selecting from the code:** a click on an HTML line selects the deepest element whose range
+     contains it (the narrowest range); a click on a line outside every element's range changes
+     nothing. A click on a CSS line selects nothing (a rule may belong to many elements).
+   - **When export refuses** (a link to a missing page, an unsafe link, a bad number), the panes
+     are replaced by the refusal as a sentence: "The page can't be written yet: page \"index\"
+     links to \"gone\", which doesn't exist." The Problems region is unaffected.
+   - **Keyboard and copying:** each pane is focusable, its text can be selected with the keyboard
+     and the pointer, and Ctrl/Cmd+C copies; Tab moves from HTML to CSS. Arrow keys move the caret;
+     moving the caret onto another HTML line selects that line's element, as a click does.
+   - **AccessKit:** each pane is a read-only multi-line text field labelled with its heading; the
+     region says nothing else. Highlighting isn't conveyed by colour alone: the status line already
+     names the selection, and the CSS pane's "no styles" line is text.
+3. All new visible strings through `tr()`; the strings test's allowlist gains only what it must.
+
+**Tests:**
+- `crates/export/tests/map.rs`, on the slice site: in `index.html`, the `header` (`[0]`) is lines
+  10–21 and the `h1` (`[1, 0]`) is line 23; the `h1`'s class is `title` and `.title` is lines
+  74–76 of `style.css`; `.site-header` has two ranges, 51–59 and 96–101; the About page's header
+  maps to class `site-header` too (one shared rule); an element with no class has no entry in
+  `class`; `export` and `export_with_map` give identical files; the golden files are unchanged.
+- `crates/ui/tests/code.rs` (the harness, accessibility check on): the two panes exist as read-only
+  multi-line text fields with their labels; selecting the `h1` highlights HTML line 23 and CSS
+  lines 74–76 (read from the region's state or the galley's background, whichever the code
+  exposes; say which); selecting the footer (no class) shows "This element has no styles of its
+  own."; clicking HTML line 23 selects `[1, 0]`; a site with a link to a missing page shows the
+  refusal sentence; after a command that changes the site, the panes show the new text.
+
+**Don't:** let the code be edited; add syntax colouring beyond a monospace font (later, and only
+if it reaches the contrast rule in both themes); add crates; change the golden files.
+
+**Done when:** `cargo xtask ci` passes and `git diff --stat crates/export/tests/golden` is empty;
+the reviewer opens the slice site with `--select 1/0` and looks at the code view.
+
+---
+
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
 
 Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
