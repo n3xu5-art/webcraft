@@ -1063,7 +1063,7 @@ drawing; touch the golden files; add crates other than the `webcraft-reflow` pat
 line outside tests, opened the slice site in the editor (nothing looks different) and round-tripped
 a file with a drawing through `webcraft` save and open.
 
-### WC-07k: drawing and Lay out in the editor · Sonnet (the `edit` change reviewed by the strongest model) · after WC-07j
+### WC-07k: drawing and Lay out in the editor · Sonnet (the `edit` change reviewed by the strongest model) · **done** (`17baed7`)
 
 The second half of `docs/editor.md` §8, on top of WC-07j's commands: turn an element into a
 drawing, draw boxes in it, move and resize them, and lay it out from reflow's proposal. Everything
