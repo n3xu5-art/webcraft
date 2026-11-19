@@ -16,6 +16,7 @@ use webcraft_export::runs_code;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Scope, Stack, Style, Tag, Track};
 use webcraft_style::{effective_layout, effective_width};
 
+use crate::canvas;
 use crate::columns::{self, ColumnsError};
 use crate::layers::{ImageDialog, element_at};
 use crate::{App, tags, tr};
@@ -34,9 +35,6 @@ const RIGHT_QUOTE: char = '”';
 /// What the form remembers between frames. It is dropped when another document opens.
 #[derive(Default)]
 pub struct PropertiesState {
-    /// The breakpoint that Layout and Width edits go to; `None` is "All widths". Kept when the
-    /// selection changes.
-    scope: Option<String>,
     /// The number of typing groups handed out, and the one the focused text field is in.
     groups: u64,
     group: u64,
@@ -70,8 +68,8 @@ impl PropertiesState {
     }
 
     /// Forgets half-made edits when the form moves to another element or width.
-    fn sync(&mut self, generation: u64, path: &ElementPath) {
-        let context = (generation, path.clone(), self.scope.clone());
+    fn sync(&mut self, generation: u64, path: &ElementPath, scope: Option<String>) {
+        let context = (generation, path.clone(), scope);
         if self.context.as_ref() != Some(&context) {
             self.numbers.clear();
             self.texts.clear();
@@ -159,7 +157,7 @@ impl Facts<'_> {
 }
 
 /// `768` for 768.0, `1.5` for 1.5.
-fn number_text(n: f64) -> String {
+pub(crate) fn number_text(n: f64) -> String {
     n.to_string()
 }
 
@@ -181,24 +179,26 @@ impl App {
         };
         let mut breakpoints = self.doc.site().breakpoints.clone();
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
-        if self.props.scope.as_ref().is_some_and(|id| !breakpoints.iter().any(|b| b.id == *id)) {
-            self.props.scope = None;
-        }
-        self.props.sync(self.generation, &path);
+        // The width the edits go to is the canvas width: the breakpoint it is in, or all widths.
+        let scope = canvas::scope_at(&breakpoints, self.canvas.width);
+        self.props.sync(self.generation, &path, scope.and_then(|at| breakpoints.get(at)).map(|b| b.id.clone()));
         let pages: Vec<(String, String)> = self.doc.site().pages.iter().map(|p| (p.slug.clone(), p.title.clone())).collect();
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let scope = self.props.scope.as_ref().and_then(|id| breakpoints.iter().position(|b| b.id == *id));
         let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope };
 
         let mut edits = Vec::new();
+        let mut width = None;
         let state = &mut self.props;
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            scope_picker(ui, state, &facts);
+            width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
             layout_group(ui, state, &facts, &mut edits);
             size_group(ui, state, &facts, &mut edits);
             style_group(ui, state, &facts, &mut edits);
         });
+        if let Some(width) = width {
+            self.canvas.set_width(width);
+        }
         for edit in edits {
             self.run(&path, edit);
         }
@@ -227,7 +227,7 @@ impl App {
         let Some(element) = self.doc.open_page().and_then(|page| element_at(&page.body, path)).cloned() else { return };
         let mut breakpoints = self.doc.site().breakpoints.clone();
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
-        let scope = self.props.scope.as_ref().and_then(|id| breakpoints.iter().position(|b| b.id == *id));
+        let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope };
         let path = path.clone();
@@ -318,7 +318,7 @@ fn group(ui: &mut Ui, title: &'static str, add: impl FnOnce(&mut Ui)) {
 
 /// A line of explanation under a field.
 fn note(ui: &mut Ui, text: &str) {
-    ui.add(Label::new(RichText::new(text).small().weak()));
+    ui.add(Label::new(RichText::new(text).weak()));
 }
 
 /// A question with a radio button for each answer. Returns the answer picked now, if it is not the
@@ -417,8 +417,10 @@ fn number(
 // -------------------------------------------------------------------------------------------
 // The groups
 
-/// "Changes apply to": All widths, or one breakpoint.
-fn scope_picker(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts) {
+/// "Changes apply to": All widths, or one breakpoint. It shows the one the canvas width is in, and
+/// choosing another returns the width to set: that breakpoint's minimum, or the narrowest for
+/// "All widths".
+fn scope_picker(ui: &mut Ui, facts: &Facts) -> Option<f64> {
     let mut entries = vec![tr("All widths").to_owned()];
     entries.extend(facts.breakpoints.iter().map(breakpoint_text));
     let before = facts.scope.map_or(0, |at| at + 1);
@@ -426,8 +428,9 @@ fn scope_picker(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts) {
     let response =
         craft_ui::ComboBox::new("webcraft-scope", tr("Changes apply to")).show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str());
     if response.changed() && selected != before {
-        state.scope = selected.checked_sub(1).and_then(|at| facts.breakpoints.get(at)).map(|b| b.id.clone());
+        return Some(selected.checked_sub(1).and_then(|at| facts.breakpoints.get(at)).map_or(canvas::MIN_WIDTH, |b| b.min_width));
     }
+    None
 }
 
 fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {

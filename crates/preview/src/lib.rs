@@ -67,6 +67,20 @@ pub struct Placed {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// The element's font size in CSS pixels: its own, a heading's default, or inherited.
+    pub font_size: f64,
+    /// Where the element's own text was laid out, in page coordinates (inside its padding and any
+    /// list indent), if it has text. Draw the text here, wrapped to this width.
+    pub text: Option<TextBox>,
+}
+
+/// The box an element's text was laid out in, in page coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextBox {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 /// Why a page can't be laid out.
@@ -107,6 +121,9 @@ struct Entry {
     node: NodeId,
     /// The index in the entries of the element around this one (`None` for a top-level element).
     parent: Option<usize>,
+    font_size: f64,
+    /// The text's leaf node, if the element has text.
+    text: Option<NodeId>,
 }
 
 /// Lays out `page` of `site` at `width` CSS pixels and returns one [`Placed`] per element, in
@@ -147,7 +164,19 @@ pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureTe
         let x = ox + f64::from(l.location.x);
         let y = oy + f64::from(l.location.y);
         at.push((x, y));
-        placed.push(Placed { path: e.path.clone(), x, y, w: f64::from(l.size.width), h: f64::from(l.size.height) });
+        let text = match e.text {
+            Some(leaf) => {
+                let t = build.tree.layout(leaf).map_err(layout_err)?;
+                Some(TextBox {
+                    x: x + f64::from(t.location.x),
+                    y: y + f64::from(t.location.y),
+                    w: f64::from(t.size.width),
+                    h: f64::from(t.size.height),
+                })
+            }
+            None => None,
+        };
+        placed.push(Placed { path: e.path.clone(), x, y, w: f64::from(l.size.width), h: f64::from(l.size.height), font_size: e.font_size, text });
     }
     Ok(placed)
 }
@@ -194,7 +223,7 @@ impl<'a> Build<'a> {
             self.tree.new_with_children(style, &[]).map_err(layout_err)?
         };
         let idx = self.out.len();
-        self.out.push(Entry { path: path.clone(), node, parent });
+        self.out.push(Entry { path: path.clone(), node, parent, font_size, text: None });
         if is_image {
             return Ok(node);
         }
@@ -203,7 +232,11 @@ impl<'a> Build<'a> {
         let mut kids = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(text) = &el.text {
             let leaf = Leaf::Text { text: text.clone(), font_size };
-            kids.push(self.tree.new_leaf_with_context(TStyle::default(), leaf).map_err(layout_err)?);
+            let leaf = self.tree.new_leaf_with_context(TStyle::default(), leaf).map_err(layout_err)?;
+            if let Some(entry) = self.out.get_mut(idx) {
+                entry.text = Some(leaf);
+            }
+            kids.push(leaf);
         }
         for (i, child) in el.children.iter().enumerate() {
             let mut child_path = path.clone();

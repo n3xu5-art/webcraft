@@ -239,7 +239,7 @@ fn label_of(element: &Element) -> String {
 
 /// The first 30 characters of `text` on one line. When that cuts a word, it is cut back to the
 /// last whole word, and a cut text ends in an ellipsis.
-fn excerpt(text: &str) -> String {
+pub(crate) fn excerpt(text: &str) -> String {
     let flat: Vec<char> = text.trim().chars().map(|c| if c.is_whitespace() { ' ' } else { c }).collect();
     if flat.len() <= EXCERPT {
         return flat.into_iter().collect();

@@ -1,0 +1,775 @@
+//! The Canvas area: the open page laid out as a browser would at a chosen width (`docs/editor.md`
+//! §3), drawn with egui's painter, with a handle on its right edge that is also a slider, and a
+//! node for assistive technology per element.
+//!
+//! The boxes come from `webcraft_preview::layout_page`, once per change of document, revision,
+//! page or width, and are kept in [`CanvasState`]. What a box draws (its text, colours and font
+//! size) is read from the element when the page is laid out, not on every frame.
+
+use std::collections::HashMap;
+
+use egui::accesskit::{self, Action, Role};
+use egui::text::{LayoutJob, TextFormat};
+use egui::{
+    Color32, Context, CursorIcon, DragValue, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
+    Ui, UiBuilder, vec2,
+};
+use webcraft_edit::ElementPath;
+use webcraft_model::{Alt, Breakpoint, Element, Scope, Site, Tag};
+use webcraft_preview::{Placed, layout_page};
+use webcraft_style::LINE_HEIGHT;
+
+use crate::layers::{element_at, excerpt};
+use crate::measure::EguiMeasure;
+use crate::properties::number_text;
+use crate::{App, tags, tr};
+
+/// The narrowest and widest page the canvas shows, in CSS px.
+pub(crate) const MIN_WIDTH: f64 = 240.0;
+pub(crate) const MAX_WIDTH: f64 = 2560.0;
+/// The width a document opens at: a phone's. Edits apply at the breakpoint the width is in, so
+/// starting below every breakpoint means a first edit goes to all widths (mobile first), not
+/// silently into the largest breakpoint's overrides.
+const START_WIDTH: f64 = 375.0;
+/// The steps of the width slider.
+const STEP: f64 = 1.0;
+const BIG_STEP: f64 = 16.0;
+/// The room kept to the right of the page for its handle, in points.
+const HANDLE: f32 = 14.0;
+/// The height of the ruler above the page, in points.
+const RULER: f32 = 22.0;
+/// The height of a page with nothing on it, in CSS px.
+const EMPTY_PAGE: f64 = 40.0;
+/// The font size of the label above the selected box, in points.
+const LABEL_PX: f32 = 12.0;
+
+/// What the canvas remembers. It is dropped when another document opens.
+pub(crate) struct CanvasState {
+    /// The width of the page in CSS px, a whole number from [`MIN_WIDTH`] to [`MAX_WIDTH`]. It is
+    /// also the width "Changes apply to" means.
+    pub(crate) width: f64,
+    /// The width while the handle is dragged, before it is rounded.
+    drag: Option<f64>,
+    /// The page as last laid out.
+    laid: Option<Laid>,
+    /// The selection the canvas has already scrolled to.
+    revealed: Option<ElementPath>,
+}
+
+impl Default for CanvasState {
+    fn default() -> Self {
+        CanvasState { width: START_WIDTH, drag: None, laid: None, revealed: None }
+    }
+}
+
+impl CanvasState {
+    /// Sets the width, rounded and kept between [`MIN_WIDTH`] and [`MAX_WIDTH`]. Something that
+    /// isn't a number changes nothing.
+    pub(crate) fn set_width(&mut self, width: f64) {
+        if width.is_finite() {
+            self.width = width.round().clamp(MIN_WIDTH, MAX_WIDTH);
+        }
+    }
+}
+
+/// What a laid-out page was made from: the document, its revision, the open page and the width.
+type Key4 = (u64, u64, usize, i64);
+
+struct Laid {
+    key: Key4,
+    shown: Result<Page, String>,
+}
+
+/// A laid-out page: the boxes in document order, and how tall the content is, in CSS px.
+struct Page {
+    items: Vec<Item>,
+    height: f64,
+}
+
+/// One element's box with what is needed to draw it and describe it.
+struct Item {
+    placed: Placed,
+    /// The tag in words (`Heading 1`), and the element's name, for the label above a selection.
+    kind: &'static str,
+    name: String,
+    /// `None` for a decorative image: it has no node for assistive technology.
+    node: Option<Node>,
+    /// Text colour, inherited as CSS inherits it. (Font size and where the text goes come from
+    /// the preview, in `placed`.)
+    color: Color32,
+    background: Option<Color32>,
+    content: Content,
+}
+
+/// What an element's node says.
+struct Node {
+    role: Role,
+    level: Option<usize>,
+    label: String,
+}
+
+enum Content {
+    Nothing,
+    Text(String),
+    /// An image: its alt text, or `None` when it is decorative.
+    Image(Option<String>),
+}
+
+/// What the person did in one frame, applied once the page is drawn.
+enum Act {
+    Select(Option<ElementPath>),
+    Width(f64),
+    /// Enter: the keyboard goes to the Properties area.
+    Properties,
+}
+
+// -------------------------------------------------------------------------------------------
+// Colours
+
+/// The sixteen basic CSS colour names.
+const NAMES: [(&str, [u8; 3]); 16] = [
+    ("black", [0, 0, 0]),
+    ("silver", [192, 192, 192]),
+    ("gray", [128, 128, 128]),
+    ("white", [255, 255, 255]),
+    ("maroon", [128, 0, 0]),
+    ("red", [255, 0, 0]),
+    ("purple", [128, 0, 128]),
+    ("fuchsia", [255, 0, 255]),
+    ("green", [0, 128, 0]),
+    ("lime", [0, 255, 0]),
+    ("olive", [128, 128, 0]),
+    ("yellow", [255, 255, 0]),
+    ("navy", [0, 0, 128]),
+    ("blue", [0, 0, 255]),
+    ("teal", [0, 128, 128]),
+    ("aqua", [0, 255, 255]),
+];
+
+/// A CSS colour as `#rgb`, `#rrggbb` or one of the sixteen basic names, in any case. Anything else
+/// is `None` (the canvas draws no background for it; tokens come with WC-05).
+fn parse_colour(text: &str) -> Option<Color32> {
+    let text = text.trim();
+    if let Some(hex) = text.strip_prefix('#') {
+        let digits: Vec<u8> = hex.chars().map(|c| c.to_digit(16).and_then(|d| u8::try_from(d).ok())).collect::<Option<_>>()?;
+        return match digits.as_slice() {
+            [r, g, b] => Some(Color32::from_rgb(r * 17, g * 17, b * 17)),
+            [r1, r2, g1, g2, b1, b2] => Some(Color32::from_rgb(r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2)),
+            _ => None,
+        };
+    }
+    let lower = text.to_ascii_lowercase();
+    NAMES.iter().find(|(name, _)| *name == lower).map(|(_, [r, g, b])| Color32::from_rgb(*r, *g, *b))
+}
+
+// -------------------------------------------------------------------------------------------
+// Laying out
+
+/// The index in `sorted` (smallest first) of the breakpoint a page `width` wide is in: the largest
+/// whose minimum is at or below the width. `None` is "All widths".
+pub(crate) fn scope_at(sorted: &[Breakpoint], width: f64) -> Option<usize> {
+    sorted.iter().rposition(|b| b.min_width <= width)
+}
+
+/// The text colour of every element, by path, inherited as CSS inherits `color`. Font sizes are
+/// inherited by the preview, which also lays the text out.
+fn colours(list: &[Element], path: &mut Vec<usize>, from: Color32, out: &mut HashMap<Vec<usize>, Color32>) {
+    for (index, element) in list.iter().enumerate() {
+        path.push(index);
+        let color = element.style.color.as_deref().and_then(parse_colour).unwrap_or(from);
+        out.insert(path.clone(), color);
+        colours(&element.children, path, color, out);
+        path.pop();
+    }
+}
+
+fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> Result<Page, String> {
+    let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
+    let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
+    let mut inherited = HashMap::new();
+    colours(&page.body, &mut Vec::new(), Color32::BLACK, &mut inherited);
+    let kinds = tags::all(&page.slug);
+
+    let mut height: f64 = 0.0;
+    let mut items = Vec::with_capacity(placed.len());
+    for placed in placed {
+        let (Some(element), Some(from)) = (element_at(&page.body, &placed.path), inherited.get(&placed.path)) else { continue };
+        height = height.max(placed.y + placed.h);
+        let kind = kinds.iter().find(|(_, tag)| tags::same_kind(tag, &element.tag)).map_or("", |(name, _)| *name);
+        let content = match &element.tag {
+            Tag::Img { alt, .. } => Content::Image(match alt {
+                Alt::Text(text) => Some(text.clone()),
+                Alt::Decorative => None,
+            }),
+            _ => element.text.clone().filter(|t| !t.trim().is_empty()).map_or(Content::Nothing, Content::Text),
+        };
+        items.push(Item {
+            placed,
+            kind,
+            name: element.name.clone(),
+            node: node_of(element, kind),
+            color: *from,
+            background: element.style.background.as_deref().and_then(parse_colour),
+            content,
+        });
+    }
+    Ok(Page { items, height })
+}
+
+/// The role, level and label of an element's node. The label is its text, else its alt text, else
+/// its name, else what kind of element it is (a link or button must have some name).
+fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
+    let alt = match &element.tag {
+        Tag::Img { alt: Alt::Decorative, .. } => return None,
+        Tag::Img { alt: Alt::Text(text), .. } => Some(text.as_str()),
+        _ => None,
+    };
+    let text = element.text.as_deref().map(str::trim).filter(|t| !t.is_empty());
+    let alt = alt.map(str::trim).filter(|t| !t.is_empty());
+    let name = Some(element.name.trim()).filter(|t| !t.is_empty());
+    let label = text.or(alt).or(name).unwrap_or(kind).to_owned();
+    let (role, level) = match &element.tag {
+        Tag::Header => (Role::Banner, None),
+        Tag::Nav => (Role::Navigation, None),
+        Tag::Main => (Role::Main, None),
+        Tag::Footer => (Role::ContentInfo, None),
+        Tag::Aside => (Role::Complementary, None),
+        Tag::Section if name.is_some() => (Role::Region, None),
+        Tag::Article => (Role::Article, None),
+        Tag::Heading(level) => (Role::Heading, Some(usize::from((*level).clamp(1, 6)))),
+        Tag::P => (Role::Paragraph, None),
+        Tag::Ul | Tag::Ol => (Role::List, None),
+        Tag::Li => (Role::ListItem, None),
+        Tag::A { .. } => (Role::Link, None),
+        Tag::Button => (Role::Button, None),
+        Tag::Img { .. } => (Role::Image, None),
+        Tag::Figure => (Role::Figure, None),
+        Tag::Blockquote => (Role::Blockquote, None),
+        Tag::Table => (Role::Table, None),
+        Tag::Tr => (Role::Row, None),
+        Tag::Th { scope: Scope::Col } => (Role::ColumnHeader, None),
+        Tag::Th { scope: Scope::Row } => (Role::RowHeader, None),
+        Tag::Td => (Role::Cell, None),
+        _ => (Role::GenericContainer, None),
+    };
+    Some(Node { role, level, label })
+}
+
+/// What the status line says about a selected element: its role and name, `heading level 1, Title`.
+pub(crate) fn describe(element: &Element, slug: &str) -> String {
+    let role = match &element.tag {
+        Tag::Heading(level) => format!("{} {}", tr("heading level"), (*level).clamp(1, 6)),
+        tag => tags::all(slug).iter().find(|(_, t)| tags::same_kind(t, tag)).map_or_else(String::new, |(name, _)| name.to_lowercase()),
+    };
+    let alt = match &element.tag {
+        Tag::Img { alt: Alt::Text(text), .. } => Some(text.trim()).filter(|t| !t.is_empty()),
+        _ => None,
+    };
+    let name = Some(element.name.trim()).filter(|t| !t.is_empty());
+    let text = element.text.as_deref().map(str::trim).filter(|t| !t.is_empty());
+    match alt.map(str::to_owned).or_else(|| name.map(str::to_owned)).or_else(|| text.map(excerpt)) {
+        Some(name) => format!("{role}, {name}"),
+        None => role,
+    }
+}
+
+/// The element after (`forward`) or before the selected one in document order, wrapping. With
+/// nothing selected, the first or the last.
+fn step(items: &[Item], selected: Option<&ElementPath>, forward: bool) -> Option<ElementPath> {
+    let count = items.len();
+    if count == 0 {
+        return None;
+    }
+    let at = selected.and_then(|path| items.iter().position(|i| i.placed.path == *path));
+    let next = match (at, forward) {
+        (Some(i), true) => (i + 1) % count,
+        (Some(i), false) => (i + count - 1) % count,
+        (None, true) => 0,
+        (None, false) => count - 1,
+    };
+    items.get(next).map(|i| i.placed.path.clone())
+}
+
+// -------------------------------------------------------------------------------------------
+// The area
+
+impl App {
+    /// Sets the width the canvas starts at, from the command line. A width that isn't a number
+    /// from 240 to 2560 is ignored, with the reason in the status line.
+    pub fn set_canvas_width(&mut self, text: &str) {
+        match text.trim().parse::<f64>() {
+            Ok(width) if width.is_finite() && (MIN_WIDTH..=MAX_WIDTH).contains(&width) => self.canvas.set_width(width),
+            _ => {
+                self.status = format!("{} {}: {}", tr("Couldn't use the width"), text, tr("it must be a number from 240 to 2560."));
+            }
+        }
+    }
+
+    /// Lays the open page out again when the document, its revision, the page or the width changed.
+    fn refresh_canvas(&mut self, ctx: &Context) {
+        let key: Key4 = (self.generation, self.doc.revision(), self.doc.page(), self.canvas.width as i64);
+        if self.canvas.laid.as_ref().is_some_and(|l| l.key == key) {
+            return;
+        }
+        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width);
+        self.canvas.laid = Some(Laid { key, shown });
+    }
+
+    /// The Canvas area's contents.
+    pub(crate) fn canvas(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let mut breakpoints = self.doc.site().breakpoints.clone();
+        breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
+        let room = ui.available_width();
+
+        let mut acts = Vec::new();
+        self.toolbar(ui, &breakpoints, room, &mut acts);
+        ui.label(RichText::new(tr("Preview: text widths are approximate.")).weak());
+        self.run_acts(&ctx, std::mem::take(&mut acts));
+        self.refresh_canvas(&ctx);
+
+        let scale = self.fit(ui, room);
+        let laid = self.canvas.laid.take();
+        let selection = self.doc.selection().cloned();
+        let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            self.surface(ui, laid.as_ref(), &breakpoints, scale, selection.as_ref(), busy, &mut acts);
+        });
+        self.canvas.laid = laid;
+        self.run_acts(&ctx, acts);
+    }
+
+    /// The scale the page is drawn at: 1, or less when the area is narrower than the page.
+    fn fit(&self, ui: &Ui, room: f32) -> f32 {
+        let room = (room - HANDLE - ui.spacing().scroll.allocated_width()).max(50.0);
+        (room / self.canvas.width as f32).min(1.0)
+    }
+
+    fn run_acts(&mut self, ctx: &Context, acts: Vec<Act>) {
+        for act in acts {
+            match act {
+                Act::Select(path) => {
+                    if let Err(why) = self.doc.select(path) {
+                        self.status = format!("{} {why}", tr("Couldn't select that:"));
+                    }
+                }
+                Act::Width(width) => {
+                    self.canvas.set_width(width);
+                    ctx.request_repaint();
+                }
+                Act::Properties => {
+                    self.pending_focus = Some(crate::Region::Properties);
+                    self.focus = Some(crate::Region::Properties);
+                }
+            }
+        }
+    }
+
+    /// The width field, a button per breakpoint and the scale.
+    fn toolbar(&mut self, ui: &mut Ui, breakpoints: &[Breakpoint], room: f32, acts: &mut Vec<Act>) {
+        ui.horizontal_wrapped(|ui| {
+            let mut width = self.canvas.width;
+            let label = ui.label(tr("Width"));
+            let field = DragValue::new(&mut width).range(MIN_WIDTH..=MAX_WIDTH).speed(1.0).fixed_decimals(0).update_while_editing(false);
+            if ui.add(field).labelled_by(label.id).changed() {
+                acts.push(Act::Width(width));
+                width = width.round().clamp(MIN_WIDTH, MAX_WIDTH);
+            }
+            ui.label(tr("px"));
+            if ui.button(tr("Smallest")).clicked() {
+                acts.push(Act::Width(MIN_WIDTH));
+                width = MIN_WIDTH;
+            }
+            for breakpoint in breakpoints {
+                let text = format!("{} {} ({})", number_text(breakpoint.min_width), tr("px"), breakpoint.id);
+                if ui.button(text).clicked() {
+                    acts.push(Act::Width(breakpoint.min_width));
+                    width = breakpoint.min_width.round().clamp(MIN_WIDTH, MAX_WIDTH);
+                }
+            }
+            let room = (room - HANDLE - ui.spacing().scroll.allocated_width()).max(50.0);
+            let percent = ((room / width as f32).min(1.0) * 100.0).round();
+            ui.label(format!("{} {}", percent, tr("%")));
+        });
+    }
+
+    /// The ruler, the page and its handle, inside the scroll area.
+    #[allow(clippy::too_many_arguments)]
+    fn surface(
+        &mut self,
+        ui: &mut Ui,
+        laid: Option<&Laid>,
+        breakpoints: &[Breakpoint],
+        scale: f32,
+        selection: Option<&ElementPath>,
+        busy: bool,
+        acts: &mut Vec<Act>,
+    ) {
+        let Some(laid) = laid else { return };
+        let page = match &laid.shown {
+            Ok(page) => page,
+            Err(why) => {
+                ui.label(format!("{} {}", tr("The page can't be shown:"), why));
+                return;
+            }
+        };
+        let ctx = ui.ctx().clone();
+        let width = self.canvas.width;
+        self.ruler(ui, breakpoints, scale);
+
+        let page_w = width as f32 * scale;
+        let page_h = (page.height.max(EMPTY_PAGE) as f32 * scale).max(1.0);
+        let (area, _) = ui.allocate_exact_size(vec2(page_w + HANDLE, page_h), Sense::hover());
+        let page_rect = Rect::from_min_size(area.min, vec2(page_w, page_h));
+        let at = |x: f64, y: f64| page_rect.min + vec2(x as f32 * scale, y as f32 * scale);
+        let rect_of = |p: &Placed| Rect::from_min_max(at(p.x, p.y), at(p.x + p.w, p.y + p.h));
+
+        // The page: one surface the keyboard can be on, a group for assistive technology.
+        let page_id = ui.scope_id().with("webcraft-canvas-page");
+        let surface = ui.interact(page_rect, page_id, Sense::click());
+        let label = format!("{} {} {}", tr("Page at"), width, tr("px"));
+        ctx.accesskit_node_builder(page_id, |node| {
+            node.set_role(Role::Group);
+            node.set_label(label);
+            node.set_bounds(bounds(page_rect));
+        });
+
+        // Keys, while the keyboard is on the page.
+        let focused = surface.has_focus() && !busy;
+        if focused {
+            ui.memory_mut(|m| m.set_focus_lock_filter(page_id, EventFilter { tab: true, ..EventFilter::default() }));
+            let back = ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab));
+            let forward = !back && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab));
+            if back || forward {
+                acts.push(Act::Select(step(&page.items, selection, forward)));
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+                acts.push(Act::Properties);
+            }
+        }
+
+        // The pointer.
+        let hover = ui.input(|i| i.pointer.hover_pos()).filter(|p| page_rect.contains(*p) && ui.rect_contains_pointer(page_rect));
+        let deepest = |pos: Pos2| page.items.iter().rposition(|item| rect_of(&item.placed).contains(pos));
+        let hovered = hover.and_then(deepest);
+        if surface.clicked()
+            && let Some(pos) = surface.interact_pointer_pos()
+        {
+            acts.push(Act::Select(deepest(pos).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone())));
+        }
+
+        // Boxes and text.
+        let painter = ui.painter_at(page_rect);
+        painter.rect_filled(page_rect, 0.0, Color32::WHITE);
+        let visible = ui.clip_rect();
+        for item in &page.items {
+            let rect = rect_of(&item.placed);
+            if !rect.intersects(visible) {
+                continue;
+            }
+            if let Some(background) = item.background {
+                painter.rect_filled(rect, 0.0, background);
+            }
+            draw_content(&painter, item, rect, scale);
+        }
+
+        // Outlines and the label above the selection.
+        let accent = accent(ui);
+        if let Some(item) = hovered.and_then(|i| page.items.get(i))
+            && selection != Some(&item.placed.path)
+        {
+            painter.rect_stroke(rect_of(&item.placed), 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+        }
+        let selected = selection.and_then(|path| page.items.iter().find(|i| i.placed.path == *path));
+        if let Some(item) = selected {
+            let rect = rect_of(&item.placed);
+            painter.rect_stroke(rect, 0.0, Stroke::new(2.0, accent), StrokeKind::Inside);
+            self.selection_label(ui, &painter, page_rect, rect, item, accent);
+            if self.canvas.revealed.as_ref() != selection {
+                ui.scroll_to_rect(rect, None);
+            }
+        }
+        self.canvas.revealed = selection.cloned();
+        if focused {
+            painter.rect_stroke(page_rect.expand(3.0), 0.0, Stroke::new(2.0, accent), StrokeKind::Outside);
+        }
+
+        // The nodes for assistive technology.
+        self.publish(ui, page, page_id, selection, &rect_of, acts);
+
+        // The handle.
+        let handle = Rect::from_min_size(Pos2::new(page_rect.right(), page_rect.top()), vec2(HANDLE, page_h.max(40.0)));
+        self.handle(ui, handle, scale, busy, acts);
+    }
+
+    fn selection_label(&self, ui: &Ui, painter: &egui::Painter, page: Rect, rect: Rect, item: &Item, accent: Color32) {
+        let text = if item.name.is_empty() { item.kind.to_owned() } else { format!("{}: {}", item.kind, item.name) };
+        let galley = ui.painter().layout_no_wrap(text, FontId::proportional(LABEL_PX), Color32::WHITE);
+        let size = galley.size() + vec2(6.0, 2.0);
+        // Above the top-left corner, or just inside it when that is above the page.
+        let top = if rect.top() - size.y >= page.top() { rect.top() - size.y } else { rect.top() };
+        let chip = Rect::from_min_size(Pos2::new(rect.left(), top), size);
+        painter.rect_filled(chip, 2.0, accent);
+        painter.galley(chip.min + vec2(3.0, 1.0), galley, Color32::WHITE);
+    }
+
+    /// The ruler above the page, with a mark and the id of each breakpoint at its width.
+    fn ruler(&self, ui: &mut Ui, breakpoints: &[Breakpoint], scale: f32) {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), RULER), Sense::hover());
+        let painter = ui.painter_at(rect);
+        let ink = ui.visuals().weak_text_color();
+        let font = FontId::proportional(LABEL_PX);
+        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, ink));
+        for breakpoint in breakpoints {
+            let x = rect.left() + breakpoint.min_width as f32 * scale;
+            if x > rect.right() {
+                continue;
+            }
+            painter.vline(x, rect.y_range(), Stroke::new(1.0, ink));
+            painter.text(Pos2::new(x + 3.0, rect.top()), egui::Align2::LEFT_TOP, &breakpoint.id, font.clone(), ink);
+        }
+    }
+
+    /// One node per element, each under the node of the element around it, the first level under
+    /// the page. `Click` selects the element.
+    #[allow(clippy::too_many_arguments)]
+    fn publish(
+        &mut self,
+        ui: &mut Ui,
+        page: &Page,
+        page_id: Id,
+        selection: Option<&ElementPath>,
+        rect_of: &dyn Fn(&Placed) -> Rect,
+        acts: &mut Vec<Act>,
+    ) {
+        let ctx = ui.ctx().clone();
+        let id_of = |path: &[usize]| page_id.with(("webcraft-canvas-box", path));
+        for item in &page.items {
+            let Some(node) = &item.node else { continue };
+            let path = item.placed.path.as_slice();
+            let parent = path.split_last().map_or(page_id, |(_, parents)| if parents.is_empty() { page_id } else { id_of(parents) });
+            let rect = rect_of(&item.placed);
+            // An element with no size still gets a node a pointer can be aimed at.
+            let reach = if rect.is_positive() { rect } else { Rect::from_center_size(rect.center(), vec2(1.0, 1.0)) };
+            let id = id_of(path);
+            let child = ui.new_child(UiBuilder::new().id_salt(("webcraft-canvas-node", path)).max_rect(reach).accessibility_parent(parent));
+            child.interact(reach, id, Sense::hover());
+            let selected = selection == Some(&item.placed.path);
+            ctx.accesskit_node_builder(id, |n| {
+                n.set_role(node.role);
+                n.set_label(node.label.as_str());
+                n.set_bounds(bounds(rect));
+                n.set_selected(selected);
+                n.add_action(Action::Click);
+                if let Some(level) = node.level {
+                    n.set_level(level);
+                }
+            });
+            if !selected && ui.input(|i| i.has_accesskit_action_request(id, Action::Click)) {
+                acts.push(Act::Select(Some(item.placed.path.clone())));
+            }
+        }
+    }
+
+    /// The handle on the page's right edge: drag it to resize, or use it as a slider with the
+    /// keyboard and assistive technology.
+    fn handle(&mut self, ui: &mut Ui, rect: Rect, scale: f32, busy: bool, acts: &mut Vec<Act>) {
+        let id = ui.scope_id().with("webcraft-canvas-handle");
+        let response = ui.interact(rect, id, Sense::click_and_drag());
+        let width = self.canvas.width;
+        let mut next = width;
+
+        if response.dragged() {
+            let grown = self.canvas.drag.unwrap_or(width) + f64::from(response.drag_delta().x / scale.max(0.01));
+            let grown = grown.clamp(MIN_WIDTH, MAX_WIDTH);
+            self.canvas.drag = Some(grown);
+            next = grown;
+        } else {
+            self.canvas.drag = None;
+        }
+        if response.has_focus() && !busy {
+            ui.memory_mut(|m| m.set_focus_lock_filter(id, EventFilter { horizontal_arrows: true, ..EventFilter::default() }));
+            let keys = [(Key::ArrowRight, STEP), (Key::ArrowLeft, -STEP), (Key::PageUp, BIG_STEP), (Key::PageDown, -BIG_STEP)];
+            for (key, by) in keys {
+                while ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                    next = (next + by).clamp(MIN_WIDTH, MAX_WIDTH);
+                }
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Home)) {
+                next = MIN_WIDTH;
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::End)) {
+                next = MAX_WIDTH;
+            }
+        }
+        // Assistive technology: one step per request, or the value it names.
+        let more = ui.input(|i| i.num_accesskit_action_requests(id, Action::Increment));
+        let less = ui.input(|i| i.num_accesskit_action_requests(id, Action::Decrement));
+        next = (next + STEP * (more as f64 - less as f64)).clamp(MIN_WIDTH, MAX_WIDTH);
+        let named = ui.input(|i| {
+            i.accesskit_action_requests(id, Action::SetValue)
+                .filter_map(|request| match request.data {
+                    Some(accesskit::ActionData::NumericValue(value)) => Some(value),
+                    _ => None,
+                })
+                .last()
+        });
+        if let Some(value) = named.filter(|v| v.is_finite()) {
+            next = value.clamp(MIN_WIDTH, MAX_WIDTH);
+        }
+        if next != width {
+            acts.push(Act::Width(next));
+        }
+
+        let shown = next.round();
+        ui.ctx().accesskit_node_builder(id, |node| {
+            node.set_role(Role::Slider);
+            node.set_label(tr("Page width"));
+            node.set_numeric_value(shown);
+            node.set_min_numeric_value(MIN_WIDTH);
+            node.set_max_numeric_value(MAX_WIDTH);
+            node.set_numeric_value_step(STEP);
+            node.set_numeric_value_jump(BIG_STEP);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+            node.add_action(Action::SetValue);
+            node.set_bounds(bounds(rect));
+        });
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+        }
+        let colour = if response.has_focus() || response.dragged() { accent(ui) } else { ui.visuals().weak_text_color() };
+        let bar = Rect::from_center_size(rect.center_top() + vec2(0.0, 20.0), vec2(4.0, 32.0));
+        ui.painter().rect_filled(bar, 2.0, colour);
+        if response.has_focus() {
+            ui.painter().rect_stroke(rect, 2.0, Stroke::new(2.0, accent(ui)), StrokeKind::Inside);
+        }
+    }
+}
+
+/// The colour of outlines drawn on the white page: the selection colour that stands out from
+/// white in the current theme.
+fn accent(ui: &Ui) -> Color32 {
+    let selection = ui.visuals().selection;
+    if ui.visuals().dark_mode { selection.bg_fill } else { selection.stroke.color }
+}
+
+fn bounds(rect: Rect) -> accesskit::Rect {
+    accesskit::Rect { x0: rect.min.x.into(), y0: rect.min.y.into(), x1: rect.max.x.into(), y1: rect.max.y.into() }
+}
+
+/// An element's text, or an image's grey box and alt text, in `rect` (already scaled).
+fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32) {
+    let size = (item.placed.font_size as f32 * scale).max(1.0);
+    let line = size * LINE_HEIGHT as f32;
+    match &item.content {
+        Content::Nothing => {}
+        Content::Text(text) => {
+            // Where the preview laid the text out, moved into the element's scaled rectangle.
+            let Some(boxed) = item.placed.text else { return };
+            let origin =
+                rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
+            paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, item.color, false);
+        }
+        Content::Image(alt) => {
+            painter.rect_filled(rect, 0.0, Color32::from_gray(224));
+            let (text, italics) = match alt {
+                Some(alt) => (alt.as_str(), false),
+                None => (tr("Decorative image"), true),
+            };
+            let margin = 4.0 * scale;
+            paint_text(painter, text, rect.min + vec2(margin, margin), (rect.width() - 2.0 * margin).max(0.0), size, line, Color32::BLACK, italics);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_text(painter: &egui::Painter, text: &str, at: Pos2, wrap: f32, size: f32, line: f32, color: Color32, italics: bool) {
+    let format = TextFormat { font_id: FontId::proportional(size), color, line_height: Some(line), italics, ..TextFormat::default() };
+    let mut job = LayoutJob::single_section(text.to_owned(), format);
+    job.wrap.max_width = wrap;
+    let galley = painter.layout_job(job);
+    painter.galley(at, galley, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_are_hex_in_three_or_six_digits_or_one_of_the_sixteen_names() {
+        assert_eq!(parse_colour("#fff"), Some(Color32::WHITE));
+        assert_eq!(parse_colour("#1D2a3a"), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)));
+        assert_eq!(parse_colour(" #f80 "), Some(Color32::from_rgb(255, 136, 0)));
+        assert_eq!(parse_colour("Navy"), Some(Color32::from_rgb(0, 0, 128)));
+        for (name, [r, g, b]) in NAMES {
+            assert_eq!(parse_colour(name), Some(Color32::from_rgb(r, g, b)));
+        }
+    }
+
+    #[test]
+    fn anything_else_is_no_colour() {
+        for text in ["", "#", "#12", "#12345", "#1234567", "#ggg", "#é12", "tomato", "rgb(0,0,0)", "var(--x)", "transparent"] {
+            assert_eq!(parse_colour(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn the_breakpoint_a_width_is_in_is_the_largest_one_at_or_below_it() {
+        let at = |id: &str, min_width: f64| Breakpoint { id: id.to_owned(), min_width };
+        let sorted = [at("wide", 768.0), at("huge", 1400.0)];
+        assert_eq!(scope_at(&sorted, 240.0), None);
+        assert_eq!(scope_at(&sorted, 767.0), None);
+        assert_eq!(scope_at(&sorted, 768.0), Some(0));
+        assert_eq!(scope_at(&sorted, 1399.0), Some(0));
+        assert_eq!(scope_at(&sorted, 2560.0), Some(1));
+        assert_eq!(scope_at(&[], 1024.0), None);
+    }
+
+    #[test]
+    fn setting_the_width_rounds_and_stays_in_range() {
+        let mut state = CanvasState::default();
+        assert_eq!(state.width, 375.0);
+        state.set_width(10.0);
+        assert_eq!(state.width, 240.0);
+        state.set_width(99999.0);
+        assert_eq!(state.width, 2560.0);
+        state.set_width(800.4);
+        assert_eq!(state.width, 800.0);
+        state.set_width(f64::NAN);
+        assert_eq!(state.width, 800.0, "not a number changes nothing");
+    }
+
+    #[test]
+    fn tab_steps_through_the_elements_and_wraps() {
+        let item = |path: Vec<usize>| Item {
+            placed: Placed { path, x: 0.0, y: 0.0, w: 1.0, h: 1.0, font_size: 16.0, text: None },
+            kind: "",
+            name: String::new(),
+            node: None,
+            color: Color32::BLACK,
+            background: None,
+            content: Content::Nothing,
+        };
+        let items = [item(vec![0]), item(vec![0, 0]), item(vec![1])];
+        assert_eq!(step(&items, None, true), Some(vec![0]));
+        assert_eq!(step(&items, None, false), Some(vec![1]));
+        assert_eq!(step(&items, Some(&vec![0, 0]), true), Some(vec![1]));
+        assert_eq!(step(&items, Some(&vec![1]), true), Some(vec![0]));
+        assert_eq!(step(&items, Some(&vec![0]), false), Some(vec![1]));
+        assert_eq!(step(&[], None, true), None);
+    }
+
+    #[test]
+    fn the_status_names_the_role_and_the_name() {
+        use webcraft_model::Href;
+        let mut title = Element::new(Tag::Heading(1), "Title").with_text("Plain files you own");
+        assert_eq!(describe(&title, "index"), "heading level 1, Title");
+        title.name.clear();
+        assert_eq!(describe(&title, "index"), "heading level 1, Plain files you own");
+        let hero = Element::new(Tag::Img { src: String::new(), alt: Alt::Text("A page".into()) }, "Hero");
+        assert_eq!(describe(&hero, "index"), "image, A page");
+        let link = Element::new(Tag::A { href: Href::Page("index".into()) }, "");
+        assert_eq!(describe(&link, "index"), "link");
+    }
+}

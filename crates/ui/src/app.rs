@@ -10,11 +10,12 @@ use craft_keymap::{Active, CommandRef, Keymap, Platform};
 use craft_menu::{BarStyle, Gate, LayoutOptions, MenuBar, MenuBarUi, Target};
 use egui::accesskit::{Live, Role};
 use egui::{Context, Key, Modifiers, RichText, Sense, StrokeKind, Ui, ViewportCommand};
-use webcraft_edit::Document;
+use webcraft_edit::{Document, ElementPath};
 
+use crate::canvas::{self, CanvasState};
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::files::{Answer, Ask, Choice, Files};
-use crate::layers::{ImageDialog, LayersState};
+use crate::layers::{ImageDialog, LayersState, element_at};
 use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::blank_site;
@@ -68,8 +69,8 @@ pub struct App {
     /// clean (it clears that before the file is written).
     files: Box<dyn Files>,
     pending: Vec<(Ask, Pending)>,
-    focus: Option<Region>,
-    pending_focus: Option<Region>,
+    pub(crate) focus: Option<Region>,
+    pub(crate) pending_focus: Option<Region>,
     rects: [egui::Rect; 6],
     show_code: bool,
     show_problems: bool,
@@ -88,6 +89,10 @@ pub struct App {
     pub(crate) image: Option<ImageDialog>,
     /// The properties form's own state: the width edits go to, and half-made edits.
     pub(crate) props: PropertiesState,
+    /// The canvas's own state: the page width, and the page as last laid out.
+    pub(crate) canvas: CanvasState,
+    /// The selection as of the last frame, and the document it was in, to say when it changes.
+    announced: (u64, Option<ElementPath>),
 }
 
 impl App {
@@ -116,6 +121,8 @@ impl App {
             layers: LayersState::default(),
             image: None,
             props: PropertiesState::default(),
+            canvas: CanvasState::default(),
+            announced: (0, None),
         }
     }
 
@@ -323,6 +330,7 @@ impl App {
         self.layers = LayersState::default();
         self.image = None;
         self.props = PropertiesState::default();
+        self.canvas = CanvasState::default();
     }
 
     fn open_path(&mut self, path: &Path) {
@@ -464,6 +472,7 @@ impl App {
     /// and menus asked for.
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        let said = self.status.clone();
         self.begin_frame(&ctx);
         self.close_requested(&ctx);
         self.keys(&ctx);
@@ -482,6 +491,28 @@ impl App {
         egui::Panel::right("webcraft-properties").resizable(true).default_size(280.0).show(ui, |ui| self.region(ui, Region::Properties));
         egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Canvas));
         self.image_modal(&ctx);
+        self.announce_selection(&said);
+    }
+
+    /// Says a new selection in the status line, by role and name, whichever area made it, unless
+    /// something more specific was said this frame (what a command did). The status line is a
+    /// live region, so it is read out.
+    fn announce_selection(&mut self, said: &str) {
+        let now = (self.generation, self.doc.selection().cloned());
+        let before = std::mem::replace(&mut self.announced, now.clone());
+        if now.1 == before.1 || (now.1.is_none() && now.0 != before.0) || self.status != said {
+            return;
+        }
+        self.status = match &now.1 {
+            None => tr("Nothing selected.").to_owned(),
+            Some(path) => {
+                let slug = self.doc.open_page().map(|p| p.slug.as_str()).unwrap_or_default();
+                match self.doc.open_page().and_then(|page| element_at(&page.body, path)) {
+                    Some(element) => format!("{}: {}", tr("Selected"), canvas::describe(element, slug)),
+                    None => return,
+                }
+            }
+        };
     }
 
     /// What happens before anything is drawn: the keymap for this platform, answers that came in,
@@ -643,6 +674,7 @@ impl App {
             Region::Layers => self.layers(ui),
             Region::Problems => self.problems(ui),
             Region::Properties => self.properties(ui),
+            Region::Canvas => self.canvas(ui),
             _ => {
                 if let Some(line) = region.coming() {
                     ui.label(line);

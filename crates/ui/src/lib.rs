@@ -7,11 +7,13 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod app;
+mod canvas;
 mod columns;
 mod commands;
 mod files;
 mod i18n;
 mod layers;
+mod measure;
 mod properties;
 mod regions;
 mod site;

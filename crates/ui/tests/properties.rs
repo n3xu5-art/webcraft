@@ -17,6 +17,9 @@ fn form(path: &[usize]) -> Harness<'static, App> {
     // Tall, so that the whole form is on the screen and the pointer can reach every field.
     harness.set_size(egui::vec2(1100.0, 1700.0));
     harness.state_mut().open_document(Document::new(slice_site()), None);
+    // The form's width is the canvas's, and a document opens at 1024 px, which is "From 768 px".
+    // These tests start at the narrowest, where edits go to all widths.
+    harness.state_mut().set_canvas_width("240");
     harness.state_mut().document_mut().select(Some(path.to_vec())).unwrap();
     harness.run();
     harness

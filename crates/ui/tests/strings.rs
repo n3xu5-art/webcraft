@@ -136,6 +136,29 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("tr", "HTML element name"),
     ("th", "HTML element name"),
     ("td", "HTML element name"),
+    // The sixteen basic CSS colour names the canvas draws (canvas.rs).
+    ("black", "CSS colour name"),
+    ("silver", "CSS colour name"),
+    ("gray", "CSS colour name"),
+    ("white", "CSS colour name"),
+    ("maroon", "CSS colour name"),
+    ("red", "CSS colour name"),
+    ("purple", "CSS colour name"),
+    ("fuchsia", "CSS colour name"),
+    ("green", "CSS colour name"),
+    ("lime", "CSS colour name"),
+    ("olive", "CSS colour name"),
+    ("yellow", "CSS colour name"),
+    ("navy", "CSS colour name"),
+    ("blue", "CSS colour name"),
+    ("teal", "CSS colour name"),
+    ("aqua", "CSS colour name"),
+    ("{} {} ({})", "template; the words are tr() arguments"),
+    ("{role}, {name}", "template: a role and a name, as the status line says a selection"),
+    ("webcraft-canvas-page", "egui id"),
+    ("webcraft-canvas-box", "egui id"),
+    ("webcraft-canvas-node", "egui id"),
+    ("webcraft-canvas-handle", "egui id"),
     // Identifiers.
     ("index", "the slug of the first page"),
     ("en", "a language tag"),
@@ -236,7 +259,11 @@ fn literals() -> Vec<Literal> {
     files.sort();
     for path in files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        out.extend(scan(&name, &std::fs::read_to_string(&path).unwrap()));
+        // A file's unit tests come last, after `#[cfg(test)]`: their literals are test data, not
+        // words anyone reads.
+        let source = std::fs::read_to_string(&path).unwrap();
+        let shown = source.split("\n#[cfg(test)]").next().unwrap_or(&source);
+        out.extend(scan(&name, shown));
     }
     out
 }

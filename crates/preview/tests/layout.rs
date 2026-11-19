@@ -170,3 +170,24 @@ fn a_300_deep_tree_is_refused() {
     s.pages[0].body = vec![el];
     assert_eq!(layout_page(&s, 0, 1024.0, &FixedMeasure), Err(PreviewError::TooDeep("index".into())));
 }
+
+#[test]
+fn text_boxes_sit_inside_padding_and_the_list_indent_with_the_inherited_size() {
+    let placed = layout_page(&site(), 0, 1024.0, &FixedMeasure).expect("lays out");
+    // The h1 is at main's padding (16), with the 40 px font size it was drawn with.
+    let h1 = at(&placed, &[1, 0]);
+    assert_eq!(h1.font_size, 40.0);
+    let text = h1.text.expect("the h1 has text");
+    assert_eq!((text.x, text.y), (h1.x, h1.y));
+    // A card's heading is inside the card's 16 px padding.
+    let card = at(&placed, &[1, 3, 0]);
+    let h2 = at(&placed, &[1, 3, 0, 0]).text.expect("the h2 has text");
+    assert_eq!(h2.x, card.x + 16.0);
+    // A link inherits 16 px and sits inside its list item, 24 px in from the list.
+    let list = at(&placed, &[0, 0, 0]);
+    let link = at(&placed, &[0, 0, 0, 0, 0]);
+    assert_eq!(link.font_size, 16.0);
+    assert_eq!(link.text.expect("the link has text").x, list.x + 24.0);
+    // Elements without text have no text box.
+    assert!(at(&placed, &[1, 3]).text.is_none());
+}

@@ -88,17 +88,19 @@ impl eframe::App for Editor {
     }
 }
 
-/// What the command line asked for: `webcraft-editor [file] [--select path]`.
+/// What the command line asked for: `webcraft-editor [file] [--select path] [--width px]`.
 #[derive(Default)]
 struct Args {
     open: Option<PathBuf>,
     select: Option<String>,
+    width: Option<String>,
 }
 
 impl Args {
     /// The first argument that isn't an option is the file to open. `--select <path>` (or
     /// `--select=<path>`) names an element to select once it is open, as child indices joined by
-    /// `/`: `1/0` is the first child of the second top-level element.
+    /// `/`: `1/0` is the first child of the second top-level element. `--width <px>` (or
+    /// `--width=<px>`) starts the canvas at that page width.
     fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Args {
         let mut parsed = Args::default();
         let mut args = args.into_iter();
@@ -108,6 +110,10 @@ impl Args {
                 parsed.select = args.next().map(|path| path.to_string_lossy().into_owned());
             } else if let Some(path) = text.strip_prefix("--select=") {
                 parsed.select = Some(path.to_owned());
+            } else if text == "--width" {
+                parsed.width = args.next().map(|width| width.to_string_lossy().into_owned());
+            } else if let Some(width) = text.strip_prefix("--width=") {
+                parsed.width = Some(width.to_owned());
             } else if parsed.open.is_none() {
                 parsed.open = Some(PathBuf::from(arg));
             }
@@ -117,14 +123,17 @@ impl Args {
 }
 
 /// The editor as it starts: the recent files, and the site in `open` (the first command-line
-/// argument) if there is one, with the element at `select` selected. A file that can't be read
-/// leaves a new site, and a path that selects nothing leaves nothing selected, each with the
-/// reason in the status line.
-fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>, select: Option<&str>) -> App {
+/// argument) if there is one, with the canvas at `width` and the element at `select` selected. A
+/// file that can't be read leaves a new site, a path that selects nothing leaves nothing selected
+/// and a width that isn't 240 to 2560 is ignored, each with the reason in the status line.
+fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>, width: Option<&str>, select: Option<&str>) -> App {
     let mut app = App::new(files);
     app.set_recent(recent);
     if let Some(path) = open {
         app.open_file(path);
+    }
+    if let Some(width) = width {
+        app.set_canvas_width(width);
     }
     if let Some(path) = select {
         app.select_path(path);
@@ -133,8 +142,9 @@ fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>, select
 }
 
 fn main() -> eframe::Result {
-    // `webcraft-editor site.webcraft` opens that file; `--select 1/0` selects an element in it.
-    let Args { open, select } = Args::parse(std::env::args_os().skip(1));
+    // `webcraft-editor site.webcraft` opens that file; `--select 1/0` selects an element in it;
+    // `--width 375` starts the canvas at that width.
+    let Args { open, select, width } = Args::parse(std::env::args_os().skip(1));
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);
 
     let mut viewport = egui::ViewportBuilder::default()
@@ -158,7 +168,8 @@ fn main() -> eframe::Result {
             let ctx = cc.egui_ctx.clone();
             let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(move || ctx.request_repaint()))));
             #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-            let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get().recent.clone(), open.as_deref(), select.as_deref());
+            let mut app =
+                start(Box::new(Desktop::new(dialogs.clone())), prefs.get().recent.clone(), open.as_deref(), width.as_deref(), select.as_deref());
 
             // macOS: the platform's menu bar, installed once from this closure so that winit's
             // default one doesn't stay up. If the system refuses, the in-window bar stays.
@@ -206,19 +217,19 @@ mod tests {
         let text = webcraft_edit::Document::new(site).to_json().unwrap();
         assert!(desktop().write(&path, &text).is_ok());
 
-        let app = start(desktop(), Vec::new(), Some(&path), None);
+        let app = start(desktop(), Vec::new(), Some(&path), None, None);
         assert_eq!(app.document().site().name, "Kept");
         assert_eq!(app.path(), Some(path.as_path()));
         assert!(!app.is_edited());
         assert!(app.status().starts_with("Opened"), "{}", app.status());
 
         let missing = path.with_file_name("nothing.webcraft");
-        let app = start(desktop(), Vec::new(), Some(&missing), None);
+        let app = start(desktop(), Vec::new(), Some(&missing), None, None);
         assert_eq!(app.document().site().name, "Untitled", "a new site");
         assert_eq!(app.path(), None);
         assert!(app.status().starts_with("Couldn't open") && app.status().contains("nothing.webcraft"), "{}", app.status());
 
-        let app = start(desktop(), Vec::new(), None, None);
+        let app = start(desktop(), Vec::new(), None, None, None);
         assert_eq!(app.status(), "Ready.");
     }
 
@@ -237,10 +248,10 @@ mod tests {
         let path = scratch("select").join("two.webcraft");
         assert!(desktop().write(&path, &doc.to_json().unwrap()).is_ok());
 
-        let app = start(desktop(), Vec::new(), Some(&path), Some("1/0"));
+        let app = start(desktop(), Vec::new(), Some(&path), None, Some("1/0"));
         assert_eq!(app.document().selection(), Some(&vec![1, 0]));
         assert!(app.status().starts_with("Selected"), "{}", app.status());
-        let app = start(desktop(), Vec::new(), Some(&path), Some("0"));
+        let app = start(desktop(), Vec::new(), Some(&path), None, Some("0"));
         assert_eq!(app.document().selection(), Some(&vec![0]));
 
         for (bad, why) in [
@@ -250,9 +261,19 @@ mod tests {
             ("", "numbers joined by /"),
             ("1//0", "numbers joined by /"),
         ] {
-            let app = start(desktop(), Vec::new(), Some(&path), Some(bad));
+            let app = start(desktop(), Vec::new(), Some(&path), None, Some(bad));
             assert_eq!(app.document().selection(), None, "{bad:?} selects nothing");
             assert!(app.status().starts_with("Couldn't select") && app.status().contains(why), "{bad:?}: {}", app.status());
+        }
+    }
+
+    #[test]
+    fn width_sets_the_canvas_and_a_bad_one_is_ignored_with_the_reason() {
+        let app = start(desktop(), Vec::new(), None, Some("375"), None);
+        assert_eq!(app.status(), "Ready.", "a good width says nothing");
+        for bad in ["100", "3000", "wide", ""] {
+            let app = start(desktop(), Vec::new(), None, Some(bad), None);
+            assert!(app.status().starts_with("Couldn't use the width") && app.status().contains("240 to 2560"), "{bad:?}: {}", app.status());
         }
     }
 
@@ -263,8 +284,12 @@ mod tests {
         assert_eq!((args.open.as_deref(), args.select.as_deref()), (Some(Path::new("site.webcraft")), Some("1/0")));
         let args = parse(&["--select=2", "site.webcraft"]);
         assert_eq!((args.open.as_deref(), args.select.as_deref()), (Some(Path::new("site.webcraft")), Some("2")));
+        let args = parse(&["--width", "375", "site.webcraft"]);
+        assert_eq!((args.open.as_deref(), args.width.as_deref()), (Some(Path::new("site.webcraft")), Some("375")));
+        let args = parse(&["--width=800"]);
+        assert_eq!(args.width.as_deref(), Some("800"));
         let args = parse(&[]);
-        assert!(args.open.is_none() && args.select.is_none());
+        assert!(args.open.is_none() && args.select.is_none() && args.width.is_none());
         let args = parse(&["--select"]);
         assert!(args.open.is_none() && args.select.is_none(), "a --select with no path asks for nothing");
     }

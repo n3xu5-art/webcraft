@@ -83,6 +83,13 @@ would put the element, at the width you're looking at.
   this kind of tool). The handle is also a slider for the keyboard (arrows by 1 px, Page Up and
   Down by 16, Home and End to the narrowest and widest), and a field in the toolbar takes a number.
   Breakpoints are marked on the ruler above the canvas; clicking one jumps to it.
+- **Where it starts:** 375 px, a phone's width, below every breakpoint. Since edits apply at the
+  breakpoint the width is in, starting wide would send a first edit silently into the largest
+  breakpoint's overrides; starting narrow keeps it mobile first. (Decided reviewing WC-07g.)
+- **Text comes placed.** The preview returns each element's font size (inherited as CSS does)
+  and the box its text was laid out in, inside padding and list indent, so the canvas draws text
+  where the layout put it and never re-derives either. Text colour is inherited in the canvas,
+  the only place that needs it.
 - **Which breakpoint edits go to.** Edits to layout and width apply at the breakpoint whose range
   contains the canvas width: below the first breakpoint, the base styles; at or above one, that
   breakpoint's overrides. The properties panel says which, in words ("Changes apply from 768 px
