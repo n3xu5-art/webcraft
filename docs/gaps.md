@@ -1310,9 +1310,10 @@ and sees the boxes and the image at their drawn sizes.
 
 Opening exported sites (and later hand-written ones) into the model, through a model-free tree
 and stylesheet reader proposed to craft-libs (`docs/upstream/craft-html-tree-and-css.md`, a draft,
-not posted). Nova chooses how to proceed (§10, "Decision for Nova"); WC-08a starts after that.
+not posted). Nova chose "build here, post later" (11-19): the reader is built here first, the RFC posted on
+her go.
 
-### WC-08a: the element tree (`crates/htmlread`, feature-shaped for craft-html) · Sonnet (reviewed by the strongest model) · after Nova's choice
+### WC-08a: the element tree (`crates/htmlread`, feature-shaped for craft-html) · Sonnet (reviewed by the strongest model)
 
 **May change:** new `crates/htmlread/` (its `Cargo.toml`, `src/`, `tests/`, a short `README.md`
 saying it waits to move to craft-html and citing the RFC); the root `Cargo.toml` (workspace member

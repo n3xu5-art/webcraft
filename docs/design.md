@@ -212,9 +212,9 @@ the model:
 **In the editor:** File → Open site folder… reads every `.html` file there and `style.css`
 (`index.html` first), shows the report in Problems, and saves to a new `.webcraft` file.
 
-**Decision for Nova:** (a) post the RFC to craft-libs now and build `htmlread` here meanwhile
-(recommended: the work isn't blocked and moves upstream as is); (b) post the RFC and wait; (c) keep
-the reader here for good, which house rule 16 doesn't allow without a maintainer's exception.
+**Decided (Nova, 2026-11-19): build here, post later.** `htmlread` is built in this repo now, shaped
+to move; the RFC is posted when Nova gives the go, with the working crate to point at. Keeping it
+here for good isn't an option without a maintainer's exception (house rule 16).
 
 Briefs: WC-08a (the tree), WC-08b (the stylesheet and cascade), WC-08c (the importer and the round
 trip), WC-08d (Open site folder…). Each is written when the one before lands.
