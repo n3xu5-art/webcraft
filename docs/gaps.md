@@ -596,6 +596,113 @@ walks the tree with the keyboard.
 
 ---
 
+### WC-07f: the properties panel · Sonnet (reviewed by the strongest model) · after WC-07e
+
+The Properties region becomes a form for the selected element: what it is, its text, alt text and
+link, its layout, its size and its style, with a picker for which width a layout or width change
+applies to. Everything goes through `edit` commands, so it undoes. The canvas (WC-07g) comes after.
+
+**May change:** `crates/ui/` only (new `src/properties.rs`, and `src/columns.rs` for item 5;
+changes in `app.rs`, `layers.rs`, `regions.rs`, `commands.rs` where they hook in; new
+`tests/properties.rs`). Not `crates/edit` or the model: if something's missing there, stop and say
+what.
+
+**Read first:** `docs/editor.md` §3 ("Which breakpoint edits go to"), §4 and §5; `crates/model/src/lib.rs`
+(`Tag`, `Alt`, `Href`, `Scope`, `Layout`, `Stack`, `Grid`, `Track`, `Length`, `Style`, `Overrides`);
+`crates/style/src/lib.rs` (`effective_layout`, `effective_width`); `crates/edit/src/command.rs`
+(`SetTag`, `SetName`, `SetText`, `SetLayout`, `SetWidth`, `SetHeight`, `SetStyle`, `SetOverride`);
+`crates/ui/src/layers.rs` (the image modal and the Insert names); craft-ui's `combo` module
+(`craft_ui::ComboBox`, egui's combo box with a menu that resizes correctly).
+
+1. **Nothing selected:** the region says "Select an element in Layers to see its properties."
+2. **"Changes apply to"** at the top: a combo box with "All widths" and one entry per breakpoint,
+   smallest first, as "From 768 px (wide)". It's UI state in `App` (default "All widths"), kept
+   when the selection changes. The Layout and Width fields show and edit the value at that
+   breakpoint:
+   - shown: the effective value there (`effective_layout`/`effective_width` with the breakpoints
+     up to and including it), with a line under the group saying where it comes from: "Set for
+     all widths", "Set from 768 px", or "From smaller widths";
+   - edited: "All widths" sets the element's own value (`SetLayout`/`SetWidth`); a breakpoint sets
+     that field of its override (`SetOverride`, keeping the override's other field), and a
+     "Use smaller widths' value" button clears that field (removing the override when both
+     fields are then empty).
+   Groups that can't vary by width (Element, Height, Style) say once, under their heading,
+   "Same at every width."
+3. **Element group:**
+   - **Tag:** a `craft_ui::ComboBox` of every tag in plain words. The words are the Insert menu's;
+     move that list into one place (a `tags.rs` with one function from `Tag` kind to its name) so
+     there's one list, and both the Insert menu and this combo use it. Changing tag keeps name,
+     text, layout, sizes, style and children. Changing **to an image** opens the same alt-text
+     modal as Insert → Image and changes nothing on Cancel; **to a link** points it at the open
+     page and the status line says "The link goes to this page; change it under Link."; **to a
+     header cell** starts with "Heads a column". Changing **from** these drops what only they had.
+   - **Name:** a single-line field (`SetName`).
+   - **Text:** a multi-line field, shown for every tag except `img` (`SetText`; empty → `None`).
+   - **Alt text** (images only): the text field, and a "Decorative" checkbox that disables the
+     field; unticking Decorative with an empty field puts back the last text or, if none, refuses
+     with "Write what the image shows, or keep it decorative." in the status line.
+   - **Link** (links only): "Goes to" as two radio buttons, "A page of this site" (with a combo of
+     the pages by title) and "An address" (with a URL field). An address starting with
+     `javascript:`, `vbscript:` or `data:` isn't applied, and the line under the field says
+     "Export refuses links that run code." (the same rule export has).
+   - **Heads** (header cells only): "A column" / "A row" radio buttons.
+   Text fields commit as you type, with one undo step per focus: when a field gains focus, take a
+   new group number from `App`, and pass it in every `SetName`/`SetText` while it keeps focus.
+4. **Layout group:** "Arrange children" as three radio buttons, "In normal flow", "In a row or
+   column", "In a grid". Switching keeps the gap and padding where both kinds have them.
+   - Row or column: "Direction" (Row / Column radios), "Gap", "Wrap" (checkbox), "Padding" (four
+     fields: Top, Right, Bottom, Left), "Align along" (Start, Centre, End, Space between),
+     "Align across" (Start, Centre, End, Stretch).
+   - Grid: "Columns" (item 5), "Gap", "Padding" (the four fields).
+5. **Columns field:** text like `1fr 1fr 200px auto`, parsed in `columns.rs` into `Vec<Track>`
+   (`Nfr` → `Fr(N)`, `Npx` → `Px(N)`, `auto` → `Auto`; numbers finite and ≥ 0; whitespace between;
+   at most 12 columns). It shows the current tracks in that form. It applies on Enter or when it
+   loses focus; text that doesn't parse isn't applied, and the line under it says what's wrong
+   ("“2em” isn't a column size. Use fr, px or auto."). Unit-tested on its own.
+6. **Size group:** Width and Height, each a combo (Natural size, Fill, Fixed, Fill up to) and, for
+   Fixed and Fill up to, a number in px.
+7. **Style group:** Background and Text colour as text fields taking any CSS colour (empty clears
+   it; applied on Enter or when focus leaves), and Font size as a number in px with a "Default"
+   checkbox (ticked → `None`).
+8. **Numbers** (gap, padding, sizes, font size): `egui::DragValue` with a range of 0 to 10 000
+   (font size 1 to 400), so a negative or non-number can't be entered. Typing works, and arrow
+   keys step, so nothing needs dragging. A change is applied as a command **once**: on Enter, when
+   focus leaves, at the end of a drag, or per arrow-key step; the field shows the value being
+   dragged meanwhile. One drag is one undo step.
+9. **Labels and order:** every field's AccessKit name starts with its visible label ("Gap",
+   "Padding top", "Align along"), radio groups are named by their question, and Tab moves through
+   the fields in the order they're drawn. Each group is a labelled group node.
+10. **The Layers row follow-up from WC-07e:** a row wider than the panel is cut with "…" at the
+    panel's edge, and hovering it shows the whole label.
+
+**Tests** (`crates/ui/tests/properties.rs`, the existing harness, accessibility check on; and unit
+tests for `columns.rs`), on the slice site:
+- Nothing selected says so; selecting the `h1` shows Element, Layout, Size and Style groups with
+  its tag, name and text.
+- Typing a name letter by letter is one undo step; Ctrl+Z restores the old name.
+- Tag → Paragraph changes the element's tag and keeps its text; Tag → Image opens the modal and
+  Cancel leaves it unchanged; Tag → Link points at the open page.
+- An image's Decorative checkbox sets `Alt::Decorative`; unticking with no remembered text refuses.
+- A link set to "An address" with `javascript:alert(1)` leaves the link as it was and shows the
+  line under the field.
+- Arrange children → In a row or column, Direction Row, Gap 24 gives the element a row `Stack`
+  with gap 24.
+- With "From 768 px (wide)" chosen, changing the menu's direction writes the `wide` override and
+  leaves the base layout as it was; "Use smaller widths' value" removes it again.
+- Columns `1fr 2fr` gives `[Fr(1.0), Fr(2.0)]`; `2em` is refused with the message.
+- Width → Fixed 300 gives `Length::Px(300.0)`; a DragValue drag is one undo step.
+- Each field's AccessKit name starts with its label (walk the Properties region's nodes).
+- The Layers row ellipsis: a long label ends in "…" in the drawn text, and its AccessKit label is
+  still whole.
+
+**Don't:** let the canvas or code view in (WC-07g, WC-07h); add crates; validate colours beyond
+what export's `css_value` already does (WC-05 will bring tokens).
+
+**Done when:** `cargo xtask ci` passes; the reviewer opens the slice site in the editor and looks
+at the Properties region with the `h1` and the header selected.
+
+---
+
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
 
 Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
