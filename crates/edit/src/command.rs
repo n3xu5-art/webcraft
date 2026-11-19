@@ -99,4 +99,9 @@ pub enum Command {
     RemoveBreakpoint {
         id: String,
     },
+    /// Sets the site's name and its language tag.
+    EditSite {
+        name: String,
+        lang: String,
+    },
 }

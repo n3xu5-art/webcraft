@@ -61,6 +61,13 @@ impl ImageDialog {
 }
 
 impl LayersState {
+    /// Forgets which rows were open on each page, so that every page shows everything again. For
+    /// after pages were added, removed or moved, which renumbers them.
+    pub(crate) fn forget_rows(&mut self) {
+        self.expanded.clear();
+        self.seen = None;
+    }
+
     /// Brings the open rows up to date with the document: a page seen for the first time shows
     /// everything, rows whose element is gone are dropped, and a selection made elsewhere is
     /// opened up to.
@@ -285,6 +292,21 @@ fn tag_name(tag: &Tag) -> String {
 }
 
 impl App {
+    /// Whether the lists and the tree read keys: not while a menu or dialog uses the keys, nor for
+    /// a few passes after, since a menu's state settles a pass or two after the key that closed it.
+    pub(crate) fn lists_listening(&mut self, ctx: &Context) -> bool {
+        let pass = ctx.cumulative_pass_nr();
+        let busy = self.dialog_open() || craft_menu::bar::is_open(ctx) || craft_menu::bar::is_focused(ctx);
+        if busy {
+            self.layers.busy = pass;
+        }
+        let listening = pass > self.layers.busy.saturating_add(SETTLE);
+        if !listening && !busy {
+            ctx.request_repaint();
+        }
+        listening
+    }
+
     /// The Layers area's contents.
     pub(crate) fn layers(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -301,15 +323,7 @@ impl App {
         let focus = std::mem::take(&mut self.layers.focus);
         // The tree leaves the keys to a menu or dialog while one is up, and for a few passes after:
         // a menu's state settles a pass or two after the key that closed it.
-        let pass = ctx.cumulative_pass_nr();
-        let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
-        if busy {
-            self.layers.busy = pass;
-        }
-        let listening = pass > self.layers.busy.saturating_add(SETTLE);
-        if !listening && !busy {
-            ctx.request_repaint();
-        }
+        let listening = self.lists_listening(&ctx);
         let events = ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {

@@ -112,6 +112,9 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
             page_exists(&doc.site, *to)
         }
         Command::AddBreakpoint { breakpoint } => {
+            if !valid_slug(&breakpoint.id) {
+                return Err(EditError::BadBreakpointId(breakpoint.id.clone()));
+            }
             if doc.site.breakpoints.iter().any(|b| b.id == breakpoint.id) {
                 return Err(EditError::BreakpointExists(breakpoint.id.clone()));
             }
@@ -120,6 +123,15 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         Command::EditBreakpoint { id, min_width } => {
             breakpoint_exists(&doc.site, id)?;
             width_ok(*min_width)
+        }
+        Command::EditSite { name, lang } => {
+            if name.trim().is_empty() {
+                return Err(EditError::EmptySiteName);
+            }
+            if !valid_language(lang) {
+                return Err(EditError::BadLanguage(lang.clone()));
+            }
+            Ok(())
         }
         Command::RemoveBreakpoint { id } => {
             breakpoint_exists(&doc.site, id)?;
@@ -245,6 +257,10 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             let breakpoint = doc.site.breakpoints.iter_mut().find(|b| b.id == id).ok_or_else(|| EditError::NoBreakpoint(id.clone()))?;
             breakpoint.min_width = min_width;
         }
+        Command::EditSite { name, lang } => {
+            doc.site.name = name;
+            doc.site.lang = lang;
+        }
         Command::RemoveBreakpoint { id } => {
             let index = doc.site.breakpoints.iter().position(|b| b.id == id).ok_or_else(|| EditError::NoBreakpoint(id.clone()))?;
             doc.site.breakpoints.remove(index);
@@ -303,14 +319,30 @@ fn width_ok(min_width: f64) -> Result<(), EditError> {
     if min_width.is_finite() && min_width >= 0.0 { Ok(()) } else { Err(EditError::BadWidth) }
 }
 
-/// The page name rule: non-empty, and only `a-z`, `0-9` and `-`. The same rule `export` applies.
-fn slug_ok(slug: &str) -> bool {
+/// The page name rule: non-empty, and only `a-z`, `0-9` and `-`. The same rule `export` applies,
+/// and the one breakpoint ids follow.
+pub fn valid_slug(slug: &str) -> bool {
     !slug.is_empty() && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// A plausible BCP 47 language tag: 2 to 35 characters, ASCII letters, digits and `-`, starting
+/// with a letter, no `--`, not ending with `-`; and the way real tags are built: a language of 2
+/// or 3 letters first (`en`, `fil`), then subtags of 1 to 8 letters or digits (`CA`, `Hant`,
+/// `1996`). So `english` is not a tag.
+pub fn valid_language(lang: &str) -> bool {
+    let shaped = (2..=35).contains(&lang.len())
+        && lang.starts_with(|c: char| c.is_ascii_alphabetic())
+        && !lang.ends_with('-')
+        && !lang.contains("--")
+        && lang.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let mut subtags = lang.split('-');
+    let language = subtags.next().unwrap_or_default();
+    shaped && matches!(language.len(), 2 | 3) && language.bytes().all(|b| b.is_ascii_alphabetic()) && subtags.all(|s| s.len() <= 8)
 }
 
 /// Whether `slug` is a valid name and no page other than `except` already has it.
 fn slug_free(site: &Site, slug: &str, except: Option<usize>) -> Result<(), EditError> {
-    if !slug_ok(slug) {
+    if !valid_slug(slug) {
         return Err(EditError::BadSlug(slug.to_owned()));
     }
     let taken = site.pages.iter().enumerate().any(|(index, page)| page.slug == slug && Some(index) != except);

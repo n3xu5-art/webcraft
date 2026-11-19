@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use craft_dialogs::Dialogs;
 use craft_settings::{Location, SettingsStore};
-use webcraft_ui::{App, Files, tr};
+use webcraft_ui::{App, AreaSizes, Files, tr};
 
 use crate::desktop::{Desktop, Shared};
 use crate::prefs::Prefs;
@@ -23,6 +23,8 @@ struct Editor {
     app: App,
     dialogs: Shared,
     prefs: SettingsStore<Prefs>,
+    /// The area sizes as last written to the settings file.
+    sizes_flushed: Option<AreaSizes>,
     /// The macOS menu bar, once installed.
     #[cfg(target_os = "macos")]
     menu: Option<craft_menu::NativeMenu>,
@@ -36,6 +38,23 @@ impl Editor {
             self.prefs.update(|p| p.recent = recent);
             if let Err(why) = self.prefs.flush() {
                 eprintln!("{}: {why}", tr("WebCraft couldn't remember the recent files"));
+            }
+        }
+    }
+}
+
+impl Editor {
+    /// Remembers the sizes of the three areas when they changed. The settings file is written once
+    /// the pointer is up, not on every frame of a drag.
+    fn keep_sizes(&mut self, ctx: &egui::Context) {
+        let sizes = self.app.area_sizes();
+        if self.prefs.get().area_sizes() != sizes {
+            self.prefs.update(|p| p.set_area_sizes(sizes));
+        }
+        if !ctx.input(|i| i.pointer.any_down()) && self.prefs.get().area_sizes() == sizes && self.sizes_flushed != Some(sizes) {
+            self.sizes_flushed = Some(sizes);
+            if let Err(why) = self.prefs.flush() {
+                eprintln!("{}: {why}", tr("WebCraft couldn't remember the sizes of its areas"));
             }
         }
     }
@@ -72,6 +91,8 @@ impl eframe::App for Editor {
         // Shows the next question, if one was asked this frame, as the window's own dialog.
         self.dialogs.borrow_mut().show_pending(Some(&*frame));
         self.keep_recent();
+        let ctx = ui.ctx().clone();
+        self.keep_sizes(&ctx);
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.menu {
             let options = craft_menu::LayoutOptions::new(tr("WebCraft"));
@@ -126,9 +147,10 @@ impl Args {
 /// argument) if there is one, with the canvas at `width` and the element at `select` selected. A
 /// file that can't be read leaves a new site, a path that selects nothing leaves nothing selected
 /// and a width that isn't 240 to 2560 is ignored, each with the reason in the status line.
-fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>, width: Option<&str>, select: Option<&str>) -> App {
+fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Option<&str>, select: Option<&str>) -> App {
     let mut app = App::new(files);
-    app.set_recent(recent);
+    app.set_recent(prefs.recent.clone());
+    app.set_area_sizes(prefs.area_sizes());
     if let Some(path) = open {
         app.open_file(path);
     }
@@ -168,8 +190,7 @@ fn main() -> eframe::Result {
             let ctx = cc.egui_ctx.clone();
             let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(move || ctx.request_repaint()))));
             #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-            let mut app =
-                start(Box::new(Desktop::new(dialogs.clone())), prefs.get().recent.clone(), open.as_deref(), width.as_deref(), select.as_deref());
+            let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get(), open.as_deref(), width.as_deref(), select.as_deref());
 
             // macOS: the platform's menu bar, installed once from this closure so that winit's
             // default one doesn't stay up. If the system refuses, the in-window bar stays.
@@ -181,10 +202,12 @@ fn main() -> eframe::Result {
                 menu
             };
 
+            let sizes_flushed = Some(prefs.get().area_sizes());
             Ok(Box::new(Editor {
                 app,
                 dialogs,
                 prefs,
+                sizes_flushed,
                 #[cfg(target_os = "macos")]
                 menu,
             }))
@@ -217,19 +240,19 @@ mod tests {
         let text = webcraft_edit::Document::new(site).to_json().unwrap();
         assert!(desktop().write(&path, &text).is_ok());
 
-        let app = start(desktop(), Vec::new(), Some(&path), None, None);
+        let app = start(desktop(), &Prefs::default(), Some(&path), None, None);
         assert_eq!(app.document().site().name, "Kept");
         assert_eq!(app.path(), Some(path.as_path()));
         assert!(!app.is_edited());
         assert!(app.status().starts_with("Opened"), "{}", app.status());
 
         let missing = path.with_file_name("nothing.webcraft");
-        let app = start(desktop(), Vec::new(), Some(&missing), None, None);
+        let app = start(desktop(), &Prefs::default(), Some(&missing), None, None);
         assert_eq!(app.document().site().name, "Untitled", "a new site");
         assert_eq!(app.path(), None);
         assert!(app.status().starts_with("Couldn't open") && app.status().contains("nothing.webcraft"), "{}", app.status());
 
-        let app = start(desktop(), Vec::new(), None, None, None);
+        let app = start(desktop(), &Prefs::default(), None, None, None);
         assert_eq!(app.status(), "Ready.");
     }
 
@@ -248,10 +271,10 @@ mod tests {
         let path = scratch("select").join("two.webcraft");
         assert!(desktop().write(&path, &doc.to_json().unwrap()).is_ok());
 
-        let app = start(desktop(), Vec::new(), Some(&path), None, Some("1/0"));
+        let app = start(desktop(), &Prefs::default(), Some(&path), None, Some("1/0"));
         assert_eq!(app.document().selection(), Some(&vec![1, 0]));
         assert!(app.status().starts_with("Selected"), "{}", app.status());
-        let app = start(desktop(), Vec::new(), Some(&path), None, Some("0"));
+        let app = start(desktop(), &Prefs::default(), Some(&path), None, Some("0"));
         assert_eq!(app.document().selection(), Some(&vec![0]));
 
         for (bad, why) in [
@@ -261,7 +284,7 @@ mod tests {
             ("", "numbers joined by /"),
             ("1//0", "numbers joined by /"),
         ] {
-            let app = start(desktop(), Vec::new(), Some(&path), None, Some(bad));
+            let app = start(desktop(), &Prefs::default(), Some(&path), None, Some(bad));
             assert_eq!(app.document().selection(), None, "{bad:?} selects nothing");
             assert!(app.status().starts_with("Couldn't select") && app.status().contains(why), "{bad:?}: {}", app.status());
         }
@@ -269,10 +292,10 @@ mod tests {
 
     #[test]
     fn width_sets_the_canvas_and_a_bad_one_is_ignored_with_the_reason() {
-        let app = start(desktop(), Vec::new(), None, Some("375"), None);
+        let app = start(desktop(), &Prefs::default(), None, Some("375"), None);
         assert_eq!(app.status(), "Ready.", "a good width says nothing");
         for bad in ["100", "3000", "wide", ""] {
-            let app = start(desktop(), Vec::new(), None, Some(bad), None);
+            let app = start(desktop(), &Prefs::default(), None, Some(bad), None);
             assert!(app.status().starts_with("Couldn't use the width") && app.status().contains("240 to 2560"), "{bad:?}: {}", app.status());
         }
     }

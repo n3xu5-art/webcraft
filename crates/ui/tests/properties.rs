@@ -701,7 +701,7 @@ fn the_layers_row_is_cut_with_an_ellipsis_and_keeps_its_whole_name() {
     assert_eq!(cut.len(), 1, "{drawn:?}");
     assert!(cut[0].ends_with('\u{2026}') && cut[0].len() < whole.len(), "{:?}", cut[0]);
     // A short label is not cut.
-    assert!(drawn.iter().any(|t| t == "footer"), "{drawn:?}");
+    assert!(drawn.iter().any(|t| t == "nav"), "{drawn:?}");
 }
 
 /// The text of every galley that was drawn, one string per row of text.

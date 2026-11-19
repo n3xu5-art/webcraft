@@ -27,6 +27,12 @@ pub enum EditError {
     LastPage,
     /// A breakpoint with this id already exists.
     BreakpointExists(String),
+    /// A breakpoint id that is empty or uses anything but `a-z`, `0-9` and `-`.
+    BadBreakpointId(String),
+    /// The site's name is empty once trimmed.
+    EmptySiteName,
+    /// The language is not a plausible BCP 47 tag.
+    BadLanguage(String),
     /// There is no breakpoint with this id.
     NoBreakpoint(String),
     /// A breakpoint's width is not a finite number of zero or more.
@@ -51,6 +57,9 @@ impl fmt::Display for EditError {
             EditError::DuplicateSlug(slug) => write!(f, "another page is already called {slug:?}"),
             EditError::LastPage => write!(f, "a site needs at least one page, so the last page can't be removed"),
             EditError::BreakpointExists(id) => write!(f, "a breakpoint called {id:?} already exists"),
+            EditError::BadBreakpointId(id) => write!(f, "breakpoint name {id:?} is empty or uses characters other than a-z, 0-9 and -"),
+            EditError::EmptySiteName => write!(f, "a site needs a name"),
+            EditError::BadLanguage(lang) => write!(f, "{lang:?} isn't a language tag like en, fr-CA or zh-Hant"),
             EditError::NoBreakpoint(id) => write!(f, "there is no breakpoint called {id:?}"),
             EditError::BadWidth => write!(f, "a breakpoint's width must be a number of zero or more"),
             EditError::Overridden { breakpoint, element, page } => {

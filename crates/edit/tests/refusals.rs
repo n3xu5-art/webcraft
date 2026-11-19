@@ -195,3 +195,31 @@ fn a_page_with_links_to_it_is_not_removed() {
     let err = refused(&mut doc, Command::RemovePage { index: 1 });
     assert_eq!(err, EditError::Linked { page: "about".into(), element: "To about".into(), from: "index".into() });
 }
+
+#[test]
+fn a_site_needs_a_name() {
+    let mut doc = Document::new(site());
+    for name in ["", "   ", "\t\n"] {
+        assert_eq!(refused(&mut doc, Command::EditSite { name: name.into(), lang: "en".into() }), EditError::EmptySiteName);
+    }
+    assert_eq!(EditError::EmptySiteName.to_string(), "a site needs a name");
+}
+
+#[test]
+fn a_language_that_is_not_a_plausible_tag_is_refused() {
+    let mut doc = Document::new(site());
+    let long = format!("a{}", "b".repeat(35));
+    for lang in ["", "e", "1en", "-en", "en-", "en--GB", "en_GB", "en GB", "français", "english", "en-toolongsubtag", long.as_str()] {
+        assert_eq!(refused(&mut doc, Command::EditSite { name: "Test".into(), lang: lang.into() }), EditError::BadLanguage(lang.into()), "{lang:?}");
+    }
+    assert_eq!(EditError::BadLanguage("english".into()).to_string(), "\"english\" isn't a language tag like en, fr-CA or zh-Hant");
+}
+
+#[test]
+fn a_breakpoint_id_that_is_not_a_page_style_name_is_refused() {
+    let mut doc = Document::new(site());
+    for id in ["", "Wide", "two words", "tab_let", "ünï"] {
+        let breakpoint = Breakpoint { id: id.into(), min_width: 600.0 };
+        assert_eq!(refused(&mut doc, Command::AddBreakpoint { breakpoint }), EditError::BadBreakpointId(id.into()), "{id:?}");
+    }
+}

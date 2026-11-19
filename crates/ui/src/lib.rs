@@ -7,6 +7,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod app;
+mod areas;
 mod canvas;
 mod code;
 mod columns;
@@ -14,7 +15,10 @@ mod commands;
 mod files;
 mod i18n;
 mod layers;
+mod listbox;
 mod measure;
+mod pages;
+mod problems;
 mod properties;
 mod regions;
 mod site;
@@ -22,6 +26,7 @@ mod tags;
 mod tree;
 
 pub use app::App;
+pub use areas::{Area, AreaSizes};
 pub use craft_keymap::{CommandRef, Platform};
 pub use files::{Answer, Ask, Choice, Files};
 pub use i18n::tr;

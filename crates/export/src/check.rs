@@ -9,21 +9,23 @@ use webcraft_model::{Alt, Element, Page, Site, Tag};
 
 use crate::MAX_DEPTH;
 
-/// One thing on a page that a designer should look at. `page` is the page's slug.
+/// One thing on a page that a designer should look at. `page` is the page's slug. `path` is the
+/// element's place on its page, as in `webcraft-edit`: child indices from the page body down.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
     /// The page has no `main` element.
     NoMain { page: String },
     /// The page has no `h1` heading.
     NoH1 { page: String },
-    /// The page has more than one `h1` heading. It is reported once, however many there are.
-    SeveralH1 { page: String },
+    /// The page has more than one `h1` heading. It is reported once, however many there are; `path`
+    /// is the second `h1`.
+    SeveralH1 { page: String, path: Vec<usize> },
     /// A heading is more than one level deeper than the heading before it (an `h2` then an `h4`).
-    SkippedHeading { page: String, from: u8, to: u8 },
+    SkippedHeading { page: String, path: Vec<usize>, from: u8, to: u8 },
     /// A link with no text and no image with alt text inside it.
-    EmptyLink { page: String },
+    EmptyLink { page: String, path: Vec<usize> },
     /// A button with no text inside it. Images don't count here.
-    EmptyButton { page: String },
+    EmptyButton { page: String, path: Vec<usize> },
 }
 
 impl std::fmt::Display for Problem {
@@ -31,12 +33,12 @@ impl std::fmt::Display for Problem {
         match self {
             Problem::NoMain { page } => write!(f, "page {page:?} has no main element"),
             Problem::NoH1 { page } => write!(f, "page {page:?} has no h1 heading"),
-            Problem::SeveralH1 { page } => write!(f, "page {page:?} has more than one h1 heading"),
-            Problem::SkippedHeading { page, from, to } => {
+            Problem::SeveralH1 { page, .. } => write!(f, "page {page:?} has more than one h1 heading"),
+            Problem::SkippedHeading { page, from, to, .. } => {
                 write!(f, "page {page:?} goes from an h{from} to an h{to}, skipping a level")
             }
-            Problem::EmptyLink { page } => write!(f, "page {page:?} has a link with no text and no image alt text"),
-            Problem::EmptyButton { page } => write!(f, "page {page:?} has a button with no text"),
+            Problem::EmptyLink { page, .. } => write!(f, "page {page:?} has a link with no text and no image alt text"),
+            Problem::EmptyButton { page, .. } => write!(f, "page {page:?} has a button with no text"),
         }
     }
 }
@@ -51,9 +53,12 @@ pub fn check(site: &Site) -> Vec<Problem> {
 }
 
 fn check_page(page: &Page, out: &mut Vec<Problem>) {
-    let mut walk = Walk { page: &page.slug, mains: 0, h1s: 0, previous: None, found: Vec::new() };
-    for el in &page.body {
-        walk.element(el, 1);
+    let mut walk = Walk { page: &page.slug, mains: 0, h1s: 0, second_h1: None, previous: None, found: Vec::new() };
+    let mut path = Vec::new();
+    for (index, el) in page.body.iter().enumerate() {
+        path.push(index);
+        walk.element(el, 1, &mut path);
+        path.pop();
     }
     if walk.mains == 0 {
         out.push(Problem::NoMain { page: page.slug.clone() });
@@ -61,7 +66,7 @@ fn check_page(page: &Page, out: &mut Vec<Problem>) {
     match walk.h1s {
         0 => out.push(Problem::NoH1 { page: page.slug.clone() }),
         1 => {}
-        _ => out.push(Problem::SeveralH1 { page: page.slug.clone() }),
+        _ => out.push(Problem::SeveralH1 { page: page.slug.clone(), path: walk.second_h1.take().unwrap_or_default() }),
     }
     out.append(&mut walk.found);
 }
@@ -71,14 +76,16 @@ struct Walk<'a> {
     page: &'a str,
     mains: usize,
     h1s: usize,
+    /// The path of the second `h1`, once seen.
+    second_h1: Option<Vec<usize>>,
     /// The level of the last heading seen, clamped to 1–6.
     previous: Option<u8>,
     found: Vec<Problem>,
 }
 
 impl Walk<'_> {
-    /// Visits `el` at `depth` (body children are at depth 1), then its children.
-    fn element(&mut self, el: &Element, depth: usize) {
+    /// Visits `el` (at `path`) at `depth` (body children are at depth 1), then its children.
+    fn element(&mut self, el: &Element, depth: usize, path: &mut Vec<usize>) {
         if depth > MAX_DEPTH {
             return;
         }
@@ -88,25 +95,30 @@ impl Walk<'_> {
                 let level = (*level).clamp(1, 6);
                 if level == 1 {
                     self.h1s = self.h1s.saturating_add(1);
+                    if self.h1s == 2 {
+                        self.second_h1 = Some(path.clone());
+                    }
                 }
                 match self.previous {
                     Some(from) if level > from.saturating_add(1) => {
-                        self.found.push(Problem::SkippedHeading { page: self.page.to_owned(), from, to: level });
+                        self.found.push(Problem::SkippedHeading { page: self.page.to_owned(), path: path.clone(), from, to: level });
                     }
                     _ => {}
                 }
                 self.previous = Some(level);
             }
             Tag::A { .. } if !has_name(el, true, depth) => {
-                self.found.push(Problem::EmptyLink { page: self.page.to_owned() });
+                self.found.push(Problem::EmptyLink { page: self.page.to_owned(), path: path.clone() });
             }
             Tag::Button if !has_name(el, false, depth) => {
-                self.found.push(Problem::EmptyButton { page: self.page.to_owned() });
+                self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
             }
             _ => {}
         }
-        for child in &el.children {
-            self.element(child, depth.saturating_add(1));
+        for (index, child) in el.children.iter().enumerate() {
+            path.push(index);
+            self.element(child, depth.saturating_add(1), path);
+            path.pop();
         }
     }
 }

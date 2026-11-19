@@ -251,3 +251,23 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
     assert!(doc.undo());
     assert_eq!(doc.site(), &site);
 }
+
+#[test]
+fn edit_site_sets_the_name_and_language_in_one_undo_step() {
+    let mut doc = Document::new(site());
+    for lang in ["en", "fr-CA", "zh-Hant", "de-CH-1996", "fil"] {
+        doc.apply(Command::EditSite { name: "New name".into(), lang: lang.into() }).unwrap();
+        assert_eq!(doc.site().lang, lang);
+    }
+    assert_eq!(doc.site().name, "New name");
+    assert!(doc.is_dirty());
+    assert!(doc.undo());
+    assert_eq!(doc.site().lang, "de-CH-1996");
+}
+
+#[test]
+fn a_breakpoint_id_with_digits_and_dashes_is_accepted() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::AddBreakpoint { breakpoint: Breakpoint { id: "tablet-2".into(), min_width: 600.0 } }).unwrap();
+    assert!(doc.site().breakpoints.iter().any(|b| b.id == "tablet-2"));
+}

@@ -12,6 +12,7 @@ mod document;
 mod error;
 mod path;
 
+pub use apply::{valid_language, valid_slug};
 pub use command::Command;
 pub use document::{Document, HISTORY_LIMIT};
 pub use error::EditError;

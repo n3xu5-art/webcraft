@@ -1,0 +1,149 @@
+//! The Problems area: what `check` finds, as sentences that start with the page's title, in a list
+//! you can walk with the arrow keys; Enter or a click opens the problem's page and selects its
+//! element (`docs/editor.md` §4).
+
+use egui::accesskit::Role;
+use egui::{ScrollArea, Ui};
+use webcraft_edit::ElementPath;
+use webcraft_export::Problem;
+
+use crate::App;
+use crate::canvas;
+use crate::layers::element_at;
+use crate::listbox::{Event, ListBox};
+use crate::tr;
+
+/// One problem, as the list shows it and as it takes you there.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProblemRow {
+    pub(crate) sentence: String,
+    /// The index of the problem's page.
+    page: usize,
+    /// The element it is about, if it is about one.
+    path: Option<ElementPath>,
+}
+
+/// The problems of one revision of one document.
+pub(crate) struct Problems {
+    generation: u64,
+    revision: u64,
+    rows: Vec<ProblemRow>,
+}
+
+/// What the Problems area remembers. It is dropped when another document opens.
+#[derive(Default)]
+pub struct ProblemsState {
+    pub(crate) cached: Option<Problems>,
+    /// The row that has the ring.
+    active: usize,
+}
+
+/// The sentence for `problem` on a page titled `title`.
+fn sentence(title: &str, problem: &Problem) -> String {
+    match problem {
+        Problem::NoMain { .. } => format!("{title}: {}", tr("the page has no main element.")),
+        Problem::NoH1 { .. } => format!("{title}: {}", tr("the page has no h1 heading.")),
+        Problem::SeveralH1 { .. } => format!("{title}: {}", tr("the page has more than one h1 heading.")),
+        Problem::SkippedHeading { from, to, .. } => {
+            format!("{title}: {} h{from} {} h{to}, {}", tr("the page goes from an"), tr("to an"), tr("skipping a level."))
+        }
+        Problem::EmptyLink { .. } => format!("{title}: {}", tr("a link has no text and no image alt text.")),
+        Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
+    }
+}
+
+/// The page and element a problem is about.
+fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
+    match problem {
+        Problem::NoMain { page } | Problem::NoH1 { page } => (page, None),
+        Problem::SeveralH1 { page, path }
+        | Problem::SkippedHeading { page, path, .. }
+        | Problem::EmptyLink { page, path }
+        | Problem::EmptyButton { page, path } => (page, Some(path)),
+    }
+}
+
+impl App {
+    /// The problems of the current revision, cached per revision.
+    fn problem_rows(&mut self) -> &[ProblemRow] {
+        let key = (self.generation, self.doc.revision());
+        if !self.problem_state.cached.as_ref().is_some_and(|p| (p.generation, p.revision) == key) {
+            let site = self.doc.site();
+            let rows = self
+                .doc
+                .problems()
+                .iter()
+                .map(|problem| {
+                    let (slug, path) = place(problem);
+                    let at = site.pages.iter().position(|p| p.slug == slug).unwrap_or(0);
+                    let page = site.pages.get(at);
+                    let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or(slug);
+                    ProblemRow { sentence: sentence(title, problem), page: at, path: path.cloned() }
+                })
+                .collect();
+            self.problem_state.cached = Some(Problems { generation: key.0, revision: key.1, rows });
+        }
+        self.problem_state.cached.as_ref().map_or(&[], |p| p.rows.as_slice())
+    }
+
+    /// The problem sentences, for tests of the list's content.
+    pub(crate) fn problem_sentences(&mut self) -> Vec<String> {
+        self.problem_rows().iter().map(|r| r.sentence.clone()).collect()
+    }
+
+    /// The Problems area's contents.
+    pub(crate) fn problems(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let sentences = self.problem_sentences();
+        if sentences.is_empty() {
+            ui.label(tr("No problems found."));
+            return;
+        }
+        let active = self.problem_state.active.min(sentences.len().saturating_sub(1));
+        self.problem_state.active = active;
+        let listening = self.lists_listening(&ctx);
+        let events = ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .id_salt("webcraft-problems-scroll")
+            .show(ui, |ui| {
+                ListBox::new(tr("Problems in the site"), &sentences, Some(active))
+                    .roles(Role::List, Role::ListItem)
+                    .listening(listening)
+                    .reveal_active(true)
+                    .show(ui)
+            })
+            .inner;
+        for event in events {
+            match event {
+                Event::Move(index) => self.problem_state.active = index,
+                Event::Activate(index) => self.open_problem(index),
+                Event::Delete(_) | Event::Shift(..) => {}
+            }
+        }
+    }
+
+    /// Opens the page of problem `index` and selects its element, or the page's first element.
+    fn open_problem(&mut self, index: usize) {
+        let Some(row) = self.problem_rows().get(index).cloned() else { return };
+        if let Err(why) = self.doc.set_page(row.page) {
+            self.fail(tr("Couldn't open the page"), why);
+            return;
+        }
+        let first = self.doc.open_page().is_some_and(|p| !p.body.is_empty()).then(|| vec![0]);
+        let path = row.path.or(first);
+        if let Err(why) = self.doc.select(path.clone()) {
+            self.status = format!("{} {why}", tr("Couldn't select that:"));
+            return;
+        }
+        // Said here because the page may have changed too, which the selection's own
+        // announcement doesn't mention.
+        let page = self.doc.open_page();
+        let title = page.map(|p| p.title.clone()).unwrap_or_default();
+        let slug = page.map(|p| p.slug.clone()).unwrap_or_default();
+        let element = path.as_ref().and_then(|p| page.and_then(|page| element_at(&page.body, p)));
+        self.status = match element {
+            Some(element) => format!("{}: {title}. {}: {}", tr("Opened page"), tr("Selected"), canvas::describe(element, &slug)),
+            None => format!("{}: {title}", tr("Opened page")),
+        };
+    }
+}

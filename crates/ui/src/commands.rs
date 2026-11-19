@@ -22,6 +22,18 @@ pub const VIEW_CODE: &str = "view.code";
 pub const VIEW_PROBLEMS: &str = "view.problems";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
 pub const VIEW_PREVIOUS_AREA: &str = "view.previous_area";
+pub const SITE_ADD_PAGE: &str = "site.add_page";
+pub const SITE_RENAME_PAGE: &str = "site.rename_page";
+pub const SITE_REMOVE_PAGE: &str = "site.remove_page";
+pub const SITE_MOVE_PAGE_UP: &str = "site.move_page_up";
+pub const SITE_MOVE_PAGE_DOWN: &str = "site.move_page_down";
+pub const SITE_SETTINGS: &str = "site.settings";
+pub const VIEW_LEFT_LARGER: &str = "view.left_larger";
+pub const VIEW_LEFT_SMALLER: &str = "view.left_smaller";
+pub const VIEW_RIGHT_LARGER: &str = "view.right_larger";
+pub const VIEW_RIGHT_SMALLER: &str = "view.right_smaller";
+pub const VIEW_BOTTOM_LARGER: &str = "view.bottom_larger";
+pub const VIEW_BOTTOM_SMALLER: &str = "view.bottom_smaller";
 pub const ELEMENT_DELETE: &str = "element.delete";
 pub const ELEMENT_DUPLICATE: &str = "element.duplicate";
 pub const ELEMENT_MOVE_UP: &str = "element.move_up";
@@ -48,6 +60,9 @@ pub struct MenuState<'a> {
     pub has_selection: bool,
     pub show_code: bool,
     pub show_problems: bool,
+    /// The index of the open page and how many pages there are, for the Site menu.
+    pub page: usize,
+    pub pages: usize,
     /// Full paths of the recent files, most recent first.
     pub recent: &'a [String],
 }
@@ -121,7 +136,7 @@ fn item(id: &str, label: &'static str) -> Node {
     Node::Item(Item::new(id, label))
 }
 
-/// The menus, before the platform lays them out: File, Edit, View and Help, with the states in
+/// The menus, before the platform lays them out: File, Edit, Insert, Site, View and Help, with the states in
 /// `state` applied and the shortcuts of `keymap`.
 pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
     let recent: Vec<Node> = state
@@ -173,6 +188,18 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             .map(|(index, (label, _))| Node::Item(Item::new(CommandRef::new(format!("{INSERT}{index}")), *label)))
             .collect(),
     );
+    let site = Menu::new(
+        tr("Site"),
+        vec![
+            item(SITE_ADD_PAGE, tr("Add page…")),
+            item(SITE_RENAME_PAGE, tr("Rename page…")),
+            item(SITE_REMOVE_PAGE, tr("Remove page")),
+            item(SITE_MOVE_PAGE_UP, tr("Move page up")),
+            item(SITE_MOVE_PAGE_DOWN, tr("Move page down")),
+            Node::Separator,
+            item(SITE_SETTINGS, tr("Site settings…")),
+        ],
+    );
     let view = Menu::new(
         tr("View"),
         vec![
@@ -181,11 +208,18 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             Node::Separator,
             item(VIEW_NEXT_AREA, tr("Next Area")),
             item(VIEW_PREVIOUS_AREA, tr("Previous Area")),
+            Node::Separator,
+            item(VIEW_LEFT_LARGER, tr("Left Area Larger")),
+            item(VIEW_LEFT_SMALLER, tr("Left Area Smaller")),
+            item(VIEW_RIGHT_LARGER, tr("Right Area Larger")),
+            item(VIEW_RIGHT_SMALLER, tr("Right Area Smaller")),
+            item(VIEW_BOTTOM_LARGER, tr("Bottom Area Larger")),
+            item(VIEW_BOTTOM_SMALLER, tr("Bottom Area Smaller")),
         ],
     )
     .role(MenuRole::View);
     let help = Menu::new(tr("Help"), vec![Node::Item(Item::new(HELP_ABOUT, tr("About WebCraft")).role(ItemRole::About))]).role(MenuRole::Help);
-    let mut bar = MenuBar { menus: vec![file, edit, insert, view, help], documents: Vec::new() };
+    let mut bar = MenuBar { menus: vec![file, edit, insert, site, view, help], documents: Vec::new() };
     craft_menu::apply_keymap(&mut bar, keymap);
     craft_menu::apply_state(&mut bar, |command| {
         let mut s = craft_menu::ItemState::default();
@@ -195,6 +229,9 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN => {
                 s.enabled = state.has_selection;
             }
+            SITE_REMOVE_PAGE => s.enabled = state.pages > 1,
+            SITE_MOVE_PAGE_UP => s.enabled = state.page > 0,
+            SITE_MOVE_PAGE_DOWN => s.enabled = state.page.saturating_add(1) < state.pages,
             VIEW_CODE => s.checked = Some(state.show_code),
             VIEW_PROBLEMS => s.checked = Some(state.show_problems),
             _ => {}

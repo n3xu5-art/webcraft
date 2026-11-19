@@ -12,14 +12,17 @@ use egui::accesskit::{Live, Role};
 use egui::{Context, Key, Modifiers, RichText, Sense, StrokeKind, Ui, ViewportCommand};
 use webcraft_edit::{Document, ElementPath};
 
+use crate::areas::{self, Area, AreaSizes};
 use crate::canvas::{self, CanvasState};
 use crate::code::CodeState;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::layers::{ImageDialog, LayersState, element_at};
+use crate::pages::PagesState;
+use crate::problems::ProblemsState;
 use crate::properties::PropertiesState;
 use crate::regions::Region;
-use crate::site::blank_site;
+use crate::site::{SiteDialog, blank_site};
 use crate::tr;
 
 /// What to do once unsaved changes have been dealt with.
@@ -50,13 +53,6 @@ struct History {
     can_redo: bool,
 }
 
-/// The problems of one revision of one document, as sentences.
-struct Problems {
-    generation: u64,
-    revision: u64,
-    sentences: Vec<String>,
-}
-
 /// The WebCraft editor. Draw it with [`App::ui`] once per frame.
 ///
 /// Changes to the site go through `document_mut().apply(..)`. To start on another document use
@@ -78,7 +74,8 @@ pub struct App {
     pub(crate) status: String,
     recent: Vec<String>,
     history: Option<History>,
-    problems: Option<Problems>,
+    /// The Problems area's own state: the list as last built, and its active row.
+    pub(crate) problem_state: ProblemsState,
     keymap: Option<Keymap>,
     dispatcher: Dispatcher,
     title: String,
@@ -88,6 +85,15 @@ pub struct App {
     pub(crate) layers: LayersState,
     /// The question about a new image's alt text, while it is open.
     pub(crate) image: Option<ImageDialog>,
+    /// The Pages area's own state, and the question that adds or renames a page.
+    pub(crate) page_state: PagesState,
+    /// The Site settings dialog, while it is open.
+    pub(crate) site_dialog: Option<SiteDialog>,
+    /// The sizes of the three resizable areas, as of the last frame.
+    areas: AreaSizes,
+    /// The sizes were set from outside (a command, or `set_area_sizes`): the panels take them at
+    /// the next frame.
+    areas_set: bool,
     /// The properties form's own state: the width edits go to, and half-made edits.
     pub(crate) props: PropertiesState,
     /// The canvas's own state: the page width, and the page as last laid out.
@@ -115,7 +121,7 @@ impl App {
             status: tr("Ready.").to_owned(),
             recent: Vec::new(),
             history: None,
-            problems: None,
+            problem_state: ProblemsState::default(),
             keymap: None,
             dispatcher: Dispatcher::new(),
             title: String::new(),
@@ -123,6 +129,10 @@ impl App {
             closing: false,
             layers: LayersState::default(),
             image: None,
+            page_state: PagesState::default(),
+            site_dialog: None,
+            areas: AreaSizes::default(),
+            areas_set: false,
             props: PropertiesState::default(),
             canvas: CanvasState::default(),
             code: CodeState::default(),
@@ -183,13 +193,14 @@ impl App {
 
     /// Whether a question is waiting for an answer: menus and shortcuts wait too.
     pub fn dialog_open(&self) -> bool {
-        !self.pending.is_empty() || self.image.is_some()
+        !self.pending.is_empty() || self.image.is_some() || self.page_state.dialog.is_some() || self.site_dialog.is_some()
     }
 
     /// A number that changes whenever the menus would look different, for syncing a native menu.
     pub fn menu_state_hash(&self) -> u64 {
         let mut h = DefaultHasher::new();
         (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.dialog_open()).hash(&mut h);
+        self.doc.page().hash(&mut h);
         self.doc.selection().is_some().hash(&mut h);
         self.recent.hash(&mut h);
         h.finish()
@@ -204,6 +215,8 @@ impl App {
             has_selection: self.doc.selection().is_some(),
             show_code: self.show_code,
             show_problems: self.show_problems,
+            page: self.doc.page(),
+            pages: self.doc.site().pages.len(),
             recent: &self.recent,
         };
         commands::menu_bar(&commands::keymap(platform), &state)
@@ -238,6 +251,18 @@ impl App {
             commands::EDIT_REDO => self.redo(),
             commands::VIEW_CODE => self.show_code = self.toggled(Region::Code, self.show_code),
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
+            commands::SITE_ADD_PAGE
+            | commands::SITE_RENAME_PAGE
+            | commands::SITE_REMOVE_PAGE
+            | commands::SITE_MOVE_PAGE_UP
+            | commands::SITE_MOVE_PAGE_DOWN
+            | commands::SITE_SETTINGS => self.site_command(command.id.as_str()),
+            commands::VIEW_LEFT_LARGER => self.resize_area(Area::Left, true),
+            commands::VIEW_LEFT_SMALLER => self.resize_area(Area::Left, false),
+            commands::VIEW_RIGHT_LARGER => self.resize_area(Area::Right, true),
+            commands::VIEW_RIGHT_SMALLER => self.resize_area(Area::Right, false),
+            commands::VIEW_BOTTOM_LARGER => self.resize_area(Area::Bottom, true),
+            commands::VIEW_BOTTOM_SMALLER => self.resize_area(Area::Bottom, false),
             commands::VIEW_NEXT_AREA => self.step_focus(ctx, true),
             commands::VIEW_PREVIOUS_AREA => self.step_focus(ctx, false),
             commands::ELEMENT_DELETE
@@ -276,11 +301,64 @@ impl App {
     }
 
     pub(crate) fn undo(&mut self) {
+        let before = (self.doc.site().pages.len(), self.doc.page());
         self.status = if self.doc.undo() { tr("Undone.") } else { tr("Nothing to undo.") }.to_owned();
+        self.after_history(before);
     }
 
     pub(crate) fn redo(&mut self) {
+        let before = (self.doc.site().pages.len(), self.doc.page());
         self.status = if self.doc.redo() { tr("Redone.") } else { tr("Nothing to redo.") }.to_owned();
+        self.after_history(before);
+    }
+
+    /// The layer tree keeps its open rows by page number, so they start again when undo or redo
+    /// changed the pages or which one is open.
+    fn after_history(&mut self, before: (usize, usize)) {
+        if before != (self.doc.site().pages.len(), self.doc.page()) {
+            self.layers.forget_rows();
+        }
+    }
+
+    /// Makes an area one step larger or smaller, within its limits. The panel takes the size at the
+    /// next frame.
+    fn resize_area(&mut self, area: Area, larger: bool) {
+        let (low, high) = area.range();
+        let now = self.areas.get(area);
+        let wanted = if larger { now + areas::STEP } else { now - areas::STEP };
+        let next = wanted.clamp(low, high);
+        self.status = if (next - now).abs() < f32::EPSILON {
+            format!("{}: {}", area.name(), if larger { tr("already as large as it goes.") } else { tr("already as small as it goes.") })
+        } else {
+            self.areas.set(area, next);
+            self.areas_set = true;
+            format!("{}: {} {}", area.name(), next.round(), tr("px"))
+        };
+    }
+
+    /// The sizes of the three resizable areas, as last drawn (dragging counts).
+    pub fn area_sizes(&self) -> AreaSizes {
+        self.areas
+    }
+
+    /// Sets the sizes of the three areas, for restoring them at start-up. A size outside an area's
+    /// limits, or not a number, becomes that area's default.
+    pub fn set_area_sizes(&mut self, sizes: AreaSizes) {
+        self.areas = AreaSizes::from_saved(Some(sizes.left), Some(sizes.right), Some(sizes.bottom));
+        self.areas_set = true;
+    }
+
+    /// Before the panels are drawn: sizes that were set go to the panels; otherwise what the panels
+    /// were drawn at (a drag, or the window's own limits) is taken as the sizes.
+    fn sync_areas(&mut self, ctx: &Context, root: egui::Id) {
+        let set = std::mem::take(&mut self.areas_set);
+        for area in Area::ALL {
+            if set {
+                areas::store(ctx, root, area, self.areas.get(area));
+            } else if let Some(size) = areas::load(ctx, root, area) {
+                self.areas.set(area, size);
+            }
+        }
     }
 
     fn step_focus(&mut self, ctx: &Context, forward: bool) {
@@ -330,9 +408,11 @@ impl App {
         self.generation = self.generation.wrapping_add(1);
         self.path = path;
         self.history = None;
-        self.problems = None;
         self.layers = LayersState::default();
         self.image = None;
+        self.page_state = PagesState::default();
+        self.site_dialog = None;
+        self.problem_state = ProblemsState::default();
         self.props = PropertiesState::default();
         self.canvas = CanvasState::default();
         self.code = CodeState::default();
@@ -479,6 +559,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let said = self.status.clone();
         self.begin_frame(&ctx);
+        self.sync_areas(&ctx, ui.scope_id());
         self.close_requested(&ctx);
         self.keys(&ctx);
 
@@ -487,15 +568,29 @@ impl App {
         }
         egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
         if self.show_code || self.show_problems {
-            egui::Panel::bottom("webcraft-bottom").resizable(true).default_size(170.0).show(ui, |ui| self.bottom(ui));
+            egui::Panel::bottom("webcraft-bottom")
+                .resizable(true)
+                .default_size(self.areas.bottom)
+                .size_range(Area::Bottom.range().0..=Area::Bottom.range().1)
+                .show(ui, |ui| self.bottom(ui));
         }
-        egui::Panel::left("webcraft-left").resizable(true).default_size(260.0).show(ui, |ui| {
-            egui::Panel::top("webcraft-pages").resizable(true).default_size(180.0).show(ui, |ui| self.region(ui, Region::Pages));
-            egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Layers));
-        });
-        egui::Panel::right("webcraft-properties").resizable(true).default_size(280.0).show(ui, |ui| self.region(ui, Region::Properties));
+        egui::Panel::left("webcraft-left")
+            .resizable(true)
+            .default_size(self.areas.left)
+            .size_range(Area::Left.range().0..=Area::Left.range().1)
+            .show(ui, |ui| {
+                egui::Panel::top("webcraft-pages").resizable(true).default_size(180.0).show(ui, |ui| self.region(ui, Region::Pages));
+                egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Layers));
+            });
+        egui::Panel::right("webcraft-properties")
+            .resizable(true)
+            .default_size(self.areas.right)
+            .size_range(Area::Right.range().0..=Area::Right.range().1)
+            .show(ui, |ui| self.region(ui, Region::Properties));
         egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Canvas));
         self.image_modal(&ctx);
+        self.page_modal(&ctx);
+        self.site_modal(&ctx);
         self.announce_selection(&said);
     }
 
@@ -566,15 +661,6 @@ impl App {
         let can_undo = self.doc.can_undo();
         let can_redo = self.doc.can_redo();
         self.history = Some(History { generation: key.0, revision: key.1, can_undo, can_redo });
-    }
-
-    fn problem_sentences(&mut self) -> &[String] {
-        let key = (self.generation, self.doc.revision());
-        if !self.problems.as_ref().is_some_and(|p| (p.generation, p.revision) == key) {
-            let sentences = self.doc.problems().iter().map(ToString::to_string).collect();
-            self.problems = Some(Problems { generation: key.0, revision: key.1, sentences });
-        }
-        self.problems.as_ref().map_or(&[], |p| p.sentences.as_slice())
     }
 
     /// Shortcuts, then Esc in the canvas.
@@ -663,6 +749,8 @@ impl App {
             node.set_label(name);
         });
         self.rects[region.index()] = ui.max_rect();
+        // An area is as wide as its panel was asked to be, not as wide as its contents happen to be.
+        ui.set_min_width(ui.available_width());
         let heading = ui.add(egui::Label::new(RichText::new(name).heading()).sense(Sense::focusable_noninteractive()));
         ui.ctx().accesskit_node_builder(heading.id, |node| {
             node.set_role(Role::Heading);
@@ -684,57 +772,6 @@ impl App {
             Region::Canvas => self.canvas(ui),
             Region::Code => self.code(ui),
         }
-    }
-
-    fn pages(&mut self, ui: &mut Ui) {
-        let pages: Vec<String> = self.doc.site().pages.iter().map(|p| format!("{} ({})", p.title, p.slug)).collect();
-        let open = self.doc.page();
-        let mut chosen = None;
-        ui.scope(|ui| {
-            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
-                node.set_role(Role::ListBox);
-                node.set_label(tr("Site pages"));
-            });
-            for (index, text) in pages.iter().enumerate() {
-                let selected = index == open;
-                let response = ui.selectable_label(selected, text.as_str());
-                ui.ctx().accesskit_node_builder(response.id, |node| {
-                    node.set_role(Role::ListBoxOption);
-                    node.clear_toggled();
-                    node.set_label(text.as_str());
-                    node.set_selected(selected);
-                });
-                if response.clicked() {
-                    chosen = Some(index);
-                }
-            }
-        });
-        if let Some(index) = chosen
-            && let Err(why) = self.doc.set_page(index)
-        {
-            self.fail(tr("Couldn't open the page"), why);
-        }
-    }
-
-    fn problems(&mut self, ui: &mut Ui) {
-        let sentences: Vec<String> = self.problem_sentences().to_vec();
-        if sentences.is_empty() {
-            ui.label(tr("No problems found."));
-            return;
-        }
-        ui.scope(|ui| {
-            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
-                node.set_role(Role::List);
-                node.set_label(tr("Problems in the site"));
-            });
-            for sentence in &sentences {
-                let response = ui.label(sentence.as_str());
-                ui.ctx().accesskit_node_builder(response.id, |node| {
-                    node.set_role(Role::ListItem);
-                    node.set_label(sentence.as_str());
-                });
-            }
-        });
     }
 }
 
