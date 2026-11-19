@@ -10,6 +10,7 @@ mod app;
 mod areas;
 mod canvas;
 mod code;
+mod colours;
 mod columns;
 mod commands;
 mod drawing;
@@ -29,6 +30,7 @@ mod tree;
 
 pub use app::App;
 pub use areas::{Area, AreaSizes};
+pub use canvas::CanvasColours;
 pub use craft_keymap::{CommandRef, Platform};
 pub use files::{Answer, Ask, Choice, Files};
 pub use i18n::tr;

@@ -63,11 +63,14 @@ pub(crate) struct CanvasState {
     pub(crate) run: Option<KeyRun>,
     /// While the Lay out dialog is open: the page as Accept would leave it.
     preview: Option<Preview>,
+    /// The mode the person chose to see the page in. It is not in the file; whether it applies
+    /// depends on the site having dark mode (see [`App::canvas_mode`]).
+    pub(crate) mode: Mode,
 }
 
 impl Default for CanvasState {
     fn default() -> Self {
-        CanvasState { width: START_WIDTH, drag: None, laid: None, revealed: None, gesture: None, run: None, preview: None }
+        CanvasState { width: START_WIDTH, drag: None, laid: None, revealed: None, gesture: None, run: None, preview: None, mode: Mode::Light }
     }
 }
 
@@ -89,7 +92,7 @@ impl CanvasState {
 }
 
 /// What a laid-out page was made from: the document, its revision, the open page and the width.
-type Key4 = (u64, u64, usize, i64);
+type Key4 = (u64, u64, usize, i64, bool);
 
 pub(crate) struct Laid {
     key: Key4,
@@ -100,6 +103,8 @@ pub(crate) struct Laid {
 pub(crate) struct Page {
     items: Vec<Item>,
     height: f64,
+    /// What is behind everything: the theme's page paint in the mode shown.
+    page: Color32,
 }
 
 /// One element's box with what is needed to draw it and describe it.
@@ -159,14 +164,28 @@ enum Act {
 // Colours
 
 /// A colour as the canvas paints it. Paints are resolved by `Site::paint`, the one resolver.
-fn colour32(c: Colour) -> Color32 {
+pub(crate) fn colour32(c: Colour) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
 }
 
-/// What `paint` is on the canvas, which draws the page in light mode: `None` for no paint or a
-/// token the site doesn't have.
-fn resolve(site: &Site, paint: Option<&Paint>) -> Option<Color32> {
-    paint.and_then(|p| site.paint(p, Mode::Light)).map(colour32)
+/// What `paint` is on the canvas in `mode`: `None` for no paint or a token the site doesn't have.
+fn resolve(site: &Site, paint: Option<&Paint>, mode: Mode) -> Option<Color32> {
+    paint.and_then(|p| site.paint(p, mode)).map(colour32)
+}
+
+/// Back to a model colour, for [`CanvasColours`].
+fn colour_of(c: Color32) -> Colour {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    Colour { r, g, b, a }
+}
+
+/// What the canvas last drew, in colours, for tests: the page behind everything, and each box's
+/// path with its background and text colour, in document order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanvasColours {
+    pub mode: Mode,
+    pub page: Colour,
+    pub elements: Vec<(Vec<usize>, Option<Colour>, Colour)>,
 }
 
 // -------------------------------------------------------------------------------------------
@@ -180,22 +199,23 @@ pub(crate) fn scope_at(sorted: &[Breakpoint], width: f64) -> Option<usize> {
 
 /// The text colour of every element, by path, inherited as CSS inherits `color`. Font sizes are
 /// inherited by the preview, which also lays the text out.
-fn colours(site: &Site, list: &[Element], path: &mut Vec<usize>, from: Color32, out: &mut HashMap<Vec<usize>, Color32>) {
+fn colours(site: &Site, mode: Mode, list: &[Element], path: &mut Vec<usize>, from: Color32, out: &mut HashMap<Vec<usize>, Color32>) {
     for (index, element) in list.iter().enumerate() {
         path.push(index);
-        let color = resolve(site, element.style.color.as_ref()).unwrap_or(from);
+        let color = resolve(site, element.style.color.as_ref(), mode).unwrap_or(from);
         out.insert(path.clone(), color);
-        colours(site, &element.children, path, color, out);
+        colours(site, mode, &element.children, path, color, out);
         path.pop();
     }
 }
 
-pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> Result<Page, String> {
+pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode) -> Result<Page, String> {
     let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
     let mut inherited = HashMap::new();
-    let text = resolve(site, Some(&site.theme.text)).unwrap_or(Color32::BLACK);
-    colours(site, &page.body, &mut Vec::new(), text, &mut inherited);
+    let text = resolve(site, Some(&site.theme.text), mode).unwrap_or(Color32::BLACK);
+    let page_colour = resolve(site, Some(&site.theme.page), mode).unwrap_or(Color32::WHITE);
+    colours(site, mode, &page.body, &mut Vec::new(), text, &mut inherited);
     let kinds = tags::all(&page.slug);
 
     let mut height: f64 = 0.0;
@@ -219,11 +239,11 @@ pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> R
             free: element.layout == Layout::Free,
             drawn: element.drawn.clone(),
             color: *from,
-            background: resolve(site, element.style.background.as_ref()),
+            background: resolve(site, element.style.background.as_ref(), mode),
             content,
         });
     }
-    Ok(Page { items, height })
+    Ok(Page { items, height, page: page_colour })
 }
 
 /// The role, level and label of an element's node. The label is its text, else its alt text, else
@@ -304,6 +324,20 @@ fn step(items: &[Item], selected: Option<&ElementPath>, forward: bool) -> Option
 // The area
 
 impl App {
+    /// The mode the canvas draws the page in: the one chosen with the Light and Dark buttons when
+    /// the site has dark mode, else light.
+    pub fn canvas_mode(&self) -> Mode {
+        if self.doc.site().has_dark_mode() { self.canvas.mode } else { Mode::Light }
+    }
+
+    /// What the canvas last drew, in colours: the page and each box's paints, resolved in the mode
+    /// shown. `None` before the first frame, or when the page couldn't be laid out.
+    pub fn canvas_colours(&self) -> Option<CanvasColours> {
+        let page = self.canvas.laid.as_ref().and_then(|l| l.shown.as_ref().ok())?;
+        let elements = page.items.iter().map(|i| (i.placed.path.clone(), i.background.map(colour_of), colour_of(i.color))).collect();
+        Some(CanvasColours { mode: self.canvas_mode(), page: colour_of(page.page), elements })
+    }
+
     /// Sets the width the canvas starts at, from the command line. A width that isn't a number
     /// from 240 to 2560 is ignored, with the reason in the status line.
     pub fn set_canvas_width(&mut self, text: &str) {
@@ -317,11 +351,12 @@ impl App {
 
     /// Lays the open page out again when the document, its revision, the page or the width changed.
     fn refresh_canvas(&mut self, ctx: &Context) {
-        let key: Key4 = (self.generation, self.doc.revision(), self.doc.page(), self.canvas.width as i64);
+        let mode = self.canvas_mode();
+        let key: Key4 = (self.generation, self.doc.revision(), self.doc.page(), self.canvas.width as i64, mode == Mode::Dark);
         if self.canvas.laid.as_ref().is_some_and(|l| l.key == key) {
             return;
         }
-        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width);
+        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width, mode);
         self.canvas.laid = Some(Laid { key, shown });
     }
 
@@ -366,8 +401,9 @@ impl App {
     /// Shows `site`'s open page behind the Lay out dialog, with the groups at `groups` outlined.
     /// The page is laid out like any other, by the preview; nothing here lays anything out.
     pub(crate) fn show_preview(&mut self, ctx: &Context, site: &Site, page: usize, groups: Vec<(Vec<usize>, String)>) {
-        let key: Key4 = (self.generation, 0, page, self.canvas.width as i64);
-        let shown = lay_out(ctx, site, page, self.canvas.width);
+        let mode = self.canvas_mode();
+        let key: Key4 = (self.generation, 0, page, self.canvas.width as i64, mode == Mode::Dark);
+        let shown = lay_out(ctx, site, page, self.canvas.width, mode);
         self.canvas.preview = Some(Preview { laid: Laid { key, shown }, groups });
     }
 
@@ -429,6 +465,18 @@ impl App {
             let room = (room - HANDLE - ui.spacing().scroll.allocated_width()).max(50.0);
             let percent = ((room / width as f32).min(1.0) * 100.0).round();
             ui.label(format!("{} {}", percent, tr("%")));
+            // Light and Dark, only for a site that has dark mode.
+            if self.doc.site().has_dark_mode() {
+                let mode = self.canvas.mode;
+                if ui.selectable_label(mode == Mode::Light, tr("Light")).clicked() && mode != Mode::Light {
+                    self.canvas.mode = Mode::Light;
+                    self.status = tr("Showing the page in light mode.").to_owned();
+                }
+                if ui.selectable_label(mode == Mode::Dark, tr("Dark")).clicked() && mode != Mode::Dark {
+                    self.canvas.mode = Mode::Dark;
+                    self.status = tr("Showing the page in dark mode.").to_owned();
+                }
+            }
         });
     }
 
@@ -557,7 +605,7 @@ impl App {
 
         // Boxes and text.
         let painter = ui.painter_at(page_rect);
-        painter.rect_filled(page_rect, 0.0, Color32::WHITE);
+        painter.rect_filled(page_rect, 0.0, page.page);
         let visible = ui.clip_rect();
         for item in &page.items {
             let rect = rect_of(&item.placed);
@@ -898,12 +946,13 @@ mod tests {
             tokens: vec![Token { id: "brand".into(), name: "Brand".into(), light: Colour::rgb(0x1d, 0x2a, 0x3a), dark: Some(Colour::WHITE) }],
             theme: webcraft_model::Theme::default(),
         };
-        assert_eq!(resolve(&site, Some(&Paint::Colour(Colour::rgb(0x1d, 0x2a, 0x3a)))), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)));
-        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into()))), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)), "light mode");
-        assert_eq!(resolve(&site, Some(&Paint::Token("gone".into()))), None);
-        assert_eq!(resolve(&site, None), None);
+        assert_eq!(resolve(&site, Some(&Paint::Colour(Colour::rgb(0x1d, 0x2a, 0x3a))), Mode::Light), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)));
+        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into())), Mode::Light), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)), "light mode");
+        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into())), Mode::Dark), Some(Color32::WHITE), "dark mode");
+        assert_eq!(resolve(&site, Some(&Paint::Token("gone".into())), Mode::Light), None);
+        assert_eq!(resolve(&site, None, Mode::Light), None);
         site.tokens.clear();
-        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into()))), None);
+        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into())), Mode::Light), None);
     }
 
     #[test]

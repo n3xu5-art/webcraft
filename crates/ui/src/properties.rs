@@ -14,12 +14,13 @@ use egui::{Button, DragValue, Id, Key, Label, RichText, ScrollArea, TextEdit, Ui
 use webcraft_edit::{Command, ElementPath};
 use webcraft_export::runs_code;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Colour, Direction, Element, Grid, Href, Layout, Length, MAX_DRAWN, Mode, Overrides, Paint, Rect as Drawn, Scope, Site,
-    Stack, Style, Tag, Track,
+    Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, MAX_DRAWN, Mode, Overrides, Rect as Drawn, Scope, Site, Stack, Style,
+    Tag, Track,
 };
 use webcraft_style::{effective_layout, effective_width};
 
 use crate::canvas;
+use crate::colours::{Picker, PickerState, paint_picker};
 use crate::columns::{self, ColumnsError};
 use crate::layers::{ImageDialog, element_at};
 use crate::layout_dialog::Back;
@@ -58,6 +59,8 @@ pub struct PropertiesState {
     focus_lay_out: bool,
     /// As of the last frame, the keyboard is in a field that applies as you type (Name, Text).
     live_focus: bool,
+    /// The Background and Text colour pickers' own state.
+    pickers: PickerState,
     /// What the above belongs to: the document, the element and the breakpoint.
     context: Option<(u64, ElementPath, Option<String>)>,
 }
@@ -86,6 +89,7 @@ impl PropertiesState {
             self.texts.clear();
             self.url_refused = false;
             self.columns_error = None;
+            self.pickers.clear();
             self.context = Some(context);
         }
     }
@@ -135,11 +139,6 @@ struct Facts<'a> {
     open_slug: &'a str,
     /// Index into `breakpoints` of the width edits go to; `None` for all widths.
     scope: Option<usize>,
-    /// What the element's background and text colour are, as the colour fields show them: the
-    /// colour's hex (a token's colour in light mode), or empty for none. Tokens aren't offered
-    /// yet (WC-05b), so a field showing a token's colour leaves the token alone until it is edited.
-    background: String,
-    text_colour: String,
 }
 
 impl Facts<'_> {
@@ -206,9 +205,9 @@ impl App {
         self.props.sync(self.generation, &path, scope.and_then(|at| breakpoints.get(at)).map(|b| b.id.clone()));
         let pages: Vec<(String, String)> = self.doc.site().pages.iter().map(|p| (p.slug.clone(), p.title.clone())).collect();
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let background = paint_text(self.doc.site(), element.style.background.as_ref());
-        let text_colour = paint_text(self.doc.site(), element.style.color.as_ref());
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope, background, text_colour };
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope };
+        let mode = self.canvas_mode();
+        let site = self.doc.site();
 
         let mut edits = Vec::new();
         let mut width = None;
@@ -219,7 +218,7 @@ impl App {
             drawn_group(ui, state, &facts, &mut edits);
             layout_group(ui, state, &facts, &mut edits);
             size_group(ui, state, &facts, &mut edits);
-            style_group(ui, state, &facts, &mut edits);
+            style_group(ui, state, &facts, site, mode, &mut edits);
         });
         if let Some(width) = width {
             self.canvas.set_width(width);
@@ -259,15 +258,7 @@ impl App {
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
         let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let facts = Facts {
-            element: &element,
-            breakpoints: &breakpoints,
-            pages: &[],
-            open_slug: &open_slug,
-            scope,
-            background: String::new(),
-            text_colour: String::new(),
-        };
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope };
         let path = path.clone();
         let mut replaced = None;
         let command = match edit {
@@ -883,34 +874,22 @@ fn length_fields(
     result
 }
 
-/// What a colour field shows for `paint`: its hex (a token's colour in light mode), or nothing.
-fn paint_text(site: &Site, paint: Option<&Paint>) -> String {
-    paint.and_then(|p| site.paint(p, Mode::Light)).map(|c| c.hex()).unwrap_or_default()
-}
-
-/// The edit for text typed in a colour field: empty clears the paint, a colour reads as one, and
-/// anything else is refused with a sentence (the status line says it) and changes nothing.
-fn paint_edit(text: String, set: fn(&mut Style, Option<Paint>)) -> Edit {
-    let text = text.trim().to_owned();
-    if text.is_empty() {
-        return Edit::Style(Box::new(move |s| set(s, None)));
-    }
-    match Colour::parse(&text) {
-        Ok(colour) => Edit::Style(Box::new(move |s| set(s, Some(Paint::Colour(colour))))),
-        Err(why) => Edit::Say(why.to_string()),
-    }
-}
-
-fn style_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
+fn style_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, site: &Site, mode: Mode, edits: &mut Vec<Edit>) {
     group(ui, tr("Style"), |ui| {
         note(ui, tr("Same at every width."));
         let style = &facts.element.style;
-        if let Some(text) = text_on_leave(state, ui, "background", tr("Background"), &facts.background, true).commit {
-            edits.push(paint_edit(text, |s, paint| s.background = paint));
+        let background = Picker { key: "background", label: tr("Background"), site, mode, current: style.background.as_ref(), none: true };
+        let picked = paint_picker(ui, &mut state.pickers, &background);
+        if let Some(paint) = picked.change {
+            edits.push(Edit::Style(Box::new(move |s| s.background = paint)));
         }
-        if let Some(text) = text_on_leave(state, ui, "color", tr("Text colour"), &facts.text_colour, true).commit {
-            edits.push(paint_edit(text, |s, paint| s.color = paint));
+        edits.extend(picked.refusal.map(Edit::Say));
+        let text = Picker { key: "color", label: tr("Text colour"), site, mode, current: style.color.as_ref(), none: true };
+        let picked = paint_picker(ui, &mut state.pickers, &text);
+        if let Some(paint) = picked.change {
+            edits.push(Edit::Style(Box::new(move |s| s.color = paint)));
         }
+        edits.extend(picked.refusal.map(Edit::Say));
         let default = style.font_size.is_none();
         let size = style.font_size.unwrap_or(FONT_START);
         if let Some(value) = ui.horizontal(|ui| number(state, ui, "font-size", tr("Font size"), size, FONT_PX, !default)).inner {

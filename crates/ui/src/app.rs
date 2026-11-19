@@ -433,7 +433,10 @@ impl App {
         self.layout_dialog = None;
         self.problem_state = ProblemsState::default();
         self.props = PropertiesState::default();
+        // The mode the page is shown in is the person's, for the session, not the document's.
+        let mode = self.canvas.mode;
         self.canvas = CanvasState::default();
+        self.canvas.mode = mode;
         self.code = CodeState::default();
     }
 

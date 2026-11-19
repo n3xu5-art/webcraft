@@ -118,6 +118,14 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // What an address may not start with (the rule `export` applies).
     // Ids of the properties form's fields.
     ("webcraft-text", "egui id"),
+    // The paint picker (colours.rs) and the colours of a new site (site.rs).
+    ("webcraft-paint", "egui id"),
+    ("webcraft-paint-hex", "egui id"),
+    ("theme-page", "picker id"),
+    ("theme-text", "picker id"),
+    ("page", "the id of the page colour of a new site"),
+    ("{} {}, {} {}", "template: a colour's name, light hex, `dark` and dark hex; the words are tr() arguments"),
+    ("{label} {}", "template: a picker's label and a word"),
     ("webcraft-number", "egui id"),
     ("webcraft-scope", "egui id"),
     ("webcraft-tag", "egui id"),

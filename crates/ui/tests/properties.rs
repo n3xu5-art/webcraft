@@ -126,7 +126,7 @@ fn nothing_selected_says_so_and_the_h1_shows_its_groups() {
     let layout = harness.get_by_role_and_label(Role::Group, "Layout");
     layout.get_by_role_and_label(Role::RadioGroup, "Arrange children");
     harness.get_by_role_and_label(Role::Group, "Size").get_by_role_and_label(Role::ComboBox, "Width");
-    harness.get_by_role_and_label(Role::Group, "Style").get_by_role_and_label(Role::TextInput, "Background");
+    harness.get_by_role_and_label(Role::Group, "Style").get_by_role_and_label(Role::ComboBox, "Background");
 }
 
 #[test]
@@ -567,12 +567,12 @@ fn hex(paint: &Option<Paint>) -> Option<String> {
 fn style_colours_apply_when_left_and_empty_clears() {
     let mut harness = form(&HEADER);
     assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"));
-    replace_text(&mut harness, Role::TextInput, "Background", "#C0FFEE");
+    replace_text(&mut harness, Role::TextInput, "Background hex", "#C0FFEE");
     assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"), "not before leaving");
     press(&mut harness, Key::Enter);
     assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#c0ffee"));
     assert_eq!(hex(&element(&harness, &HEADER).style.color).as_deref(), Some("#ffffff"), "the other colour stays");
-    replace_text(&mut harness, Role::TextInput, "Background", "");
+    replace_text(&mut harness, Role::TextInput, "Background hex", "");
     press(&mut harness, Key::Enter);
     assert_eq!(element(&harness, &HEADER).style.background, None);
 }
@@ -581,7 +581,7 @@ fn style_colours_apply_when_left_and_empty_clears() {
 fn a_colour_that_is_not_hex_is_refused_with_a_sentence() {
     let mut harness = form(&HEADER);
     for text in ["rebeccapurple", "#fff", "#12345"] {
-        replace_text(&mut harness, Role::TextInput, "Background", text);
+        replace_text(&mut harness, Role::TextInput, "Background hex", text);
         press(&mut harness, Key::Enter);
         assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"), "{text:?} changes nothing");
         assert_eq!(harness.state().status(), format!("\"{text}\" isn't a colour like #1d2a3a"));
@@ -591,13 +591,13 @@ fn a_colour_that_is_not_hex_is_refused_with_a_sentence() {
 #[test]
 fn escape_leaves_a_field_without_applying_it() {
     let mut harness = form(&HEADER);
-    harness.get_by_role_and_label(Role::TextInput, "Background").click();
+    harness.get_by_role_and_label(Role::TextInput, "Background hex").click();
     harness.run();
-    harness.get_by_role_and_label(Role::TextInput, "Background").type_text("red");
+    harness.get_by_role_and_label(Role::TextInput, "Background hex").type_text("red");
     harness.run();
     press(&mut harness, Key::Escape);
     assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"));
-    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Background").value().as_deref(), Some("#1d2a3a"));
+    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Background hex").value().as_deref(), Some("#1d2a3a"));
 }
 
 #[test]
@@ -659,8 +659,8 @@ fn every_field_is_named_by_its_label_and_tab_follows_the_drawing_order() {
         (Role::SpinButton, "Padding left"),
         (Role::ComboBox, "Width"),
         (Role::ComboBox, "Height"),
-        (Role::TextInput, "Background"),
-        (Role::TextInput, "Text colour"),
+        (Role::ComboBox, "Background"),
+        (Role::ComboBox, "Text colour"),
         (Role::SpinButton, "Font size"),
         (Role::CheckBox, "Default"),
         (Role::Group, "Element"),

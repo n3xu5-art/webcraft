@@ -8,9 +8,10 @@ use std::collections::HashMap;
 use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui};
 use webcraft_edit::Command;
-use webcraft_model::{Breakpoint, Element, Page, Site, Tag};
+use webcraft_model::{Breakpoint, Colour, Element, Page, Paint, Site, Tag, Theme, Token};
 
 use crate::App;
+use crate::colours::{Picker, PickerState, paint_picker};
 use crate::properties::number_text;
 use crate::tr;
 
@@ -22,8 +23,12 @@ pub fn blank_site() -> Site {
         lang: "en".into(),
         pages: vec![home],
         breakpoints: Vec::new(),
-        tokens: Vec::new(),
-        theme: webcraft_model::Theme::default(),
+        // The page and text colours of `docs/design.md` §9, each above 15:1 in both modes.
+        tokens: vec![
+            Token { id: "page".into(), name: tr("Page").into(), light: Colour::rgb(0xff, 0xff, 0xff), dark: Some(Colour::rgb(0x12, 0x12, 0x12)) },
+            Token { id: "text".into(), name: tr("Text").into(), light: Colour::rgb(0x1a, 0x1a, 0x1a), dark: Some(Colour::rgb(0xe8, 0xe8, 0xe8)) },
+        ],
+        theme: Theme { page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
     }
 }
 
@@ -38,6 +43,57 @@ enum Field {
     Remove(String),
     NewId,
     NewWidth,
+    /// A field of the colour with this id.
+    Colour(String, Col),
+    /// The Remove button of the colour with this id.
+    RemoveColour(String),
+    /// A field of the new colour's row.
+    NewColour(Col),
+    /// The page background and page text.
+    Theme,
+}
+
+/// The four fields of a colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Col {
+    Name,
+    Id,
+    Light,
+    Dark,
+}
+
+impl Col {
+    const ALL: [Col; 4] = [Col::Name, Col::Id, Col::Light, Col::Dark];
+
+    /// The visible label, which the field's name starts with.
+    fn label(self) -> &'static str {
+        match self {
+            Col::Name => tr("Colour name"),
+            Col::Id => tr("Colour id"),
+            Col::Light => tr("Light"),
+            Col::Dark => tr("Dark"),
+        }
+    }
+
+    /// The visible label of the new colour's field.
+    fn new_label(self) -> &'static str {
+        match self {
+            Col::Name => tr("New colour name"),
+            Col::Id => tr("New colour id"),
+            Col::Light => tr("New colour light value"),
+            Col::Dark => tr("New colour dark value"),
+        }
+    }
+
+    /// What the field shows for `token`.
+    fn shown(self, token: &Token) -> String {
+        match self {
+            Col::Name => token.name.clone(),
+            Col::Id => token.id.clone(),
+            Col::Light => token.light.hex(),
+            Col::Dark => token.dark.map(|c| c.hex()).unwrap_or_default(),
+        }
+    }
 }
 
 /// The Site settings dialog's state.
@@ -49,6 +105,13 @@ pub struct SiteDialog {
     widths: HashMap<String, String>,
     new_id: String,
     new_width: String,
+    /// What is typed in each colour's fields, by id and field. A field that isn't here shows the
+    /// colour's own value.
+    colours: HashMap<(String, Col), String>,
+    /// The new colour's name, id, light and dark values, in the order of [`Col::ALL`].
+    new_colour: [String; 4],
+    /// The Page background and Page text pickers' state.
+    pickers: PickerState,
     /// The Name field has not had the keyboard yet.
     fresh: bool,
     /// The last refusal and the field it is about.
@@ -65,6 +128,9 @@ impl App {
             widths: HashMap::new(),
             new_id: String::new(),
             new_width: String::new(),
+            colours: HashMap::new(),
+            new_colour: Default::default(),
+            pickers: PickerState::default(),
             fresh: true,
             error: None,
         });
@@ -73,6 +139,23 @@ impl App {
     /// Applies `command` for the dialog: a refusal goes under `field`, a success clears it.
     /// A refused width goes under `width_field` when there is one.
     fn site_change(&mut self, dialog: &mut SiteDialog, field: Field, width_field: Option<Field>, command: Command, done: &str) -> bool {
+        let at = field.clone();
+        self.site_apply(dialog, field, command, done, |why| match (why, width_field) {
+            (webcraft_edit::EditError::BadWidth, Some(width)) => width,
+            _ => at,
+        })
+    }
+
+    /// Applies `command` for the dialog; a refusal goes under the field `under_field` picks for it,
+    /// and a success clears a refusal that is under `field`.
+    fn site_apply(
+        &mut self,
+        dialog: &mut SiteDialog,
+        field: Field,
+        command: Command,
+        done: &str,
+        under_field: impl FnOnce(&webcraft_edit::EditError) -> Field,
+    ) -> bool {
         match self.apply(command) {
             Ok(()) => {
                 if dialog.error.as_ref().is_some_and(|(at, _)| *at == field) {
@@ -83,11 +166,7 @@ impl App {
             }
             Err(why) => {
                 self.status = format!("{} {why}", tr("Couldn't change the site:"));
-                let field = match (&why, width_field) {
-                    (webcraft_edit::EditError::BadWidth, Some(width)) => width,
-                    _ => field,
-                };
-                dialog.error = Some((field, why.to_string()));
+                dialog.error = Some((under_field(&why), why.to_string()));
                 false
             }
         }
@@ -99,6 +178,7 @@ impl App {
     pub(crate) fn site_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.site_dialog.take() else { return };
         let mut close = false;
+        let tokens = self.doc.site().tokens.clone();
         let mut breakpoints = self.doc.site().breakpoints.clone();
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width).then_with(|| a.id.cmp(&b.id)));
         // What the fields commit, collected while drawing and applied after.
@@ -171,6 +251,68 @@ impl App {
             under(ui, &dialog.error, &Field::NewWidth);
 
             ui.add_space(6.0);
+            ui.heading(tr("Colours"));
+            if tokens.is_empty() {
+                ui.label(tr("No colours yet."));
+            }
+            for token in &tokens {
+                let id = token.id.clone();
+                ui.horizontal_wrapped(|ui| {
+                    for col in Col::ALL {
+                        let label = ui.label(format!("{} ({id})", col.label()));
+                        let shown = col.shown(token);
+                        let typed = dialog.colours.entry((id.clone(), col)).or_insert_with(|| shown.clone());
+                        let width = if matches!(col, Col::Name) { 120.0 } else { 80.0 };
+                        let field = ui.add(TextEdit::singleline(typed).desired_width(width)).labelled_by(label.id);
+                        if field.lost_focus() && *typed != shown {
+                            commits.push(Commit::Colour(id.clone(), col, typed.clone()));
+                        }
+                    }
+                    if ui.button(format!("{} {id}", tr("Remove colour"))).clicked() {
+                        commits.push(Commit::RemoveColour(id.clone()));
+                    }
+                });
+                for col in Col::ALL {
+                    under(ui, &dialog.error, &Field::Colour(id.clone(), col));
+                }
+                under(ui, &dialog.error, &Field::RemoveColour(id));
+            }
+
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for (at, col) in Col::ALL.into_iter().enumerate() {
+                    let label = ui.label(col.new_label());
+                    let field = ui.add(TextEdit::singleline(&mut dialog.new_colour[at]).desired_width(80.0)).labelled_by(label.id);
+                    if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        commits.push(Commit::AddColour);
+                    }
+                }
+                if ui.button(tr("Add colour")).clicked() {
+                    commits.push(Commit::AddColour);
+                }
+            });
+            for col in Col::ALL {
+                under(ui, &dialog.error, &Field::NewColour(col));
+            }
+
+            ui.add_space(6.0);
+            ui.heading(tr("Page colours"));
+            let site = self.doc.site();
+            let theme = site.theme.clone();
+            let mode = self.canvas_mode();
+            let page = Picker { key: "theme-page", label: tr("Page background"), site, mode, current: Some(&theme.page), none: false };
+            let picked = paint_picker(ui, &mut dialog.pickers, &page);
+            if let Some(Some(paint)) = picked.change {
+                commits.push(Commit::Theme(Theme { page: paint, text: theme.text.clone() }));
+            }
+            let text = Picker { key: "theme-text", label: tr("Page text"), site, mode, current: Some(&theme.text), none: false };
+            let picked = paint_picker(ui, &mut dialog.pickers, &text);
+            if let Some(Some(paint)) = picked.change {
+                commits.push(Commit::Theme(Theme { page: theme.page.clone(), text: paint }));
+            }
+            under(ui, &dialog.error, &Field::Theme);
+
+            ui.add_space(6.0);
             if ui.button(tr("Close")).clicked() {
                 close = true;
             }
@@ -227,6 +369,17 @@ impl App {
                     dialog.widths.remove(&id);
                 }
             }
+            Commit::Colour(id, col, text) => self.commit_colour(dialog, id, col, &text),
+            Commit::RemoveColour(id) => {
+                let field = Field::RemoveColour(id.clone());
+                if self.site_change(dialog, field, None, Command::RemoveToken { id: id.clone() }, tr("Removed a colour.")) {
+                    dialog.colours.retain(|(at, _), _| *at != id);
+                }
+            }
+            Commit::AddColour => self.add_colour(dialog),
+            Commit::Theme(theme) => {
+                self.site_change(dialog, Field::Theme, None, Command::SetTheme { theme }, tr("Changed the page colours."));
+            }
             Commit::Add => {
                 let id = dialog.new_id.trim().to_owned();
                 let Ok(min_width) = dialog.new_width.trim().parse::<f64>() else {
@@ -243,6 +396,71 @@ impl App {
     }
 }
 
+impl App {
+    /// Applies a change to one field of a colour as its own command (a new id rewrites every use).
+    fn commit_colour(&mut self, dialog: &mut SiteDialog, id: String, col: Col, text: &str) {
+        let Some(old) = self.doc.site().tokens.iter().find(|t| t.id == id).cloned() else { return };
+        let field = Field::Colour(id.clone(), col);
+        let mut token = old;
+        match col {
+            Col::Name => token.name = text.trim().to_owned(),
+            Col::Id => token.id = text.trim().to_owned(),
+            Col::Light => match Colour::parse(text) {
+                Ok(colour) => token.light = colour,
+                Err(why) => {
+                    dialog.error = Some((field, why.to_string()));
+                    return;
+                }
+            },
+            Col::Dark if text.trim().is_empty() => token.dark = None,
+            Col::Dark => match Colour::parse(text) {
+                Ok(colour) => token.dark = Some(colour),
+                Err(why) => {
+                    dialog.error = Some((field, why.to_string()));
+                    return;
+                }
+            },
+        }
+        if self.site_change(dialog, field, None, Command::EditToken { id: id.clone(), token }, tr("Changed a colour.")) {
+            dialog.colours.retain(|(at, _), _| *at != id);
+        }
+    }
+
+    /// Adds the colour in the new colour's row.
+    fn add_colour(&mut self, dialog: &mut SiteDialog) {
+        let [name, id, light, dark] = dialog.new_colour.clone();
+        let light = match Colour::parse(&light) {
+            Ok(colour) => colour,
+            Err(why) => {
+                dialog.error = Some((Field::NewColour(Col::Light), why.to_string()));
+                return;
+            }
+        };
+        let dark = if dark.trim().is_empty() {
+            None
+        } else {
+            match Colour::parse(&dark) {
+                Ok(colour) => Some(colour),
+                Err(why) => {
+                    dialog.error = Some((Field::NewColour(Col::Dark), why.to_string()));
+                    return;
+                }
+            }
+        };
+        let token = Token { id: id.trim().to_owned(), name: name.trim().to_owned(), light, dark };
+        let done = self.site_apply(dialog, Field::NewColour(Col::Id), Command::AddToken { token }, tr("Added a colour."), |why| match why {
+            webcraft_edit::EditError::EmptyTokenName => Field::NewColour(Col::Name),
+            _ => Field::NewColour(Col::Id),
+        });
+        if done {
+            if matches!(dialog.error, Some((Field::NewColour(_), _))) {
+                dialog.error = None;
+            }
+            dialog.new_colour = Default::default();
+        }
+    }
+}
+
 /// What a field of the dialog asks to apply.
 enum Commit {
     Name,
@@ -250,6 +468,11 @@ enum Commit {
     Width(String, String),
     Remove(String),
     Add,
+    /// A colour's field and what was typed in it.
+    Colour(String, Col, String),
+    RemoveColour(String),
+    AddColour,
+    Theme(Theme),
 }
 
 /// The refusal under `field`, if the last one is about it.
