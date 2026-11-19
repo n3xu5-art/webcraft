@@ -806,7 +806,11 @@ build the code view (WC-07h) or drawing mode (WC-07j); add crates other than `we
 
 ---
 
-### WC-07h: the code view · Sonnet (export changes reviewed line by line by the strongest model) · after WC-07g
+### WC-07h: the code view · Sonnet (export changes reviewed line by line by the strongest model) · **done** (`639e99a`)
+
+*Follow-up seen in review, for WC-07i:* the Code and Problems areas share a short bottom strip, so
+each code pane shows about eight lines. Give the bottom strip a resizable height (remembered in
+settings) and a larger default.
 
 The Code region shows the open page's HTML and the site's CSS as export writes them, with the
 selected element's lines highlighted and scrolled into view, and clicking a line of HTML selects
