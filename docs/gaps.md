@@ -503,7 +503,11 @@ real window in tests.
 
 ---
 
-### WC-07e: the layer tree · Sonnet (reviewed by the strongest model) · after WC-07d
+### WC-07e: the layer tree · Sonnet (reviewed by the strongest model) · **done** (`befd384`)
+
+*Follow-up seen in review:* a row wider than the Layers panel is cut at the panel's edge with no
+ellipsis. Cut it with "…" to the panel width and show the whole label as a tooltip on hover
+(AccessKit already has it). Small; goes with WC-07f.
 
 The Layers region becomes a tree of the open page's elements that you can walk, select, add to,
 delete from and rearrange, entirely from the keyboard, following the WAI-ARIA tree view pattern.
