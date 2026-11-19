@@ -1063,14 +1063,95 @@ drawing; touch the golden files; add crates other than the `webcraft-reflow` pat
 line outside tests, opened the slice site in the editor (nothing looks different) and round-tripped
 a file with a drawing through `webcraft` save and open.
 
-### WC-07k: drawing and Lay out in the editor · Sonnet (reviewed by the strongest model) · after WC-07j
+### WC-07k: drawing and Lay out in the editor · Sonnet (the `edit` change reviewed by the strongest model) · after WC-07j
 
-The second half of `docs/editor.md` §8, briefed when WC-07j lands: the Draw tool on the canvas
-(and Insert → Box at…, with X, Y, W and H fields, so drawing isn't drag-only); drawn children shown
-at their rectangles with a dashed outline and "Not laid out yet"; moving and resizing them by
-dragging, arrow keys (1 px, Shift 10 px) and Properties fields; "Draw again" (Unlayout from the
-preview's boxes); the Lay out button with the proposal as an overlay, notes in words, Accept and
-Cancel, and "Can't tell" selecting the elements it names.
+The second half of `docs/editor.md` §8, on top of WC-07j's commands: turn an element into a
+drawing, draw boxes in it, move and resize them, and lay it out from reflow's proposal. Everything
+done by dragging can also be done from the keyboard and from fields (house rules: nothing
+drag-only).
+
+**May change:** `crates/edit/src/` and `tests/` (item 1 only); `crates/ui/` (new `src/drawing.rs`
+for the drawing tools and `src/layout_dialog.rs` for Lay out, hooks in `canvas.rs`,
+`properties.rs`, `app.rs`, `commands.rs`; new tests in `tests/drawing.rs`). Not the model, style,
+reflow, export, preview, the golden files or `Cargo.lock`.
+
+**Read first:** `docs/editor.md` §5 and §8; `docs/reflow.md` §4 and §6 (what the notes mean);
+`crates/edit/src/apply.rs` (`typing_of`, `below`, the WC-07j commands); `crates/reflow/src/lib.rs`
+(`propose`, `Proposal`, `Item`, `Note`, `CantTell`); `crates/ui/src/canvas.rs` (`surface`,
+`publish`, `handle` for a drag with a keyboard twin); `crates/ui/src/properties.rs`
+(`layout_group`, how fields send commands with a `group`); `crates/ui/src/site.rs` (the dialog
+pattern from WC-07i).
+
+1. **`edit`: drawing moves are one undo step per gesture.** `SetDrawn` gains `group: Option<u64>`,
+   and `typing_of` merges consecutive `SetDrawn`s of the same element with the same group, as it
+   does `SetText`. Make `below` public as `next_drawn_rect(siblings, w, h) -> Rect` so the editor
+   proposes the same place `Add` uses (one rule, not two). Tests: three `SetDrawn` with one group
+   undo in one step; with different groups, in three.
+2. **Making a drawing.** Properties' layout radios offer "Drawn (not laid out)" (WC-07j listed it
+   only when already drawn). Choosing it sends `Unlayout` with each child's box from the preview,
+   relative to the element's content box, so the page looks the same and you can rearrange from
+   there. Offered only under "All widths"; a refusal (layout at a breakpoint) shows its sentence in
+   the status line. Leaving it by another radio is `SetLayout`, which drops the drawing; the
+   status line says so ("The drawing was replaced by a column.").
+3. **Seeing a drawing.** On the canvas a `Free` element has a dashed outline and, at its top left,
+   the label "Not laid out yet"; its children draw at their rectangles as the preview places them.
+   Each drawn child's canvas node gets a description "Drawn at x, y, w × h px".
+4. **Drawing a box.** With a `Free` element (or a child of one) selected, dragging on the canvas
+   inside that element where no child is draws a rectangle; on release, `Draw` with the rectangle
+   in the element's coordinates (divided by the canvas scale, rounded to whole pixels). A drag
+   under 8 px is a click (selects, as now). Without dragging: Insert → "Box…" (enabled under the
+   same selection) opens a dialog with X, Y, Width and Height fields, filled with
+   `next_drawn_rect(.., 160, 48)`; Add sends `Draw`, refusals show under the fields.
+5. **Moving and resizing.** A selected drawn child: dragging inside it moves it, dragging its
+   bottom-right handle resizes it, both sending `SetDrawn` every frame with one group per drag (so
+   the page reflows as you drag, and undo takes the whole drag back). With the keyboard on the
+   canvas: arrows move 1 px, Shift+arrows 10 px, Alt+arrows resize (right and down grow), one group
+   per run of keys on one element; the status line says where it is ("Box 2: 16, 90, 200 × 48 px").
+   Properties shows a "Drawn at" group for a drawn child with X, Y, Width and Height fields
+   (`SetDrawn`, a group per focus of a field, like the other fields).
+6. **Lay out.** A `Free` element shows a "Lay out…" button in Properties, and Edit → "Lay out
+   drawing…" (Ctrl+L, enabled when the selection is a `Free` element) does the same. It runs
+   `reflow::propose` with the element's content size from the preview and its children's drawn
+   rectangles, and opens the Lay out dialog (modal, the WC-07i dialog pattern):
+   - **A proposal:** one sentence for the layout ("A column, 24 px apart, 16 px padding, items
+     stretched." / "A row …" / "A grid of 3 columns, 16 px apart." / "Normal flow."); the new
+     groups by name ("New groups: Row 1, Row 2."); each note as a sentence (below). Behind the
+     dialog the canvas shows the page as Accept would leave it: apply `ApplyProposal` to a clone
+     of the document and lay the clone out with the preview (no second layout code), new groups
+     outlined dashed with their names. Accept (Enter) sends `ApplyProposal`; Cancel (Esc) leaves
+     everything as it was and returns focus where it was. The status line says what happened.
+   - **Can't tell:** the reason as a sentence, and "Select" selects the elements it names (the
+     first of an overlapping pair, both named in the sentence). Close returns focus.
+   - **Sentences** (through `tr()`): `UnevenGaps` "The gaps were uneven: 20, 20 and 36 px. They'll
+     all be 24 px." (the gap from the proposal); `MixedAlignment` "The boxes don't line up on one
+     edge, so they'll line up at the start."; `Reordered` "The reading order will be Title, Hero,
+     Intro, not the order they were drawn in." (names in the new order); `FixedColumns` "The grid's
+     columns keep the widths they were drawn at."; `RowGapDiffers` "Rows were 30 px apart and
+     columns 16 px; both will be 16 px." `Overlap` "Hero and Intro overlap. Move them apart and lay
+     out again."; `Tangled` "These boxes interlock, so they aren't a row, a column or a grid. Move
+     them so they line up, or group some first."; `TooMany` "A drawing can lay out at most 500
+     boxes."; `BadRect` "Hero's drawn size can't be used." Check each against what reflow does
+     before using it (`docs/reflow.md`); where reflow does something else, say what it does.
+7. All new visible strings through `tr()`; new menu items in the strings test's allowlist where
+   needed.
+
+**Tests** (`crates/ui/tests/drawing.rs`, harness, accessibility check on, on the slice site):
+choosing "Drawn (not laid out)" on About's `main` gives each child a rectangle equal to its box
+and the canvas items don't move; a drag inside it draws "Box" at the dragged rectangle; Insert →
+Box… with fields draws one where the fields say, and refuses width 0 under the field; Right moves
+the selected box 1 px, Shift+Right 10 px, Alt+Down makes it 1 px taller, and one Undo takes a run
+of them back; the "Drawn at" X field moves it; three boxes drawn in a row, Lay out shows "A row"
+and Accept makes a row `Stack` with `drawn` cleared, and one Undo brings the drawing back; Cancel
+changes nothing; two overlapping boxes give the Overlap sentence and Select selects the first;
+uneven gaps give the UnevenGaps sentence; the dialog takes focus and Esc returns it.
+
+**Don't:** draw a layout overlay of lines and gaps by hand (the preview of the clone is the
+overlay); add a second rule for where a new box goes; let Lay out or the box dialog edit anything
+but the drawing; change what export writes.
+
+**Done when:** `cargo xtask ci` passes; the golden files are unchanged; the reviewer, in the real
+editor, makes About's `main` a drawing, draws three boxes in a row, moves one by keyboard, lays
+it out and accepts, undoes, and looks.
 
 ---
 
