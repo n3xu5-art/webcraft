@@ -6,7 +6,14 @@ use webcraft_model::{Align, Alt, Direction, Element, Layout, Length, Page, Site,
 
 fn css_of(parent: Element) -> String {
     let page = Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content").with_children(vec![parent])] };
-    let site = Site { name: "Sizes".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] };
+    let site = Site {
+        name: "Sizes".into(),
+        lang: "en".into(),
+        pages: vec![page],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    };
     let files = export(&site).expect("exports");
     files.into_iter().find(|f| f.path == "style.css").map(|f| f.contents).unwrap_or_default()
 }

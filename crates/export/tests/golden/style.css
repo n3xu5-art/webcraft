@@ -48,6 +48,15 @@ a {
   color: inherit;
 }
 
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #ffffff;
+  color: #1a1a1a;
+}
+
 .site-header {
   display: flex;
   flex-direction: column;

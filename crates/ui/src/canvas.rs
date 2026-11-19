@@ -15,7 +15,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, vec2,
 };
 use webcraft_edit::{Command, ElementPath};
-use webcraft_model::{Alt, Breakpoint, Element, Layout, Rect as Drawn, Scope, Site, Tag};
+use webcraft_model::{Alt, Breakpoint, Colour, Element, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
 use webcraft_preview::{Placed, layout_page};
 use webcraft_style::LINE_HEIGHT;
 
@@ -158,40 +158,15 @@ enum Act {
 // -------------------------------------------------------------------------------------------
 // Colours
 
-/// The sixteen basic CSS colour names.
-const NAMES: [(&str, [u8; 3]); 16] = [
-    ("black", [0, 0, 0]),
-    ("silver", [192, 192, 192]),
-    ("gray", [128, 128, 128]),
-    ("white", [255, 255, 255]),
-    ("maroon", [128, 0, 0]),
-    ("red", [255, 0, 0]),
-    ("purple", [128, 0, 128]),
-    ("fuchsia", [255, 0, 255]),
-    ("green", [0, 128, 0]),
-    ("lime", [0, 255, 0]),
-    ("olive", [128, 128, 0]),
-    ("yellow", [255, 255, 0]),
-    ("navy", [0, 0, 128]),
-    ("blue", [0, 0, 255]),
-    ("teal", [0, 128, 128]),
-    ("aqua", [0, 255, 255]),
-];
+/// A colour as the canvas paints it. Paints are resolved by `Site::paint`, the one resolver.
+fn colour32(c: Colour) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+}
 
-/// A CSS colour as `#rgb`, `#rrggbb` or one of the sixteen basic names, in any case. Anything else
-/// is `None` (the canvas draws no background for it; tokens come with WC-05).
-fn parse_colour(text: &str) -> Option<Color32> {
-    let text = text.trim();
-    if let Some(hex) = text.strip_prefix('#') {
-        let digits: Vec<u8> = hex.chars().map(|c| c.to_digit(16).and_then(|d| u8::try_from(d).ok())).collect::<Option<_>>()?;
-        return match digits.as_slice() {
-            [r, g, b] => Some(Color32::from_rgb(r * 17, g * 17, b * 17)),
-            [r1, r2, g1, g2, b1, b2] => Some(Color32::from_rgb(r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2)),
-            _ => None,
-        };
-    }
-    let lower = text.to_ascii_lowercase();
-    NAMES.iter().find(|(name, _)| *name == lower).map(|(_, [r, g, b])| Color32::from_rgb(*r, *g, *b))
+/// What `paint` is on the canvas, which draws the page in light mode: `None` for no paint or a
+/// token the site doesn't have.
+fn resolve(site: &Site, paint: Option<&Paint>) -> Option<Color32> {
+    paint.and_then(|p| site.paint(p, Mode::Light)).map(colour32)
 }
 
 // -------------------------------------------------------------------------------------------
@@ -205,12 +180,12 @@ pub(crate) fn scope_at(sorted: &[Breakpoint], width: f64) -> Option<usize> {
 
 /// The text colour of every element, by path, inherited as CSS inherits `color`. Font sizes are
 /// inherited by the preview, which also lays the text out.
-fn colours(list: &[Element], path: &mut Vec<usize>, from: Color32, out: &mut HashMap<Vec<usize>, Color32>) {
+fn colours(site: &Site, list: &[Element], path: &mut Vec<usize>, from: Color32, out: &mut HashMap<Vec<usize>, Color32>) {
     for (index, element) in list.iter().enumerate() {
         path.push(index);
-        let color = element.style.color.as_deref().and_then(parse_colour).unwrap_or(from);
+        let color = resolve(site, element.style.color.as_ref()).unwrap_or(from);
         out.insert(path.clone(), color);
-        colours(&element.children, path, color, out);
+        colours(site, &element.children, path, color, out);
         path.pop();
     }
 }
@@ -219,7 +194,8 @@ pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> R
     let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
     let mut inherited = HashMap::new();
-    colours(&page.body, &mut Vec::new(), Color32::BLACK, &mut inherited);
+    let text = resolve(site, Some(&site.theme.text)).unwrap_or(Color32::BLACK);
+    colours(site, &page.body, &mut Vec::new(), text, &mut inherited);
     let kinds = tags::all(&page.slug);
 
     let mut height: f64 = 0.0;
@@ -243,7 +219,7 @@ pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> R
             free: element.layout == Layout::Free,
             drawn: element.drawn.clone(),
             color: *from,
-            background: element.style.background.as_deref().and_then(parse_colour),
+            background: resolve(site, element.style.background.as_ref()),
             content,
         });
     }
@@ -912,21 +888,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn colours_are_hex_in_three_or_six_digits_or_one_of_the_sixteen_names() {
-        assert_eq!(parse_colour("#fff"), Some(Color32::WHITE));
-        assert_eq!(parse_colour("#1D2a3a"), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)));
-        assert_eq!(parse_colour(" #f80 "), Some(Color32::from_rgb(255, 136, 0)));
-        assert_eq!(parse_colour("Navy"), Some(Color32::from_rgb(0, 0, 128)));
-        for (name, [r, g, b]) in NAMES {
-            assert_eq!(parse_colour(name), Some(Color32::from_rgb(r, g, b)));
-        }
-    }
-
-    #[test]
-    fn anything_else_is_no_colour() {
-        for text in ["", "#", "#12", "#12345", "#1234567", "#ggg", "#é12", "tomato", "rgb(0,0,0)", "var(--x)", "transparent"] {
-            assert_eq!(parse_colour(text), None, "{text:?}");
-        }
+    fn paints_are_resolved_by_the_site() {
+        use webcraft_model::Token;
+        let mut site = Site {
+            name: String::new(),
+            lang: "en".into(),
+            pages: vec![],
+            breakpoints: vec![],
+            tokens: vec![Token { id: "brand".into(), name: "Brand".into(), light: Colour::rgb(0x1d, 0x2a, 0x3a), dark: Some(Colour::WHITE) }],
+            theme: webcraft_model::Theme::default(),
+        };
+        assert_eq!(resolve(&site, Some(&Paint::Colour(Colour::rgb(0x1d, 0x2a, 0x3a)))), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)));
+        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into()))), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)), "light mode");
+        assert_eq!(resolve(&site, Some(&Paint::Token("gone".into()))), None);
+        assert_eq!(resolve(&site, None), None);
+        site.tokens.clear();
+        assert_eq!(resolve(&site, Some(&Paint::Token("brand".into()))), None);
     }
 
     #[test]

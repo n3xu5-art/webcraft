@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use craft_html::escape_dq;
-use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Scope, Site, Tag, Track};
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Paint, Scope, Site, Tag, Track, valid_slug};
 use webcraft_style::{
     Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, default_font_size, effective_layout, effective_width, is_replaced, number, resolve,
 };
@@ -53,6 +53,10 @@ pub enum ExportError {
         page: String,
         element: String,
     },
+    /// A paint names a colour the site doesn't have.
+    MissingToken(String),
+    /// A colour id that is empty, repeated, or uses anything but `a-z`, `0-9` and `-`.
+    BadToken(String),
 }
 
 impl std::fmt::Display for ExportError {
@@ -66,6 +70,8 @@ impl std::fmt::Display for ExportError {
             ExportError::BadNumber(what) => write!(f, "{what} must be a number of zero or more"),
             ExportError::BadBreakpoint(b) => write!(f, "breakpoint {b:?} is repeated or doesn't exist"),
             ExportError::TooDeep(p) => write!(f, "page {p:?} nests elements more than {MAX_DEPTH} deep"),
+            ExportError::MissingToken(id) => write!(f, "a colour is used that the site doesn't have: {id:?}"),
+            ExportError::BadToken(id) => write!(f, "colour id {id:?} is repeated, empty or uses characters other than a-z, 0-9 and -"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -136,12 +142,16 @@ pub fn export(site: &Site) -> Result<Vec<OutFile>, ExportError> {
 pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
+    check_tokens(site)?;
     let mut css = Css::default();
+    // The theme first: the tokens it uses are written whether or not an element uses them.
+    let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
     let mut files = Vec::with_capacity(site.pages.len().saturating_add(1));
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
         let mut out = PageOut {
             page,
+            site,
             slugs: &slugs,
             bps: &bps,
             css: &mut css,
@@ -165,7 +175,7 @@ pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportErr
         pages.push(map);
         files.push(OutFile { path: format!("{}.html", page.slug), contents: document(head, &body) });
     }
-    let (sheet, rules) = css.finish(&bps);
+    let (sheet, rules) = css.finish(site, &bps, &theme);
     files.push(OutFile { path: STYLESHEET.to_owned(), contents: sheet });
     Ok((files, SiteMap { pages, css: rules }))
 }
@@ -206,8 +216,7 @@ fn is_drawn(el: &Element) -> bool {
 fn check_pages(site: &Site) -> Result<BTreeSet<String>, ExportError> {
     let mut slugs = BTreeSet::new();
     for p in &site.pages {
-        let ok = !p.slug.is_empty() && p.slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        if !ok {
+        if !valid_slug(&p.slug) {
             return Err(ExportError::BadSlug(p.slug.clone()));
         }
         if !slugs.insert(p.slug.clone()) {
@@ -215,6 +224,18 @@ fn check_pages(site: &Site) -> Result<BTreeSet<String>, ExportError> {
         }
     }
     Ok(slugs)
+}
+
+/// Token ids are written into the stylesheet as `--id`, so they follow the page name rule and are
+/// not repeated, however the site was made.
+fn check_tokens(site: &Site) -> Result<(), ExportError> {
+    let mut seen = BTreeSet::new();
+    for token in &site.tokens {
+        if !valid_slug(&token.id) || !seen.insert(token.id.as_str()) {
+            return Err(ExportError::BadToken(token.id.clone()));
+        }
+    }
+    Ok(())
 }
 
 fn sorted_breakpoints(bps: &[Breakpoint]) -> Result<Vec<Breakpoint>, ExportError> {
@@ -253,6 +274,7 @@ fn document(head: String, body: &str) -> String {
 
 struct PageOut<'a> {
     page: &'a Page,
+    site: &'a Site,
     slugs: &'a BTreeSet<String>,
     bps: &'a [Breakpoint],
     css: &'a mut Css,
@@ -297,7 +319,7 @@ impl PageOut<'_> {
             }
         }
         let (name, attrs) = self.tag(el)?;
-        let class = self.css.rules_for(el, parent, self.bps)?;
+        let class = self.css.rules_for(self.site, el, parent, self.bps)?;
         if let Some(c) = &class {
             self.map.class.insert(self.path.clone(), c.clone());
         }
@@ -423,14 +445,16 @@ struct Css {
     base_lines: BTreeMap<String, Lines>,
     /// Each breakpoint's rules, as (class, lines in that breakpoint's text, the first line being 1).
     at_lines: BTreeMap<String, Vec<(String, Lines)>>,
+    /// The ids of the tokens the theme or an element uses.
+    used: BTreeSet<String>,
 }
 
 impl Css {
     /// Writes the element's rules and returns its class, or `None` when it needs no rules.
-    fn rules_for(&mut self, el: &Element, parent: Option<&Element>, bps: &[Breakpoint]) -> Result<Option<String>, ExportError> {
+    fn rules_for(&mut self, site: &Site, el: &Element, parent: Option<&Element>, bps: &[Breakpoint]) -> Result<Option<String>, ExportError> {
         let base = decls(&el.layout, el.width, el.height, parent.map(|p| &p.layout), is_replaced(&el.tag))?;
         let mut base_all = base.clone();
-        base_all.extend(style_decls(el)?);
+        base_all.extend(self.style_decls(site, el)?);
         let mut prev = base;
         let mut steps: Vec<(&str, Decls)> = Vec::new();
         for (k, bp) in bps.iter().enumerate() {
@@ -469,6 +493,36 @@ impl Css {
         Ok(Some(class))
     }
 
+    /// What a paint is in CSS: its hex, or `var(--id)` for a token of the site (which is then written
+    /// in `:root`). A token the site doesn't have is refused.
+    fn paint(&mut self, site: &Site, paint: &Paint) -> Result<String, ExportError> {
+        match paint {
+            Paint::Colour(c) => Ok(c.hex()),
+            Paint::Token(id) => {
+                if !site.tokens.iter().any(|t| &t.id == id) {
+                    return Err(ExportError::MissingToken(id.clone()));
+                }
+                self.used.insert(id.clone());
+                Ok(format!("var(--{id})"))
+            }
+        }
+    }
+
+    fn style_decls(&mut self, site: &Site, el: &Element) -> Result<Decls, ExportError> {
+        let mut d: Decls = Vec::new();
+        if let Some(p) = &el.style.background {
+            d.push(("background-color", self.paint(site, p)?));
+        }
+        if let Some(p) = &el.style.color {
+            d.push(("color", self.paint(site, p)?));
+        }
+        if let Some(f) = el.style.font_size {
+            number(f, "a font size")?;
+            d.push(("font-size", format!("{}rem", fmt_num((f / 16.0 * 10_000.0).round() / 10_000.0))));
+        }
+        Ok(d)
+    }
+
     /// `stem`, or `stem-2`, `stem-3`… if it's taken by a class with other rules.
     fn unique(&mut self, stem: &str) -> String {
         let mut name = stem.to_owned();
@@ -484,7 +538,7 @@ impl Css {
     /// The stylesheet, and the lines of each class's rules in it (base rule first, then each
     /// `@media` block's, in file order). Lines are counted from what the sheet holds when each
     /// part is added.
-    fn finish(self, bps: &[Breakpoint]) -> (String, BTreeMap<String, Vec<Lines>>) {
+    fn finish(self, site: &Site, bps: &[Breakpoint], theme: &(String, String)) -> (String, BTreeMap<String, Vec<Lines>>) {
         let mut rules: BTreeMap<String, Vec<Lines>> = BTreeMap::new();
         let mut s = String::new();
         s.push_str("*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nimg {\n  max-width: 100%;\n  height: auto;\n}\n");
@@ -500,6 +554,27 @@ impl Css {
         // coloured background is as readable as the text around it (the browser's own link blue
         // was 1.55:1 on a dark header) and is still told apart without colour.
         s.push_str("\na {\n  color: inherit;\n}\n");
+        // The site's colours: what the browser draws the page with, then the page itself.
+        // `light dark` only when a colour the page uses changes in dark mode: a dark value on an
+        // unused colour would tell the browser the page is dark-ready while its colours stay light.
+        let used: Vec<_> = site.tokens.iter().filter(|t| self.used.contains(&t.id)).collect();
+        let dark = used.iter().any(|t| t.dark.is_some());
+        let scheme = if dark { "light dark" } else { "light" };
+        let _ = write!(s, "\n:root {{\n  color-scheme: {scheme};\n");
+        for t in &used {
+            let _ = writeln!(s, "  --{}: {};", t.id, t.light.hex());
+        }
+        s.push_str("}\n");
+        if dark {
+            s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root {\n");
+            for t in &used {
+                if let Some(dark) = &t.dark {
+                    let _ = writeln!(s, "    --{}: {};", t.id, dark.hex());
+                }
+            }
+            s.push_str("  }\n}\n");
+        }
+        let _ = write!(s, "\nbody {{\n  background-color: {};\n  color: {};\n}}\n", theme.0, theme.1);
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();
@@ -715,26 +790,6 @@ fn padding_decl(d: &mut Decls, p: [f64; 4]) {
         format!("{} {} {} {}", px(t), px(r), px(b), px(l))
     };
     d.push(("padding", value));
-}
-
-fn style_decls(el: &Element) -> Result<Decls, ExportError> {
-    let mut d: Decls = Vec::new();
-    if let Some(c) = &el.style.background {
-        d.push(("background-color", css_value(c)));
-    }
-    if let Some(c) = &el.style.color {
-        d.push(("color", css_value(c)));
-    }
-    if let Some(f) = el.style.font_size {
-        number(f, "a font size")?;
-        d.push(("font-size", format!("{}rem", fmt_num((f / 16.0 * 10_000.0).round() / 10_000.0))));
-    }
-    Ok(d)
-}
-
-/// A designer-entered value, kept to characters that can't end the declaration or the rule.
-fn css_value(v: &str) -> String {
-    v.chars().filter(|c| !matches!(c, ';' | '{' | '}' | '<' | '>' | '\\') && !c.is_control()).collect::<String>().trim().to_owned()
 }
 
 /// `16` for 16.0, `1.5` for 1.5.

@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{DrawingError, MAX_DRAWN};
+use webcraft_model::{DrawingError, MAX_DRAWN, TokenError};
 
 use crate::ElementPath;
 
@@ -42,6 +42,17 @@ pub enum EditError {
     Overridden { breakpoint: String, element: String, page: String },
     /// A page still has links to it: the first one found, by the linking element's name and its page.
     Linked { page: String, element: String, from: String },
+    /// A colour id that is empty or uses anything but `a-z`, `0-9` and `-`.
+    BadTokenId(String),
+    /// A colour with this id already exists.
+    TokenExists(String),
+    /// There is no colour with this id (also: a paint names one the site doesn't have).
+    NoToken(String),
+    /// A colour's name is empty once trimmed.
+    EmptyTokenName,
+    /// The colour can't be removed: this element, on this page, still uses it. For the page theme
+    /// `element` is "the page theme" and `page` is empty (a page's name is never empty).
+    TokenUsed { token: String, element: String, page: String },
     /// `Unlayout` needs one rectangle per child.
     WrongCount { expected: usize, got: usize },
     /// A drawn rectangle that isn't finite, is empty, or is out of range.
@@ -87,6 +98,16 @@ impl fmt::Display for EditError {
             EditError::Linked { page, element, from } => {
                 write!(f, "page {page:?} can't be removed while {element:?} on page {from:?} links to it")
             }
+            EditError::BadTokenId(id) => write!(f, "colour id {id:?} is empty or uses characters other than a-z, 0-9 and -"),
+            EditError::TokenExists(id) => write!(f, "a colour with the id {id:?} already exists"),
+            EditError::NoToken(id) => write!(f, "there is no colour with the id {id:?}"),
+            EditError::EmptyTokenName => write!(f, "a colour needs a name"),
+            EditError::TokenUsed { token, element, page } if page.is_empty() => {
+                write!(f, "colour {token:?} can't be removed: {element} still uses it")
+            }
+            EditError::TokenUsed { token, element, page } => {
+                write!(f, "colour {token:?} can't be removed: element {element:?} on page {page:?} still uses it")
+            }
             EditError::WrongCount { expected, got } => {
                 write!(f, "the element has {expected} children, so it needs {expected} drawn rectangles, not {got}")
             }
@@ -99,6 +120,16 @@ impl fmt::Display for EditError {
             EditError::StaleProposal => write!(f, "the drawing changed since this proposal was made; lay it out again"),
             EditError::Drawing(err) => write!(f, "{err}"),
             EditError::File(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl From<TokenError> for EditError {
+    fn from(err: TokenError) -> Self {
+        match err {
+            TokenError::BadId(id) => EditError::BadTokenId(id),
+            TokenError::Duplicate(id) => EditError::TokenExists(id),
+            TokenError::Missing(id) => EditError::NoToken(id),
         }
     }
 }

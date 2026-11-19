@@ -2,7 +2,7 @@
 //! the documented order, and a very deep tree is handled without a crash.
 
 use webcraft_export::{Problem, check};
-use webcraft_model::{Alt, Element, Href, Layout, Page, Rect, Site, Tag};
+use webcraft_model::{Alt, Colour, Element, Href, Layout, Mode, Page, Paint, Rect, Site, Tag, Theme, Token};
 
 fn heading(level: u8, text: &str) -> Element {
     Element::new(Tag::Heading(level), "").with_text(text)
@@ -25,7 +25,7 @@ fn page(slug: &str, body: Vec<Element>) -> Page {
 }
 
 fn site(pages: Vec<Page>) -> Site {
-    Site { name: "Check".into(), lang: "en".into(), pages, breakpoints: vec![] }
+    Site { name: "Check".into(), lang: "en".into(), pages, breakpoints: vec![], tokens: Vec::new(), theme: webcraft_model::Theme::default() }
 }
 
 fn checked(body: Vec<Element>) -> Vec<Problem> {
@@ -187,4 +187,140 @@ fn each_drawing_that_is_not_laid_out_is_a_problem_at_its_path() {
         vec![Problem::NotLaidOut { page: "about".into(), path: vec![0, 1] }, Problem::NotLaidOut { page: "about".into(), path: vec![0, 1, 0] },]
     );
     assert_eq!(found[0].to_string(), "page \"about\" has a drawing that isn't laid out yet");
+}
+
+// ---- contrast ------------------------------------------------------------------------------
+
+fn painted(text: &str, background: Option<Paint>, color: Option<Paint>, font_size: Option<f64>) -> Element {
+    let mut el = paragraph(text);
+    el.style.background = background;
+    el.style.color = color;
+    el.style.font_size = font_size;
+    el
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Paint {
+    Paint::Colour(Colour::rgb(r, g, b))
+}
+
+fn low_contrast(problems: &[Problem]) -> Vec<(Vec<usize>, Mode, u32)> {
+    problems
+        .iter()
+        .filter_map(|p| match p {
+            Problem::LowContrast { path, mode, ratio, .. } => Some((path.clone(), *mode, *ratio)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_default_theme_has_no_contrast_problem() {
+    let problems = checked(vec![main_with(vec![heading(1, "Title"), paragraph("Body text")])]);
+    assert_eq!(low_contrast(&problems), vec![]);
+}
+
+#[test]
+fn white_text_on_light_grey_is_reported_with_its_ratio() {
+    let body = vec![main_with(vec![heading(1, "Title"), painted("Pale", Some(rgb(0xcc, 0xcc, 0xcc)), Some(rgb(255, 255, 255)), None)])];
+    let problems = checked(body);
+    assert_eq!(low_contrast(&problems), vec![(vec![0, 1], Mode::Light, 160)]);
+    let sentence = problems.iter().find(|p| matches!(p, Problem::LowContrast { .. })).map(ToString::to_string);
+    assert_eq!(sentence.as_deref(), Some("page \"about\" has text at 1.6:1 contrast in light mode; it needs 4.5:1, or 3:1 for text of 24 px and up"));
+}
+
+#[test]
+fn the_sentence_names_the_one_limit_that_applies_above_three_to_one() {
+    let low = Problem::LowContrast { page: "index".into(), path: vec![0], mode: Mode::Dark, ratio: 310 };
+    assert_eq!(low.to_string(), "page \"index\" has text at 3.1:1 contrast in dark mode; it needs 4.5:1");
+}
+
+#[test]
+fn large_text_needs_three_to_one_and_small_text_four_and_a_half() {
+    // #858585 on white is 3.69:1.
+    let grey = Some(rgb(0x85, 0x85, 0x85));
+    let big = checked(vec![main_with(vec![heading(1, "T"), painted("Big", None, grey.clone(), Some(24.0))])]);
+    assert_eq!(low_contrast(&big), vec![], "24 px at 3.69:1 is enough");
+    let small = checked(vec![main_with(vec![heading(1, "T"), painted("Small", None, grey.clone(), Some(23.0))])]);
+    assert_eq!(low_contrast(&small), vec![(vec![0, 1], Mode::Light, 369)]);
+    let plain = checked(vec![main_with(vec![heading(1, "T"), painted("Plain", None, grey, None)])]);
+    assert_eq!(low_contrast(&plain).len(), 1, "16 px");
+}
+
+#[test]
+fn a_heading_is_large_by_its_default_size_and_children_inherit_colour_and_size() {
+    let grey = Some(rgb(0x85, 0x85, 0x85));
+    let mut h2 = heading(2, "Big by default");
+    h2.style.color = grey.clone();
+    let mut h3 = heading(3, "Smaller");
+    h3.style.color = grey.clone();
+    // The box sets the colour and size; its text inherits both.
+    let mut wrap = Element::new(Tag::Div, "Wrap").with_children(vec![paragraph("Inherits")]);
+    wrap.style.color = grey;
+    wrap.style.font_size = Some(30.0);
+    let problems = checked(vec![main_with(vec![heading(1, "T"), h2, h3, wrap])]);
+    assert_eq!(low_contrast(&problems), vec![(vec![0, 2], Mode::Light, 369)], "an h2 is 24 px; an h3 is 18.72; the wrapped text is 30 px");
+}
+
+#[test]
+fn an_element_without_text_is_not_checked() {
+    let empty = Element::new(Tag::Div, "Swatch");
+    let mut swatch = empty;
+    swatch.style.background = Some(rgb(255, 255, 255));
+    swatch.style.color = Some(rgb(255, 255, 255));
+    assert_eq!(low_contrast(&checked(vec![main_with(vec![heading(1, "T"), swatch])])), vec![]);
+}
+
+#[test]
+fn a_half_transparent_background_is_composited_over_the_page_colour() {
+    // Half-opaque black over the white page is #7f7f7f: white text is 4.0:1 there, not 21:1.
+    let half_black = Paint::Colour(Colour { r: 0, g: 0, b: 0, a: 128 });
+    let body = vec![main_with(vec![heading(1, "T"), painted("Veiled", Some(half_black), Some(rgb(255, 255, 255)), None)])];
+    assert_eq!(low_contrast(&checked(body)), vec![(vec![0, 1], Mode::Light, 400)]);
+}
+
+#[test]
+fn the_background_is_the_nearest_ancestors() {
+    let mut dark = Element::new(Tag::Section, "Dark").with_children(vec![paragraph("On dark")]);
+    dark.style.background = Some(rgb(0, 0, 0));
+    // Text in the default #1a1a1a on black is unreadable; on the white page it was fine.
+    let problems = checked(vec![main_with(vec![heading(1, "T"), dark])]);
+    let found = low_contrast(&problems);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, vec![0, 1, 0]);
+}
+
+fn with_tokens(body: Vec<Element>, tokens: Vec<Token>, theme: Theme) -> Site {
+    let mut site = site(vec![page("index", body)]);
+    site.tokens = tokens;
+    site.theme = theme;
+    site
+}
+
+#[test]
+fn a_dark_token_that_fails_only_in_dark_mode_is_reported_once_for_dark() {
+    // Dark text #333333 on the dark page #121212 is 1.48:1.
+    let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: Some(Colour::rgb(0x33, 0x33, 0x33)) };
+    let page_colour = Token { id: "page".into(), name: "Page".into(), light: Colour::WHITE, dark: Some(Colour::rgb(0x12, 0x12, 0x12)) };
+    let theme = Theme { page: Paint::Token("page".into()), text: Paint::Token("ink".into()) };
+    let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![ink, page_colour], theme);
+    let found = low_contrast(&check(&site));
+    assert_eq!(found, vec![(vec![0, 0], Mode::Dark, 148)]);
+}
+
+#[test]
+fn dark_mode_is_only_checked_when_the_site_has_it() {
+    // The same dark-only colours, but no token has a dark value: only light mode is checked.
+    let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None };
+    let theme = Theme { page: Paint::Colour(Colour::WHITE), text: Paint::Token("ink".into()) };
+    let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![ink], theme);
+    assert_eq!(low_contrast(&check(&site)), vec![]);
+}
+
+#[test]
+fn a_token_that_fails_in_both_modes_is_reported_in_each() {
+    let pale = Token { id: "pale".into(), name: "Pale".into(), light: Colour::rgb(0xee, 0xee, 0xee), dark: Some(Colour::rgb(0xdd, 0xdd, 0xdd)) };
+    let theme = Theme { page: Paint::Colour(Colour::WHITE), text: Paint::Token("pale".into()) };
+    let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![pale], theme);
+    let found = low_contrast(&check(&site));
+    assert_eq!(found.iter().map(|(_, mode, _)| *mode).collect::<Vec<_>>(), [Mode::Light, Mode::Dark]);
 }

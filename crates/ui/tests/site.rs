@@ -247,7 +247,14 @@ fn site_with_an_empty_link() -> Site {
     let contacts = Page { slug: "contacts".into(), title: "Contacts".into(), body: vec![main(vec![heading(), link])] };
     let bare =
         Page { slug: "bare".into(), title: "Bare".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("Bare"), Element::new(Tag::P, "")] };
-    Site { name: "Check".into(), lang: "en".into(), pages: vec![clean, contacts, bare], breakpoints: vec![] }
+    Site {
+        name: "Check".into(),
+        lang: "en".into(),
+        pages: vec![clean, contacts, bare],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 #[test]

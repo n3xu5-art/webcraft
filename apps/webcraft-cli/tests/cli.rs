@@ -30,7 +30,11 @@ fn header() -> Element {
             cross: Align::Start,
         }))
         .with_children(vec![Element::new(Tag::Nav, "").with_children(vec![nav_list])]);
-    bar.style = Style { background: Some("#1d2a3a".into()), color: Some("#ffffff".into()), font_size: None };
+    bar.style = Style {
+        background: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::rgb(0x1d, 0x2a, 0x3a))),
+        color: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::WHITE)),
+        font_size: None,
+    };
     bar.at.insert(
         "wide".into(),
         Overrides {
@@ -90,7 +94,14 @@ fn site() -> Site {
             ]),
         ],
     };
-    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Slice".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 fn golden_dir() -> PathBuf {
@@ -153,6 +164,8 @@ fn a_page_without_main_exports_with_a_warning() {
         lang: "en".into(),
         pages: vec![Page { slug: "lonely".into(), title: "Lonely".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("Alone")] }],
         breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
     };
     std::fs::write(&input, to_json(&lonely).expect("the site saves")).expect("writes the site file");
     let out = folder.join("out");

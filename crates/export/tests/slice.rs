@@ -33,7 +33,11 @@ fn header() -> Element {
             cross: Align::Start,
         }))
         .with_children(vec![Element::new(Tag::Nav, "").with_children(vec![nav_list])]);
-    bar.style = Style { background: Some("#1d2a3a".into()), color: Some("#ffffff".into()), font_size: None };
+    bar.style = Style {
+        background: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::rgb(0x1d, 0x2a, 0x3a))),
+        color: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::WHITE)),
+        font_size: None,
+    };
     bar.at.insert(
         "wide".into(),
         Overrides {
@@ -93,7 +97,14 @@ fn site() -> Site {
             ]),
         ],
     };
-    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Slice".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 fn golden_dir() -> PathBuf {
@@ -231,7 +242,14 @@ fn figures_and_tables_export_as_written() {
         ]),
     ]);
     let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table] };
-    let site = Site { name: "Menu".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] };
+    let site = Site {
+        name: "Menu".into(),
+        lang: "en".into(),
+        pages: vec![page],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    };
     let html = export(&site).expect("exports").remove(0).contents;
 
     let want_figure = "<figure>\n  <img src=\"tea.png\" alt=\"A cup of tea\">\n  <figcaption>Tea, served hot</figcaption>\n</figure>\n";

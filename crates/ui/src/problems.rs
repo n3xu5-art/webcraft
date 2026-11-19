@@ -6,6 +6,7 @@ use egui::accesskit::Role;
 use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
 use webcraft_export::Problem;
+use webcraft_model::Mode;
 
 use crate::App;
 use crate::canvas;
@@ -50,6 +51,15 @@ fn sentence(title: &str, problem: &Problem) -> String {
         Problem::EmptyLink { .. } => format!("{title}: {}", tr("a link has no text and no image alt text.")),
         Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
         Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
+        Problem::LowContrast { mode, ratio, .. } => {
+            let mode = match mode {
+                Mode::Light => tr("light mode"),
+                Mode::Dark => tr("dark mode"),
+            };
+            // Under 3:1 is short whatever the size; the sentence then names both limits.
+            let needs = if *ratio < 300 { tr("4.5:1, or 3:1 for text of 24 px and up") } else { tr("4.5:1") };
+            format!("{title}: {} {}.{}:1 {} {mode}; {} {needs}.", tr("text has"), ratio / 100, ratio % 100 / 10, tr("contrast in"), tr("it needs"))
+        }
     }
 }
 
@@ -61,6 +71,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::SkippedHeading { page, path, .. }
         | Problem::EmptyLink { page, path }
         | Problem::EmptyButton { page, path }
+        | Problem::LowContrast { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
     }
 }

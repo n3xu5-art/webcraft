@@ -66,10 +66,10 @@ fn selecting_the_heading_highlights_its_html_line_and_its_css_rule() {
     let mut harness = code_view();
     assert_eq!(harness.state().code_highlight(), (None, vec![]));
     select(&mut harness, Some(&H1));
-    assert_eq!(harness.state().code_highlight(), (Some(lines(23, 23)), vec![lines(74, 76)]));
+    assert_eq!(harness.state().code_highlight(), (Some(lines(23, 23)), vec![lines(83, 85)]));
     assert!(harness.query_by_label(NO_STYLES).is_none());
     select(&mut harness, Some(&[0]));
-    assert_eq!(harness.state().code_highlight(), (Some(lines(10, 21)), vec![lines(51, 59), lines(96, 101)]), "a class in two blocks has two ranges");
+    assert_eq!(harness.state().code_highlight(), (Some(lines(10, 21)), vec![lines(60, 68), lines(105, 110)]), "a class in two blocks has two ranges");
     select(&mut harness, None);
     assert_eq!(harness.state().code_highlight(), (None, vec![]));
 }

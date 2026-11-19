@@ -5,7 +5,8 @@
 //! elements deeper than [`MAX_DEPTH`] the same way export does. Per page, `NoMain` comes first,
 //! then `NoH1` or `SeveralH1`, then the rest in document order.
 
-use webcraft_model::{Alt, Element, Layout, Page, Site, Tag};
+use webcraft_model::{Alt, Colour, Element, Layout, Mode, Page, Site, Tag, Theme, contrast};
+use webcraft_style::default_font_size;
 
 use crate::MAX_DEPTH;
 
@@ -29,6 +30,9 @@ pub enum Problem {
     /// An element is a drawing (`Free`) that hasn't been laid out. One per such element; `path` is
     /// the drawing itself.
     NotLaidOut { page: String, path: Vec<usize> },
+    /// An element with text whose text colour against its background is under 4.5:1 (3:1 at 24 px
+    /// and up) in `mode`. `ratio` is the contrast in hundredths, rounded down, so `Problem` stays `Eq`.
+    LowContrast { page: String, path: Vec<usize>, mode: Mode, ratio: u32 },
 }
 
 impl std::fmt::Display for Problem {
@@ -43,25 +47,51 @@ impl std::fmt::Display for Problem {
             Problem::EmptyLink { page, .. } => write!(f, "page {page:?} has a link with no text and no image alt text"),
             Problem::EmptyButton { page, .. } => write!(f, "page {page:?} has a button with no text"),
             Problem::NotLaidOut { page, .. } => write!(f, "page {page:?} has a drawing that isn't laid out yet"),
+            Problem::LowContrast { page, mode, ratio, .. } => {
+                let mode = match mode {
+                    Mode::Light => "light",
+                    Mode::Dark => "dark",
+                };
+                // Under 3:1 is short for text of any size; the sentence says both only then.
+                let needs = if *ratio < LARGE_RATIO { "4.5:1, or 3:1 for text of 24 px and up" } else { "4.5:1" };
+                write!(f, "page {page:?} has text at {}.{}:1 contrast in {mode} mode; it needs {needs}", ratio / 100, ratio % 100 / 10)
+            }
         }
     }
 }
+
+/// The contrast text needs: 4.5:1, or 3:1 at 24 px and up (WCAG 2.2 AA).
+const TEXT_RATIO: f64 = 4.5;
+const LARGE_RATIO: u32 = 300;
+const LARGE_TEXT_PX: f64 = 24.0;
 
 /// Every problem in the site, page by page.
 pub fn check(site: &Site) -> Vec<Problem> {
     let mut out = Vec::new();
     for page in &site.pages {
-        check_page(page, &mut out);
+        check_page(site, page, &mut out);
     }
     out
 }
 
-fn check_page(page: &Page, out: &mut Vec<Problem>) {
-    let mut walk = Walk { page: &page.slug, mains: 0, h1s: 0, second_h1: None, previous: None, found: Vec::new() };
+fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
+    let mut walk = Walk { site, page: &page.slug, mains: 0, h1s: 0, second_h1: None, previous: None, found: Vec::new() };
+    // Light mode always; dark mode when the site has it. Each starts from the theme.
+    let modes: &[Mode] = if site.has_dark_mode() { &[Mode::Light, Mode::Dark] } else { &[Mode::Light] };
+    let root = Inherited {
+        size: default_font_size(&Tag::P),
+        modes: modes
+            .iter()
+            .map(|mode| {
+                let page_colour = site.paint(&site.theme.page, *mode).unwrap_or(Theme::PAGE).over(Colour::WHITE);
+                (*mode, site.paint(&site.theme.text, *mode).unwrap_or(Theme::TEXT), page_colour)
+            })
+            .collect(),
+    };
     let mut path = Vec::new();
     for (index, el) in page.body.iter().enumerate() {
         path.push(index);
-        walk.element(el, 1, &mut path);
+        walk.element(el, 1, &mut path, &root);
         path.pop();
     }
     if walk.mains == 0 {
@@ -75,8 +105,16 @@ fn check_page(page: &Page, out: &mut Vec<Problem>) {
     out.append(&mut walk.found);
 }
 
+/// What an element inherits: the font size, and per mode the text colour and the opaque colour
+/// behind it.
+struct Inherited {
+    size: f64,
+    modes: Vec<(Mode, Colour, Colour)>,
+}
+
 /// The state of one page's walk.
 struct Walk<'a> {
+    site: &'a Site,
     page: &'a str,
     mains: usize,
     h1s: usize,
@@ -89,10 +127,11 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     /// Visits `el` (at `path`) at `depth` (body children are at depth 1), then its children.
-    fn element(&mut self, el: &Element, depth: usize, path: &mut Vec<usize>) {
+    fn element(&mut self, el: &Element, depth: usize, path: &mut Vec<usize>, from: &Inherited) {
         if depth > MAX_DEPTH {
             return;
         }
+        let here = self.inherit(el, from, path);
         if el.layout == Layout::Free {
             self.found.push(Problem::NotLaidOut { page: self.page.to_owned(), path: path.clone() });
         }
@@ -124,9 +163,38 @@ impl Walk<'_> {
         }
         for (index, child) in el.children.iter().enumerate() {
             path.push(index);
-            self.element(child, depth.saturating_add(1), path);
+            self.element(child, depth.saturating_add(1), path, &here);
             path.pop();
         }
+    }
+
+    /// What the element's children inherit; and, when it has text, reports the modes in which the
+    /// text can't be read. The background is the element's own or the nearest ancestor's, composited
+    /// over what is behind it (the theme's page colour at the top).
+    fn inherit(&mut self, el: &Element, from: &Inherited, path: &[usize]) -> Inherited {
+        let size = match (el.style.font_size, &el.tag) {
+            (Some(size), _) => size,
+            (None, Tag::Heading(_)) => default_font_size(&el.tag),
+            (None, _) => from.size,
+        };
+        let has_text = el.text.as_deref().is_some_and(|t| !t.trim().is_empty());
+        let needs = if size >= LARGE_TEXT_PX { 3.0 } else { TEXT_RATIO };
+        let mut modes = Vec::with_capacity(from.modes.len());
+        for (mode, text, behind) in &from.modes {
+            let text = el.style.color.as_ref().and_then(|p| self.site.paint(p, *mode)).unwrap_or(*text);
+            let behind = el.style.background.as_ref().and_then(|p| self.site.paint(p, *mode)).map_or(*behind, |c| c.over(*behind));
+            modes.push((*mode, text, behind));
+        }
+        if has_text {
+            for (mode, text, behind) in &modes {
+                let ratio = contrast(text.over(*behind), *behind);
+                if ratio < needs {
+                    let hundredths = (ratio * 100.0).floor() as u32;
+                    self.found.push(Problem::LowContrast { page: self.page.to_owned(), path: path.to_vec(), mode: *mode, ratio: hundredths });
+                }
+            }
+        }
+        Inherited { size, modes }
     }
 }
 

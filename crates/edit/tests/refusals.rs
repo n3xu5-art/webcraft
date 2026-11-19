@@ -1,7 +1,7 @@
 //! Each refusal names its reason and leaves the site exactly as it was.
 
 use webcraft_edit::{Command, Document, EditError};
-use webcraft_model::{Breakpoint, Element, Overrides, Page, Site, Tag};
+use webcraft_model::{Breakpoint, Colour, Element, Overrides, Page, Paint, Site, Style, Tag, Theme, Token};
 
 fn site() -> Site {
     let home = Page {
@@ -14,7 +14,14 @@ fn site() -> Site {
         ])],
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")] };
-    Site { name: "Test".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Test".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 /// Applies `command`, which must be refused: the site, the revision and the dirty flag are
@@ -126,7 +133,14 @@ fn a_page_index_that_does_not_exist_is_refused() {
 #[test]
 fn the_last_page_cannot_be_removed() {
     let only = Page { slug: "only".into(), title: String::new(), body: vec![] };
-    let mut doc = Document::new(Site { name: "One".into(), lang: "en".into(), pages: vec![only], breakpoints: vec![] });
+    let mut doc = Document::new(Site {
+        name: "One".into(),
+        lang: "en".into(),
+        pages: vec![only],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    });
     assert_eq!(refused(&mut doc, Command::RemovePage { index: 0 }), EditError::LastPage);
 }
 
@@ -387,4 +401,85 @@ mod drawing {
         assert!(matches!(err, EditError::Drawing(_)), "{err:?}");
         assert!(err.to_string().contains("\"Kid\" on page \"index\" is inside a drawing but has no drawn rectangle"), "{err}");
     }
+}
+
+// ---- colours -------------------------------------------------------------------------------
+
+fn token(id: &str, name: &str) -> Token {
+    Token { id: id.into(), name: name.into(), light: Colour::rgb(1, 2, 3), dark: None }
+}
+
+/// The site with a `brand` colour used by the page theme and by `Title` on the first page.
+fn with_brand() -> Document {
+    let mut doc = Document::new(site());
+    doc.apply(Command::AddToken { token: token("brand", "Brand") }).unwrap();
+    doc.apply(Command::SetTheme { theme: Theme { page: Paint::Token("brand".into()), text: Paint::Colour(Colour::WHITE) } }).unwrap();
+    doc.mark_saved();
+    doc
+}
+
+fn using(id: &str) -> Style {
+    Style { background: None, color: Some(Paint::Token(id.into())), font_size: None }
+}
+
+#[test]
+fn a_bad_or_repeated_token_id_or_an_empty_name_is_refused() {
+    let mut doc = with_brand();
+    for id in ["", "Brand", "two words", "a_b", "é"] {
+        assert_eq!(refused(&mut doc, Command::AddToken { token: token(id, "X") }), EditError::BadTokenId(id.into()), "{id:?}");
+    }
+    assert_eq!(refused(&mut doc, Command::AddToken { token: token("brand", "Again") }), EditError::TokenExists("brand".into()));
+    assert_eq!(refused(&mut doc, Command::AddToken { token: token("ink", "  ") }), EditError::EmptyTokenName);
+    assert_eq!(EditError::TokenExists("brand".into()).to_string(), "a colour with the id \"brand\" already exists");
+}
+
+#[test]
+fn editing_a_token_that_is_not_there_or_into_another_id_is_refused() {
+    let mut doc = with_brand();
+    doc.apply(Command::AddToken { token: token("ink", "Ink") }).unwrap();
+    doc.mark_saved();
+    assert_eq!(refused(&mut doc, Command::EditToken { id: "gone".into(), token: token("gone", "X") }), EditError::NoToken("gone".into()));
+    assert_eq!(refused(&mut doc, Command::EditToken { id: "ink".into(), token: token("brand", "Ink") }), EditError::TokenExists("brand".into()));
+    assert_eq!(refused(&mut doc, Command::EditToken { id: "ink".into(), token: token("Ink!", "Ink") }), EditError::BadTokenId("Ink!".into()));
+    assert_eq!(refused(&mut doc, Command::EditToken { id: "ink".into(), token: token("ink", "") }), EditError::EmptyTokenName);
+}
+
+#[test]
+fn removing_a_token_that_is_not_there_is_refused() {
+    let mut doc = with_brand();
+    assert_eq!(refused(&mut doc, Command::RemoveToken { id: "gone".into() }), EditError::NoToken("gone".into()));
+}
+
+#[test]
+fn a_token_the_theme_uses_cannot_be_removed() {
+    let mut doc = with_brand();
+    let err = refused(&mut doc, Command::RemoveToken { id: "brand".into() });
+    assert_eq!(err, EditError::TokenUsed { token: "brand".into(), element: "the page theme".into(), page: String::new() });
+    assert_eq!(err.to_string(), "colour \"brand\" can't be removed: the page theme still uses it");
+}
+
+#[test]
+fn a_token_an_element_uses_cannot_be_removed_and_the_first_user_is_named() {
+    let mut doc = with_brand();
+    doc.apply(Command::SetTheme { theme: Theme::default() }).unwrap();
+    doc.apply(Command::SetStyle { path: vec![0, 2], style: using("brand") }).unwrap();
+    doc.apply(Command::SetStyle { path: vec![0, 0], style: using("brand") }).unwrap();
+    doc.mark_saved();
+    let err = refused(&mut doc, Command::RemoveToken { id: "brand".into() });
+    assert_eq!(err, EditError::TokenUsed { token: "brand".into(), element: "Title".into(), page: "index".into() }, "the first in document order");
+    assert_eq!(err.to_string(), "colour \"brand\" can't be removed: element \"Title\" on page \"index\" still uses it");
+}
+
+#[test]
+fn a_paint_naming_a_missing_token_is_refused() {
+    let mut doc = Document::new(site());
+    assert_eq!(refused(&mut doc, Command::SetStyle { path: vec![0, 0], style: using("gone") }), EditError::NoToken("gone".into()));
+    let theme = Theme { page: Paint::Token("gone".into()), text: Paint::Colour(Colour::WHITE) };
+    assert_eq!(refused(&mut doc, Command::SetTheme { theme }), EditError::NoToken("gone".into()));
+    // An element that arrives carrying such a paint is refused too, whichever command brings it.
+    let mut element = Element::new(Tag::P, "New");
+    element.style = using("gone");
+    assert_eq!(refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: element.clone() }), EditError::NoToken("gone".into()));
+    let page = Page { slug: "more".into(), title: "More".into(), body: vec![element] };
+    assert_eq!(refused(&mut doc, Command::AddPage { index: 0, page }), EditError::NoToken("gone".into()));
 }

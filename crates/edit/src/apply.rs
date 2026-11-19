@@ -1,7 +1,9 @@
 //! Applying a command: every check first, then the change, then the undo step.
 
 use webcraft_export::MAX_DEPTH;
-use webcraft_model::{Element, Href, Layout, Length, Rect, Site, Tag, drawing_ok, rect_ok};
+use webcraft_model::{
+    Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, drawing_ok, paints, rect_ok, tokens_ok, valid_slug as model_slug,
+};
 use webcraft_reflow::{Item, Proposal};
 
 use crate::command::Command;
@@ -37,7 +39,10 @@ impl Document {
         let before = self.snapshot();
         // The rule for drawn elements has one function, in the model. It runs on what the command
         // made, so no command, whatever it carries, can leave a site that a file would refuse.
-        let done = perform(self, command).and_then(|()| drawing_ok(&self.site).map_err(EditError::Drawing));
+        // The same for tokens: no command can leave a paint naming a colour the site doesn't have.
+        let done = perform(self, command)
+            .and_then(|()| drawing_ok(&self.site).map_err(EditError::Drawing))
+            .and_then(|()| tokens_ok(&self.site).map_err(EditError::from));
         if let Err(err) = done {
             // Checks run first, so a failure in `perform` should not happen; the one above can, for
             // an element that brings its own drawing. Either way nothing is left half changed.
@@ -174,6 +179,24 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
             }
             Ok(())
         }
+        Command::AddToken { token } => {
+            token_ok(token)?;
+            if doc.site.tokens.iter().any(|t| t.id == token.id) { Err(EditError::TokenExists(token.id.clone())) } else { Ok(()) }
+        }
+        Command::EditToken { id, token } => {
+            token_exists(&doc.site, id)?;
+            token_ok(token)?;
+            if token.id != *id && doc.site.tokens.iter().any(|t| t.id == token.id) { Err(EditError::TokenExists(token.id.clone())) } else { Ok(()) }
+        }
+        Command::RemoveToken { id } => {
+            token_exists(&doc.site, id)?;
+            match first_token_user(&doc.site, id) {
+                Some((element, page)) => Err(EditError::TokenUsed { token: id.clone(), element, page }),
+                None => Ok(()),
+            }
+        }
+        // Paints naming a colour the site doesn't have are refused after the change, for every command.
+        Command::SetTheme { .. } => Ok(()),
         Command::RemoveBreakpoint { id } => {
             breakpoint_exists(&doc.site, id)?;
             match first_override(&doc.site, id) {
@@ -349,6 +372,25 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             doc.site.name = name;
             doc.site.lang = lang;
         }
+        Command::AddToken { token } => {
+            doc.site.tokens.push(token);
+        }
+        Command::EditToken { id, token } => {
+            let slot = doc.site.tokens.iter_mut().find(|t| t.id == id).ok_or_else(|| EditError::NoToken(id.clone()))?;
+            let new_id = token.id.clone();
+            *slot = token;
+            // Everything that used the colour follows it to its new id, in the same undo step.
+            if new_id != id {
+                reference(&mut doc.site, &id, &new_id);
+            }
+        }
+        Command::RemoveToken { id } => {
+            let index = doc.site.tokens.iter().position(|t| t.id == id).ok_or_else(|| EditError::NoToken(id.clone()))?;
+            doc.site.tokens.remove(index);
+        }
+        Command::SetTheme { theme } => {
+            doc.site.theme = theme;
+        }
         Command::RemoveBreakpoint { id } => {
             let index = doc.site.breakpoints.iter().position(|b| b.id == id).ok_or_else(|| EditError::NoBreakpoint(id.clone()))?;
             doc.site.breakpoints.remove(index);
@@ -513,7 +555,49 @@ fn width_ok(min_width: f64) -> Result<(), EditError> {
 /// The page name rule: non-empty, and only `a-z`, `0-9` and `-`. The same rule `export` applies,
 /// and the one breakpoint ids follow.
 pub fn valid_slug(slug: &str) -> bool {
-    !slug.is_empty() && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    model_slug(slug)
+}
+
+/// A colour's id follows the page name rule and its name isn't empty.
+fn token_ok(token: &Token) -> Result<(), EditError> {
+    if !valid_slug(&token.id) {
+        return Err(EditError::BadTokenId(token.id.clone()));
+    }
+    if token.name.trim().is_empty() { Err(EditError::EmptyTokenName) } else { Ok(()) }
+}
+
+fn token_exists(site: &Site, id: &str) -> Result<(), EditError> {
+    if site.tokens.iter().any(|t| t.id == id) { Ok(()) } else { Err(EditError::NoToken(id.to_owned())) }
+}
+
+/// The first place that uses colour `id`, in the order of [`paints`]: the element's name and its
+/// page's slug, or "the page theme" with no page.
+fn first_token_user(site: &Site, id: &str) -> Option<(String, String)> {
+    paints(site).into_iter().find_map(|(place, paint)| match (paint, place) {
+        (Paint::Token(used), PaintPlace::Theme) if used == id => Some(("the page theme".to_owned(), String::new())),
+        (Paint::Token(used), PaintPlace::Element { page, element }) if used == id => Some((element.to_owned(), page.to_owned())),
+        _ => None,
+    })
+}
+
+/// Points every paint that names token `old` at token `new`: the theme's and every element's.
+fn reference(site: &mut Site, old: &str, new: &str) {
+    let mut points = |paint: &mut Paint| {
+        if let Paint::Token(id) = paint
+            && id == old
+        {
+            *id = new.to_owned();
+        }
+    };
+    points(&mut site.theme.page);
+    points(&mut site.theme.text);
+    for page in &mut site.pages {
+        let mut stack: Vec<&mut Element> = page.body.iter_mut().collect();
+        while let Some(el) = stack.pop() {
+            el.style.background.iter_mut().chain(el.style.color.iter_mut()).for_each(&mut points);
+            stack.extend(el.children.iter_mut());
+        }
+    }
 }
 
 /// A plausible BCP 47 language tag: 2 to 35 characters, ASCII letters, digits and `-`, starting

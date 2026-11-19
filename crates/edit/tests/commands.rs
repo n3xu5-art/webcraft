@@ -1,7 +1,7 @@
 //! Each command applies and does what it says.
 
 use webcraft_edit::{Command, Document};
-use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Length, Overrides, Page, Site, Stack, Style, Tag};
+use webcraft_model::{Align, Breakpoint, Colour, Direction, Element, Layout, Length, Overrides, Page, Paint, Site, Stack, Style, Tag};
 
 fn site() -> Site {
     let home = Page {
@@ -14,7 +14,14 @@ fn site() -> Site {
         ])],
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")] };
-    Site { name: "Test".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Test".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 /// The element at `path` in the first page's body (the tests only use paths that exist).
@@ -74,7 +81,14 @@ fn delete_of_a_top_level_element_selects_nothing() {
 #[test]
 fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
     let only = Page { slug: "only".into(), title: "Only".into(), body: vec![Element::new(Tag::P, "Lonely").with_text("Alone")] };
-    let mut doc = Document::new(Site { name: "One".into(), lang: "en".into(), pages: vec![only], breakpoints: vec![] });
+    let mut doc = Document::new(Site {
+        name: "One".into(),
+        lang: "en".into(),
+        pages: vec![only],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    });
     doc.apply(Command::Delete { path: vec![0] }).unwrap();
     assert_eq!(doc.open_page().unwrap().body, Vec::<Element>::new());
 }
@@ -148,7 +162,7 @@ fn set_name_and_set_text_change_the_element() {
 fn set_layout_width_height_and_style_change_the_element() {
     let mut doc = Document::new(site());
     let layout = Layout::Stack(Stack { direction: Direction::Row, gap: 8.0, wrap: true, padding: [1.0; 4], main: Align::Center, cross: Align::End });
-    let style = Style { background: Some("#fff".into()), color: Some("#000".into()), font_size: Some(18.0) };
+    let style = Style { background: Some(Paint::Colour(Colour::WHITE)), color: Some(Paint::Colour(Colour::rgb(0, 0, 0))), font_size: Some(18.0) };
     doc.apply(Command::SetLayout { path: vec![0], layout: layout.clone() }).unwrap();
     doc.apply(Command::SetWidth { path: vec![0], length: Length::Max(640.0) }).unwrap();
     doc.apply(Command::SetHeight { path: vec![0], length: Length::Px(120.0) }).unwrap();
@@ -233,7 +247,14 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
         body: vec![Element::new(Tag::Nav, "Nav").with_children(vec![link("about"), link("index")])],
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![link("about")] };
-    let site = Site { name: "S".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![] };
+    let site = Site {
+        name: "S".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    };
     let mut doc = webcraft_edit::Document::new(site.clone());
     doc.apply(webcraft_edit::Command::EditPage { index: 1, slug: "about-us".into(), title: "About us".into() }).expect("renamed");
     let hrefs: Vec<String> = doc
@@ -293,7 +314,14 @@ mod drawing {
     fn canvas() -> Document {
         let kids = ["A", "B", "C"].map(|n| Element::new(Tag::Div, n)).to_vec();
         let page = Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Section, "Canvas").with_children(kids)] };
-        Document::new(Site { name: "Test".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] })
+        Document::new(Site {
+            name: "Test".into(),
+            lang: "en".into(),
+            pages: vec![page],
+            breakpoints: vec![],
+            tokens: Vec::new(),
+            theme: webcraft_model::Theme::default(),
+        })
     }
 
     fn row_rects() -> Vec<Rect> {
@@ -378,6 +406,8 @@ mod drawing {
             lang: "en".into(),
             pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")] }],
             breakpoints: vec![],
+            tokens: Vec::new(),
+            theme: webcraft_model::Theme::default(),
         });
         ok(&mut empty, Command::Unlayout { path: vec![0], rects: vec![] });
         ok(&mut empty, Command::Add { parent: vec![0], index: 0, element: Element::new(Tag::Div, "First") });
@@ -404,7 +434,14 @@ mod drawing {
         let mut body = drawn_canvas().site().pages[0].body.clone();
         body.push(Element::new(Tag::Footer, "Foot"));
         let page = Page { slug: "index".into(), title: "T".into(), body };
-        let mut doc2 = Document::new(Site { name: "Test".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] });
+        let mut doc2 = Document::new(Site {
+            name: "Test".into(),
+            lang: "en".into(),
+            pages: vec![page],
+            breakpoints: vec![],
+            tokens: Vec::new(),
+            theme: webcraft_model::Theme::default(),
+        });
         ok(&mut doc2, Command::Move { path: vec![1], parent: vec![0], index: 1 });
         assert_eq!(doc2.site().pages[0].body[0].children[1].drawn, Some(rect(0.0, 66.0, 160.0, 48.0)));
         // Within the same drawing the rectangle stays.
@@ -491,4 +528,84 @@ fn next_drawn_rect_is_16_below_the_lowest_drawn_sibling_or_at_the_top() {
     a.drawn = Some(Rect { x: 30.0, y: 10.0, w: 20.0, h: 40.0 });
     let plain = Element::new(Tag::Div, "B");
     assert_eq!(next_drawn_rect(&[a, plain], 100.0, 40.0), Rect { x: 0.0, y: 66.0, w: 100.0, h: 40.0 });
+}
+
+// ---- colours -------------------------------------------------------------------------------
+
+fn token(id: &str, name: &str, light: Colour, dark: Option<Colour>) -> webcraft_model::Token {
+    webcraft_model::Token { id: id.into(), name: name.into(), light, dark }
+}
+
+fn painted(id: &str) -> Style {
+    Style { background: Some(Paint::Token(id.into())), color: Some(Paint::Token(id.into())), font_size: None }
+}
+
+/// The test site with a `brand` colour, used as the theme's page paint and by the Title and Para.
+fn coloured() -> Document {
+    let mut doc = Document::new(site());
+    doc.apply(Command::AddToken { token: token("brand", "Brand", Colour::rgb(1, 2, 3), None) }).unwrap();
+    doc.apply(Command::SetStyle { path: vec![0, 0], style: painted("brand") }).unwrap();
+    doc.apply(Command::SetStyle { path: vec![0, 1, 0], style: painted("brand") }).unwrap();
+    doc.apply(Command::SetTheme { theme: webcraft_model::Theme { page: Paint::Token("brand".into()), text: Paint::Colour(Colour::WHITE) } }).unwrap();
+    doc
+}
+
+#[test]
+fn add_token_appends_and_undoes() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::AddToken { token: token("brand", "Brand", Colour::rgb(1, 2, 3), None) }).unwrap();
+    doc.apply(Command::AddToken { token: token("ink", "Ink", Colour::rgb(9, 9, 9), Some(Colour::WHITE)) }).unwrap();
+    let ids: Vec<&str> = doc.site().tokens.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["brand", "ink"]);
+    assert!(doc.undo());
+    assert_eq!(doc.site().tokens.len(), 1);
+    assert!(doc.undo());
+    assert!(doc.site().tokens.is_empty());
+}
+
+#[test]
+fn set_style_takes_a_token_the_site_has() {
+    let doc = coloured();
+    assert_eq!(doc.site().pages[0].body[0].children[0].style, painted("brand"));
+}
+
+#[test]
+fn edit_token_changes_its_colours_and_keeps_the_references() {
+    let mut doc = coloured();
+    let edited = token("brand", "Brand blue", Colour::rgb(4, 5, 6), Some(Colour::rgb(7, 8, 9)));
+    doc.apply(Command::EditToken { id: "brand".into(), token: edited.clone() }).unwrap();
+    assert_eq!(doc.site().tokens, vec![edited]);
+    assert_eq!(doc.site().pages[0].body[0].children[0].style, painted("brand"));
+}
+
+#[test]
+fn a_new_token_id_rewrites_every_reference_in_one_undo_step() {
+    let mut doc = coloured();
+    let before = doc.site().clone();
+    doc.apply(Command::EditToken { id: "brand".into(), token: token("accent", "Accent", Colour::rgb(1, 2, 3), None) }).unwrap();
+    assert_eq!(doc.site().tokens[0].id, "accent");
+    assert_eq!(doc.site().pages[0].body[0].children[0].style, painted("accent"));
+    assert_eq!(doc.site().pages[0].body[0].children[1].children[0].style, painted("accent"));
+    assert_eq!(doc.site().theme.page, Paint::Token("accent".into()));
+    assert_eq!(webcraft_model::tokens_ok(doc.site()), Ok(()));
+    assert!(doc.undo());
+    assert_eq!(doc.site(), &before, "one undo puts every reference back");
+}
+
+#[test]
+fn remove_token_takes_an_unused_one() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::AddToken { token: token("spare", "Spare", Colour::rgb(1, 2, 3), None) }).unwrap();
+    doc.apply(Command::RemoveToken { id: "spare".into() }).unwrap();
+    assert!(doc.site().tokens.is_empty());
+}
+
+#[test]
+fn set_theme_sets_both_paints() {
+    let mut doc = Document::new(site());
+    let theme = webcraft_model::Theme { page: Paint::Colour(Colour::rgb(0x12, 0x12, 0x12)), text: Paint::Colour(Colour::rgb(0xe8, 0xe8, 0xe8)) };
+    doc.apply(Command::SetTheme { theme: theme.clone() }).unwrap();
+    assert_eq!(doc.site().theme, theme);
+    assert!(doc.undo());
+    assert_eq!(doc.site().theme, webcraft_model::Theme::default());
 }

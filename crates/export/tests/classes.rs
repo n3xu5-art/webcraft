@@ -11,7 +11,14 @@ fn sized(name: &str, height: f64) -> Element {
 
 fn files(body: Vec<Element>) -> (String, String) {
     let page = Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content").with_children(body)] };
-    let site = Site { name: "Classes".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] };
+    let site = Site {
+        name: "Classes".into(),
+        lang: "en".into(),
+        pages: vec![page],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    };
     let files = export(&site).expect("exports");
     let get = |path: &str| files.iter().find(|f| f.path == path).map(|f| f.contents.clone()).unwrap_or_default();
     (get("index.html"), get("style.css"))

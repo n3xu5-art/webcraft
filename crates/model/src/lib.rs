@@ -14,8 +14,11 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+mod colour;
 mod drawing;
 pub mod file;
+
+pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
 
@@ -29,6 +32,18 @@ pub struct Site {
     pub pages: Vec<Page>,
     /// Breakpoints, by id. An element's [`Element::at`] refers to these ids.
     pub breakpoints: Vec<Breakpoint>,
+    /// Colours chosen once and used by id ([`Paint::Token`]), in the order the editor lists them.
+    #[serde(default)]
+    pub tokens: Vec<Token>,
+    /// The page's own background and text colour.
+    #[serde(default)]
+    pub theme: Theme,
+}
+
+/// Whether `slug` follows the name rule for pages, breakpoints and tokens: non-empty, and only
+/// `a-z`, `0-9` and `-`. The one definition; `edit` and `export` use it.
+pub fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty() && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// One width from which overrides apply, written as `@media (min-width: …)`.
@@ -288,10 +303,10 @@ pub enum Length {
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Style {
-    /// CSS colour value for the background (for example `#ffffff`).
-    pub background: Option<String>,
-    /// CSS colour value for the text.
-    pub color: Option<String>,
+    /// The background: a colour or a token of the site.
+    pub background: Option<Paint>,
+    /// The text colour, inherited by the element's children.
+    pub color: Option<Paint>,
     /// Font size in CSS pixels; written in `rem` (16 px each) so it follows the reader's setting.
     pub font_size: Option<f64>,
 }

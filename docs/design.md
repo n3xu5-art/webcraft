@@ -143,7 +143,7 @@ text colour or `color-scheme` of its own (a dark-mode browser drew it over dark;
   `#ffffff`, dark `#121212`) and `text` (light `#1a1a1a`, dark `#e8e8e8`), and a theme that uses
   them; both pairs are above 15:1.
 - **Export.** After the base rules, in this order: `:root` with `color-scheme: light` (or
-  `light dark` when the site has dark mode) and one `--id: value;` per token the theme or an element
+  `light dark` when a token the page uses has a dark value) and one `--id: value;` per token the theme or an element
   uses, in the order the site lists them; then, with dark mode,
   `@media (prefers-color-scheme: dark) { :root { … } }` with the dark values; then
   `body { background-color: …; color: …; }` from the theme. An element's paint is written as the

@@ -6,7 +6,7 @@ use common::{editor, has};
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::{Command, Document};
-use webcraft_model::{Element, Page, Tag};
+use webcraft_model::{Colour, Element, Page, Paint, Tag};
 
 #[test]
 fn a_page_without_main_is_listed_as_a_sentence() {
@@ -32,4 +32,19 @@ fn the_list_follows_the_document_and_says_when_there_is_nothing_to_report() {
     harness.run();
     assert!(harness.query_by_role_and_label(Role::ListItem, "Home: the page has no h1 heading.").is_none());
     harness.get_by_label("No problems found.");
+}
+
+#[test]
+fn low_contrast_text_is_listed_with_its_ratio_and_selects_the_element() {
+    let (mut harness, _log) = editor();
+    let heading = Element::new(Tag::Heading(1), "Title").with_text("Welcome");
+    harness.state_mut().document_mut().apply(Command::Add { parent: vec![0], index: 0, element: heading }).unwrap();
+    // White on #cccccc is 1.6:1.
+    let mut pale = Element::new(Tag::P, "Pale").with_text("Hard to read");
+    pale.style.background = Some(Paint::Colour(Colour::rgb(0xcc, 0xcc, 0xcc)));
+    pale.style.color = Some(Paint::Colour(Colour::WHITE));
+    harness.state_mut().document_mut().apply(Command::Add { parent: vec![0], index: 1, element: pale }).unwrap();
+    harness.run();
+    let sentence = "Home: text has 1.6:1 contrast in light mode; it needs 4.5:1, or 3:1 for text of 24 px and up.";
+    harness.get_by_role_and_label(Role::ListItem, sentence);
 }

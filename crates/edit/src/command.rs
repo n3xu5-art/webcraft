@@ -1,7 +1,7 @@
 //! Every change to a site, as data. Each command carries everything it needs. Element commands
 //! act on the open page.
 
-use webcraft_model::{Breakpoint, Element, Layout, Length, Overrides, Page, Rect, Style, Tag};
+use webcraft_model::{Breakpoint, Element, Layout, Length, Overrides, Page, Rect, Style, Tag, Theme, Token};
 use webcraft_reflow::Proposal;
 
 use crate::ElementPath;
@@ -102,6 +102,24 @@ pub enum Command {
     },
     RemoveBreakpoint {
         id: String,
+    },
+    /// Adds a colour to the end of the site's list.
+    AddToken {
+        token: Token,
+    },
+    /// Replaces the colour `id` (its name and values, and its id too). A new id is written into
+    /// every element and the theme that used the old one, in the same undo step.
+    EditToken {
+        id: String,
+        token: Token,
+    },
+    /// Removes a colour, refused while the theme or an element uses it.
+    RemoveToken {
+        id: String,
+    },
+    /// Sets the page's background and text paints.
+    SetTheme {
+        theme: Theme,
     },
     /// Sets the site's name and its language tag.
     EditSite {

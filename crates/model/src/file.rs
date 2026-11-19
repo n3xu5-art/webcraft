@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Site, drawing_ok};
+use crate::{Site, drawing_ok, tokens_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
@@ -41,6 +41,8 @@ pub enum FileError {
     WouldNotReopen(String),
     /// The site breaks the rule for drawn elements ([`drawing_ok`]); holds the sentence.
     BadDrawing(String),
+    /// The site breaks the rule for colour tokens ([`tokens_ok`]); holds the sentence.
+    BadColours(String),
 }
 
 impl fmt::Display for FileError {
@@ -51,6 +53,7 @@ impl fmt::Display for FileError {
             FileError::TooNew(v) => write!(f, "the file is version {v}; this program reads up to version {VERSION}"),
             FileError::Json(msg) => write!(f, "the file could not be read: {msg}"),
             FileError::BadDrawing(why) => write!(f, "the file has a drawing that doesn't make sense: {why}"),
+            FileError::BadColours(why) => write!(f, "the file has colours that don't make sense: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -91,5 +94,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     }
     let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
     drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;
+    tokens_ok(&file.site).map_err(|e| FileError::BadColours(e.to_string()))?;
     Ok(file.site)
 }

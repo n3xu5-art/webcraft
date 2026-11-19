@@ -27,7 +27,14 @@ fn site() -> Site {
         ],
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")] };
-    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Slice".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 #[test]

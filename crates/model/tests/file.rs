@@ -27,7 +27,14 @@ fn site() -> Site {
         title: "About".into(),
         body: vec![Element::new(Tag::Heading(1), "").with_text("About"), Element::new(Tag::P, "").with_text("Plain files you own.")],
     };
-    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Slice".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 fn as_value(site: &Site) -> serde_json::Value {
@@ -107,6 +114,8 @@ fn drawing() -> Site {
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card] }],
         breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
     }
 }
 

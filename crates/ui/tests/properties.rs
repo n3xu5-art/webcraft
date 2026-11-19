@@ -9,7 +9,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Align, Alt, Direction, Element, Href, Layout, Length, Scope, Tag, Track};
+use webcraft_model::{Align, Alt, Direction, Element, Href, Layout, Length, Paint, Scope, Tag, Track};
 use webcraft_ui::App;
 
 fn form(path: &[usize]) -> Harness<'static, App> {
@@ -554,18 +554,38 @@ fn a_number_cannot_go_below_nothing() {
     assert_eq!(stack_of(&harness, &[1]).gap, 10_000.0, "not a number: nothing happens");
 }
 
+/// A paint as the hex a file would hold, or `None`.
+fn hex(paint: &Option<Paint>) -> Option<String> {
+    match paint {
+        Some(Paint::Colour(c)) => Some(c.hex()),
+        Some(Paint::Token(id)) => Some(format!("token {id}")),
+        None => None,
+    }
+}
+
 #[test]
 fn style_colours_apply_when_left_and_empty_clears() {
     let mut harness = form(&HEADER);
-    assert_eq!(element(&harness, &HEADER).style.background.as_deref(), Some("#1d2a3a"));
-    replace_text(&mut harness, Role::TextInput, "Background", "rebeccapurple");
-    assert_eq!(element(&harness, &HEADER).style.background.as_deref(), Some("#1d2a3a"), "not before leaving");
+    assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"));
+    replace_text(&mut harness, Role::TextInput, "Background", "#C0FFEE");
+    assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"), "not before leaving");
     press(&mut harness, Key::Enter);
-    assert_eq!(element(&harness, &HEADER).style.background.as_deref(), Some("rebeccapurple"));
-    assert_eq!(element(&harness, &HEADER).style.color.as_deref(), Some("#ffffff"), "the other colour stays");
+    assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#c0ffee"));
+    assert_eq!(hex(&element(&harness, &HEADER).style.color).as_deref(), Some("#ffffff"), "the other colour stays");
     replace_text(&mut harness, Role::TextInput, "Background", "");
     press(&mut harness, Key::Enter);
     assert_eq!(element(&harness, &HEADER).style.background, None);
+}
+
+#[test]
+fn a_colour_that_is_not_hex_is_refused_with_a_sentence() {
+    let mut harness = form(&HEADER);
+    for text in ["rebeccapurple", "#fff", "#12345"] {
+        replace_text(&mut harness, Role::TextInput, "Background", text);
+        press(&mut harness, Key::Enter);
+        assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"), "{text:?} changes nothing");
+        assert_eq!(harness.state().status(), format!("\"{text}\" isn't a colour like #1d2a3a"));
+    }
 }
 
 #[test]
@@ -576,7 +596,7 @@ fn escape_leaves_a_field_without_applying_it() {
     harness.get_by_role_and_label(Role::TextInput, "Background").type_text("red");
     harness.run();
     press(&mut harness, Key::Escape);
-    assert_eq!(element(&harness, &HEADER).style.background.as_deref(), Some("#1d2a3a"));
+    assert_eq!(hex(&element(&harness, &HEADER).style.background).as_deref(), Some("#1d2a3a"));
     assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Background").value().as_deref(), Some("#1d2a3a"));
 }
 

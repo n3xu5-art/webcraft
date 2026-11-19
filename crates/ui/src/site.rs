@@ -17,7 +17,14 @@ use crate::tr;
 /// One page, `index`, titled "Home", holding an empty `main`.
 pub fn blank_site() -> Site {
     let home = Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")] };
-    Site { name: tr("Untitled").into(), lang: "en".into(), pages: vec![home], breakpoints: Vec::new() }
+    Site {
+        name: tr("Untitled").into(),
+        lang: "en".into(),
+        pages: vec![home],
+        breakpoints: Vec::new(),
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 /// The field a refusal is about.

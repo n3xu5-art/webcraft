@@ -29,7 +29,11 @@ fn header() -> Element {
             cross: Align::Start,
         }))
         .with_children(vec![Element::new(Tag::Nav, "").with_children(vec![nav_list])]);
-    bar.style = Style { background: Some("#1d2a3a".into()), color: Some("#ffffff".into()), font_size: None };
+    bar.style = Style {
+        background: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::rgb(0x1d, 0x2a, 0x3a))),
+        color: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::WHITE)),
+        font_size: None,
+    };
     bar.at.insert(
         "wide".into(),
         Overrides {
@@ -89,7 +93,14 @@ fn site() -> Site {
             ]),
         ],
     };
-    Site { name: "Slice".into(), lang: "en".into(), pages: vec![home, about], breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }] }
+    Site {
+        name: "Slice".into(),
+        lang: "en".into(),
+        pages: vec![home, about],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 fn at(placed: &[Placed], path: &[usize]) -> Placed {
@@ -213,6 +224,8 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap] }],
         breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
     };
     let placed = layout_page(&s, 0, 400.0, &FixedMeasure).expect("lays out");
     let canvas = at(&placed, &[0, 0]);
@@ -233,6 +246,8 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas] }],
         breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
     };
     let placed = layout_page(&s, 0, 400.0, &FixedMeasure).expect("lays out");
     assert_eq!(at(&placed, &[0]).h, 80.0);
@@ -240,7 +255,14 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 
 fn one_page(body: Vec<Element>) -> Site {
     let page = Page { slug: "index".into(), title: "Home".into(), body };
-    Site { name: "Sizes".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] }
+    Site {
+        name: "Sizes".into(),
+        lang: "en".into(),
+        pages: vec![page],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 fn capped(tag: Tag, max: f64) -> Element {

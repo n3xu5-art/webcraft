@@ -43,17 +43,17 @@ fn the_index_page_maps_its_header_and_its_heading() {
 #[test]
 fn the_title_rule_and_the_shared_header_rules_are_where_the_stylesheet_has_them() {
     let (files, map) = export_with_map(&slice::slice_site()).expect("exports");
-    assert_eq!(map.css.get("title"), Some(&vec![lines(74, 76)]));
-    assert_eq!(map.css.get("site-header"), Some(&vec![lines(51, 59), lines(96, 101)]), "the base rule, then the @media one");
+    assert_eq!(map.css.get("title"), Some(&vec![lines(83, 85)]));
+    assert_eq!(map.css.get("site-header"), Some(&vec![lines(60, 68), lines(105, 110)]), "the base rule, then the @media one");
     let css = &files[2].contents;
     assert_eq!(files[2].path, STYLESHEET);
-    assert_eq!(line_of(css, 51), ".site-header {");
-    assert_eq!(line_of(css, 59), "}");
-    assert_eq!(line_of(css, 95), "@media (min-width: 768px) {");
-    assert_eq!(line_of(css, 96), "  .site-header {");
-    assert_eq!(line_of(css, 101), "  }");
-    assert_eq!(line_of(css, 74), ".title {");
-    assert_eq!(line_of(css, 76), "}");
+    assert_eq!(line_of(css, 60), ".site-header {");
+    assert_eq!(line_of(css, 68), "}");
+    assert_eq!(line_of(css, 104), "@media (min-width: 768px) {");
+    assert_eq!(line_of(css, 105), "  .site-header {");
+    assert_eq!(line_of(css, 110), "  }");
+    assert_eq!(line_of(css, 83), ".title {");
+    assert_eq!(line_of(css, 85), "}");
 }
 
 #[test]
