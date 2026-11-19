@@ -885,7 +885,7 @@ the reviewer opens the slice site with `--select 1/0` and looks at the code view
 
 ---
 
-### WC-07i: pages, problems, site settings and area sizes · Sonnet (the `edit` and `export` changes reviewed by the strongest model) · after WC-07h
+### WC-07i: pages, problems, site settings and area sizes · Sonnet (the `edit` and `export` changes reviewed by the strongest model) · **done** (`370a89b`)
 
 Managing the site's pages, a Problems list that takes you to each problem, a Site settings dialog
 (name, language, breakpoints), and the editor's areas sized by keyboard as well as by dragging,
