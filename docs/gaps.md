@@ -121,7 +121,7 @@ Colours chosen once and reused, written as CSS custom properties, with a dark mo
 exported page declares (background, text colour, `color-scheme`), and a contrast check. The
 decisions are in `docs/design.md` §9; read it before either brief.
 
-### WC-05a: typed colours, tokens, themes and contrast in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-05a: typed colours, tokens, themes and contrast in the core crates · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`888168e`)
 
 **May change:** the root `Cargo.toml` (one `craft-color` entry at the craft-libs revision already
 pinned) and `Cargo.lock`; `crates/model/` (and its `Cargo.toml` for `craft-color`); `crates/edit/`;
