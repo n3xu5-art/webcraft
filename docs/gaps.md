@@ -885,6 +885,85 @@ the reviewer opens the slice site with `--select 1/0` and looks at the code view
 
 ---
 
+### WC-07i: pages, problems, site settings and area sizes · Sonnet (the `edit` and `export` changes reviewed by the strongest model) · after WC-07h
+
+Managing the site's pages, a Problems list that takes you to each problem, a Site settings dialog
+(name, language, breakpoints), and the editor's areas sized by keyboard as well as by dragging,
+remembered between runs. Two small additions to core crates make it possible; they're specified
+exactly in items 1 and 2.
+
+**May change:** `crates/edit/src/` and `crates/edit/tests/` (item 1 only); `crates/export/src/check.rs`
+and `crates/export/tests/check.rs` (item 2 only); `crates/ui/` (new `src/site.rs` replacing what's
+there if it fits, `src/pages.rs`, `src/problems.rs`, hooks in `app.rs`, `commands.rs`, `regions.rs`;
+new tests); `apps/webcraft/src/` (item 7). Not the golden files, the model, style or preview.
+
+**Read first:** `docs/editor.md` §4 to §6; the WC-07h follow-up under its heading; `crates/edit/src/`
+(`AddPage`, `EditPage`, `RemovePage`, `MovePage`, the breakpoint commands, `EditError`);
+`crates/export/src/check.rs`; `crates/ui/src/app.rs` (`pages`, `problems`, the panels in `ui`);
+`crates/ui/src/layers.rs` (the image modal, as the pattern for dialogs); `apps/webcraft/src/prefs.rs`.
+
+1. **`edit`: `Command::EditSite { name: String, lang: String }`.** Refused when the name is empty
+   after trimming (`EditError::EmptySiteName`: "a site needs a name") or the language isn't a
+   plausible BCP 47 tag: 2 to 35 characters, ASCII letters, digits and `-`, starting with a letter,
+   no `--`, not starting or ending with `-` (`EditError::BadLanguage(lang)`: "\"{lang}\" isn't a
+   language tag like en, fr-CA or zh-Hant"). Also refuse breakpoint ids that aren't `a-z`, `0-9`
+   and `-`, non-empty, in `AddBreakpoint` (`EditError::BadBreakpointId(id)`): ids are kept in files
+   and shown in the editor, so they get the page-slug rule. Tests for each, following
+   `tests/refusals.rs` and `tests/commands.rs`.
+2. **`export::check`: problems point at their element.** `SkippedHeading`, `EmptyLink` and
+   `EmptyButton` gain `path: Vec<usize>` (the element's path on its page, as in `edit`), and
+   `SeveralH1` gains `path` of the **second** `h1`. `NoMain` and `NoH1` stay page-only. `Display`
+   doesn't change. Update `tests/check.rs` to the new fields (same expectations otherwise) and
+   add one test that the paths are right on a small page.
+3. **Pages region** (WAI-ARIA list box, as it is now, made complete):
+   - Up/Down move the selection and open that page (`Document::set_page`); Home/End; the list is
+     one focusable widget with the open page as its active option.
+   - A **Site** menu (between Insert and View): "Add page…", "Rename page…", "Remove page",
+     "Move page up", "Move page down", a separator, "Site settings…". Alt+Up/Down in the Pages
+     list move the open page; Delete there removes it.
+   - "Add page…" and "Rename page…" open a small modal with Title and Page name fields; the page
+     name is suggested from the title as you type (lowercase, spaces and other characters to `-`,
+     runs of `-` collapsed, trimmed) until you edit it yourself; under the field, a line says the
+     file it makes ("about-us.html"). Add puts the page after the open one with an empty `main`,
+     and opens it. A refusal from `edit` (bad or duplicate name, last page, a page still linked to)
+     is shown in the modal or the status line as its sentence.
+4. **Problems region:** a WAI-ARIA list of the problems, each a sentence that starts with the
+   page's title ("About: the page has no main element." — reword `Display`'s page-first sentences
+   in the UI, not in export). Up/Down and Enter, or a click, open the problem's page and select
+   its element when it has one (else the page's first element). It updates after every command.
+   With none: "No problems found." (as now).
+5. **Site settings dialog** (modal): Name and Language fields; a Breakpoints table, smallest first,
+   each row an id and a "From N px" number field, with Remove; an "Add breakpoint" row (id, width).
+   Each change is its own command, applied on Enter or when the field loses focus; refusals (an id
+   in use, a bad id, a breakpoint still overridden by an element, a bad language) are shown under
+   the field they're about. Close with Esc or a Close button. Changing a breakpoint's width moves
+   its mark on the canvas ruler at once.
+6. **Area sizes without dragging** (the house rules: nothing drag-only). In the View menu, "Larger"
+   and "Smaller" for the left area (Pages and Layers), the right area (Properties) and the bottom
+   area (Code and Problems), 40 px a step, within each panel's limits; check that egui's panel
+   resize handles answer AccessKit `Increment`/`Decrement` (test it) and add them if not. Default
+   bottom height 260 (from 170).
+7. **Remembered sizes:** the app saves the three sizes in `Prefs` (`craft-settings`) when they
+   change and restores them at start-up; `App` exposes `area_sizes()` and `set_area_sizes(..)` for
+   that. Missing or out-of-range values fall back to the defaults.
+8. All new visible strings through `tr()`.
+
+**Tests:** in `edit` and `export` as items 1 and 2 say. In `crates/ui/tests/` (the harness,
+accessibility check on), on the slice site: Down in Pages opens About; Site → Add page… with title
+"About us" suggests `about-us`, Add opens the new page with an empty `main`; Rename of About to
+`about-us` keeps the menu's link working (the link now says `about-us`); Remove of About is refused
+with the linked sentence; a problem's Enter opens its page and selects the element (build a page
+with an empty link); the Site settings dialog renames the site (the title bar follows) and refuses
+`english` as a language; adding a breakpoint `tablet` at 600 puts a mark on the ruler; View →
+Bottom larger makes the bottom area 40 px taller; the app crate's prefs test covers sizes.
+
+**Don't:** let these dialogs edit page content; add crates; change what export writes.
+
+**Done when:** `cargo xtask ci` passes and the golden files are unchanged; the reviewer opens the
+slice site, adds and renames a page, opens Site settings, and looks.
+
+---
+
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
 
 Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
