@@ -1153,7 +1153,7 @@ but the drawing; change what export writes.
 editor, makes About's `main` a drawing, draws three boxes in a row, moves one by keyboard, lays
 it out and accepts, undoes, and looks.
 
-### WC-07l: sizes after Lay out, and what "Fill up to" means · Sonnet (every line outside tests reviewed by the strongest model) · after WC-07k
+### WC-07l: sizes after Lay out, and what "Fill up to" means · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`66ff70b`; along a row it is `RowMax`, `flex: 0 1 <n>px`, not the `flex: 1 1 0` item 1 asked for, which left boxes 0 wide)
 
 Found in WC-07k's review. Three boxes drawn in a row and an image drawn 375 px wide were laid out;
 afterwards the boxes were 0 px tall and the image was 150 px wide. Two causes:
