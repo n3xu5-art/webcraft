@@ -4113,6 +4113,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-htmlread"
+version = "0.0.1"
+dependencies = [
+ "craft-html",
+ "proptest",
+]
+
+[[package]]
 name = "webcraft-model"
 version = "0.0.1"
 dependencies = [

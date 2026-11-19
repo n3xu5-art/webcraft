@@ -1,0 +1,16 @@
+[package]
+name = "webcraft-htmlread"
+description = "A model-free element tree built from HTML the way browsers build one from tag soup: void elements, implicit closes, capped depth and node count. Waits to move into craft-html as its `tree` feature."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+craft-html = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

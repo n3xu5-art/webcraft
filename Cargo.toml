@@ -15,6 +15,7 @@ webcraft-export = { path = "crates/export" }
 webcraft-preview = { path = "crates/preview" }
 webcraft-edit = { path = "crates/edit" }
 webcraft-reflow = { path = "crates/reflow" }
+webcraft-htmlread = { path = "crates/htmlread" }
 webcraft-ui = { path = "crates/ui" }
 # Layout of a page at one width (block, flexbox and grid), for the preview. Default features minus
 # `parse` (an MPL-2.0 CSS parser we don't need: styles are typed values, never CSS text).

@@ -99,6 +99,7 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 |---|---|
 | `crates/model` (`webcraft-model`) | The site as WebCraft edits it: pages, real elements, layout, breakpoints. Plain data. |
 | `crates/export` (`webcraft-export`) | Writes a site as one HTML file per page and one `style.css`. Golden files in `tests/golden/`. |
+| `crates/htmlread` (`webcraft-htmlread`) | An element tree from HTML (tag soup, implicit closes, capped). Written to move into craft-html as its `tree` feature; see `docs/upstream/craft-html-tree-and-css.md`. |
 | `xtask` | `cargo xtask ci`, the gate. |
 
 ## Rules for this repository (stricter than, never weaker than, the blocks above)
