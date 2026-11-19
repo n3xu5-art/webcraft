@@ -708,6 +708,104 @@ at the Properties region with the `h1` and the header selected.
 
 ---
 
+### WC-07g: the canvas · Sonnet (reviewed by the strongest model) · after WC-07f
+
+The Canvas region shows the open page laid out as a browser would at a chosen width, from
+`crates/preview`, with a width handle that is also a slider, breakpoint marks, selection by
+pointer and keyboard, and a node per element for assistive technology. The code view (WC-07h)
+comes after.
+
+**May change:** `crates/ui/` (new `src/canvas.rs` and `src/measure.rs`, hooks in `app.rs`,
+`properties.rs`, `regions.rs`, `commands.rs`; new `tests/canvas.rs`); `crates/ui/Cargo.toml` (add
+`webcraft-preview`); `Cargo.lock`; `apps/webcraft/src/main.rs` (item 9). Not `crates/preview`,
+`crates/style`, `crates/edit` or the model: if one needs a change, stop and say what.
+
+**Read first:** `docs/editor.md` §3 (all of it, including what the preview can't do yet) and §5;
+`crates/preview/src/lib.rs` (`layout_page`, `MeasureText`, `Placed`, `PreviewError`);
+`crates/style/src/lib.rs` (`LINE_HEIGHT`, `default_font_size`); `crates/ui/src/properties.rs` (the
+"Changes apply to" picker); the WC-07f follow-ups under its heading above.
+
+1. **`measure.rs`:** `EguiMeasure` implementing `MeasureText` with egui's text layout
+   (proportional font at the given size in CSS px, wrapped at `max_width`, line height
+   `LINE_HEIGHT` × size), holding an `egui::Context`.
+2. **Laying out:** `layout_page(site, open page, width, &EguiMeasure)` once per change of document
+   revision, open page or width (cache it in `App`), not every frame. A `PreviewError` shows as a
+   sentence in the canvas instead of the page.
+3. **Drawing** (`canvas.rs`), inside a scroll area:
+   - The page is a white rectangle `width` px wide and as tall as its content, black text: the
+     browser's own defaults, whatever the editor's theme. If the region is narrower than `width`,
+     scale the whole page down to fit (never up), and say the scale in the toolbar ("75 %").
+   - Each `Placed` box: its background colour if the element's style has one that is `#rgb`,
+     `#rrggbb` or one of the 16 basic CSS colour names (anything else draws no background; WC-05
+     will bring tokens); its text, at its font size and colour, wrapped to the box; an image as a
+     light grey box with its alt text, or "Decorative image" in italics.
+   - The hovered element has a 1 px outline; the selected one a 2 px outline in the selection
+     colour, and its tag and name in a small label above its top-left corner.
+   - One line under the toolbar, in the weak text colour at body size: "Preview: text widths
+     are approximate."
+4. **Selecting:** a click selects the deepest box under the pointer (the last in document order
+   that contains the point); a click on the page outside every box clears the selection. In the
+   canvas, Tab and Shift+Tab move the selection to the next and previous element in document
+   order (wrapping), Esc clears it and focuses Layers (already the rule), and Enter focuses the
+   Properties region.
+5. **The width:** a toolbar with a **Width** number field (`DragValue`, 240 to 2560 px) and one
+   button per breakpoint plus "Smallest" (240) that set the width to that breakpoint's minimum.
+   Above the page, a ruler with a mark at each breakpoint's width, labelled with its id. On the
+   page's right edge, a **handle** you can drag; dragging resizes live and the page reflows as you
+   drag. The handle is also a slider for the keyboard and for assistive technology: AccessKit
+   role `Slider`, label "Page width", numeric value, min, max and step, `Increment`/`Decrement`
+   actions; Right/Left change it by 1, Page Up/Down by 16, Home/End go to 240 and 2560.
+   Default width 1024. The width is UI state, kept per open document.
+6. **Width and "Changes apply to" are one thing** (`docs/editor.md` §3): the picker shows the
+   breakpoint whose range contains the canvas width (the largest breakpoint whose minimum is at
+   or below it, else "All widths"), and choosing in the picker sets the width to that
+   breakpoint's minimum ("All widths": 240). There is no other state for it.
+7. **Assistive technology:** the page is a `Group` node labelled "Page at 1024 px" (the width
+   changes the label). Each `Placed` box is a node with its bounds (in screen coordinates, scaled),
+   `selected`, a `Click` action that selects it, and a role and label from its tag:
+   `header` Banner, `nav` Navigation, `main` Main, `footer` ContentInfo, `aside` Complementary,
+   `section` Region (only when it has a name), `article` Article, `h1`–`h6` Heading with its
+   level, `p` Paragraph, `ul`/`ol` List, `li` ListItem, `a` Link, `button` Button, `img` Image
+   (label: its alt text; a decorative image has no node), `figure` Figure, `blockquote`
+   Blockquote, `table` Table, `tr` Row, `th` ColumnHeader or RowHeader by scope, `td` Cell,
+   everything else GenericContainer. The label is the element's text, else its alt text, else its
+   name.
+8. **The two WC-07f follow-ups:** the helper lines under property groups at body size in the weak
+   colour; and the status line names a new selection by role and name, from any area ("Selected:
+   heading level 1, Title"; "Selected: image, A page being drawn on a canvas"; nothing selected:
+   "Nothing selected."), through the existing live region.
+9. **`webcraft-editor FILE --width N`** starts the canvas at that width (240 to 2560; anything
+   else is ignored with the reason in the status line), alongside `--select`.
+
+**Tests** (`crates/ui/tests/canvas.rs`, the existing harness, accessibility check on), on the
+slice site:
+- The canvas publishes a Banner, a Navigation, a Main, a ContentInfo, a Heading level 1 labelled
+  "Plain files you own", and an Image labelled with the hero's alt text; the decorative image on
+  About has no node.
+- At 1024 the two cards' nodes share a top edge; at 375 the second is below the first.
+- Clicking (kittest pointer) inside the `h1`'s bounds selects `[1, 0]`; clicking a node by AccessKit
+  `Click` selects it too; clicking the empty page clears the selection.
+- With the slider focused: Right → 1025, Page Down → 1009, End → 2560, Home → 240; AccessKit
+  `Increment` → +1.
+- Setting the width to 800 shows "From 768 px (wide)" in the picker; choosing "All widths" in the
+  picker sets the width to 240.
+- Tab in the canvas moves the selection from `[1, 0]` to `[1, 1]`; Shift+Tab back.
+- After a command changes the site, the canvas shows the change (the laid-out boxes are
+  recomputed: e.g. Width → Fixed 300 on the intro gives its node a 300 px wide box at zoom 1).
+- The status line after selecting the `h1` says "Selected: heading level 1, Title".
+- A property group's helper line is drawn at body size (read the text style or its galley's
+  font size).
+- A site whose layout can't be resolved (a NaN gap, built in the test) shows the error sentence.
+
+**Don't:** draw resize handles on elements, or move elements by dragging (moves stay in Layers);
+build the code view (WC-07h) or drawing mode (WC-07j); add crates other than `webcraft-preview`
+(already in the workspace).
+
+**Done when:** `cargo xtask ci` passes; the reviewer opens the slice site with `--width 375` and
+`--width 1024` (and `--select 1/0`) and looks at the canvas.
+
+---
+
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
 
 Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
