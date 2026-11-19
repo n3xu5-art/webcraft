@@ -34,9 +34,8 @@ impl Region {
     pub fn coming(self) -> Option<&'static str> {
         match self {
             Region::Canvas => Some(tr("The page canvas comes next.")),
-            Region::Properties => Some(tr("The properties form comes next.")),
             Region::Code => Some(tr("The page's HTML and CSS come next.")),
-            Region::Pages | Region::Layers | Region::Problems => None,
+            Region::Pages | Region::Layers | Region::Properties | Region::Problems => None,
         }
     }
 

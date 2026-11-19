@@ -4147,6 +4147,7 @@ dependencies = [
  "webcraft-edit",
  "webcraft-export",
  "webcraft-model",
+ "webcraft-style",
 ]
 
 [[package]]

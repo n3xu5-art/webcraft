@@ -1,0 +1,796 @@
+//! The Properties area: a form for the selected element (`docs/editor.md` §4). Everything it
+//! changes goes through `edit` commands, so it undoes.
+//!
+//! The form is drawn from a copy of the selected element and says what it wants changed as a list
+//! of [`Edit`]s, which [`App::properties`] then turns into commands against the document as it is
+//! at that moment. So two things done in one frame (a number committed as focus leaves it, a
+//! click on a radio button) both land, and neither works from a stale copy.
+
+use std::collections::HashMap;
+use std::ops::RangeInclusive;
+
+use egui::accesskit::Role;
+use egui::{Button, DragValue, Id, Key, Label, RichText, ScrollArea, TextEdit, Ui};
+use webcraft_edit::{Command, ElementPath};
+use webcraft_export::runs_code;
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Scope, Stack, Style, Tag, Track};
+use webcraft_style::{effective_layout, effective_width};
+
+use crate::columns::{self, ColumnsError};
+use crate::layers::{ImageDialog, element_at};
+use crate::{App, tags, tr};
+
+/// The largest gap, padding or size a field takes, in px.
+const MAX_PX: f64 = 10_000.0;
+/// The range of a font size, in px.
+const FONT_PX: RangeInclusive<f64> = 1.0..=400.0;
+/// What a font size starts at when "Default" is unticked, and the number a size starts with when
+/// it is first made fixed.
+const FONT_START: f64 = 16.0;
+const SIZE_START: f64 = 100.0;
+const LEFT_QUOTE: char = '“';
+const RIGHT_QUOTE: char = '”';
+
+/// What the form remembers between frames. It is dropped when another document opens.
+#[derive(Default)]
+pub struct PropertiesState {
+    /// The breakpoint that Layout and Width edits go to; `None` is "All widths". Kept when the
+    /// selection changes.
+    scope: Option<String>,
+    /// The number of typing groups handed out, and the one the focused text field is in.
+    groups: u64,
+    group: u64,
+    /// The value a number field is showing while it is dragged or typed into, by field.
+    numbers: HashMap<Id, f64>,
+    /// What a text field that applies when it is left is showing, by field.
+    texts: HashMap<Id, String>,
+    /// The last alt text an image had, to put back when "Decorative" is unticked.
+    alt: Option<(ElementPath, String)>,
+    /// The last address was refused for running code.
+    url_refused: bool,
+    /// The last column text could not be read.
+    columns_error: Option<ColumnsError>,
+    /// Give the Tag box the keyboard this frame.
+    focus_tag: bool,
+    /// As of the last frame, the keyboard is in a field that applies as you type (Name, Text).
+    live_focus: bool,
+    /// What the above belongs to: the document, the element and the breakpoint.
+    context: Option<(u64, ElementPath, Option<String>)>,
+}
+
+impl PropertiesState {
+    /// Gives the Tag box the keyboard on the next frame (after the image question).
+    pub(crate) fn focus_tag(&mut self) {
+        self.focus_tag = true;
+    }
+
+    fn new_group(&mut self) {
+        self.groups = self.groups.saturating_add(1);
+        self.group = self.groups;
+    }
+
+    /// Forgets half-made edits when the form moves to another element or width.
+    fn sync(&mut self, generation: u64, path: &ElementPath) {
+        let context = (generation, path.clone(), self.scope.clone());
+        if self.context.as_ref() != Some(&context) {
+            self.numbers.clear();
+            self.texts.clear();
+            self.url_refused = false;
+            self.columns_error = None;
+            self.context = Some(context);
+        }
+    }
+}
+
+/// Which field of an override a "Use smaller widths' value" button clears.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Layout,
+    Width,
+}
+
+/// One change the form asks for.
+enum Edit {
+    Tag(Tag),
+    /// The element becomes an image once the alt text question is answered.
+    AskImage,
+    Name(String, u64),
+    Text(Option<String>, u64),
+    Alt(Alt),
+    Href(Href),
+    Heads(Scope),
+    /// Changes the layout that applies at the chosen width.
+    Layout(Box<dyn FnOnce(&mut Layout)>),
+    /// Sets the width that applies at the chosen width.
+    Width(Length),
+    Height(Length),
+    Style(Box<dyn FnOnce(&mut Style)>),
+    /// Goes back to the value of smaller widths for one field.
+    Clear(Field),
+    Say(String),
+}
+
+/// What the form needs to know about the selection.
+struct Facts<'a> {
+    element: &'a Element,
+    /// Smallest first.
+    breakpoints: &'a [Breakpoint],
+    /// Each page's name and title.
+    pages: &'a [(String, String)],
+    open_slug: &'a str,
+    /// Index into `breakpoints` of the width edits go to; `None` for all widths.
+    scope: Option<usize>,
+}
+
+impl Facts<'_> {
+    /// The breakpoints at or below the chosen width.
+    fn upto(&self) -> &[Breakpoint] {
+        self.scope.and_then(|at| self.breakpoints.get(..=at)).unwrap_or(&[])
+    }
+
+    fn layout(&self) -> Layout {
+        effective_layout(self.element, self.upto()).clone()
+    }
+
+    fn width(&self) -> Length {
+        effective_width(self.element, self.upto())
+    }
+
+    /// Where the value shown for `field` comes from, in words.
+    fn source(&self, field: Field) -> String {
+        let Some(breakpoint) = self.scope.and_then(|at| self.breakpoints.get(at)) else {
+            return tr("Set for all widths").to_owned();
+        };
+        if self.overridden(field) {
+            format!("{} {} {}", tr("Set from"), number_text(breakpoint.min_width), tr("px"))
+        } else {
+            tr("From smaller widths").to_owned()
+        }
+    }
+
+    /// Whether the chosen width has its own value for `field`.
+    fn overridden(&self, field: Field) -> bool {
+        let Some(breakpoint) = self.scope.and_then(|at| self.breakpoints.get(at)) else { return false };
+        self.element.at.get(&breakpoint.id).is_some_and(|o| match field {
+            Field::Layout => o.layout.is_some(),
+            Field::Width => o.width.is_some(),
+        })
+    }
+}
+
+/// `768` for 768.0, `1.5` for 1.5.
+fn number_text(n: f64) -> String {
+    n.to_string()
+}
+
+/// "From 768 px (wide)".
+fn breakpoint_text(breakpoint: &Breakpoint) -> String {
+    format!("{} {} {} ({})", tr("From"), number_text(breakpoint.min_width), tr("px"), breakpoint.id)
+}
+
+impl App {
+    /// The Properties area's contents.
+    pub(crate) fn properties(&mut self, ui: &mut Ui) {
+        self.props.live_focus = false;
+        let nothing = tr("Select an element in Layers to see its properties.");
+        let selected = self.doc.selection().cloned();
+        let element = selected.as_ref().and_then(|path| self.doc.open_page().and_then(|page| element_at(&page.body, path))).cloned();
+        let (Some(path), Some(element)) = (selected, element) else {
+            ui.label(nothing);
+            return;
+        };
+        let mut breakpoints = self.doc.site().breakpoints.clone();
+        breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
+        if self.props.scope.as_ref().is_some_and(|id| !breakpoints.iter().any(|b| b.id == *id)) {
+            self.props.scope = None;
+        }
+        self.props.sync(self.generation, &path);
+        let pages: Vec<(String, String)> = self.doc.site().pages.iter().map(|p| (p.slug.clone(), p.title.clone())).collect();
+        let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
+        let scope = self.props.scope.as_ref().and_then(|id| breakpoints.iter().position(|b| b.id == *id));
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope };
+
+        let mut edits = Vec::new();
+        let state = &mut self.props;
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            scope_picker(ui, state, &facts);
+            element_group(ui, state, &facts, &mut edits);
+            layout_group(ui, state, &facts, &mut edits);
+            size_group(ui, state, &facts, &mut edits);
+            style_group(ui, state, &facts, &mut edits);
+        });
+        for edit in edits {
+            self.run(&path, edit);
+        }
+    }
+
+    /// Ctrl+Z (Cmd+Z), Ctrl+Shift+Z and Ctrl+Y while the keyboard is in the Name or Text field:
+    /// those edit the page as you type, so undo and redo are the document's, not the field's own.
+    pub(crate) fn field_undo_keys(&mut self, ctx: &egui::Context) {
+        if !self.props.live_focus {
+            return;
+        }
+        let mac = craft_keymap::egui::platform(ctx).is_mac();
+        let command = if mac { egui::Modifiers::MAC_CMD } else { egui::Modifiers::CTRL };
+        let other_redo = !mac && ctx.input_mut(|i| i.consume_key(command, Key::Y));
+        let redo = ctx.input_mut(|i| i.consume_key(command | egui::Modifiers::SHIFT, Key::Z)) || other_redo;
+        let undo = !redo && ctx.input_mut(|i| i.consume_key(command, Key::Z));
+        if redo {
+            self.redo();
+        } else if undo {
+            self.undo();
+        }
+    }
+
+    /// Turns one edit into a command on the element at `path`, as the document is now.
+    fn run(&mut self, path: &ElementPath, edit: Edit) {
+        let Some(element) = self.doc.open_page().and_then(|page| element_at(&page.body, path)).cloned() else { return };
+        let mut breakpoints = self.doc.site().breakpoints.clone();
+        breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
+        let scope = self.props.scope.as_ref().and_then(|id| breakpoints.iter().position(|b| b.id == *id));
+        let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope };
+        let path = path.clone();
+        let command = match edit {
+            Edit::Tag(tag) => Command::SetTag { path, tag },
+            Edit::AskImage => {
+                self.image = Some(ImageDialog::for_element(path));
+                return;
+            }
+            Edit::Name(name, group) => Command::SetName { path, name, group: Some(group) },
+            Edit::Text(text, group) => Command::SetText { path, text, group: Some(group) },
+            Edit::Alt(alt) => match &element.tag {
+                Tag::Img { src, .. } => Command::SetTag { path, tag: Tag::Img { src: src.clone(), alt } },
+                _ => return,
+            },
+            Edit::Href(href) => Command::SetTag { path, tag: Tag::A { href } },
+            Edit::Heads(scope) => Command::SetTag { path, tag: Tag::Th { scope } },
+            Edit::Layout(change) => {
+                let mut layout = facts.layout();
+                change(&mut layout);
+                layout_command(&facts, path, Some(layout))
+            }
+            Edit::Width(length) => width_command(&facts, path, Some(length)),
+            Edit::Height(length) => Command::SetHeight { path, length },
+            Edit::Style(change) => {
+                let mut style = element.style.clone();
+                change(&mut style);
+                Command::SetStyle { path, style }
+            }
+            Edit::Clear(Field::Layout) => layout_command(&facts, path, None),
+            Edit::Clear(Field::Width) => width_command(&facts, path, None),
+            Edit::Say(sentence) => {
+                self.status = sentence;
+                return;
+            }
+        };
+        if let Err(why) = self.apply(command) {
+            self.status = format!("{} {why}", tr("Couldn't change the page:"));
+        }
+    }
+}
+
+/// Sets (`Some`) or clears (`None`) the layout at the chosen width.
+fn layout_command(facts: &Facts, path: ElementPath, layout: Option<Layout>) -> Command {
+    match (facts.scope.and_then(|at| facts.breakpoints.get(at)), layout) {
+        (None, layout) => Command::SetLayout { path, layout: layout.unwrap_or_default() },
+        (Some(breakpoint), layout) => override_command(facts, path, breakpoint, |o| o.layout = layout),
+    }
+}
+
+/// Sets (`Some`) or clears (`None`) the width at the chosen width.
+fn width_command(facts: &Facts, path: ElementPath, length: Option<Length>) -> Command {
+    match (facts.scope.and_then(|at| facts.breakpoints.get(at)), length) {
+        (None, length) => Command::SetWidth { path, length: length.unwrap_or_default() },
+        (Some(breakpoint), length) => override_command(facts, path, breakpoint, |o| o.width = length),
+    }
+}
+
+/// The element's override at `breakpoint` with `change` made to it (the other field kept), or no
+/// override when both fields are then empty.
+fn override_command(facts: &Facts, path: ElementPath, breakpoint: &Breakpoint, change: impl FnOnce(&mut Overrides)) -> Command {
+    let mut overrides = facts.element.at.get(&breakpoint.id).cloned().unwrap_or_default();
+    change(&mut overrides);
+    let empty = overrides.layout.is_none() && overrides.width.is_none();
+    Command::SetOverride { path, breakpoint: breakpoint.id.clone(), overrides: (!empty).then_some(overrides) }
+}
+
+// -------------------------------------------------------------------------------------------
+// Small widgets
+
+/// A labelled group of fields: a node for assistive technology, with a heading.
+fn group(ui: &mut Ui, title: &'static str, add: impl FnOnce(&mut Ui)) {
+    ui.add_space(8.0);
+    ui.scope(|ui| {
+        ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+            node.set_role(Role::Group);
+            node.set_label(title);
+        });
+        let heading = ui.add(Label::new(RichText::new(title).heading()));
+        ui.ctx().accesskit_node_builder(heading.id, |node| {
+            node.set_role(Role::Heading);
+            node.set_level(3);
+            node.set_label(title);
+        });
+        add(ui);
+    });
+}
+
+/// A line of explanation under a field.
+fn note(ui: &mut Ui, text: &str) {
+    ui.add(Label::new(RichText::new(text).small().weak()));
+}
+
+/// A question with a radio button for each answer. Returns the answer picked now, if it is not the
+/// one already chosen.
+fn radios(ui: &mut Ui, question: &'static str, answers: &[&'static str], selected: usize) -> Option<usize> {
+    let mut picked = None;
+    ui.scope(|ui| {
+        ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+            node.set_role(Role::RadioGroup);
+            node.set_label(question);
+        });
+        ui.label(question);
+        ui.horizontal_wrapped(|ui| {
+            for (index, answer) in answers.iter().enumerate() {
+                if ui.radio(index == selected, *answer).clicked() && index != selected {
+                    picked = Some(index);
+                }
+            }
+        });
+    });
+    picked
+}
+
+/// What a text field returned this frame.
+struct Typed {
+    /// The text, once it is to be applied.
+    commit: Option<String>,
+    /// What the field shows.
+    text: String,
+    focused: bool,
+}
+
+/// A single-line text field that applies when it is left (Enter, Tab or a click elsewhere) and
+/// not when Esc leaves it. While it has the keyboard it keeps what is typed; otherwise it shows
+/// `current`.
+fn text_on_leave(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label: &'static str, current: &str, enabled: bool) -> Typed {
+    let id = ui.make_persistent_id(("webcraft-text", key));
+    let had_focus = ui.memory(|m| m.has_focus(id));
+    let mut text = if had_focus { state.texts.get(&id).cloned().unwrap_or_else(|| current.to_owned()) } else { current.to_owned() };
+    let name = ui.label(label);
+    let response = ui.add_enabled(enabled, TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(name.id);
+    let mut commit = None;
+    if response.lost_focus() {
+        let kept = state.texts.remove(&id).unwrap_or_else(|| text.clone());
+        if !ui.input(|i| i.key_pressed(Key::Escape)) && kept != current {
+            commit = Some(kept);
+        }
+    } else if response.has_focus() {
+        state.texts.insert(id, text.clone());
+    }
+    Typed { commit, text, focused: response.has_focus() }
+}
+
+/// A text field that applies as you type. Each time it gains the keyboard it starts a typing
+/// group, so that one stay in the field is one undo step.
+fn text_as_typed(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label: &'static str, current: &str, rows: usize) -> Option<String> {
+    let id = ui.make_persistent_id(("webcraft-text", key));
+    let mut text = current.to_owned();
+    let name = ui.label(label);
+    let field = if rows > 1 { TextEdit::multiline(&mut text).desired_rows(rows) } else { TextEdit::singleline(&mut text) };
+    let response = ui.add(field.id(id).desired_width(f32::INFINITY)).labelled_by(name.id);
+    if response.gained_focus() {
+        state.new_group();
+    }
+    state.live_focus = state.live_focus || response.has_focus();
+    response.changed().then_some(text)
+}
+
+/// A number field: type, use the arrow keys or drag. The edit is returned once, on Enter, when
+/// the keyboard leaves it, at the end of a drag, or for each arrow key step; while it is dragged
+/// the field shows the value being dragged.
+fn number(
+    state: &mut PropertiesState,
+    ui: &mut Ui,
+    key: &'static str,
+    label: &'static str,
+    current: f64,
+    range: RangeInclusive<f64>,
+    enabled: bool,
+) -> Option<f64> {
+    let id = ui.make_persistent_id(("webcraft-number", key));
+    let mut value = state.numbers.get(&id).copied().unwrap_or(current);
+    let name = ui.label(label);
+    let response = ui.add_enabled(enabled, DragValue::new(&mut value).range(range).speed(1.0).update_while_editing(false)).labelled_by(name.id);
+    if response.changed() {
+        state.numbers.insert(id, value);
+    }
+    let done = response.drag_stopped() || response.lost_focus() || (response.changed() && !response.dragged());
+    if !done {
+        return None;
+    }
+    let shown = state.numbers.remove(&id).unwrap_or(value);
+    (shown != current).then_some(shown)
+}
+
+// -------------------------------------------------------------------------------------------
+// The groups
+
+/// "Changes apply to": All widths, or one breakpoint.
+fn scope_picker(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts) {
+    let mut entries = vec![tr("All widths").to_owned()];
+    entries.extend(facts.breakpoints.iter().map(breakpoint_text));
+    let before = facts.scope.map_or(0, |at| at + 1);
+    let mut selected = before;
+    let response =
+        craft_ui::ComboBox::new("webcraft-scope", tr("Changes apply to")).show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str());
+    if response.changed() && selected != before {
+        state.scope = selected.checked_sub(1).and_then(|at| facts.breakpoints.get(at)).map(|b| b.id.clone());
+    }
+}
+
+fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
+    group(ui, tr("Element"), |ui| {
+        note(ui, tr("Same at every width."));
+        let element = facts.element;
+        let entries = tags::all(facts.open_slug);
+        let before = entries.iter().position(|(_, tag)| tags::same_kind(tag, &element.tag)).unwrap_or(0);
+        let mut selected = before;
+        let response = craft_ui::ComboBox::new("webcraft-tag", tr("Tag")).show_index(ui, &mut selected, entries.len(), |i| entries[i].0);
+        if std::mem::take(&mut state.focus_tag) {
+            response.request_focus();
+        }
+        if response.changed()
+            && selected != before
+            && let Some((_, tag)) = entries.get(selected)
+        {
+            match tag {
+                Tag::Img { .. } => edits.push(Edit::AskImage),
+                Tag::A { .. } => {
+                    edits.push(Edit::Tag(tag.clone()));
+                    edits.push(Edit::Say(tr("The link goes to this page; change it under Link.").to_owned()));
+                }
+                _ => edits.push(Edit::Tag(tag.clone())),
+            }
+        }
+        if let Some(name) = text_as_typed(state, ui, "name", tr("Name"), &element.name, 1) {
+            edits.push(Edit::Name(name, state.group));
+        }
+        if !matches!(element.tag, Tag::Img { .. })
+            && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
+        {
+            edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
+        }
+        match &element.tag {
+            Tag::Img { alt, .. } => alt_fields(ui, state, alt, edits),
+            Tag::A { href } => link_fields(ui, state, facts, href, edits),
+            Tag::Th { scope } => {
+                let heads = [tr("A column"), tr("A row")];
+                let selected = usize::from(*scope == Scope::Row);
+                if let Some(picked) = radios(ui, tr("Heads"), &heads, selected) {
+                    edits.push(Edit::Heads(if picked == 0 { Scope::Col } else { Scope::Row }));
+                }
+            }
+            _ => {}
+        }
+    });
+}
+
+fn alt_fields(ui: &mut Ui, state: &mut PropertiesState, alt: &Alt, edits: &mut Vec<Edit>) {
+    let Some(path) = state.context.as_ref().map(|c| c.1.clone()) else { return };
+    let decorative = matches!(alt, Alt::Decorative);
+    if let Alt::Text(text) = alt
+        && !text.is_empty()
+    {
+        state.alt = Some((path.clone(), text.clone()));
+    }
+    let current = match alt {
+        Alt::Text(text) => text.as_str(),
+        Alt::Decorative => "",
+    };
+    let typed = text_on_leave(state, ui, "alt", tr("Alt text"), current, !decorative);
+    if let Some(text) = typed.commit {
+        let text = text.trim().to_owned();
+        if text.is_empty() {
+            edits.push(Edit::Say(tr("Write what the image shows, or keep it decorative.").to_owned()));
+        } else {
+            edits.push(Edit::Alt(Alt::Text(text)));
+        }
+    }
+    let mut ticked = decorative;
+    if ui.checkbox(&mut ticked, tr("Decorative")).changed() {
+        if ticked {
+            edits.push(Edit::Alt(Alt::Decorative));
+        } else {
+            let remembered = state.alt.as_ref().filter(|(at, _)| *at == path).map(|(_, text)| text.clone());
+            match remembered {
+                Some(text) => edits.push(Edit::Alt(Alt::Text(text))),
+                None => edits.push(Edit::Say(tr("Write what the image shows, or keep it decorative.").to_owned())),
+            }
+        }
+    }
+}
+
+fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &Href, edits: &mut Vec<Edit>) {
+    let answers = [tr("A page of this site"), tr("An address")];
+    let selected = usize::from(matches!(href, Href::Url(_)));
+    if let Some(picked) = radios(ui, tr("Goes to"), &answers, selected) {
+        edits.push(Edit::Href(if picked == 0 { Href::Page(facts.open_slug.to_owned()) } else { Href::Url(String::new()) }));
+    }
+    match href {
+        Href::Page(slug) => {
+            let mut pages: Vec<(&str, &str)> = facts.pages.iter().map(|(slug, title)| (slug.as_str(), title.as_str())).collect();
+            // A link to a page that is gone still shows where it points.
+            if !pages.iter().any(|(page, _)| page == slug) {
+                pages.push((slug, slug));
+            }
+            let before = pages.iter().position(|(page, _)| page == slug).unwrap_or(0);
+            let mut chosen = before;
+            let response = craft_ui::ComboBox::new("webcraft-page", tr("Page")).show_index(ui, &mut chosen, pages.len(), |i| pages[i].1);
+            if response.changed()
+                && chosen != before
+                && let Some((page, _)) = pages.get(chosen)
+            {
+                edits.push(Edit::Href(Href::Page((*page).to_owned())));
+            }
+        }
+        Href::Url(url) => {
+            let typed = text_on_leave(state, ui, "url", tr("Address"), url, true);
+            if let Some(text) = typed.commit {
+                if runs_code(&text) {
+                    state.url_refused = true;
+                } else {
+                    state.url_refused = false;
+                    edits.push(Edit::Href(Href::Url(text)));
+                }
+            }
+            if typed.focused {
+                state.url_refused = false;
+            }
+            if (typed.focused && runs_code(&typed.text)) || state.url_refused {
+                note(ui, tr("Export refuses links that run code."));
+            }
+        }
+    }
+}
+
+fn layout_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
+    group(ui, tr("Layout"), |ui| {
+        let layout = facts.layout();
+        let kinds = [tr("In normal flow"), tr("In a row or column"), tr("In a grid")];
+        let kind = match layout {
+            Layout::Flow => 0,
+            Layout::Stack(_) => 1,
+            Layout::Grid(_) => 2,
+        };
+        if let Some(picked) = radios(ui, tr("Arrange children"), &kinds, kind) {
+            edits.push(Edit::Layout(Box::new(move |layout| *layout = switch(layout, picked))));
+        }
+        match &layout {
+            Layout::Flow => {}
+            Layout::Stack(stack) => stack_fields(ui, state, stack, edits),
+            Layout::Grid(grid) => grid_fields(ui, state, grid, edits),
+        }
+        note(ui, &facts.source(Field::Layout));
+        if facts.scope.is_some() {
+            clear_button(ui, facts, Field::Layout, tr("layout"), edits);
+        }
+    });
+}
+
+/// The layout of another kind, keeping the gap and padding the two have in common.
+fn switch(layout: &Layout, kind: usize) -> Layout {
+    let (gap, padding) = match layout {
+        Layout::Flow => (0.0, [0.0; 4]),
+        Layout::Stack(s) => (s.gap, s.padding),
+        Layout::Grid(g) => (g.gap, g.padding),
+    };
+    match (kind, layout) {
+        (0, _) => Layout::Flow,
+        (1, Layout::Stack(_)) | (2, Layout::Grid(_)) => layout.clone(),
+        (1, _) => Layout::Stack(Stack { gap, padding, ..Stack::default() }),
+        _ => Layout::Grid(Grid { columns: vec![Track::Fr(1.0)], gap, padding }),
+    }
+}
+
+fn stack_fields(ui: &mut Ui, state: &mut PropertiesState, stack: &Stack, edits: &mut Vec<Edit>) {
+    let directions = [tr("Row"), tr("Column")];
+    if let Some(picked) = radios(ui, tr("Direction"), &directions, usize::from(stack.direction == Direction::Column)) {
+        let direction = if picked == 0 { Direction::Row } else { Direction::Column };
+        edits.push(stack_edit(move |s| s.direction = direction));
+    }
+    gap_field(ui, state, stack.gap, edits);
+    let mut wrap = stack.wrap;
+    if ui.checkbox(&mut wrap, tr("Wrap")).changed() {
+        edits.push(stack_edit(move |s| s.wrap = wrap));
+    }
+    padding_fields(ui, state, stack.padding, edits);
+    let main = [tr("Start"), tr("Centre"), tr("End"), tr("Space between")];
+    let main_values = [Align::Start, Align::Center, Align::End, Align::SpaceBetween];
+    let selected = main_values.iter().position(|a| *a == stack.main).unwrap_or(0);
+    if let Some(picked) = radios(ui, tr("Align along"), &main, selected).and_then(|at| main_values.get(at).copied()) {
+        edits.push(stack_edit(move |s| s.main = picked));
+    }
+    let cross = [tr("Start"), tr("Centre"), tr("End"), tr("Stretch")];
+    let cross_values = [Align::Start, Align::Center, Align::End, Align::Stretch];
+    let selected = cross_values.iter().position(|a| *a == stack.cross).unwrap_or(0);
+    if let Some(picked) = radios(ui, tr("Align across"), &cross, selected).and_then(|at| cross_values.get(at).copied()) {
+        edits.push(stack_edit(move |s| s.cross = picked));
+    }
+}
+
+fn grid_fields(ui: &mut Ui, state: &mut PropertiesState, grid: &Grid, edits: &mut Vec<Edit>) {
+    let typed = text_on_leave(state, ui, "columns", tr("Columns"), &columns::format(&grid.columns), true);
+    if let Some(text) = typed.commit {
+        match columns::parse(&text) {
+            Ok(tracks) => {
+                state.columns_error = None;
+                edits.push(Edit::Layout(Box::new(move |layout| {
+                    if let Layout::Grid(grid) = layout {
+                        grid.columns = tracks;
+                    }
+                })));
+            }
+            Err(why) => state.columns_error = Some(why),
+        }
+    }
+    if typed.focused {
+        state.columns_error = None;
+    }
+    let shown = if typed.focused { columns::parse(&typed.text).err() } else { state.columns_error.clone() };
+    if let Some(why) = shown {
+        note(ui, &columns_message(&why));
+    }
+    gap_field(ui, state, grid.gap, edits);
+    padding_fields(ui, state, grid.padding, edits);
+}
+
+/// What is wrong with the text of a Columns field, as a sentence.
+fn columns_message(why: &ColumnsError) -> String {
+    match why {
+        ColumnsError::Empty => tr("Write at least one column, like 1fr.").to_owned(),
+        ColumnsError::TooMany => tr("A grid can have at most 12 columns.").to_owned(),
+        ColumnsError::BadSize(word) => {
+            let mut text = String::new();
+            text.push(LEFT_QUOTE);
+            text.push_str(word);
+            text.push(RIGHT_QUOTE);
+            text.push(' ');
+            text.push_str(tr("isn't a column size. Use fr, px or auto."));
+            text
+        }
+    }
+}
+
+/// An edit to the stack of a layout that is one (a layout of another kind is left alone).
+fn stack_edit(change: impl FnOnce(&mut Stack) + 'static) -> Edit {
+    Edit::Layout(Box::new(move |layout| {
+        if let Layout::Stack(stack) = layout {
+            change(stack);
+        }
+    }))
+}
+
+fn gap_field(ui: &mut Ui, state: &mut PropertiesState, gap: f64, edits: &mut Vec<Edit>) {
+    let changed = ui.horizontal(|ui| number(state, ui, "gap", tr("Gap"), gap, 0.0..=MAX_PX, true)).inner;
+    if let Some(gap) = changed {
+        edits.push(Edit::Layout(Box::new(move |layout| match layout {
+            Layout::Stack(s) => s.gap = gap,
+            Layout::Grid(g) => g.gap = gap,
+            Layout::Flow => {}
+        })));
+    }
+}
+
+fn padding_fields(ui: &mut Ui, state: &mut PropertiesState, padding: [f64; 4], edits: &mut Vec<Edit>) {
+    let sides = [
+        ("padding-top", tr("Padding top")),
+        ("padding-right", tr("Padding right")),
+        ("padding-bottom", tr("Padding bottom")),
+        ("padding-left", tr("Padding left")),
+    ];
+    for (side, (key, label)) in sides.into_iter().enumerate() {
+        let changed = ui.horizontal(|ui| number(state, ui, key, label, padding.get(side).copied().unwrap_or(0.0), 0.0..=MAX_PX, true)).inner;
+        if let Some(value) = changed {
+            edits.push(Edit::Layout(Box::new(move |layout| {
+                let padding = match layout {
+                    Layout::Stack(s) => &mut s.padding,
+                    Layout::Grid(g) => &mut g.padding,
+                    Layout::Flow => return,
+                };
+                if let Some(slot) = padding.get_mut(side) {
+                    *slot = value;
+                }
+            })));
+        }
+    }
+}
+
+/// "Use smaller widths' value", for a field that the chosen width sets itself. Its name says which
+/// field, so that the two buttons are told apart.
+fn clear_button(ui: &mut Ui, facts: &Facts, field: Field, what: &'static str, edits: &mut Vec<Edit>) {
+    let label = tr("Use smaller widths' value");
+    let response = ui.add_enabled(facts.overridden(field), Button::new(label));
+    let name = format!("{} ({})", label, what);
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(name));
+    if response.clicked() {
+        edits.push(Edit::Clear(field));
+    }
+}
+
+fn size_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
+    group(ui, tr("Size"), |ui| {
+        if let Some(length) = length_fields(ui, state, "width", tr("Width"), tr("Width in px"), facts.width()) {
+            edits.push(Edit::Width(length));
+        }
+        note(ui, &facts.source(Field::Width));
+        if facts.scope.is_some() {
+            clear_button(ui, facts, Field::Width, tr("width"), edits);
+        }
+        if let Some(length) = length_fields(ui, state, "height", tr("Height"), tr("Height in px"), facts.element.height) {
+            edits.push(Edit::Height(length));
+        }
+        note(ui, tr("Same at every width."));
+    });
+}
+
+/// A size: how it is decided (Natural size, Fill, Fixed, Fill up to) and, for the last two, the
+/// number of px. Returns the new size.
+fn length_fields(
+    ui: &mut Ui,
+    state: &mut PropertiesState,
+    key: &'static str,
+    label: &'static str,
+    px_label: &'static str,
+    current: Length,
+) -> Option<Length> {
+    let kinds = [tr("Natural size"), tr("Fill"), tr("Fixed"), tr("Fill up to")];
+    let (kind, px) = match current {
+        Length::Auto => (0, None),
+        Length::Fill => (1, None),
+        Length::Px(n) => (2, Some(n)),
+        Length::Max(n) => (3, Some(n)),
+    };
+    let mut selected = kind;
+    let response = craft_ui::ComboBox::new(("webcraft-length", key), label).show_index(ui, &mut selected, kinds.len(), |i| kinds[i]);
+    let mut result = None;
+    if response.changed() && selected != kind {
+        let n = px.unwrap_or(SIZE_START);
+        result = Some(match selected {
+            0 => Length::Auto,
+            1 => Length::Fill,
+            2 => Length::Px(n),
+            _ => Length::Max(n),
+        });
+    }
+    if let Some(n) = px
+        && let Some(value) = ui.horizontal(|ui| number(state, ui, key, px_label, n, 0.0..=MAX_PX, true)).inner
+    {
+        result = Some(if kind == 2 { Length::Px(value) } else { Length::Max(value) });
+    }
+    result
+}
+
+fn style_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
+    group(ui, tr("Style"), |ui| {
+        note(ui, tr("Same at every width."));
+        let style = &facts.element.style;
+        let colour = |text: String| (!text.trim().is_empty()).then(|| text.trim().to_owned());
+        if let Some(text) = text_on_leave(state, ui, "background", tr("Background"), style.background.as_deref().unwrap_or_default(), true).commit {
+            edits.push(Edit::Style(Box::new(move |s| s.background = colour(text))));
+        }
+        if let Some(text) = text_on_leave(state, ui, "color", tr("Text colour"), style.color.as_deref().unwrap_or_default(), true).commit {
+            edits.push(Edit::Style(Box::new(move |s| s.color = colour(text))));
+        }
+        let default = style.font_size.is_none();
+        let size = style.font_size.unwrap_or(FONT_START);
+        if let Some(value) = ui.horizontal(|ui| number(state, ui, "font-size", tr("Font size"), size, FONT_PX, !default)).inner {
+            edits.push(Edit::Style(Box::new(move |s| s.font_size = Some(value))));
+        }
+        let mut ticked = default;
+        if ui.checkbox(&mut ticked, tr("Default")).changed() {
+            edits.push(Edit::Style(Box::new(move |s| s.font_size = if ticked { None } else { Some(FONT_START) })));
+        }
+    });
+}

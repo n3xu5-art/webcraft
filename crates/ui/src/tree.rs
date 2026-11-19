@@ -17,10 +17,13 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use egui::accesskit::{self, NodeId, Role};
+use egui::text::LayoutJob;
 use egui::{Color32, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextStyle, Ui, UiBuilder, vec2};
 
 /// How far each level is indented, in points.
 pub const INDENT: f32 = 16.0;
+/// What a label too long for its row ends with.
+const ELLIPSIS: char = '…';
 
 /// One line of the tree. A row is drawn only when all of its ancestors are expanded.
 #[derive(Clone, Debug, PartialEq)]
@@ -140,8 +143,8 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
         self.actions(ui, tree_id, &visible, &mut events);
 
         let selected_slot = self.selected.and_then(|id| visible.iter().position(|i| self.rows.get(*i).is_some_and(|r| r.id == *id)));
-        self.paint(ui, rect, row_h, &visible, selected_slot, focused);
-        self.publish(ui, tree_id, rect, row_h, &visible, selected_slot);
+        let elided = self.paint(ui, rect, row_h, &visible, selected_slot, focused);
+        self.publish(ui, tree_id, rect, row_h, &visible, selected_slot, &elided);
         if self.reveal
             && let Some(slot) = selected_slot
         {
@@ -277,7 +280,9 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
         }
     }
 
-    fn paint(&self, ui: &Ui, rect: Rect, row_h: f32, visible: &[usize], selected_slot: Option<usize>, focused: bool) {
+    /// Draws the rows and returns which of them (by index into the rows) had to be cut.
+    fn paint(&self, ui: &Ui, rect: Rect, row_h: f32, visible: &[usize], selected_slot: Option<usize>, focused: bool) -> HashSet<usize> {
+        let mut elided = HashSet::new();
         let painter = ui.painter();
         let visuals = ui.visuals();
         let font = FontId::proportional(ui.text_style_height(&TextStyle::Body));
@@ -300,8 +305,17 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
                 let centre = Pos2::new(left + INDENT / 2.0, band.center().y);
                 painter.add(triangle(centre, self.expanded.contains(&row.id), ink));
             }
-            let galley = painter.layout_no_wrap(row.label.clone(), font.clone(), ink);
-            let at = Pos2::new(left + INDENT + 2.0, band.center().y - galley.size().y / 2.0);
+            // A label wider than the row is cut with an ellipsis at the row's edge.
+            let x = left + INDENT + 2.0;
+            let mut job = LayoutJob::simple(row.label.clone(), font.clone(), ink, (band.right() - x - 2.0).max(0.0));
+            job.wrap.max_rows = 1;
+            job.wrap.break_anywhere = true;
+            job.wrap.overflow_character = Some(ELLIPSIS);
+            let galley = painter.layout_job(job);
+            if galley.elided {
+                elided.insert(*index);
+            }
+            let at = Pos2::new(x, band.center().y - galley.size().y / 2.0);
             painter.galley(at, galley, ink);
         }
         if focused {
@@ -311,11 +325,13 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
             };
             painter.rect_stroke(ring, 2.0, Stroke::new(2.0, visuals.selection.stroke.color), StrokeKind::Inside);
         }
+        elided
     }
 
     /// The nodes for assistive technology: the tree, then one `TreeItem` per visible row, as its
     /// children.
-    fn publish(&self, ui: &mut Ui, tree_id: Id, rect: Rect, row_h: f32, visible: &[usize], selected_slot: Option<usize>) {
+    #[allow(clippy::too_many_arguments)]
+    fn publish(&self, ui: &mut Ui, tree_id: Id, rect: Rect, row_h: f32, visible: &[usize], selected_slot: Option<usize>, elided: &HashSet<usize>) {
         let ctx = ui.ctx().clone();
         let sets = sibling_sets(self.rows);
         let row_ids: Vec<Id> = visible.iter().filter_map(|i| self.rows.get(*i)).map(|r| tree_id.with(&r.id)).collect();
@@ -333,7 +349,10 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
         for (slot, index) in visible.iter().enumerate() {
             let (Some(row), Some(id)) = (self.rows.get(*index), row_ids.get(slot)) else { continue };
             let band = row_rect(rect, row_h, slot);
-            rows.interact(band, *id, Sense::hover());
+            let response = rows.interact(band, *id, Sense::hover());
+            if elided.contains(index) {
+                response.on_hover_text(row.label.as_str());
+            }
             let (position, size) = sets.get(*index).copied().unwrap_or((1, 1));
             let selected = selected_slot == Some(slot);
             let open = self.expanded.contains(&row.id);

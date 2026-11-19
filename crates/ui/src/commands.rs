@@ -5,9 +5,10 @@
 use craft_keymap::{Bindable, Binding, CommandRef, Keymap, Platform, Scope, Scopes};
 use craft_menu::{Item, ItemRole, Menu, MenuBar, MenuRole, Node};
 
-use webcraft_model::{Alt, Href, Scope as HeaderScope, Tag};
+use webcraft_model::Tag;
 
 use crate::regions::Region;
+use crate::tags;
 use crate::tr;
 
 pub const FILE_NEW: &str = "file.new";
@@ -27,7 +28,7 @@ pub const ELEMENT_MOVE_UP: &str = "element.move_up";
 pub const ELEMENT_MOVE_DOWN: &str = "element.move_down";
 pub const ELEMENT_MOVE_OUT: &str = "element.move_out";
 pub const ELEMENT_MOVE_IN: &str = "element.move_in";
-/// `insert.0` and on: the index into [`insertables`].
+/// `insert.0` and on: the index into [`tags::all`].
 pub const INSERT: &str = "insert.";
 pub const HELP_ABOUT: &str = "help.about";
 pub const APP_QUIT: &str = "app.quit";
@@ -111,45 +112,6 @@ pub fn keymap(platform: Platform) -> Keymap {
     Keymap::new(catalog, Scopes::new().with_panel_fallthrough(false), platform)
 }
 
-/// What the Insert menu offers, in the order of `Tag`'s variants: the words people read and the
-/// tag a new element starts as. `slug` is the open page's, which a new link points at. An image
-/// starts with a placeholder: it is only inserted once its alt text has been decided.
-pub fn insertables(slug: &str) -> Vec<(&'static str, Tag)> {
-    vec![
-        (tr("Header"), Tag::Header),
-        (tr("Navigation"), Tag::Nav),
-        (tr("Main content"), Tag::Main),
-        (tr("Section"), Tag::Section),
-        (tr("Article"), Tag::Article),
-        (tr("Aside"), Tag::Aside),
-        (tr("Footer"), Tag::Footer),
-        (tr("Box"), Tag::Div),
-        (tr("Heading 1"), Tag::Heading(1)),
-        (tr("Heading 2"), Tag::Heading(2)),
-        (tr("Heading 3"), Tag::Heading(3)),
-        (tr("Heading 4"), Tag::Heading(4)),
-        (tr("Heading 5"), Tag::Heading(5)),
-        (tr("Heading 6"), Tag::Heading(6)),
-        (tr("Paragraph"), Tag::P),
-        (tr("Bulleted list"), Tag::Ul),
-        (tr("Numbered list"), Tag::Ol),
-        (tr("List item"), Tag::Li),
-        (tr("Link"), Tag::A { href: Href::Page(slug.to_owned()) }),
-        (tr("Button"), Tag::Button),
-        (tr("Image"), Tag::Img { src: String::new(), alt: Alt::Decorative }),
-        (tr("Figure"), Tag::Figure),
-        (tr("Caption"), Tag::Figcaption),
-        (tr("Quote"), Tag::Blockquote),
-        (tr("Table"), Tag::Table),
-        (tr("Table caption"), Tag::Caption),
-        (tr("Table head"), Tag::Thead),
-        (tr("Table body"), Tag::Tbody),
-        (tr("Table row"), Tag::Tr),
-        (tr("Header cell"), Tag::Th { scope: HeaderScope::Col }),
-        (tr("Cell"), Tag::Td),
-    ]
-}
-
 /// Whether choosing this Insert item asks for something first (an image's alt text).
 pub fn needs_question(tag: &Tag) -> bool {
     matches!(tag, Tag::Img { .. })
@@ -205,7 +167,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
     .role(MenuRole::Edit);
     let insert = Menu::new(
         tr("Insert"),
-        insertables("")
+        tags::all("")
             .iter()
             .enumerate()
             .map(|(index, (label, _))| Node::Item(Item::new(CommandRef::new(format!("{INSERT}{index}")), *label)))

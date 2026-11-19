@@ -88,21 +88,53 @@ impl eframe::App for Editor {
     }
 }
 
+/// What the command line asked for: `webcraft-editor [file] [--select path]`.
+#[derive(Default)]
+struct Args {
+    open: Option<PathBuf>,
+    select: Option<String>,
+}
+
+impl Args {
+    /// The first argument that isn't an option is the file to open. `--select <path>` (or
+    /// `--select=<path>`) names an element to select once it is open, as child indices joined by
+    /// `/`: `1/0` is the first child of the second top-level element.
+    fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Args {
+        let mut parsed = Args::default();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            let text = arg.to_string_lossy().into_owned();
+            if text == "--select" {
+                parsed.select = args.next().map(|path| path.to_string_lossy().into_owned());
+            } else if let Some(path) = text.strip_prefix("--select=") {
+                parsed.select = Some(path.to_owned());
+            } else if parsed.open.is_none() {
+                parsed.open = Some(PathBuf::from(arg));
+            }
+        }
+        parsed
+    }
+}
+
 /// The editor as it starts: the recent files, and the site in `open` (the first command-line
-/// argument) if there is one. A file that can't be read leaves a new site, with the reason in the
-/// status line.
-fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>) -> App {
+/// argument) if there is one, with the element at `select` selected. A file that can't be read
+/// leaves a new site, and a path that selects nothing leaves nothing selected, each with the
+/// reason in the status line.
+fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>, select: Option<&str>) -> App {
     let mut app = App::new(files);
     app.set_recent(recent);
     if let Some(path) = open {
         app.open_file(path);
     }
+    if let Some(path) = select {
+        app.select_path(path);
+    }
     app
 }
 
 fn main() -> eframe::Result {
-    // `webcraft-editor site.webcraft` opens that file.
-    let open: Option<PathBuf> = std::env::args_os().nth(1).map(PathBuf::from);
+    // `webcraft-editor site.webcraft` opens that file; `--select 1/0` selects an element in it.
+    let Args { open, select } = Args::parse(std::env::args_os().skip(1));
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);
 
     let mut viewport = egui::ViewportBuilder::default()
@@ -126,7 +158,7 @@ fn main() -> eframe::Result {
             let ctx = cc.egui_ctx.clone();
             let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(move || ctx.request_repaint()))));
             #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-            let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get().recent.clone(), open.as_deref());
+            let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get().recent.clone(), open.as_deref(), select.as_deref());
 
             // macOS: the platform's menu bar, installed once from this closure so that winit's
             // default one doesn't stay up. If the system refuses, the in-window bar stays.
@@ -174,19 +206,66 @@ mod tests {
         let text = webcraft_edit::Document::new(site).to_json().unwrap();
         assert!(desktop().write(&path, &text).is_ok());
 
-        let app = start(desktop(), Vec::new(), Some(&path));
+        let app = start(desktop(), Vec::new(), Some(&path), None);
         assert_eq!(app.document().site().name, "Kept");
         assert_eq!(app.path(), Some(path.as_path()));
         assert!(!app.is_edited());
         assert!(app.status().starts_with("Opened"), "{}", app.status());
 
         let missing = path.with_file_name("nothing.webcraft");
-        let app = start(desktop(), Vec::new(), Some(&missing));
+        let app = start(desktop(), Vec::new(), Some(&missing), None);
         assert_eq!(app.document().site().name, "Untitled", "a new site");
         assert_eq!(app.path(), None);
         assert!(app.status().starts_with("Couldn't open") && app.status().contains("nothing.webcraft"), "{}", app.status());
 
-        let app = start(desktop(), Vec::new(), None);
+        let app = start(desktop(), Vec::new(), None, None);
         assert_eq!(app.status(), "Ready.");
+    }
+
+    #[test]
+    fn select_picks_an_element_at_start_up_and_a_bad_path_says_why() {
+        use webcraft_edit::{Command, Document};
+        use webcraft_model::{Element, Tag};
+
+        let mut doc = Document::new(webcraft_ui::blank_site());
+        let add = |doc: &mut Document, parent: Vec<usize>, index: usize, tag: Tag| {
+            assert!(doc.apply(Command::Add { parent, index, element: Element::new(tag, "") }).is_ok());
+        };
+        add(&mut doc, vec![], 0, Tag::Header);
+        add(&mut doc, vec![], 1, Tag::Main);
+        add(&mut doc, vec![1], 0, Tag::Heading(1));
+        let path = scratch("select").join("two.webcraft");
+        assert!(desktop().write(&path, &doc.to_json().unwrap()).is_ok());
+
+        let app = start(desktop(), Vec::new(), Some(&path), Some("1/0"));
+        assert_eq!(app.document().selection(), Some(&vec![1, 0]));
+        assert!(app.status().starts_with("Selected"), "{}", app.status());
+        let app = start(desktop(), Vec::new(), Some(&path), Some("0"));
+        assert_eq!(app.document().selection(), Some(&vec![0]));
+
+        for (bad, why) in [
+            ("1/5", "there is no element"),
+            ("7", "there is no element"),
+            ("one", "numbers joined by /"),
+            ("", "numbers joined by /"),
+            ("1//0", "numbers joined by /"),
+        ] {
+            let app = start(desktop(), Vec::new(), Some(&path), Some(bad));
+            assert_eq!(app.document().selection(), None, "{bad:?} selects nothing");
+            assert!(app.status().starts_with("Couldn't select") && app.status().contains(why), "{bad:?}: {}", app.status());
+        }
+    }
+
+    #[test]
+    fn the_command_line_is_a_file_and_an_optional_select() {
+        let parse = |args: &[&str]| Args::parse(args.iter().map(std::ffi::OsString::from));
+        let args = parse(&["site.webcraft", "--select", "1/0"]);
+        assert_eq!((args.open.as_deref(), args.select.as_deref()), (Some(Path::new("site.webcraft")), Some("1/0")));
+        let args = parse(&["--select=2", "site.webcraft"]);
+        assert_eq!((args.open.as_deref(), args.select.as_deref()), (Some(Path::new("site.webcraft")), Some("2")));
+        let args = parse(&[]);
+        assert!(args.open.is_none() && args.select.is_none());
+        let args = parse(&["--select"]);
+        assert!(args.open.is_none() && args.select.is_none(), "a --select with no path asks for nothing");
     }
 }

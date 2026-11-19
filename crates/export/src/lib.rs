@@ -79,6 +79,15 @@ pub struct OutFile {
     pub contents: String,
 }
 
+/// Whether a link address would run code (`javascript:`, `vbscript:` or `data:`, ignoring case,
+/// spaces and control characters a browser would skip). Export refuses these; the editor uses the
+/// same rule to refuse them as they're typed.
+pub fn runs_code(address: &str) -> bool {
+    let scheme: String = address.trim_start().chars().filter(|c| !c.is_ascii_whitespace() && !c.is_control()).take(11).collect();
+    let scheme = scheme.to_ascii_lowercase();
+    scheme.starts_with("javascript:") || scheme.starts_with("vbscript:") || scheme.starts_with("data:")
+}
+
 /// Exports every page and the stylesheet. Pages come first, in site order; the stylesheet last.
 pub fn export(site: &Site) -> Result<Vec<OutFile>, ExportError> {
     let slugs = check_pages(site)?;
@@ -274,9 +283,7 @@ impl PageOut<'_> {
                 }
             }
             Href::Url(u) => {
-                let scheme: String = u.trim_start().chars().filter(|c| !c.is_ascii_whitespace() && !c.is_control()).take(11).collect();
-                let scheme = scheme.to_ascii_lowercase();
-                if scheme.starts_with("javascript:") || scheme.starts_with("vbscript:") || scheme.starts_with("data:") {
+                if runs_code(u) {
                     Err(ExportError::UnsafeHref(u.clone()))
                 } else {
                     Ok(u.clone())

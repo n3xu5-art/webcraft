@@ -14,6 +14,7 @@ use webcraft_model::{Alt, Element, Tag};
 
 use crate::App;
 use crate::commands;
+use crate::tags;
 use crate::tr;
 use crate::tree::{Event, Row, Shift, Tree};
 
@@ -48,6 +49,15 @@ pub struct ImageDialog {
     decorative: bool,
     /// The alt text field has not had the keyboard yet.
     fresh: bool,
+    /// The element that becomes an image when the question is answered; `None` for a new image.
+    target: Option<ElementPath>,
+}
+
+impl ImageDialog {
+    /// The question that comes before the element at `path` becomes an image.
+    pub(crate) fn for_element(path: ElementPath) -> Self {
+        ImageDialog { alt: String::new(), decorative: false, fresh: true, target: Some(path) }
+    }
 }
 
 impl LayersState {
@@ -181,7 +191,7 @@ fn collect_open(list: &[Element], path: &mut Vec<usize>, out: &mut HashSet<Eleme
     }
 }
 
-fn element_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a Element> {
+pub(crate) fn element_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a Element> {
     let (last, parents) = path.split_last()?;
     children_at(body, parents)?.get(*last)
 }
@@ -315,6 +325,21 @@ impl App {
         }
     }
 
+    /// Selects the element at `path`, child indices joined by `/` (`1/0` is the first child of the
+    /// second top-level element), as `webcraft-editor --select` asks at start-up. A path that
+    /// isn't one or doesn't exist is ignored, with the reason in the status line.
+    pub fn select_path(&mut self, path: &str) {
+        let indices: Result<Vec<usize>, _> = path.split('/').map(|part| part.trim().parse::<usize>()).collect();
+        let Ok(indices) = indices else {
+            self.status = format!("{} {}: {}", tr("Couldn't select"), path, tr("a path is numbers joined by /, like 1/0."));
+            return;
+        };
+        match self.doc.select(Some(indices)) {
+            Ok(()) => self.status = format!("{}: {}", tr("Selected"), path),
+            Err(why) => self.status = format!("{} {}: {}", tr("Couldn't select"), path, why),
+        }
+    }
+
     fn layer_event(&mut self, ctx: &Context, event: Event<ElementPath>) {
         let page = self.doc.page();
         match event {
@@ -354,7 +379,7 @@ impl App {
     // Commands on the selected element
 
     /// Applies a command and says what happened in the status line, or why it was refused.
-    fn change(&mut self, command: Command, done: &str) {
+    pub(crate) fn change(&mut self, command: Command, done: &str) {
         self.status = match self.apply(command) {
             Ok(()) => done.to_owned(),
             Err(why) => format!("{} {why}", tr("Couldn't change the page:")),
@@ -362,7 +387,7 @@ impl App {
     }
 
     /// Sends a command to the document and keeps the layer tree's open rows with their elements.
-    fn apply(&mut self, command: Command) -> Result<(), webcraft_edit::EditError> {
+    pub(crate) fn apply(&mut self, command: Command) -> Result<(), webcraft_edit::EditError> {
         self.doc.apply(command.clone())?;
         self.layers.follow(self.doc.page(), &command);
         Ok(())
@@ -431,9 +456,9 @@ impl App {
     /// alt text first.
     pub(crate) fn insert_item(&mut self, index: usize) {
         let slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let Some((label, tag)) = commands::insertables(&slug).into_iter().nth(index) else { return };
+        let Some((label, tag)) = tags::all(&slug).into_iter().nth(index) else { return };
         if commands::needs_question(&tag) {
-            self.image = Some(ImageDialog { alt: String::new(), decorative: false, fresh: true });
+            self.image = Some(ImageDialog { alt: String::new(), decorative: false, fresh: true, target: None });
         } else {
             self.insert_element(Element::new(tag, label), label);
         }
@@ -451,6 +476,16 @@ impl App {
         self.change(Command::Add { parent, index, element }, &done);
     }
 
+    /// After the question: the keyboard goes back to where it was asked from, the Tag box of the
+    /// properties or the layer tree.
+    fn give_back_keyboard(&mut self, dialog: &ImageDialog) {
+        if dialog.target.is_some() {
+            self.props.focus_tag();
+        } else {
+            self.layers.focus = true;
+        }
+    }
+
     /// The question about an image's alt text, while there is one: a modal with the alt text field
     /// focused, a "Decorative" box, Insert (only once one of the two is given) and Cancel. Esc
     /// cancels; Enter in the field inserts. Either way the keyboard goes back to the layer tree.
@@ -458,7 +493,8 @@ impl App {
         let Some(mut dialog) = self.image.take() else { return };
         let mut answer = None;
         egui::Modal::new(Id::unique("webcraft-image-dialog")).show(ctx, |ui| {
-            let name = tr("Insert an image");
+            let changing = dialog.target.is_some();
+            let name = if changing { tr("Change to an image") } else { tr("Insert an image") };
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
                 node.set_modal();
@@ -486,7 +522,7 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(ready, egui::Button::new(tr("Insert"))).clicked() {
+                if ui.add_enabled(ready, egui::Button::new(if changing { tr("Change") } else { tr("Insert") })).clicked() {
                     answer = Some(true);
                 }
                 if ui.button(tr("Cancel")).clicked() {
@@ -497,14 +533,20 @@ impl App {
         match answer {
             None => self.image = Some(dialog),
             Some(false) => {
-                self.layers.focus = true;
+                self.give_back_keyboard(&dialog);
                 self.status = tr("Cancelled.").to_owned();
             }
             Some(true) => {
-                self.layers.focus = true;
+                self.give_back_keyboard(&dialog);
                 let alt = if dialog.decorative { Alt::Decorative } else { Alt::Text(dialog.alt.trim().to_owned()) };
-                let label = tr("Image");
-                self.insert_element(Element::new(Tag::Img { src: String::new(), alt }, label), label);
+                let tag = Tag::Img { src: String::new(), alt };
+                match dialog.target {
+                    Some(path) => self.change(Command::SetTag { path, tag }, tr("Changed to an image.")),
+                    None => {
+                        let label = tr("Image");
+                        self.insert_element(Element::new(tag, label), label);
+                    }
+                }
             }
         }
     }

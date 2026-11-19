@@ -15,6 +15,7 @@ use webcraft_edit::Document;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::layers::{ImageDialog, LayersState};
+use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::blank_site;
 use crate::tr;
@@ -85,6 +86,8 @@ pub struct App {
     pub(crate) layers: LayersState,
     /// The question about a new image's alt text, while it is open.
     pub(crate) image: Option<ImageDialog>,
+    /// The properties form's own state: the width edits go to, and half-made edits.
+    pub(crate) props: PropertiesState,
 }
 
 impl App {
@@ -112,6 +115,7 @@ impl App {
             closing: false,
             layers: LayersState::default(),
             image: None,
+            props: PropertiesState::default(),
         }
     }
 
@@ -260,11 +264,11 @@ impl App {
         !shown
     }
 
-    fn undo(&mut self) {
+    pub(crate) fn undo(&mut self) {
         self.status = if self.doc.undo() { tr("Undone.") } else { tr("Nothing to undo.") }.to_owned();
     }
 
-    fn redo(&mut self) {
+    pub(crate) fn redo(&mut self) {
         self.status = if self.doc.redo() { tr("Redone.") } else { tr("Nothing to redo.") }.to_owned();
     }
 
@@ -318,6 +322,7 @@ impl App {
         self.problems = None;
         self.layers = LayersState::default();
         self.image = None;
+        self.props = PropertiesState::default();
     }
 
     fn open_path(&mut self, path: &Path) {
@@ -546,6 +551,9 @@ impl App {
             return;
         }
         let typing = ctx.text_edit_focused();
+        if typing {
+            self.field_undo_keys(ctx);
+        }
         let hits = match self.keymap.as_ref() {
             Some(keymap) => {
                 let panel = (self.focus == Some(Region::Layers)).then(|| Region::Layers.name());
@@ -634,6 +642,7 @@ impl App {
             Region::Pages => self.pages(ui),
             Region::Layers => self.layers(ui),
             Region::Problems => self.problems(ui),
+            Region::Properties => self.properties(ui),
             _ => {
                 if let Some(line) = region.coming() {
                     ui.label(line);
