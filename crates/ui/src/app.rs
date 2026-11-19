@@ -14,6 +14,7 @@ use webcraft_edit::Document;
 
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::files::{Answer, Ask, Choice, Files};
+use crate::layers::{ImageDialog, LayersState};
 use crate::regions::Region;
 use crate::site::blank_site;
 use crate::tr;
@@ -58,9 +59,9 @@ struct Problems {
 /// Changes to the site go through `document_mut().apply(..)`. To start on another document use
 /// [`App::open_document`], so that what is cached about the old one is dropped.
 pub struct App {
-    doc: Document,
+    pub(crate) doc: Document,
     /// Counts the documents opened, so caches know a document was replaced.
-    generation: u64,
+    pub(crate) generation: u64,
     path: Option<PathBuf>,
     /// The last save wrote nothing: the document counts as edited although `Document` says it is
     /// clean (it clears that before the file is written).
@@ -71,7 +72,7 @@ pub struct App {
     rects: [egui::Rect; 6],
     show_code: bool,
     show_problems: bool,
-    status: String,
+    pub(crate) status: String,
     recent: Vec<String>,
     history: Option<History>,
     problems: Option<Problems>,
@@ -80,6 +81,10 @@ pub struct App {
     title: String,
     native_menu: bool,
     closing: bool,
+    /// The layer tree's own state: which rows are open, and what to scroll to.
+    pub(crate) layers: LayersState,
+    /// The question about a new image's alt text, while it is open.
+    pub(crate) image: Option<ImageDialog>,
 }
 
 impl App {
@@ -105,6 +110,8 @@ impl App {
             title: String::new(),
             native_menu: false,
             closing: false,
+            layers: LayersState::default(),
+            image: None,
         }
     }
 
@@ -161,13 +168,14 @@ impl App {
 
     /// Whether a question is waiting for an answer: menus and shortcuts wait too.
     pub fn dialog_open(&self) -> bool {
-        !self.pending.is_empty()
+        !self.pending.is_empty() || self.image.is_some()
     }
 
     /// A number that changes whenever the menus would look different, for syncing a native menu.
     pub fn menu_state_hash(&self) -> u64 {
         let mut h = DefaultHasher::new();
         (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.dialog_open()).hash(&mut h);
+        self.doc.selection().is_some().hash(&mut h);
         self.recent.hash(&mut h);
         h.finish()
     }
@@ -175,7 +183,14 @@ impl App {
     /// The menus for `platform`, before it lays them out (`craft_menu::layout`).
     pub fn menu_bar(&self, platform: Platform) -> MenuBar {
         let (can_undo, can_redo) = self.history.map_or((false, false), |h| (h.can_undo, h.can_redo));
-        let state = MenuState { can_undo, can_redo, show_code: self.show_code, show_problems: self.show_problems, recent: &self.recent };
+        let state = MenuState {
+            can_undo,
+            can_redo,
+            has_selection: self.doc.selection().is_some(),
+            show_code: self.show_code,
+            show_problems: self.show_problems,
+            recent: &self.recent,
+        };
         commands::menu_bar(&commands::keymap(platform), &state)
     }
 
@@ -210,8 +225,21 @@ impl App {
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::VIEW_NEXT_AREA => self.step_focus(ctx, true),
             commands::VIEW_PREVIOUS_AREA => self.step_focus(ctx, false),
+            commands::ELEMENT_DELETE
+            | commands::ELEMENT_DUPLICATE
+            | commands::ELEMENT_MOVE_UP
+            | commands::ELEMENT_MOVE_DOWN
+            | commands::ELEMENT_MOVE_OUT
+            | commands::ELEMENT_MOVE_IN => {
+                self.element_command(command.id.as_str());
+            }
             commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
             commands::APP_QUIT => self.guard(ctx, After::Quit),
+            id if id.starts_with(commands::INSERT) => {
+                if let Some(index) = id.strip_prefix(commands::INSERT).and_then(|n| n.parse::<usize>().ok()) {
+                    self.insert_item(index);
+                }
+            }
             id => {
                 let recent = id.strip_prefix(commands::OPEN_RECENT).and_then(|n| n.parse::<usize>().ok()).and_then(|n| self.recent.get(n));
                 if let Some(path) = recent {
@@ -288,17 +316,31 @@ impl App {
         self.path = path;
         self.history = None;
         self.problems = None;
+        self.layers = LayersState::default();
+        self.image = None;
     }
 
     fn open_path(&mut self, path: &Path) {
-        let opened = self.files.read(path).and_then(|text| Document::open_json(&text).map_err(|e| e.to_string()));
-        match opened {
-            Ok(doc) => {
-                self.open_document(doc, Some(path.to_owned()));
-                self.remember(path);
-                self.status = format!("{}: {}", tr("Opened"), self.doc.site().name);
-            }
-            Err(why) => self.fail(&format!("{} {}", tr("Couldn't open"), path.display()), why),
+        if let Err(why) = self.load(path) {
+            self.fail(&format!("{} {}", tr("Couldn't open"), path.display()), why);
+        }
+    }
+
+    /// Reads the file at `path` and makes it the document, remembering it as a recent file.
+    fn load(&mut self, path: &Path) -> Result<(), String> {
+        let doc = self.files.read(path).and_then(|text| Document::open_json(&text).map_err(|e| e.to_string()))?;
+        self.open_document(doc, Some(path.to_owned()));
+        self.remember(path);
+        self.status = format!("{}: {}", tr("Opened"), self.doc.site().name);
+        Ok(())
+    }
+
+    /// Opens the file at `path` as File → Open does, for a path given when the editor starts. Nothing
+    /// is asked about the document it replaces. A file that can't be read leaves the document as it
+    /// is, with the reason in the status line.
+    pub fn open_file(&mut self, path: &Path) {
+        if let Err(why) = self.load(path) {
+            self.status = format!("{} {}: {why}", tr("Couldn't open"), path.display());
         }
     }
 
@@ -369,7 +411,7 @@ impl App {
     }
 
     /// Tells an error as a sentence, in a message and in the status line.
-    fn fail(&mut self, what: &str, why: impl Display) {
+    pub(crate) fn fail(&mut self, what: &str, why: impl Display) {
         let message = format!("{what}: {why}");
         self.files.tell(&message);
         self.status = message;
@@ -434,6 +476,7 @@ impl App {
         });
         egui::Panel::right("webcraft-properties").resizable(true).default_size(280.0).show(ui, |ui| self.region(ui, Region::Properties));
         egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Canvas));
+        self.image_modal(&ctx);
     }
 
     /// What happens before anything is drawn: the keymap for this platform, answers that came in,
@@ -465,7 +508,9 @@ impl App {
         }
         let Some(id) = ctx.memory(|m| m.focused()) else { return };
         let Some(response) = ctx.read_response(id) else { return };
-        let at = response.rect.center();
+        // The part of the widget that shows: a tall tree's middle may be off the screen.
+        let shown = if response.interact_rect.is_positive() { response.interact_rect } else { response.rect };
+        let at = shown.center();
         if let Some(region) = Region::ALL.into_iter().find(|r| self.rects[r.index()].contains(at)) {
             self.focus = Some(region);
         }
@@ -503,7 +548,8 @@ impl App {
         let typing = ctx.text_edit_focused();
         let hits = match self.keymap.as_ref() {
             Some(keymap) => {
-                let active = Active { typing, ..Active::NONE };
+                let panel = (self.focus == Some(Region::Layers)).then(|| Region::Layers.name());
+                let active = Active { panel, typing, ..Active::NONE };
                 let dispatcher = &mut self.dispatcher;
                 ctx.input_mut(|input| dispatcher.dispatch(input, keymap, &active))
             }
@@ -586,6 +632,7 @@ impl App {
         }
         match region {
             Region::Pages => self.pages(ui),
+            Region::Layers => self.layers(ui),
             Region::Problems => self.problems(ui),
             _ => {
                 if let Some(line) = region.coming() {

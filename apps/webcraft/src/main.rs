@@ -7,12 +7,13 @@ mod desktop;
 mod prefs;
 
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use craft_dialogs::Dialogs;
 use craft_settings::{Location, SettingsStore};
-use webcraft_ui::{App, tr};
+use webcraft_ui::{App, Files, tr};
 
 use crate::desktop::{Desktop, Shared};
 use crate::prefs::Prefs;
@@ -87,7 +88,21 @@ impl eframe::App for Editor {
     }
 }
 
+/// The editor as it starts: the recent files, and the site in `open` (the first command-line
+/// argument) if there is one. A file that can't be read leaves a new site, with the reason in the
+/// status line.
+fn start(files: Box<dyn Files>, recent: Vec<String>, open: Option<&Path>) -> App {
+    let mut app = App::new(files);
+    app.set_recent(recent);
+    if let Some(path) = open {
+        app.open_file(path);
+    }
+    app
+}
+
 fn main() -> eframe::Result {
+    // `webcraft-editor site.webcraft` opens that file.
+    let open: Option<PathBuf> = std::env::args_os().nth(1).map(PathBuf::from);
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);
 
     let mut viewport = egui::ViewportBuilder::default()
@@ -110,8 +125,8 @@ fn main() -> eframe::Result {
             // A dialog that answers from another thread wakes the window.
             let ctx = cc.egui_ctx.clone();
             let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(move || ctx.request_repaint()))));
-            let mut app = App::new(Box::new(Desktop::new(dialogs.clone())));
-            app.set_recent(prefs.get().recent.clone());
+            #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+            let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get().recent.clone(), open.as_deref());
 
             // macOS: the platform's menu bar, installed once from this closure so that winit's
             // default one doesn't stay up. If the system refuses, the in-window bar stays.
@@ -132,4 +147,46 @@ fn main() -> eframe::Result {
             }))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use craft_dialogs::Dialogs;
+
+    /// A folder under `target/`, which git ignores, emptied first.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch").join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        dir
+    }
+
+    fn desktop() -> Box<dyn Files> {
+        Box::new(Desktop::new(Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {}))))))
+    }
+
+    #[test]
+    fn a_path_given_at_start_up_is_opened_and_a_missing_one_leaves_a_new_site() {
+        let path = scratch("start").join("kept.webcraft");
+        let mut site = webcraft_ui::blank_site();
+        site.name = "Kept".into();
+        let text = webcraft_edit::Document::new(site).to_json().unwrap();
+        assert!(desktop().write(&path, &text).is_ok());
+
+        let app = start(desktop(), Vec::new(), Some(&path));
+        assert_eq!(app.document().site().name, "Kept");
+        assert_eq!(app.path(), Some(path.as_path()));
+        assert!(!app.is_edited());
+        assert!(app.status().starts_with("Opened"), "{}", app.status());
+
+        let missing = path.with_file_name("nothing.webcraft");
+        let app = start(desktop(), Vec::new(), Some(&missing));
+        assert_eq!(app.document().site().name, "Untitled", "a new site");
+        assert_eq!(app.path(), None);
+        assert!(app.status().starts_with("Couldn't open") && app.status().contains("nothing.webcraft"), "{}", app.status());
+
+        let app = start(desktop(), Vec::new(), None);
+        assert_eq!(app.status(), "Ready.");
+    }
 }

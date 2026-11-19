@@ -10,8 +10,10 @@ mod app;
 mod commands;
 mod files;
 mod i18n;
+mod layers;
 mod regions;
 mod site;
+mod tree;
 
 pub use app::App;
 pub use craft_keymap::{CommandRef, Platform};

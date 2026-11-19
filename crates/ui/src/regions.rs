@@ -33,11 +33,10 @@ impl Region {
     /// One line saying what the area will hold, for the areas that are still empty.
     pub fn coming(self) -> Option<&'static str> {
         match self {
-            Region::Layers => Some(tr("The layer tree comes next.")),
             Region::Canvas => Some(tr("The page canvas comes next.")),
             Region::Properties => Some(tr("The properties form comes next.")),
             Region::Code => Some(tr("The page's HTML and CSS come next.")),
-            Region::Pages | Region::Problems => None,
+            Region::Pages | Region::Layers | Region::Problems => None,
         }
     }
 
