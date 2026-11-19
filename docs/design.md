@@ -85,8 +85,8 @@ depend on sibling application crates", and core rule 16 doesn't authorise it. So
 
 ## 7. Later, not in the MVP
 
-- **Opening existing HTML and CSS.** Needs a DOM and CSS reader; craft-libs has only a tokenizer
-  (`craft-html`), so the reader belongs there, offered upstream.
+- **Opening existing HTML and CSS.** Designed in §10: a tree and stylesheet reader proposed to
+  craft-libs, and WebCraft's importer on top.
 - **Editing a live site as a temporary content editor** (asked on #2220 by a community member):
   point WebCraft's web build at a site, edit pages visually, publish the files back, with no
   server-side CMS to attack. It's the HTML reader plus publishing, so it follows them.
@@ -163,3 +163,58 @@ text colour or `color-scheme` of its own (a dark-mode browser drew it over dark;
   the page in light or dark mode when the site has dark mode.
 
 Briefs: WC-05a (the core crates) and WC-05b (the editor) in `docs/gaps.md`.
+
+## 10. Opening HTML and CSS (WC-08, designed 2026-11-19)
+
+**What for.** First, opening a site WebCraft exported, so the files are the document as much as
+the `.webcraft` file is. Then hand-written pages, for what the model can hold. Later, the live-site
+editing of §7. Nothing is dropped silently: whatever can't be held is listed, with where and why.
+
+**What exists.** `craft-html` (pinned) has a tolerant tokenizer, and, behind its `flow` feature, a
+tag-soup reader with HTML's implicit closes and a small stylesheet reader (type, class and compound
+selectors, specificity, source order, the `style` attribute). Both are written into the
+word-processing model (`craft-flow`, `craft-wordmodel`), skip `@media`, and have no `:root` custom
+properties or `var()`. So the parts exist but aren't reusable as they are.
+
+**The shared parts go to craft-libs** (house rule 16), as two model-free layers of `craft-html`,
+each behind its own feature and with no new dependencies, proposed in
+`docs/upstream/craft-html-tree-and-css.md` (a draft: nothing is posted without Nova's go):
+- **`tree`**: an element tree (`Element { name, attrs, children }`, `Text`) built from the
+  tokenizer with the implicit closes and void elements the `flow` reader already knows, capped in
+  depth and node count, linear in the input.
+- **`css`**: a stylesheet reader (rules with selector lists of type, class and compound selectors,
+  `@media (min-width: N px)` blocks, `:root` custom properties, `prefers-color-scheme: dark`
+  blocks), and a cascade that gives each tree element its declarations at a width and mode.
+  Selectors and at-rules it doesn't read are reported, not guessed.
+The `flow` import could later be rebuilt on both; that is the maintainers' call, not ours.
+
+**Until the maintainers answer** (a decision for Nova, below), the two layers are built in this
+repo as one crate, `crates/htmlread` (`webcraft-htmlread`), written as a craft-libs crate would be:
+no WebCraft dependency, craft-libs' lints and limits, its own tests, so it can move upstream
+unchanged. `AGENTS.md` and its `Cargo.toml` say it is waiting to move, citing the RFC.
+
+**WebCraft's importer** (`crates/import`, `webcraft-import`) maps the tree and the cascade onto
+the model:
+- Elements by tag to `Tag` (unknown ones are reported and their children kept in their place);
+  `href` to a site page when it names one of the files read, else an address; `img` with `alt`
+  (missing alt is reported and the image marked decorative); text.
+- Layout and sizes through **the inverse of `style::resolve`**, kept beside it in `style`
+  (`style::read(decls, parent) -> (Layout, Length, Length)`), so the two directions are one table.
+  A property test exports any site and reads it back: the same site, but for names and ids.
+- `@media (min-width: N px)` to breakpoints named `from-N`; per-breakpoint layout and width to
+  overrides.
+- `:root` custom properties holding colours to tokens (id from the property, name the same), dark
+  values from the `prefers-color-scheme: dark` block, the `body` rule to the theme.
+- Layer names from class names (`site-header` → "Site header"); the page title and file name
+  to the page.
+- `ImportReport`: each thing not kept, with page, element path and the reason.
+
+**In the editor:** File → Open site folder… reads every `.html` file there and `style.css`
+(`index.html` first), shows the report in Problems, and saves to a new `.webcraft` file.
+
+**Decision for Nova:** (a) post the RFC to craft-libs now and build `htmlread` here meanwhile
+(recommended: the work isn't blocked and moves upstream as is); (b) post the RFC and wait; (c) keep
+the reader here for good, which house rule 16 doesn't allow without a maintainer's exception.
+
+Briefs: WC-08a (the tree), WC-08b (the stylesheet and cascade), WC-08c (the importer and the round
+trip), WC-08d (Open site folder…). Each is written when the one before lands.

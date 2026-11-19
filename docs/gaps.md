@@ -1306,10 +1306,52 @@ and sees the boxes and the image at their drawn sizes.
 
 ---
 
-### WC-08: an HTML and CSS reader in craft-libs · design · upstream
+### WC-08: opening HTML and CSS · design · **designed** (`docs/design.md` §10; waits on Nova's choice there)
 
-Opening existing pages (and the later live-site editing) needs a DOM and CSS reader. It belongs
-in `storytold/craft-libs` beside `craft-html`'s tokenizer, proposed there first (house rule 16).
+Opening exported sites (and later hand-written ones) into the model, through a model-free tree
+and stylesheet reader proposed to craft-libs (`docs/upstream/craft-html-tree-and-css.md`, a draft,
+not posted). Nova chooses how to proceed (§10, "Decision for Nova"); WC-08a starts after that.
+
+### WC-08a: the element tree (`crates/htmlread`, feature-shaped for craft-html) · Sonnet (reviewed by the strongest model) · after Nova's choice
+
+**May change:** new `crates/htmlread/` (its `Cargo.toml`, `src/`, `tests/`, a short `README.md`
+saying it waits to move to craft-html and citing the RFC); the root `Cargo.toml` (workspace member
+and dependency entry); `AGENTS.md`'s crate table (one row). Nothing else.
+
+**Read first:** `docs/design.md` §10; `docs/upstream/craft-html-tree-and-css.md`; craft-html at the
+pinned revision: `src/lex.rs` (the `Lexer`, `Options`, `Limits`, `Token`) and `src/doc/builder.rs`
+(its open-element stack, `closes_p`, `close_implicitly`, `close_head_for_start`, `MAX_STACK`): the
+rules to follow, not code to call (that module is crate-private and tied to `craft-flow`).
+
+1. **API.** `pub fn parse(html: &str, limits: Limits) -> Tree`; `Tree { children: Vec<Node> }`;
+   `Node::Element(Element { name: String /* lowercase */, attrs: Vec<(String, String)> /*
+   unescaped */, children: Vec<Node> })`, `Node::Text(String) /* unescaped */`; `Limits { depth,
+   nodes }` with defaults 256 and 1 000 000; `Tree::truncated: bool` when a cap was hit. Built on
+   `craft_html::Lexer` (dropping `script`, `style` kept as an element with its text), and
+   `craft_html::unescape`/`unescape_attr`.
+2. **Tree rules.** Void elements (`area`, `base`, `br`, `col`, `embed`, `hr`, `img`, `input`,
+   `link`, `meta`, `source`, `track`, `wbr`) never take children; an end tag closes up to the
+   nearest open element of that name, or is ignored when there is none; a start tag implicitly
+   closes an open `p` for the block elements HTML lists, an open `li` for `li`, `dt`/`dd` for each
+   other, `tr`/`td`/`th` and `option` as HTML does, and an omitted `</head>` for body content;
+   `html`, `head` and `body` are kept when present and not invented when absent. Whitespace-only
+   text between block elements is dropped; other text is kept as written.
+3. **Hostile input.** No panics on any input (a proptest of arbitrary strings), linear time (a test
+   of 100 000 nested `div`s finishes under the depth cap with `truncated`), and the crate root
+   denies `unwrap`, `expect`, `panic`, `todo`, `unimplemented`, `unreachable` like the others.
+4. **Tests.** Every file in `crates/export/tests/golden/` parses to a tree whose element names, in
+   order, match the tags the exporter wrote; the implicit-close cases one by one; caps.
+
+**Don't:** depend on any WebCraft crate; read CSS (WC-08b); add dependencies other than
+`craft-html` (already pinned) and `proptest` for tests.
+
+**Done when:** `cargo xtask ci` passes; the reviewer reads the crate as a craft-libs maintainer
+would.
+
+### WC-08b, WC-08c, WC-08d
+
+Briefed in turn as §10 says: the stylesheet reader and cascade (into `htmlread`), the importer
+with `style::read` and the export-then-read property test, and File → Open site folder….
 
 ---
 
