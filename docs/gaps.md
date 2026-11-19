@@ -1424,10 +1424,92 @@ WebCraft's importer, WC-08c), depend on any WebCraft crate, add dependencies, or
 **Done when:** `cargo xtask ci` passes; the reviewer reads `src/css.rs` as a craft-libs maintainer
 would, and the RFC draft still matches the API.
 
-### WC-08c, WC-08d
+### WC-08c: the importer, and export read back (`crates/import`) · Sonnet (every line outside tests reviewed by the strongest model)
 
-Briefed in turn as §10 says: the importer with `style::read` and the export-then-read property
-test, and File → Open site folder….
+`docs/design.md` §10's importer: HTML files and a stylesheet in, a `Site` and an `ImportReport`
+out, through `webcraft-htmlread`. The bar is exact: any site WebCraft exports reads back as the
+same site, but for the names export doesn't write. Hand-written pages read as far as the model
+goes, and the report lists the rest.
+
+**May change:** new `crates/import/` (`webcraft-import`: `Cargo.toml`, `src/`, `tests/`);
+`crates/export/src/lib.rs` (item 2 only) and `tests/`; `crates/style/src/lib.rs` (item 3 only) and
+`tests/`; the root `Cargo.toml` (workspace entry) and `Cargo.lock` (the new crate only);
+`AGENTS.md`'s crate table. Not htmlread, model, edit, preview, the UI or the golden files.
+
+**Read first:** `docs/design.md` §2, §4, §9 and §10; `crates/htmlread/src/lib.rs` and `src/css.rs`
+(the tree, `Sheet`, `cascade`, `At`, `Unresolved`); `crates/export/src/lib.rs` (the base
+stylesheet in `finish`, `css()`, `size_decl`, `padding_decl`, `gap_decl`, `align_value`,
+`initial()`, how breakpoints write differences, `Css::paint`, class names from `class_stem`);
+`crates/style/src/lib.rs` (`resolve`, `size`, `Size`, `Display`); the model's `Tag`, `Href`,
+`Alt`, `Layout`, `Length`, `Style`, `Paint`, `Token`, `Theme`, `Breakpoint`, `Overrides`.
+
+1. **API.** `webcraft_import::import(pages: &[(String /* file name */, String /* html */)],
+   css: &str) -> (Site, ImportReport)`, never failing; `ImportReport { items: Vec<NotKept> }`,
+   `NotKept { page: String, path: Vec<usize> /* empty: the page or the sheet */, what: String,
+   why: String }` (sentences, e.g. "the `em` inside \"Intro\"", "inline elements aren't in the model
+   yet"). Page slugs from file names (`about.html` → `about`; names that aren't page names are
+   reported and the file skipped); `index` first, then by name; titles from `title`; `lang` from
+   the first page's `html`; the site name from `index`'s title (the caller may rename).
+2. **`export::read_decls`** (beside `css()`; the inverse of it and of `size_decl`, `padding_decl`,
+   `gap_decl`, `align_value`): a slice of declarations (name, value) and the element's parent
+   layout to `Result<Resolved, Vec<String>>`, the error listing each declaration it couldn't read.
+   It reads every form export writes (`display`, `flex-direction`, `flex-wrap`, `gap`, one-, two-
+   and four-value `padding`, `justify-content`, `align-items`, `grid-template-columns` of `Npx`,
+   `minmax(0, Nfr)` and `Nfr`, `width`, `height`, `max-width`, `max-height`, `flex`), and treats the
+   values `initial()` writes and CSS's own defaults (`auto`, `none`, `normal`, `0 1 auto`, `row`,
+   `nowrap`, `initial`, `revert`) as not set. Units other than `px` (and `0`) are refused with the
+   value named.
+3. **`style::unresolve`** (beside `resolve`): a `Resolved` and the parent's layout to
+   `(Layout, Length, Length)`, the inverse of `resolve` and `size` including WC-07l's `RowMax` and
+   `FullMax`; `Err` naming the size when it isn't one `resolve` makes in that place (a
+   `flex: 1 1 0` outside a row, say). Unit tests in `style`: `unresolve(resolve(x)) == x` for every
+   layout and length in every parent.
+4. **Elements.** Tag names to `Tag` (`h1`–`h6` to `Heading`, `a` with `href` to `A` with an
+   `Href::Page` when it names one of the files read, `Href::Address` otherwise, refusing what
+   export refuses; `img` with `src` and `alt`, an empty `alt` decorative, a missing one reported
+   and decorative). The `body`'s children are the page's elements. `html`, `head`, `body` are
+   structure, not elements. Unknown tags and inline elements (`em`, `strong`, `span`, `br`, …) are
+   reported, and their text and children kept in their place in the parent. An element's text is
+   the text before its first child element; text after or between children is reported.
+5. **Styles.** Each element's declarations come from `Sheet::cascade`, read at the base width (0)
+   and at each `min-width` the sheet uses. Rules that are WebCraft's base stylesheet (those `finish`
+   writes before `:root`, matched by selector and declarations exactly) are left out first, so they
+   aren't read as the designer's. At the base width: `read_decls` and `unresolve` give the element's
+   layout, width and height; `background-color` and `color` give paints (`#hex` through
+   `Colour::parse`, `var(--id)` to `Paint::Token`); `font-size` in `rem` gives px (× 16).
+   Other properties are reported. At each `min-width` N: a breakpoint `from-N` (`min_width` N) and,
+   where an element's layout or width differs from the width below, an override; any other
+   difference is reported.
+6. **Colours.** `:root` custom properties holding colours become tokens (id from the property, name
+   the same), dark values from the dark block; `color-scheme` is read but not kept (the model
+   derives it); the `body` rule's `background-color` and `color` become the theme. Custom
+   properties that aren't colours are reported.
+7. **Names.** Layer names from the element's first class: `site-header` → "Site header", and the
+   `-2` suffix export adds to a taken class is dropped. Elements without a class have no name.
+8. **Hostile input.** Never panics; `htmlread`'s limits and its `truncated` and `Unresolved`
+   become report items; no recursion over input depth (walk with a stack).
+9. **Tests.**
+   - The golden pages and stylesheet import to the test site (`crates/export/tests/` builds it)
+     with an empty report, comparing all but element names, breakpoint ids and token names.
+   - **Round trip, a property test:** a strategy for sites (pages of nested supported elements
+     with text, every layout and length in every parent, padding, gaps, alignments, grids,
+     colours as hex and tokens with and without dark values, a theme, breakpoints with layout and
+     width overrides; at most a few pages of a few dozen elements) is exported and imported, and
+     the result equals the site but for element names, breakpoint ids and token names, with an
+     empty report.
+   - Hand-written cases, each with its report item: an `em` in a paragraph, text after a child, a
+     `margin`, an `em` unit, an unknown tag, a missing `alt`, a link to a missing page, a type rule
+     that isn't WebCraft's base (`h2 { color: red }`), a sheet over the limits.
+
+**Don't:** change what export writes or the golden files; read inline styling into the model
+(that's a model change for later); guess at what the report could list instead.
+
+**Done when:** `cargo xtask ci` passes; the property test has run its default cases; the reviewer
+reads every line outside tests, and exports the test site, imports it, and diffs the two.
+
+### WC-08d: File → Open site folder…
+
+Briefed when WC-08c lands (`docs/design.md` §10).
 
 ---
 

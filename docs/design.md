@@ -198,9 +198,12 @@ the model:
 - Elements by tag to `Tag` (unknown ones are reported and their children kept in their place);
   `href` to a site page when it names one of the files read, else an address; `img` with `alt`
   (missing alt is reported and the image marked decorative); text.
-- Layout and sizes through **the inverse of `style::resolve`**, kept beside it in `style`
-  (`style::read(decls, parent) -> (Layout, Length, Length)`), so the two directions are one table.
-  A property test exports any site and reads it back: the same site, but for names and ids.
+- Layout and sizes through **the inverses of what export writes**, each kept beside its
+  forward half so the two directions are one table: `export::read_decls` (declarations to a
+  `Resolved`, beside `css()`, which writes them) and `style::unresolve` (a `Resolved` and the
+  parent's layout to `Layout` and `Length`s, beside `resolve`). A property test exports any site
+  and reads it back: the same site, but for names and ids. (Split in two on 11-19 when WC-08c was
+  briefed: the CSS text lives in export, not style.)
 - `@media (min-width: N px)` to breakpoints named `from-N`; per-breakpoint layout and width to
   overrides.
 - `:root` custom properties holding colours to tokens (id from the property, name the same), dark
