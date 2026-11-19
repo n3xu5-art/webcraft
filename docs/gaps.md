@@ -115,7 +115,7 @@ golden files; a missing input file exits 1 with one line on stderr.
 
 ---
 
-### WC-05: colours, tokens and themes · design · **designed** (`docs/design.md` §9; briefs WC-05a and WC-05b)
+### WC-05: colours, tokens and themes · design · **done** (`docs/design.md` §9; briefs WC-05a and WC-05b)
 
 Colours chosen once and reused, written as CSS custom properties, with a dark mode, a theme every
 exported page declares (background, text colour, `color-scheme`), and a contrast check. The
@@ -176,7 +176,7 @@ tokens; add size tokens; bump `file::VERSION`.
 reviewer opens the test site in the editor (it looks the same) and exports it, and the exported
 page in a dark-mode browser is white with dark text, not transparent.
 
-### WC-05b: colours in the editor · Sonnet (reviewed by the strongest model) · after WC-05a
+### WC-05b: colours in the editor · Sonnet (reviewed by the strongest model) · **done** (`9b43bbb`)
 
 **May change:** `crates/ui/` (new `src/colours.rs`; hooks in `properties.rs`, `site.rs`,
 `canvas.rs`, `problems.rs`, `app.rs`; tests in `tests/colours.rs`). Not the core crates.
