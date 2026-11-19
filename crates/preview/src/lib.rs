@@ -19,7 +19,7 @@ use taffy::tree::NodeId;
 use taffy::{TaffyTree, compute_leaf_layout};
 use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Site, Tag, Track, rect_ok};
 use webcraft_style::{
-    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout, effective_width, number, resolve,
+    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout, effective_width, is_replaced, number, resolve,
 };
 
 /// The deepest element tree that is laid out; deeper is refused. One value, shared with export.
@@ -213,7 +213,8 @@ impl<'a> Build<'a> {
             },
         };
         let own_layout = effective_layout(el, &self.upto);
-        let resolved = resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout).map_err(PreviewError::Style)?;
+        let resolved =
+            resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout, is_replaced(&el.tag)).map_err(PreviewError::Style)?;
         let mut style = taffy_style(&resolved, &el.tag);
         if resolved.display == Display::Free && resolved.height == Size::Auto {
             // Absolute children don't grow a block, so its height is at least the lowest one's bottom.
@@ -324,6 +325,22 @@ fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
             Size::Max(p) => match prop {
                 Axis::Width => s.max_size.width = length(p),
                 Axis::Height => s.max_size.height = length(p),
+            },
+            Size::RowMax(p) => {
+                // `flex: 0 1 <p>px`: starts at p, shrinks when the row runs short, never grows.
+                s.flex_grow = 0.0;
+                s.flex_shrink = 1.0;
+                s.flex_basis = length::<f64, Dimension>(p);
+            }
+            Size::FullMax(p) => match prop {
+                Axis::Width => {
+                    s.size.width = percent(1.0);
+                    s.max_size.width = length(p);
+                }
+                Axis::Height => {
+                    s.size.height = percent(1.0);
+                    s.max_size.height = length(p);
+                }
             },
         }
     }

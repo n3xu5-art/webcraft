@@ -237,3 +237,67 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
     let placed = layout_page(&s, 0, 400.0, &FixedMeasure).expect("lays out");
     assert_eq!(at(&placed, &[0]).h, 80.0);
 }
+
+fn one_page(body: Vec<Element>) -> Site {
+    let page = Page { slug: "index".into(), title: "Home".into(), body };
+    Site { name: "Sizes".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] }
+}
+
+fn capped(tag: Tag, max: f64) -> Element {
+    let mut e = Element::new(tag, "Capped");
+    e.width = Length::Max(max);
+    e
+}
+
+#[test]
+fn a_row_child_fills_up_to_its_cap() {
+    let row = Element::new(Tag::Section, "Row")
+        .with_layout(stack(Direction::Row, 0.0, 0.0))
+        .with_children(vec![capped(Tag::Div, 200.0).with_layout(Layout::Flow)]);
+    let site = one_page(vec![row]);
+    assert_eq!(at(&layout_page(&site, 0, 600.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 200.0);
+    assert_eq!(at(&layout_page(&site, 0, 150.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 150.0);
+}
+
+#[test]
+fn empty_capped_boxes_in_a_row_as_wide_as_its_contents_keep_their_width() {
+    // WC-07l's review: a column with items at the start holds a row (natural width) of three
+    // empty boxes "filling up to" 100 px. Growing from 0 left them 0 wide; each must be 100.
+    let boxes: Vec<Element> = ["A", "B", "C"]
+        .iter()
+        .map(|n| {
+            let mut b = capped(Tag::Div, 100.0).with_layout(Layout::Flow);
+            b.name = (*n).into();
+            b.height = Length::Px(48.0);
+            b
+        })
+        .collect();
+    let row = Element::new(Tag::Div, "Row").with_layout(stack(Direction::Row, 20.0, 0.0)).with_children(boxes);
+    let mut col = Element::new(Tag::Section, "Col");
+    col.layout =
+        Layout::Stack(Stack { direction: Direction::Column, gap: 0.0, wrap: false, padding: [0.0; 4], main: Align::Start, cross: Align::Start });
+    let site = one_page(vec![col.with_children(vec![row])]);
+    let placed = layout_page(&site, 0, 375.0, &FixedMeasure).expect("lays out");
+    for i in 0..3 {
+        let b = at(&placed, &[0, 0, i]);
+        assert_eq!((b.w, b.h), (100.0, 48.0), "box {i}");
+    }
+}
+
+#[test]
+fn an_unstretched_column_child_fills_up_to_its_cap() {
+    let mut col = Element::new(Tag::Section, "Col");
+    col.layout =
+        Layout::Stack(Stack { direction: Direction::Column, gap: 0.0, wrap: false, padding: [0.0; 4], main: Align::Start, cross: Align::Start });
+    let site = one_page(vec![col.with_children(vec![capped(Tag::P, 300.0).with_text("Words")])]);
+    assert_eq!(at(&layout_page(&site, 0, 600.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 300.0);
+    assert_eq!(at(&layout_page(&site, 0, 200.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 200.0);
+}
+
+#[test]
+fn an_image_in_flow_fills_up_to_its_cap() {
+    let image = capped(Tag::Img { src: "a.png".into(), alt: Alt::Decorative }, 375.0);
+    let site = one_page(vec![Element::new(Tag::Section, "Holder").with_children(vec![image])]);
+    assert_eq!(at(&layout_page(&site, 0, 600.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 375.0);
+    assert_eq!(at(&layout_page(&site, 0, 300.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 300.0);
+}

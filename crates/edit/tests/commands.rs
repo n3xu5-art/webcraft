@@ -463,7 +463,22 @@ mod drawing {
         let kids = &canvas_el(&doc).children;
         assert_eq!(kids[3].name, "Pic");
         assert_eq!(kids[3].width, Length::Max(200.0));
-        assert_eq!(kids[0].width, Length::Auto);
+        assert_eq!(kids[0].width, Length::Max(100.0), "an empty box keeps its drawn width as a cap");
+    }
+
+    #[test]
+    fn apply_proposal_keeps_the_drawn_size_of_empty_boxes_but_not_of_boxes_with_text() {
+        let mut doc = canvas();
+        let rects = vec![rect(0.0, 0.0, 100.0, 48.0), rect(120.0, 0.0, 100.0, 48.0), rect(240.0, 0.0, 100.0, 48.0)];
+        ok(&mut doc, Command::Unlayout { path: vec![0], rects: rects.clone() });
+        ok(&mut doc, Command::SetText { path: vec![0, 1], text: Some("Words".into()), group: None });
+        let proposal = propose((340.0, 48.0), &rects).expect("a row");
+        ok(&mut doc, Command::ApplyProposal { path: vec![0], proposal });
+        let kids = &canvas_el(&doc).children;
+        for i in [0, 2] {
+            assert_eq!((kids[i].width, kids[i].height), (Length::Max(100.0), Length::Px(48.0)), "empty box {i}");
+        }
+        assert_eq!((kids[1].width, kids[1].height), (Length::Auto, Length::Auto), "a box with text hugs its text");
     }
 }
 

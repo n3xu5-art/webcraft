@@ -187,7 +187,9 @@ the HTML reader (WC-08).
   be 20 px."). Accept applies it as one command (layout, order, new groups as `div`s, sizes, and
   `drawn` cleared); Cancel leaves everything as it was. "Can't tell" shows its reason and which
   elements, and selects them.
-- **Images** get `Max(drawn width)` on accept (reflow doesn't see tags; `docs/reflow.md` §4).
+- **Images** get `Max(drawn width)` on accept, and **empty elements** keep their drawn size
+  (`Max(drawn width)`, `Px(drawn height)`), because reflow sees neither tags nor content
+  (`docs/reflow.md` §4; found in WC-07k's review, WC-07l).
 
 ## 9. Later: the web build
 

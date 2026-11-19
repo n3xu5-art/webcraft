@@ -554,3 +554,48 @@ fn a_hero_above_cards_makes_named_groups_and_accept_builds_them() {
     assert_eq!(laid.children[0].name, "Row 1");
     assert_eq!(laid.children[1].name, "Row 2");
 }
+
+/// The review example of WC-07k: a 375 px drawing with an image drawn across it and three boxes in
+/// a row below. After Lay out and Accept, the preview at 375 px keeps each at its drawn size.
+#[test]
+fn an_image_and_three_boxes_keep_their_drawn_sizes_after_lay_out_and_accept() {
+    use webcraft_model::Alt;
+    use webcraft_preview::{FixedMeasure, layout_page};
+    let image = Element::new(Tag::Img { src: "a.png".into(), alt: Alt::Decorative }, "Pic");
+    let boxes = ["A", "B", "C"].map(|n| Element::new(Tag::Div, n));
+    let mut kids = vec![image];
+    kids.extend(boxes);
+    let area = Element::new(Tag::Div, "Area").with_children(kids);
+    let page = Page { slug: "index".into(), title: "Home".into(), body: vec![area] };
+    let mut site = slice_site();
+    site.pages = vec![page];
+    site.breakpoints = vec![];
+    let mut doc = Document::new(site);
+    let rects = vec![rect(0.0, 38.0, 375.0, 100.0), rect(0.0, 154.0, 100.0, 48.0), rect(138.0, 154.0, 100.0, 48.0), rect(275.0, 154.0, 100.0, 48.0)];
+    doc.apply(Command::Unlayout { path: vec![0], rects: rects.clone() }).unwrap();
+    let proposal = webcraft_reflow::propose((375.0, 202.0), &rects).expect("a proposal");
+    doc.apply(Command::ApplyProposal { path: vec![0], proposal }).unwrap();
+
+    let placed = layout_page(doc.site(), 0, 375.0, &FixedMeasure).expect("lays out");
+    let at = |path: &[usize]| placed.iter().find(|p| p.path == path).cloned();
+    let area = &doc.site().pages[0].body[0];
+    let image_path = [0, area.children.iter().position(|c| matches!(c.tag, Tag::Img { .. })).expect("the image is still there")];
+    assert_eq!(at(&image_path).expect("image placed").w, 375.0, "the image is as wide as it was drawn");
+    let mut found = 0;
+    for (i, c) in area.children.iter().enumerate() {
+        let group = if c.tag == Tag::Div { Some(c) } else { None };
+        let boxes: Vec<(Vec<usize>, &Element)> = match group {
+            Some(g) if g.name != "A" && g.name != "B" && g.name != "C" => g.children.iter().enumerate().map(|(j, b)| (vec![0, i, j], b)).collect(),
+            Some(g) => vec![(vec![0, i], g)],
+            None => Vec::new(),
+        };
+        for (path, b) in boxes {
+            if ["A", "B", "C"].contains(&b.name.as_str()) {
+                assert_eq!(at(&path).expect("box placed").h, 48.0, "box {} is as tall as it was drawn", b.name);
+                assert_eq!(at(&path).expect("box placed").w, 100.0, "box {} is as wide as it was drawn", b.name);
+                found += 1;
+            }
+        }
+    }
+    assert_eq!(found, 3);
+}

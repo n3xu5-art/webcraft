@@ -14,7 +14,9 @@ use std::path::Path;
 
 use craft_html::escape_dq;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Scope, Site, Tag, Track};
-use webcraft_style::{Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, default_font_size, effective_layout, effective_width, number, resolve};
+use webcraft_style::{
+    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, default_font_size, effective_layout, effective_width, is_replaced, number, resolve,
+};
 
 pub mod check;
 pub use check::{Problem, check};
@@ -426,7 +428,7 @@ struct Css {
 impl Css {
     /// Writes the element's rules and returns its class, or `None` when it needs no rules.
     fn rules_for(&mut self, el: &Element, parent: Option<&Element>, bps: &[Breakpoint]) -> Result<Option<String>, ExportError> {
-        let base = decls(&el.layout, el.width, el.height, parent.map(|p| &p.layout))?;
+        let base = decls(&el.layout, el.width, el.height, parent.map(|p| &p.layout), is_replaced(&el.tag))?;
         let mut base_all = base.clone();
         base_all.extend(style_decls(el)?);
         let mut prev = base;
@@ -436,7 +438,7 @@ impl Css {
             let layout = effective_layout(el, upto);
             let width = effective_width(el, upto);
             let parent_layout = parent.map(|p| effective_layout(p, upto));
-            let now = decls(layout, width, el.height, parent_layout)?;
+            let now = decls(layout, width, el.height, parent_layout, is_replaced(&el.tag))?;
             let change = diff(&prev, &now);
             if !change.is_empty() {
                 steps.push((bp.id.as_str(), change));
@@ -617,8 +619,8 @@ fn initial(prop: &str) -> &'static str {
 }
 
 /// Layout and size declarations for an element inside a parent with `parent` layout.
-fn decls(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>) -> Result<Decls, ExportError> {
-    Ok(css(&resolve(layout, width, height, parent)?))
+fn decls(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>, replaced: bool) -> Result<Decls, ExportError> {
+    Ok(css(&resolve(layout, width, height, parent, replaced)?))
 }
 
 /// The CSS for a resolved layout and size, in the order the stylesheet has always used.
@@ -684,6 +686,11 @@ fn size_decl(d: &mut Decls, s: Size, prop: &'static str, max: &'static str) {
         Size::Full => d.push((prop, "100%".to_owned())),
         Size::Px(p) => d.push((prop, format!("{}px", fmt_num(p)))),
         Size::Max(p) => d.push((max, format!("{}px", fmt_num(p)))),
+        Size::RowMax(p) => d.push(("flex", format!("0 1 {}px", fmt_num(p)))),
+        Size::FullMax(p) => {
+            d.push((prop, "100%".to_owned()));
+            d.push((max, format!("{}px", fmt_num(p))));
+        }
     }
 }
 

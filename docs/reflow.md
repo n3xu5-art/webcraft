@@ -112,9 +112,13 @@ nothing and only add rules; centred or end-aligned, the child that spans does so
 the largest, and `Fill` would stretch it (the first version of this rule made the widest of three
 centred buttons full width, and a header's logo fill the bar's height).
 
-Images are the exception the caller knows about and reflow doesn't: the editor will give an image
-`Max(drawn width)` so it shrinks on small screens but never grows past what was drawn. Reflow
-doesn't see tags, so this rule lives in WC-07, written down here so it isn't forgotten.
+Images are the exception the caller knows about and reflow doesn't: the editor gives an image
+`Max(drawn width)` so it shrinks on small screens but never grows past what was drawn. An element
+with no text and no children has no natural size to hug, so it keeps what it was drawn at: width
+`Max(drawn width)` and height `Px(drawn height)`, unless the proposal made it `Fill`. Reflow
+doesn't see tags or content, so these rules live where a proposal is applied (`edit`, WC-07k and
+WC-07l). `Max` fills: along a row `style` starts it at its cap and lets it shrink (`flex: 0 1 <n>px`), and
+for an image or across a column that doesn't stretch it takes the full width up to the cap (WC-07l).
 
 **Settled while building (WC-06a).** Questions the rules above left open, now answered:
 - Children are checked for bad rectangles before the container's own size, so a bad child's index

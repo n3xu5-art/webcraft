@@ -432,11 +432,19 @@ fn rebuild(items: &[Item], pool: &mut [Option<Element>]) -> Result<Vec<Element>,
         match item {
             Item::Child { index, width, height } => {
                 let mut el = pool.get_mut(*index).and_then(Option::take).ok_or(EditError::StaleProposal)?;
+                // An element with no text and no children has no natural size to hug, so it keeps
+                // the size it was drawn at unless the proposal made it fill.
+                let empty = el.text.is_none() && el.children.is_empty();
                 el.width = match (&el.tag, &el.drawn) {
                     (Tag::Img { .. }, Some(r)) => Length::Max(r.w),
+                    (_, Some(r)) if empty && *width != Length::Fill => Length::Max(r.w),
                     _ => *width,
                 };
-                el.height = *height;
+                el.height = match (&el.tag, &el.drawn) {
+                    (Tag::Img { .. }, _) => *height,
+                    (_, Some(r)) if empty && *height != Length::Fill => Length::Px(r.h),
+                    _ => *height,
+                };
                 el.drawn = None;
                 out.push(el);
             }

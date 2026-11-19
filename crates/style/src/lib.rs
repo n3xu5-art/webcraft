@@ -40,8 +40,16 @@ pub enum Size {
     Full,
     /// A fixed size in CSS pixels.
     Px(f64),
-    /// Fills the parent up to this many CSS pixels.
+    /// Fills the parent up to this many CSS pixels, where the browser stretches the element anyway
+    /// (a block in flow, a grid cell, a column whose items stretch): `max-width` alone.
     Max(f64),
+    /// Along a row, where nothing stretches an item: this many CSS pixels wide, narrower when the
+    /// row runs short (`flex: 0 1 <n>px`). Growing from 0 instead would leave the item 0 wide in a
+    /// row that is only as wide as its contents (found in WC-07l's review).
+    RowMax(f64),
+    /// Fills the parent's full width up to this many CSS pixels: a replaced element (an image), or
+    /// an item across a column whose items are not stretched (`width: 100%; max-width`).
+    FullMax(f64),
 }
 
 /// An element's layout and size at one width, with its padding `[top, right, bottom, left]`.
@@ -77,7 +85,11 @@ pub fn number(v: f64, what: &str) -> Result<f64, StyleError> {
 
 /// Resolves an element's layout and size at one width. `parent` is the layout of the element's
 /// parent at that width, which decides whether a `Fill` size grows along the parent's main axis.
-pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>) -> Result<Resolved, StyleError> {
+/// `replaced` is true for an element the browser never stretches (see [`is_replaced`]); it decides
+/// what a width of `Max` becomes.
+///
+/// Known limit: a height of `Max` is `max-height` alone, whatever the element or its parent.
+pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>, replaced: bool) -> Result<Resolved, StyleError> {
     let (display, padding) = match layout {
         Layout::Flow => (Display::Block, [0.0; 4]),
         Layout::Free => (Display::Free, [0.0; 4]),
@@ -100,9 +112,23 @@ pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&L
     };
     let in_row = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Row);
     let in_column = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Column);
-    let w = size(width, in_row, "width", "max-width")?;
+    // Across a column the items stretch unless the designer aligned them otherwise.
+    let unstretched_in_column = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Column && cross_align(s.cross).is_some());
+    let mut w = size(width, in_row, "width", "max-width")?;
+    if let Size::Max(p) = w {
+        if in_row {
+            w = Size::RowMax(p);
+        } else if replaced || unstretched_in_column {
+            w = Size::FullMax(p);
+        }
+    }
     let h = size(height, in_column, "height", "max-height")?;
     Ok(Resolved { display, padding, width: w, height: h })
+}
+
+/// True for an element the browser never stretches to fill its parent: an image.
+pub fn is_replaced(tag: &Tag) -> bool {
+    matches!(tag, Tag::Img { .. })
 }
 
 /// `Fill` grows only along the parent's main axis; across it, it is the full size.
