@@ -1153,6 +1153,67 @@ but the drawing; change what export writes.
 editor, makes About's `main` a drawing, draws three boxes in a row, moves one by keyboard, lays
 it out and accepts, undoes, and looks.
 
+### WC-07l: sizes after Lay out, and what "Fill up to" means · Sonnet (every line outside tests reviewed by the strongest model) · after WC-07k
+
+Found in WC-07k's review. Three boxes drawn in a row and an image drawn 375 px wide were laid out;
+afterwards the boxes were 0 px tall and the image was 150 px wide. Two causes:
+
+- **Empty elements hug nothing.** Reflow gives a child `Auto` (natural size) unless it spans the
+  container (`docs/reflow.md` §4), and an element with no text and no children has no natural
+  size. Reflow doesn't see content, so, like the image rule, the fix belongs where the proposal is
+  applied (`edit`'s `rebuild`).
+- **"Fill up to" (`Length::Max`) doesn't always fill.** The model says `Max(n)` is "fill the
+  parent up to n px", but `style` resolves it to `max-width` alone. That fills only where the
+  browser stretches the element anyway: a block in normal flow, a grid cell, a column whose items
+  stretch. An image (a replaced element) never stretches, and neither does an item along a row's
+  main axis or across a column whose items are aligned to the start, centre or end. There it is
+  only a cap, and the element keeps its natural size (the preview's 150 px placeholder for an
+  image with no file, or 0 for an empty box).
+
+**May change:** `crates/style/src/` and `tests/`; `crates/export/src/lib.rs` (where sizes are
+written) and `tests/` (not `tests/golden/`); `crates/preview/src/` and `tests/`;
+`crates/edit/src/apply.rs` (`rebuild` only) and `tests/commands.rs`; `crates/ui/` only where the
+new `Size` variants must be matched to compile.
+
+**Read first:** `docs/reflow.md` §4 (sizes, and the image rule); `docs/editor.md` §8;
+`crates/style/src/lib.rs` (`Size`, `resolve`, `size`); `crates/export/src/lib.rs` (`size_decl`,
+`decls`, where `resolve` is called); `crates/preview/src/lib.rs` (`taffy_style`, the `Size` match);
+`crates/edit/src/apply.rs` (`rebuild`).
+
+1. **`style`: one meaning for "Fill up to", on the width.** `resolve` takes one more argument,
+   `replaced: bool` (true for `Tag::Img`; callers pass it from the tag). A width of `Max(n)`
+   resolves to:
+   - `Size::GrowMax(n)` along a row's main axis (`flex: 1 1 0; max-width: n`);
+   - `Size::FullMax(n)` (`width: 100%; max-width: n`) for a replaced element anywhere else, and
+     for any element across a column whose cross alignment isn't `Stretch`;
+   - `Size::Max(n)` (`max-width: n`, as now) everywhere else: a block in flow, a grid cell, a
+     column that stretches. The golden files use only this case, so they don't change.
+   Heights keep today's meaning (`max-height` alone); say so in the doc comment, as a known limit.
+   Name the three cases in `Size`'s doc comments.
+2. **Export and preview write it.** Export: `GrowMax` as `flex: 1 1 0` and `max-width`, `FullMax`
+   as `width: 100%` and `max-width`, in that order, through `size_decl`. Preview: the same in taffy
+   (`flex_grow`/`flex_shrink`/`flex_basis` and `max_size`; `size` 100% and `max_size`). Tests:
+   export a row with a `Max(200)` child, a column with cross `Start` and a `Max(300)` paragraph,
+   and an image with `Max(375)` in flow, asserting the CSS; the preview lays each out filling up
+   to the cap (an image at 375 in a 600 px page, at 300 in a 300 px one).
+3. **`edit`: empty elements keep their drawn size.** In `rebuild`, a child with no text and no
+   children (and not an image) gets width `Max(drawn w)` unless the proposal gave `Fill`, and
+   height `Px(drawn h)` unless the proposal gave `Fill`. Images keep today's rule (`Max(drawn w)`,
+   height as proposed). Test in `tests/commands.rs`: three empty boxes in a row, laid out, have
+   `Max(100)` widths and `Px(48)` heights; a box with text keeps the proposal's sizes.
+4. **The example from the review, end to end.** In `crates/ui/tests/drawing.rs` or
+   `crates/edit/tests/commands.rs` (whichever already builds a proposal from drawn rectangles):
+   a 375 px drawing with an image drawn at 0, 38, 375 × 100 and three 100 × 48 boxes in a row
+   below; after Lay out and Accept, the preview at 375 px places the image 375 px wide and each box
+   48 px tall.
+
+**Don't:** change what export writes for sizes that aren't `Max`; touch the golden files; change
+reflow (it doesn't see content, by design); give heights the new meaning.
+
+**Done when:** `cargo xtask ci` passes; the golden files are unchanged; the reviewer repeats
+WC-07k's check in the real editor (About made a drawing, three boxes in a row, Lay out, Accept)
+and sees the boxes and the image at their drawn sizes.
+
 ---
 
 ### WC-08: an HTML and CSS reader in craft-libs · design · upstream
