@@ -115,15 +115,105 @@ golden files; a missing input file exits 1 with one line on stderr.
 
 ---
 
-### WC-05: design tokens as CSS custom properties · design, then any
+### WC-05: colours, tokens and themes · design · **designed** (`docs/design.md` §9; briefs WC-05a and WC-05b)
 
-Colours and sizes chosen once and reused (the suite's "variables") should be written as
-`:root { --name: value; }` and used as `var(--name)`. Needs a decision first: where tokens live in
-the model (`Site.tokens`?), how an element refers to one, and how modes (light/dark) map to
-`@media (prefers-color-scheme)`. Also: the exported page sets no background, text colour or
-`color-scheme` of its own (seen 2026-11-18 when a dark-mode browser pane drew it transparent over
-dark), so themes should declare all three. Write that into `docs/design.md`, then split into an
-*any* brief.
+Colours chosen once and reused, written as CSS custom properties, with a dark mode, a theme every
+exported page declares (background, text colour, `color-scheme`), and a contrast check. The
+decisions are in `docs/design.md` §9; read it before either brief.
+
+### WC-05a: typed colours, tokens, themes and contrast in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+
+**May change:** the root `Cargo.toml` (one `craft-color` entry at the craft-libs revision already
+pinned) and `Cargo.lock`; `crates/model/` (and its `Cargo.toml` for `craft-color`); `crates/edit/`;
+`crates/export/` including `tests/golden/` (blessed, and the diff read); `crates/ui/` only where
+the changed types must compile (below). Not style, preview, reflow or the apps.
+
+**Read first:** `docs/design.md` §9 (the whole decision) and §2; `crates/model/src/lib.rs`
+(`Site`, `Style`) and `src/file.rs`; craft-libs `crates/color/src/lib.rs` at the pinned revision
+(`parse_hex`, `to_hex`, `srgb_to_linear`), and its licence; `crates/export/src/lib.rs` (the base
+stylesheet, `style_decls`, `css_value`, where rules are ordered) and `src/check.rs`;
+`crates/edit/src/apply.rs` (how `EditPage` rewrites links and `RemovePage` refuses while linked:
+tokens follow the same pattern).
+
+1. **Model.** `Colour { r, g, b, a: u8 }`, serialised as `#rrggbb` (or `#rrggbbaa` when `a` isn't
+   255) through `craft_color::to_hex`, read through `craft_color::parse_hex`, refusing anything else
+   with "\"{text}\" isn't a colour like #1d2a3a". `Paint` (untagged: a colour string, or
+   `{"token": id}`). `Style.background` and `Style.color` become `Option<Paint>`. `Token`,
+   `Site.tokens` (`#[serde(default)]`), `Theme { page, text }` and `Site.theme` with the defaults of
+   §9 (`#[serde(default)]`). `Mode { Light, Dark }`. `Site::paint(&Paint, Mode) -> Option<Colour>`
+   (`None` for a missing token) and `Site::has_dark_mode()`. `pub fn contrast(a: Colour, b: Colour)
+   -> f64` (WCAG 2.2 relative luminance through `craft_color::srgb_to_linear`), with
+   `Colour::over(self, below: Colour) -> Colour` for alpha. `file::read` refuses a token id that
+   breaks the page-name rule or repeats, and a paint naming a missing token, with a sentence.
+   Remove `css_value`'s job for colours: a colour is never free text again.
+2. **Edit.** `AddToken { token }`, `EditToken { id, token }` (a new id rewrites every `Paint::Token`
+   in elements and the theme, one undo step), `RemoveToken { id }` (refused while the theme or an
+   element uses it: `EditError::TokenUsed { token, element, page }`, or "the page theme"), and
+   `SetTheme { theme }`. Refusals: `BadTokenId`, `TokenExists`, `NoToken`, `EmptyTokenName`, and a
+   paint naming a missing token in `SetStyle` or `SetTheme`. Tests in `tests/commands.rs` and
+   `tests/refusals.rs` as for pages.
+3. **Export.** As §9 says: `:root` with `color-scheme` and the used tokens in site order, the dark
+   `@media` block when the site has dark mode, `body` with the theme, then the class rules; paints
+   as hex or `var(--id)`; `ExportError::MissingToken`. Bless the golden files and read the diff:
+   the test site gains `:root { color-scheme: light; }` and `body { background-color: #ffffff;
+   color: #1a1a1a; }` and nothing else changes. New tests: a token used by an element is written
+   once and referenced; an unused one isn't written; a dark value gives `light dark` and the media
+   block; a missing token is refused.
+4. **Check.** `Problem::LowContrast { page, path, mode, ratio }` exactly as §9 says, with its
+   `Display` sentence ("page \"index\" has text at 3.1:1 contrast in dark mode; it needs 4.5:1").
+   Tests: the test site has none; white text on `#cccccc` is reported with its ratio; 24 px text
+   at 3.5:1 isn't; a dark token that fails only in dark mode is reported once, for dark; a
+   half-transparent background is composited over the page colour.
+5. **UI, only to compile.** The canvas's own `parse_colour` and its sixteen names go: it resolves
+   paints with `Site::paint(.., Mode::Light)`. Properties' colour fields keep their text field, now
+   parsing with `Colour`'s reader and showing its refusal; tokens aren't offered yet (WC-05b).
+   `Problem::LowContrast` gets a Problems sentence through `tr()`.
+
+**Don't:** accept colour names or `#rgb` (that's `craft-color`'s to add, upstream); write unused
+tokens; add size tokens; bump `file::VERSION`.
+
+**Done when:** `cargo xtask ci` passes; the golden diff is only the `:root` and `body` rules; the
+reviewer opens the test site in the editor (it looks the same) and exports it, and the exported
+page in a dark-mode browser is white with dark text, not transparent.
+
+### WC-05b: colours in the editor · Sonnet (reviewed by the strongest model) · after WC-05a
+
+**May change:** `crates/ui/` (new `src/colours.rs`; hooks in `properties.rs`, `site.rs`,
+`canvas.rs`, `problems.rs`, `app.rs`; tests in `tests/colours.rs`). Not the core crates.
+
+**Read first:** `docs/design.md` §9; WC-05a's commit; `crates/ui/src/site.rs` (the Site settings
+dialog and its breakpoints table, the pattern for the colours table); `crates/ui/src/properties.rs`
+(the colour fields).
+
+1. **Choosing a paint.** Each colour field in Properties (Background, Text colour) and in Site
+   settings (Page background, Page text) is a combo box: "None" (inherit; not offered for the
+   theme), each token by name, and "Custom colour"; with Custom, a hex field beside it. A swatch
+   (a small square of the colour, with a 1 px border at 3:1 against the panel) is drawn next to
+   it, and the combo's accessible value says the token's name and hex, so colour is never the
+   only cue.
+2. **Colours in Site settings.** A Colours table under the breakpoints: each token a row with Name,
+   Id, Light and Dark (empty for none) fields and Remove; an "Add colour" row. Each change is its own
+   command on Enter or leaving the field; refusals (bad or taken id, not a colour, a colour still
+   used) show under the field. Then Page background and Page text pickers (item 1).
+3. **New sites** (`blank_site`) start with the `page` and `text` tokens and the theme of §9.
+4. **Light and dark on the canvas.** When the site has dark mode, the canvas toolbar shows two
+   toggle buttons, "Light" and "Dark" (pressed state on the node), and the canvas draws the page
+   in that mode (the page colour behind it, every paint resolved by `Site::paint`). The choice is
+   remembered for the session, not in the file. Without dark mode the buttons aren't shown.
+5. **Problems.** `LowContrast` reads "About: text at 3.1:1 contrast in dark mode; it needs 4.5:1."
+   and opens the element, like the others.
+6. All strings through `tr()`.
+
+**Tests** (`crates/ui/tests/colours.rs`, harness, accessibility check on): choosing a token for a
+background sends `SetStyle` with `Paint::Token` and the canvas draws its colour; Custom with
+`#zzz` shows the refusal under the field; adding a colour `brand` in Site settings, then renaming
+its id to `brand-blue`, keeps the element using it; removing a used colour is refused with the
+sentence; giving `text` a dark value shows the Light/Dark buttons, and Dark draws the page dark;
+a new site has the two tokens.
+
+**Done when:** `cargo xtask ci` passes; the reviewer, in the real editor, adds a brand colour with a
+dark value, uses it on the header, switches the canvas to Dark, exports, and opens the page in a
+dark-mode browser.
 
 ---
 

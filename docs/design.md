@@ -95,8 +95,8 @@ depend on sibling application crates", and core rule 16 doesn't authorise it. So
   graph can add routes and data sources beside the pages, and its output stays plain files or a
   documented config any host can run. A shared node-graph editor would come from craft-libs
   (none exists; MaterialCraft's lives inside that app).
-- Forms, tables, inline text styling and links inside text, components and variants, design tokens
-  as CSS custom properties, images and assets, publishing.
+- Forms, tables, inline text styling and links inside text, components and variants, size tokens
+  (colour tokens are §9), images and assets, publishing.
 
 ## 8. What's verified
 
@@ -114,3 +114,52 @@ Checked by hand on 2026-11-18 in one Chromium-based browser, served over HTTP:
   (14.5:1 there).
 
 Not checked yet: other browsers, a screen reader, zoom to 400 %, and pages with longer content.
+
+## 9. Colours, tokens and themes (WC-05, decided 2026-11-19)
+
+Until now a colour was any text the designer typed, passed to CSS with a few characters filtered
+out, and drawn on the canvas only if it was hex or one of sixteen names. So the canvas and the
+browser could disagree, nothing could check contrast, and the exported page set no background,
+text colour or `color-scheme` of its own (a dark-mode browser drew it over dark; seen 11-18).
+
+- **A colour is typed.** `model::Colour` is sRGB with alpha, read and written as `#rrggbb` or
+  `#rrggbbaa` through `craft-color` (`parse_hex`, `to_hex`; house rule 16, and its `srgb_to_linear`
+  for contrast). Anything else is refused when a file is read or a command applied, with a sentence
+  ("\"navy\" isn't a colour like #1d2a3a"). No names, no `#rgb`: `craft-color` reads neither, and
+  if we want them they go into `craft-color` upstream, not a parser here.
+- **A paint is a colour or a token.** `Style.background` and `Style.color` become
+  `Option<Paint>`, `enum Paint { Colour(Colour), Token(String) }`, serialised untagged: a colour is
+  the hex string files already hold, a token is `{"token": "brand"}`. Files written so far read
+  unchanged, so `file::VERSION` stays 1.
+- **Tokens are colours chosen once.** `Site.tokens: Vec<Token>`,
+  `Token { id, name, light: Colour, dark: Option<Colour> }`. The `id` follows the page-name rule
+  (`a-z`, `0-9`, `-`) and becomes `--id` in CSS; `name` is what the editor shows. Only colours for
+  now; sizes (gaps, padding, font sizes as tokens) would change `Stack`, `Grid` and reflow and wait
+  for their own brief.
+- **Modes.** A token with a `dark` value has a dark-mode value; without, it is the same in both.
+  A site "has dark mode" when any token has a `dark` value.
+- **Every site has a theme.** `Site.theme: Theme { page: Paint, text: Paint }`, defaulting (also for
+  files without one) to `#ffffff` and `#1a1a1a`. New sites start with two tokens, `page` (light
+  `#ffffff`, dark `#121212`) and `text` (light `#1a1a1a`, dark `#e8e8e8`), and a theme that uses
+  them; both pairs are above 15:1.
+- **Export.** After the base rules, in this order: `:root` with `color-scheme: light` (or
+  `light dark` when the site has dark mode) and one `--id: value;` per token the theme or an element
+  uses, in the order the site lists them; then, with dark mode,
+  `@media (prefers-color-scheme: dark) { :root { … } }` with the dark values; then
+  `body { background-color: …; color: …; }` from the theme. An element's paint is written as the
+  hex or `var(--id)`. Unused tokens are not written. A paint naming a token the site doesn't have is
+  refused (`ExportError::MissingToken`).
+- **One resolver.** `Site::paint(&Paint, Mode) -> Option<Colour>` (`Mode::Light`, `Mode::Dark`)
+  answers what a paint is in a mode; the canvas and the contrast check both use it.
+- **Contrast is checked.** `check` reports `Problem::LowContrast { page, path, mode, ratio }` for an
+  element with text whose text colour (its own or inherited, else the theme's) against its
+  background (its own or the nearest ancestor's, composited over the theme's page colour when it
+  has alpha) is under 4.5:1, or under 3:1 at 24 px and up; in light mode, and in dark mode when the
+  site has it. `ratio` is in hundredths so `Problem` stays `Eq`.
+- **Editing.** `edit` gets `AddToken`, `EditToken { id, token }` (a new id rewrites every reference,
+  as a page rename rewrites links), `RemoveToken` (refused while used, naming the first user) and
+  `SetTheme`. In the editor: Properties' colour fields choose a token or a custom hex; Site settings
+  lists the colours (name, id, light, dark) and the page and text paints; the canvas toolbar shows
+  the page in light or dark mode when the site has dark mode.
+
+Briefs: WC-05a (the core crates) and WC-05b (the editor) in `docs/gaps.md`.
