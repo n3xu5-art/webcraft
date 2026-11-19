@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::{Command, Document};
 use webcraft_export::Lines;
-use webcraft_model::{Element, Href, Page, Tag};
+use webcraft_model::{Element, Href, Layout, Page, Rect, Tag};
 use webcraft_ui::App;
 
 const H1: [usize; 2] = [1, 0];
@@ -182,6 +182,23 @@ fn a_link_to_a_missing_page_replaces_the_panes_with_the_refusal() {
     harness.get_by_label("The page can't be written yet: page \"index\" links to \"gone\", which doesn't exist.");
     assert!(harness.query_by_role(Role::MultilineTextInput).is_none());
     harness.get_by_role_and_label(Role::Region, "Problems");
+}
+
+#[test]
+fn a_drawing_that_is_not_laid_out_replaces_the_panes_with_the_refusal() {
+    let mut harness = code_view();
+    let mut site = slice_site();
+    let mut inner = Element::new(Tag::Div, "Inner");
+    inner.drawn = Some(Rect { x: 0.0, y: 0.0, w: 50.0, h: 20.0 });
+    site.pages = vec![Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![Element::new(Tag::Section, "Hero").with_layout(Layout::Free).with_children(vec![inner])],
+    }];
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.run();
+    harness.get_by_label("The page can't be written yet: \"Hero\" on page \"index\" is drawn but not laid out yet; use Lay out on it first.");
+    assert!(harness.query_by_role(Role::MultilineTextInput).is_none());
 }
 
 #[test]

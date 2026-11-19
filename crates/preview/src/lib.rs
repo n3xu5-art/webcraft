@@ -12,12 +12,12 @@
 use taffy::geometry::{Rect as TRect, Size as TSize};
 use taffy::style::{
     AlignContent, AlignItems, AvailableSpace, Dimension, Display as TDisplay, FlexDirection, FlexWrap, GridTemplateComponent, LengthPercentage,
-    MinTrackSizingFunction, Style as TStyle, TrackSizingFunction,
+    MinTrackSizingFunction, Position, Style as TStyle, TrackSizingFunction,
 };
 use taffy::style_helpers::{auto, fr, length, minmax, percent, zero};
 use taffy::tree::NodeId;
 use taffy::{TaffyTree, compute_leaf_layout};
-use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Site, Tag, Track};
+use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Site, Tag, Track, rect_ok};
 use webcraft_style::{
     Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout, effective_width, number, resolve,
 };
@@ -214,7 +214,18 @@ impl<'a> Build<'a> {
         };
         let own_layout = effective_layout(el, &self.upto);
         let resolved = resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout).map_err(PreviewError::Style)?;
-        let style = taffy_style(&resolved, &el.tag);
+        let mut style = taffy_style(&resolved, &el.tag);
+        if resolved.display == Display::Free && resolved.height == Size::Auto {
+            // Absolute children don't grow a block, so its height is at least the lowest one's bottom.
+            let bottom = el.children.iter().filter_map(|c| c.drawn.as_ref().filter(|r| rect_ok(r))).map(|r| r.y + r.h).fold(0.0, f64::max);
+            style.min_size.height = length(bottom);
+        }
+        // A child of a drawing is placed at its drawn rectangle, from the parent's top-left corner.
+        if let (Some(Layout::Free), Some(r)) = (parent_layout, el.drawn.as_ref().filter(|r| rect_ok(r))) {
+            style.position = Position::Absolute;
+            style.inset = TRect { left: length(r.x), top: length(r.y), right: auto(), bottom: auto() };
+            style.size = TSize { width: length(r.w), height: length(r.h) };
+        }
 
         let is_image = matches!(el.tag, Tag::Img { .. });
         let node = if is_image {
@@ -270,7 +281,7 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
 fn taffy_style(r: &Resolved, tag: &Tag) -> TStyle {
     let mut s = TStyle::default();
     match &r.display {
-        Display::Block => s.display = TDisplay::Block,
+        Display::Block | Display::Free => s.display = TDisplay::Block,
         Display::Flex { direction, wrap, justify, align, gap } => {
             let (justify, align) = (*justify, *align);
             s.display = TDisplay::Flex;

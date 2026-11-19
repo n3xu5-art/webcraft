@@ -223,3 +223,164 @@ fn a_breakpoint_id_that_is_not_a_page_style_name_is_refused() {
         assert_eq!(refused(&mut doc, Command::AddBreakpoint { breakpoint }), EditError::BadBreakpointId(id.into()), "{id:?}");
     }
 }
+
+// ---- drawings (WC-07j) ----
+
+mod drawing {
+    use super::{refused, site};
+    use webcraft_edit::{Command, Document, EditError};
+    use webcraft_model::{Element, Layout, Overrides, Rect, Tag, drawing_ok};
+    use webcraft_reflow::{Item, MAX_DEPTH, Proposal};
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    fn ok_rect() -> Rect {
+        rect(0.0, 0.0, 10.0, 10.0)
+    }
+
+    /// The test site with its "Content" element (`[0]`, three children) a drawing.
+    fn drawn() -> Document {
+        let mut doc = Document::new(site());
+        let rects = vec![ok_rect(), rect(20.0, 0.0, 10.0, 10.0), rect(40.0, 0.0, 10.0, 10.0)];
+        doc.apply(Command::Unlayout { path: vec![0], rects }).expect("unlayout applies");
+        assert_eq!(drawing_ok(doc.site()), Ok(()));
+        doc.mark_saved();
+        doc
+    }
+
+    fn proposal(items: Vec<Item>) -> Proposal {
+        Proposal { layout: Layout::Flow, items, notes: vec![] }
+    }
+
+    fn child(index: usize) -> Item {
+        Item::Child { index, width: webcraft_model::Length::Auto, height: webcraft_model::Length::Auto }
+    }
+
+    #[test]
+    fn unlayout_needs_one_rectangle_per_child() {
+        let mut doc = Document::new(site());
+        let err = refused(&mut doc, Command::Unlayout { path: vec![0], rects: vec![ok_rect()] });
+        assert_eq!(err, EditError::WrongCount { expected: 3, got: 1 });
+    }
+
+    #[test]
+    fn unlayout_refuses_a_bad_rectangle() {
+        for bad in [rect(0.0, 0.0, 0.0, 5.0), rect(f64::NAN, 0.0, 5.0, 5.0), rect(0.0, 0.0, 5.0, f64::INFINITY), rect(100_001.0, 0.0, 5.0, 5.0)] {
+            let mut doc = Document::new(site());
+            let err = refused(&mut doc, Command::Unlayout { path: vec![0], rects: vec![ok_rect(), ok_rect(), bad] });
+            assert_eq!(err, EditError::BadRect);
+        }
+    }
+
+    #[test]
+    fn unlayout_refuses_an_element_with_layout_overrides() {
+        let mut doc = Document::new(site());
+        doc.apply(Command::SetOverride {
+            path: vec![0],
+            breakpoint: "wide".into(),
+            overrides: Some(Overrides { layout: Some(Layout::Flow), width: None }),
+        })
+        .expect("override applies");
+        doc.mark_saved();
+        let err = refused(&mut doc, Command::Unlayout { path: vec![0], rects: vec![ok_rect(); 3] });
+        assert_eq!(err, EditError::HasLayoutOverrides("wide".into()));
+        assert_eq!(err.to_string(), "clear its layout at \"wide\" first");
+    }
+
+    #[test]
+    fn free_is_not_a_layout_to_choose_or_a_layout_at_a_breakpoint() {
+        let mut doc = Document::new(site());
+        assert_eq!(refused(&mut doc, Command::SetLayout { path: vec![0], layout: Layout::Free }), EditError::FreeNeedsRects);
+        let free = Some(Overrides { layout: Some(Layout::Free), width: None });
+        assert_eq!(
+            refused(&mut doc, Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: free }),
+            EditError::FreeAtBreakpoint
+        );
+    }
+
+    #[test]
+    fn a_drawing_takes_no_layout_at_a_breakpoint() {
+        let mut doc = drawn();
+        let flow = Some(Overrides { layout: Some(Layout::Flow), width: None });
+        let err = refused(&mut doc, Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: flow });
+        assert_eq!(err, EditError::DrawingAtBreakpoint("wide".into()));
+        // A width at a breakpoint is fine.
+        let width = Some(Overrides { layout: None, width: Some(webcraft_model::Length::Px(300.0)) });
+        doc.apply(Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: width }).expect("a width override applies");
+    }
+
+    #[test]
+    fn set_drawn_and_draw_need_a_drawing_and_a_good_rectangle() {
+        let mut doc = Document::new(site());
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 0], rect: ok_rect() }), EditError::NotDrawn);
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0], rect: ok_rect() }), EditError::NotDrawn, "its parent is the body");
+        assert_eq!(refused(&mut doc, Command::Draw { parent: vec![0], rect: ok_rect() }), EditError::NotDrawn);
+        assert_eq!(refused(&mut doc, Command::Draw { parent: vec![], rect: ok_rect() }), EditError::NotDrawn);
+        assert_eq!(refused(&mut doc, Command::Draw { parent: vec![9], rect: ok_rect() }), EditError::NoElement(vec![9]));
+        let mut doc = drawn();
+        let bad = rect(0.0, 0.0, -1.0, 5.0);
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 0], rect: bad.clone() }), EditError::BadRect);
+        assert_eq!(refused(&mut doc, Command::Draw { parent: vec![0], rect: bad }), EditError::BadRect);
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 7], rect: ok_rect() }), EditError::NoElement(vec![0, 7]));
+    }
+
+    #[test]
+    fn apply_proposal_needs_a_drawing() {
+        let mut doc = Document::new(site());
+        let p = proposal(vec![child(0), child(1), child(2)]);
+        assert_eq!(refused(&mut doc, Command::ApplyProposal { path: vec![0], proposal: p }), EditError::NotDrawn);
+    }
+
+    #[test]
+    fn apply_proposal_refuses_one_that_does_not_use_each_child_once() {
+        let mut doc = drawn();
+        for items in [
+            vec![child(0), child(1)],
+            vec![child(0), child(1), child(2), child(2)],
+            vec![child(0), child(0), child(2)],
+            vec![child(0), child(1), child(3)],
+        ] {
+            let err = refused(&mut doc, Command::ApplyProposal { path: vec![0], proposal: proposal(items) });
+            assert_eq!(err, EditError::StaleProposal);
+        }
+        let free = Proposal { layout: Layout::Free, items: vec![child(0), child(1), child(2)], notes: vec![] };
+        assert_eq!(refused(&mut doc, Command::ApplyProposal { path: vec![0], proposal: free }), EditError::StaleProposal);
+        assert_eq!(EditError::StaleProposal.to_string(), "the drawing changed since this proposal was made; lay it out again");
+    }
+
+    #[test]
+    fn apply_proposal_refuses_groups_nested_too_deep() {
+        let mut doc = drawn();
+        let nested = |levels: usize| {
+            let mut inner = proposal(vec![child(0), child(1), child(2)]);
+            for _ in 0..levels {
+                let group = Item::Group {
+                    name: "G".into(),
+                    rect: ok_rect(),
+                    width: webcraft_model::Length::Auto,
+                    height: webcraft_model::Length::Auto,
+                    proposal: inner,
+                };
+                inner = proposal(vec![group]);
+            }
+            inner
+        };
+        let err = refused(&mut doc, Command::ApplyProposal { path: vec![0], proposal: nested(MAX_DEPTH + 1) });
+        assert_eq!(err, EditError::StaleProposal);
+        doc.apply(Command::ApplyProposal { path: vec![0], proposal: nested(MAX_DEPTH) }).expect("the limit itself is allowed");
+        assert_eq!(drawing_ok(doc.site()), Ok(()));
+    }
+
+    #[test]
+    fn an_added_element_that_breaks_the_rule_is_refused_whole() {
+        let mut doc = Document::new(site());
+        // A drawing whose children have no rectangles: nothing in the command's own checks sees it,
+        // the rule on the finished site does.
+        let bad = Element::new(Tag::Div, "Bad").with_layout(Layout::Free).with_children(vec![Element::new(Tag::P, "Kid")]);
+        let err = refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: bad });
+        assert!(matches!(err, EditError::Drawing(_)), "{err:?}");
+        assert!(err.to_string().contains("\"Kid\" on page \"index\" is inside a drawing but has no drawn rectangle"), "{err}");
+    }
+}

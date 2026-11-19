@@ -1,7 +1,8 @@
 //! Applying a command: every check first, then the change, then the undo step.
 
 use webcraft_export::MAX_DEPTH;
-use webcraft_model::{Element, Href, Site, Tag};
+use webcraft_model::{Element, Href, Layout, Length, Rect, Site, Tag, drawing_ok, rect_ok};
+use webcraft_reflow::{Item, Proposal};
 
 use crate::command::Command;
 use crate::path::{at, children_of, children_of_mut, missing, slot_mut};
@@ -33,8 +34,12 @@ impl Document {
         let typing = typing_of(&command);
         let merge = typing.is_some() && typing == self.typed;
         let before = self.snapshot();
-        if let Err(err) = perform(self, command) {
-            // Checks run first, so this should not happen. If it does, nothing is left half changed.
+        // The rule for drawn elements has one function, in the model. It runs on what the command
+        // made, so no command, whatever it carries, can leave a site that a file would refuse.
+        let done = perform(self, command).and_then(|()| drawing_ok(&self.site).map_err(EditError::Drawing));
+        if let Err(err) = done {
+            // Checks run first, so a failure in `perform` should not happen; the one above can, for
+            // an element that brings its own drawing. Either way nothing is left half changed.
             self.put(before);
             return Err(err);
         }
@@ -68,7 +73,6 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetTag { path, .. }
         | Command::SetName { path, .. }
         | Command::SetText { path, .. }
-        | Command::SetLayout { path, .. }
         | Command::SetWidth { path, .. }
         | Command::SetHeight { path, .. }
         | Command::SetStyle { path, .. } => element_exists(doc, path),
@@ -84,9 +88,44 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
             let leaves = usize::from(parent.as_slice() == old_parents);
             position(*index, children.len().saturating_sub(leaves))
         }
-        Command::SetOverride { path, breakpoint, .. } => {
+        Command::SetLayout { path, layout } => {
             element_exists(doc, path)?;
-            breakpoint_exists(&doc.site, breakpoint)
+            if *layout == Layout::Free { Err(EditError::FreeNeedsRects) } else { Ok(()) }
+        }
+        Command::SetOverride { path, breakpoint, overrides } => {
+            element_exists(doc, path)?;
+            breakpoint_exists(&doc.site, breakpoint)?;
+            let layout = overrides.as_ref().and_then(|o| o.layout.as_ref());
+            if layout == Some(&Layout::Free) {
+                return Err(EditError::FreeAtBreakpoint);
+            }
+            let free = at(doc.body()?, path).is_some_and(|el| el.layout == Layout::Free);
+            if free && layout.is_some() { Err(EditError::DrawingAtBreakpoint(breakpoint.clone())) } else { Ok(()) }
+        }
+        Command::Unlayout { path, rects } => {
+            let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
+            if let Some((breakpoint, _)) = el.at.iter().find(|(_, o)| o.layout.is_some()) {
+                return Err(EditError::HasLayoutOverrides(breakpoint.clone()));
+            }
+            if rects.len() != el.children.len() {
+                return Err(EditError::WrongCount { expected: el.children.len(), got: rects.len() });
+            }
+            if rects.iter().all(rect_ok) { Ok(()) } else { Err(EditError::BadRect) }
+        }
+        Command::SetDrawn { path, rect } => {
+            element_exists(doc, path)?;
+            let (_, parent) = path.split_last().ok_or(EditError::BodyPath)?;
+            drawing_rect(doc, parent, rect)
+        }
+        Command::Draw { parent, rect } => drawing_rect(doc, parent, rect),
+        Command::ApplyProposal { path, proposal } => {
+            let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
+            if el.layout != Layout::Free {
+                return Err(EditError::NotDrawn);
+            }
+            let mut seen = vec![false; el.children.len()];
+            proposal_uses(proposal, &mut seen, 0)?;
+            if seen.iter().all(|used| *used) { Ok(()) } else { Err(EditError::StaleProposal) }
         }
         Command::AddPage { index, page } => {
             position(*index, doc.site.pages.len())?;
@@ -147,9 +186,12 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
 /// uses, so it never panics.
 fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
     match command {
-        Command::Add { parent, index, element } => {
+        Command::Add { parent, index, mut element } => {
+            let free = is_free(doc.body()?, &parent);
             let children = children_of_mut(doc.body_mut()?, &parent).ok_or_else(|| missing(&parent))?;
             position(index, children.len())?;
+            // An element arriving in a drawing is drawn below its lowest sibling; anywhere else it isn't drawn.
+            element.drawn = free.then(|| below(children, 160.0, 48.0));
             children.insert(index, element);
             let mut path = parent;
             path.push(index);
@@ -161,8 +203,14 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             doc.selection = parent_of(&path);
         }
         Command::Duplicate { path } => {
+            let free = parent_of(&path).is_some_and(|parent| is_free(doc.body().map_or(&[], Vec::as_slice), &parent));
             let (children, index) = slot_mut(doc.body_mut()?, &path).ok_or_else(|| missing(&path))?;
-            let copy = children.get(index).cloned().ok_or_else(|| missing(&path))?;
+            let mut copy = children.get(index).cloned().ok_or_else(|| missing(&path))?;
+            // In a drawing the copy keeps the original's size and is drawn below the lowest sibling.
+            copy.drawn = free.then(|| {
+                let (w, h) = copy.drawn.as_ref().map_or((160.0, 48.0), |r| (r.w, r.h));
+                below(children, w, h)
+            });
             children.insert(index.saturating_add(1), copy);
             let mut copy_path = path;
             if let Some(last) = copy_path.last_mut() {
@@ -172,10 +220,16 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::Move { path, parent, index } => {
             let (old, old_index) = slot_mut(doc.body_mut()?, &path).ok_or_else(|| missing(&path))?;
-            let moved = old.remove(old_index);
+            let mut moved = old.remove(old_index);
             let mut target = after_removal(&parent, &path);
+            let free = is_free(doc.body()?, &target);
             let children = children_of_mut(doc.body_mut()?, &target).ok_or_else(|| missing(&parent))?;
             position(index, children.len())?;
+            // Moving within one parent keeps the drawing. Arriving in a drawing from elsewhere draws
+            // the element below its lowest sibling; leaving one drops its rectangle.
+            if parent_of(&path).unwrap_or_default() != parent {
+                moved.drawn = free.then(|| below(children, 160.0, 48.0));
+            }
             children.insert(index, moved);
             target.push(index);
             doc.selection = Some(target);
@@ -190,7 +244,39 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             doc.element_mut(&path)?.text = text;
         }
         Command::SetLayout { path, layout } => {
-            doc.element_mut(&path)?.layout = layout;
+            let el = doc.element_mut(&path)?;
+            // From a drawing to anything else, the children stop being drawn.
+            if el.layout == Layout::Free {
+                el.children.iter_mut().for_each(|child| child.drawn = None);
+            }
+            el.layout = layout;
+        }
+        Command::Unlayout { path, rects } => {
+            let el = doc.element_mut(&path)?;
+            el.layout = Layout::Free;
+            for (child, rect) in el.children.iter_mut().zip(rects) {
+                child.drawn = Some(rect);
+            }
+        }
+        Command::SetDrawn { path, rect } => {
+            doc.element_mut(&path)?.drawn = Some(rect);
+        }
+        Command::Draw { parent, rect } => {
+            let el = doc.element_mut(&parent)?;
+            let name = first_free_name("Box", &el.children);
+            let mut drawn = Element::new(Tag::Div, name);
+            drawn.drawn = Some(rect);
+            el.children.push(drawn);
+            let mut path = parent;
+            path.push(el.children.len().saturating_sub(1));
+            doc.selection = Some(path);
+        }
+        Command::ApplyProposal { path, proposal } => {
+            let el = doc.element_mut(&path)?;
+            let mut pool: Vec<Option<Element>> = std::mem::take(&mut el.children).into_iter().map(Some).collect();
+            el.children = rebuild(&proposal.items, &mut pool)?;
+            el.layout = proposal.layout;
+            doc.selection = Some(path);
         }
         Command::SetWidth { path, length } => {
             doc.element_mut(&path)?.width = length;
@@ -267,6 +353,100 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
     }
     Ok(())
+}
+
+/// Whether the element at `path` is a drawing. The page body (`[]`) and a path that doesn't exist
+/// are not.
+fn is_free(body: &[Element], path: &[usize]) -> bool {
+    let Some((last, parents)) = path.split_last() else {
+        return false;
+    };
+    let mut list = body;
+    for index in parents {
+        match list.get(*index) {
+            Some(el) => list = &el.children,
+            None => return false,
+        }
+    }
+    list.get(*last).is_some_and(|el| el.layout == Layout::Free)
+}
+
+/// The rectangle for an element arriving in a drawing: at the left edge, 16 pixels below the
+/// lowest drawn sibling (at the top when there is none), `w` by `h`.
+fn below(siblings: &[Element], w: f64, h: f64) -> Rect {
+    let lowest = siblings.iter().filter_map(|el| el.drawn.as_ref()).map(|r| r.y + r.h).reduce(f64::max);
+    Rect { x: 0.0, y: lowest.map_or(0.0, |bottom| bottom + 16.0), w, h }
+}
+
+/// The first name among `siblings` that is `base`, `base 2`, `base 3`, and so on.
+fn first_free_name(base: &str, siblings: &[Element]) -> String {
+    let taken = |name: &str| siblings.iter().any(|el| el.name == name);
+    // Among n siblings, at most n of the n + 1 candidates are taken.
+    let candidates = std::iter::once(base.to_owned()).chain((2..=siblings.len().saturating_add(2)).map(|n| format!("{base} {n}")));
+    candidates.into_iter().find(|name| !taken(name)).unwrap_or_else(|| format!("{base} {}", siblings.len().saturating_add(2)))
+}
+
+/// Whether `rect` may be drawn into the element at `parent`: it must be a drawing, and the
+/// rectangle must pass the model's rule.
+fn drawing_rect(doc: &Document, parent: &[usize], rect: &Rect) -> Result<(), EditError> {
+    children_of(doc.body()?, parent).ok_or_else(|| missing(parent))?;
+    if !is_free(doc.body()?, parent) {
+        return Err(EditError::NotDrawn);
+    }
+    if rect_ok(rect) { Ok(()) } else { Err(EditError::BadRect) }
+}
+
+/// Marks each child a proposal's items use. Stale when an index is out of range or used twice,
+/// when a layout is `Free`, or when groups nest deeper than reflow's own limit. `depth` is the
+/// number of groups around `proposal`, which bounds the recursion.
+fn proposal_uses(proposal: &Proposal, seen: &mut [bool], depth: usize) -> Result<(), EditError> {
+    if proposal.layout == Layout::Free {
+        return Err(EditError::StaleProposal);
+    }
+    for item in &proposal.items {
+        match item {
+            Item::Child { index, .. } => match seen.get_mut(*index) {
+                Some(used) if !*used => *used = true,
+                _ => return Err(EditError::StaleProposal),
+            },
+            Item::Group { proposal, .. } => {
+                if depth >= webcraft_reflow::MAX_DEPTH {
+                    return Err(EditError::StaleProposal);
+                }
+                proposal_uses(proposal, seen, depth.saturating_add(1))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The children a proposal's items make, taking each used child out of `pool`. A child keeps its
+/// element with the item's sizes (an image's width becomes `Max` of the width it was drawn at, as
+/// `docs/reflow.md` §4 says) and loses its rectangle; a group is a new `div`.
+fn rebuild(items: &[Item], pool: &mut [Option<Element>]) -> Result<Vec<Element>, EditError> {
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        match item {
+            Item::Child { index, width, height } => {
+                let mut el = pool.get_mut(*index).and_then(Option::take).ok_or(EditError::StaleProposal)?;
+                el.width = match (&el.tag, &el.drawn) {
+                    (Tag::Img { .. }, Some(r)) => Length::Max(r.w),
+                    _ => *width,
+                };
+                el.height = *height;
+                el.drawn = None;
+                out.push(el);
+            }
+            Item::Group { name, width, height, proposal, .. } => {
+                let mut group = Element::new(Tag::Div, name.clone()).with_layout(proposal.layout.clone());
+                group.width = *width;
+                group.height = *height;
+                group.children = rebuild(&proposal.items, pool)?;
+                out.push(group);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The path of a parent once the element at `path` has left its place. Only a sibling that comes

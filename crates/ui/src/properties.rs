@@ -561,17 +561,20 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
 fn layout_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
     group(ui, tr("Layout"), |ui| {
         let layout = facts.layout();
-        let kinds = [tr("In normal flow"), tr("In a row or column"), tr("In a grid")];
+        let kinds = [tr("In normal flow"), tr("In a row or column"), tr("In a grid"), tr("Drawn (not laid out)")];
         let kind = match layout {
             Layout::Flow => 0,
             Layout::Stack(_) => 1,
             Layout::Grid(_) => 2,
+            Layout::Free => 3,
         };
-        if let Some(picked) = radios(ui, tr("Arrange children"), &kinds, kind) {
+        // Nothing offers a drawing yet: it is listed only when the element already is one.
+        let shown = if kind == 3 { kinds.len() } else { 3 };
+        if let Some(picked) = radios(ui, tr("Arrange children"), kinds.get(..shown).unwrap_or_default(), kind) {
             edits.push(Edit::Layout(Box::new(move |layout| *layout = switch(layout, picked))));
         }
         match &layout {
-            Layout::Flow => {}
+            Layout::Flow | Layout::Free => {}
             Layout::Stack(stack) => stack_fields(ui, state, stack, edits),
             Layout::Grid(grid) => grid_fields(ui, state, grid, edits),
         }
@@ -585,7 +588,7 @@ fn layout_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: 
 /// The layout of another kind, keeping the gap and padding the two have in common.
 fn switch(layout: &Layout, kind: usize) -> Layout {
     let (gap, padding) = match layout {
-        Layout::Flow => (0.0, [0.0; 4]),
+        Layout::Flow | Layout::Free => (0.0, [0.0; 4]),
         Layout::Stack(s) => (s.gap, s.padding),
         Layout::Grid(g) => (g.gap, g.padding),
     };
@@ -681,7 +684,7 @@ fn gap_field(ui: &mut Ui, state: &mut PropertiesState, gap: f64, edits: &mut Vec
         edits.push(Edit::Layout(Box::new(move |layout| match layout {
             Layout::Stack(s) => s.gap = gap,
             Layout::Grid(g) => g.gap = gap,
-            Layout::Flow => {}
+            Layout::Flow | Layout::Free => {}
         })));
     }
 }
@@ -700,7 +703,7 @@ fn padding_fields(ui: &mut Ui, state: &mut PropertiesState, padding: [f64; 4], e
                 let padding = match layout {
                     Layout::Stack(s) => &mut s.padding,
                     Layout::Grid(g) => &mut g.padding,
-                    Layout::Flow => return,
+                    Layout::Flow | Layout::Free => return,
                 };
                 if let Some(slot) = padding.get_mut(side) {
                     *slot = value;

@@ -2,6 +2,7 @@
 //! 1024 and 375 CSS pixels, with `FixedMeasure`. The expected values are worked out by hand in the
 //! comments: a character is half its font size wide, and a line is 1.2 times the font size high.
 
+use webcraft_model::Rect;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Site, Stack, Style, Tag, Track};
 use webcraft_preview::{FixedMeasure, Placed, PreviewError, layout_page};
 
@@ -190,4 +191,49 @@ fn text_boxes_sit_inside_padding_and_the_list_indent_with_the_inherited_size() {
     assert_eq!(link.text.expect("the link has text").x, list.x + 24.0);
     // Elements without text have no text box.
     assert!(at(&placed, &[1, 3]).text.is_none());
+}
+
+fn drawn_box(name: &str, x: f64, y: f64, w: f64, h: f64) -> Element {
+    let mut el = Element::new(Tag::Div, name);
+    el.drawn = Some(Rect { x, y, w, h });
+    el
+}
+
+#[test]
+fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest() {
+    let canvas = Element::new(Tag::Section, "Canvas").with_layout(Layout::Free).with_children(vec![
+        drawn_box("A", 10.0, 10.0, 100.0, 40.0),
+        drawn_box("B", 130.0, 10.0, 100.0, 40.0),
+        drawn_box("C", 10.0, 70.0, 220.0, 30.0),
+    ]);
+    // The canvas sits in a column stack with 20 padding, so it starts at (20, 20).
+    let wrap = Element::new(Tag::Div, "Wrap").with_layout(stack(Direction::Column, 0.0, 20.0)).with_children(vec![canvas]);
+    let s = Site {
+        name: "Drawn".into(),
+        lang: "en".into(),
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap] }],
+        breakpoints: vec![],
+    };
+    let placed = layout_page(&s, 0, 400.0, &FixedMeasure).expect("lays out");
+    let canvas = at(&placed, &[0, 0]);
+    assert_eq!((canvas.x, canvas.y, canvas.w), (20.0, 20.0, 360.0));
+    assert_eq!(canvas.h, 100.0, "the lowest box ends at y 70 + 30");
+    for (path, x, y, w, h) in [(0, 30.0, 30.0, 100.0, 40.0), (1, 150.0, 30.0, 100.0, 40.0), (2, 30.0, 90.0, 220.0, 30.0)] {
+        let b = at(&placed, &[0, 0, path]);
+        assert_eq!((b.x, b.y, b.w, b.h), (x, y, w, h), "box {path}");
+    }
+}
+
+#[test]
+fn a_drawing_with_a_fixed_height_keeps_it() {
+    let mut canvas = Element::new(Tag::Section, "Canvas").with_layout(Layout::Free).with_children(vec![drawn_box("A", 0.0, 0.0, 50.0, 200.0)]);
+    canvas.height = Length::Px(80.0);
+    let s = Site {
+        name: "Drawn".into(),
+        lang: "en".into(),
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas] }],
+        breakpoints: vec![],
+    };
+    let placed = layout_page(&s, 0, 400.0, &FixedMeasure).expect("lays out");
+    assert_eq!(at(&placed, &[0]).h, 80.0);
 }

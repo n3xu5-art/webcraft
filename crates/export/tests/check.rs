@@ -2,7 +2,7 @@
 //! the documented order, and a very deep tree is handled without a crash.
 
 use webcraft_export::{Problem, check};
-use webcraft_model::{Alt, Element, Href, Page, Site, Tag};
+use webcraft_model::{Alt, Element, Href, Layout, Page, Rect, Site, Tag};
 
 fn heading(level: u8, text: &str) -> Element {
     Element::new(Tag::Heading(level), "").with_text(text)
@@ -170,4 +170,21 @@ fn problems_point_at_their_element_by_its_path_on_the_page() {
             Problem::EmptyButton { page: "about".into(), path: vec![1, 3, 1] },
         ]
     );
+}
+
+#[test]
+fn each_drawing_that_is_not_laid_out_is_a_problem_at_its_path() {
+    let rect = Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 };
+    let mut dot = Element::new(Tag::Div, "Dot");
+    dot.drawn = Some(rect.clone());
+    let mut inner = Element::new(Tag::Div, "Inner").with_layout(Layout::Free).with_children(vec![dot]);
+    inner.drawn = Some(rect);
+    let outer = Element::new(Tag::Section, "Outer").with_layout(Layout::Free).with_children(vec![inner]);
+    let found: Vec<Problem> =
+        checked(vec![main_with(vec![heading(1, "T"), outer])]).into_iter().filter(|p| matches!(p, Problem::NotLaidOut { .. })).collect();
+    assert_eq!(
+        found,
+        vec![Problem::NotLaidOut { page: "about".into(), path: vec![0, 1] }, Problem::NotLaidOut { page: "about".into(), path: vec![0, 1, 0] },]
+    );
+    assert_eq!(found[0].to_string(), "page \"about\" has a drawing that isn't laid out yet");
 }

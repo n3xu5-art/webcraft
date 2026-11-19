@@ -24,6 +24,9 @@ pub enum Display {
     Flex { direction: Direction, wrap: bool, justify: Option<Align>, align: Option<Align>, gap: f64 },
     /// A grid. An empty `columns` means the browser's own column rule.
     Grid { columns: Vec<Track>, gap: f64 },
+    /// A drawing: a block whose children sit at their drawn rectangles. Export refuses it; only
+    /// the preview lays it out.
+    Free,
 }
 
 /// A width or height at one width.
@@ -77,6 +80,7 @@ pub fn number(v: f64, what: &str) -> Result<f64, StyleError> {
 pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>) -> Result<Resolved, StyleError> {
     let (display, padding) = match layout {
         Layout::Flow => (Display::Block, [0.0; 4]),
+        Layout::Free => (Display::Free, [0.0; 4]),
         Layout::Stack(s) => {
             let gap = number(s.gap, "a gap")?;
             let padding = padding_of(s.padding)?;

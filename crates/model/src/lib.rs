@@ -14,7 +14,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+mod drawing;
 pub mod file;
+
+pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
 
 /// A whole site: its pages, the language its text is in, and its breakpoints.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -65,6 +68,20 @@ pub struct Element {
     /// Overrides from a breakpoint up, keyed by [`Breakpoint::id`].
     pub at: BTreeMap<String, Overrides>,
     pub children: Vec<Element>,
+    /// Where this element was drawn, when its parent's layout is [`Layout::Free`]; `None`
+    /// everywhere else. See [`drawing_ok`] for the rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<Rect>,
+}
+
+/// A drawn rectangle in CSS pixels, from the top-left corner of the parent's content box.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 impl Element {
@@ -80,6 +97,7 @@ impl Element {
             style: Style::default(),
             at: BTreeMap::new(),
             children: Vec::new(),
+            drawn: None,
         }
     }
 
@@ -192,6 +210,9 @@ pub enum Layout {
     Stack(Stack),
     /// A grid of tracks.
     Grid(Grid),
+    /// Drawn, not laid out yet: the children carry [`Element::drawn`] rectangles. Export refuses
+    /// it; Lay out turns it into one of the layouts above.
+    Free,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

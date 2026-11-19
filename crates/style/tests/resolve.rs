@@ -114,3 +114,15 @@ fn effective_layout_takes_the_last_override_at_or_below_the_width() {
     assert_eq!(effective_width(&el, &bps[..2]), Length::Auto);
     assert_eq!(effective_width(&el, &bps), Length::Fill);
 }
+
+#[test]
+fn free_is_a_drawing_with_no_padding_and_sizes_as_for_flow() {
+    let r = resolve(&Layout::Free, Length::Max(640.0), Length::Px(80.0), Some(&row_parent())).unwrap();
+    assert_eq!(r.display, Display::Free);
+    assert_eq!(r.padding, [0.0; 4]);
+    assert_eq!(r.width, Size::Max(640.0));
+    assert_eq!(r.height, Size::Px(80.0));
+    let flow = resolve(&Layout::Flow, Length::Fill, Length::Fill, Some(&row_parent())).unwrap();
+    let free = resolve(&Layout::Free, Length::Fill, Length::Fill, Some(&row_parent())).unwrap();
+    assert_eq!((free.width, free.height), (flow.width, flow.height));
+}

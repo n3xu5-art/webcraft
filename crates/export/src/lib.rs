@@ -45,6 +45,12 @@ pub enum ExportError {
     /// A breakpoint id used twice, or an override for a breakpoint the site doesn't have.
     BadBreakpoint(String),
     TooDeep(String),
+    /// An element is drawn (a `Free` layout or a `drawn` rectangle) and hasn't been laid out; the
+    /// first one in document order.
+    NotLaidOut {
+        page: String,
+        element: String,
+    },
 }
 
 impl std::fmt::Display for ExportError {
@@ -58,6 +64,9 @@ impl std::fmt::Display for ExportError {
             ExportError::BadNumber(what) => write!(f, "{what} must be a number of zero or more"),
             ExportError::BadBreakpoint(b) => write!(f, "breakpoint {b:?} is repeated or doesn't exist"),
             ExportError::TooDeep(p) => write!(f, "page {p:?} nests elements more than {MAX_DEPTH} deep"),
+            ExportError::NotLaidOut { page, element } => {
+                write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
+            }
         }
     }
 }
@@ -186,6 +195,12 @@ impl std::fmt::Display for WriteError {
 
 impl std::error::Error for WriteError {}
 
+/// Whether the element is drawn and not laid out: a `Free` layout (its own, or at a breakpoint) or a
+/// `drawn` rectangle. Export refuses these, and `check` reports them.
+fn is_drawn(el: &Element) -> bool {
+    el.layout == Layout::Free || el.drawn.is_some() || el.at.values().any(|o| o.layout == Some(Layout::Free))
+}
+
 fn check_pages(site: &Site) -> Result<BTreeSet<String>, ExportError> {
     let mut slugs = BTreeSet::new();
     for p in &site.pages {
@@ -268,6 +283,9 @@ impl PageOut<'_> {
     fn write(&mut self, el: &Element, parent: Option<&Element>, depth: usize) -> Result<(), ExportError> {
         if depth > MAX_DEPTH {
             return Err(ExportError::TooDeep(self.page.slug.clone()));
+        }
+        if is_drawn(el) {
+            return Err(ExportError::NotLaidOut { page: self.page.slug.clone(), element: el.name.clone() });
         }
         for id in el.at.keys() {
             if !self.bps.iter().any(|b| &b.id == id) {
@@ -605,7 +623,8 @@ fn decls(layout: &Layout, width: Length, height: Length, parent: Option<&Layout>
 fn css(r: &Resolved) -> Decls {
     let mut d: Decls = Vec::new();
     match &r.display {
-        Display::Block => {}
+        // A drawing is never written: `write` refuses it before any rule is made.
+        Display::Block | Display::Free => {}
         Display::Flex { direction, wrap, justify, align, gap } => {
             d.push(("display", "flex".to_owned()));
             if *direction == Direction::Column {

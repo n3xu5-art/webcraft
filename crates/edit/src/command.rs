@@ -1,7 +1,8 @@
 //! Every change to a site, as data. Each command carries everything it needs. Element commands
 //! act on the open page.
 
-use webcraft_model::{Breakpoint, Element, Layout, Length, Overrides, Page, Style, Tag};
+use webcraft_model::{Breakpoint, Element, Layout, Length, Overrides, Page, Rect, Style, Tag};
+use webcraft_reflow::Proposal;
 
 use crate::ElementPath;
 
@@ -48,6 +49,8 @@ pub enum Command {
         text: Option<String>,
         group: Option<u64>,
     },
+    /// Sets the element's own layout. `Free` is refused (use [`Command::Unlayout`]); from `Free`
+    /// to any other layout the children's drawn rectangles are cleared in the same command.
     SetLayout {
         path: ElementPath,
         layout: Layout,
@@ -64,7 +67,8 @@ pub enum Command {
         path: ElementPath,
         style: Style,
     },
-    /// Sets the element's overrides at a breakpoint, or clears them with `None`.
+    /// Sets the element's overrides at a breakpoint, or clears them with `None`. A `Free` layout
+    /// is refused, and so is any layout on an element that is `Free`.
     SetOverride {
         path: ElementPath,
         breakpoint: String,
@@ -103,5 +107,29 @@ pub enum Command {
     EditSite {
         name: String,
         lang: String,
+    },
+    /// Makes the element `Free` (drawn, not laid out) and gives its children, in order, these
+    /// drawn rectangles. Refused when `rects` isn't one per child, a rectangle breaks the drawing
+    /// rule, or the element has layout overrides.
+    Unlayout {
+        path: ElementPath,
+        rects: Vec<Rect>,
+    },
+    /// Moves or resizes a drawn child: the child of a `Free` element at `path`.
+    SetDrawn {
+        path: ElementPath,
+        rect: Rect,
+    },
+    /// Adds a `div` named "Box" ("Box 2", and so on: the first name no sibling has) at the end of
+    /// a `Free` parent, drawn at `rect`.
+    Draw {
+        parent: ElementPath,
+        rect: Rect,
+    },
+    /// Replaces a `Free` element's drawing with a reflow proposal, as one command: the layout, the
+    /// children rebuilt in the proposal's order with its new groups, and every `drawn` cleared.
+    ApplyProposal {
+        path: ElementPath,
+        proposal: Proposal,
     },
 }

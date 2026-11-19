@@ -5,7 +5,7 @@
 //! elements deeper than [`MAX_DEPTH`] the same way export does. Per page, `NoMain` comes first,
 //! then `NoH1` or `SeveralH1`, then the rest in document order.
 
-use webcraft_model::{Alt, Element, Page, Site, Tag};
+use webcraft_model::{Alt, Element, Layout, Page, Site, Tag};
 
 use crate::MAX_DEPTH;
 
@@ -26,6 +26,9 @@ pub enum Problem {
     EmptyLink { page: String, path: Vec<usize> },
     /// A button with no text inside it. Images don't count here.
     EmptyButton { page: String, path: Vec<usize> },
+    /// An element is a drawing (`Free`) that hasn't been laid out. One per such element; `path` is
+    /// the drawing itself.
+    NotLaidOut { page: String, path: Vec<usize> },
 }
 
 impl std::fmt::Display for Problem {
@@ -39,6 +42,7 @@ impl std::fmt::Display for Problem {
             }
             Problem::EmptyLink { page, .. } => write!(f, "page {page:?} has a link with no text and no image alt text"),
             Problem::EmptyButton { page, .. } => write!(f, "page {page:?} has a button with no text"),
+            Problem::NotLaidOut { page, .. } => write!(f, "page {page:?} has a drawing that isn't laid out yet"),
         }
     }
 }
@@ -88,6 +92,9 @@ impl Walk<'_> {
     fn element(&mut self, el: &Element, depth: usize, path: &mut Vec<usize>) {
         if depth > MAX_DEPTH {
             return;
+        }
+        if el.layout == Layout::Free {
+            self.found.push(Problem::NotLaidOut { page: self.page.to_owned(), path: path.clone() });
         }
         match &el.tag {
             Tag::Main => self.mains = self.mains.saturating_add(1),

@@ -5,11 +5,13 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Site;
+use crate::{Site, drawing_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
-/// The version this release writes, and the newest it reads.
+/// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free` and
+/// `Element::drawn` were added: no WebCraft file exists outside this repository yet, and a file
+/// with no drawing is byte for byte what it was.
 pub const VERSION: u32 = 1;
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -37,6 +39,8 @@ pub enum FileError {
     /// Saving would write a file that can't be opened again (a size or position that isn't a
     /// number, or a site over [`MAX_FILE_BYTES`]); holds why it wouldn't open.
     WouldNotReopen(String),
+    /// The site breaks the rule for drawn elements ([`drawing_ok`]); holds the sentence.
+    BadDrawing(String),
 }
 
 impl fmt::Display for FileError {
@@ -46,6 +50,7 @@ impl fmt::Display for FileError {
             FileError::BadFormat => write!(f, "this is not a WebCraft file"),
             FileError::TooNew(v) => write!(f, "the file is version {v}; this program reads up to version {VERSION}"),
             FileError::Json(msg) => write!(f, "the file could not be read: {msg}"),
+            FileError::BadDrawing(why) => write!(f, "the file has a drawing that doesn't make sense: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -85,5 +90,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
         return Err(FileError::TooNew(version));
     }
     let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
+    drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;
     Ok(file.site)
 }

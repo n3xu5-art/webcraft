@@ -3,6 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
+use webcraft_model::{DrawingError, MAX_DRAWN};
 
 use crate::ElementPath;
 
@@ -41,6 +42,24 @@ pub enum EditError {
     Overridden { breakpoint: String, element: String, page: String },
     /// A page still has links to it: the first one found, by the linking element's name and its page.
     Linked { page: String, element: String, from: String },
+    /// `Unlayout` needs one rectangle per child.
+    WrongCount { expected: usize, got: usize },
+    /// A drawn rectangle that isn't finite, is empty, or is out of range.
+    BadRect,
+    /// The element has a layout at this breakpoint, so it can't become a drawing until that is cleared.
+    HasLayoutOverrides(String),
+    /// A drawing is made with `Unlayout`, which has the rectangles to give the children.
+    FreeNeedsRects,
+    /// A drawing is only an element's own layout, never one at a breakpoint.
+    FreeAtBreakpoint,
+    /// A drawing can't have a layout at a breakpoint; names the breakpoint.
+    DrawingAtBreakpoint(String),
+    /// The element, or its parent, isn't a drawing (`Free`).
+    NotDrawn,
+    /// A reflow proposal that doesn't match the element's children any more.
+    StaleProposal,
+    /// The command would leave the site breaking the rule for drawn elements.
+    Drawing(DrawingError),
     /// The file could not be read or written.
     File(FileError),
 }
@@ -68,6 +87,17 @@ impl fmt::Display for EditError {
             EditError::Linked { page, element, from } => {
                 write!(f, "page {page:?} can't be removed while {element:?} on page {from:?} links to it")
             }
+            EditError::WrongCount { expected, got } => {
+                write!(f, "the element has {expected} children, so it needs {expected} drawn rectangles, not {got}")
+            }
+            EditError::BadRect => write!(f, "a drawn rectangle must be a size above 0, with every value a number within {MAX_DRAWN} pixels"),
+            EditError::HasLayoutOverrides(bp) => write!(f, "clear its layout at {bp:?} first"),
+            EditError::FreeNeedsRects => write!(f, "a drawing needs a rectangle for each child, so it can't be chosen as a layout"),
+            EditError::FreeAtBreakpoint => write!(f, "a drawing can't be the layout at a breakpoint"),
+            EditError::DrawingAtBreakpoint(bp) => write!(f, "a drawing has no layout at {bp:?}; lay it out first"),
+            EditError::NotDrawn => write!(f, "this works only inside a drawing, and this isn't one"),
+            EditError::StaleProposal => write!(f, "the drawing changed since this proposal was made; lay it out again"),
+            EditError::Drawing(err) => write!(f, "{err}"),
             EditError::File(err) => write!(f, "{err}"),
         }
     }

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use webcraft_export::{ExportError, export, write_to};
 use webcraft_model::{
-    Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Scope, Site, Stack, Style, Tag, Track,
+    Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Rect, Scope, Site, Stack, Style, Tag, Track,
 };
 
 fn stack(direction: Direction, gap: f64, padding: f64) -> Layout {
@@ -173,6 +173,22 @@ fn refuses_a_second_main_and_bad_numbers() {
     let mut s = site();
     s.pages[1].body[1].width = Length::Px(f64::NAN);
     assert!(matches!(export(&s), Err(ExportError::BadNumber(_))));
+}
+
+#[test]
+fn refuses_a_drawing_naming_the_first_element_that_is_not_laid_out() {
+    let mut s = site();
+    let mut dot = Element::new(Tag::Div, "Dot");
+    dot.drawn = Some(Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 });
+    s.pages[0].body.push(Element::new(Tag::Section, "Hero").with_layout(Layout::Free).with_children(vec![dot]));
+    s.pages[1].body.push(Element::new(Tag::Section, "Later").with_layout(Layout::Free));
+    let err = export(&s).unwrap_err();
+    assert_eq!(err, ExportError::NotLaidOut { page: "index".into(), element: "Hero".into() });
+    assert_eq!(err.to_string(), "\"Hero\" on page \"index\" is drawn but not laid out yet; use Lay out on it first");
+    // A drawn rectangle on its own is refused too, and a drawing at a breakpoint.
+    let mut s = site();
+    s.pages[0].body[0].drawn = Some(Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 });
+    assert!(matches!(export(&s), Err(ExportError::NotLaidOut { .. })));
 }
 
 #[test]

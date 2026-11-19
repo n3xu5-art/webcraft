@@ -49,6 +49,7 @@ fn sentence(title: &str, problem: &Problem) -> String {
         }
         Problem::EmptyLink { .. } => format!("{title}: {}", tr("a link has no text and no image alt text.")),
         Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
+        Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
     }
 }
 
@@ -59,7 +60,8 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         Problem::SeveralH1 { page, path }
         | Problem::SkippedHeading { page, path, .. }
         | Problem::EmptyLink { page, path }
-        | Problem::EmptyButton { page, path } => (page, Some(path)),
+        | Problem::EmptyButton { page, path }
+        | Problem::NotLaidOut { page, path } => (page, Some(path)),
     }
 }
 

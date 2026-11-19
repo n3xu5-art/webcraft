@@ -271,3 +271,198 @@ fn a_breakpoint_id_with_digits_and_dashes_is_accepted() {
     doc.apply(Command::AddBreakpoint { breakpoint: Breakpoint { id: "tablet-2".into(), min_width: 600.0 } }).unwrap();
     assert!(doc.site().breakpoints.iter().any(|b| b.id == "tablet-2"));
 }
+
+// ---- drawings (WC-07j) ----
+
+mod drawing {
+    use webcraft_edit::{Command, Document};
+    use webcraft_model::{Alt, Direction, Element, Layout, Length, Page, Rect, Site, Tag, drawing_ok};
+    use webcraft_reflow::propose;
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    /// Applies a command that must succeed, and checks the rule for drawn elements still holds.
+    fn ok(doc: &mut Document, command: Command) {
+        doc.apply(command).expect("the command applies");
+        assert_eq!(drawing_ok(doc.site()), Ok(()));
+    }
+
+    /// One page with a section "Canvas" at `[0]`, holding three divs A, B, C in a row at 10, 130 and 250.
+    fn canvas() -> Document {
+        let kids = ["A", "B", "C"].map(|n| Element::new(Tag::Div, n)).to_vec();
+        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Section, "Canvas").with_children(kids)] };
+        Document::new(Site { name: "Test".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] })
+    }
+
+    fn row_rects() -> Vec<Rect> {
+        vec![rect(10.0, 10.0, 100.0, 40.0), rect(130.0, 10.0, 100.0, 40.0), rect(250.0, 10.0, 100.0, 40.0)]
+    }
+
+    fn drawn_canvas() -> Document {
+        let mut doc = canvas();
+        ok(&mut doc, Command::Unlayout { path: vec![0], rects: row_rects() });
+        doc
+    }
+
+    fn canvas_el(doc: &Document) -> &Element {
+        &doc.site().pages[0].body[0]
+    }
+
+    fn drawn(doc: &Document) -> Vec<Option<Rect>> {
+        canvas_el(doc).children.iter().map(|c| c.drawn.clone()).collect()
+    }
+
+    fn names(doc: &Document) -> Vec<&str> {
+        canvas_el(doc).children.iter().map(|c| c.name.as_str()).collect()
+    }
+
+    #[test]
+    fn unlayout_makes_the_element_free_and_draws_its_children() {
+        let mut doc = canvas();
+        let before = doc.site().clone();
+        ok(&mut doc, Command::Unlayout { path: vec![0], rects: row_rects() });
+        assert_eq!(canvas_el(&doc).layout, Layout::Free);
+        assert_eq!(drawn(&doc), row_rects().into_iter().map(Some).collect::<Vec<_>>());
+        assert!(doc.undo());
+        assert_eq!(doc.site(), &before);
+    }
+
+    #[test]
+    fn set_layout_from_free_clears_the_drawing() {
+        let mut doc = drawn_canvas();
+        ok(&mut doc, Command::SetLayout { path: vec![0], layout: Layout::Flow });
+        assert_eq!(drawn(&doc), vec![None, None, None]);
+        assert!(doc.undo());
+        assert_eq!(canvas_el(&doc).layout, Layout::Free);
+        assert_eq!(drawn(&doc), row_rects().into_iter().map(Some).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn set_drawn_moves_and_resizes_a_child() {
+        let mut doc = drawn_canvas();
+        ok(&mut doc, Command::SetDrawn { path: vec![0, 1], rect: rect(5.0, 60.0, 80.0, 20.0) });
+        assert_eq!(drawn(&doc)[1], Some(rect(5.0, 60.0, 80.0, 20.0)));
+        assert!(doc.undo());
+        assert_eq!(drawn(&doc)[1], Some(rect(130.0, 10.0, 100.0, 40.0)));
+    }
+
+    #[test]
+    fn draw_adds_a_box_with_the_first_free_name() {
+        let mut doc = drawn_canvas();
+        ok(&mut doc, Command::Draw { parent: vec![0], rect: rect(0.0, 100.0, 50.0, 50.0) });
+        ok(&mut doc, Command::Draw { parent: vec![0], rect: rect(60.0, 100.0, 50.0, 50.0) });
+        assert_eq!(names(&doc), ["A", "B", "C", "Box", "Box 2"]);
+        assert_eq!(canvas_el(&doc).children[4].tag, Tag::Div);
+        assert_eq!(drawn(&doc)[4], Some(rect(60.0, 100.0, 50.0, 50.0)));
+        assert_eq!(doc.selection(), Some(&vec![0, 4]));
+        // The first name no sibling has: deleting "Box" frees it again.
+        ok(&mut doc, Command::Delete { path: vec![0, 3] });
+        ok(&mut doc, Command::Draw { parent: vec![0], rect: rect(0.0, 200.0, 10.0, 10.0) });
+        assert_eq!(names(&doc), ["A", "B", "C", "Box 2", "Box"]);
+    }
+
+    #[test]
+    fn add_into_a_drawing_draws_below_the_lowest_sibling_and_elsewhere_does_not() {
+        let mut doc = canvas();
+        ok(
+            &mut doc,
+            Command::Unlayout { path: vec![0], rects: vec![rect(0.0, 0.0, 10.0, 10.0), rect(0.0, 90.0, 10.0, 30.0), rect(0.0, 20.0, 10.0, 10.0)] },
+        );
+        ok(&mut doc, Command::Add { parent: vec![0], index: 1, element: Element::new(Tag::Div, "New") });
+        assert_eq!(drawn(&doc)[1], Some(rect(0.0, 136.0, 160.0, 48.0)), "the largest y + h is 120, plus 16");
+        // With no siblings the element is drawn at the top.
+        let mut empty = Document::new(Site {
+            name: "T".into(),
+            lang: "en".into(),
+            pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")] }],
+            breakpoints: vec![],
+        });
+        ok(&mut empty, Command::Unlayout { path: vec![0], rects: vec![] });
+        ok(&mut empty, Command::Add { parent: vec![0], index: 0, element: Element::new(Tag::Div, "First") });
+        assert_eq!(empty.site().pages[0].body[0].children[0].drawn, Some(rect(0.0, 0.0, 160.0, 48.0)));
+        // Outside a drawing nothing is drawn.
+        let mut plain = canvas();
+        ok(&mut plain, Command::Add { parent: vec![0], index: 0, element: Element::new(Tag::Div, "New") });
+        assert_eq!(plain.site().pages[0].body[0].children[0].drawn, None);
+    }
+
+    #[test]
+    fn duplicate_in_a_drawing_keeps_the_size_and_goes_below() {
+        let mut doc = drawn_canvas();
+        ok(&mut doc, Command::Duplicate { path: vec![0, 1] });
+        assert_eq!(names(&doc), ["A", "B", "B", "C"]);
+        assert_eq!(drawn(&doc)[2], Some(rect(0.0, 66.0, 100.0, 40.0)), "50 + 16 below, at the left, 100 by 40 like B");
+        assert_eq!(drawn(&doc)[1], Some(rect(130.0, 10.0, 100.0, 40.0)));
+        assert!(doc.undo());
+        assert_eq!(drawn(&doc).len(), 3);
+    }
+
+    #[test]
+    fn move_into_a_drawing_draws_the_element_and_out_of_one_clears_it() {
+        let mut body = drawn_canvas().site().pages[0].body.clone();
+        body.push(Element::new(Tag::Footer, "Foot"));
+        let page = Page { slug: "index".into(), title: "T".into(), body };
+        let mut doc2 = Document::new(Site { name: "Test".into(), lang: "en".into(), pages: vec![page], breakpoints: vec![] });
+        ok(&mut doc2, Command::Move { path: vec![1], parent: vec![0], index: 1 });
+        assert_eq!(doc2.site().pages[0].body[0].children[1].drawn, Some(rect(0.0, 66.0, 160.0, 48.0)));
+        // Within the same drawing the rectangle stays.
+        ok(&mut doc2, Command::Move { path: vec![0, 1], parent: vec![0], index: 3 });
+        assert_eq!(doc2.site().pages[0].body[0].children[3].drawn, Some(rect(0.0, 66.0, 160.0, 48.0)));
+        // Out of the drawing it is dropped.
+        ok(&mut doc2, Command::Move { path: vec![0, 3], parent: vec![], index: 0 });
+        assert_eq!(doc2.site().pages[0].body[0].drawn, None);
+        assert_eq!(doc2.site().pages[0].body[0].name, "Foot");
+        assert!(doc2.undo());
+        assert_eq!(doc2.site().pages[0].body[0].children[3].drawn, Some(rect(0.0, 66.0, 160.0, 48.0)));
+    }
+
+    #[test]
+    fn apply_proposal_on_three_boxes_in_a_row_gives_a_row_stack_in_drawn_order() {
+        let mut doc = drawn_canvas();
+        let before = doc.site().clone();
+        let proposal = propose((400.0, 100.0), &row_rects()).expect("a row");
+        ok(&mut doc, Command::ApplyProposal { path: vec![0], proposal });
+        let el = canvas_el(&doc);
+        assert!(matches!(&el.layout, Layout::Stack(s) if s.direction == Direction::Row));
+        assert_eq!(names(&doc), ["A", "B", "C"]);
+        assert_eq!(drawn(&doc), vec![None, None, None]);
+        assert!(doc.undo());
+        assert_eq!(doc.site(), &before, "undo gives the drawing back exactly");
+    }
+
+    #[test]
+    fn apply_proposal_with_a_cut_makes_group_divs() {
+        let mut doc = canvas();
+        let rects = vec![rect(0.0, 0.0, 100.0, 40.0), rect(120.0, 0.0, 100.0, 40.0), rect(0.0, 80.0, 220.0, 40.0)];
+        ok(&mut doc, Command::Unlayout { path: vec![0], rects: rects.clone() });
+        let proposal = propose((220.0, 120.0), &rects).expect("a cut");
+        ok(&mut doc, Command::ApplyProposal { path: vec![0], proposal });
+        let el = canvas_el(&doc);
+        assert_eq!(names(&doc), ["Row 1", "C"]);
+        let group = &el.children[0];
+        assert_eq!(group.tag, Tag::Div);
+        assert!(matches!(&group.layout, Layout::Stack(s) if s.direction == Direction::Row));
+        assert_eq!(group.children.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["A", "B"]);
+        assert!(group.drawn.is_none() && group.children.iter().all(|c| c.drawn.is_none()));
+        assert!(doc.undo());
+        assert_eq!(canvas_el(&doc).layout, Layout::Free);
+    }
+
+    #[test]
+    fn apply_proposal_gives_an_image_max_of_its_drawn_width() {
+        let mut doc = canvas();
+        let image = Element::new(Tag::Img { src: "a.png".into(), alt: Alt::Decorative }, "Pic");
+        ok(&mut doc, Command::Add { parent: vec![0], index: 3, element: image });
+        let rects =
+            vec![rect(10.0, 10.0, 100.0, 40.0), rect(130.0, 10.0, 100.0, 40.0), rect(250.0, 10.0, 100.0, 40.0), rect(370.0, 10.0, 200.0, 40.0)];
+        ok(&mut doc, Command::Unlayout { path: vec![0], rects: rects.clone() });
+        let proposal = propose((600.0, 60.0), &rects).expect("a row");
+        ok(&mut doc, Command::ApplyProposal { path: vec![0], proposal });
+        let kids = &canvas_el(&doc).children;
+        assert_eq!(kids[3].name, "Pic");
+        assert_eq!(kids[3].width, Length::Max(200.0));
+        assert_eq!(kids[0].width, Length::Auto);
+    }
+}

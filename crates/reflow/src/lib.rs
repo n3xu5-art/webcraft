@@ -27,14 +27,9 @@ const FREE_MIN: f64 = 48.0;
 /// Space between is only proposed above this gap, in CSS pixels. `docs/reflow.md` §4.
 const SPACE_BETWEEN_MIN: f64 = 48.0;
 
-/// A child's rectangle, in CSS pixels from the container's top-left corner.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rect {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-}
+/// A child's rectangle, in CSS pixels from the container's top-left corner. The model's type, so
+/// a drawing and its proposal use one rectangle.
+pub use webcraft_model::Rect;
 
 /// A layout for one container. Indices in `items` refer to the original `children` slice.
 #[derive(Clone, Debug, PartialEq)]

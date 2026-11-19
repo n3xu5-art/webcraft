@@ -1,7 +1,7 @@
 //! The `.webcraft` file: a site round-trips through JSON, and each refusal is tested.
 
 use webcraft_model::file::{FORMAT, FileError, MAX_FILE_BYTES, from_json, to_json};
-use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Overrides, Page, Site, Stack, Tag};
+use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Overrides, Page, Rect, Site, Stack, Tag, drawing_ok};
 
 fn stack(direction: Direction, gap: f64) -> Layout {
     Layout::Stack(Stack { direction, gap, wrap: false, padding: [16.0; 4], main: Align::Start, cross: Align::Stretch })
@@ -89,4 +89,115 @@ fn a_site_that_would_not_reopen_is_not_saved() {
     let mut s = site();
     s.breakpoints[0].min_width = f64::NAN;
     assert!(matches!(to_json(&s), Err(FileError::WouldNotReopen(_))));
+}
+
+fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+    Rect { x, y, w, h }
+}
+
+/// A one-page site with a drawing: a `Free` element holding two drawn children.
+fn drawing() -> Site {
+    let mut a = Element::new(Tag::Div, "A");
+    a.drawn = Some(rect(0.0, 0.0, 100.0, 40.0));
+    let mut b = Element::new(Tag::Div, "B");
+    b.drawn = Some(rect(120.0, 0.0, 100.0, 40.0));
+    let card = Element::new(Tag::Section, "Card").with_layout(Layout::Free).with_children(vec![a, b]);
+    Site {
+        name: "Drawn".into(),
+        lang: "en".into(),
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card] }],
+        breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
+    }
+}
+
+/// The path of the first child of the drawing in `drawing()`, to break it.
+fn first_child(site: &mut Site) -> &mut Element {
+    &mut site.pages[0].body[0].children[0]
+}
+
+#[test]
+fn a_site_with_a_free_element_round_trips() {
+    let site = drawing();
+    assert_eq!(drawing_ok(&site), Ok(()));
+    let text = to_json(&site).expect("writes");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("is JSON");
+    assert_eq!(value["site"]["pages"][0]["body"][0]["layout"], serde_json::json!({"type": "free"}));
+    assert_eq!(value["site"]["pages"][0]["body"][0]["children"][1]["drawn"], serde_json::json!({"x": 120.0, "y": 0.0, "w": 100.0, "h": 40.0}));
+    assert_eq!(from_json(&text), Ok(site));
+}
+
+#[test]
+fn a_file_without_drawings_has_no_drawn_field_and_reads_as_before() {
+    let text = to_json(&site()).expect("writes");
+    assert!(!text.contains("\"drawn\""));
+    assert!(!text.contains("\"free\""));
+    // A file written before `drawn` existed has no such key on any element.
+    let old = r#"{"format":"webcraft","version":1,"site":{"name":"Old","lang":"en","breakpoints":[],
+        "pages":[{"slug":"index","title":"Home","body":[{"tag":{"type":"p"},"name":"P","text":"Hi","layout":{"type":"flow"},
+        "width":{"type":"auto"},"height":{"type":"auto"},"style":{"background":null,"color":null,"fontSize":null},"at":{},"children":[]}]}]}}"#;
+    let read = from_json(old).expect("an old file reads");
+    assert_eq!(read.pages[0].body[0].drawn, None);
+    assert_eq!(read.pages[0].body[0].text.as_deref(), Some("Hi"));
+}
+
+fn refused_with(site: &Site, needle: &str) {
+    match from_json(&serde_json::to_string(&serde_json::json!({"format": "webcraft", "version": 1, "site": site})).expect("JSON")) {
+        Err(FileError::BadDrawing(sentence)) => assert!(sentence.contains(needle), "{sentence}"),
+        other => panic!("expected BadDrawing, got {other:?}"),
+    }
+    assert!(matches!(to_json(site), Err(FileError::WouldNotReopen(_))), "saving should be refused too");
+    assert!(drawing_ok(site).is_err());
+}
+
+#[test]
+fn a_drawn_child_of_a_non_drawing_is_refused_with_a_sentence() {
+    let mut s = drawing();
+    s.pages[0].body[0].layout = Layout::Flow;
+    refused_with(&s, "\"A\" on page \"index\" is drawn but its parent isn't a drawing");
+    let mut s = site();
+    s.pages[0].body[1].drawn = Some(rect(0.0, 0.0, 1.0, 1.0));
+    refused_with(&s, "\"Hero\" on page \"index\" is drawn but its parent isn't a drawing");
+}
+
+#[test]
+fn a_child_of_a_drawing_without_a_rectangle_is_refused() {
+    let mut s = drawing();
+    first_child(&mut s).drawn = None;
+    refused_with(&s, "\"A\" on page \"index\" is inside a drawing but has no drawn rectangle");
+}
+
+#[test]
+fn rectangles_that_are_empty_not_finite_or_out_of_range_are_refused() {
+    for bad in [
+        rect(0.0, 0.0, 0.0, 10.0),
+        rect(0.0, 0.0, 10.0, -1.0),
+        rect(f64::INFINITY, 0.0, 10.0, 10.0),
+        rect(0.0, 100_000.5, 10.0, 10.0),
+        rect(0.0, 0.0, 100_001.0, 10.0),
+        rect(-100_001.0, 0.0, 10.0, 10.0),
+    ] {
+        let mut s = drawing();
+        first_child(&mut s).drawn = Some(bad);
+        assert!(drawing_ok(&s).is_err());
+        assert!(matches!(to_json(&s), Err(FileError::WouldNotReopen(_))));
+    }
+    let mut s = drawing();
+    first_child(&mut s).drawn = Some(rect(-100_000.0, 100_000.0, 100_000.0, 1.0));
+    assert_eq!(drawing_ok(&s), Ok(()), "the limits themselves are allowed");
+    let mut s = drawing();
+    first_child(&mut s).drawn = Some(rect(0.0, 0.0, 0.0, 10.0));
+    refused_with(&s, "\"A\" on page \"index\" has a drawn rectangle");
+}
+
+#[test]
+fn free_never_appears_in_an_override_and_a_free_element_has_no_layout_overrides() {
+    let mut s = drawing();
+    s.pages[0].body[0].at.insert("wide".into(), Overrides { layout: Some(stack(Direction::Row, 8.0)), width: None });
+    refused_with(&s, "\"Card\" on page \"index\" is a drawing but also has a layout at a breakpoint");
+    let mut s = drawing();
+    s.pages[0].body[0].at.insert("wide".into(), Overrides { layout: None, width: Some(webcraft_model::Length::Px(300.0)) });
+    assert_eq!(drawing_ok(&s), Ok(()), "a width override on a drawing is fine");
+    let mut s = site();
+    s.pages[0].body[0].at.insert("wide".into(), Overrides { layout: Some(Layout::Free), width: None });
+    refused_with(&s, "has a breakpoint layout that is a drawing");
 }
