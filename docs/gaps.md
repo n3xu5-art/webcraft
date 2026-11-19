@@ -708,7 +708,7 @@ at the Properties region with the `h1` and the header selected.
 
 ---
 
-### WC-07g: the canvas · Sonnet (reviewed by the strongest model) · after WC-07f
+### WC-07g: the canvas · Sonnet (reviewed by the strongest model) · **done** (`0b025ea`)
 
 The Canvas region shows the open page laid out as a browser would at a chosen width, from
 `crates/preview`, with a width handle that is also a slider, breakpoint marks, selection by
