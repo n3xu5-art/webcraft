@@ -1349,10 +1349,85 @@ rules to follow, not code to call (that module is crate-private and tied to `cra
 **Done when:** `cargo xtask ci` passes; the reviewer reads the crate as a craft-libs maintainer
 would.
 
-### WC-08b, WC-08c, WC-08d
+### WC-08b: stylesheets and the cascade (`crates/htmlread`, shaped for craft-html's `css` feature) · Sonnet (reviewed by the strongest model)
 
-Briefed in turn as §10 says: the stylesheet reader and cascade (into `htmlread`), the importer
-with `style::read` and the export-then-read property test, and File → Open site folder….
+The second model-free layer of `docs/design.md` §10: read a stylesheet, and say which declarations
+each element of a WC-08a tree ends up with at a width and in light or dark mode. Inheritance and
+what a property means stay the caller's; this layer only matches and orders.
+
+**May change:** `crates/htmlread/` (new `src/css.rs` as a public module, `tests/css.rs`,
+`tests/cascade.rs`, the README and crate docs); its `AGENTS.md` row. Nothing else.
+
+**Read first:** `docs/design.md` §10; `docs/upstream/craft-html-tree-and-css.md` (the API sketch:
+keep to it, or change the draft in the same commit and say why); WC-08a's `src/lib.rs` (the tree,
+`Limits`, the style of docs and caps to match); craft-html at the pinned revision,
+`src/doc/builder.rs` (`parse_sheet`, `simple_selector`, `decls`, `Rule`, the `MAX_*` caps) and
+`src/doc/css.rs` (`strip_important`, `css_unescape`): rules to follow, not code to call (crate-private,
+tied to `craft-flow`); `crates/export/tests/golden/style.css` (what WebCraft writes: the first thing
+this must read exactly).
+
+1. **Reading a sheet.** `css::Sheet::parse(css: &str, limits: CssLimits) -> Sheet`, never failing.
+   - Comments removed; strings (`"…"`, `'…'`) and escapes respected, so a `{`, `}` or `;` inside
+     one never ends a block or a declaration.
+   - `Sheet { rules: Vec<Rule>, skipped: Vec<Skipped> }`; `Rule { selectors: Vec<Selector>, decls:
+     Vec<Decl>, media: Media }` in source order; `Decl { name /* lower case */, value /* trimmed */,
+     important: bool }` with `!important` taken off the value.
+   - `Selector`: an optional type (`p`, or `*`), classes (`.note.wide`), and `:root`; selector lists
+     split on top-level commas. Anything else in a selector (ids, attributes, pseudo-classes other
+     than `:root`, pseudo-elements, combinators) skips that selector, with the selector text in
+     `skipped` and the reason ("pseudo-element", "combinator", …); the rest of its list still
+     applies.
+   - `Media::{All, MinWidth(f64), Dark, MinWidthDark(f64)}`: top-level rules are `All`;
+     `@media (min-width: Npx)` (also with `screen and`), `@media (prefers-color-scheme: dark)`, and
+     both joined by `and`. Other at-rules and media queries are skipped whole and listed;
+     `@media` doesn't nest further.
+   - `CssLimits { rules: 10 000, decls_per_rule: 512, selectors_per_rule: 256, value_len: 64 KiB,
+     var_depth: 32 }` (defaults, following craft-html's caps); hitting one stops reading and sets
+     `Sheet::truncated`.
+2. **Where sheets come from.** `css::style_text(&Tree) -> String` (the text of every `style`
+   element, in order) and `css::stylesheet_links(&Tree) -> Vec<String>` (the `href` of every
+   `link rel="stylesheet"`, for the caller to read); `css::inline(&Element) -> Vec<Decl>` (its
+   `style` attribute, read as one block of declarations).
+3. **The cascade.** `Sheet::cascade(&self, tree: &Tree, at: At) -> Vec<Declared>` with
+   `At { width: f64, dark: bool }`, one `Declared` per element in `Tree::elements()` order:
+   `Declared { decls: Vec<Decl> }`, one per property, the winner by importance, then specificity
+   (`:root` and each class 10, a type 1, `*` 0), then source order, with the element's `style`
+   attribute after all rules (and `!important` in rules beating it). A rule applies when its media
+   applies at `at` (`MinWidth(n)` when `width >= n`, `Dark` when `dark`). Element matching is by
+   lower-case type and exact class names from the `class` attribute (split on ASCII whitespace,
+   at most 32 looked at).
+4. **Custom properties and `var()`.** Custom properties (`--name`, case kept) declared on `:root`
+   rules that apply at `at`, cascaded like any declaration, are substituted into every value's
+   `var(--name)` and `var(--name, fallback)` (nested `var()` in a fallback too), up to `var_depth`;
+   a missing one with no fallback, or a cycle, leaves the declaration out and lists it in
+   `Sheet::cascade`'s companion `Unresolved` list (`(element index, property, reason)`). Custom
+   properties on other elements are kept as declarations but not substituted (listed once as
+   unsupported). Returns `(Vec<Declared>, Vec<Unresolved>)`.
+5. **Hostile input.** Never panics (proptests on arbitrary text and on brace and quote soup), work
+   bounded by the caps (a sheet of 10 000 rules against a tree of 10 000 elements finishes; index
+   rules by first class and by type as craft-html does, so matching isn't rules × elements in the
+   common case), no recursion over anything input-sized (`var()` substitution counts its depth).
+6. **Tests.**
+   - `tests/css.rs`: reading the golden `style.css` gives the rules in order with their media, and
+     `skipped` holds exactly `*::before` and `*::after` as pseudo-elements; each selector kind and
+     its skip reason; strings and comments; `!important`; each media form; caps.
+   - `tests/cascade.rs`: the golden `index.html` with the golden sheet: at 375 px the header has
+     `display: flex` and `flex-direction: column`, at 1024 px `row` (the breakpoint rule wins by
+     order); `body, h1, …` lists match each; specificity and source order cases; the `style`
+     attribute and `!important`; a page whose `:root` has `--brand` and a dark block resolves a
+     `var(--brand)` background to the light value, and with `dark: true` to the dark one; a fallback;
+     a cycle is reported.
+
+**Don't:** compute inherited or initial values, parse what values mean (lengths, colours: that is
+WebCraft's importer, WC-08c), depend on any WebCraft crate, add dependencies, or post anything.
+
+**Done when:** `cargo xtask ci` passes; the reviewer reads `src/css.rs` as a craft-libs maintainer
+would, and the RFC draft still matches the API.
+
+### WC-08c, WC-08d
+
+Briefed in turn as §10 says: the importer with `style::read` and the export-then-read property
+test, and File → Open site folder….
 
 ---
 
