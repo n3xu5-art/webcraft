@@ -1349,7 +1349,7 @@ rules to follow, not code to call (that module is crate-private and tied to `cra
 **Done when:** `cargo xtask ci` passes; the reviewer reads the crate as a craft-libs maintainer
 would.
 
-### WC-08b: stylesheets and the cascade (`crates/htmlread`, shaped for craft-html's `css` feature) · Sonnet (reviewed by the strongest model)
+### WC-08b: stylesheets and the cascade (`crates/htmlread`, shaped for craft-html's `css` feature) · Sonnet (reviewed by the strongest model) · **done** (`3ab357d`)
 
 The second model-free layer of `docs/design.md` §10: read a stylesheet, and say which declarations
 each element of a WC-08a tree ends up with at a width and in light or dark mode. Inheritance and
