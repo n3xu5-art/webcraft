@@ -218,3 +218,59 @@ fn can_undo_and_can_redo_say_what_undo_and_redo_would_do() {
     assert!(doc.undo());
     assert!(!doc.can_undo() && doc.can_redo());
 }
+
+fn drawing() -> Document {
+    let mut doc = Document::new(site());
+    // "Content" has three children; draw them in a column.
+    let rects = (0..3).map(|i| webcraft_model::Rect { x: 0.0, y: f64::from(i) * 60.0, w: 100.0, h: 40.0 }).collect();
+    doc.apply(Command::Unlayout { path: vec![0], rects }).unwrap();
+    doc
+}
+
+fn rect_at(x: f64) -> webcraft_model::Rect {
+    webcraft_model::Rect { x, y: 0.0, w: 100.0, h: 40.0 }
+}
+
+fn first_x(doc: &Document) -> f64 {
+    doc.site().pages[0].body[0].children[0].drawn.as_ref().unwrap().x
+}
+
+#[test]
+fn drawing_moves_with_one_group_are_one_undo_step() {
+    let mut doc = drawing();
+    for x in [1.0, 2.0, 3.0] {
+        doc.apply(Command::SetDrawn { path: vec![0, 0], rect: rect_at(x), group: Some(7) }).unwrap();
+    }
+    assert_eq!(first_x(&doc), 3.0);
+    assert!(doc.undo());
+    assert_eq!(first_x(&doc), 0.0, "one undo takes the whole gesture back");
+    assert!(doc.undo(), "the next step is the Unlayout");
+    assert_eq!(doc.site().pages[0].body[0].layout, webcraft_model::Layout::Flow);
+}
+
+#[test]
+fn drawing_moves_with_different_groups_are_separate_undo_steps() {
+    let mut doc = drawing();
+    for (x, group) in [(1.0, 1), (2.0, 2), (3.0, 3)] {
+        doc.apply(Command::SetDrawn { path: vec![0, 0], rect: rect_at(x), group: Some(group) }).unwrap();
+    }
+    for want in [2.0, 1.0, 0.0] {
+        assert!(doc.undo());
+        assert_eq!(first_x(&doc), want);
+    }
+}
+
+#[test]
+fn drawing_moves_merge_only_on_the_same_element_and_without_other_commands_between() {
+    let mut doc = drawing();
+    doc.apply(Command::SetDrawn { path: vec![0, 0], rect: rect_at(1.0), group: Some(1) }).unwrap();
+    doc.apply(Command::SetDrawn { path: vec![0, 1], rect: rect_at(1.0), group: Some(1) }).unwrap();
+    doc.apply(Command::SetDrawn { path: vec![0, 0], rect: rect_at(2.0), group: Some(1) }).unwrap();
+    assert!(doc.undo());
+    assert_eq!(first_x(&doc), 1.0, "the second element's move came between, so this is its own step");
+    let mut doc = drawing();
+    doc.apply(Command::SetDrawn { path: vec![0, 0], rect: rect_at(1.0), group: None }).unwrap();
+    doc.apply(Command::SetDrawn { path: vec![0, 0], rect: rect_at(2.0), group: None }).unwrap();
+    assert!(doc.undo());
+    assert_eq!(first_x(&doc), 1.0, "no group never merges");
+}

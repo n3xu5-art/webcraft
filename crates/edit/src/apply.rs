@@ -13,6 +13,7 @@ use crate::{Document, EditError, ElementPath};
 pub(crate) enum Kind {
     Text,
     Name,
+    Drawn,
 }
 
 /// A typing command that the next one may merge with: its kind, its path and its group.
@@ -27,7 +28,7 @@ impl Document {
     /// Applies a command to the open page, or refuses it and changes nothing.
     ///
     /// On success the document is dirty and its revision goes up. Unless the command merges with
-    /// the one before (a `SetText` or `SetName` with the same group, path and kind), a snapshot of
+    /// the one before (a `SetText`, `SetName` or `SetDrawn` with the same group, path and kind), a snapshot of
     /// the site is kept first, so one undo step takes back one command.
     pub fn apply(&mut self, command: Command) -> Result<(), EditError> {
         validate(self, &command)?;
@@ -57,6 +58,7 @@ fn typing_of(command: &Command) -> Option<Typing> {
     match command {
         Command::SetText { path, group: Some(group), .. } => Some(Typing { kind: Kind::Text, path: path.clone(), group: *group }),
         Command::SetName { path, group: Some(group), .. } => Some(Typing { kind: Kind::Name, path: path.clone(), group: *group }),
+        Command::SetDrawn { path, group: Some(group), .. } => Some(Typing { kind: Kind::Drawn, path: path.clone(), group: *group }),
         _ => None,
     }
 }
@@ -112,7 +114,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
             }
             if rects.iter().all(rect_ok) { Ok(()) } else { Err(EditError::BadRect) }
         }
-        Command::SetDrawn { path, rect } => {
+        Command::SetDrawn { path, rect, .. } => {
             element_exists(doc, path)?;
             let (_, parent) = path.split_last().ok_or(EditError::BodyPath)?;
             drawing_rect(doc, parent, rect)
@@ -191,7 +193,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             let children = children_of_mut(doc.body_mut()?, &parent).ok_or_else(|| missing(&parent))?;
             position(index, children.len())?;
             // An element arriving in a drawing is drawn below its lowest sibling; anywhere else it isn't drawn.
-            element.drawn = free.then(|| below(children, 160.0, 48.0));
+            element.drawn = free.then(|| next_drawn_rect(children, 160.0, 48.0));
             children.insert(index, element);
             let mut path = parent;
             path.push(index);
@@ -209,7 +211,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             // In a drawing the copy keeps the original's size and is drawn below the lowest sibling.
             copy.drawn = free.then(|| {
                 let (w, h) = copy.drawn.as_ref().map_or((160.0, 48.0), |r| (r.w, r.h));
-                below(children, w, h)
+                next_drawn_rect(children, w, h)
             });
             children.insert(index.saturating_add(1), copy);
             let mut copy_path = path;
@@ -228,7 +230,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             // Moving within one parent keeps the drawing. Arriving in a drawing from elsewhere draws
             // the element below its lowest sibling; leaving one drops its rectangle.
             if parent_of(&path).unwrap_or_default() != parent {
-                moved.drawn = free.then(|| below(children, 160.0, 48.0));
+                moved.drawn = free.then(|| next_drawn_rect(children, 160.0, 48.0));
             }
             children.insert(index, moved);
             target.push(index);
@@ -258,7 +260,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
                 child.drawn = Some(rect);
             }
         }
-        Command::SetDrawn { path, rect } => {
+        Command::SetDrawn { path, rect, .. } => {
             doc.element_mut(&path)?.drawn = Some(rect);
         }
         Command::Draw { parent, rect } => {
@@ -372,8 +374,9 @@ fn is_free(body: &[Element], path: &[usize]) -> bool {
 }
 
 /// The rectangle for an element arriving in a drawing: at the left edge, 16 pixels below the
-/// lowest drawn sibling (at the top when there is none), `w` by `h`.
-fn below(siblings: &[Element], w: f64, h: f64) -> Rect {
+/// lowest drawn sibling (at the top when there is none), `w` by `h`. `Add`, `Duplicate` and
+/// `Move` use it, and so does the editor when it proposes where a new box goes: one rule.
+pub fn next_drawn_rect(siblings: &[Element], w: f64, h: f64) -> Rect {
     let lowest = siblings.iter().filter_map(|el| el.drawn.as_ref()).map(|r| r.y + r.h).reduce(f64::max);
     Rect { x: 0.0, y: lowest.map_or(0.0, |bottom| bottom + 16.0), w, h }
 }

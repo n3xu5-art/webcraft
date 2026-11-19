@@ -115,10 +115,13 @@ pub enum Command {
         path: ElementPath,
         rects: Vec<Rect>,
     },
-    /// Moves or resizes a drawn child: the child of a `Free` element at `path`.
+    /// Moves or resizes a drawn child: the child of a `Free` element at `path`. `group` ties
+    /// together the `SetDrawn`s of one gesture on one element (a drag, a run of keys, one stay in
+    /// a field): they are one undo step, as for [`Command::SetText`].
     SetDrawn {
         path: ElementPath,
         rect: Rect,
+        group: Option<u64>,
     },
     /// Adds a `div` named "Box" ("Box 2", and so on: the first name no sibling has) at the end of
     /// a `Free` parent, drawn at `rect`.

@@ -16,8 +16,10 @@ use crate::areas::{self, Area, AreaSizes};
 use crate::canvas::{self, CanvasState};
 use crate::code::CodeState;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
+use crate::drawing::BoxDialog;
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::layers::{ImageDialog, LayersState, element_at};
+use crate::layout_dialog::{Back, LayoutDialog};
 use crate::pages::PagesState;
 use crate::problems::ProblemsState;
 use crate::properties::PropertiesState;
@@ -89,6 +91,9 @@ pub struct App {
     pub(crate) page_state: PagesState,
     /// The Site settings dialog, while it is open.
     pub(crate) site_dialog: Option<SiteDialog>,
+    /// The Box dialog (Insert → Box…) and the Lay out dialog, while they are open.
+    pub(crate) box_dialog: Option<BoxDialog>,
+    pub(crate) layout_dialog: Option<LayoutDialog>,
     /// The sizes of the three resizable areas, as of the last frame.
     areas: AreaSizes,
     /// The sizes were set from outside (a command, or `set_area_sizes`): the panels take them at
@@ -131,6 +136,8 @@ impl App {
             image: None,
             page_state: PagesState::default(),
             site_dialog: None,
+            box_dialog: None,
+            layout_dialog: None,
             areas: AreaSizes::default(),
             areas_set: false,
             props: PropertiesState::default(),
@@ -193,7 +200,12 @@ impl App {
 
     /// Whether a question is waiting for an answer: menus and shortcuts wait too.
     pub fn dialog_open(&self) -> bool {
-        !self.pending.is_empty() || self.image.is_some() || self.page_state.dialog.is_some() || self.site_dialog.is_some()
+        !self.pending.is_empty()
+            || self.image.is_some()
+            || self.page_state.dialog.is_some()
+            || self.site_dialog.is_some()
+            || self.box_dialog.is_some()
+            || self.layout_dialog.is_some()
     }
 
     /// A number that changes whenever the menus would look different, for syncing a native menu.
@@ -202,6 +214,7 @@ impl App {
         (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.dialog_open()).hash(&mut h);
         self.doc.page().hash(&mut h);
         self.doc.selection().is_some().hash(&mut h);
+        (self.drawing_of().is_some(), self.free_selected()).hash(&mut h);
         self.recent.hash(&mut h);
         h.finish()
     }
@@ -213,6 +226,8 @@ impl App {
             can_undo,
             can_redo,
             has_selection: self.doc.selection().is_some(),
+            can_draw: self.drawing_of().is_some(),
+            free_selected: self.free_selected(),
             show_code: self.show_code,
             show_problems: self.show_problems,
             page: self.doc.page(),
@@ -251,6 +266,8 @@ impl App {
             commands::EDIT_REDO => self.redo(),
             commands::VIEW_CODE => self.show_code = self.toggled(Region::Code, self.show_code),
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
+            commands::INSERT_BOX => self.open_box_dialog(),
+            commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
             commands::SITE_ADD_PAGE
             | commands::SITE_RENAME_PAGE
             | commands::SITE_REMOVE_PAGE
@@ -412,6 +429,8 @@ impl App {
         self.image = None;
         self.page_state = PagesState::default();
         self.site_dialog = None;
+        self.box_dialog = None;
+        self.layout_dialog = None;
         self.problem_state = ProblemsState::default();
         self.props = PropertiesState::default();
         self.canvas = CanvasState::default();
@@ -591,6 +610,8 @@ impl App {
         self.image_modal(&ctx);
         self.page_modal(&ctx);
         self.site_modal(&ctx);
+        self.box_modal(&ctx);
+        self.layout_modal(&ctx);
         self.announce_selection(&said);
     }
 

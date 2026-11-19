@@ -18,6 +18,7 @@ pub const FILE_SAVE_AS: &str = "file.save_as";
 pub const FILE_EXPORT: &str = "file.export";
 pub const EDIT_UNDO: &str = "edit.undo";
 pub const EDIT_REDO: &str = "edit.redo";
+pub const EDIT_LAY_OUT: &str = "edit.lay_out";
 pub const VIEW_CODE: &str = "view.code";
 pub const VIEW_PROBLEMS: &str = "view.problems";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
@@ -42,6 +43,8 @@ pub const ELEMENT_MOVE_OUT: &str = "element.move_out";
 pub const ELEMENT_MOVE_IN: &str = "element.move_in";
 /// `insert.0` and on: the index into [`tags::all`].
 pub const INSERT: &str = "insert.";
+/// Insert → Box…: a box drawn in a drawing. Not a number, so it is matched before [`INSERT`].
+pub const INSERT_BOX: &str = "insert.box";
 pub const HELP_ABOUT: &str = "help.about";
 pub const APP_QUIT: &str = "app.quit";
 /// `file.open_recent.0` to `file.open_recent.4`: the index of the file in the recent list.
@@ -58,6 +61,10 @@ pub struct MenuState<'a> {
     pub can_redo: bool,
     /// An element is selected, so Delete, Duplicate and the moves have something to act on.
     pub has_selection: bool,
+    /// The selection is a drawing or a box in one, so a box can be drawn there.
+    pub can_draw: bool,
+    /// The selection is a drawing, so it can be laid out.
+    pub free_selected: bool,
     pub show_code: bool,
     pub show_problems: bool,
     /// The index of the open page and how many pages there are, for the Site menu.
@@ -96,6 +103,8 @@ pub fn keymap(platform: Platform) -> Keymap {
     } else {
         add(EDIT_REDO, tr("Redo"), tr("Edit"), false, &["Cmd+Shift+Z", "Cmd+Y"]);
     }
+    // Ctrl+L: no other command, no platform or text-field binding uses it.
+    add(EDIT_LAY_OUT, tr("Lay out drawing…"), tr("Edit"), false, &["Cmd+L"]);
     add(VIEW_CODE, tr("Code"), tr("View"), true, &["Cmd+Shift+K"]);
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
@@ -177,17 +186,19 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(ELEMENT_MOVE_DOWN, tr("Move Down")),
             item(ELEMENT_MOVE_OUT, tr("Move Out")),
             item(ELEMENT_MOVE_IN, tr("Move In")),
+            Node::Separator,
+            item(EDIT_LAY_OUT, tr("Lay out drawing…")),
         ],
     )
     .role(MenuRole::Edit);
-    let insert = Menu::new(
-        tr("Insert"),
-        tags::all("")
-            .iter()
-            .enumerate()
-            .map(|(index, (label, _))| Node::Item(Item::new(CommandRef::new(format!("{INSERT}{index}")), *label)))
-            .collect(),
-    );
+    let mut inserts: Vec<Node> = tags::all("")
+        .iter()
+        .enumerate()
+        .map(|(index, (label, _))| Node::Item(Item::new(CommandRef::new(format!("{INSERT}{index}")), *label)))
+        .collect();
+    inserts.push(Node::Separator);
+    inserts.push(item(INSERT_BOX, tr("Drawn box…")));
+    let insert = Menu::new(tr("Insert"), inserts);
     let site = Menu::new(
         tr("Site"),
         vec![
@@ -229,6 +240,8 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN => {
                 s.enabled = state.has_selection;
             }
+            INSERT_BOX => s.enabled = state.can_draw,
+            EDIT_LAY_OUT => s.enabled = state.free_selected,
             SITE_REMOVE_PAGE => s.enabled = state.pages > 1,
             SITE_MOVE_PAGE_UP => s.enabled = state.page > 0,
             SITE_MOVE_PAGE_DOWN => s.enabled = state.page.saturating_add(1) < state.pages,

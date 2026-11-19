@@ -285,7 +285,9 @@ impl PageOut<'_> {
             return Err(ExportError::TooDeep(self.page.slug.clone()));
         }
         if is_drawn(el) {
-            return Err(ExportError::NotLaidOut { page: self.page.slug.clone(), element: el.name.clone() });
+            // An element with no name is named by its tag, so the sentence never says "".
+            let element = if el.name.trim().is_empty() { tag_word(&el.tag).to_owned() } else { el.name.clone() };
+            return Err(ExportError::NotLaidOut { page: self.page.slug.clone(), element });
         }
         for id in el.at.keys() {
             if !self.bps.iter().any(|b| &b.id == id) {

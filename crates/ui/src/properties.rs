@@ -13,12 +13,15 @@ use egui::accesskit::Role;
 use egui::{Button, DragValue, Id, Key, Label, RichText, ScrollArea, TextEdit, Ui};
 use webcraft_edit::{Command, ElementPath};
 use webcraft_export::runs_code;
-use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, Overrides, Scope, Stack, Style, Tag, Track};
+use webcraft_model::{
+    Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, MAX_DRAWN, Overrides, Rect as Drawn, Scope, Stack, Style, Tag, Track,
+};
 use webcraft_style::{effective_layout, effective_width};
 
 use crate::canvas;
 use crate::columns::{self, ColumnsError};
 use crate::layers::{ImageDialog, element_at};
+use crate::layout_dialog::Back;
 use crate::{App, tags, tr};
 
 /// The largest gap, padding or size a field takes, in px.
@@ -37,7 +40,7 @@ const RIGHT_QUOTE: char = '”';
 pub struct PropertiesState {
     /// The number of typing groups handed out, and the one the focused text field is in.
     groups: u64,
-    group: u64,
+    pub(crate) group: u64,
     /// The value a number field is showing while it is dragged or typed into, by field.
     numbers: HashMap<Id, f64>,
     /// What a text field that applies when it is left is showing, by field.
@@ -50,6 +53,8 @@ pub struct PropertiesState {
     columns_error: Option<ColumnsError>,
     /// Give the Tag box the keyboard this frame.
     focus_tag: bool,
+    /// Give the "Lay out…" button the keyboard this frame (after the Lay out dialog).
+    focus_lay_out: bool,
     /// As of the last frame, the keyboard is in a field that applies as you type (Name, Text).
     live_focus: bool,
     /// What the above belongs to: the document, the element and the breakpoint.
@@ -57,12 +62,17 @@ pub struct PropertiesState {
 }
 
 impl PropertiesState {
+    /// Gives the "Lay out…" button the keyboard on the next frame (after the Lay out dialog).
+    pub(crate) fn focus_lay_out(&mut self) {
+        self.focus_lay_out = true;
+    }
+
     /// Gives the Tag box the keyboard on the next frame (after the image question).
     pub(crate) fn focus_tag(&mut self) {
         self.focus_tag = true;
     }
 
-    fn new_group(&mut self) {
+    pub(crate) fn new_group(&mut self) {
         self.groups = self.groups.saturating_add(1);
         self.group = self.groups;
     }
@@ -99,6 +109,12 @@ enum Edit {
     Heads(Scope),
     /// Changes the layout that applies at the chosen width.
     Layout(Box<dyn FnOnce(&mut Layout)>),
+    /// The element becomes a drawing, its children keeping the boxes the preview gave them.
+    MakeDrawing,
+    /// Opens the Lay out dialog; the keyboard comes back to the button.
+    LayOut,
+    /// A drawn box moved or resized from its fields, in this typing group.
+    Drawn(Drawn, u64),
     /// Sets the width that applies at the chosen width.
     Width(Length),
     Height(Length),
@@ -192,6 +208,7 @@ impl App {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
+            drawn_group(ui, state, &facts, &mut edits);
             layout_group(ui, state, &facts, &mut edits);
             size_group(ui, state, &facts, &mut edits);
             style_group(ui, state, &facts, &mut edits);
@@ -199,8 +216,13 @@ impl App {
         if let Some(width) = width {
             self.canvas.set_width(width);
         }
+        let ctx = ui.ctx().clone();
         for edit in edits {
-            self.run(&path, edit);
+            match edit {
+                Edit::MakeDrawing => self.make_drawing(&ctx, &path),
+                Edit::LayOut => self.open_layout_dialog(&ctx, Back::Button),
+                edit => self.run(&path, edit),
+            }
         }
     }
 
@@ -231,6 +253,7 @@ impl App {
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope };
         let path = path.clone();
+        let mut replaced = None;
         let command = match edit {
             Edit::Tag(tag) => Command::SetTag { path, tag },
             Edit::AskImage => {
@@ -247,8 +270,15 @@ impl App {
             Edit::Heads(scope) => Command::SetTag { path, tag: Tag::Th { scope } },
             Edit::Layout(change) => {
                 let mut layout = facts.layout();
+                let was_drawing = layout == Layout::Free;
                 change(&mut layout);
+                replaced = if was_drawing { replaced_by(&layout) } else { None };
                 layout_command(&facts, path, Some(layout))
+            }
+            Edit::MakeDrawing | Edit::LayOut => return,
+            Edit::Drawn(rect, group) => {
+                self.move_box(path, rect, group, false);
+                return;
             }
             Edit::Width(length) => width_command(&facts, path, Some(length)),
             Edit::Height(length) => Command::SetHeight { path, length },
@@ -264,9 +294,25 @@ impl App {
                 return;
             }
         };
-        if let Err(why) = self.apply(command) {
-            self.status = format!("{} {why}", tr("Couldn't change the page:"));
+        match self.apply(command) {
+            Ok(()) => {
+                if let Some(sentence) = replaced {
+                    self.status = sentence.to_owned();
+                }
+            }
+            Err(why) => self.status = format!("{} {why}", tr("Couldn't change the page:")),
         }
+    }
+}
+
+/// What the status line says when a drawing is given a layout and so stops being one.
+fn replaced_by(layout: &Layout) -> Option<&'static str> {
+    match layout {
+        Layout::Flow => Some(tr("The drawing was replaced by normal flow.")),
+        Layout::Stack(s) if s.direction == Direction::Row => Some(tr("The drawing was replaced by a row.")),
+        Layout::Stack(_) => Some(tr("The drawing was replaced by a column.")),
+        Layout::Grid(_) => Some(tr("The drawing was replaced by a grid.")),
+        Layout::Free => None,
     }
 }
 
@@ -403,6 +449,10 @@ fn number(
     let mut value = state.numbers.get(&id).copied().unwrap_or(current);
     let name = ui.label(label);
     let response = ui.add_enabled(enabled, DragValue::new(&mut value).range(range).speed(1.0).update_while_editing(false)).labelled_by(name.id);
+    // Each stay in a field, and each drag, is one typing group (the "Drawn at" fields use it).
+    if response.gained_focus() || response.drag_started() {
+        state.new_group();
+    }
     if response.changed() {
         state.numbers.insert(id, value);
     }
@@ -558,6 +608,33 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
     }
 }
 
+/// The "Drawn at" group of a box in a drawing: its X, Y, Width and Height, so it can be placed
+/// without dragging. Each field is a typing group, so a stay in one is one undo step.
+fn drawn_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
+    let Some(drawn) = &facts.element.drawn else { return };
+    group(ui, tr("Drawn at"), |ui| {
+        note(ui, tr("In pixels, from the drawing's top-left corner."));
+        let fields = [
+            ("drawn-x", tr("Drawn X"), drawn.x, -MAX_DRAWN..=MAX_DRAWN),
+            ("drawn-y", tr("Drawn Y"), drawn.y, -MAX_DRAWN..=MAX_DRAWN),
+            ("drawn-width", tr("Drawn width"), drawn.w, 1.0..=MAX_PX),
+            ("drawn-height", tr("Drawn height"), drawn.h, 1.0..=MAX_PX),
+        ];
+        for (side, (key, label, value, range)) in fields.into_iter().enumerate() {
+            if let Some(value) = ui.horizontal(|ui| number(state, ui, key, label, value, range, true)).inner {
+                let mut rect = drawn.clone();
+                match side {
+                    0 => rect.x = value,
+                    1 => rect.y = value,
+                    2 => rect.w = value,
+                    _ => rect.h = value,
+                }
+                edits.push(Edit::Drawn(rect, state.group));
+            }
+        }
+    });
+}
+
 fn layout_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: &mut Vec<Edit>) {
     group(ui, tr("Layout"), |ui| {
         let layout = facts.layout();
@@ -568,10 +645,22 @@ fn layout_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: 
             Layout::Grid(_) => 2,
             Layout::Free => 3,
         };
-        // Nothing offers a drawing yet: it is listed only when the element already is one.
-        let shown = if kind == 3 { kinds.len() } else { 3 };
-        if let Some(picked) = radios(ui, tr("Arrange children"), kinds.get(..shown).unwrap_or_default(), kind) {
-            edits.push(Edit::Layout(Box::new(move |layout| *layout = switch(layout, picked))));
+        // A drawing is offered under "All widths" (it has no layout at a breakpoint), and listed
+        // whenever the element already is one.
+        let shown = if kind == 3 || facts.scope.is_none() { kinds.len() } else { 3 };
+        match radios(ui, tr("Arrange children"), kinds.get(..shown).unwrap_or_default(), kind) {
+            Some(3) => edits.push(Edit::MakeDrawing),
+            Some(picked) => edits.push(Edit::Layout(Box::new(move |layout| *layout = switch(layout, picked)))),
+            None => {}
+        }
+        if kind == 3 {
+            let button = ui.button(tr("Lay out…"));
+            if std::mem::take(&mut state.focus_lay_out) {
+                button.request_focus();
+            }
+            if button.clicked() {
+                edits.push(Edit::LayOut);
+            }
         }
         match &layout {
             Layout::Flow | Layout::Free => {}

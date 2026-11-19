@@ -38,7 +38,7 @@ pub struct LayersState {
     /// Scroll the selected row into view this frame.
     reveal: bool,
     /// Give the tree the keyboard this frame.
-    focus: bool,
+    pub(crate) focus: bool,
     /// The last pass in which a menu or dialog had the keys.
     busy: u64,
 }

@@ -342,7 +342,7 @@ mod drawing {
     #[test]
     fn set_drawn_moves_and_resizes_a_child() {
         let mut doc = drawn_canvas();
-        ok(&mut doc, Command::SetDrawn { path: vec![0, 1], rect: rect(5.0, 60.0, 80.0, 20.0) });
+        ok(&mut doc, Command::SetDrawn { path: vec![0, 1], rect: rect(5.0, 60.0, 80.0, 20.0), group: None });
         assert_eq!(drawn(&doc)[1], Some(rect(5.0, 60.0, 80.0, 20.0)));
         assert!(doc.undo());
         assert_eq!(drawn(&doc)[1], Some(rect(130.0, 10.0, 100.0, 40.0)));
@@ -465,4 +465,15 @@ mod drawing {
         assert_eq!(kids[3].width, Length::Max(200.0));
         assert_eq!(kids[0].width, Length::Auto);
     }
+}
+
+#[test]
+fn next_drawn_rect_is_16_below_the_lowest_drawn_sibling_or_at_the_top() {
+    use webcraft_edit::next_drawn_rect;
+    use webcraft_model::{Element, Rect, Tag};
+    assert_eq!(next_drawn_rect(&[], 160.0, 48.0), Rect { x: 0.0, y: 0.0, w: 160.0, h: 48.0 });
+    let mut a = Element::new(Tag::Div, "A");
+    a.drawn = Some(Rect { x: 30.0, y: 10.0, w: 20.0, h: 40.0 });
+    let plain = Element::new(Tag::Div, "B");
+    assert_eq!(next_drawn_rect(&[a, plain], 100.0, 40.0), Rect { x: 0.0, y: 66.0, w: 100.0, h: 40.0 });
 }

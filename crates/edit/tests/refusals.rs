@@ -314,16 +314,20 @@ mod drawing {
     #[test]
     fn set_drawn_and_draw_need_a_drawing_and_a_good_rectangle() {
         let mut doc = Document::new(site());
-        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 0], rect: ok_rect() }), EditError::NotDrawn);
-        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0], rect: ok_rect() }), EditError::NotDrawn, "its parent is the body");
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 0], rect: ok_rect(), group: None }), EditError::NotDrawn);
+        assert_eq!(
+            refused(&mut doc, Command::SetDrawn { path: vec![0], rect: ok_rect(), group: None }),
+            EditError::NotDrawn,
+            "its parent is the body"
+        );
         assert_eq!(refused(&mut doc, Command::Draw { parent: vec![0], rect: ok_rect() }), EditError::NotDrawn);
         assert_eq!(refused(&mut doc, Command::Draw { parent: vec![], rect: ok_rect() }), EditError::NotDrawn);
         assert_eq!(refused(&mut doc, Command::Draw { parent: vec![9], rect: ok_rect() }), EditError::NoElement(vec![9]));
         let mut doc = drawn();
         let bad = rect(0.0, 0.0, -1.0, 5.0);
-        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 0], rect: bad.clone() }), EditError::BadRect);
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 0], rect: bad.clone(), group: None }), EditError::BadRect);
         assert_eq!(refused(&mut doc, Command::Draw { parent: vec![0], rect: bad }), EditError::BadRect);
-        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 7], rect: ok_rect() }), EditError::NoElement(vec![0, 7]));
+        assert_eq!(refused(&mut doc, Command::SetDrawn { path: vec![0, 7], rect: ok_rect(), group: None }), EditError::NoElement(vec![0, 7]));
     }
 
     #[test]

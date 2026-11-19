@@ -189,6 +189,10 @@ fn refuses_a_drawing_naming_the_first_element_that_is_not_laid_out() {
     let mut s = site();
     s.pages[0].body[0].drawn = Some(Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 });
     assert!(matches!(export(&s), Err(ExportError::NotLaidOut { .. })));
+    // An element with no name is named by its tag, never "".
+    let mut s = site();
+    s.pages[0].body.push(Element::new(Tag::Main, "").with_layout(Layout::Free));
+    assert_eq!(export(&s).unwrap_err(), ExportError::NotLaidOut { page: "index".into(), element: "main".into() });
 }
 
 #[test]

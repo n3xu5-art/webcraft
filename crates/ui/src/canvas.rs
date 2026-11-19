@@ -11,14 +11,15 @@ use std::collections::HashMap;
 use egui::accesskit::{self, Action, Role};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Color32, Context, CursorIcon, DragValue, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
-    Ui, UiBuilder, vec2,
+    Color32, Context, CursorIcon, DragValue, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, RichText, ScrollArea, Sense, Shape, Stroke,
+    StrokeKind, Ui, UiBuilder, vec2,
 };
-use webcraft_edit::ElementPath;
-use webcraft_model::{Alt, Breakpoint, Element, Scope, Site, Tag};
+use webcraft_edit::{Command, ElementPath};
+use webcraft_model::{Alt, Breakpoint, Element, Layout, Rect as Drawn, Scope, Site, Tag};
 use webcraft_preview::{Placed, layout_page};
 use webcraft_style::LINE_HEIGHT;
 
+use crate::drawing::{self, Gesture, KeyRun, Tool};
 use crate::layers::{element_at, excerpt};
 use crate::measure::EguiMeasure;
 use crate::properties::number_text;
@@ -42,6 +43,8 @@ const RULER: f32 = 22.0;
 const EMPTY_PAGE: f64 = 40.0;
 /// The font size of the label above the selected box, in points.
 const LABEL_PX: f32 = 12.0;
+/// The edge of a drawn box: grey at 4.5:1 against the white page.
+const DRAWN_EDGE: Color32 = Color32::from_gray(118);
 
 /// What the canvas remembers. It is dropped when another document opens.
 pub(crate) struct CanvasState {
@@ -54,12 +57,25 @@ pub(crate) struct CanvasState {
     laid: Option<Laid>,
     /// The selection the canvas has already scrolled to.
     revealed: Option<ElementPath>,
+    /// The drag on the page that is going on: drawing a box, or moving or resizing one.
+    gesture: Option<Gesture>,
+    /// The run of arrow keys that is moving or resizing one box, so that it is one undo step.
+    pub(crate) run: Option<KeyRun>,
+    /// While the Lay out dialog is open: the page as Accept would leave it.
+    preview: Option<Preview>,
 }
 
 impl Default for CanvasState {
     fn default() -> Self {
-        CanvasState { width: START_WIDTH, drag: None, laid: None, revealed: None }
+        CanvasState { width: START_WIDTH, drag: None, laid: None, revealed: None, gesture: None, run: None, preview: None }
     }
+}
+
+/// The page as accepting a layout proposal would leave it, laid out as any page is, and where the
+/// groups the proposal makes are (path and name), so the canvas can outline them.
+struct Preview {
+    laid: Laid,
+    groups: Vec<(Vec<usize>, String)>,
 }
 
 impl CanvasState {
@@ -75,13 +91,13 @@ impl CanvasState {
 /// What a laid-out page was made from: the document, its revision, the open page and the width.
 type Key4 = (u64, u64, usize, i64);
 
-struct Laid {
+pub(crate) struct Laid {
     key: Key4,
     shown: Result<Page, String>,
 }
 
 /// A laid-out page: the boxes in document order, and how tall the content is, in CSS px.
-struct Page {
+pub(crate) struct Page {
     items: Vec<Item>,
     height: f64,
 }
@@ -94,6 +110,9 @@ struct Item {
     name: String,
     /// `None` for a decorative image: it has no node for assistive technology.
     node: Option<Node>,
+    /// A drawing (a `Free` element), and the rectangle a drawn child was drawn at.
+    free: bool,
+    drawn: Option<Drawn>,
     /// Text colour, inherited as CSS inherits it. (Font size and where the text goes come from
     /// the preview, in `placed`.)
     color: Color32,
@@ -121,6 +140,19 @@ enum Act {
     Width(f64),
     /// Enter: the keyboard goes to the Properties area.
     Properties,
+    /// A box moved or resized, by the pointer or the keys. `group` is the gesture's, `keyed` says a
+    /// run of keys made it.
+    Drawn {
+        path: ElementPath,
+        rect: Drawn,
+        group: u64,
+        keyed: bool,
+    },
+    /// A box drawn in the drawing at `parent`.
+    Draw {
+        parent: ElementPath,
+        rect: Drawn,
+    },
 }
 
 // -------------------------------------------------------------------------------------------
@@ -183,7 +215,7 @@ fn colours(list: &[Element], path: &mut Vec<usize>, from: Color32, out: &mut Has
     }
 }
 
-fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> Result<Page, String> {
+pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> Result<Page, String> {
     let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
     let mut inherited = HashMap::new();
@@ -208,6 +240,8 @@ fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64) -> Result<Page,
             kind,
             name: element.name.clone(),
             node: node_of(element, kind),
+            free: element.layout == Layout::Free,
+            drawn: element.drawn.clone(),
             color: *from,
             background: element.style.background.as_deref().and_then(parse_colour),
             content,
@@ -330,13 +364,40 @@ impl App {
 
         let scale = self.fit(ui, room);
         let laid = self.canvas.laid.take();
+        // Behind the Lay out dialog the canvas shows the page as Accept would leave it.
+        let preview = self.canvas.preview.take();
         let selection = self.doc.selection().cloned();
         let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            self.surface(ui, laid.as_ref(), &breakpoints, scale, selection.as_ref(), busy, &mut acts);
+            let shown = preview.as_ref().map(|p| &p.laid).or(laid.as_ref());
+            let groups = preview.as_ref().map_or(&[][..], |p| p.groups.as_slice());
+            self.surface(ui, shown, groups, &breakpoints, scale, selection.as_ref(), busy, &mut acts);
         });
         self.canvas.laid = laid;
+        self.canvas.preview = preview;
         self.run_acts(&ctx, acts);
+    }
+
+    /// The boxes of the open page as the preview places them now, in document order.
+    pub(crate) fn placed_boxes(&mut self, ctx: &Context) -> Option<Vec<Placed>> {
+        self.refresh_canvas(ctx);
+        match self.canvas.laid.as_ref().map(|l| &l.shown) {
+            Some(Ok(page)) => Some(page.items.iter().map(|i| i.placed.clone()).collect()),
+            _ => None,
+        }
+    }
+
+    /// Shows `site`'s open page behind the Lay out dialog, with the groups at `groups` outlined.
+    /// The page is laid out like any other, by the preview; nothing here lays anything out.
+    pub(crate) fn show_preview(&mut self, ctx: &Context, site: &Site, page: usize, groups: Vec<(Vec<usize>, String)>) {
+        let key: Key4 = (self.generation, 0, page, self.canvas.width as i64);
+        let shown = lay_out(ctx, site, page, self.canvas.width);
+        self.canvas.preview = Some(Preview { laid: Laid { key, shown }, groups });
+    }
+
+    /// Goes back to showing the page itself.
+    pub(crate) fn clear_preview(&mut self) {
+        self.canvas.preview = None;
     }
 
     /// The scale the page is drawn at: 1, or less when the area is narrower than the page.
@@ -361,6 +422,8 @@ impl App {
                     self.pending_focus = Some(crate::Region::Properties);
                     self.focus = Some(crate::Region::Properties);
                 }
+                Act::Drawn { path, rect, group, keyed } => self.move_box(path, rect, group, keyed),
+                Act::Draw { parent, rect } => self.change(Command::Draw { parent, rect }, tr("Drew a box.")),
             }
         }
     }
@@ -393,12 +456,14 @@ impl App {
         });
     }
 
-    /// The ruler, the page and its handle, inside the scroll area.
+    /// The ruler, the page and its handle, inside the scroll area. `groups` are the paths (and
+    /// names) of the groups a proposal would make, outlined when the page is the preview of one.
     #[allow(clippy::too_many_arguments)]
     fn surface(
         &mut self,
         ui: &mut Ui,
         laid: Option<&Laid>,
+        groups: &[(Vec<usize>, String)],
         breakpoints: &[Breakpoint],
         scale: f32,
         selection: Option<&ElementPath>,
@@ -426,7 +491,7 @@ impl App {
 
         // The page: one surface the keyboard can be on, a group for assistive technology.
         let page_id = ui.scope_id().with("webcraft-canvas-page");
-        let surface = ui.interact(page_rect, page_id, Sense::click());
+        let surface = ui.interact(page_rect, page_id, Sense::click_and_drag());
         let label = format!("{} {} {}", tr("Page at"), width, tr("px"));
         ctx.accesskit_node_builder(page_id, |node| {
             node.set_role(Role::Group);
@@ -434,10 +499,15 @@ impl App {
             node.set_bounds(bounds(page_rect));
         });
 
+        // The selected box, when it is a drawn child: what the keys and the pointer move.
+        let drawn_box = if busy { None } else { self.selected_drawn() };
+
         // Keys, while the keyboard is on the page.
         let focused = surface.has_focus() && !busy;
         if focused {
-            ui.memory_mut(|m| m.set_focus_lock_filter(page_id, EventFilter { tab: true, ..EventFilter::default() }));
+            let filter =
+                EventFilter { tab: true, horizontal_arrows: drawn_box.is_some(), vertical_arrows: drawn_box.is_some(), ..EventFilter::default() };
+            ui.memory_mut(|m| m.set_focus_lock_filter(page_id, filter));
             let back = ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab));
             let forward = !back && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab));
             if back || forward {
@@ -446,16 +516,67 @@ impl App {
             if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
                 acts.push(Act::Properties);
             }
+            if let Some((path, rect)) = &drawn_box
+                && let Some(next) = ui.input_mut(|i| drawing::keys(i, rect))
+            {
+                let group = self.key_group(path);
+                acts.push(Act::Drawn { path: path.clone(), rect: next, group, keyed: true });
+            }
         }
 
         // The pointer.
         let hover = ui.input(|i| i.pointer.hover_pos()).filter(|p| page_rect.contains(*p) && ui.rect_contains_pointer(page_rect));
         let deepest = |pos: Pos2| page.items.iter().rposition(|item| rect_of(&item.placed).contains(pos));
         let hovered = hover.and_then(deepest);
+        // A click or a drag on the page puts the keyboard on it, so the arrows that follow move
+        // the box just pressed rather than whatever had the keyboard before.
+        if (surface.clicked() || surface.drag_started()) && !busy {
+            surface.request_focus();
+        }
         if surface.clicked()
             && let Some(pos) = surface.interact_pointer_pos()
         {
             acts.push(Act::Select(deepest(pos).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone())));
+        }
+        let mut rubber = None;
+        if !busy {
+            if surface.drag_started()
+                && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+            {
+                self.canvas.gesture = self.start_gesture(origin, page, &rect_of, drawn_box.as_ref());
+            }
+            if let Some(gesture) = self.canvas.gesture.clone() {
+                let now = ui.input(|i| i.pointer.latest_pos()).unwrap_or(gesture.origin);
+                let wanted = gesture.rect_at(now, scale);
+                if surface.dragged() {
+                    match gesture.tool {
+                        Tool::Draw => {
+                            rubber = Some(Rect::from_min_size(
+                                gesture.area + vec2(wanted.x as f32 * scale, wanted.y as f32 * scale),
+                                vec2(wanted.w as f32 * scale, wanted.h as f32 * scale),
+                            ))
+                        }
+                        Tool::Move | Tool::Resize => {
+                            if drawn_box.as_ref().is_some_and(|(_, current)| *current != wanted) {
+                                acts.push(Act::Drawn { path: gesture.path.clone(), rect: wanted.clone(), group: gesture.group, keyed: false });
+                            }
+                        }
+                    }
+                }
+                if surface.drag_stopped() {
+                    self.canvas.gesture = None;
+                    if gesture.tool == Tool::Draw {
+                        if gesture.is_click(now, scale) {
+                            // A short drag is a click: it selects, as a click does.
+                            acts.push(Act::Select(deepest(gesture.origin).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone())));
+                        } else {
+                            acts.push(Act::Draw { parent: gesture.path.clone(), rect: wanted });
+                        }
+                    }
+                }
+            }
+        } else {
+            self.canvas.gesture = None;
         }
 
         // Boxes and text.
@@ -475,6 +596,20 @@ impl App {
 
         // Outlines and the label above the selection.
         let accent = accent(ui);
+        // A drawing is dashed and says so; so is each group a proposal would make, with its name.
+        for item in &page.items {
+            // A drawn box gets a faint dashed edge, so an empty one can be seen on a white page.
+            if item.drawn.is_some() {
+                dashed(&painter, rect_of(&item.placed), DRAWN_EDGE);
+            }
+            let name = groups.iter().find(|(path, _)| *path == item.placed.path).map(|(_, name)| name.as_str());
+            let label = if item.free { Some(tr("Not laid out yet")) } else { name };
+            if let Some(label) = label {
+                let rect = rect_of(&item.placed);
+                dashed(&painter, rect, accent);
+                tag_chip(ui, &painter, rect.min, label, accent);
+            }
+        }
         if let Some(item) = hovered.and_then(|i| page.items.get(i))
             && selection != Some(&item.placed.path)
         {
@@ -484,10 +619,16 @@ impl App {
         if let Some(item) = selected {
             let rect = rect_of(&item.placed);
             painter.rect_stroke(rect, 0.0, Stroke::new(2.0, accent), StrokeKind::Inside);
+            if item.drawn.is_some() && !busy {
+                painter.rect_filled(drawing::handle_rect(rect), 0.0, accent);
+            }
             self.selection_label(ui, &painter, page_rect, rect, item, accent);
             if self.canvas.revealed.as_ref() != selection {
                 ui.scroll_to_rect(rect, None);
             }
+        }
+        if let Some(rubber) = rubber {
+            painter.rect_stroke(rubber, 0.0, Stroke::new(1.5, accent), StrokeKind::Inside);
         }
         self.canvas.revealed = selection.cloned();
         if focused {
@@ -500,6 +641,58 @@ impl App {
         // The handle.
         let handle = Rect::from_min_size(Pos2::new(page_rect.right(), page_rect.top()), vec2(HANDLE, page_h.max(40.0)));
         self.handle(ui, handle, scale, busy, acts);
+    }
+
+    /// Decides what a drag that starts at `origin` does: resizes the selected box from its handle,
+    /// moves it from anywhere else in it, or draws a new box where no box is, inside a drawing that
+    /// is selected or holds the selected box. Anything else is no gesture.
+    fn start_gesture(
+        &mut self,
+        origin: Pos2,
+        page: &Page,
+        rect_of: &dyn Fn(&Placed) -> Rect,
+        drawn_box: Option<&(ElementPath, Drawn)>,
+    ) -> Option<Gesture> {
+        if let Some((path, rect)) = drawn_box {
+            let item = page.items.iter().find(|i| i.placed.path == *path)?;
+            let on_screen = rect_of(&item.placed);
+            let tool = if drawing::handle_rect(on_screen).contains(origin) {
+                Some(Tool::Resize)
+            } else if on_screen.contains(origin) {
+                Some(Tool::Move)
+            } else {
+                None
+            };
+            if let Some(tool) = tool {
+                self.props.new_group();
+                return Some(Gesture {
+                    tool,
+                    path: path.clone(),
+                    origin,
+                    start: rect.clone(),
+                    group: self.props.group,
+                    area: on_screen.min,
+                    free_w: 0.0,
+                });
+            }
+        }
+        let free = self.drawing_of()?;
+        let item = page.items.iter().find(|i| i.placed.path == free)?;
+        let on_screen = rect_of(&item.placed);
+        // Only where no box is: the drawing itself is the deepest thing under the pointer.
+        let top = page.items.iter().rposition(|i| rect_of(&i.placed).contains(origin))?;
+        if page.items.get(top)?.placed.path != free {
+            return None;
+        }
+        Some(Gesture {
+            tool: Tool::Draw,
+            path: free,
+            origin,
+            start: Drawn { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
+            group: 0,
+            area: on_screen.min,
+            free_w: item.placed.w,
+        })
     }
 
     fn selection_label(&self, ui: &Ui, painter: &egui::Painter, page: Rect, rect: Rect, item: &Item, accent: Color32) {
@@ -555,7 +748,15 @@ impl App {
             let child = ui.new_child(UiBuilder::new().id_salt(("webcraft-canvas-node", path)).max_rect(reach).accessibility_parent(parent));
             child.interact(reach, id, Sense::hover());
             let selected = selection == Some(&item.placed.path);
+            let description = match (&item.drawn, item.free) {
+                (Some(drawn), _) => Some(format!("{} {}", tr("Drawn at"), drawing::rect_text(drawn))),
+                (None, true) => Some(tr("Not laid out yet").to_owned()),
+                (None, false) => None,
+            };
             ctx.accesskit_node_builder(id, |n| {
+                if let Some(description) = description {
+                    n.set_description(description);
+                }
                 n.set_role(node.role);
                 n.set_label(node.label.as_str());
                 n.set_bounds(bounds(rect));
@@ -654,6 +855,20 @@ pub(crate) fn accent(ui: &Ui) -> Color32 {
     if ui.visuals().dark_mode { selection.bg_fill } else { selection.stroke.color }
 }
 
+/// A dashed outline.
+fn dashed(painter: &egui::Painter, rect: Rect, colour: Color32) {
+    let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
+    painter.extend(Shape::dashed_line(&corners, Stroke::new(1.5, colour), 6.0, 4.0));
+}
+
+/// A small label at `at`, just inside the top-left corner of a box.
+fn tag_chip(ui: &Ui, painter: &egui::Painter, at: Pos2, text: &str, colour: Color32) {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(LABEL_PX), Color32::WHITE);
+    let size = galley.size() + vec2(6.0, 2.0);
+    painter.rect_filled(Rect::from_min_size(at, size), 2.0, colour);
+    painter.galley(at + vec2(3.0, 1.0), galley, Color32::WHITE);
+}
+
 fn bounds(rect: Rect) -> accesskit::Rect {
     accesskit::Rect { x0: rect.min.x.into(), y0: rect.min.y.into(), x1: rect.max.x.into(), y1: rect.max.y.into() }
 }
@@ -747,6 +962,8 @@ mod tests {
             kind: "",
             name: String::new(),
             node: None,
+            free: false,
+            drawn: None,
             color: Color32::BLACK,
             background: None,
             content: Content::Nothing,
