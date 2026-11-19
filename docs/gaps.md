@@ -596,7 +596,12 @@ walks the tree with the keyboard.
 
 ---
 
-### WC-07f: the properties panel · Sonnet (reviewed by the strongest model) · after WC-07e
+### WC-07f: the properties panel · Sonnet (reviewed by the strongest model) · **done** (`d2ff27c`)
+
+*Follow-ups seen in review, for WC-07g:* the helper lines under groups ("Same at every width.",
+"Set for all widths") are egui's small, dim text; draw them at body size in the weak colour. The
+status line names the selection by its path ("Selected: 1/0"); `docs/editor.md` §5 says
+"Selected: heading level 1, Title", announced through the live region.
 
 The Properties region becomes a form for the selected element: what it is, its text, alt text and
 link, its layout, its size and its style, with a picker for which width a layout or width change
