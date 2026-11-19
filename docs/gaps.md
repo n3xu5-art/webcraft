@@ -1313,7 +1313,7 @@ and stylesheet reader proposed to craft-libs (`docs/upstream/craft-html-tree-and
 not posted). Nova chose "build here, post later" (11-19): the reader is built here first, the RFC posted on
 her go.
 
-### WC-08a: the element tree (`crates/htmlread`, feature-shaped for craft-html) · Sonnet (reviewed by the strongest model)
+### WC-08a: the element tree (`crates/htmlread`, feature-shaped for craft-html) · Sonnet (reviewed by the strongest model) · **done** (`ffeeaec`)
 
 **May change:** new `crates/htmlread/` (its `Cargo.toml`, `src/`, `tests/`, a short `README.md`
 saying it waits to move to craft-html and citing the RFC); the root `Cargo.toml` (workspace member
