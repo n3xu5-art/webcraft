@@ -23,7 +23,9 @@ no lists or tables. Those four are where WebCraft has to be good.
 - **Landmarks:** `header`, `nav`, `main`, `aside` and `footer` are the page's landmarks. A page
   check (brief in `docs/gaps.md`) warns when there's no `main`, no `h1`, or heading levels skip.
 - **Layer names become class names,** only for elements that have rules, and one class serves
-  elements with the same name and the same rules (a header repeated on every page is one class).
+  every element with the same rules, named after the first of them in document order (a header
+  repeated on every page is one class; so are three boxes drawn alike). Until 11-19 the names had
+  to match too, which wrote `.box`, `.box-2` and `.box-3` with identical rules (Nova's call).
 
 ## 3. Layout that reflows (decided)
 

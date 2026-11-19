@@ -448,10 +448,11 @@ impl Css {
         if base_all.is_empty() && steps.is_empty() {
             return Ok(None);
         }
-        // Elements with the same name and the same rules share one class (two cards, a header
-        // repeated on every page), so the stylesheet says each thing once.
+        // Elements with the same rules share one class, whatever their names (two cards, a header
+        // repeated on every page, three boxes drawn alike), so the stylesheet says each thing once.
+        // The class is named after the first such element in document order.
         let stem = class_stem(el);
-        let key = format!("{stem}\n{base_all:?}\n{steps:?}");
+        let key = format!("{base_all:?}\n{steps:?}");
         if let Some(class) = self.shared.get(&key) {
             return Ok(Some(class.clone()));
         }
