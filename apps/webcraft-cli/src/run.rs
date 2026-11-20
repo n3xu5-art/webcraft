@@ -1,0 +1,157 @@
+//! What each subcommand does. Each returns the exit code, or the one sentence to print after
+//! `webcraft-cli: ` with exit 1.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+use webcraft_edit::{Command, Document};
+use webcraft_export::{Problem, check as site_problems, write_to};
+use webcraft_model::file::from_json;
+
+use crate::Which;
+use crate::folder::{read_limited, read_site_folder};
+
+type Outcome = Result<ExitCode, String>;
+
+/// Prints `text` and a newline to stdout; a broken pipe is an error sentence, not a panic.
+fn say(text: &str) -> Result<(), String> {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{text}").and_then(|()| out.flush()).map_err(|e| format!("could not print: {e}"))
+}
+
+/// A document from a `.webcraft` file, read within the size limit.
+fn open(site: &Path) -> Result<Document, String> {
+    Document::open_json(&read_limited(site)?).map_err(|e| format!("{}: {e}", site.display()))
+}
+
+/// Writes beside the file and renames over it, so a crash or a full disk never leaves half a site
+/// where a whole one was.
+fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".part");
+    let temporary = PathBuf::from(temporary);
+    let written = std::fs::write(&temporary, text).and_then(|()| std::fs::rename(&temporary, path));
+    if written.is_err() {
+        // Nothing more can be done about a leftover temporary file than trying to remove it.
+        let _ = std::fs::remove_file(&temporary);
+    }
+    written.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Reads the site, writes its files, prints the path of each one written, then warns about each
+/// problem `check` finds (on stderr).
+pub fn export(site: &Path, out_dir: &Path) -> Outcome {
+    let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
+    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let files = write_to(&site, out_dir).map_err(|e| e.to_string())?;
+    let mut stdout = std::io::stdout().lock();
+    for file in &files {
+        writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;
+    }
+    stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))?;
+    // Warnings never change the exit code, so a failed write to stderr is ignored too.
+    let mut stderr = std::io::stderr().lock();
+    for problem in site_problems(&site) {
+        let _ = writeln!(stderr, "warning: {problem}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The page a problem is on, and the element's path when it is about one element (`None` for a
+/// problem of the whole page).
+fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
+    match problem {
+        Problem::NoMain { page } | Problem::NoH1 { page } => (page, None),
+        Problem::SeveralH1 { page, path }
+        | Problem::SkippedHeading { page, path, .. }
+        | Problem::EmptyLink { page, path }
+        | Problem::EmptyButton { page, path }
+        | Problem::NotLaidOut { page, path }
+        | Problem::LowContrast { page, path, .. } => (page, Some(path)),
+    }
+}
+
+pub fn check(site: &Path, json: bool, strict: bool) -> Outcome {
+    let problems = open(site)?.problems();
+    if json {
+        let rows: Vec<Value> = problems
+            .iter()
+            .map(|p| {
+                let (page, path) = where_is(p);
+                json!({"page": page, "path": path, "problem": p.to_string()})
+            })
+            .collect();
+        say(&serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?)?;
+    } else {
+        for p in &problems {
+            say(&p.to_string())?;
+        }
+    }
+    Ok(if strict && !problems.is_empty() { ExitCode::from(1) } else { ExitCode::SUCCESS })
+}
+
+pub fn apply(site: &Path, commands: &Path, out: Option<&Path>, page: Option<&str>) -> Outcome {
+    let mut doc = open(site)?;
+    if let Some(slug) = page {
+        let index = doc.site().pages.iter().position(|p| p.slug == slug).ok_or_else(|| format!("the site has no page named {slug:?}"))?;
+        doc.set_page(index).map_err(|e| e.to_string())?;
+    }
+    // From text, not from a parsed `Value`: the parser stops at a depth of 128, so a file nested to
+    // the sky is an error and not a stack overflow.
+    let list: Vec<Command> = serde_json::from_str(&read_limited(commands)?)
+        .map_err(|e| format!("{}: not an array of commands ({e}); `webcraft-cli schema command` prints what one looks like", commands.display()))?;
+    for (i, command) in list.into_iter().enumerate() {
+        let name = serde_json::to_value(&command).ok().and_then(|v| v["command"].as_str().map(str::to_owned)).unwrap_or_default();
+        // The document judges every command; the first refusal stops everything and nothing is written.
+        doc.apply(command).map_err(|e| format!("command {i} ({name}) was refused: {e}; nothing was written"))?;
+    }
+    let target = out.unwrap_or(site);
+    let text = doc.to_json().map_err(|e| e.to_string())?;
+    write_whole(target, &text)?;
+    say(&format!("wrote {}", target.display()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub fn import(folder: &Path, out: &Path, json: bool) -> Outcome {
+    if out.exists() {
+        return Err(format!("{} already exists; choose another name", out.display()));
+    }
+    let files = read_site_folder(folder)?;
+    let (mut site, report) = webcraft_import::import(&files.pages, &files.css);
+    if site.pages.is_empty() {
+        let why = report.items.first().map_or_else(|| "there are no pages in it".to_owned(), |item| format!("{}: {}", item.page, item.why));
+        return Err(format!("could not open {}: {why}", folder.display()));
+    }
+    if site.name.trim().is_empty() {
+        site.name = folder.file_name().map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into_owned());
+    }
+    let pages = site.pages.len();
+    let text = Document::new(site).to_json().map_err(|e| e.to_string())?;
+    write_whole(out, &text)?;
+    if json {
+        let not_kept: Vec<Value> = report.items.iter().map(|i| json!({"page": i.page, "path": i.path, "what": i.what, "why": i.why})).collect();
+        let doc = json!({"site": out.display().to_string(), "pages": pages, "notKept": not_kept, "skipped": files.skipped});
+        say(&serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?)?;
+    } else {
+        say(&format!("wrote {}: {pages} {}", out.display(), if pages == 1 { "page" } else { "pages" }))?;
+        for item in &report.items {
+            let place = if item.path.is_empty() { item.page.clone() } else { format!("{} at {:?}", item.page, item.path) };
+            say(&format!("not kept: {place}: {}: {}", item.what, item.why))?;
+        }
+        for sentence in &files.skipped {
+            say(&format!("not read: {sentence}"))?;
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+pub fn schema(which: Which) -> Outcome {
+    let schema = match which {
+        Which::Command => webcraft_mcp::command_schema(),
+        Which::File => webcraft_mcp::file_schema(),
+    };
+    say(&serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?)?;
+    Ok(ExitCode::SUCCESS)
+}

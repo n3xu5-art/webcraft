@@ -92,7 +92,7 @@ stack (serde_json's default recursion limit does this: assert it).
 
 ---
 
-### WC-04: `webcraft export` on the command line · any · **done** (`c6fb11c`, item 3 in `4e3826b`)
+### WC-04: `webcraft-cli export` on the command line · any · **done** (`c6fb11c`, item 3 in `4e3826b`)
 
 **May change:** new `apps/webcraft-cli/` (add `"apps/*"` to the workspace members), workspace
 `Cargo.toml`.
@@ -100,14 +100,14 @@ stack (serde_json's default recursion limit does this: assert it).
 **Crates allowed:** `clap = { version = "4", features = ["derive"] }` (the suite's convention,
 craft-contrib RFC-0012).
 
-1. A binary `webcraft` with one subcommand: `webcraft export <SITE.webcraft> <OUT_DIR>`, which
+1. A binary `webcraft-cli` (named `webcraft` when built; renamed in WC-11a) with one subcommand: `webcraft-cli export <SITE.webcraft> <OUT_DIR>`, which
    reads with `webcraft_model::file::from_json` and writes with `webcraft_export::write_to`.
-2. Errors print one line to stderr, `webcraft: <error>`, and exit 1. No panics. (As built: a
+2. Errors print one line to stderr, `webcraft-cli: <error>`, and exit 1. No panics. (As built: a
    usage mistake, such as a missing argument, keeps clap's own message and exit code 2.)
 3. After writing, print one line per file written, then any `check` problems (WC-01) prefixed
    `warning: `.
 
-**Tests:** `apps/webcraft-cli/tests/cli.rs` runs the built binary (`env!("CARGO_BIN_EXE_webcraft")`)
+**Tests:** `apps/webcraft-cli/tests/cli.rs` runs the built binary (`env!("CARGO_BIN_EXE_webcraft-cli")`)
 on a saved slice site into a folder under `std::env::temp_dir()` and compares the files with the
 golden files; a missing input file exits 1 with one line on stderr.
 
@@ -864,7 +864,7 @@ comes after.
    colour; and the status line names a new selection by role and name, from any area ("Selected:
    heading level 1, Title"; "Selected: image, A page being drawn on a canvas"; nothing selected:
    "Nothing selected."), through the existing live region.
-9. **`webcraft-editor FILE --width N`** starts the canvas at that width (240 to 2560; anything
+9. **`webcraft FILE --width N`** starts the canvas at that width (240 to 2560; anything
    else is ignored with the reason in the status line), alongside `--select`.
 
 **Tests** (`crates/ui/tests/canvas.rs`, the existing harness, accessibility check on), on the

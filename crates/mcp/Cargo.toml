@@ -1,0 +1,20 @@
+[package]
+name = "webcraft-mcp"
+description = "What agents and scripts are told about WebCraft: the JSON Schemas of a command and of a .webcraft file, built with craft-mcp-server's helpers. The MCP server itself comes later (WC-11b)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+craft-mcp-server = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+webcraft-model = { workspace = true }
+webcraft-edit = { workspace = true }
+webcraft-reflow = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

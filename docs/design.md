@@ -247,8 +247,8 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
 
 - `edit::Command` and what it carries become serde-serialisable, with a JSON Schema written with
   `craft-mcp-server`'s schema helpers (one way: no schema-derive crate), published in `docs/`.
-- **CLI parity:** `webcraft check`, `webcraft apply <site> <commands.json>`, `webcraft import
-  <folder> <site>`, `webcraft schema` beside `webcraft export`, so scripts and CI can do what the
+- **CLI parity:** `webcraft-cli check`, `webcraft-cli apply <site> <commands.json>`, `webcraft-cli import
+  <folder> <site>`, `webcraft-cli schema` beside `webcraft-cli export`, so scripts and CI can do what the
   editor does.
 - **`webcraft-cli mcp`, the suite's way** (`craft-control`'s `agents` module, RFC-0015): an MCP
   server over stdio on `craft-mcp-server`, in `crates/mcp` (`webcraft-mcp`), as GridCraft does. Each
@@ -261,7 +261,7 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   where (WC-10b's trial); export; import a folder. Resources: each page's exported HTML and the
   stylesheet. No network.
 - **Names as the suite has them:** the editor's binary is `webcraft` and the CLI's `webcraft-cli`
-  (today `webcraft-editor` and `webcraft`), with `apps/webcraft-web` for §9's web build later.
+  (renamed in WC-11a from `webcraft-editor` and `webcraft`), with `apps/webcraft-web` for §9's web build later.
 
 ### 11.3 Frameworks
 

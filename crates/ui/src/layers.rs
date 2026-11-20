@@ -375,7 +375,7 @@ impl App {
     }
 
     /// Selects the element at `path`, child indices joined by `/` (`1/0` is the first child of the
-    /// second top-level element), as `webcraft-editor --select` asks at start-up. A path that
+    /// second top-level element), as `webcraft --select` asks at start-up. A path that
     /// isn't one or doesn't exist is ignored, with the reason in the status line.
     pub fn select_path(&mut self, path: &str) {
         let indices: Result<Vec<usize>, _> = path.split('/').map(|part| part.trim().parse::<usize>()).collect();

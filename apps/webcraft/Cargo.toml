@@ -6,10 +6,8 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-# The command-line tool already owns the name `webcraft`, so the editor is `webcraft-editor`;
-# `cargo run -p webcraft` starts it.
 [[bin]]
-name = "webcraft-editor"
+name = "webcraft"
 path = "src/main.rs"
 
 [dependencies]
@@ -17,6 +15,7 @@ webcraft-model = { workspace = true }
 webcraft-edit = { workspace = true }
 webcraft-export = { workspace = true }
 webcraft-ui = { workspace = true }
+webcraft-import = { workspace = true }
 egui = { workspace = true }
 eframe = { workspace = true }
 craft-menu = { workspace = true }

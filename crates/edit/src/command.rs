@@ -1,6 +1,7 @@
 //! Every change to a site, as data. Each command carries everything it needs. Element commands
 //! act on the open page.
 
+use serde::{Deserialize, Serialize};
 use webcraft_model::{Breakpoint, Element, Layout, Length, Overrides, Page, Rect, Style, Tag, Theme, Token};
 use webcraft_reflow::Proposal;
 
@@ -8,8 +9,13 @@ use crate::ElementPath;
 
 /// A change to the site. Commands are short-lived (one is built, applied and dropped), so the size of
 /// the largest variant does not matter; boxing `Element` would make every caller wrap it.
+///
+/// A command is also data (WC-11a): internally tagged by `command`, camelCase, for example
+/// `{"command": "setText", "path": [0, 1], "text": "Hi", "group": null}`. Reading one trusts nothing: a
+/// command that parses is still judged by [`crate::Document::apply`].
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "command", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
     /// Inserts `element` into the children of `parent` at `index` (`index` may equal the number
     /// of children, to append). `parent` may be `[]`, the page body.

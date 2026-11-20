@@ -1,0 +1,831 @@
+{
+  "$defs": {
+    "align": {
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch",
+        "spaceBetween"
+      ],
+      "type": "string"
+    },
+    "alt": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "value": {
+              "description": "What the image shows.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "decorative"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "breakpoint": {
+      "additionalProperties": false,
+      "description": "One width from which overrides apply.",
+      "properties": {
+        "id": {
+          "description": "a-z, 0-9 and -.",
+          "type": "string"
+        },
+        "minWidth": {
+          "description": "Minimum viewport width in CSS pixels.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "minWidth"
+      ],
+      "type": "object"
+    },
+    "colour": {
+      "description": "A colour as #rrggbb, or #rrggbbaa when it is not opaque.",
+      "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+      "type": "string"
+    },
+    "direction": {
+      "enum": [
+        "row",
+        "column"
+      ],
+      "type": "string"
+    },
+    "element": {
+      "additionalProperties": false,
+      "description": "One element of a page.",
+      "properties": {
+        "at": {
+          "additionalProperties": {
+            "$ref": "#/$defs/overrides"
+          },
+          "description": "Overrides from a breakpoint up, by breakpoint id.",
+          "type": "object"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "type": "array"
+        },
+        "drawn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "$ref": "#/$defs/length"
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "name": {
+          "description": "The layer name.",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/style"
+        },
+        "tag": {
+          "$ref": "#/$defs/tag"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "description": "Text inside the element, before its children.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "$ref": "#/$defs/length"
+        }
+      },
+      "required": [
+        "tag",
+        "name",
+        "layout",
+        "width",
+        "height",
+        "style",
+        "at",
+        "children"
+      ],
+      "type": "object"
+    },
+    "grid": {
+      "additionalProperties": false,
+      "description": "A grid of tracks.",
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/track"
+          },
+          "type": "array"
+        },
+        "gap": {
+          "description": "CSS pixels.",
+          "type": "number"
+        },
+        "padding": {
+          "description": "Top, right, bottom, left, in CSS pixels.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "columns",
+        "gap",
+        "padding"
+      ],
+      "type": "object"
+    },
+    "href": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "page"
+            },
+            "value": {
+              "description": "A page's slug.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "url"
+            },
+            "value": {
+              "description": "Any other address.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "layout": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "flow"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "stack"
+            },
+            "value": {
+              "$ref": "#/$defs/stack"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "grid"
+            },
+            "value": {
+              "$ref": "#/$defs/grid"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "free"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "length": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "auto"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "fill"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "px"
+            },
+            "value": {
+              "description": "CSS pixels.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "max"
+            },
+            "value": {
+              "description": "Fill the parent up to this many CSS pixels.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "overrides": {
+      "additionalProperties": false,
+      "description": "What a breakpoint changes; null keeps the value from below.",
+      "properties": {
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/layout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "page": {
+      "additionalProperties": false,
+      "description": "One HTML file.",
+      "properties": {
+        "body": {
+          "description": "The children of body.",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "type": "array"
+        },
+        "slug": {
+          "description": "The file name without .html.",
+          "type": "string"
+        },
+        "title": {
+          "description": "The document title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "title",
+        "body"
+      ],
+      "type": "object"
+    },
+    "paint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/colour"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "token": {
+              "description": "The id of a colour of the site.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "A colour, or {\"token\": id} for a colour the site names."
+    },
+    "rect": {
+      "additionalProperties": false,
+      "description": "A drawn rectangle in CSS pixels, within 100000 of the origin.",
+      "properties": {
+        "h": {
+          "description": "Height above 0.",
+          "type": "number"
+        },
+        "w": {
+          "description": "Width above 0.",
+          "type": "number"
+        },
+        "x": {
+          "description": "CSS pixels from the left.",
+          "type": "number"
+        },
+        "y": {
+          "description": "CSS pixels from the top.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "scope": {
+      "description": "Which cells a header cell heads.",
+      "enum": [
+        "col",
+        "row"
+      ],
+      "type": "string"
+    },
+    "site": {
+      "additionalProperties": false,
+      "description": "A whole site.",
+      "properties": {
+        "breakpoints": {
+          "items": {
+            "$ref": "#/$defs/breakpoint"
+          },
+          "type": "array"
+        },
+        "lang": {
+          "description": "A BCP 47 language tag.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/page"
+          },
+          "type": "array"
+        },
+        "theme": {
+          "$ref": "#/$defs/theme"
+        },
+        "tokens": {
+          "items": {
+            "$ref": "#/$defs/token"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "lang",
+        "pages",
+        "breakpoints"
+      ],
+      "type": "object"
+    },
+    "stack": {
+      "additionalProperties": false,
+      "description": "A row or column of children (flexbox).",
+      "properties": {
+        "cross": {
+          "$ref": "#/$defs/align"
+        },
+        "direction": {
+          "$ref": "#/$defs/direction"
+        },
+        "gap": {
+          "description": "CSS pixels.",
+          "type": "number"
+        },
+        "main": {
+          "$ref": "#/$defs/align"
+        },
+        "padding": {
+          "description": "Top, right, bottom, left, in CSS pixels.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "wrap": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "direction",
+        "gap",
+        "wrap",
+        "padding",
+        "main",
+        "cross"
+      ],
+      "type": "object"
+    },
+    "style": {
+      "additionalProperties": false,
+      "description": "Visual styling.",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/paint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/paint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fontSize": {
+          "anyOf": [
+            {
+              "description": "Font size in CSS pixels.",
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "tag": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "header",
+                "nav",
+                "main",
+                "section",
+                "article",
+                "aside",
+                "footer",
+                "div",
+                "p",
+                "ul",
+                "ol",
+                "li",
+                "button",
+                "figure",
+                "figcaption",
+                "blockquote",
+                "table",
+                "caption",
+                "thead",
+                "tbody",
+                "tr",
+                "td"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "heading"
+            },
+            "value": {
+              "description": "1 to 6; others are written as the nearest.",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "a"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "href": {
+                  "$ref": "#/$defs/href"
+                }
+              },
+              "required": [
+                "href"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "img"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "alt": {
+                  "$ref": "#/$defs/alt"
+                },
+                "src": {
+                  "description": "The image's address.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "src",
+                "alt"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "th"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "scope": {
+                  "$ref": "#/$defs/scope"
+                }
+              },
+              "required": [
+                "scope"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "theme": {
+      "additionalProperties": false,
+      "description": "The page's own background and text paints.",
+      "properties": {
+        "page": {
+          "$ref": "#/$defs/paint"
+        },
+        "text": {
+          "$ref": "#/$defs/paint"
+        }
+      },
+      "required": [
+        "page",
+        "text"
+      ],
+      "type": "object"
+    },
+    "token": {
+      "additionalProperties": false,
+      "description": "A colour chosen once and used by id.",
+      "properties": {
+        "dark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/colour"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "a-z, 0-9 and -, as a page name.",
+          "type": "string"
+        },
+        "light": {
+          "$ref": "#/$defs/colour"
+        },
+        "name": {
+          "description": "What the editor shows.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "light"
+      ],
+      "type": "object"
+    },
+    "track": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "fr"
+            },
+            "value": {
+              "description": "A share of the free space.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "px"
+            },
+            "value": {
+              "description": "CSS pixels.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "auto"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A WebCraft site file (.webcraft). Opening one also checks what a schema can't say: page and colour names, drawings, and which element may hold which.",
+  "properties": {
+    "format": {
+      "const": "webcraft"
+    },
+    "site": {
+      "$ref": "#/$defs/site"
+    },
+    "version": {
+      "const": 1,
+      "description": "The file version; this release writes 1 and reads up to 1."
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "site"
+  ],
+  "title": "WebCraft site file",
+  "type": "object"
+}

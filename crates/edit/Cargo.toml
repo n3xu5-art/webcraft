@@ -11,6 +11,11 @@ webcraft-model = { workspace = true }
 webcraft-export = { workspace = true }
 # Its `Proposal` is what ApplyProposal carries.
 webcraft-reflow = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

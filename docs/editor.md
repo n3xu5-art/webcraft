@@ -30,7 +30,8 @@ code view, opening existing HTML (WC-08), design tokens (WC-05).
 | `crates/preview` (new) | Lays a page out at a width, from `style`, with `taffy`; returns a box per element | model, style, taffy |
 | `crates/ui` (new) | The egui panels; reads `edit`, sends it commands | edit, preview, export, craft-libs shell crates |
 | `apps/webcraft` (new) | The desktop window: eframe, the shell crates, files | ui |
-| `apps/webcraft-cli` | The command line (exists) | — |
+| `crates/mcp` (new) | The schemas of a command and of a file for agents and scripts; the MCP server later | craft-mcp-server |
+| `apps/webcraft-cli` | The command line (exists): export, check, apply, import, schema | model, export, edit, import, mcp |
 
 Two rules hold the edges:
 

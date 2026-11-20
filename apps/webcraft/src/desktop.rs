@@ -20,9 +20,6 @@ const TOLD: Ask = Ask(0);
 /// The most a site file may be, so that a hostile or damaged file can't use all the memory.
 const MAX_SITE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// The most `.html` files read from a folder, and the most text of them in all.
-const MAX_FOLDER_PAGES: usize = 500;
-
 pub struct Desktop {
     dialogs: Shared,
     last: u64,
@@ -91,74 +88,26 @@ impl Files for Desktop {
     }
 
     fn read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String> {
-        let mut names = Vec::new();
-        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
-            names.push(entry.map_err(|e| e.to_string())?.file_name().to_string_lossy().into_owned());
-        }
-        names.sort();
-        let mut found = SiteFiles::default();
-        let mut html_files = 0usize;
-        let mut total = 0u64;
-        for name in &names {
-            let is_page = name.ends_with(".html");
-            let path = dir.join(name);
-            let kind = match fs::symlink_metadata(&path) {
-                Ok(meta) => meta,
-                Err(why) => {
-                    if is_page || name == "style.css" {
-                        found.skipped.push(format!("{name}: {why}"));
-                    }
-                    continue;
-                }
-            };
-            if kind.is_dir() {
-                found.skipped.push(format!("{name}: {}", tr("a folder, not read")));
-                continue;
-            }
-            if !is_page && name != "style.css" {
-                continue;
-            }
-            if kind.file_type().is_symlink() {
-                found.skipped.push(format!("{name}: {}", tr("a symbolic link, not read")));
-                continue;
-            }
-            if !kind.is_file() {
-                found.skipped.push(format!("{name}: {}", tr("not an ordinary file, not read")));
-                continue;
-            }
-            if is_page {
-                html_files += 1;
-                if html_files > MAX_FOLDER_PAGES {
-                    found.skipped.push(format!("{name}: {} {MAX_FOLDER_PAGES} {}", tr("more than"), tr("pages, not read")));
-                    continue;
-                }
-            }
-            if total.saturating_add(kind.len()) > MAX_SITE_BYTES {
-                found.skipped.push(format!("{name}: {}", tr("the files together would be too big, not read")));
-                continue;
-            }
-            match self.read(&path) {
-                Ok(text) => {
-                    total = total.saturating_add(u64::try_from(text.len()).unwrap_or(u64::MAX));
-                    if is_page {
-                        found.pages.push((name.clone(), text));
-                    } else {
-                        found.css = text;
-                    }
-                }
-                Err(why) => found.skipped.push(format!("{name}: {why}")),
-            }
-        }
-        if html_files == 0 {
-            return Err(format!("{} {}", tr("there are no .html files in"), dir.display()));
-        }
-        if found.pages.is_empty() {
-            return Err(format!("{} {}", tr("none of the .html files could be read in"), dir.display()));
-        }
-        if !names.iter().any(|n| n == "style.css") {
-            found.skipped.push(tr("no style.css").to_owned());
-        }
-        Ok(found)
+        // The one folder reader (`webcraft_import::read_folder`, shared with `webcraft-cli import`),
+        // each file through `read`, with its size and UTF-8 checks; the reasons in the person's words.
+        let files = webcraft_import::read_folder(dir, |path| self.read(path)).map_err(|e| match e {
+            webcraft_import::FolderError::Unlisted(why) => why,
+            webcraft_import::FolderError::NoPages => format!("{} {}", tr("there are no .html files in"), dir.display()),
+            webcraft_import::FolderError::NoneReadable => format!("{} {}", tr("none of the .html files could be read in"), dir.display()),
+        })?;
+        let skipped = files
+            .skipped
+            .iter()
+            .map(|s| {
+                let why = match (&s.why, s.why.english()) {
+                    (webcraft_import::Skip::Unreadable(why), _) => why.clone(),
+                    (_, Some(english)) => tr(english).to_owned(),
+                    (_, None) => String::new(),
+                };
+                if s.name.is_empty() { why } else { format!("{}: {why}", s.name) }
+            })
+            .collect();
+        Ok(SiteFiles { pages: files.pages, css: files.css, skipped })
     }
 
     /// Writes beside the file and renames over it, so that a crash or a full disk never leaves half
@@ -319,12 +268,12 @@ mod tests {
     #[test]
     fn a_folder_holds_at_most_500_pages() {
         let dir = scratch("folder-many");
-        for n in 0..=MAX_FOLDER_PAGES {
+        for n in 0..=webcraft_import::MAX_FOLDER_PAGES {
             assert!(fs::write(dir.join(format!("p{n:04}.html")), "<p>x</p>").is_ok());
         }
         let found = desktop().read_site_folder(&dir);
         let Ok(found) = found else { panic!("the folder reads: {found:?}") };
-        assert_eq!(found.pages.len(), MAX_FOLDER_PAGES);
+        assert_eq!(found.pages.len(), webcraft_import::MAX_FOLDER_PAGES);
         assert!(found.skipped.iter().any(|s| s.starts_with("p0500.html: more than 500 pages")), "{:?}", found.skipped);
     }
 }

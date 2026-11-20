@@ -109,7 +109,7 @@ impl eframe::App for Editor {
     }
 }
 
-/// What the command line asked for: `webcraft-editor [file] [--select path] [--width px]`.
+/// What the command line asked for: `webcraft [file] [--select path] [--width px]`.
 #[derive(Default)]
 struct Args {
     open: Option<PathBuf>,
@@ -164,7 +164,7 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
 }
 
 fn main() -> eframe::Result {
-    // `webcraft-editor site.webcraft` opens that file; `--select 1/0` selects an element in it;
+    // `webcraft site.webcraft` opens that file; `--select 1/0` selects an element in it;
     // `--width 375` starts the canvas at that width.
     let Args { open, select, width } = Args::parse(std::env::args_os().skip(1));
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);

@@ -1,0 +1,195 @@
+//! The schema of an edit command (`webcraft_edit::Command`).
+
+use serde_json::{Value, json};
+
+use crate::model::model_defs;
+use crate::parts::{DIALECT, array, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
+
+/// One command: `{"command": name, ...}`, the fields of `webcraft_edit::Command`'s variant in camelCase.
+fn command(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
+    let mut all = serde_json::Map::new();
+    all.insert("command".to_owned(), constant(name));
+    if let Value::Object(own) = props {
+        all.extend(own);
+    }
+    let mut required: Vec<&str> = required.to_vec();
+    required.insert(0, "command");
+    obj(Value::Object(all), &required, desc)
+}
+
+fn group() -> Value {
+    nullable(integer("Ties together the edits of one typing session or gesture: one undo step. Null or left out for none."))
+}
+
+/// The JSON Schema of one edit command. `webcraft-cli apply` reads an array of them.
+pub fn command_schema() -> Value {
+    let p = || path("Child indices from the page body down: [1, 0] is the first child of the second element.");
+    let at = |what: &str| path(what);
+    let index = |what: &str| integer(what);
+    let commands = vec![
+        command(
+            "add",
+            json!({"parent": at("The parent; [] is the page body."), "index": index("Where among its children; the number of children appends."), "element": def("element")}),
+            &["parent", "index", "element"],
+            "Inserts an element into the open page.",
+        ),
+        command("delete", json!({"path": p()}), &["path"], "Removes the element and everything in it."),
+        command("duplicate", json!({"path": p()}), &["path"], "Inserts a copy of the element right after it."),
+        command(
+            "move",
+            json!({"path": p(), "parent": at("The new parent, as the page is before the move."), "index": index("The position after the element has left its old place.")}),
+            &["path", "parent", "index"],
+            "Moves an element; refused into itself.",
+        ),
+        command("setTag", json!({"path": p(), "tag": def("tag")}), &["path", "tag"], "Changes the element's HTML tag."),
+        command(
+            "setName",
+            json!({"path": p(), "name": string("The layer name."), "group": group()}),
+            &["path", "name"],
+            "Renames the element's layer.",
+        ),
+        command(
+            "setText",
+            json!({"path": p(), "text": nullable(string("The text, or null for none.")), "group": group()}),
+            &["path"],
+            "Sets the text inside the element.",
+        ),
+        command(
+            "setLayout",
+            json!({"path": p(), "layout": def("layout")}),
+            &["path", "layout"],
+            "Sets the element's own layout; free is refused (use unlayout).",
+        ),
+        command("setWidth", json!({"path": p(), "length": def("length")}), &["path", "length"], "Sets the element's width."),
+        command("setHeight", json!({"path": p(), "length": def("length")}), &["path", "length"], "Sets the element's height."),
+        command("setStyle", json!({"path": p(), "style": def("style")}), &["path", "style"], "Sets the element's style."),
+        command(
+            "setOverride",
+            json!({"path": p(), "breakpoint": string("A breakpoint id of the site."), "overrides": nullable(def("overrides"))}),
+            &["path", "breakpoint"],
+            "Sets the element's overrides at a breakpoint, or clears them with null.",
+        ),
+        command(
+            "addPage",
+            json!({"index": index("Where; the number of pages appends."), "page": def("page")}),
+            &["index", "page"],
+            "Inserts a page.",
+        ),
+        command(
+            "editPage",
+            json!({"index": index("The page."), "slug": string("a-z, 0-9 and -."), "title": string("The document title.")}),
+            &["index", "slug", "title"],
+            "Changes a page's name and title.",
+        ),
+        command(
+            "removePage",
+            json!({"index": index("The page.")}),
+            &["index"],
+            "Removes a page; refused for the last page and for one still linked to.",
+        ),
+        command("movePage", json!({"from": index("The page."), "to": index("Where it ends up.")}), &["from", "to"], "Moves a page."),
+        command("addBreakpoint", json!({"breakpoint": def("breakpoint")}), &["breakpoint"], "Adds a breakpoint."),
+        command(
+            "editBreakpoint",
+            json!({"id": string("The breakpoint."), "minWidth": number("The new minimum width in CSS pixels, 0 or more.")}),
+            &["id", "minWidth"],
+            "Changes a breakpoint's width; its id stays.",
+        ),
+        command(
+            "removeBreakpoint",
+            json!({"id": string("The breakpoint.")}),
+            &["id"],
+            "Removes a breakpoint; refused while an element overrides it.",
+        ),
+        command("addToken", json!({"token": def("token")}), &["token"], "Adds a colour to the end of the site's list."),
+        command(
+            "editToken",
+            json!({"id": string("The colour."), "token": def("token")}),
+            &["id", "token"],
+            "Replaces a colour; a new id is written into everything that used the old one.",
+        ),
+        command("removeToken", json!({"id": string("The colour.")}), &["id"], "Removes a colour; refused while the theme or an element uses it."),
+        command("setTheme", json!({"theme": def("theme")}), &["theme"], "Sets the page's background and text paints."),
+        command(
+            "editSite",
+            json!({"name": string("Not empty."), "lang": string("A BCP 47 language tag.")}),
+            &["name", "lang"],
+            "Sets the site's name and language.",
+        ),
+        command(
+            "unlayout",
+            json!({"path": p(), "rects": array(def("rect"), "One rectangle per child, in order.")}),
+            &["path", "rects"],
+            "Makes the element a drawing and gives its children these rectangles.",
+        ),
+        command(
+            "setDrawn",
+            json!({"path": p(), "rect": def("rect"), "group": group()}),
+            &["path", "rect"],
+            "Moves or resizes a drawn child of a drawing.",
+        ),
+        command("draw", json!({"parent": at("A drawing."), "rect": def("rect")}), &["parent", "rect"], "Adds a box at the end of a drawing."),
+        command(
+            "applyProposal",
+            json!({"path": p(), "proposal": def("proposal")}),
+            &["path", "proposal"],
+            "Replaces a drawing with a reflow proposal.",
+        ),
+    ];
+    let mut defs_list = model_defs();
+    defs_list.extend(proposal_defs());
+    let mut schema = json!({"oneOf": commands});
+    schema["$schema"] = json!(DIALECT);
+    schema["title"] = json!("WebCraft edit command");
+    schema["description"] = json!(
+        "One change to a site, as webcraft-cli apply reads it (an array of these). Each is judged by the document: a command that matches may still be refused."
+    );
+    schema["$defs"] = defs(defs_list);
+    without_empty_descriptions(schema)
+}
+
+/// `webcraft_reflow`'s `Proposal`, `Item` and `Note`.
+fn proposal_defs() -> Vec<(&'static str, Value)> {
+    use crate::parts::{bare, variant};
+    vec![
+        (
+            "proposal",
+            obj(
+                json!({"layout": def("layout"), "items": array(def("item"), "In reading order."), "notes": array(def("note"), "")}),
+                &["layout", "items", "notes"],
+                "A layout for one drawing, as the reflow step proposes it.",
+            ),
+        ),
+        (
+            "item",
+            one_of(vec![
+                variant(
+                    "child",
+                    obj(
+                        json!({"index": integer("An original child."), "width": def("length"), "height": def("length")}),
+                        &["index", "width", "height"],
+                        "",
+                    ),
+                ),
+                variant(
+                    "group",
+                    obj(
+                        json!({"name": string("The new group's layer name."), "rect": def("rect"), "width": def("length"), "height": def("length"), "proposal": def("proposal")}),
+                        &["name", "rect", "width", "height", "proposal"],
+                        "",
+                    ),
+                ),
+            ]),
+        ),
+        (
+            "note",
+            one_of(vec![
+                variant("unevenGaps", array(number(""), "")),
+                bare("mixedAlignment"),
+                bare("reordered"),
+                bare("fixedColumns"),
+                variant("rowGapDiffers", obj(json!({"column": number(""), "row": number("")}), &["column", "row"], "")),
+            ]),
+        ),
+    ]
+}

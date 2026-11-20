@@ -101,6 +101,10 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 | `crates/export` (`webcraft-export`) | Writes a site as one HTML file per page and one `style.css`. Golden files in `tests/golden/`. |
 | `crates/htmlread` (`webcraft-htmlread`) | An element tree from HTML (tag soup, implicit closes, capped). With a stylesheet reader and cascade over it (`css`). Written to move into craft-html as its `tree` and `css` features; see `docs/upstream/craft-html-tree-and-css.md`. |
 | `crates/import` (`webcraft-import`) | Reads HTML files and a stylesheet into a site and lists what the model can't hold (`import`, `ImportReport`). Layout and sizes come back through `export::read_decls` and `style::unresolve`, the inverses of what export writes; a property test exports a site and reads it back. |
+| `crates/edit` (`webcraft-edit`) | The document being edited: the site, the open page, the selection, commands (`Command`, also JSON data) and undo. `Document::apply` judges every command. |
+| `crates/mcp` (`webcraft-mcp`) | What agents are told: the JSON Schemas of a command and of a `.webcraft` file, built with `craft-mcp-server`'s helpers and published in `docs/schema/` (bless with `WEBCRAFT_BLESS=1 cargo test -p webcraft-mcp`). The MCP server comes in WC-11b. |
+| `apps/webcraft` | The desktop editor; its binary is `webcraft`. |
+| `apps/webcraft-cli` | The command line; its binary is `webcraft-cli`: `export`, `check`, `apply`, `import`, `schema`. |
 | `xtask` | `cargo xtask ci`, the gate. |
 
 ## Rules for this repository (stricter than, never weaker than, the blocks above)

@@ -7,6 +7,7 @@
 //! [`CantTell::Tangled`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+use serde::{Deserialize, Serialize};
 use webcraft_model::{Align, Direction, Layout, Length, Stack};
 
 mod cut;
@@ -32,7 +33,7 @@ const SPACE_BETWEEN_MIN: f64 = 48.0;
 pub use webcraft_model::Rect;
 
 /// A layout for one container. Indices in `items` refer to the original `children` slice.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Proposal {
     pub layout: Layout,
     /// In reading order (the stack's main-axis order).
@@ -40,7 +41,8 @@ pub struct Proposal {
     pub notes: Vec<Note>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Item {
     /// An existing child, with its size on each axis.
     Child { index: usize, width: Length, height: Length },
@@ -50,7 +52,8 @@ pub enum Item {
 }
 
 /// Something the designer should know about a guess.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Note {
     /// The gaps measured, in reading order, where they were not all within `TOL` of the median.
     UnevenGaps(Vec<f64>),
