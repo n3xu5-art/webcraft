@@ -1424,7 +1424,7 @@ WebCraft's importer, WC-08c), depend on any WebCraft crate, add dependencies, or
 **Done when:** `cargo xtask ci` passes; the reviewer reads `src/css.rs` as a craft-libs maintainer
 would, and the RFC draft still matches the API.
 
-### WC-08c: the importer, and export read back (`crates/import`) · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-08c: the importer, and export read back (`crates/import`) · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`83bc703`)
 
 `docs/design.md` §10's importer: HTML files and a stylesheet in, a `Site` and an `ImportReport`
 out, through `webcraft-htmlread`. The bar is exact: any site WebCraft exports reads back as the
@@ -1506,6 +1506,17 @@ stylesheet in `finish`, `css()`, `size_decl`, `padding_decl`, `gap_decl`, `align
 
 **Done when:** `cargo xtask ci` passes; the property test has run its default cases; the reviewer
 reads every line outside tests, and exports the test site, imports it, and diffs the two.
+
+**Found by WC-08c's round trip** (things export writes that can't be read back as the same site;
+each is in `crates/import/tests/limits.rs`). Most are harmless: a stack's `main: Stretch` and
+`cross: SpaceBetween` write nothing, as `Start` and `Stretch` do; `Href::Url("x.html")` reads as a
+page link; `Alt::Text("")` reads as decorative; page order, unused tokens, breakpoints that change
+nothing and text whitespace aren't in the files. Three are worth a brief:
+- **A `p`, heading or `li` holding a block element** is written, and is invalid HTML: browsers
+  close the `p` first. The model or `edit` should refuse it (content rules per tag).
+- **Font sizes** are rounded to four places of `rem`, so 12.5 px reads back as 12.5008.
+- **A page with an empty title** is written with the site's name; the site name has no other place
+  in the files.
 
 ### WC-08d: File → Open site folder…
 
