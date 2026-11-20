@@ -1584,11 +1584,52 @@ rule to make a test pass.
 site in the editor (no refusal) and tries to insert a box into a paragraph (refused, with the
 sentence in the status line).
 
-### WC-10b: the editor offers only what fits · after WC-10a
+### WC-10b: the editor offers only what fits · Sonnet (reviewed by the strongest model)
 
-Insert offers only tags `may_hold` allows at the insertion point (the rest disabled, with the reason
-as the item's description); the tag picker in Properties the same; dragging in Layers shows where a
-drop would be refused. Briefed when WC-10a lands.
+With WC-10a, a command that breaks a content rule is refused after you choose it. The editor should
+offer only what fits, so refusals are rare. And with the rules, Insert (which always places after
+the selection) could never put the first `li` into an empty list.
+
+**May change:** `crates/ui/` (`app.rs`, `commands.rs`, `layers.rs`, `properties.rs`, `tags.rs`, a new
+`src/fits.rs`; tests in a new `tests/fits.rs` and existing ones where Insert's placement changes);
+`docs/editor.md` (one paragraph on Insert's placement). Not the core crates.
+
+**Read first:** `docs/gaps.md` WC-10a and `crates/model/src/content.rs` (`content_ok`, `may_hold`,
+`Place`, `why_not_here`); `crates/ui/src/layers.rs` (`insert_item`, `insert_element`, the
+Move Up/Down/In/Out code); `crates/ui/src/commands.rs` (`MenuState`, `apply_state`); the Tag box in
+`properties.rs`; `crates/ui/src/tags.rs`.
+
+1. **One way to know what fits: try it.** `fits.rs` answers "would this command be accepted?" by
+   applying it to `edit::Document::new(site.clone())` (with the same open page and selection; not a
+   clone of the history) and keeping the refusal's sentence. `edit` stays the only judge, so
+   content rules, drawings and tokens are all covered. The answers for the current selection are
+   computed once per (document generation, revision, page, selection) and cached, not every frame.
+2. **Insert places where it fits.** A new element goes after the selection when it fits there;
+   otherwise at the end of the selection's children when it fits there (so selecting an empty list
+   and choosing "List item" adds the first item); otherwise nowhere. With nothing selected, at the
+   end of the page as now. The status line says which: "Added: List item (inside List)". Each
+   Insert item is enabled only when one of the two fits. `docs/editor.md` says this in a paragraph.
+3. **Edit's moves and Duplicate** (Move Up, Move Down, Move In, Move Out, Duplicate, Delete) are
+   enabled only when the command would be accepted; the keyboard shortcuts, which act even with the
+   menu closed, still show the refusal sentence in the status line as now.
+4. **The Tag box** in Properties lists every tag; those the selected element can't become (a
+   trial `SetTag`) are shown disabled, with the refusal sentence as the option's AccessKit
+   description and its hover text, so it is said, not only greyed.
+5. **A gap to note, not fill:** craft-menu items have no description, so a disabled Insert item
+   can't say why. Write it in `docs/gaps.md` under this brief as a craft-libs proposal candidate
+   (not posted).
+
+**Tests** (`crates/ui/tests/fits.rs`, harness, accessibility check on, on the test site): with the
+intro paragraph selected, Insert → Box is enabled (it fits after) and adds after it, Insert → List
+item is disabled; with an empty `ul` selected, Insert → List item adds it inside, and the status
+line says so; with an `li` selected, Move Out is disabled and Alt+Left says why; the Tag box with
+the intro paragraph selected shows "Bulleted list" disabled with the sentence as its description
+(the paragraph has text); the cache is recomputed after an edit (insert, then the menu states
+change).
+
+**Done when:** `cargo xtask ci` passes; the reviewer, in the real editor, selects a paragraph and
+opens Insert (blocks after it enabled, list and table parts disabled), and builds a list from an
+empty `ul` with Insert alone.
 
 ### WC-08d: File → Open Site Folder… · Sonnet (reviewed by the strongest model) · **done** (`e921fdd`)
 
