@@ -4163,6 +4163,7 @@ name = "webcraft-export"
 version = "0.0.1"
 dependencies = [
  "craft-html",
+ "proptest",
  "webcraft-model",
  "webcraft-style",
 ]

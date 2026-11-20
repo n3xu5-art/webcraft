@@ -11,5 +11,8 @@ webcraft-model = { workspace = true }
 webcraft-style = { workspace = true }
 craft-html = { workspace = true }
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [lints]
 workspace = true

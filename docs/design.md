@@ -279,6 +279,16 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
     per shared part, importing the one stylesheet;
   - CSS styles: plain classes (as now), CSS Modules, and Tailwind classes (each declaration to its
     utility, arbitrary values where none fits, the rest reported).
+- **As built (WC-12a):** `export::site_ir` walks the model once, makes every check and refusal export
+  makes, and returns a `SiteIr` (`export::ir`): per page a `PageIr` with its tree of `ElementIr` (tag,
+  raw attributes with `class` first, children, model path) and `Node::Text`, the stylesheet and its
+  line map. `export::html::render` writes the files and the line map from it, and `export` and
+  `export_with_map` are those two calls. Shared parts are found after the pages are built: the leading
+  run of top-level elements equal on every page (tag, attributes, text and children; not the model
+  path), and the trailing run likewise, never overlapping. They become `Part`s named by the layer name
+  (else the tag) and a `LayoutIr` of part indices; every page keeps its whole `body` and gains `content`,
+  the range between the runs. With one page or nothing shared there is no layout. The HTML writer does
+  not use the parts; templates and components (WC-12b, 12c) will.
 - **Tokens:** DTCG JSON in and out (Style Dictionary, Tokens Studio and Penpot read it), and a theme
   written as n3xu5's token set (`--bg`, `--fg`, … in `THEMES.md`), so a WebCraft design can theme an
   n3xu5 site.

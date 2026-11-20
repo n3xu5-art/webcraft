@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use craft_html::escape_dq;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Paint, Scope, Site, Tag, Track, valid_slug};
 use webcraft_style::{
     Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, cross_align, default_font_size, effective_layout, effective_width, is_replaced, main_align,
@@ -20,6 +19,8 @@ use webcraft_style::{
 };
 
 pub mod check;
+pub mod html;
+pub mod ir;
 pub use check::{Problem, check};
 
 /// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).
@@ -141,9 +142,16 @@ pub fn export(site: &Site) -> Result<Vec<OutFile>, ExportError> {
     export_with_map(site).map(|(files, _)| files)
 }
 
-/// [`export`], and where each element and rule landed. The lines are counted by the writer as it
+/// [`export`], and where each element and rule landed. The lines are counted by the HTML writer as it
 /// writes, so the map is of the very text returned.
 pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
+    html::render(&site_ir(site)?)
+}
+
+/// The site as export builds it: every page's element tree, the stylesheet, and the parts the pages
+/// share. Every check and refusal export makes is made here, while the model is walked once; a target
+/// ([`html::render`]) only renders what this returns.
+pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     check_tokens(site)?;
@@ -153,38 +161,21 @@ pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportErr
     let mut css = Css::default();
     // The theme first: the tokens it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
-    let mut files = Vec::with_capacity(site.pages.len().saturating_add(1));
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let mut out = PageOut {
-            page,
-            site,
-            slugs: &slugs,
-            bps: &bps,
-            css: &mut css,
-            html: String::new(),
-            lines: 0,
-            path: Vec::new(),
-            map: PageMap::default(),
-            mains: 0,
-        };
+        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0 };
+        let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
-            out.element(el, None, 1, index)?;
+            body.push(ir::Node::Element(build.element(el, None, 1, index)?));
         }
-        let (body, mut map) = (out.html, out.map);
-        // The lines the document writes before the body come first in the file.
-        let head = document_head(site, page);
-        let before = head.matches('\n').count();
-        for lines in map.html.values_mut() {
-            lines.first = lines.first.saturating_add(before);
-            lines.last = lines.last.saturating_add(before);
-        }
-        pages.push(map);
-        files.push(OutFile { path: format!("{}.html", page.slug), contents: document(head, &body) });
+        let title = if page.title.is_empty() { &site.name } else { &page.title };
+        let content = 0..body.len();
+        pages.push(ir::PageIr { slug: page.slug.clone(), title: title.clone(), file: format!("{}.html", page.slug), body, content });
     }
-    let (sheet, rules) = css.finish(site, &bps, &theme);
-    files.push(OutFile { path: STYLESHEET.to_owned(), contents: sheet });
-    Ok((files, SiteMap { pages, css: rules }))
+    let (stylesheet, css_map) = css.finish(site, &bps, &theme);
+    let names: Vec<String> = site.pages.first().map(|p| p.body.iter().map(|el| el.name.clone()).collect()).unwrap_or_default();
+    let (parts, layout) = ir::share_parts(&mut pages, &names);
+    Ok(ir::SiteIr { lang: site.lang.clone(), pages, parts, layout, stylesheet, css_map })
 }
 
 /// Exports the site into `dir`, creating it if needed, and returns the files written.
@@ -258,60 +249,30 @@ fn sorted_breakpoints(bps: &[Breakpoint]) -> Result<Vec<Breakpoint>, ExportError
     Ok(out)
 }
 
-/// The document up to and including `<body>`.
-fn document_head(site: &Site, page: &Page) -> String {
-    let title = if page.title.is_empty() { &site.name } else { &page.title };
-    let mut s = String::new();
-    s.push_str("<!doctype html>\n");
-    let _ = writeln!(s, "<html lang=\"{}\">", escape_dq(&site.lang));
-    s.push_str("<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-    let _ = writeln!(s, "<title>{}</title>", escape_dq(title));
-    let _ = writeln!(s, "<link rel=\"stylesheet\" href=\"{STYLESHEET}\">");
-    s.push_str("</head>\n<body>\n");
-    s
-}
+/// Attribute names and raw values.
+type Attrs = Vec<(String, String)>;
 
-/// The whole document: its head, the body and the closing tags.
-fn document(head: String, body: &str) -> String {
-    let mut s = head;
-    s.push_str(body);
-    s.push_str("</body>\n</html>\n");
-    s
-}
-
-struct PageOut<'a> {
+struct PageBuild<'a> {
     page: &'a Page,
     site: &'a Site,
     slugs: &'a BTreeSet<String>,
     bps: &'a [Breakpoint],
     css: &'a mut Css,
-    html: String,
-    /// The newlines written into `html` so far: the line the next write ends on.
-    lines: usize,
-    /// The path of the element being written.
+    /// The path of the element being built.
     path: Vec<usize>,
-    /// Where each element is in `html`, counted from its first line (the head isn't in it).
-    map: PageMap,
     mains: usize,
 }
 
-impl PageOut<'_> {
-    /// Writes one line (or more, if the text holds a newline) and counts the newlines written.
-    fn put(&mut self, line: std::fmt::Arguments<'_>) {
-        let before = self.html.len();
-        let _ = writeln!(self.html, "{line}");
-        self.lines = self.lines.saturating_add(self.html.get(before..).map_or(0, |written| written.matches('\n').count()));
-    }
-
-    /// Writes the element at `index` among its siblings, and records its lines.
-    fn element(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<(), ExportError> {
+impl PageBuild<'_> {
+    /// Builds the element at `index` among its siblings, and its children.
+    fn element(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<ir::ElementIr, ExportError> {
         self.path.push(index);
-        let done = self.write(el, parent, depth);
+        let done = self.build(el, parent, depth);
         self.path.pop();
         done
     }
 
-    fn write(&mut self, el: &Element, parent: Option<&Element>, depth: usize) -> Result<(), ExportError> {
+    fn build(&mut self, el: &Element, parent: Option<&Element>, depth: usize) -> Result<ir::ElementIr, ExportError> {
         if depth > MAX_DEPTH {
             return Err(ExportError::TooDeep(self.page.slug.clone()));
         }
@@ -325,49 +286,30 @@ impl PageOut<'_> {
                 return Err(ExportError::BadBreakpoint(id.clone()));
             }
         }
-        let (name, attrs) = self.tag(el)?;
+        let (tag, own) = self.tag(el)?;
         let class = self.css.rules_for(self.site, el, parent, self.bps)?;
-        if let Some(c) = &class {
-            self.map.class.insert(self.path.clone(), c.clone());
+        let mut attrs = Vec::with_capacity(own.len().saturating_add(1));
+        if let Some(c) = class {
+            attrs.push(("class".to_owned(), c));
         }
-        let first = self.lines.saturating_add(1);
-        let indent = "  ".repeat(depth.saturating_sub(1));
-        let mut open = format!("<{name}");
-        if let Some(c) = &class {
-            let _ = write!(open, " class=\"{c}\"");
+        attrs.extend(own);
+        let path = self.path.clone();
+        if tag == "img" {
+            // An image has no content: its text and children are not part of the page.
+            return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true });
         }
-        open.push_str(&attrs);
-        open.push('>');
-        if name == "img" {
-            self.put(format_args!("{indent}{open}"));
-            self.record(first);
-            return Ok(());
-        }
-        let text = el.text.as_deref().map(escape_dq);
-        if el.children.is_empty() {
-            self.put(format_args!("{indent}{open}{}</{name}>", text.unwrap_or_default()));
-            self.record(first);
-            return Ok(());
-        }
-        self.put(format_args!("{indent}{open}"));
-        if let Some(t) = text {
-            self.put(format_args!("{indent}  {t}"));
+        let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
+        if let Some(t) = &el.text {
+            children.push(ir::Node::Text(t.clone()));
         }
         for (index, child) in el.children.iter().enumerate() {
-            self.element(child, Some(el), depth.saturating_add(1), index)?;
+            children.push(ir::Node::Element(self.element(child, Some(el), depth.saturating_add(1), index)?));
         }
-        self.put(format_args!("{indent}</{name}>"));
-        self.record(first);
-        Ok(())
+        Ok(ir::ElementIr { tag, attrs, children, path, void: false })
     }
 
-    /// Notes that the element being written spans from line `first` to the last line written.
-    fn record(&mut self, first: usize) {
-        self.map.html.insert(self.path.clone(), Lines { first, last: self.lines });
-    }
-
-    /// The element name and its attributes (each with a leading space).
-    fn tag(&mut self, el: &Element) -> Result<(String, String), ExportError> {
+    /// The element name and its own attributes, raw.
+    fn tag(&mut self, el: &Element) -> Result<(&'static str, Attrs), ExportError> {
         let name = match &el.tag {
             Tag::Header => "header",
             Tag::Nav => "nav",
@@ -383,19 +325,19 @@ impl PageOut<'_> {
             Tag::Aside => "aside",
             Tag::Footer => "footer",
             Tag::Div => "div",
-            Tag::Heading(level) => return Ok((format!("h{}", level.clamp(&1, &6)), String::new())),
+            Tag::Heading(level) => return Ok((heading_name(*level), Vec::new())),
             Tag::P => "p",
             Tag::Ul => "ul",
             Tag::Ol => "ol",
             Tag::Li => "li",
-            Tag::A { href } => return Ok(("a".to_owned(), format!(" href=\"{}\"", escape_dq(&self.href(href)?)))),
-            Tag::Button => return Ok(("button".to_owned(), " type=\"button\"".to_owned())),
+            Tag::A { href } => return Ok(("a", vec![("href".to_owned(), self.href(href)?)])),
+            Tag::Button => return Ok(("button", vec![("type".to_owned(), "button".to_owned())])),
             Tag::Img { src, alt } => {
                 let alt = match alt {
-                    Alt::Text(t) => escape_dq(t),
+                    Alt::Text(t) => t.clone(),
                     Alt::Decorative => String::new(),
                 };
-                return Ok(("img".to_owned(), format!(" src=\"{}\" alt=\"{alt}\"", escape_dq(src))));
+                return Ok(("img", vec![("src".to_owned(), src.clone()), ("alt".to_owned(), alt)]));
             }
             Tag::Figure => "figure",
             Tag::Figcaption => "figcaption",
@@ -410,11 +352,11 @@ impl PageOut<'_> {
                     Scope::Col => "col",
                     Scope::Row => "row",
                 };
-                return Ok(("th".to_owned(), format!(" scope=\"{scope}\"")));
+                return Ok(("th", vec![("scope".to_owned(), scope.to_owned())]));
             }
             Tag::Td => "td",
         };
-        Ok((name.to_owned(), String::new()))
+        Ok((name, Vec::new()))
     }
 
     fn href(&self, href: &Href) -> Result<String, ExportError> {
@@ -434,6 +376,18 @@ impl PageOut<'_> {
                 }
             }
         }
+    }
+}
+
+/// The name of a heading element; levels outside 1 to 6 are the nearest.
+fn heading_name(level: u8) -> &'static str {
+    match level {
+        0 | 1 => "h1",
+        2 => "h2",
+        3 => "h3",
+        4 => "h4",
+        5 => "h5",
+        _ => "h6",
     }
 }
 
