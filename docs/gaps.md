@@ -1513,10 +1513,82 @@ each is in `crates/import/tests/limits.rs`). Most are harmless: a stack's `main:
 page link; `Alt::Text("")` reads as decorative; page order, unused tokens, breakpoints that change
 nothing and text whitespace aren't in the files. Three are worth a brief:
 - **A `p`, heading or `li` holding a block element** is written, and is invalid HTML: browsers
-  close the `p` first. The model or `edit` should refuse it (content rules per tag).
+  close the `p` first. The model or `edit` should refuse it: WC-10.
 - **Font sizes** are rounded to four places of `rem`, so 12.5 px reads back as 12.5008.
 - **A page with an empty title** is written with the site's name; the site name has no other place
   in the files.
+
+### WC-10: what each element may hold · found by WC-08c's round trip
+
+Nothing says what an element may contain, so WebCraft can write HTML that browsers rebuild into
+another page: a `div` in a `p` (the `p` closes first), a `div` straight in a `ul`, a `tr` outside a
+table. "The output is the product" and "invalid states unrepresentable" (`AGENTS.md`) both say the
+model should refuse these. HTML's content model, for the tags the model has, is the rule.
+
+### WC-10a: content rules in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+
+**May change:** `crates/model/` (new `src/content.rs`); `crates/edit/src/apply.rs` and tests;
+`crates/export/src/lib.rs` and tests; `crates/import/src/` and tests; `crates/reflow` not at all;
+`crates/ui/` only to compile and where tests build invalid trees. Test fixtures anywhere that build
+a tree these rules refuse are changed to valid ones, each listed in the report. Not the golden
+files: the test site already follows the rules (say so, or stop and report if it doesn't).
+
+**Read first:** `AGENTS.md` (the output rules); the model's `Tag`; `crates/model/src/drawing.rs`
+and `colour.rs` (`drawing_ok`, `tokens_ok`: the pattern this follows: one function, applied by the
+file reader, after every edit command, and by export); `crates/import/tests/limits.rs` (the
+paragraph case); the WHATWG HTML content models of `p`, `h1`–`h6`, `a`, `button`, `img`, `ul`,
+`ol`, `li`, `table`, `caption`, `thead`, `tbody`, `tr`, `th`, `td`, `figure`, `figcaption`,
+`main`, `header`, `footer` (the rules below are those, cut to the model's tags; where the spec says
+more, follow the spec and say so).
+
+1. **The rules** (one place: `model::content_ok(&Site) -> Result<(), ContentError>`, and
+   `model::may_hold(parent: Option<&Tag>, child: &Tag) -> bool` for the direct parent rules, which
+   the editor's menus will use; `None` is the page body):
+   - **Phrasing only:** `p`, `h1`–`h6` and `button` hold only `a`, `button` and `img` (and text).
+   - **Interactive:** no `a` or `button` inside an `a` or a `button`, at any depth.
+   - **`a`** otherwise holds what its parent may hold (it's transparent): a link may wrap a card.
+   - **`img`** holds nothing and has no text.
+   - **Lists:** `ul` and `ol` hold only `li`, and no text; an `li`'s parent is a `ul` or `ol`.
+   - **Tables:** `table` holds an optional `caption` (first), an optional `thead`, then either
+     `tbody`s or `tr`s, and no text; `thead` and `tbody` hold only `tr`; `tr` holds only `th` and
+     `td`; each of these has the parent its name says; a `caption` holds no `table`; a `th` holds no
+     `header`, `footer`, `section`, `article`, `aside`, `nav` or heading.
+   - **Figures:** a `figcaption`'s parent is a `figure`, at most one per figure, first or last.
+   - **Landmarks:** no `main` inside `article`, `aside`, `footer`, `header` or `nav`; no `header`
+     or `footer` inside a `header` or `footer`.
+   - Checked in document order with an explicit stack (no recursion); the first break is the error:
+     `ContentError { page, element /* its name, or its tag when unnamed */, why }`, a sentence
+     ("\"Card\" (a div) can't be inside a paragraph: a paragraph holds only text, links, buttons and
+     images").
+2. **Applied everywhere drawings and tokens are:** `file::from_json` refuses a site that breaks
+   them (`FileError::BadContent(sentence)`); `edit`'s `apply` checks after every command and undoes
+   one that breaks them (`EditError::Content(ContentError)`), so `Add`, `Move`, `Duplicate`,
+   `SetTag`, `AddPage` and `ApplyProposal` are all covered without per-command checks; export
+   refuses (`ExportError::Content`) before writing anything.
+3. **The importer keeps to them.** An element its parent may not hold is moved to just after its
+   nearest ancestor that may hold it (as browsers do with a `div` in a `p`), and reported ("moved
+   out of the paragraph"); an `li` outside a list, a `tr` outside a table and the like are
+   unwrapped (their children kept in their place) and reported. The site it returns always passes
+   `content_ok`; the round-trip property test's generator builds only valid trees, and the
+   `limits.rs` paragraph case becomes a test that the import is valid and reports the move.
+4. **Tests.** In `model`: each rule, allowed and refused, with its sentence; `may_hold` for every
+   pair of tags; a 10 000-deep tree checked on a small stack. In `edit`: inserting a `div` into a
+   `p`, moving an `li` out of its list, changing a `ul`'s `li` to a `div`, and a reflow proposal
+   that would put a group in a `ul` are refused with the sentence and change nothing. In `export`:
+   a site that breaks a rule is refused. In `import`: the cases of item 3.
+
+**Don't:** add tags or inline elements to the model; check attributes (that's elsewhere); relax a
+rule to make a test pass.
+
+**Done when:** `cargo xtask ci` passes with the golden files unchanged; the reviewer opens the test
+site in the editor (no refusal) and tries to insert a box into a paragraph (refused, with the
+sentence in the status line).
+
+### WC-10b: the editor offers only what fits · after WC-10a
+
+Insert offers only tags `may_hold` allows at the insertion point (the rest disabled, with the reason
+as the item's description); the tag picker in Properties the same; dragging in Layers shows where a
+drop would be refused. Briefed when WC-10a lands.
 
 ### WC-08d: File → Open site folder…
 
