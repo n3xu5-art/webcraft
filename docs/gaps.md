@@ -1690,7 +1690,7 @@ opens a hand-written folder and reads the Problems rows.
 Everything the editor does, reachable from scripts and agents through the same commands, so the
 CLI, MCP and the editor never disagree.
 
-### WC-11a: commands as data, published schemas, CLI parity · Sonnet (the `edit` and `reflow` changes and the schema reviewed by the strongest model)
+### WC-11a: commands as data, published schemas, CLI parity · Sonnet (the `edit` and `reflow` changes and the schema reviewed by the strongest model) · **done** (`2cf578b`)
 
 **May change:** `crates/edit/` (serde on `Command`); `crates/reflow/src/lib.rs` (serde on
 `Proposal`, `Item`, `Note` only); new `crates/mcp/` (`webcraft-mcp`: the schemas, and later the
