@@ -1590,9 +1590,53 @@ Insert offers only tags `may_hold` allows at the insertion point (the rest disab
 as the item's description); the tag picker in Properties the same; dragging in Layers shows where a
 drop would be refused. Briefed when WC-10a lands.
 
-### WC-08d: File → Open site folder…
+### WC-08d: File → Open Site Folder… · Sonnet (reviewed by the strongest model)
 
-Briefed when WC-08c lands (`docs/design.md` §10).
+The last part of `docs/design.md` §10: open a folder of HTML files and a stylesheet in the editor,
+through `webcraft-import`, with what wasn't kept shown in Problems.
+
+**May change:** `crates/ui/` (`files.rs`, `app.rs`, `commands.rs`, `problems.rs`, its
+`Cargo.toml` for `webcraft-import`, `tests/common/mod.rs`'s `Fake`, new `tests/open_folder.rs`);
+`apps/webcraft/src/desktop.rs` and its tests. Not the core crates (if the importer needs a change,
+stop and report).
+
+**Read first:** `docs/design.md` §10; `crates/import/src/lib.rs` (`import`, `ImportReport`,
+`NotKept`); `crates/ui/src/files.rs` (`Files`, `Ask`, `Answer`); `crates/ui/src/app.rs` (`After`,
+`guard`, how `Open` and `export_folder` are asked and answered, `open_file`, the status line);
+`apps/webcraft/src/desktop.rs` (`export_folder`'s folder dialog, `read`'s size limit);
+`crates/ui/src/problems.rs`.
+
+1. **`Files`** gains `open_site_folder(&mut self) -> Ask` (a folder picker titled "Open a site
+   folder") and `read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String>`, with
+   `SiteFiles { pages: Vec<(String, String)> /* file name, text */, css: String, skipped:
+   Vec<String> /* sentences */ }`. The desktop reads the `.html` files directly in the folder (not
+   subfolders, not symbolic links: listed in `skipped`), at most 500 of them and 64 MiB in all
+   (more is listed, not read), each through the same size limit and UTF-8 check as `read`; and
+   `style.css` beside them, or nothing (`skipped` says "no style.css"). A folder with no `.html`
+   file is an error sentence ("there are no .html files in …").
+2. **The command.** File → "Open Site Folder…" after "Open…" (no shortcut). It guards unsaved
+   changes as Open does (`After::OpenFolder`), asks for the folder, reads it, and imports. The site
+   opens as a new, unsaved document (no path; Save asks where, suggesting the folder's name with
+   `.webcraft`), on its first page. The status line says "Opened 3 pages from \"site\"; 2 things
+   weren't kept (see Problems)." or "… everything was kept."
+3. **What wasn't kept.** Problems shows, above the check's problems, a group "Not kept when
+   opening" with one row per `NotKept` and per `skipped` sentence: "about.html: the `em` inside
+   \"Intro\" — inline elements aren't in the model yet". The rows are list items like the others;
+   Enter on one opens the page it names (the paths are of the file as read, not the model, so it
+   doesn't select an element). The group stays until another site is opened or a new one started,
+   and isn't saved in the file.
+4. Strings through `tr()`.
+
+**Tests** (`crates/ui/tests/open_folder.rs`, the harness with `Fake` answering the folder and
+returning `SiteFiles`, accessibility check on): opening the golden export folder's files gives the
+test site's pages, unsaved, with "everything was kept"; a page with an `em` gives the Problems row
+and Enter on it opens that page; unsaved changes are asked about first; a read error is told as a
+sentence and changes nothing; Save after opening asks where, suggesting the folder's name. In the
+app crate: reading a scratch folder with two pages, a stylesheet, a subfolder and a non-HTML file.
+
+**Done when:** `cargo xtask ci` passes; the reviewer exports the test site from the editor, opens
+the exported folder with Open Site Folder…, and sees the same pages with nothing reported, then
+opens a hand-written folder and reads the Problems rows.
 
 ---
 
