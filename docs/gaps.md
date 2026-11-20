@@ -1746,11 +1746,92 @@ change what export writes; start the MCP server (WC-11b).
 commands file on the test site, `webcraft-cli check --json`, and `webcraft-cli import` on the
 exported test site, and reads the schemas.
 
-### WC-11b: `webcraft-cli mcp` on craft-control · after WC-11a
+### WC-11b: `webcraft-cli mcp`, to the open editor, on craft-control · Sonnet (the control channel and its token handling reviewed by the strongest model)
 
-The MCP server of §11.2 in `webcraft-mcp`, on `craft-mcp-server`, routed by `craft-control`'s
-`agents` (the launcher's switch, the connection file, `Live` to the open window, headless folders
-under RFC-0015's roots). Briefed when WC-11a lands.
+`docs/design.md` §11.2, the suite's way: an agent's tool call goes to the open WebCraft window over
+`craft-control`'s loopback channel, so the person sees every change and can undo it. Only tools that
+act on the open document come now; tools that open, save or write files, and the headless route,
+wait for craft-libs' `confine` crate (RFC-0015 §4 names it; it hasn't landed), so WebCraft doesn't
+write its own copy of a security boundary (house rule 16). That is WC-11c.
+
+**May change:** `crates/mcp/` (tools and their schemas, the CLI's side); `crates/ui/` (a pure
+`App::control(method, params) -> Result<Value, String>` that runs a tool on the open document, the
+status line, a Preferences dialog's Agents section); `apps/webcraft/` (the window's side: the switch,
+the connection file, the loopback server, prefs); `apps/webcraft-cli/` (the `mcp` subcommand); the
+root `Cargo.toml` (`craft-control` with feature `agents`, at the pinned craft-libs revision) and
+`Cargo.lock`; `README.md`'s "Scripts and agents"; `docs/editor.md` (a paragraph). Not the core
+crates.
+
+**Read first:** `docs/design.md` §11.2 and §11.5; craft-libs at the pinned revision:
+`crates/control/src/agents/mod.rs` (its "Adding an app" section, followed step by step: GridCraft is
+the example), `agents/settings.rs` (`AgentSettings`, `agents_allowed`), `agents/live.rs` (`Live`,
+`LiveConfig`, `Route`, `Window`, `launcher`), `server.rs` (`Hub`, `listen_stoppable`, `new_token`),
+`client.rs`, `request.rs` (`ControlRequest`: a method name and JSON params, answered by the window);
+`crates/mcp-server/src/server.rs` (`Tools`, `Server`) and `schema.rs`; the RFC-0015 text
+(storytold/craft-contrib `rfcs/0015-confined-file-access.md`) for what is deferred and why;
+WebCraft's `crates/mcp` (WC-11a's schemas), `crates/ui/src/fits.rs` (what fits where).
+
+1. **Tools** (`webcraft-mcp`, defined with `craft_mcp_server::schema::tool`, their arguments checked
+   with `check_arguments` and the command schema of WC-11a): `outline` (the site's pages, the open
+   page, and its element tree with paths, tags, names and text excerpts), `get_element` (one element,
+   as the model's JSON), `apply` (an array of commands, all or nothing, as one undo step per command
+   as the editor does), `undo`, `redo`, `select` (a page and element, so the person sees what the
+   agent means), `check` (the problems, with paths), `fits` (WC-10b's answers for a selection: what
+   Insert offers and where), and `page_html` (the open page's exported HTML and the stylesheet, from
+   memory, as text). Each says in its description what it changes; `apply`, `undo` and `redo` are
+   marked as changing the document (the schema helper's `Effect`).
+2. **The window's side** (`apps/webcraft`, following "Adding an app"): at start
+   `remove_stale_connection` in the settings folder, `AgentSwitch::watch("webcraft", wake)`;
+   `AgentSettings` saved in `Prefs` (its own section, camelCase as craft-control writes it). While
+   `allow_agent_control && switch.allows(..)`: listen on loopback with a fresh token
+   (`new_token`, the token file owner-only), `write_connection`; stop and `remove_connection` when it
+   turns false and when the app quits. Each `ControlRequest` is answered on the UI thread through
+   `App::control`, so a tool runs exactly as the person's own command would.
+3. **What the person sees:** each change an agent makes says so in the status line ("An agent:
+   Added: Box (after Intro)") and is one undo step like any other; the window's title or status shows
+   "Agents connected" while a client is connected. A Preferences dialog (WebCraft has none yet:
+   Edit → Preferences…, or the platform's place for it through craft-menu's roles) gets an Agents
+   section: "Let agents use this window" (`allow_agent_control`) and what to do when the app is
+   closed (`when_app_closed`: open it, or refuse). The read and write folders are not offered until
+   WC-11c.
+4. **The CLI's side:** `webcraft-cli mcp` serves `craft_mcp_server::Server` over stdio. Before every
+   tool call, `Live::resolve` (with `LiveConfig`: the app's settings folder, `consent` from the saved
+   `AgentSettings` and `agents_allowed(mcp_flag(), launcher_allows("webcraft"), ..)`, `connect` to the
+   window's client, `launcher` to start `webcraft` when the app is closed and the setting says so).
+   A `Route::Window` call is sent as a `ControlRequest` (`method` the tool's name, `params` its
+   arguments) and its answer returned as the tool's result. `Route::Headless`, and `--headless`,
+   answer every call with one sentence: "WebCraft works with agents through its open window for now;
+   working without it waits for the suite's shared folder lock (RFC-0015)."
+5. **Tests:**
+   - `crates/ui/tests/control.rs` (the harness): each tool through `App::control` on the test site:
+     `outline` lists the pages and paths; `apply` changes the document, makes one undo step, and the
+     status line says an agent did it; a refused command changes nothing and answers with the
+     sentence; `select` moves the selection; `fits` and `check` match what the editor shows;
+     `page_html` matches export.
+   - `crates/mcp/tests/`: every tool's schema checks good and bad arguments; the tool list is what
+     the README says.
+   - An end-to-end test (`apps/webcraft-cli/tests/mcp.rs`): a fake window (craft-control's `Hub`
+     with a test protocol answering through `App::control` on a test site) and `webcraft-cli mcp`
+     driven over stdio: `initialize`, `tools/list`, an `apply`, an `outline`; and the headless
+     sentence when no window is there.
+6. **README and `docs/editor.md`:** how to add WebCraft to an MCP client (`webcraft-cli mcp` as the
+   command), the tools, and the switch.
+
+**Don't:** offer open, save, export, import or any path in a tool; write WebCraft's own path
+checks; add a network listener other than craft-control's loopback; keep the token anywhere but the
+owner-only token file; post anything.
+
+**Done when:** `cargo xtask ci` passes; the reviewer runs the editor with the test site, connects an
+MCP client (`webcraft-cli mcp` over stdio, by hand with JSON lines if need be), calls `outline` and
+an `apply`, sees the change and the status line in the window, undoes it there, and turns the switch
+off in Preferences and sees the next call refused.
+
+### WC-11c: files and the headless route, on `confine` · waits on craft-libs
+
+When craft-libs' `confine` crate lands (RFC-0015 §4): `--automation-read-root` and
+`--automation-write-root` on `webcraft-cli mcp`, the headless route, the read and write folders in
+Preferences, and tools that open, save, export and import inside them, all through `confine`, with
+the shared escape tests in CI.
 
 ### WC-12: frameworks · designed (`docs/design.md` §11.3)
 

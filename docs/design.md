@@ -256,7 +256,8 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   running and the ArtCraft Launcher's "Let AI agents use Craft apps" switch names WebCraft (so an
   agent and a person edit one document, and the person sees every change), and otherwise to a
   **headless document** confined to `--automation-read-root` and `--automation-write-root`, checked
-  by the shared crate, never by a copy of its own. Tools: open, new and save a site; outline (pages
+  by the shared crate, never by a copy of its own. (That crate, `confine`, hasn't landed in
+  craft-libs yet, so the headless route and file tools wait for it: WC-11c.) Tools: open, new and save a site; outline (pages
   and the element tree with paths); get an element; apply commands; undo and redo; check; what fits
   where (WC-10b's trial); export; import a folder. Resources: each page's exported HTML and the
   stylesheet. No network.
