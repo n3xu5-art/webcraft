@@ -1306,7 +1306,7 @@ and sees the boxes and the image at their drawn sizes.
 
 ---
 
-### WC-08: opening HTML and CSS · design · **designed** (`docs/design.md` §10; waits on Nova's choice there)
+### WC-08: opening HTML and CSS · design · **done** (the RFC still waits on Nova's go) (`docs/design.md` §10; waits on Nova's choice there)
 
 Opening exported sites (and later hand-written ones) into the model, through a model-free tree
 and stylesheet reader proposed to craft-libs (`docs/upstream/craft-html-tree-and-css.md`, a draft,
@@ -1590,7 +1590,7 @@ Insert offers only tags `may_hold` allows at the insertion point (the rest disab
 as the item's description); the tag picker in Properties the same; dragging in Layers shows where a
 drop would be refused. Briefed when WC-10a lands.
 
-### WC-08d: File → Open Site Folder… · Sonnet (reviewed by the strongest model)
+### WC-08d: File → Open Site Folder… · Sonnet (reviewed by the strongest model) · **done** (`e921fdd`)
 
 The last part of `docs/design.md` §10: open a folder of HTML files and a stylesheet in the editor,
 through `webcraft-import`, with what wasn't kept shown in Problems.
