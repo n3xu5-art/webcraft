@@ -1,0 +1,19 @@
+[package]
+name = "webcraft-import"
+description = "Reads HTML files and a stylesheet into a WebCraft site, as far as the model goes, and says what it could not keep. The inverse of webcraft-export."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-model = { workspace = true }
+webcraft-style = { workspace = true }
+webcraft-export = { workspace = true }
+webcraft-htmlread = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

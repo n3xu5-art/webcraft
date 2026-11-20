@@ -15,7 +15,8 @@ use std::path::Path;
 use craft_html::escape_dq;
 use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Paint, Scope, Site, Tag, Track, valid_slug};
 use webcraft_style::{
-    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, default_font_size, effective_layout, effective_width, is_replaced, number, resolve,
+    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, cross_align, default_font_size, effective_layout, effective_width, is_replaced, main_align,
+    number, resolve,
 };
 
 pub mod check;
@@ -540,20 +541,7 @@ impl Css {
     /// part is added.
     fn finish(self, site: &Site, bps: &[Breakpoint], theme: &(String, String)) -> (String, BTreeMap<String, Vec<Lines>>) {
         let mut rules: BTreeMap<String, Vec<Lines>> = BTreeMap::new();
-        let mut s = String::new();
-        s.push_str("*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nimg {\n  max-width: 100%;\n  height: auto;\n}\n");
-        // The reset: browsers' own margins, list indent, body font and heading sizes would fight the
-        // designer's gaps and padding, and the preview lays out the same values (`webcraft_style`).
-        let _ = write!(s, "\nbody, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote {{\n  margin: 0;\n}}\n");
-        let _ = write!(s, "\nul, ol {{\n  padding-left: {}px;\n}}\n", fmt_num(LIST_INDENT));
-        let _ = write!(s, "\nbody {{\n  font-family: system-ui, sans-serif;\n  line-height: {};\n}}\n", fmt_num(LINE_HEIGHT));
-        for level in 1..=6u8 {
-            let _ = write!(s, "\nh{level} {{\n  font-size: {}rem;\n}}\n", fmt_num(default_font_size(&Tag::Heading(level)) / 16.0));
-        }
-        // Links take the text colour of what they're in and keep their underline, so a link on a
-        // coloured background is as readable as the text around it (the browser's own link blue
-        // was 1.55:1 on a dark header) and is still told apart without colour.
-        s.push_str("\na {\n  color: inherit;\n}\n");
+        let mut s = base_rules();
         // The site's colours: what the browser draws the page with, then the page itself.
         // `light dark` only when a colour the page uses changes in dark mode: a dark value on an
         // unused colour would tell the browser the page is dark-ready while its colours stay light.
@@ -596,6 +584,26 @@ impl Css {
         }
         (s, rules)
     }
+}
+
+/// The rules every stylesheet starts with, before `:root`: the reset and the type sizes. The importer
+/// reads these back from here, so a rule that is exactly one of them isn't the designer's.
+pub fn base_rules() -> String {
+    let mut s = String::new();
+    s.push_str("*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nimg {\n  max-width: 100%;\n  height: auto;\n}\n");
+    // The reset: browsers' own margins, list indent, body font and heading sizes would fight the
+    // designer's gaps and padding, and the preview lays out the same values (`webcraft_style`).
+    let _ = write!(s, "\nbody, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote {{\n  margin: 0;\n}}\n");
+    let _ = write!(s, "\nul, ol {{\n  padding-left: {}px;\n}}\n", fmt_num(LIST_INDENT));
+    let _ = write!(s, "\nbody {{\n  font-family: system-ui, sans-serif;\n  line-height: {};\n}}\n", fmt_num(LINE_HEIGHT));
+    for level in 1..=6u8 {
+        let _ = write!(s, "\nh{level} {{\n  font-size: {}rem;\n}}\n", fmt_num(default_font_size(&Tag::Heading(level)) / 16.0));
+    }
+    // Links take the text colour of what they're in and keep their underline, so a link on a
+    // coloured background is as readable as the text around it (the browser's own link blue
+    // was 1.55:1 on a dark header) and is still told apart without colour.
+    s.push_str("\na {\n  color: inherit;\n}\n");
+    s
 }
 
 /// A class name from the layer name: lowercase ASCII words joined by `-`, or the element's kind
@@ -796,4 +804,326 @@ fn padding_decl(d: &mut Decls, p: [f64; 4]) {
 fn fmt_num(v: f64) -> String {
     let s = format!("{v}");
     if s == "-0" { "0".to_owned() } else { s }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading declarations back: the inverse of `css()`, kept beside it so the two are one table.
+
+/// The properties [`read_decls`] reads: every one `css()` writes.
+pub const LAYOUT_PROPERTIES: &[&str] = &[
+    "display",
+    "flex-direction",
+    "flex-wrap",
+    "gap",
+    "padding",
+    "justify-content",
+    "align-items",
+    "grid-template-columns",
+    "width",
+    "height",
+    "max-width",
+    "max-height",
+    "flex",
+];
+
+/// The inverse of [`align_value`], for the words `align_value` writes.
+fn align_from_value(v: &str) -> Option<Align> {
+    Some(match v {
+        "flex-start" => Align::Start,
+        "center" => Align::Center,
+        "flex-end" => Align::End,
+        "stretch" => Align::Stretch,
+        "space-between" => Align::SpaceBetween,
+        _ => return None,
+    })
+}
+
+/// A number of digits and at most one `.`, as `fmt_num` writes one.
+fn read_num(s: &str) -> Option<f64> {
+    let digits = s.bytes().filter(u8::is_ascii_digit).count();
+    let dots = s.bytes().filter(|b| *b == b'.').count();
+    if digits == 0 || dots > 1 || digits.saturating_add(dots) != s.len() {
+        return None;
+    }
+    s.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+/// `0` or `Npx`.
+fn read_px(s: &str) -> Result<f64, String> {
+    if let Some(n) = s.strip_suffix("px") {
+        return read_num(n).ok_or_else(|| format!("`{s}` isn't a number of pixels of zero or more"));
+    }
+    match read_num(s) {
+        Some(0.0) => Ok(0.0),
+        _ => Err(format!("`{s}` isn't in px; only px and 0 are read")),
+    }
+}
+
+/// A font size in `rem` as pixels (16 to the `rem`), the inverse of what `style_decls` writes. `0` is 0.
+pub fn read_font_size(value: &str) -> Result<f64, String> {
+    let v = value.trim().to_ascii_lowercase();
+    if let Some(n) = v.strip_suffix("rem") {
+        return read_num(n).map(|r| r * 16.0).ok_or_else(|| format!("`{value}` isn't a number of rem of zero or more"));
+    }
+    match read_num(&v) {
+        Some(0.0) => Ok(0.0),
+        _ => Err(format!("`{value}` isn't in rem; only rem is read")),
+    }
+}
+
+/// `value` split at spaces outside parentheses.
+fn split_top(value: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let (mut depth, mut start) = (0usize, None);
+    for (i, c) in value.char_indices() {
+        match c {
+            '(' => depth = depth.saturating_add(1),
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if c.is_whitespace() && depth == 0 {
+            if let Some(s) = start.take() {
+                parts.push(value.get(s..i).unwrap_or_default());
+            }
+        } else if start.is_none() {
+            start = Some(i);
+        }
+    }
+    if let Some(s) = start {
+        parts.push(value.get(s..).unwrap_or_default());
+    }
+    parts
+}
+
+fn read_track(t: &str) -> Result<Track, String> {
+    if t == "auto" {
+        return Ok(Track::Auto);
+    }
+    let fr = |s: &str| s.strip_suffix("fr").and_then(read_num).map(Track::Fr);
+    if let Some(inner) = t.strip_prefix("minmax(").and_then(|r| r.strip_suffix(')')) {
+        if let Some((lo, hi)) = inner.split_once(',')
+            && matches!(lo.trim(), "0" | "0px")
+            && let Some(track) = fr(hi.trim())
+        {
+            return Ok(track);
+        }
+        return Err(format!("`{t}` isn't minmax(0, Nfr)"));
+    }
+    if let Some(track) = fr(t) {
+        return Ok(track);
+    }
+    read_px(t).map(Track::Px).map_err(|_| format!("`{t}` isn't a column of Npx, Nfr, minmax(0, Nfr) or auto"))
+}
+
+fn read_padding(v: &str) -> Result<[f64; 4], String> {
+    let parts = split_top(v);
+    let mut n = [0.0; 4];
+    for (slot, p) in n.iter_mut().zip(&parts) {
+        *slot = read_px(p)?;
+    }
+    match parts.len() {
+        1 => Ok([n[0]; 4]),
+        2 => Ok([n[0], n[1], n[0], n[1]]),
+        3 => Ok([n[0], n[1], n[2], n[1]]),
+        4 => Ok(n),
+        _ => Err("padding takes one to four values".to_owned()),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum FlexValue {
+    Grow,
+    Basis(f64),
+}
+
+/// `1 1 0` and `0 1 Npx`; `None` for `0 1 auto`, which sets nothing.
+fn read_flex(v: &str) -> Result<Option<FlexValue>, String> {
+    match split_top(v).as_slice() {
+        ["0", "1", "auto"] | ["auto"] => Ok(None),
+        ["1", "1", "0" | "0px"] => Ok(Some(FlexValue::Grow)),
+        ["0", "1", basis] => read_px(basis).map(|p| Some(FlexValue::Basis(p))),
+        _ => Err(format!("`{v}` isn't read; only 1 1 0 and 0 1 <size>px are")),
+    }
+}
+
+/// The CSS for a resolved layout and size, read back: the inverse of [`css`] (and of `size_decl`,
+/// `padding_decl`, `gap_decl` and `align_value` inside it). `decls` are `(property, value)` pairs of
+/// the [`LAYOUT_PROPERTIES`] and `parent` is the layout of the element's parent at the same width,
+/// which says whether `flex` is a width (in a row) or a height (in a column).
+///
+/// What `css()` writes, what [`initial`] writes and CSS's own defaults (`auto`, `none`, `normal`,
+/// `0 1 auto`, `row`, `nowrap`, `initial`, `revert`) read as not set. Anything else is refused: the
+/// error has one entry per declaration it couldn't read, as `property: why`.
+pub fn read_decls(decls: &[(&str, &str)], parent: Option<&Layout>) -> Result<Resolved, Vec<String>> {
+    let mut errs: Vec<String> = Vec::new();
+    let mut seen: BTreeMap<&str, String> = BTreeMap::new();
+    for (name, value) in decls {
+        if !LAYOUT_PROPERTIES.contains(name) {
+            errs.push(format!("{name}: isn't a layout property WebCraft reads"));
+        }
+        let v = value.trim().to_ascii_lowercase();
+        if !matches!(v.as_str(), "initial" | "revert") {
+            seen.insert(name, v);
+        }
+    }
+    let get = |name: &str| seen.get(name).map(String::as_str);
+    let mut fail = |name: &str, why: String| errs.push(format!("{name}: {why}"));
+
+    let flex_only = |name: &str, set: bool, kind: &str, fail: &mut dyn FnMut(&str, String)| {
+        if set && kind != "flex" {
+            fail(name, "only a flex container (display: flex) has this".to_owned());
+        }
+    };
+    let kind = match get("display") {
+        None | Some("block") => "block",
+        Some("flex") => "flex",
+        Some("grid") => "grid",
+        Some(other) => {
+            fail("display", format!("`{other}` isn't read; only flex, grid and block are"));
+            "block"
+        }
+    };
+    let direction = match get("flex-direction") {
+        None | Some("row") => Direction::Row,
+        Some("column") => Direction::Column,
+        Some(o) => {
+            fail("flex-direction", format!("`{o}` isn't read; only row and column are"));
+            Direction::Row
+        }
+    };
+    flex_only("flex-direction", direction == Direction::Column, kind, &mut fail);
+    let wrap = match get("flex-wrap") {
+        None | Some("nowrap") => false,
+        Some("wrap") => true,
+        Some(o) => {
+            fail("flex-wrap", format!("`{o}` isn't read; only nowrap and wrap are"));
+            false
+        }
+    };
+    flex_only("flex-wrap", wrap, kind, &mut fail);
+    let mut align_of = |name: &str, f: fn(Align) -> Option<Align>| match get(name) {
+        None | Some("normal") => None,
+        Some(v) => match align_from_value(v) {
+            Some(a) => f(a),
+            None => {
+                fail(name, format!("`{v}` isn't read; only flex-start, center, flex-end, stretch and space-between are"));
+                None
+            }
+        },
+    };
+    let justify = align_of("justify-content", main_align);
+    let align = align_of("align-items", cross_align);
+    flex_only("justify-content", justify.is_some(), kind, &mut fail);
+    flex_only("align-items", align.is_some(), kind, &mut fail);
+    let gap = match get("gap") {
+        None | Some("normal") => 0.0,
+        Some(v) => read_px(v).unwrap_or_else(|why| {
+            fail("gap", why);
+            0.0
+        }),
+    };
+    if gap != 0.0 && kind == "block" {
+        fail("gap", "only a flex or grid container has a gap".to_owned());
+    }
+    let columns = match get("grid-template-columns") {
+        None | Some("none") => Vec::new(),
+        Some(v) => split_top(v).into_iter().map(read_track).collect::<Result<Vec<_>, _>>().unwrap_or_else(|why| {
+            fail("grid-template-columns", why);
+            Vec::new()
+        }),
+    };
+    if !columns.is_empty() && kind != "grid" {
+        fail("grid-template-columns", "only a grid container (display: grid) has columns".to_owned());
+    }
+    let padding = match get("padding") {
+        None => [0.0; 4],
+        Some(v) => read_padding(v).unwrap_or_else(|why| {
+            fail("padding", why);
+            [0.0; 4]
+        }),
+    };
+    let in_row = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Row);
+    let in_column = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Column);
+    let flex = match get("flex").map(read_flex) {
+        None | Some(Ok(None)) => None,
+        Some(Ok(Some(f))) if in_row || in_column => Some(f),
+        Some(Ok(Some(_))) => {
+            fail("flex", "only an item of a row or column stack has this".to_owned());
+            None
+        }
+        Some(Err(why)) => {
+            fail("flex", why);
+            None
+        }
+    };
+    let width = read_size(get("width"), get("max-width"), flex.filter(|_| in_row), ("width", "max-width"), true, &mut fail);
+    let height = read_size(get("height"), get("max-height"), flex.filter(|_| in_column), ("height", "max-height"), false, &mut fail);
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    let display = match kind {
+        "flex" => Display::Flex { direction, wrap, justify, align, gap },
+        "grid" => Display::Grid { columns, gap },
+        _ => Display::Block,
+    };
+    Ok(Resolved { display, padding, width, height })
+}
+
+/// One size from its declarations: `width` (`100%` or `Npx`), the maximum, and `flex`.
+fn read_size(
+    size: Option<&str>,
+    max: Option<&str>,
+    flex: Option<FlexValue>,
+    (prop, max_prop): (&str, &str),
+    is_width: bool,
+    fail: &mut dyn FnMut(&str, String),
+) -> Size {
+    enum Main {
+        Full,
+        Px(f64),
+    }
+    let main = match size {
+        None | Some("auto") => None,
+        Some("100%") => Some(Main::Full),
+        Some(v) => match read_px(v) {
+            Ok(p) => Some(Main::Px(p)),
+            Err(_) => {
+                fail(prop, format!("`{v}` isn't read; only px, 0, auto and 100% are"));
+                None
+            }
+        },
+    };
+    let max = match max {
+        None | Some("none") => None,
+        Some(v) => match read_px(v) {
+            Ok(p) => Some(p),
+            Err(why) => {
+                fail(max_prop, why);
+                None
+            }
+        },
+    };
+    let flex = if flex.is_some() && (main.is_some() || max.is_some()) {
+        fail("flex", format!("can't be combined with {prop} or {max_prop}"));
+        None
+    } else {
+        flex
+    };
+    match (main, max, flex) {
+        (None, None, None) => Size::Auto,
+        (None, None, Some(FlexValue::Grow)) => Size::Grow,
+        (None, None, Some(FlexValue::Basis(p))) if is_width => Size::RowMax(p),
+        (None, None, Some(FlexValue::Basis(_))) => {
+            fail("flex", format!("a flex basis is only read as a width, not a {prop}"));
+            Size::Auto
+        }
+        (Some(Main::Full), None, _) => Size::Full,
+        (Some(Main::Px(p)), None, _) => Size::Px(p),
+        (None, Some(m), _) => Size::Max(m),
+        (Some(Main::Full), Some(m), _) => Size::FullMax(m),
+        (Some(Main::Px(p)), Some(_), _) => {
+            fail(max_prop, format!("is only read alone or after {prop}: 100%"));
+            Size::Px(p)
+        }
+    }
 }

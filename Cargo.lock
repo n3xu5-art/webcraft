@@ -4121,6 +4121,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-import"
+version = "0.0.1"
+dependencies = [
+ "proptest",
+ "webcraft-export",
+ "webcraft-htmlread",
+ "webcraft-model",
+ "webcraft-style",
+]
+
+[[package]]
 name = "webcraft-model"
 version = "0.0.1"
 dependencies = [

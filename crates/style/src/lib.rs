@@ -8,7 +8,7 @@
 //! number is refused with [`StyleError::BadNumber`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Length, Tag, Track};
+use webcraft_model::{Align, Breakpoint, Direction, Element, Grid, Layout, Length, Stack, Tag, Track};
 
 /// The deepest element tree that is exported or laid out. Deeper trees are refused rather than
 /// recursed into. Export, the preview and the page check all use this one value.
@@ -126,6 +126,59 @@ pub fn resolve(layout: &Layout, width: Length, height: Length, parent: Option<&L
     Ok(Resolved { display, padding, width: w, height: h })
 }
 
+/// The inverse of [`resolve`]: the layout and the width and height that resolve to `r` inside a
+/// parent with layout `parent`. `Err` names the part that `resolve` never makes in that place (a
+/// `Grow` width outside a row, padding on normal flow).
+///
+/// Two layouts resolve alike and read back as one: a stack's `main` of `Stretch` is `Start`, and its
+/// `cross` of `SpaceBetween` is `Stretch` (the browser's defaults, which write nothing). `unresolve`
+/// doesn't know whether the element is replaced, so outside a row it reads `Max` and `FullMax` alike
+/// as `Length::Max`.
+pub fn unresolve(r: &Resolved, parent: Option<&Layout>) -> Result<(Layout, Length, Length), String> {
+    let layout = match &r.display {
+        Display::Block => {
+            if r.padding.iter().any(|v| *v != 0.0) {
+                return Err("padding needs a stack or a grid; normal flow has none".to_owned());
+            }
+            Layout::Flow
+        }
+        Display::Free => Layout::Free,
+        Display::Flex { direction, wrap, justify, align, gap } => Layout::Stack(Stack {
+            direction: *direction,
+            gap: *gap,
+            wrap: *wrap,
+            padding: r.padding,
+            main: justify.unwrap_or(Align::Start),
+            cross: align.unwrap_or(Align::Stretch),
+        }),
+        Display::Grid { columns, gap } => Layout::Grid(Grid { columns: columns.clone(), gap: *gap, padding: r.padding }),
+    };
+    let in_row = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Row);
+    let in_column = matches!(parent, Some(Layout::Stack(s)) if s.direction == Direction::Column);
+    let width = unsize(r.width, in_row, true, "width")?;
+    let height = unsize(r.height, in_column, false, "height")?;
+    Ok((layout, width, height))
+}
+
+/// One size back to a length. `main_axis` is whether the parent's main axis runs along it.
+fn unsize(s: Size, main_axis: bool, is_width: bool, prop: &str) -> Result<Length, String> {
+    let wrong = |what: &str| Err(format!("{prop}: {what}"));
+    match s {
+        Size::Auto => Ok(Length::Auto),
+        Size::Grow if main_axis => Ok(Length::Fill),
+        Size::Grow => wrong("a flex-grow size only fits along the main axis of a stack"),
+        Size::Full if !main_axis => Ok(Length::Fill),
+        Size::Full => wrong("100% isn't how a size fills along the main axis of a stack (that is flex: 1 1 0)"),
+        Size::Px(p) => Ok(Length::Px(p)),
+        Size::Max(p) if !(is_width && main_axis) => Ok(Length::Max(p)),
+        Size::Max(_) => wrong("a maximum along a row is written as flex: 0 1 <size>"),
+        Size::RowMax(p) if is_width && main_axis => Ok(Length::Max(p)),
+        Size::RowMax(_) => wrong("flex: 0 1 <size> only fits a width inside a row"),
+        Size::FullMax(p) if is_width && !main_axis => Ok(Length::Max(p)),
+        Size::FullMax(_) => wrong("100% with a maximum only fits a width outside a row"),
+    }
+}
+
 /// True for an element the browser never stretches to fill its parent: an image.
 pub fn is_replaced(tag: &Tag) -> bool {
     matches!(tag, Tag::Img { .. })
@@ -143,7 +196,7 @@ fn size(len: Length, main_axis: bool, prop: &str, max: &str) -> Result<Size, Sty
 }
 
 /// Start and stretch along the main axis are the browser's default, so they are `None`.
-fn main_align(a: Align) -> Option<Align> {
+pub fn main_align(a: Align) -> Option<Align> {
     match a {
         Align::Start | Align::Stretch => None,
         other => Some(other),
@@ -151,7 +204,7 @@ fn main_align(a: Align) -> Option<Align> {
 }
 
 /// Stretch and space-between across the main axis are the browser's default, so they are `None`.
-fn cross_align(a: Align) -> Option<Align> {
+pub fn cross_align(a: Align) -> Option<Align> {
     match a {
         Align::Stretch | Align::SpaceBetween => None,
         other => Some(other),
