@@ -1890,6 +1890,73 @@ attribute or text; make parts out of elements in the middle of a page.
 **Done when:** `cargo xtask ci` passes with the golden files untouched; the reviewer reads every
 line outside tests and the IR of the test site.
 
+### WC-12b: template targets (Eleventy, Hugo, Jekyll, Astro, askama) · Sonnet (reviewed by the strongest model)
+
+`docs/design.md` §11.3: the site as a project for five template systems, from WC-12a's IR. Each is a
+layout made of the shared parts with the page's own content in it, one partial per part, one page
+file per page, the one stylesheet, and the smallest config that makes the build give the same
+pages as WebCraft's plain export (`about.html`, not `about/`).
+
+**May change:** `crates/export/` (new `src/targets/` with one module per target; the HTML renderer
+in `src/html.rs` made reusable by them; tests and new `tests/golden/<target>/` folders, blessed and
+read); `apps/webcraft-cli/` (`export --target`); `crates/ui/` (the Export dialog's format choice);
+`README.md`, `docs/design.md` §11.3 ("As built"). Not the model, the IR's meaning, or the plain
+export's output.
+
+**Read first:** `docs/design.md` §11; `crates/export/src/ir.rs` and `html.rs` (WC-12a);
+`apps/webcraft-cli/src/main.rs` (`export`); the Export flow in `crates/ui/src/app.rs`; for each
+system, its own documentation of layouts, partials or components, page front matter, static files
+and output paths (read online, read-only).
+
+1. **One renderer, several syntaxes.** The HTML renderer becomes the one element writer, given a
+   `Syntax` that says how to escape text and attribute values for the target: HTML escaping always,
+   plus, for template languages, making their delimiters inert in text and attributes (`{{`, `{%`,
+   `{#` for Nunjucks, Liquid and askama, as `{% raw %}…{% endraw %}` or the language's own escape;
+   `{{` in Hugo partials; `{` and `}` in Astro). No target writes elements its own way.
+2. **The targets** (`export::targets::{eleventy, hugo, jekyll, astro, askama}`), each a function
+   `fn(&SiteIr) -> Vec<OutFile>`:
+   - **Eleventy:** `_includes/layouts/base.njk` (head, the before parts, `{{ content | safe }}`, the
+     after parts), `_includes/parts/<part>.njk` included by it, one `<slug>.html` per page with front
+     matter (`layout`, `title`, `permalink: /<slug>.html`), `style.css` passed through by
+     `eleventy.config.mjs` (a few lines: generated output, not app code).
+   - **Hugo:** `hugo.toml` (`title`, `languageCode`, `uglyURLs = true`), `layouts/_default/baseof.html`
+     with `{{ block "main" . }}`, `layouts/partials/<part>.html`, `layouts/_default/single.html` and
+     `layouts/index.html` defining `main` as `{{ .Content }}`, pages as `content/_index.html` and
+     `content/<slug>.html` with front matter, `static/style.css`.
+   - **Jekyll:** `_config.yml`, `_layouts/default.html` with `{{ content }}`, `_includes/<part>.html`,
+     `<slug>.html` per page with front matter (`layout: default`, `title`), `style.css`.
+   - **Astro:** `src/layouts/Base.astro` with `<slot />`, `src/components/<Part>.astro`,
+     `src/pages/<slug>.astro` using the layout, `public/style.css`, `astro.config.mjs` with
+     `build.format: 'file'` and `package.json` naming `astro` as the one dependency.
+   - **askama** (n3xu5's sites, `n3xu5-rs/docs/design/SITES.md`): `templates/base.html` with
+     `{% block content %}{% endblock %}`, `templates/parts/<part>.html` included, one
+     `templates/<slug>.html` per page that `{% extends "base.html" %}`, `static/style.css`, and a short
+     `README.md` naming the struct each page template needs (the Rust is the site's own).
+   - Part and file names from the part's name as export's class names are made (`class_stem`); a
+     site with no layout (nothing shared) still gets a base layout, with the whole body as content.
+3. **Choosing a target:** `webcraft-cli export --target html|eleventy|hugo|jekyll|astro|askama
+   <site> <dir>` (`html` the default, as now); in the editor, the Export dialog asks the format first
+   (a list with a sentence each), then the folder.
+4. **Tests:**
+   - Golden folders per target for the test site (`tests/golden/<target>/`), blessed with
+     `WEBCRAFT_BLESS=1` and read before committing; the plain golden files unchanged.
+   - Delimiters: a site whose text and link addresses hold `{{`, `{%`, `{#`, `{`, `}` and `&<>"`
+     renders, per target, text that the target's engine would output literally (checked by the
+     escaping rule's own unit tests, per syntax).
+   - **Built for real where the tool exists:** an ignored-by-default test per target
+     (`WEBCRAFT_BUILD_TARGETS=1`) that builds the generated project with the target's own tool if it
+     is on the `PATH`, and compares each built page with the plain export, after normalising
+     whitespace between tags. None of the tools is installed here; installing one is a download and
+     needs Nova's go, so the reviewer runs whichever she allows.
+5. **README:** "Exporting for a framework": each target, what it writes, how to build it.
+
+**Don't:** add a dependency for a template engine (we write templates, we don't run them); write
+JavaScript or TypeScript beyond the config files each target needs; change the plain export; let a
+target write elements its own way.
+
+**Done when:** `cargo xtask ci` passes with the plain golden files unchanged; the reviewer reads each
+target's golden folder, and builds the ones whose tools Nova lets be installed.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
