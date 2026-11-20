@@ -1746,7 +1746,7 @@ change what export writes; start the MCP server (WC-11b).
 commands file on the test site, `webcraft-cli check --json`, and `webcraft-cli import` on the
 exported test site, and reads the schemas.
 
-### WC-11b: `webcraft-cli mcp`, to the open editor, on craft-control · Sonnet (the control channel and its token handling reviewed by the strongest model)
+### WC-11b: `webcraft-cli mcp`, to the open editor, on craft-control · Sonnet (the control channel and its token handling reviewed by the strongest model) · **done** (`2541fd5`)
 
 `docs/design.md` §11.2, the suite's way: an agent's tool call goes to the open WebCraft window over
 `craft-control`'s loopback channel, so the person sees every change and can undo it. Only tools that
