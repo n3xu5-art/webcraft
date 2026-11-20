@@ -221,3 +221,80 @@ here for good isn't an option without a maintainer's exception (house rule 16).
 
 Briefs: WC-08a (the tree), WC-08b (the stylesheet and cascade), WC-08c (the importer and the round
 trip), WC-08d (Open site folder…). Each is written when the one before lands.
+
+## 11. Working with everything else: frameworks, backends and agents (decided 2026-11-19)
+
+**Nova's direction (11-19):** WebCraft should understand and work with as many existing frameworks
+as it can, not forget the backend, stay easy to drive from agents (as ArtCraft likes), and, like
+everything n3xu5 makes or promotes, be as interoperable as possible.
+
+### 11.1 Principles
+
+- **One model, many edges.** The site model stays the one truth. Everything else is an adapter at
+  the edge that reads into the model or writes out of it, in its own module or crate, depending on
+  `model` and `export` (never on another adapter).
+- **Open formats, published.** The `.webcraft` file gets a published JSON Schema; tokens go in and
+  out as W3C Design Tokens (DTCG) JSON; a backend goes out as OpenAPI 3.1 and JSON Schema; pages as
+  plain HTML and CSS. A person can always leave with their work in a format other tools read.
+- **Never silent.** An adapter that can't express something says so, the way `ImportReport` does:
+  page, element and reason, for exports as well as imports.
+- **Everything is a command.** What the editor does is an `edit::Command`; agents and scripts use
+  the same commands, through the CLI and MCP, judged by the same `Document`. No second API.
+- **Rust app, any output.** House rule 4 is about the app's own code. Writing JSX, Vue, Svelte or
+  templates as *output* is text generation, like writing HTML, and is allowed.
+
+### 11.2 Agents (first, because everything else gets easier to test through it)
+
+- `edit::Command` and what it carries become serde-serialisable, with a JSON Schema written with
+  `craft-mcp-server`'s schema helpers (one way: no schema-derive crate), published in `docs/`.
+- **CLI parity:** `webcraft check`, `webcraft apply <site> <commands.json>`, `webcraft import
+  <folder> <site>`, `webcraft schema` beside `webcraft export`, so scripts and CI can do what the
+  editor does.
+- **`webcraft mcp`:** an MCP server over stdio on `craft-mcp-server` (the suite's shared machinery).
+  Tools: open, new and save a site; outline (pages and the element tree with paths); get an element;
+  apply commands; undo and redo; check; what fits where (WC-10b's trial); export; import a folder.
+  Resources: each page's exported HTML and the stylesheet. Tools act only on files the client names;
+  no network.
+- Later: an MCP endpoint attached to the running editor, so an agent and a person edit one document.
+
+### 11.3 Frameworks
+
+- **Reading them:** any framework's *built* output already opens (WC-08d: point Open Site Folder at
+  `dist/`). Next, Tailwind's utility classes read as declarations (a table, the inverse of 11.3's
+  Tailwind output). Reading framework *source* (JSX, Vue, Svelte, templates) needs parsers and
+  comes later, one at a time, as demand shows.
+- **Writing them, in layers, from one site IR:** `export` grows a site IR (pages, the classes and
+  rules it already makes, and **shared parts**: subtrees that are the same on every page, like a
+  header and footer, found by comparison). Targets render the IR:
+  - templates with a layout and partials: Eleventy (Nunjucks), Hugo, Jekyll (Liquid), Astro, and
+    askama for n3xu5's own sites (`n3xu5-rs/docs/design/SITES.md`);
+  - components: React (JSX), Vue (SFC), Svelte, Solid and standard Web Components, one per page and
+    per shared part, importing the one stylesheet;
+  - CSS styles: plain classes (as now), CSS Modules, and Tailwind classes (each declaration to its
+    utility, arbitrary values where none fits, the rest reported).
+- **Tokens:** DTCG JSON in and out (Style Dictionary, Tokens Studio and Penpot read it), and a theme
+  written as n3xu5's token set (`--bg`, `--fg`, … in `THEMES.md`), so a WebCraft design can theme an
+  n3xu5 site.
+
+### 11.4 The backend (declarative, standards out)
+
+- **Forms first:** the model gains `form`, `label`, `input` (its types), `textarea`, `select` and
+  submit buttons, with the content and accessibility rules (every control labelled). Exported forms
+  are plain HTML that posts without script, so they work with any form handler.
+- **The backend is data, like the AI declarative adapter in craft-libs:** `Site.backend` holds
+  collections (each a JSON Schema) and endpoints (method, path, input schema, often from a form, and
+  one of a fixed set of actions: store in a collection, list or get from one, notify the owner,
+  redirect). No code runs from a file.
+- **Out, by standards:** OpenAPI 3.1 and JSON Schema files, so any tool can generate clients or
+  servers; and **`webcraft serve`**, a runner that reads the site and serves pages and endpoints
+  with axum and SQLite through sqlx, which is n3xu5's one way (D-33, `SITES.md`). Other hosts read the
+  OpenAPI.
+- **The node graph** (§7) is an editor of this same data, not a second format.
+
+### 11.5 Order
+
+WC-11 agents (11a commands as data and CLI parity, 11b `webcraft mcp`); WC-12 frameworks (12a the
+site IR and shared parts, 12b template targets, 12c component targets, 12d Tailwind out and in,
+12e DTCG tokens and n3xu5 themes); WC-13 backend (13a forms, 13b backend data and OpenAPI, 13c
+`webcraft serve`, 13d the node graph's design). Each is briefed when the one before lands; the
+strongest model writes the design parts (13b's data model, 13c's server).

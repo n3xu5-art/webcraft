@@ -1684,6 +1684,79 @@ app crate: reading a scratch folder with two pages, a stylesheet, a subfolder an
 the exported folder with Open Site Folder…, and sees the same pages with nothing reported, then
 opens a hand-written folder and reads the Problems rows.
 
+
+### WC-11: agents and scripts · designed (`docs/design.md` §11.2)
+
+Everything the editor does, reachable from scripts and agents through the same commands, so the
+CLI, MCP and the editor never disagree.
+
+### WC-11a: commands as data, published schemas, CLI parity · Sonnet (the `edit` and `reflow` changes and the schema reviewed by the strongest model)
+
+**May change:** `crates/edit/` (serde on `Command`); `crates/reflow/src/lib.rs` (serde on
+`Proposal`, `Item`, `Note` only); new `crates/agent/` (`webcraft-agent`: the schemas, and later the
+MCP server); `apps/webcraft-cli/`; the root `Cargo.toml` (`craft-mcp-server` at the pinned
+craft-libs revision, the new crate) and `Cargo.lock`; new `docs/schema/` (two generated files);
+`AGENTS.md`'s crate table; `README.md` (a short "Scripts and agents" section). Not the model's
+types beyond what serde needs, not export or the UI.
+
+**Read first:** `docs/design.md` §11; `crates/edit/src/command.rs`, `apply.rs` (every refusal: they
+are the checks a hostile command meets); the model's serde attributes (`#[serde(tag = "type",
+content = "value", rename_all = "camelCase")]` and the rest); craft-libs at the pinned revision,
+`crates/mcp-server/src/schema.rs` (`tool`, `object`, `string`, `check_arguments`: the schema
+helpers to use) and `server.rs`; `apps/webcraft-cli/src/` (how `export` is built with clap).
+
+1. **Commands as data.** `Command` and everything it carries serialise with serde, in the model's
+   style: `{"command": "setText", "path": [0, 1], "text": "Hi", "group": null}` (internally tagged
+   by `command`, camelCase). `reflow::Proposal`, `Item` and `Note` get serde too, so
+   `applyProposal` can be sent. Deserialising never panics on any JSON; a command that reads is
+   still judged by `Document::apply` (nothing new is trusted). Round-trip test: every variant,
+   serialised and read back, equals itself.
+2. **Schemas, written once.** `webcraft-agent` builds two JSON Schemas (draft 2020-12) with
+   `craft-mcp-server`'s schema helpers, by hand, from the types: `command_schema()` (one command;
+   an array of them for `apply`) and `file_schema()` (a `.webcraft` file: `format`, `version`,
+   `site`, everything in it). They are written to `docs/schema/webcraft-command.schema.json` and
+   `docs/schema/webcraft-file.schema.json`; a test fails when the files differ from what the code
+   builds (bless with `WEBCRAFT_BLESS=1`, as the golden files are). Tests: a proptest of commands
+   and of sites: each serialises to JSON the schema accepts (`craft_mcp_server::check_arguments`
+   where it checks enough, otherwise a small validator in the test for the keywords the schema
+   uses); and the golden test site's file is accepted.
+3. **CLI parity** (`webcraft`, clap, beside `export`):
+   - `webcraft check <site>`: the problems, one sentence a line; `--json` for a JSON array of
+     `{page, path, problem}`; exit 0, or 1 with `--strict` when there are any.
+   - `webcraft apply <site> <commands.json> [--out <file>]`: applies an array of commands in order
+     through `Document`, all or nothing (the first refusal is printed with its index and the file is
+     not written); writes `--out`, or the site in place.
+   - `webcraft import <folder> <out.webcraft>`: as Open Site Folder (the same reading and limits:
+     move the desktop's folder reader where both can use it, or say why not), printing the report;
+     `--json` for it as JSON.
+   - `webcraft schema command|file`: prints the schema.
+   Each with tests in `apps/webcraft-cli/tests/`, using the golden site and scratch folders under
+   `target/`.
+4. **README:** a short "Scripts and agents" section: the commands, the schemas' paths, an example
+   `commands.json`.
+
+**Don't:** add a schema-derive crate (one way: the helpers); trust a command because it parsed;
+change what export writes; start the MCP server (WC-11b).
+
+**Done when:** `cargo xtask ci` passes; the reviewer runs `webcraft apply` with a hand-written
+commands file on the test site, `webcraft check --json`, and `webcraft import` on the exported test
+site, and reads the schemas.
+
+### WC-11b: `webcraft mcp` · after WC-11a
+
+The MCP server of §11.2 on `craft-mcp-server`, in `webcraft-agent`. Briefed when WC-11a lands.
+
+### WC-12: frameworks · designed (`docs/design.md` §11.3)
+
+WC-12a the site IR and shared parts; 12b template targets (Eleventy, Hugo, Jekyll, Astro, askama);
+12c component targets (React, Vue, Svelte, Solid, Web Components); 12d Tailwind out and in; 12e DTCG
+tokens and n3xu5 themes. Briefed in turn.
+
+### WC-13: the backend · design (`docs/design.md` §11.4)
+
+WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
+designed by the strongest model first); 13c `webcraft serve` (axum and SQLite through sqlx, as
+n3xu5 does); 13d the node graph's design. Briefed in turn.
 ---
 
 ### WC-09: reading FigCraft documents · waiting on the maintainers
