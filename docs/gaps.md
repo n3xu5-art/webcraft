@@ -1890,7 +1890,7 @@ attribute or text; make parts out of elements in the middle of a page.
 **Done when:** `cargo xtask ci` passes with the golden files untouched; the reviewer reads every
 line outside tests and the IR of the test site.
 
-### WC-12b: template targets (Eleventy, Hugo, Jekyll, Astro, askama) · Sonnet (reviewed by the strongest model)
+### WC-12b: template targets (Eleventy, Hugo, Jekyll, Astro, askama) · Sonnet (reviewed by the strongest model) · **done** (`3c1be26`; not yet built with the real tools)
 
 `docs/design.md` §11.3: the site as a project for five template systems, from WC-12a's IR. Each is a
 layout made of the shared parts with the page's own content in it, one partial per part, one page
