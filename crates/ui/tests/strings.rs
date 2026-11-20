@@ -94,6 +94,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{} {why}", "template; the words are tr() arguments"),
     ("{} {}: {why}", "template; the words are tr() arguments"),
     ("{}: {label}", "template; the words are tr() arguments"),
+    ("{}: {label} ({relation} {})", "template; the words are tr() arguments"),
     ("{} {} {}", "template; the words are tr() arguments"),
     ("{} {} {} ({})", "template; the words are tr() arguments"),
     ("{}: {} {}", "template; the words are tr() arguments"),

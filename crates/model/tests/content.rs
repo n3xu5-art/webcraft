@@ -235,8 +235,19 @@ fn landmarks_nest_only_as_html_allows() {
     for outer in [Tag::Article, Tag::Aside, Tag::Footer, Tag::Header, Tag::Nav] {
         let why = refused(vec![el(outer, "", vec![el(Tag::Div, "", vec![el(Tag::Main, "M", vec![])])])]);
         assert!(why.starts_with("\"M\" (a main) can't be inside"), "{why}");
-        assert!(why.ends_with("the main content can't be inside an article, aside, footer, header or nav"), "{why}");
+        assert!(why.ends_with("the main content sits in the page itself, or only in boxes"), "{why}");
     }
+    // HTML's "hierarchically correct" main: only the page and boxes around it.
+    ok(vec![el(Tag::Div, "", vec![el(Tag::Div, "", vec![el(Tag::Main, "", vec![])])])]);
+    for outer in [Tag::Main, Tag::Section, Tag::Blockquote, Tag::Figure] {
+        let why = refused(vec![el(outer, "", vec![el(Tag::Main, "M", vec![])])]);
+        assert!(why.ends_with("the main content sits in the page itself, or only in boxes"), "{why}");
+    }
+    // One main per page.
+    assert_eq!(
+        refused(vec![el(Tag::Main, "", vec![]), el(Tag::Div, "", vec![el(Tag::Main, "M", vec![])])]),
+        "\"M\" (a main) can't be on this page: a page has one main content, and it has one already"
+    );
     assert_eq!(
         refused(vec![el(Tag::Header, "", vec![el(Tag::Div, "", vec![el(Tag::Footer, "F", vec![])])])]),
         "\"F\" (a footer) can't be inside a header: a header or footer can't hold another header or footer"
@@ -348,6 +359,10 @@ const FLOW: [&str; 20] = [
 /// What a parent holds, by name, written out here again rather than computed.
 fn allowed(parent: Option<&str>, child: &str) -> bool {
     let flow = FLOW.contains(&child);
+    // A main sits in the page itself or in boxes, nowhere else.
+    if child == "main" {
+        return matches!(parent, None | Some("div"));
+    }
     match parent {
         None | Some("main" | "section" | "div" | "blockquote" | "li" | "td" | "figcaption") => flow,
         Some("header") => flow && !["main", "header", "footer"].contains(&child),

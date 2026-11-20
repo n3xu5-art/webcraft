@@ -265,8 +265,8 @@ mod tests {
         let add = |doc: &mut Document, parent: Vec<usize>, index: usize, tag: Tag| {
             assert!(doc.apply(Command::Add { parent, index, element: Element::new(tag, "") }).is_ok());
         };
+        // The blank site's own main moves to index 1; a page has one main.
         add(&mut doc, vec![], 0, Tag::Header);
-        add(&mut doc, vec![], 1, Tag::Main);
         add(&mut doc, vec![1], 0, Tag::Heading(1));
         let path = scratch("select").join("two.webcraft");
         assert!(desktop().write(&path, &doc.to_json().unwrap()).is_ok());

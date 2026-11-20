@@ -116,6 +116,15 @@ Export…), Edit (Undo, Redo, Delete, Duplicate), Insert (each tag, as a child o
 after it), View (Code, Problems, zoom, each breakpoint), Help. F6 moves between areas, as the
 house rules ask. Esc in the canvas clears the selection and returns focus to the layer tree.
 
+**Insert places where it fits.** A new element goes after the selection when it fits there;
+otherwise at the end of the selection's children (so choosing "List item" with an empty list
+selected adds its first item); otherwise nowhere. With nothing selected it goes at the end of the
+page. The status line says which ("Added: List item (inside List)"). An Insert item is enabled only
+when one of the two places fits, and Delete, Duplicate and the four moves only when the document
+would accept them. The Tag box lists every tag but greys those the element can't become, with the
+refusal as the option's description and hover text. What fits is never worked out by the editor: it
+tries the command on a copy of the document and reads the answer, once per selection and change.
+
 **Changing a tag** to one that needs something the old one didn't (an image needs alt text or
 "decorative"; a link needs a target; a header cell needs a scope) opens a small dialog asking for
 it, so the model never holds an image without an alt decision (`AGENTS.md`). Changing away keeps

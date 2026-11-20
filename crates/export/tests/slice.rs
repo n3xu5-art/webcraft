@@ -180,7 +180,8 @@ fn refuses_script_links_and_bad_slugs() {
 fn refuses_a_second_main_and_bad_numbers() {
     let mut s = site();
     s.pages[1].body.push(Element::new(Tag::Main, ""));
-    assert_eq!(export(&s), Err(ExportError::SecondMain("about".into())));
+    // The content rules (one main per page) refuse it before the writer's own check is reached.
+    assert!(matches!(export(&s), Err(ExportError::Content(e)) if e.page == "about" && e.why.contains("one main content")));
     let mut s = site();
     s.pages[1].body[1].width = Length::Px(f64::NAN);
     assert!(matches!(export(&s), Err(ExportError::BadNumber(_))));
@@ -202,8 +203,8 @@ fn refuses_a_drawing_naming_the_first_element_that_is_not_laid_out() {
     assert!(matches!(export(&s), Err(ExportError::NotLaidOut { .. })));
     // An element with no name is named by its tag, never "".
     let mut s = site();
-    s.pages[0].body.push(Element::new(Tag::Main, "").with_layout(Layout::Free));
-    assert_eq!(export(&s).unwrap_err(), ExportError::NotLaidOut { page: "index".into(), element: "main".into() });
+    s.pages[0].body.push(Element::new(Tag::Section, "").with_layout(Layout::Free));
+    assert_eq!(export(&s).unwrap_err(), ExportError::NotLaidOut { page: "index".into(), element: "section".into() });
 }
 
 #[test]

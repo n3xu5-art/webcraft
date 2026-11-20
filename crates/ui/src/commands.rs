@@ -7,6 +7,7 @@ use craft_menu::{Item, ItemRole, Menu, MenuBar, MenuRole, Node};
 
 use webcraft_model::Tag;
 
+use crate::fits::Answers;
 use crate::regions::Region;
 use crate::tags;
 use crate::tr;
@@ -58,6 +59,8 @@ pub const RECENT_LIMIT: usize = 5;
 
 /// What the menus need to know about the editor to show its items.
 pub struct MenuState<'a> {
+    /// What fits the selection: which Insert items and element commands the document would accept.
+    pub fits: &'a Answers,
     pub can_undo: bool,
     pub can_redo: bool,
     /// An element is selected, so Delete, Duplicate and the moves have something to act on.
@@ -237,13 +240,17 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
     craft_menu::apply_keymap(&mut bar, keymap);
     craft_menu::apply_state(&mut bar, |command| {
         let mut s = craft_menu::ItemState::default();
-        match command.id.as_str() {
+        let id = command.id.as_str();
+        match id {
             EDIT_UNDO => s.enabled = state.can_undo,
             EDIT_REDO => s.enabled = state.can_redo,
             ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN => {
-                s.enabled = state.has_selection;
+                s.enabled = state.has_selection && state.fits.element_ok(id);
             }
             INSERT_BOX => s.enabled = state.can_draw,
+            _ if id.starts_with(INSERT) => {
+                s.enabled = id.strip_prefix(INSERT).and_then(|n| n.parse::<usize>().ok()).is_some_and(|index| state.fits.insert_ok(index));
+            }
             EDIT_LAY_OUT => s.enabled = state.free_selected,
             SITE_REMOVE_PAGE => s.enabled = state.pages > 1,
             SITE_MOVE_PAGE_UP => s.enabled = state.page > 0,

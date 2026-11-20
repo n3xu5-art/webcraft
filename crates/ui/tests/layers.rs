@@ -239,8 +239,16 @@ fn delete_with_nothing_selected_does_nothing_and_the_menu_item_is_disabled() {
     press(&mut harness, Key::F10);
     press(&mut harness, Key::ArrowRight);
     press(&mut harness, Key::ArrowDown);
-    for item in ["Delete", "Duplicate", "Move Up", "Move Down", "Move Out", "Move In"] {
+    // The header is first and top-level, so it can't move up or out, and nothing before it holds it
+    // (WC-10b: the menu offers what the document would accept).
+    for item in ["Delete", "Duplicate", "Move Down"] {
         assert!(!harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled(), "{item} is enabled with a selection");
+    }
+    for item in ["Move Up", "Move Out", "Move In"] {
+        assert!(
+            harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled(),
+            "{item} can't happen to the first top-level element"
+        );
     }
 }
 
@@ -466,8 +474,9 @@ fn the_insert_menu_works_from_the_keyboard() {
     let mut harness = tree();
     select(&mut harness, &[1, 0]);
     open_menu(&mut harness, INSERT);
-    // Paragraph is the fifteenth item; the first is lit once the menu opens.
-    for _ in 0..14 {
+    // Paragraph is the fourteenth item the keyboard reaches (Main content is disabled: the page has
+    // one); the first is lit once the menu opens.
+    for _ in 0..13 {
         press(&mut harness, Key::ArrowDown);
     }
     press(&mut harness, Key::Enter);

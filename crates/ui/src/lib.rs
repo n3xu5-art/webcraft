@@ -15,6 +15,7 @@ mod columns;
 mod commands;
 mod drawing;
 mod files;
+mod fits;
 mod i18n;
 mod layers;
 mod layout_dialog;

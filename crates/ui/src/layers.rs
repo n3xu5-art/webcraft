@@ -14,6 +14,7 @@ use webcraft_model::{Alt, Element, Tag};
 
 use crate::App;
 use crate::commands;
+use crate::fits::{Trial, Where};
 use crate::tags;
 use crate::tr;
 use crate::tree::{Event, Row, Shift, Tree};
@@ -204,7 +205,7 @@ pub(crate) fn element_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a 
 }
 
 /// The children of the element at `path`, or the page body for `[]`.
-fn children_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a [Element]> {
+pub(crate) fn children_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a [Element]> {
     let mut list = body;
     for index in path {
         list = &list.get(*index)?.children;
@@ -289,6 +290,40 @@ fn tag_name(tag: &Tag) -> String {
         Tag::Td => "td",
     };
     name.to_owned()
+}
+
+/// The command for moving the element at `path` one way, and what to say when it is done; or why
+/// it can't go that way at all. Whether the document accepts it is another question, which only
+/// the document answers.
+pub(crate) fn shift_command(body: &[Element], path: &ElementPath, how: Shift) -> Result<(Command, &'static str), &'static str> {
+    let Some((&index, parent)) = path.split_last() else { return Err(tr("Nothing is selected.")) };
+    let siblings = children_at(body, parent).map_or(0, <[Element]>::len);
+    let parent = parent.to_vec();
+    let path = path.clone();
+    match how {
+        Shift::Up if index == 0 => Err(tr("It can't move up: it is already the first here.")),
+        Shift::Up => Ok((Command::Move { path, parent, index: index - 1 }, tr("Moved up."))),
+        Shift::Down if index + 1 >= siblings => Err(tr("It can't move down: it is already the last here.")),
+        Shift::Down => Ok((Command::Move { path, parent, index: index + 1 }, tr("Moved down."))),
+        Shift::Out => {
+            let Some((&parent_index, grandparent)) = parent.split_last() else {
+                return Err(tr("It can't move out: it is already at the top level."));
+            };
+            Ok((Command::Move { path, parent: grandparent.to_vec(), index: parent_index + 1 }, tr("Moved out.")))
+        }
+        Shift::In => {
+            if index == 0 {
+                return Err(tr("It can't move in: there is no element before it to hold it."));
+            }
+            let mut before = parent;
+            before.push(index - 1);
+            let Some(holder) = element_at(body, &before) else { return Err(tr("It can't move in: there is no element before it to hold it.")) };
+            if matches!(holder.tag, Tag::Img { .. }) {
+                return Err(tr("It can't move in: an image can't hold other elements."));
+            }
+            Ok((Command::Move { path, parent: before, index: holder.children.len() }, tr("Moved in.")))
+        }
+    }
 }
 
 impl App {
@@ -427,35 +462,11 @@ impl App {
     /// Moves the element within its siblings, out to its parent's level or into the sibling before
     /// it. When it can't go that way the status line says why and nothing changes.
     fn shift(&mut self, path: ElementPath, how: Shift) {
-        let Some((&index, parent)) = path.split_last() else { return };
         let Some(body) = self.doc.open_page().map(|p| p.body.clone()) else { return };
-        let siblings = children_at(&body, parent).map_or(0, <[Element]>::len);
-        let parent = parent.to_vec();
-        let (command, done) = match how {
-            Shift::Up if index == 0 => return self.say(tr("It can't move up: it is already the first here.")),
-            Shift::Up => (Command::Move { path, parent, index: index - 1 }, tr("Moved up.")),
-            Shift::Down if index + 1 >= siblings => return self.say(tr("It can't move down: it is already the last here.")),
-            Shift::Down => (Command::Move { path, parent, index: index + 1 }, tr("Moved down.")),
-            Shift::Out => {
-                let Some((&parent_index, grandparent)) = parent.split_last() else {
-                    return self.say(tr("It can't move out: it is already at the top level."));
-                };
-                (Command::Move { path: path.clone(), parent: grandparent.to_vec(), index: parent_index + 1 }, tr("Moved out."))
-            }
-            Shift::In => {
-                if index == 0 {
-                    return self.say(tr("It can't move in: there is no element before it to hold it."));
-                }
-                let mut before = parent.clone();
-                before.push(index - 1);
-                let Some(holder) = element_at(&body, &before) else { return };
-                if matches!(holder.tag, Tag::Img { .. }) {
-                    return self.say(tr("It can't move in: an image can't hold other elements."));
-                }
-                (Command::Move { path, parent: before, index: holder.children.len() }, tr("Moved in."))
-            }
-        };
-        self.change(command, done);
+        match shift_command(&body, &path, how) {
+            Ok((command, done)) => self.change(command, done),
+            Err(sentence) => self.say(sentence),
+        }
     }
 
     fn say(&mut self, sentence: &str) {
@@ -465,12 +476,16 @@ impl App {
     // ---------------------------------------------------------------------------------------
     // Insert
 
-    /// An Insert menu item: a new element after the selection at the same level (at the end of the
-    /// page when nothing is selected), named after the item, and selected. An image asks for its
-    /// alt text first.
+    /// An Insert menu item: a new element after the selection when that fits, else at the end of
+    /// the selection's children (at the end of the page when nothing is selected), named after the
+    /// item, and selected. An image asks for its alt text first, once it is known to fit.
     pub(crate) fn insert_item(&mut self, index: usize) {
         let slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let Some((label, tag)) = tags::all(&slug).into_iter().nth(index) else { return };
+        if let Some(Err(why)) = self.fits().inserts.get(index) {
+            self.status = format!("{} {why}", tr("Couldn't change the page:"));
+            return;
+        }
         if commands::needs_question(&tag) {
             self.image = Some(ImageDialog { alt: String::new(), decorative: false, fresh: true, target: None });
         } else {
@@ -478,16 +493,38 @@ impl App {
         }
     }
 
+    /// What a person calls the selected element: its name, else its kind of tag.
+    fn selected_name(&self) -> String {
+        let element = self.doc.selection().and_then(|path| self.doc.open_page().and_then(|page| element_at(&page.body, path)));
+        match element {
+            Some(element) if !element.name.is_empty() => element.name.clone(),
+            Some(element) => tags::all("")
+                .into_iter()
+                .find(|(_, tag)| tags::same_kind(tag, &element.tag))
+                .map_or_else(|| tag_name(&element.tag), |(label, _)| label.to_owned()),
+            None => String::new(),
+        }
+    }
+
     fn insert_element(&mut self, element: Element, label: &str) {
-        let (parent, index) = match self.doc.selection() {
-            Some(path) => match path.split_last() {
-                Some((last, parent)) => (parent.to_vec(), last + 1),
-                None => return,
-            },
-            None => (Vec::new(), self.doc.open_page().map_or(0, |p| p.body.len())),
+        let mut trial = Trial::new(self.doc.site(), self.doc.page(), self.doc.selection());
+        let (command, at) = match trial.place(&element) {
+            Ok(placed) => placed,
+            Err(why) => {
+                self.status = format!("{} {why}", tr("Couldn't change the page:"));
+                return;
+            }
         };
-        let done = format!("{}: {label}", tr("Added"));
-        self.change(Command::Add { parent, index, element }, &done);
+        let relation = match at {
+            Where::After => Some(tr("after")),
+            Where::Inside => Some(tr("inside")),
+            Where::End => None,
+        };
+        let done = match relation {
+            Some(relation) => format!("{}: {label} ({relation} {})", tr("Added"), self.selected_name()),
+            None => format!("{}: {label}", tr("Added")),
+        };
+        self.change(command, &done);
     }
 
     /// After the question: the keyboard goes back to where it was asked from, the Tag box of the

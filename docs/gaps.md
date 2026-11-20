@@ -1631,6 +1631,11 @@ change).
 opens Insert (blocks after it enabled, list and table parts disabled), and builds a list from an
 empty `ul` with Insert alone.
 
+**A gap to note (craft-libs proposal candidate, not posted):** `craft-menu` items have no
+description, so a disabled Insert item can't say why it is disabled (the Tag box can: its options
+are WebCraft's own widgets). A description on `Item`, exposed as the AccessKit description of the
+menu item node, would let the menus say what the Tag box says.
+
 ### WC-08d: File → Open Site Folder… · Sonnet (reviewed by the strongest model) · **done** (`e921fdd`)
 
 The last part of `docs/design.md` §10: open a folder of HTML files and a stylesheet in the editor,

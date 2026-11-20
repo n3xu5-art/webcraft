@@ -18,6 +18,7 @@ use crate::code::CodeState;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::drawing::BoxDialog;
 use crate::files::{Answer, Ask, Choice, Files};
+use crate::fits::FitsCache;
 use crate::layers::{ImageDialog, LayersState, element_at};
 use crate::layout_dialog::{Back, LayoutDialog};
 use crate::pages::PagesState;
@@ -113,6 +114,8 @@ pub struct App {
     pub(crate) code: CodeState,
     /// The selection as of the last frame, and the document it was in, to say when it changes.
     announced: (u64, Option<ElementPath>),
+    /// What fits the selection, as last worked out.
+    pub(crate) fits: FitsCache,
 }
 
 impl App {
@@ -151,6 +154,7 @@ impl App {
             canvas: CanvasState::default(),
             code: CodeState::default(),
             announced: (0, None),
+            fits: FitsCache::default(),
         }
     }
 
@@ -220,7 +224,7 @@ impl App {
         let mut h = DefaultHasher::new();
         (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.dialog_open()).hash(&mut h);
         self.doc.page().hash(&mut h);
-        self.doc.selection().is_some().hash(&mut h);
+        self.doc.selection().hash(&mut h);
         (self.drawing_of().is_some(), self.free_selected()).hash(&mut h);
         self.recent.hash(&mut h);
         h.finish()
@@ -229,7 +233,9 @@ impl App {
     /// The menus for `platform`, before it lays them out (`craft_menu::layout`).
     pub fn menu_bar(&self, platform: Platform) -> MenuBar {
         let (can_undo, can_redo) = self.history.map_or((false, false), |h| (h.can_undo, h.can_redo));
+        let fits = self.fits();
         let state = MenuState {
+            fits: &fits,
             can_undo,
             can_redo,
             has_selection: self.doc.selection().is_some(),

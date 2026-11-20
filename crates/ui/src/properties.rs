@@ -139,6 +139,8 @@ struct Facts<'a> {
     open_slug: &'a str,
     /// Index into `breakpoints` of the width edits go to; `None` for all widths.
     scope: Option<usize>,
+    /// For each of [`tags::all`], whether the element can become it, or why not. Empty: all can.
+    tag_fits: &'a [Result<(), String>],
 }
 
 impl Facts<'_> {
@@ -205,7 +207,8 @@ impl App {
         self.props.sync(self.generation, &path, scope.and_then(|at| breakpoints.get(at)).map(|b| b.id.clone()));
         let pages: Vec<(String, String)> = self.doc.site().pages.iter().map(|p| (p.slug.clone(), p.title.clone())).collect();
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope };
+        let fits = self.fits();
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope, tag_fits: &fits.tags };
         let mode = self.canvas_mode();
         let site = self.doc.site();
 
@@ -258,7 +261,7 @@ impl App {
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
         let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope };
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[] };
         let path = path.clone();
         let mut replaced = None;
         let command = match edit {
@@ -497,7 +500,28 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         let entries = tags::all(facts.open_slug);
         let before = entries.iter().position(|(_, tag)| tags::same_kind(tag, &element.tag)).unwrap_or(0);
         let mut selected = before;
-        let response = craft_ui::ComboBox::new("webcraft-tag", tr("Tag")).show_index(ui, &mut selected, entries.len(), |i| entries[i].0);
+        let shown =
+            craft_ui::ComboBox::new("webcraft-tag", tr("Tag")).selected_text(entries.get(before).map_or("", |entry| entry.0)).show_ui(ui, |ui| {
+                let mut chosen = false;
+                for (i, (label, _)) in entries.iter().enumerate() {
+                    // A tag the element can't become stays in the list, said as well as greyed.
+                    let refusal = facts.tag_fits.get(i).and_then(|answer| answer.as_ref().err());
+                    let option = ui.add_enabled(refusal.is_none(), Button::selectable(i == selected, *label));
+                    if let Some(why) = refusal {
+                        ui.ctx().accesskit_node_builder(option.id, |node| node.set_description(why.as_str()));
+                        option.on_disabled_hover_text(why.as_str());
+                    } else if option.clicked() {
+                        selected = i;
+                        chosen = true;
+                    }
+                }
+                chosen
+            });
+        let picked = shown.inner == Some(true);
+        let mut response = shown.response;
+        if picked {
+            response.mark_changed();
+        }
         if std::mem::take(&mut state.focus_tag) {
             response.request_focus();
         }

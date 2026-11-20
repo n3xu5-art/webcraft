@@ -16,8 +16,9 @@
 //!   sits directly in the parent its name says; a `caption` holds no `table` at any depth; a `th`
 //!   holds no `header`, `footer`, `section`, `article`, `aside`, `nav` or heading at any depth.
 //! - **Figures:** a `figcaption` sits directly in a `figure`, at most one, first or last.
-//! - **Landmarks:** no `main` inside an `article`, `aside`, `footer`, `header` or `nav`; no `header`
-//!   or `footer` inside a `header` or `footer`, at any depth.
+//! - **Landmarks:** one `main` per page, with nothing but the page and `div`s around it (HTML's
+//!   "hierarchically correct" main); no `header` or `footer` inside a `header` or `footer`, at any
+//!   depth.
 //! - Every other element (`header`, `nav`, `main`, `section`, `article`, `aside`, `footer`, `div`,
 //!   `blockquote`, `li`, `td`, `th`, `figure`, `figcaption`, `caption`) holds text and any element
 //!   that isn't a list item, table part or figure caption. So does the page body.
@@ -277,7 +278,8 @@ impl Place {
             parent: Some(k),
             holder: if k == K::A { self.holder } else { Some(k) },
             interactive: if matches!(k, K::A | K::Button) { Some(k) } else { self.interactive },
-            no_main: if matches!(k, K::Article | K::Aside | K::Footer | K::Header | K::Nav) { Some(k) } else { self.no_main },
+            // A main is "hierarchically correct" only with the page body and boxes (`div`) around it.
+            no_main: if k == K::Div { self.no_main } else { Some(k) },
             banner: if matches!(k, K::Header | K::Footer) { Some(k) } else { self.banner },
             in_caption: self.in_caption || k == K::Caption,
             in_header_cell: self.in_header_cell || k == K::Th,
@@ -366,7 +368,7 @@ impl Place {
                 format!("{subject} can't be inside {}: a link or button can't hold another link or button", phrase(outer))
             }
             Why::MainIn(outer) => {
-                format!("{subject} can't be inside {}: the main content can't be inside an article, aside, footer, header or nav", phrase(outer))
+                format!("{subject} can't be inside {}: the main content sits in the page itself, or only in boxes", phrase(outer))
             }
             Why::InHeaderFooter(outer) => {
                 format!("{subject} can't be inside {}: a header or footer can't hold another header or footer", phrase(outer))
@@ -530,8 +532,17 @@ pub fn page_content_ok(page: &Page) -> Result<(), ContentError> {
     for (i, el) in page.body.iter().enumerate().rev() {
         todo.push(Visit { el, place: Place::body(), parent: None, before: page.body.get(..i).unwrap_or_default() });
     }
+    let mut mains = 0usize;
     while let Some(v) = todo.pop() {
         check(&page.slug, &v)?;
+        if v.el.tag == Tag::Main {
+            mains += 1;
+            if mains > 1 {
+                let element = if v.el.name.is_empty() { "main".to_owned() } else { v.el.name.clone() };
+                let why = format!("{} can't be on this page: a page has one main content, and it has one already", subject(&v.el.name, K::Main));
+                return Err(ContentError { page: page.slug.clone(), element, why });
+            }
+        }
         let inner = v.place.inside(&v.el.tag);
         for (i, child) in v.el.children.iter().enumerate().rev() {
             todo.push(Visit { el: child, place: inner, parent: Some(&v.el.tag), before: v.el.children.get(..i).unwrap_or_default() });
