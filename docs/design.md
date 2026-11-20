@@ -250,12 +250,18 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
 - **CLI parity:** `webcraft check`, `webcraft apply <site> <commands.json>`, `webcraft import
   <folder> <site>`, `webcraft schema` beside `webcraft export`, so scripts and CI can do what the
   editor does.
-- **`webcraft mcp`:** an MCP server over stdio on `craft-mcp-server` (the suite's shared machinery).
-  Tools: open, new and save a site; outline (pages and the element tree with paths); get an element;
-  apply commands; undo and redo; check; what fits where (WC-10b's trial); export; import a folder.
-  Resources: each page's exported HTML and the stylesheet. Tools act only on files the client names;
-  no network.
-- Later: an MCP endpoint attached to the running editor, so an agent and a person edit one document.
+- **`webcraft-cli mcp`, the suite's way** (`craft-control`'s `agents` module, RFC-0015): an MCP
+  server over stdio on `craft-mcp-server`, in `crates/mcp` (`webcraft-mcp`), as GridCraft does. Each
+  tool call goes to the **open editor window** over craft-control's loopback channel when one is
+  running and the ArtCraft Launcher's "Let AI agents use Craft apps" switch names WebCraft (so an
+  agent and a person edit one document, and the person sees every change), and otherwise to a
+  **headless document** confined to `--automation-read-root` and `--automation-write-root`, checked
+  by the shared crate, never by a copy of its own. Tools: open, new and save a site; outline (pages
+  and the element tree with paths); get an element; apply commands; undo and redo; check; what fits
+  where (WC-10b's trial); export; import a folder. Resources: each page's exported HTML and the
+  stylesheet. No network.
+- **Names as the suite has them:** the editor's binary is `webcraft` and the CLI's `webcraft-cli`
+  (today `webcraft-editor` and `webcraft`), with `apps/webcraft-web` for §9's web build later.
 
 ### 11.3 Frameworks
 
@@ -291,9 +297,30 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   OpenAPI.
 - **The node graph** (§7) is an editor of this same data, not a second format.
 
-### 11.5 Order
+### 11.5 Direction from ArtCraft
 
-WC-11 agents (11a commands as data and CLI parity, 11b `webcraft mcp`); WC-12 frameworks (12a the
+What ArtCraft says it is going for, and what that means here:
+- **"Tangible" surfaces you mold like clay and direct with precision** (its 2026 roadmap): the
+  canvas stays direct manipulation first, drawing and reflow (WC-07j/k) before forms and dialogs,
+  every drag with a keyboard twin.
+- **Every model and provider, no dependence on hosted services, open platforms** (roadmap): no
+  service is named in the app; AI help, when it comes, goes through `craft-ai-core` and its
+  declarative adapter, and nothing needs ArtCraft's or anyone's servers to work.
+- **The suite's shared contracts, not our own:** agents through `craft-control` and
+  `craft-mcp-server` (RFC-0015); remote Open and Save through `craft-cloud` (RFC-0024); live
+  sessions through the live-collaboration contract when it lands (RFC-0020); the web build on the
+  web runtime (`craft-tier-store`, `craft-worker-host`, `craft-runtime`, RFC-0023).
+- **More Rust, more speed; tests and CI** (roadmap): as the gate already does.
+- **The icon:** the Craft apps' newer icons are an animal drawn like a fine engraving, grey and
+  white with hatched shading, on one saturated colour in a rounded square (FigCraft's chameleon,
+  VectorCraft's dragon, PhotoCraft's fox, DesignCraft's cat). WebCraft's is a spider in that
+  direction (Nova, 11-19): an original drawing, on a violet no other app uses, with a faint web
+  behind it (`assets/icon/`).
+
+### 11.6 Order
+
+WC-11 agents (11a commands as data and CLI parity, with the suite's names; 11b `webcraft-cli mcp`
+on craft-control); WC-12 frameworks (12a the
 site IR and shared parts, 12b template targets, 12c component targets, 12d Tailwind out and in,
 12e DTCG tokens and n3xu5 themes); WC-13 backend (13a forms, 13b backend data and OpenAPI, 13c
 `webcraft serve`, 13d the node graph's design). Each is briefed when the one before lands; the
