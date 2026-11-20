@@ -15,10 +15,13 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 mod colour;
+mod content;
 mod drawing;
 pub mod file;
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
+
+pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
 

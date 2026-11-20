@@ -259,7 +259,6 @@ fn the_edit_menu_deletes_and_duplicates() {
 fn alt_arrows_move_the_element_within_out_of_and_into_its_siblings() {
     let mut harness = tree();
     let before = harness.state().document().site().clone();
-    let list = [0, 0, 0];
     select(&mut harness, &[0, 0, 0, 1]);
     assert_eq!(element(&harness, &[0, 0, 0, 1]).children[0].text.as_deref(), Some("About"));
 
@@ -278,18 +277,26 @@ fn alt_arrows_move_the_element_within_out_of_and_into_its_siblings() {
     press_with(&mut harness, Modifiers::ALT, Key::ArrowDown);
     assert!(harness.state().status().contains("already the last"), "{}", harness.state().status());
 
-    // Into the item before it, as its last child, and back out just after it.
-    press_with(&mut harness, Modifiers::ALT, Key::ArrowUp);
-    press_with(&mut harness, Modifiers::ALT, Key::ArrowDown);
+    // A list item can't go into the item before it: an item holds no item. The status line says why.
+    let revision = harness.state().document().revision();
     select(&mut harness, &[0, 0, 0, 1]);
     press_with(&mut harness, Modifiers::ALT, Key::ArrowRight);
-    assert_eq!(selection(&harness), Some(vec![0, 0, 0, 0, 1]));
-    assert_eq!(element(&harness, &list).children.len(), 1, "the list has one item");
-    assert_eq!(element(&harness, &[0, 0, 0, 0]).children.len(), 2, "which holds the link and the moved item");
+    assert_eq!(harness.state().document().revision(), revision, "refused, so nothing changed");
+    assert!(
+        harness.state().status().contains("can't be inside a list item: a list item goes directly inside a list"),
+        "{}",
+        harness.state().status()
+    );
+
+    // Into the element before it, as its last child, and back out just after it.
+    select(&mut harness, &[2]);
+    press_with(&mut harness, Modifiers::ALT, Key::ArrowRight);
+    assert_eq!(selection(&harness), Some(vec![1, 4]), "the footer is the last child of the main area now");
+    assert_eq!(element(&harness, &[1]).children.len(), 5);
     assert_eq!(harness.state().status(), "Moved in.");
     press_with(&mut harness, Modifiers::ALT, Key::ArrowLeft);
     assert_eq!(harness.state().document().site(), &before, "out puts it just after its old parent");
-    assert_eq!(selection(&harness), Some(vec![0, 0, 0, 1]));
+    assert_eq!(selection(&harness), Some(vec![2]));
 }
 
 #[test]

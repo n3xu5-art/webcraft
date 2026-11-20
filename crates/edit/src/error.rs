@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{DrawingError, MAX_DRAWN, TokenError};
+use webcraft_model::{ContentError, DrawingError, MAX_DRAWN, TokenError};
 
 use crate::ElementPath;
 
@@ -71,6 +71,8 @@ pub enum EditError {
     StaleProposal,
     /// The command would leave the site breaking the rule for drawn elements.
     Drawing(DrawingError),
+    /// The command would leave an element where HTML doesn't allow it (a `div` in a `p`).
+    Content(ContentError),
     /// The file could not be read or written.
     File(FileError),
 }
@@ -119,6 +121,7 @@ impl fmt::Display for EditError {
             EditError::NotDrawn => write!(f, "this works only inside a drawing, and this isn't one"),
             EditError::StaleProposal => write!(f, "the drawing changed since this proposal was made; lay it out again"),
             EditError::Drawing(err) => write!(f, "{err}"),
+            EditError::Content(err) => write!(f, "{err}"),
             EditError::File(err) => write!(f, "{err}"),
         }
     }

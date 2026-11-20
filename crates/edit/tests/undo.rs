@@ -39,8 +39,8 @@ fn undo_and_redo_round_trip_several_commands_exactly() {
     let commands = vec![
         Command::SetName { path: vec![0, 1], name: "Card".into(), group: None },
         Command::Add { parent: vec![0], index: 0, element: Element::new(Tag::P, "New") },
-        Command::Move { path: vec![0, 3], parent: vec![0, 1], index: 0 },
-        Command::SetTag { path: vec![0, 2], tag: Tag::Button },
+        Command::Move { path: vec![0, 3], parent: vec![0, 2], index: 0 },
+        Command::SetTag { path: vec![0, 2], tag: Tag::Article },
         Command::Duplicate { path: vec![0, 0] },
         Command::Delete { path: vec![0, 1] },
     ];
@@ -118,7 +118,7 @@ fn a_new_command_clears_redo() {
     let mut doc = Document::new(site());
     doc.apply(Command::SetTag { path: vec![0, 2], tag: Tag::Button }).unwrap();
     assert!(doc.undo());
-    doc.apply(Command::SetTag { path: vec![0, 2], tag: Tag::Td }).unwrap();
+    doc.apply(Command::SetTag { path: vec![0, 2], tag: Tag::Blockquote }).unwrap();
     assert!(!doc.redo());
 }
 

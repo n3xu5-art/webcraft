@@ -615,5 +615,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
         }
     }
     roots.reverse();
+    // Pass 5: every element where it may be (`content.rs`).
+    let roots = crate::content::enforce(file, roots, report);
     PageRead { page: Page { slug: slug.to_owned(), title: title.unwrap_or_default(), body: roots }, lang }
 }

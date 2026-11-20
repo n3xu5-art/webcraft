@@ -483,3 +483,98 @@ fn a_paint_naming_a_missing_token_is_refused() {
     let page = Page { slug: "more".into(), title: "More".into(), body: vec![element] };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 0, page }), EditError::NoToken("gone".into()));
 }
+
+// ---- what each element may hold (WC-10a) ----
+
+mod content {
+    use super::{refused, site};
+    use webcraft_edit::{Command, Document, EditError};
+    use webcraft_model::{Element, Layout, Length, Page, Rect, Site, Tag, content_ok};
+    use webcraft_reflow::{Item, Proposal};
+
+    /// A list of two items, then a paragraph, in a page body.
+    fn listed() -> Document {
+        let list = Element::new(Tag::Ul, "Menu")
+            .with_children(vec![Element::new(Tag::Li, "First").with_text("a"), Element::new(Tag::Li, "Second").with_text("b")]);
+        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![list, Element::new(Tag::P, "Para").with_text("c")] };
+        Document::new(Site { pages: vec![page], ..site() })
+    }
+
+    /// The error's sentence; the status line shows the whole error, which names the page.
+    fn sentence(err: EditError) -> String {
+        match err {
+            EditError::Content(e) => {
+                assert_eq!(EditError::Content(e.clone()).to_string(), e.to_string());
+                e.why
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_div_cannot_be_added_to_a_paragraph() {
+        let mut doc = Document::new(site());
+        let err = refused(&mut doc, Command::Add { parent: vec![0, 2], index: 0, element: Element::new(Tag::Div, "Card") });
+        assert_eq!(sentence(err), "\"Card\" (a div) can't be inside a paragraph: a paragraph holds only text, links, buttons and images");
+        assert_eq!(content_ok(doc.site()), Ok(()));
+    }
+
+    #[test]
+    fn a_list_item_cannot_be_moved_out_of_its_list() {
+        let mut doc = listed();
+        let err = refused(&mut doc, Command::Move { path: vec![0, 1], parent: vec![], index: 0 });
+        assert_eq!(sentence(err), "\"Second\" (a list item) can't be inside the page body: a list item goes directly inside a list");
+        // Into a paragraph, the paragraph's own rule says it.
+        let err = refused(&mut doc, Command::Move { path: vec![0, 0], parent: vec![1], index: 0 });
+        assert!(sentence(err).ends_with("a list item goes directly inside a list"));
+    }
+
+    #[test]
+    fn a_lists_item_cannot_become_a_div_and_a_paragraph_cannot_become_a_list() {
+        let mut doc = listed();
+        let err = refused(&mut doc, Command::SetTag { path: vec![0, 0], tag: Tag::Div });
+        assert_eq!(sentence(err), "\"First\" (a div) can't be inside a list: a list holds only list items");
+        // The list itself becoming a div leaves list items in a div.
+        let err = refused(&mut doc, Command::SetTag { path: vec![0], tag: Tag::Div });
+        assert_eq!(sentence(err), "\"First\" (a list item) can't be inside a div: a list item goes directly inside a list");
+        // An element with text can't become one that holds none.
+        let err = refused(&mut doc, Command::SetTag { path: vec![1], tag: Tag::Ul });
+        assert_eq!(sentence(err), "\"Para\" (a list) can't have text of its own: a list holds only list items");
+    }
+
+    #[test]
+    fn a_duplicate_and_a_new_page_are_checked_too() {
+        let mut doc = listed();
+        doc.apply(Command::Duplicate { path: vec![0, 0] }).expect("a copy of a list item stays in its list");
+        let bad = Page { slug: "more".into(), title: "More".into(), body: vec![Element::new(Tag::Li, "Stray")] };
+        doc.mark_saved();
+        let err = refused(&mut doc, Command::AddPage { index: 1, page: bad });
+        assert!(err.to_string().starts_with("\"Stray\" (a list item) can't be inside the page body"), "{err}");
+        assert!(err.to_string().ends_with("(on page \"more\")"), "{err}");
+    }
+
+    #[test]
+    fn a_reflow_proposal_that_would_put_a_group_in_a_list_is_refused() {
+        let list =
+            Element::new(Tag::Ul, "Menu").with_children(vec![Element::new(Tag::Li, "A").with_text("a"), Element::new(Tag::Li, "B").with_text("b")]);
+        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![list] };
+        let mut doc = Document::new(Site { pages: vec![page], ..site() });
+        let rects = vec![Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, Rect { x: 20.0, y: 0.0, w: 10.0, h: 10.0 }];
+        doc.apply(Command::Unlayout { path: vec![0], rects }).expect("a list can be drawn on");
+        doc.mark_saved();
+        let child = |index| Item::Child { index, width: Length::Auto, height: Length::Auto };
+        let group = Item::Group {
+            name: "Row".into(),
+            rect: Rect { x: 0.0, y: 0.0, w: 30.0, h: 10.0 },
+            width: Length::Auto,
+            height: Length::Auto,
+            proposal: Proposal { layout: Layout::Flow, items: vec![child(0), child(1)], notes: vec![] },
+        };
+        let proposal = Proposal { layout: Layout::Flow, items: vec![group], notes: vec![] };
+        let err = refused(&mut doc, Command::ApplyProposal { path: vec![0], proposal });
+        assert_eq!(sentence(err), "\"Row\" (a div) can't be inside a list: a list holds only list items");
+        // The same two items without the group are fine.
+        let proposal = Proposal { layout: Layout::Flow, items: vec![child(0), child(1)], notes: vec![] };
+        doc.apply(Command::ApplyProposal { path: vec![0], proposal }).expect("items stay in the list");
+    }
+}

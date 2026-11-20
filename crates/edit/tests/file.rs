@@ -48,7 +48,8 @@ fn a_saved_site_opens_equal_to_the_site_it_was_saved_from() {
 #[test]
 fn an_edited_site_round_trips_through_the_file() {
     let mut doc = Document::new(site());
-    doc.apply(Command::SetText { path: vec![1], text: Some("Hero text".into()), group: None }).unwrap();
+    // The link in the menu: an image has no text.
+    doc.apply(Command::SetText { path: vec![0, 0, 0, 0], text: Some("Hero text".into()), group: None }).unwrap();
     doc.apply(Command::Duplicate { path: vec![0] }).unwrap();
     let text = doc.to_json().unwrap();
     let opened = Document::open_json(&text).unwrap();

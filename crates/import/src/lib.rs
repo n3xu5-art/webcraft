@@ -10,6 +10,7 @@
 //! Input is hostile: nothing here panics, and no walk over a tree recurses.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod content;
 mod page;
 mod report;
 mod sheet;
@@ -17,7 +18,7 @@ mod sheet;
 use std::collections::BTreeSet;
 
 use webcraft_htmlread::{Limits, parse};
-use webcraft_model::{Breakpoint, Site, valid_slug};
+use webcraft_model::{Breakpoint, Site, page_content_ok, valid_slug};
 
 use report::Report;
 
@@ -84,6 +85,14 @@ pub fn import(pages: &[(String, String)], css: &str) -> (Site, ImportReport) {
             lang = Some(read.lang.clone());
         }
         out_pages.push(read.page);
+    }
+    // `content::enforce` leaves every page obeying the content rules. Should one not, the page is
+    // left empty and says so: what is returned always passes `content_ok`.
+    for page in &mut out_pages {
+        if let Err(e) = page_content_ok(page) {
+            report.add(&format!("{}.html", page.slug), &[], "the whole page".to_owned(), format!("{e}; the page was left empty"));
+            page.body.clear();
+        }
     }
     let site_name = out_pages.first().map(|p| p.title.clone()).unwrap_or_default();
     let site = Site {

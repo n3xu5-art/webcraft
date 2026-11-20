@@ -58,6 +58,8 @@ pub enum ExportError {
     MissingToken(String),
     /// A colour id that is empty, repeated, or uses anything but `a-z`, `0-9` and `-`.
     BadToken(String),
+    /// An element is where HTML doesn't allow it (a `div` in a `p`); the first one in document order.
+    Content(webcraft_model::ContentError),
 }
 
 impl std::fmt::Display for ExportError {
@@ -73,6 +75,7 @@ impl std::fmt::Display for ExportError {
             ExportError::TooDeep(p) => write!(f, "page {p:?} nests elements more than {MAX_DEPTH} deep"),
             ExportError::MissingToken(id) => write!(f, "a colour is used that the site doesn't have: {id:?}"),
             ExportError::BadToken(id) => write!(f, "colour id {id:?} is repeated, empty or uses characters other than a-z, 0-9 and -"),
+            ExportError::Content(err) => write!(f, "{err}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -144,6 +147,9 @@ pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportErr
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     check_tokens(site)?;
+    // What each element may hold: the one rule is the model's, so what is written is HTML that a
+    // browser reads as the tree it was written from.
+    webcraft_model::content_ok(site).map_err(ExportError::Content)?;
     let mut css = Css::default();
     // The theme first: the tokens it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);

@@ -131,12 +131,13 @@ fn move_within_the_same_parent_counts_the_index_after_removal() {
 
 #[test]
 fn move_resolves_a_parent_that_comes_after_the_element() {
-    // The parent is [0, 2] as the page is before the move. Removing [0, 0] shifts it to [0, 1].
+    // The parent is [0, 1] as the page is before the move. Removing [0, 0] shifts it to [0, 0]. (The
+    // heading goes into the section, which holds it; it can't go into a paragraph.)
     let mut doc = Document::new(site());
-    doc.apply(Command::Move { path: vec![0, 0], parent: vec![0, 2], index: 0 }).unwrap();
+    doc.apply(Command::Move { path: vec![0, 0], parent: vec![0, 1], index: 0 }).unwrap();
     assert_eq!(names(&doc.site().pages[0].body[0].children), ["Box", "Last"]);
-    assert_eq!(names(&find(&doc.site().pages[0].body, &[0, 1]).children), ["Title"]);
-    assert_eq!(doc.selection(), Some(&vec![0, 1, 0]));
+    assert_eq!(names(&find(&doc.site().pages[0].body, &[0, 0]).children), ["Title", "Para"]);
+    assert_eq!(doc.selection(), Some(&vec![0, 0, 0]));
 }
 
 #[test]

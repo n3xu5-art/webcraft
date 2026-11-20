@@ -276,3 +276,9 @@ fn figures_and_tables_export_as_written() {
 "#;
     assert!(html.contains(want_table), "{html}");
 }
+
+#[test]
+fn the_test_site_obeys_the_content_rules() {
+    // WC-10a: the golden files didn't change because the site already follows the rules.
+    assert_eq!(webcraft_model::content_ok(&site()), Ok(()));
+}

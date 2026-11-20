@@ -13,10 +13,15 @@ use webcraft_model::{Align, Alt, Direction, Element, Href, Layout, Length, Paint
 use webcraft_ui::App;
 
 fn form(path: &[usize]) -> Harness<'static, App> {
+    form_on(slice_site(), path)
+}
+
+/// `form` on another site (WC-10a: a few tests need an element that may become what they change it to).
+fn form_on(site: webcraft_model::Site, path: &[usize]) -> Harness<'static, App> {
     let (mut harness, _log) = editor();
     // Tall, so that the whole form is on the screen and the pointer can reach every field.
     harness.set_size(egui::vec2(1100.0, 1700.0));
-    harness.state_mut().open_document(Document::new(slice_site()), None);
+    harness.state_mut().open_document(Document::new(site), None);
     // The form's width is the canvas's, and a document opens at 1024 px, which is "From 768 px".
     // These tests start at the narrowest, where edits go to all widths.
     harness.state_mut().set_canvas_width("240");
@@ -177,7 +182,10 @@ fn tag_to_paragraph_keeps_the_text() {
 
 #[test]
 fn tag_to_image_asks_for_alt_text_and_cancel_changes_nothing() {
-    let mut harness = form(&H1);
+    // An image holds no text (WC-10a), so the heading that becomes one has none.
+    let mut site = slice_site();
+    site.pages[0].body[1].children[0].text = None;
+    let mut harness = form_on(site, &H1);
     let before = harness.state().document().site().clone();
     pick(&mut harness, "Tag", "Image");
     assert!(harness.state().dialog_open());
@@ -202,7 +210,7 @@ fn tag_to_image_asks_for_alt_text_and_cancel_changes_nothing() {
     harness.run();
     let el = element(&harness, &H1);
     assert_eq!(el.tag, Tag::Img { src: String::new(), alt: Alt::Text("A title".into()) });
-    assert_eq!(el.text.as_deref(), Some("Plain files you own"), "the text is kept");
+    assert_eq!(el.text, None);
     assert_eq!(undo_steps(&mut harness), 1);
 }
 
@@ -221,11 +229,16 @@ fn tag_to_link_points_at_the_open_page() {
 
 #[test]
 fn tag_to_header_cell_starts_by_heading_a_column() {
-    let mut harness = form(&H1);
+    // A header cell goes in a table row (WC-10a), so the cell that becomes one is in a table.
+    let mut site = slice_site();
+    let cell = Element::new(Tag::Td, "Cell").with_text("Name");
+    site.pages[0].body[1].children[0] = Element::new(Tag::Table, "Table").with_children(vec![Element::new(Tag::Tr, "Row").with_children(vec![cell])]);
+    let cell_path = [1, 0, 0, 0];
+    let mut harness = form_on(site, &cell_path);
     pick(&mut harness, "Tag", "Header cell");
-    assert_eq!(element(&harness, &H1).tag, Tag::Th { scope: Scope::Col });
+    assert_eq!(element(&harness, &cell_path).tag, Tag::Th { scope: Scope::Col });
     radio(&mut harness, "Heads", "A row");
-    assert_eq!(element(&harness, &H1).tag, Tag::Th { scope: Scope::Row });
+    assert_eq!(element(&harness, &cell_path).tag, Tag::Th { scope: Scope::Row });
 }
 
 #[test]

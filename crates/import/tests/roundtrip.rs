@@ -13,7 +13,9 @@
 //! - Tokens nothing uses: export writes only the colours in use.
 //! - A `Href::Url` that is `<page>.html` of a page the site has: it reads back as `Href::Page`.
 //! - An `Alt::Text("")`: it writes `alt=""`, which is `Alt::Decorative`.
-//! - Elements HTML itself nests differently: a `p`, heading or `li` holding what closes it.
+//!
+//! What it builds is only what `content_ok` allows (WC-10a): a `header` or `footer` is never inside
+//! another, and `main` is only a child of the body. Sites that break the rules aren't exported at all.
 
 mod common;
 
@@ -140,50 +142,61 @@ fn table(env: &Env) -> BoxedStrategy<Element> {
     };
     let row = {
         let (t, b) = (t.clone(), b.clone());
-        prop::collection::vec(cell, 1..3).prop_flat_map(move |cells| {
-            decorated(Tag::Tr, None, t.clone(), b.clone()).prop_map(move |mut r| {
-                r.children = cells.clone();
-                r
+        prop::collection::vec(cell, 1..3)
+            .prop_flat_map(move |cells| {
+                decorated(Tag::Tr, None, t.clone(), b.clone()).prop_map(move |mut r| {
+                    r.children = cells.clone();
+                    r
+                })
             })
-        })
+            .boxed()
     };
-    let section = {
-        let (t, b) = (t.clone(), b.clone());
-        (prop_oneof![Just(Tag::Thead), Just(Tag::Tbody)], prop::collection::vec(row, 1..3)).prop_flat_map(move |(tag, rows)| {
-            decorated(tag, None, t.clone(), b.clone()).prop_map(move |mut s| {
+    // At most one header, first, then bodies: a table with two headers or a header after a body is
+    // not HTML (`content_ok`).
+    let section = |tag: Tag| {
+        let (t, b, row) = (t.clone(), b.clone(), row.clone());
+        prop::collection::vec(row, 1..3).prop_flat_map(move |rows| {
+            decorated(tag.clone(), None, t.clone(), b.clone()).prop_map(move |mut s| {
                 s.children = rows.clone();
                 s
             })
         })
     };
     let caption = prop::option::of(decorated(Tag::Caption, Some("Caption".into()), t.clone(), b.clone()));
-    (prop::collection::vec(section, 1..3), caption)
-        .prop_flat_map(move |(sections, caption)| {
+    (prop::option::of(section(Tag::Thead)), prop::collection::vec(section(Tag::Tbody), 1..3), caption)
+        .prop_flat_map(move |(head, bodies, caption)| {
             decorated(Tag::Table, None, t.clone(), b.clone()).prop_map(move |mut tb| {
-                tb.children = caption.clone().into_iter().chain(sections.clone()).collect();
+                tb.children = caption.clone().into_iter().chain(head.clone()).chain(bodies.clone()).collect();
                 tb
             })
         })
         .boxed()
 }
 
-/// A block element, a list, a figure or a table, holding children from `inner`.
-fn node(env: &Env, depth: u32) -> BoxedStrategy<Element> {
+/// A block element, a list, a figure or a table, holding children from `inner`. `in_banner` says the
+/// element is inside a `header` or `footer`, which may hold neither.
+fn node(env: &Env, depth: u32, in_banner: bool) -> BoxedStrategy<Element> {
     let base = prop_oneof![8 => leaf(env), 1 => table(env)].boxed();
     if depth == 0 {
         return base;
     }
-    let inner = node(env, depth - 1);
     let (t, b) = (env.tokens.clone(), env.bps.clone());
     let blocks = [Tag::Div, Tag::Section, Tag::Article, Tag::Aside, Tag::Header, Tag::Nav, Tag::Footer, Tag::Blockquote, Tag::Figure];
+    let blocks: Vec<Tag> = blocks.into_iter().filter(|t| !(in_banner && matches!(t, Tag::Header | Tag::Footer))).collect();
+    // What a block holds depends on which block it is: a `header` or `footer` holds no other.
+    let inside_banner = node(env, depth - 1, true);
+    let inside_other = node(env, depth - 1, in_banner);
+    let inner = inside_other.clone();
     let block = {
-        let (t, b, inner) = (t.clone(), b.clone(), inner.clone());
-        (select(blocks.to_vec()), prop::option::weighted(0.3, text()), prop::collection::vec(inner, 0..4)).prop_flat_map(move |(tag, text, kids)| {
-            decorated(tag, text, t.clone(), b.clone()).prop_map(move |mut e| {
-                e.children = kids.clone();
-                e
+        let (t, b) = (t.clone(), b.clone());
+        (select(blocks), prop::option::weighted(0.3, text()), prop::collection::vec(inside_other, 0..4), prop::collection::vec(inside_banner, 0..4))
+            .prop_flat_map(move |(tag, text, kids, banner_kids)| {
+                let kids = if matches!(tag, Tag::Header | Tag::Footer) { banner_kids } else { kids };
+                decorated(tag, text, t.clone(), b.clone()).prop_map(move |mut e| {
+                    e.children = kids.clone();
+                    e
+                })
             })
-        })
     };
     let list = {
         let (t, b, inner) = (t.clone(), b.clone(), inner.clone());
@@ -208,9 +221,9 @@ fn node(env: &Env, depth: u32) -> BoxedStrategy<Element> {
 
 fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {
     let (t, b) = (env.tokens.clone(), env.bps.clone());
-    let body = prop::collection::vec(node(env, 2), 0..4);
+    let body = prop::collection::vec(node(env, 2, false), 0..4);
     let main = if with_main {
-        prop::option::of((prop::collection::vec(node(env, 1), 0..4), 0usize..4))
+        prop::option::of((prop::collection::vec(node(env, 1, false), 0..4), 0usize..4))
             .prop_flat_map(move |m| match m {
                 None => Just(None).boxed(),
                 Some((kids, at)) => decorated(Tag::Main, None, t.clone(), b.clone())

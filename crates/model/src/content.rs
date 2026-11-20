@@ -1,0 +1,546 @@
+//! What each element may hold (WC-10a). The rules live here, once: `file` applies them to every
+//! site it reads, `edit` applies them after every command, and `export` applies them before it
+//! writes, so a site that HTML would rebuild into another page never gets in. The rules are the
+//! WHATWG HTML content models, cut to the tags the model has:
+//!
+//! - **Phrasing only:** `p`, `h1`–`h6` hold text, links, buttons and images; a `button` holds text
+//!   and images.
+//! - **Interactive:** no `a` or `button` inside an `a` or a `button`, at any depth.
+//! - **`a`** is transparent: it holds what the element it sits in could hold (a link may wrap a
+//!   card, but a link in a paragraph holds only an image), never a list item, table part or
+//!   figure caption, which need their own parent.
+//! - **`img`** holds nothing, not even text.
+//! - **Lists:** `ul` and `ol` hold only `li`, and no text; an `li` sits directly in a list.
+//! - **Tables:** a `table` holds one `caption` (first), one `thead`, then `tbody`s or `tr`s (not
+//!   both), and no text; `thead` and `tbody` hold only `tr`; a `tr` holds only `th` and `td`; each
+//!   sits directly in the parent its name says; a `caption` holds no `table` at any depth; a `th`
+//!   holds no `header`, `footer`, `section`, `article`, `aside`, `nav` or heading at any depth.
+//! - **Figures:** a `figcaption` sits directly in a `figure`, at most one, first or last.
+//! - **Landmarks:** no `main` inside an `article`, `aside`, `footer`, `header` or `nav`; no `header`
+//!   or `footer` inside a `header` or `footer`, at any depth.
+//! - Every other element (`header`, `nav`, `main`, `section`, `article`, `aside`, `footer`, `div`,
+//!   `blockquote`, `li`, `td`, `th`, `figure`, `figcaption`, `caption`) holds text and any element
+//!   that isn't a list item, table part or figure caption. So does the page body.
+//!
+//! [`content_ok`] checks a site, [`may_hold`] and [`Place`] answer for one place in a tree.
+//! Nothing here recurses over the tree, so a deep one can't overflow the stack.
+
+use std::fmt;
+
+use crate::{Element, Page, Site, Tag};
+
+/// A tag without its data, so rules can be written as plain matches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum K {
+    Header,
+    Nav,
+    Main,
+    Section,
+    Article,
+    Aside,
+    Footer,
+    Div,
+    Heading,
+    P,
+    Ul,
+    Ol,
+    Li,
+    A,
+    Button,
+    Img,
+    Figure,
+    Figcaption,
+    Blockquote,
+    Table,
+    Caption,
+    Thead,
+    Tbody,
+    Tr,
+    Th,
+    Td,
+}
+
+fn kind(tag: &Tag) -> K {
+    match tag {
+        Tag::Header => K::Header,
+        Tag::Nav => K::Nav,
+        Tag::Main => K::Main,
+        Tag::Section => K::Section,
+        Tag::Article => K::Article,
+        Tag::Aside => K::Aside,
+        Tag::Footer => K::Footer,
+        Tag::Div => K::Div,
+        Tag::Heading(_) => K::Heading,
+        Tag::P => K::P,
+        Tag::Ul => K::Ul,
+        Tag::Ol => K::Ol,
+        Tag::Li => K::Li,
+        Tag::A { .. } => K::A,
+        Tag::Button => K::Button,
+        Tag::Img { .. } => K::Img,
+        Tag::Figure => K::Figure,
+        Tag::Figcaption => K::Figcaption,
+        Tag::Blockquote => K::Blockquote,
+        Tag::Table => K::Table,
+        Tag::Caption => K::Caption,
+        Tag::Thead => K::Thead,
+        Tag::Tbody => K::Tbody,
+        Tag::Tr => K::Tr,
+        Tag::Th { .. } => K::Th,
+        Tag::Td => K::Td,
+    }
+}
+
+/// The element's name for people, with its article.
+fn phrase(k: K) -> &'static str {
+    match k {
+        K::Header => "a header",
+        K::Nav => "a nav",
+        K::Main => "a main",
+        K::Section => "a section",
+        K::Article => "an article",
+        K::Aside => "an aside",
+        K::Footer => "a footer",
+        K::Div => "a div",
+        K::Heading => "a heading",
+        K::P => "a paragraph",
+        K::Ul | K::Ol => "a list",
+        K::Li => "a list item",
+        K::A => "a link",
+        K::Button => "a button",
+        K::Img => "an image",
+        K::Figure => "a figure",
+        K::Figcaption => "a figure caption",
+        K::Blockquote => "a quotation",
+        K::Table => "a table",
+        K::Caption => "a table caption",
+        K::Thead => "a table header",
+        K::Tbody => "a table body",
+        K::Tr => "a table row",
+        K::Th => "a table header cell",
+        K::Td => "a table cell",
+    }
+}
+
+/// The HTML name, for an element that has no layer name.
+fn word(k: K) -> &'static str {
+    match k {
+        K::Header => "header",
+        K::Nav => "nav",
+        K::Main => "main",
+        K::Section => "section",
+        K::Article => "article",
+        K::Aside => "aside",
+        K::Footer => "footer",
+        K::Div => "div",
+        K::Heading => "heading",
+        K::P => "p",
+        K::Ul => "ul",
+        K::Ol => "ol",
+        K::Li => "li",
+        K::A => "a",
+        K::Button => "button",
+        K::Img => "img",
+        K::Figure => "figure",
+        K::Figcaption => "figcaption",
+        K::Blockquote => "blockquote",
+        K::Table => "table",
+        K::Caption => "caption",
+        K::Thead => "thead",
+        K::Tbody => "tbody",
+        K::Tr => "tr",
+        K::Th => "th",
+        K::Td => "td",
+    }
+}
+
+/// `a div`, or `an image`, for the tag: for sentences, and for the importer's report.
+pub fn tag_phrase(tag: &Tag) -> &'static str {
+    phrase(kind(tag))
+}
+
+/// What the sentence calls an element: `"Card" (a div)`, or `A div` when it has no name.
+fn subject(name: &str, k: K) -> String {
+    if name.is_empty() {
+        let mut chars = phrase(k).chars();
+        chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+    } else {
+        format!("{name:?} ({})", phrase(k))
+    }
+}
+
+/// Flow content, as far as the model goes: everything but the parts that need their own parent.
+fn is_flow(k: K) -> bool {
+    !matches!(k, K::Li | K::Figcaption | K::Caption | K::Thead | K::Tbody | K::Tr | K::Th | K::Td)
+}
+
+fn is_phrasing(k: K) -> bool {
+    matches!(k, K::A | K::Button | K::Img)
+}
+
+/// What an element holds directly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kids {
+    /// Any flow element.
+    Flow,
+    /// Any flow element, and a `figcaption`.
+    Figure,
+    /// Links, buttons and images.
+    Phrasing,
+    /// Images only (a button: a link or button in it is refused here, with the sentence for it).
+    Images,
+    /// List items.
+    Items,
+    /// A caption, a header, bodies or rows.
+    Table,
+    /// Rows.
+    Rows,
+    /// Cells.
+    Cells,
+    /// Nothing.
+    Nothing,
+}
+
+/// Why an element can't go where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Why {
+    /// The element it sits in doesn't hold it.
+    Direct,
+    /// A link or button inside a link or button (the nearest one).
+    Interactive(K),
+    /// A `main` inside this landmark.
+    MainIn(K),
+    /// A `header` or `footer` inside this one.
+    InHeaderFooter(K),
+    TableInCaption,
+    InHeaderCell,
+}
+
+/// A place in a tree: what an element would sit in. It remembers the parts of its ancestors that
+/// any rule needs, so a walk down a tree asks one question per element, whatever the depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    kids: Kids,
+    parent: Option<K>,
+    /// The nearest ancestor that isn't a link: what a link in this place is transparent to.
+    holder: Option<K>,
+    /// The nearest `a` or `button` above.
+    interactive: Option<K>,
+    /// The nearest `article`, `aside`, `footer`, `header` or `nav` above.
+    no_main: Option<K>,
+    /// The nearest `header` or `footer` above.
+    banner: Option<K>,
+    in_caption: bool,
+    in_header_cell: bool,
+}
+
+impl Place {
+    /// The page body: the place of the top-level elements.
+    pub const fn body() -> Place {
+        Place {
+            kids: Kids::Flow,
+            parent: None,
+            holder: None,
+            interactive: None,
+            no_main: None,
+            banner: None,
+            in_caption: false,
+            in_header_cell: false,
+        }
+    }
+
+    /// The place of the children of an element with this tag that sits in this place.
+    pub fn inside(&self, tag: &Tag) -> Place {
+        let k = kind(tag);
+        let kids = match k {
+            K::Header | K::Nav | K::Main | K::Section | K::Article | K::Aside | K::Footer | K::Div | K::Blockquote | K::Li | K::Td | K::Th => {
+                Kids::Flow
+            }
+            K::Figcaption | K::Caption => Kids::Flow,
+            K::Figure => Kids::Figure,
+            K::Heading | K::P => Kids::Phrasing,
+            K::Button => Kids::Images,
+            // A link holds what the element it sits in holds, but never a part that needs its own parent.
+            K::A => match self.kids {
+                Kids::Flow | Kids::Figure => Kids::Flow,
+                Kids::Phrasing => Kids::Phrasing,
+                Kids::Images | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
+            },
+            K::Ul | K::Ol => Kids::Items,
+            K::Img => Kids::Nothing,
+            K::Table => Kids::Table,
+            K::Thead | K::Tbody => Kids::Rows,
+            K::Tr => Kids::Cells,
+        };
+        Place {
+            kids,
+            parent: Some(k),
+            holder: if k == K::A { self.holder } else { Some(k) },
+            interactive: if matches!(k, K::A | K::Button) { Some(k) } else { self.interactive },
+            no_main: if matches!(k, K::Article | K::Aside | K::Footer | K::Header | K::Nav) { Some(k) } else { self.no_main },
+            banner: if matches!(k, K::Header | K::Footer) { Some(k) } else { self.banner },
+            in_caption: self.in_caption || k == K::Caption,
+            in_header_cell: self.in_header_cell || k == K::Th,
+        }
+    }
+
+    /// Whether an element with this tag may be a child of this place. Doesn't look at siblings
+    /// ([`may_follow`] does).
+    pub fn holds(&self, child: &Tag) -> bool {
+        self.refusal(child).is_none()
+    }
+
+    /// The sentence for why `child` may not be here, or `None` if it may. `name` is the child's
+    /// layer name (empty if none).
+    pub fn why_not(&self, name: &str, child: &Tag) -> Option<String> {
+        let k = kind(child);
+        self.refusal(child).map(|why| self.sentence(&subject(name, k), k, why))
+    }
+
+    fn refusal(&self, child: &Tag) -> Option<Why> {
+        let c = kind(child);
+        let direct = match self.kids {
+            Kids::Flow => is_flow(c),
+            Kids::Figure => is_flow(c) || c == K::Figcaption,
+            Kids::Phrasing => is_phrasing(c),
+            Kids::Images => c == K::Img,
+            Kids::Items => c == K::Li,
+            Kids::Table => matches!(c, K::Caption | K::Thead | K::Tbody | K::Tr),
+            Kids::Rows => c == K::Tr,
+            Kids::Cells => matches!(c, K::Th | K::Td),
+            Kids::Nothing => false,
+        };
+        if !direct {
+            return Some(Why::Direct);
+        }
+        if matches!(c, K::A | K::Button)
+            && let Some(outer) = self.interactive
+        {
+            return Some(Why::Interactive(outer));
+        }
+        if c == K::Main
+            && let Some(outer) = self.no_main
+        {
+            return Some(Why::MainIn(outer));
+        }
+        if matches!(c, K::Header | K::Footer)
+            && let Some(outer) = self.banner
+        {
+            return Some(Why::InHeaderFooter(outer));
+        }
+        if c == K::Table && self.in_caption {
+            return Some(Why::TableInCaption);
+        }
+        if self.in_header_cell && matches!(c, K::Header | K::Footer | K::Section | K::Article | K::Aside | K::Nav | K::Heading) {
+            return Some(Why::InHeaderCell);
+        }
+        None
+    }
+
+    /// The name of this place, for a sentence.
+    fn name(&self) -> String {
+        match (self.parent, self.holder) {
+            (None, _) => "the page body".to_owned(),
+            (Some(K::A), None) => "a link in the page body".to_owned(),
+            (Some(K::A), Some(h)) => format!("a link in {}", phrase(h)),
+            (Some(p), _) => phrase(p).to_owned(),
+        }
+    }
+
+    fn sentence(&self, subject: &str, child: K, why: Why) -> String {
+        match why {
+            Why::Direct => {
+                let rule = match child {
+                    K::Li => "a list item goes directly inside a list",
+                    K::Figcaption => "a figure caption goes directly inside a figure",
+                    K::Caption => "a table caption goes directly inside a table",
+                    K::Thead => "a table header goes directly inside a table",
+                    K::Tbody => "a table body goes directly inside a table",
+                    K::Tr => "a table row goes inside a table, a table header or a table body",
+                    K::Th | K::Td => "a table cell goes directly inside a table row",
+                    _ => self.holder.map_or("the page body holds only what a page holds", holds),
+                };
+                format!("{subject} can't be inside {}: {rule}", self.name())
+            }
+            Why::Interactive(outer) => {
+                format!("{subject} can't be inside {}: a link or button can't hold another link or button", phrase(outer))
+            }
+            Why::MainIn(outer) => {
+                format!("{subject} can't be inside {}: the main content can't be inside an article, aside, footer, header or nav", phrase(outer))
+            }
+            Why::InHeaderFooter(outer) => {
+                format!("{subject} can't be inside {}: a header or footer can't hold another header or footer", phrase(outer))
+            }
+            Why::TableInCaption => format!("{subject} can't be inside a table caption: a caption holds no table"),
+            Why::InHeaderCell => {
+                format!(
+                    "{subject} can't be inside a table header cell: a header cell holds no header, footer, section, article, aside, nav or heading"
+                )
+            }
+        }
+    }
+}
+
+/// What an element that can't hold everything holds.
+fn holds(k: K) -> &'static str {
+    match k {
+        K::P => "a paragraph holds only text, links, buttons and images",
+        K::Heading => "a heading holds only text, links, buttons and images",
+        K::Button => "a button holds only text and images",
+        K::Ul | K::Ol => "a list holds only list items",
+        K::Table => "a table holds only a caption, a header, bodies and rows",
+        K::Thead => "a table header holds only table rows",
+        K::Tbody => "a table body holds only table rows",
+        K::Tr => "a table row holds only table cells",
+        K::Img => "an image holds nothing",
+        K::Header
+        | K::Nav
+        | K::Main
+        | K::Section
+        | K::Article
+        | K::Aside
+        | K::Footer
+        | K::Div
+        | K::Li
+        | K::A
+        | K::Figure
+        | K::Figcaption
+        | K::Blockquote
+        | K::Caption
+        | K::Th
+        | K::Td => "it doesn't hold this",
+    }
+}
+
+/// Whether an element with this tag may be a child of `parent` (`None` is the page body), by the
+/// rules that depend on the parent alone: its content model, and the rules that name it (a link or
+/// button inside a link or button, a `main` inside a landmark, a `header` or `footer` inside a
+/// `header` or `footer`, a `table` inside a `caption`, a heading or landmark inside a `th`).
+///
+/// A link is transparent, so what one holds depends on what it sits in; here it is taken to sit
+/// where flow content goes. [`Place`] is exact: [`Place::body`] and [`Place::inside`] walk down a
+/// tree.
+pub fn may_hold(parent: Option<&Tag>, child: &Tag) -> bool {
+    match parent {
+        None => Place::body().holds(child),
+        Some(p) => Place::body().inside(p).holds(child),
+    }
+}
+
+/// Whether an element with this tag may come after `before`, the children already in `parent`, by
+/// the rules about order: a table's caption first, then a header, then bodies or rows (not both);
+/// a figure's caption at most once, first or last. `before` is taken to be in order already, so
+/// only its first and last elements are looked at.
+pub fn may_follow(parent: Option<&Tag>, before: &[Element], child: &Tag) -> bool {
+    !out_of_order(parent.map(kind), before, kind(child))
+}
+
+fn out_of_order(parent: Option<K>, before: &[Element], child: K) -> bool {
+    let last = before.last().map(|e| kind(&e.tag));
+    match (parent, child) {
+        (Some(K::Table), K::Caption) => !before.is_empty(),
+        (Some(K::Table), K::Thead) => matches!(last, Some(K::Thead | K::Tbody | K::Tr)),
+        (Some(K::Table), K::Tbody) => last == Some(K::Tr),
+        (Some(K::Table), K::Tr) => last == Some(K::Tbody),
+        (Some(K::Figure), K::Figcaption) => last == Some(K::Figcaption) || before.first().map(|e| kind(&e.tag)) == Some(K::Figcaption),
+        (Some(K::Figure), _) => last == Some(K::Figcaption) && before.len() > 1,
+        _ => false,
+    }
+}
+
+fn order_sentence(parent: K, subject: &str) -> String {
+    match parent {
+        K::Table => {
+            format!("{subject} is out of place in its table: a table has one caption, then one header, then bodies or rows but not both")
+        }
+        _ => format!("{subject} is out of place in its figure: a figure has at most one caption, first or last"),
+    }
+}
+
+/// Whether an element with this tag may have text of its own. A list, a table, its header, body
+/// and rows hold only elements, and an image holds nothing.
+pub fn may_have_text(tag: &Tag) -> bool {
+    !matches!(kind(tag), K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img)
+}
+
+/// Whether text is more than the spaces HTML ignores.
+fn has_text(el: &Element) -> bool {
+    el.text.as_deref().is_some_and(|t| t.bytes().any(|b| !b.is_ascii_whitespace()))
+}
+
+/// The first element of a site that is where it may not be.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContentError {
+    /// The page's file name (its slug).
+    pub page: String,
+    /// The element's layer name, or its HTML name if it has none.
+    pub element: String,
+    /// A sentence: which element, where it is, and what that place holds.
+    pub why: String,
+}
+
+impl fmt::Display for ContentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} (on page {:?})", self.why, self.page)
+    }
+}
+
+impl std::error::Error for ContentError {}
+
+/// One element to check: where it sits, and what is before it.
+struct Visit<'a> {
+    el: &'a Element,
+    place: Place,
+    parent: Option<&'a Tag>,
+    before: &'a [Element],
+}
+
+/// The sentence for why an element may not be where it is, or `None` if it may: `place` is what it
+/// sits in, `parent` the element that is, and `before` the children already in it (see
+/// [`may_follow`]). `name` is the element's layer name (empty if none). The one check, used for
+/// every element of every tree: [`content_ok`] walks a site with it, and the importer asks it
+/// before it places each element it has read.
+pub fn why_not_here(place: &Place, parent: Option<&Tag>, before: &[Element], name: &str, child: &Tag) -> Option<String> {
+    if let Some(why) = place.why_not(name, child) {
+        return Some(why);
+    }
+    match parent {
+        Some(parent) if !may_follow(Some(parent), before, child) => Some(order_sentence(kind(parent), &subject(name, kind(child)))),
+        _ => None,
+    }
+}
+
+fn check(page: &str, v: &Visit<'_>) -> Result<(), ContentError> {
+    let k = kind(&v.el.tag);
+    let fail =
+        |why: String| ContentError { page: page.to_owned(), element: if v.el.name.is_empty() { word(k).to_owned() } else { v.el.name.clone() }, why };
+    if let Some(why) = why_not_here(&v.place, v.parent, v.before, &v.el.name, &v.el.tag) {
+        return Err(fail(why));
+    }
+    if has_text(v.el) && !may_have_text(&v.el.tag) {
+        return Err(fail(format!("{} can't have text of its own: {}", subject(&v.el.name, k), holds(k))));
+    }
+    Ok(())
+}
+
+/// Checks one page, in document order (an element before its children); the first break is
+/// returned. Walks with its own stack, so a deep tree can't overflow the call stack.
+pub fn page_content_ok(page: &Page) -> Result<(), ContentError> {
+    let mut todo: Vec<Visit<'_>> = Vec::new();
+    for (i, el) in page.body.iter().enumerate().rev() {
+        todo.push(Visit { el, place: Place::body(), parent: None, before: page.body.get(..i).unwrap_or_default() });
+    }
+    while let Some(v) = todo.pop() {
+        check(&page.slug, &v)?;
+        let inner = v.place.inside(&v.el.tag);
+        for (i, child) in v.el.children.iter().enumerate().rev() {
+            todo.push(Visit { el: child, place: inner, parent: Some(&v.el.tag), before: v.el.children.get(..i).unwrap_or_default() });
+        }
+    }
+    Ok(())
+}
+
+/// Checks the whole rule on a site, page by page; the first break is returned.
+pub fn content_ok(site: &Site) -> Result<(), ContentError> {
+    site.pages.iter().try_for_each(page_content_ok)
+}

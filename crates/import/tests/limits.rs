@@ -57,12 +57,12 @@ fn empty_alt_text_reads_back_as_decorative() {
 }
 
 #[test]
-fn a_paragraph_holding_a_block_is_closed_by_the_reader_as_a_browser_closes_it() {
+fn a_paragraph_holding_a_block_is_refused_by_export_as_it_would_be_rebuilt_by_a_browser() {
+    // Browsers close the paragraph first, so the site would not read back as itself. Export says so
+    // instead (WC-10a); `content.rs` is the importer's side.
     let p = Element::new(Tag::P, "").with_text("a").with_children(vec![Element::new(Tag::Div, "").with_text("b")]);
-    let read = back(&site(vec![p]));
-    let body = &read.pages[0].body;
-    assert_eq!(body.len(), 2, "the div is the paragraph's sibling, not its child");
-    assert!(body[0].children.is_empty());
+    let err = export(&site(vec![p])).expect_err("refused");
+    assert!(matches!(err, webcraft_export::ExportError::Content(_)), "{err:?}");
 }
 
 #[test]

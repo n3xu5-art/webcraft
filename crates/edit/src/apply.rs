@@ -2,7 +2,8 @@
 
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
-    Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, drawing_ok, paints, rect_ok, tokens_ok, valid_slug as model_slug,
+    Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, content_ok, drawing_ok, paints, rect_ok, tokens_ok,
+    valid_slug as model_slug,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -42,7 +43,9 @@ impl Document {
         // The same for tokens: no command can leave a paint naming a colour the site doesn't have.
         let done = perform(self, command)
             .and_then(|()| drawing_ok(&self.site).map_err(EditError::Drawing))
-            .and_then(|()| tokens_ok(&self.site).map_err(EditError::from));
+            .and_then(|()| tokens_ok(&self.site).map_err(EditError::from))
+            // And the same for what each element may hold: no command can leave a `div` in a `p`.
+            .and_then(|()| content_ok(&self.site).map_err(EditError::Content));
         if let Err(err) = done {
             // Checks run first, so a failure in `perform` should not happen; the one above can, for
             // an element that brings its own drawing. Either way nothing is left half changed.
