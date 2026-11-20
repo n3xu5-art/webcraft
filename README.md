@@ -24,6 +24,7 @@ cargo run -p webcraft-cli -- --help
 
 ```sh
 webcraft-cli export site.webcraft out/            # HTML and CSS files
+webcraft-cli export --target hugo site.webcraft out/   # or eleventy, jekyll, astro, askama
 webcraft-cli check site.webcraft [--json] [--strict]   # problems; --strict exits 1 when there are any
 webcraft-cli apply site.webcraft commands.json [--out changed.webcraft] [--page about]
 webcraft-cli import ./dist site.webcraft [--json]  # a folder of .html files and a style.css
@@ -87,3 +88,24 @@ shared folder lock (RFC-0015, `confine` in craft-libs): `webcraft-cli mcp --head
 with no window, answer with one sentence saying so.
 
 Licensed under either of MIT or Apache-2.0, at your option.
+## Exporting for a framework
+
+`webcraft-cli export --target <name> site.webcraft out/` (and File → Export…, which asks the format first,
+then the folder) writes the site as a project for a template system instead of plain files. `html` is the
+default and writes what it always has. Every target is built from the same pages as the plain export: the
+elements every page starts and ends with (a header, a footer) become one layout with one partial each, each
+page file holds only its own content, and `style.css` is the one stylesheet. Every target is set to build
+`about.html`, not `about/`. Text and addresses that hold `{{`, `{%`, `{#`, `{` or `}` are written so the
+template engine prints them as they are. WebCraft writes the templates; it does not run the tools, so you
+install the one you use.
+
+| `--target` | Writes | Build it |
+|---|---|---|
+| `eleventy` | `_includes/layouts/base.njk`, `_includes/parts/<part>.njk`, `<page>.html` with front matter, `style.css`, `eleventy.config.mjs` | `npx @11ty/eleventy` → `_site/` |
+| `hugo` | `hugo.toml`, `layouts/_default/baseof.html` and `single.html`, `layouts/index.html`, `layouts/partials/<part>.html`, `content/_index.html` and `content/<page>.html`, `static/style.css` | `hugo` → `public/` |
+| `jekyll` | `_config.yml`, `_layouts/default.html`, `_includes/<part>.html`, `<page>.html` with front matter, `style.css` | `jekyll build` → `_site/` |
+| `astro` | `package.json`, `astro.config.mjs`, `src/layouts/Base.astro`, `src/components/<Part>.astro`, `src/pages/<page>.astro`, `public/style.css` | `npm install && npm run build` → `dist/` |
+| `askama` | `templates/base.html`, `templates/parts/<part>.html`, `templates/<page>.html`, `static/style.css`, `README.md` naming the struct each page needs | the site's own Rust program renders the templates |
+
+Part names come from the layer names (`Site header` becomes `site-header`, `SiteHeader` in Astro).
+

@@ -1,0 +1,51 @@
+//! Eleventy (Nunjucks). Writes:
+//!
+//! - `_includes/layouts/base.njk`: the head, the parts before the content, `{{ content | safe }}`, the
+//!   parts after it;
+//! - `_includes/parts/<part>.njk`: one per shared part;
+//! - `<slug>.html` per page: front matter (`layout`, `title`, `permalink: /<slug>.html`) and the page's
+//!   own content;
+//! - `style.css`, copied through by `eleventy.config.mjs`, which also says that `.html` files are
+//!   Nunjucks (Eleventy's default for them is Liquid).
+//!
+//! Delimiters in the designer's text are neutralised by [`Syntax::Nunjucks`].
+
+use super::{content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
+use crate::html::Syntax;
+use crate::ir::SiteIr;
+use crate::{ExportError, OutFile};
+
+pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
+    let syntax = Syntax::Nunjucks;
+    let stems = part_stems(ir);
+    let (before, after) = framing(ir);
+    let include = |stem: &str| ["{% include \"parts/", stem, ".njk\" %}"].concat();
+    let base = layout(
+        &syntax.escape(&ir.lang),
+        "{{ title | escape }}",
+        &lines(before, &stems, include),
+        "{{ content | safe }}",
+        &lines(after, &stems, include),
+    );
+    let mut out = vec![file("_includes/layouts/base.njk", base)];
+    for (stem, text) in parts(ir, syntax)? {
+        out.push(file(["_includes/parts/", &stem, ".njk"].concat(), text));
+    }
+    for page in &ir.pages {
+        let mut text = String::from("---\nlayout: layouts/base.njk\n");
+        text.push_str(&["title: ", &quoted(&page.title), "\n"].concat());
+        text.push_str(&["permalink: /", &page.file, "\n---\n"].concat());
+        text.push_str(&content(page, syntax)?);
+        out.push(file(page.file.clone(), text));
+    }
+    out.push(stylesheet(ir, "style.css"));
+    out.push(file("eleventy.config.mjs", CONFIG.to_owned()));
+    Ok(out)
+}
+
+const CONFIG: &str = "// Written by WebCraft. Builds the same pages as its plain export: about.html, not about/.
+export default function (eleventyConfig) {
+  eleventyConfig.addPassthroughCopy(\"style.css\");
+  return { htmlTemplateEngine: \"njk\" };
+}
+";

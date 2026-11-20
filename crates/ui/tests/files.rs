@@ -148,9 +148,12 @@ fn export_of_the_slice_site_writes_once_and_tells_three_files_written() {
     harness.run();
     log.borrow_mut().answer("export_folder", Answer::Path(PathBuf::from("/out/site")));
     press_with(&mut harness, Modifiers::CTRL, Key::E);
+    assert!(log.borrow().asks.is_empty(), "the format is chosen before the folder is asked for");
+    harness.get_by_role_and_label(Role::Button, "Choose folder…").click();
     harness.run_steps(3);
     assert_eq!(log.borrow().asks, ["export_folder"]);
     assert_eq!(log.borrow().exports, [PathBuf::from("/out/site")], "write_site is called once");
+    assert_eq!(log.borrow().targets, [webcraft_ui::Target::Html], "plain files unless another format is chosen");
     assert_eq!(log.borrow().told, ["3 files written"]);
     assert_eq!(harness.state().status(), "3 files written");
 }
@@ -160,6 +163,7 @@ fn export_lists_the_problems_as_warnings_and_still_writes() {
     let (mut harness, log) = editor();
     log.borrow_mut().answer("export_folder", Answer::Path(PathBuf::from("/out/site")));
     press_with(&mut harness, Modifiers::CTRL, Key::E);
+    harness.get_by_role_and_label(Role::Button, "Choose folder…").click();
     harness.run_steps(3);
     let told = log.borrow().told.clone();
     assert_eq!(told.len(), 1);

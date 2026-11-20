@@ -116,6 +116,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-box-dialog", "egui id"),
     ("webcraft-layout-dialog", "egui id"),
     ("webcraft-preferences-dialog", "egui id"),
+    ("webcraft-export-dialog", "egui id"),
     ("edit.preferences", "command id"),
     // The tools an agent calls (control.rs): the names of the MCP tools, not words anyone reads here.
     ("outline", "tool name"),

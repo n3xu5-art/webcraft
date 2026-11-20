@@ -289,6 +289,19 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   (else the tag) and a `LayoutIr` of part indices; every page keeps its whole `body` and gains `content`,
   the range between the runs. With one page or nothing shared there is no layout. The HTML writer does
   not use the parts; templates and components (WC-12b, 12c) will.
+- **As built (WC-12b):** `export::targets` (`eleventy`, `hugo`, `jekyll`, `astro`, `askama`, and `Target`
+  to pick one) render the `SiteIr`; each is a function from it to files, and `webcraft-cli export --target`
+  and the Export dialog choose one. There is one element writer, `html::Writer`, given a `Syntax`
+  (`Html`, `Nunjucks`, `Liquid`, `Hugo`, `Astro`, `Askama`) that says how text and attribute values are
+  escaped: HTML escaping always, and in a template syntax `{` written as the character reference `&#123;`
+  (`}` as `&#125;` too for Astro). A reference works in text and in an attribute value, and needs no
+  engine-specific quoting that would itself need escaping; the page a build gives differs from the plain
+  export only by those references, which a browser reads as the same text. Titles and the site's name in
+  front matter and configuration are written as one quoted string (`"`, `\` and every control character
+  or line separator escaped) that YAML, TOML and JSON read alike. Part files are named from the layer name
+  as class names are (`class_stem`), made distinct, and a component's name is that in `CamelCase`. Hugo
+  also needs `security.allowContent` to read `.html` content, which it denies by default. A site with one
+  page, or nothing shared, still gets a layout holding the whole body. `SiteIr` gained `name`.
 - **Tokens:** DTCG JSON in and out (Style Dictionary, Tokens Studio and Penpot read it), and a theme
   written as n3xu5's token set (`--bg`, `--fg`, … in `THEMES.md`), so a WebCraft design can theme an
   n3xu5 site.

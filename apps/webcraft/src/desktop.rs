@@ -124,8 +124,8 @@ impl Files for Desktop {
         written.map_err(|e| e.to_string())
     }
 
-    fn write_site(&mut self, dir: &Path, site: &Site) -> Result<usize, String> {
-        webcraft_export::write_to(site, dir).map(|files| files.len()).map_err(|e| e.to_string())
+    fn write_site(&mut self, dir: &Path, site: &Site, target: webcraft_export::targets::Target) -> Result<usize, String> {
+        webcraft_export::write_target_to(site, dir, target).map(|files| files.len()).map_err(|e| e.to_string())
     }
 
     fn tell(&mut self, message: &str) {
@@ -212,7 +212,7 @@ mod tests {
         let mut files = desktop();
         assert!(files.write(&dir.join("no-such-folder/a.webcraft"), "x").is_err());
         assert!(files.read(&dir.join("nothing.webcraft")).is_err());
-        assert!(files.write_site(&dir.join("site"), &webcraft_ui::blank_site()).is_ok(), "an export creates its folder");
+        assert!(files.write_site(&dir.join("site"), &webcraft_ui::blank_site(), webcraft_ui::Target::Html).is_ok(), "an export creates its folder");
         assert!(dir.join("site/index.html").exists() && dir.join("site/style.css").exists());
     }
 

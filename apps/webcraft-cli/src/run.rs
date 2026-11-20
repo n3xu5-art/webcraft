@@ -7,7 +7,8 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 use webcraft_edit::{Command, Document};
-use webcraft_export::{Problem, check as site_problems, write_to};
+use webcraft_export::targets::Target;
+use webcraft_export::{Problem, check as site_problems, write_target_to};
 use webcraft_model::file::from_json;
 
 use crate::Which;
@@ -40,12 +41,12 @@ fn write_whole(path: &Path, text: &str) -> Result<(), String> {
     written.map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Reads the site, writes its files, prints the path of each one written, then warns about each
+/// Reads the site, writes its files for `target`, prints the path of each one written, then warns about each
 /// problem `check` finds (on stderr).
-pub fn export(site: &Path, out_dir: &Path) -> Outcome {
+pub fn export(site: &Path, out_dir: &Path, target: Target) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
     let site = from_json(&text).map_err(|e| e.to_string())?;
-    let files = write_to(&site, out_dir).map_err(|e| e.to_string())?;
+    let files = write_target_to(&site, out_dir, target).map_err(|e| e.to_string())?;
     let mut stdout = std::io::stdout().lock();
     for file in &files {
         writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;

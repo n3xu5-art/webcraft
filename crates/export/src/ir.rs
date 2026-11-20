@@ -16,6 +16,8 @@ use crate::Lines;
 /// The exported site: what every target renders.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SiteIr {
+    /// The site's name, raw: what a target's configuration calls the site.
+    pub name: String,
     /// The document language, raw.
     pub lang: String,
     /// In the site's page order.

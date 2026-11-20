@@ -21,6 +21,7 @@ use webcraft_style::{
 pub mod check;
 pub mod html;
 pub mod ir;
+pub mod targets;
 pub use check::{Problem, check};
 
 /// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).
@@ -175,15 +176,25 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
     let (stylesheet, css_map) = css.finish(site, &bps, &theme);
     let names: Vec<String> = site.pages.first().map(|p| p.body.iter().map(|el| el.name.clone()).collect()).unwrap_or_default();
     let (parts, layout) = ir::share_parts(&mut pages, &names);
-    Ok(ir::SiteIr { lang: site.lang.clone(), pages, parts, layout, stylesheet, css_map })
+    Ok(ir::SiteIr { name: site.name.clone(), lang: site.lang.clone(), pages, parts, layout, stylesheet, css_map })
 }
 
 /// Exports the site into `dir`, creating it if needed, and returns the files written.
 pub fn write_to(site: &Site, dir: &Path) -> Result<Vec<OutFile>, WriteError> {
-    let files = export(site).map_err(WriteError::Export)?;
+    write_target_to(site, dir, targets::Target::Html)
+}
+
+/// Exports the site as a project for `target` into `dir`, creating it and the folders of the files if
+/// needed, and returns the files written.
+pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Result<Vec<OutFile>, WriteError> {
+    let files = targets::export_target(site, target).map_err(WriteError::Export)?;
     std::fs::create_dir_all(dir).map_err(WriteError::Io)?;
     for f in &files {
-        std::fs::write(dir.join(&f.path), &f.contents).map_err(WriteError::Io)?;
+        let path = dir.join(&f.path);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(WriteError::Io)?;
+        }
+        std::fs::write(path, &f.contents).map_err(WriteError::Io)?;
     }
     Ok(files)
 }
@@ -569,8 +580,15 @@ pub fn base_rules() -> String {
 /// A class name from the layer name: lowercase ASCII words joined by `-`, or the element's kind
 /// when the name gives nothing usable.
 fn class_stem(el: &Element) -> String {
+    stem_of(&el.name, tag_word(&el.tag))
+}
+
+/// A file or class stem from a name: lowercase ASCII words joined by `-`; `fallback` when the name
+/// gives nothing usable, and in front of it when it starts with a digit. The one rule for class names
+/// and for the names of the parts a template target writes.
+pub(crate) fn stem_of(name: &str, fallback: &str) -> String {
     let mut stem = String::new();
-    for c in el.name.chars() {
+    for c in name.chars() {
         if c.is_ascii_alphanumeric() {
             stem.push(c.to_ascii_lowercase());
         } else if !stem.ends_with('-') && !stem.is_empty() {
@@ -579,9 +597,9 @@ fn class_stem(el: &Element) -> String {
     }
     let stem = stem.trim_end_matches('-');
     if stem.is_empty() {
-        tag_word(&el.tag).to_owned()
+        fallback.to_owned()
     } else if stem.starts_with(|c: char| c.is_ascii_digit()) {
-        format!("{}-{stem}", tag_word(&el.tag))
+        format!("{fallback}-{stem}")
     } else {
         stem.to_owned()
     }

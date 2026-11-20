@@ -17,6 +17,7 @@ use crate::canvas::{self, CanvasState};
 use crate::code::CodeState;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
 use crate::drawing::BoxDialog;
+use crate::export_dialog::ExportDialog;
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::fits::FitsCache;
 use crate::layers::{ImageDialog, LayersState, element_at};
@@ -28,6 +29,7 @@ use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::{SiteDialog, blank_site};
 use crate::tr;
+use webcraft_export::targets::Target as Format;
 
 /// What to do once unsaved changes have been dealt with.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,7 +49,7 @@ enum Pending {
     Open,
     OpenFolder,
     SaveAs(After),
-    Export,
+    Export(Format),
     Discard(After),
 }
 
@@ -104,6 +106,8 @@ pub struct App {
     pub(crate) layout_dialog: Option<LayoutDialog>,
     /// The Preferences dialog, while it is open.
     pub(crate) prefs_dialog: Option<PrefsDialog>,
+    /// The Export dialog, while it is open.
+    pub(crate) export_dialog: Option<ExportDialog>,
     /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
     pub(crate) agents: AgentsState,
     /// The sizes of the three resizable areas, as of the last frame.
@@ -154,6 +158,7 @@ impl App {
             box_dialog: None,
             layout_dialog: None,
             prefs_dialog: None,
+            export_dialog: None,
             agents: AgentsState::default(),
             areas: AreaSizes::default(),
             areas_set: false,
@@ -227,6 +232,7 @@ impl App {
             || self.box_dialog.is_some()
             || self.layout_dialog.is_some()
             || self.prefs_dialog.is_some()
+            || self.export_dialog.is_some()
     }
 
     /// A number that changes whenever the menus would look different, for syncing a native menu.
@@ -282,10 +288,7 @@ impl App {
             commands::FILE_OPEN_FOLDER => self.guard(ctx, After::OpenFolder),
             commands::FILE_SAVE => self.save(ctx, After::Nothing),
             commands::FILE_SAVE_AS => self.save_as(),
-            commands::FILE_EXPORT => {
-                let ask = self.files.export_folder();
-                self.pending.push((ask, Pending::Export));
-            }
+            commands::FILE_EXPORT => self.open_export_dialog(),
             commands::EDIT_UNDO => self.undo(),
             commands::EDIT_REDO => self.redo(),
             commands::VIEW_CODE => self.show_code = self.toggled(Region::Code, self.show_code),
@@ -461,6 +464,7 @@ impl App {
         self.site_dialog = None;
         self.box_dialog = None;
         self.layout_dialog = None;
+        self.export_dialog = None;
         self.problem_state = ProblemsState::default();
         self.props = PropertiesState::default();
         // The mode the page is shown in is the person's, for the session, not the document's.
@@ -572,8 +576,14 @@ impl App {
         }
     }
 
-    fn export_to(&mut self, dir: &Path) {
-        match self.files.write_site(dir, self.doc.site()) {
+    /// Asks for the folder to write the site in, as `target`; the export happens when it is answered.
+    pub(crate) fn ask_export_folder(&mut self, target: Format) {
+        let ask = self.files.export_folder();
+        self.pending.push((ask, Pending::Export(target)));
+    }
+
+    fn export_to(&mut self, dir: &Path, target: Format) {
+        match self.files.write_site(dir, self.doc.site(), target) {
             Ok(count) => {
                 let written = written(count);
                 let mut message = written.clone();
@@ -617,7 +627,7 @@ impl App {
                     self.finish(ctx, after);
                 }
             }
-            (Pending::Export, Answer::Path(dir)) => self.export_to(&dir),
+            (Pending::Export(target), Answer::Path(dir)) => self.export_to(&dir, target),
             (Pending::Discard(after), Answer::Choice(Choice::Save)) => self.save(ctx, after),
             (Pending::Discard(after), Answer::Choice(Choice::DontSave)) => self.finish(ctx, after),
             _ => self.status = tr("Cancelled.").to_owned(),
@@ -680,6 +690,7 @@ impl App {
         self.box_modal(&ctx);
         self.layout_modal(&ctx);
         self.preferences_modal(&ctx);
+        self.export_modal(&ctx);
         self.announce_selection(&said);
     }
 

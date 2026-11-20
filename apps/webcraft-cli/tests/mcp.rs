@@ -51,7 +51,7 @@ impl Files for NoFiles {
     fn write(&mut self, _: &Path, _: &str) -> Result<(), String> {
         Err("no files in this test".into())
     }
-    fn write_site(&mut self, _: &Path, _: &Site) -> Result<usize, String> {
+    fn write_site(&mut self, _: &Path, _: &Site, _: webcraft_ui::Target) -> Result<usize, String> {
         Err("no files in this test".into())
     }
     fn tell(&mut self, _: &str) {}
