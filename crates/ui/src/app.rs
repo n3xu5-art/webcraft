@@ -22,6 +22,7 @@ use crate::fits::FitsCache;
 use crate::layers::{ImageDialog, LayersState, element_at};
 use crate::layout_dialog::{Back, LayoutDialog};
 use crate::pages::PagesState;
+use crate::preferences::{AgentsState, PrefsDialog};
 use crate::problems::ProblemsState;
 use crate::properties::PropertiesState;
 use crate::regions::Region;
@@ -101,6 +102,10 @@ pub struct App {
     /// The Box dialog (Insert → Box…) and the Lay out dialog, while they are open.
     pub(crate) box_dialog: Option<BoxDialog>,
     pub(crate) layout_dialog: Option<LayoutDialog>,
+    /// The Preferences dialog, while it is open.
+    pub(crate) prefs_dialog: Option<PrefsDialog>,
+    /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
+    pub(crate) agents: AgentsState,
     /// The sizes of the three resizable areas, as of the last frame.
     areas: AreaSizes,
     /// The sizes were set from outside (a command, or `set_area_sizes`): the panels take them at
@@ -113,7 +118,7 @@ pub struct App {
     /// The code area's own state: the files as last written, and where it has scrolled to.
     pub(crate) code: CodeState,
     /// The selection as of the last frame, and the document it was in, to say when it changes.
-    announced: (u64, Option<ElementPath>),
+    pub(crate) announced: (u64, Option<ElementPath>),
     /// What fits the selection, as last worked out.
     pub(crate) fits: FitsCache,
 }
@@ -148,6 +153,8 @@ impl App {
             site_dialog: None,
             box_dialog: None,
             layout_dialog: None,
+            prefs_dialog: None,
+            agents: AgentsState::default(),
             areas: AreaSizes::default(),
             areas_set: false,
             props: PropertiesState::default(),
@@ -181,7 +188,9 @@ impl App {
     /// changes.
     pub fn title(&self) -> String {
         let name = &self.doc.site().name;
-        if self.is_edited() { format!("{name} ({}) — {}", tr("edited"), tr("WebCraft")) } else { format!("{name} — {}", tr("WebCraft")) }
+        let title =
+            if self.is_edited() { format!("{name} ({}) — {}", tr("edited"), tr("WebCraft")) } else { format!("{name} — {}", tr("WebCraft")) };
+        if self.agents.connected { format!("{title} — {}", tr("Agents connected")) } else { title }
     }
 
     /// The area that has the keyboard, once F6 or a click has put it in one.
@@ -217,6 +226,7 @@ impl App {
             || self.site_dialog.is_some()
             || self.box_dialog.is_some()
             || self.layout_dialog.is_some()
+            || self.prefs_dialog.is_some()
     }
 
     /// A number that changes whenever the menus would look different, for syncing a native menu.
@@ -282,6 +292,7 @@ impl App {
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
+            commands::EDIT_PREFERENCES => self.open_preferences(),
             commands::SITE_ADD_PAGE
             | commands::SITE_RENAME_PAGE
             | commands::SITE_REMOVE_PAGE
@@ -668,6 +679,7 @@ impl App {
         self.site_modal(&ctx);
         self.box_modal(&ctx);
         self.layout_modal(&ctx);
+        self.preferences_modal(&ctx);
         self.announce_selection(&said);
     }
 

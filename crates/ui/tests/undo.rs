@@ -77,10 +77,12 @@ fn the_edit_menu_runs_undo_from_the_keyboard() {
     rename(&mut harness, "Content");
     press(&mut harness, Key::F10);
     press(&mut harness, Key::ArrowRight);
+    // Opening the menu with Down puts the keyboard on its first enabled item, Undo. (Edit has another
+    // enabled item now, Preferences…, so a second Down would move on to it; the accessibility tree
+    // shows the item a frame after the menu has it, so what is asserted is what Enter then does.)
     press(&mut harness, Key::ArrowDown);
-    press(&mut harness, Key::ArrowDown);
-    assert!(harness.get_by_role_and_label(Role::MenuItem, "Undo").accesskit_node().is_focused());
     press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().status(), "Undone.");
     assert_eq!(name(&harness), "");
 }
 

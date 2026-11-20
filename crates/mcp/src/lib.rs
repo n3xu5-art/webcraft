@@ -8,13 +8,25 @@
 //! A schema says what a program should write. Reading is looser by design (a field this release does
 //! not know is ignored, so newer files still open) and nothing is trusted because it matches: every
 //! command is still judged by `Document::apply`, and every file by `webcraft_model::file::from_json`.
-//! The WC-11b server will live here too.
+//!
+//! The MCP server is here too (WC-11b): [`tool_list`] is what an agent is offered, [`WebTools`] serves it
+//! over stdio, and [`Config`] says how the CLI finds the open window (`live`). A tool call goes to the
+//! person's open WebCraft window over craft-control's loopback channel and is answered by
+//! `webcraft_ui::App::control`; there is no second way to edit a site.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod command;
 mod file;
+mod live;
 mod model;
 mod parts;
+mod settings;
+mod tools;
+mod window;
 
 pub use command::command_schema;
 pub use file::file_schema;
+pub use live::{Config, HEADLESS, NOT_ALLOWED, WebTools, channel, serve};
+pub use settings::{APP_ID, AgentPrefs, read_agent_settings, settings_dir, webcraft_agent_defaults};
+pub use tools::{MAX_COMMANDS, TOOL_NAMES, effect, tool_list};
+pub use window::{WindowProtocol, handle, hub};

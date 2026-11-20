@@ -260,7 +260,8 @@ pub(crate) fn excerpt(text: &str) -> String {
     out
 }
 
-fn tag_name(tag: &Tag) -> String {
+/// The HTML name of a tag: `h2`, `nav`, `a`.
+pub(crate) fn tag_name(tag: &Tag) -> String {
     let name = match tag {
         Tag::Heading(level) => return format!("h{}", (*level).clamp(1, 6)),
         Tag::Header => "header",

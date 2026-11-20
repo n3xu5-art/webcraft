@@ -3,6 +3,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
+mod agents;
 mod desktop;
 mod prefs;
 
@@ -15,6 +16,7 @@ use craft_dialogs::Dialogs;
 use craft_settings::{Location, SettingsStore};
 use webcraft_ui::{App, AreaSizes, Files, tr};
 
+use crate::agents::Agents;
 use crate::desktop::{Desktop, Shared};
 use crate::prefs::Prefs;
 
@@ -25,6 +27,8 @@ struct Editor {
     prefs: SettingsStore<Prefs>,
     /// The area sizes as last written to the settings file.
     sizes_flushed: Option<AreaSizes>,
+    /// Agents that may use the window: the control server while the person allows it.
+    agents: Agents,
     /// The macOS menu bar, once installed.
     #[cfg(target_os = "macos")]
     menu: Option<craft_menu::NativeMenu>,
@@ -39,6 +43,31 @@ impl Editor {
             if let Err(why) = self.prefs.flush() {
                 eprintln!("{}: {why}", tr("WebCraft couldn't remember the recent files"));
             }
+        }
+    }
+}
+
+impl Editor {
+    /// Agents, once a frame: remembers a change made in Preferences, starts or stops listening to
+    /// match what the person and the launcher allow, and answers the requests that came in, on this
+    /// thread, through the editor's own `App::control`.
+    fn serve_agents(&mut self, ctx: &egui::Context) {
+        if let Some(change) = self.app.take_agent_settings_change() {
+            self.prefs.update(|p| p.agents = change);
+            // At once, not after the debounce: `webcraft-cli mcp` reads the file before each call.
+            if let Err(why) = self.prefs.flush() {
+                eprintln!("{}: {why}", tr("WebCraft couldn't remember the agent settings"));
+            }
+        }
+        if let Some(problem) = self.agents.sync(&self.prefs.get().agents) {
+            self.app.set_status(&problem);
+        }
+        self.app.set_agents_switch(self.agents.switch_on());
+        let app = &mut self.app;
+        self.agents.poll(|method, params| app.control(method, params));
+        self.app.set_agents_connected(self.agents.connected());
+        if let Some(after) = self.agents.next_check() {
+            ctx.request_repaint_after(after);
         }
     }
 }
@@ -66,6 +95,7 @@ impl eframe::App for Editor {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.app.close_requested(ctx);
         craft_quit::on_close_request(ctx);
+        self.serve_agents(ctx);
     }
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
@@ -103,6 +133,7 @@ impl eframe::App for Editor {
     }
 
     fn on_exit(&mut self) {
+        self.agents.shutdown();
         if let Err(why) = self.prefs.flush() {
             eprintln!("{}: {why}", tr("WebCraft couldn't remember the recent files"));
         }
@@ -151,6 +182,7 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
     let mut app = App::new(files);
     app.set_recent(prefs.recent.clone());
     app.set_area_sizes(prefs.area_sizes());
+    app.set_agent_settings(prefs.agents.clone());
     if let Some(path) = open {
         app.open_file(path);
     }
@@ -188,6 +220,8 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             // A dialog that answers from another thread wakes the window.
             let ctx = cc.egui_ctx.clone();
+            let wake = cc.egui_ctx.clone();
+            let agents = Agents::start(prefs.dir().map(Path::to_owned), move || wake.request_repaint());
             let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(move || ctx.request_repaint()))));
             #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
             let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get(), open.as_deref(), width.as_deref(), select.as_deref());
@@ -208,6 +242,7 @@ fn main() -> eframe::Result {
                 dialogs,
                 prefs,
                 sizes_flushed,
+                agents,
                 #[cfg(target_os = "macos")]
                 menu,
             }))

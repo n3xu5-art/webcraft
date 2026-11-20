@@ -20,9 +20,9 @@ use crate::tr;
 pub(crate) struct ProblemRow {
     pub(crate) sentence: String,
     /// The index of the problem's page.
-    page: usize,
+    pub(crate) page: usize,
     /// The element it is about, if it is about one.
-    path: Option<ElementPath>,
+    pub(crate) path: Option<ElementPath>,
 }
 
 /// One thing the importer or the folder read left out, as the "Not kept when opening" group shows
@@ -105,7 +105,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
 
 impl App {
     /// The problems of the current revision, cached per revision.
-    fn problem_rows(&mut self) -> &[ProblemRow] {
+    pub(crate) fn problem_rows(&mut self) -> &[ProblemRow] {
         let key = (self.generation, self.doc.revision());
         if !self.problem_state.cached.as_ref().is_some_and(|p| (p.generation, p.revision) == key) {
             let site = self.doc.site();

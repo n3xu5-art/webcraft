@@ -1,11 +1,12 @@
 //! What WebCraft remembers between runs.
 
+use craft_control::agents::AgentSettings;
 use craft_settings::Settings;
 use serde::{Deserialize, Serialize};
 use webcraft_ui::AreaSizes;
 
 /// The settings file's contents. Missing keys fall back to these defaults.
-#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Prefs {
     /// Full paths of the files opened or saved most recently, the newest first (at most five).
@@ -17,6 +18,15 @@ pub struct Prefs {
     pub right_width: Option<f32>,
     /// The height of the bottom area (Code and Problems), in points.
     pub bottom_height: Option<f32>,
+    /// Whether agents may use the window and what to do when it is closed: the `[agents]` section,
+    /// in the camelCase craft-control writes it. `webcraft-cli mcp` reads this one section.
+    pub agents: AgentSettings,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs { recent: Vec::new(), left_width: None, right_width: None, bottom_height: None, agents: webcraft_mcp::webcraft_agent_defaults() }
+    }
 }
 
 impl Prefs {
@@ -73,5 +83,29 @@ mod tests {
         // A value that is missing or out of range falls back to that area's default.
         let odd = Prefs { left_width: Some(5000.0), right_width: None, bottom_height: Some(f32::NAN), ..Prefs::default() };
         assert_eq!(odd.area_sizes(), AreaSizes::default());
+    }
+
+    #[test]
+    fn the_agent_settings_survive_a_restart_and_the_cli_reads_what_the_app_wrote() {
+        use craft_control::agents::WhenAppClosed;
+
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch/prefs-agents");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut store, _) = SettingsStore::<Prefs>::open_at(&dir);
+        assert!(!store.get().agents.allow_agent_control, "agents are off until the person turns them on in Preferences");
+        assert_eq!(webcraft_mcp::read_agent_settings(&dir), store.get().agents, "no file yet: the same defaults on both sides");
+
+        let mut agents = store.get().agents.clone();
+        agents.allow_agent_control = true;
+        agents.when_app_closed = WhenAppClosed::Error;
+        store.update(|p| p.agents = agents.clone());
+        assert!(store.flush().is_ok());
+        let (again, _) = SettingsStore::<Prefs>::open_at(&dir);
+        assert_eq!(again.get().agents, agents);
+        // The CLI reads the one section the app wrote, from the same folder, in the same names.
+        assert_eq!(webcraft_mcp::read_agent_settings(&dir), agents);
+        let text = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+        assert!(text.contains("[agents]") && text.contains("allowAgentControl = true") && text.contains("whenAppClosed = \"error\""), "{text}");
+        assert_eq!(<Prefs as Settings>::APP_ID, webcraft_mcp::APP_ID, "one folder for both");
     }
 }

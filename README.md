@@ -49,4 +49,41 @@ The formats are published as JSON Schema (draft 2020-12) in `docs/schema/`:
 A schema says what to write; a command or file that matches it can still be refused, by the same
 checks the editor makes.
 
+### An agent in your open window
+
+`webcraft-cli mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, so an AI agent can edit
+the site you have open in the WebCraft window, the way the other Craft apps work with agents: every
+change shows in the window, is said in its status line ("An agent: Added: Box (after Intro)") and is
+one undo step like any change of yours. Add it to an MCP client as a command, with no port, token or
+folder in its configuration:
+
+```json
+{"mcpServers": {"webcraft": {"command": "webcraft-cli", "args": ["mcp"]}}}
+```
+
+The tools (each says in its description what it changes; none takes a file):
+
+| Tool | What it does |
+|---|---|
+| `outline` | The site's pages, the open page, the selection, and a page's element tree with paths, tags, names and text excerpts. Reads only. |
+| `get_element` | One element, as the site file holds it. Reads only. |
+| `apply` | An array of the commands above, all or nothing; each is one undo step. Changes the site. |
+| `undo` | Undoes the last change in the window. Changes the site. |
+| `redo` | Redoes it. Changes the site. |
+| `select` | Selects an element, opening its page first, so you see what the agent means. Moves the selection and the open page only. |
+| `check` | The problems `check` finds, with pages and paths. Reads only. |
+| `fits` | What the editor offers for the selection (or an element): where Insert would put each item, which moves work, which tags it can become, and why not. Reads only. |
+| `page_html` | A page's HTML and the stylesheet as export writes them, from memory. Reads only; writes no file. |
+
+Agents get in only while you allow it. Edit → Preferences… has *Let agents use this window*, off
+until you turn it on, and what to do when WebCraft is closed: open it, or say that it is closed.
+Where the suite's agents flag is on, the ArtCraft Launcher's *Let AI agents use Craft apps* switch
+must name WebCraft as well. Turn either off and the next call is refused. While an agent has used the window lately its title says
+*Agents connected*. The window listens on loopback only; the control token is in a file only you can
+read, in WebCraft's settings folder, and nowhere else.
+
+Opening, saving, exporting and importing files, and working without a window, wait for the suite's
+shared folder lock (RFC-0015, `confine` in craft-libs): `webcraft-cli mcp --headless`, and a call
+with no window, answer with one sentence saying so.
+
 Licensed under either of MIT or Apache-2.0, at your option.

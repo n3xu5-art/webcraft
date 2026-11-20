@@ -809,6 +809,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-ai-agents"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-ai-integrations?rev=d94a3593adcff504eaaad9e5aee4c84fd2f07a72#d94a3593adcff504eaaad9e5aee4c84fd2f07a72"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-atomic"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=62f7a7e4777d9b60f55a18a8865c73bb12297f38#62f7a7e4777d9b60f55a18a8865c73bb12297f38"
@@ -825,6 +835,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-control"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=62f7a7e4777d9b60f55a18a8865c73bb12297f38#62f7a7e4777d9b60f55a18a8865c73bb12297f38"
+dependencies = [
+ "craft-ai-agents",
+ "craft-atomic",
+ "craft-flags",
+ "getrandom 0.3.4",
+ "log",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-dialogs"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=62f7a7e4777d9b60f55a18a8865c73bb12297f38#62f7a7e4777d9b60f55a18a8865c73bb12297f38"
@@ -835,6 +859,16 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "raw-window-handle",
  "rfd",
+]
+
+[[package]]
+name = "craft-flags"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=62f7a7e4777d9b60f55a18a8865c73bb12297f38#62f7a7e4777d9b60f55a18a8865c73bb12297f38"
+dependencies = [
+ "craft-atomic",
+ "dirs",
+ "toml_edit",
 ]
 
 [[package]]
@@ -4079,6 +4113,7 @@ dependencies = [
 name = "webcraft"
 version = "0.0.1"
 dependencies = [
+ "craft-control",
  "craft-dialogs",
  "craft-menu",
  "craft-quit",
@@ -4087,9 +4122,11 @@ dependencies = [
  "eframe",
  "egui",
  "serde",
+ "serde_json",
  "webcraft-edit",
  "webcraft-export",
  "webcraft-import",
+ "webcraft-mcp",
  "webcraft-model",
  "webcraft-ui",
 ]
@@ -4099,12 +4136,14 @@ name = "webcraft-cli"
 version = "0.0.1"
 dependencies = [
  "clap",
+ "craft-control",
  "serde_json",
  "webcraft-edit",
  "webcraft-export",
  "webcraft-import",
  "webcraft-mcp",
  "webcraft-model",
+ "webcraft-ui",
 ]
 
 [[package]]
@@ -4151,8 +4190,11 @@ dependencies = [
 name = "webcraft-mcp"
 version = "0.0.1"
 dependencies = [
+ "craft-control",
  "craft-mcp-server",
+ "craft-settings",
  "proptest",
+ "serde",
  "serde_json",
  "webcraft-edit",
  "webcraft-model",
@@ -4197,11 +4239,14 @@ dependencies = [
 name = "webcraft-ui"
 version = "0.0.1"
 dependencies = [
+ "craft-control",
  "craft-keymap",
  "craft-menu",
  "craft-ui",
  "egui",
  "egui_kittest",
+ "serde",
+ "serde_json",
  "webcraft-edit",
  "webcraft-export",
  "webcraft-import",

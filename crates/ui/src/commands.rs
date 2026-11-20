@@ -21,6 +21,7 @@ pub const FILE_EXPORT: &str = "file.export";
 pub const EDIT_UNDO: &str = "edit.undo";
 pub const EDIT_REDO: &str = "edit.redo";
 pub const EDIT_LAY_OUT: &str = "edit.lay_out";
+pub const EDIT_PREFERENCES: &str = "edit.preferences";
 pub const VIEW_CODE: &str = "view.code";
 pub const VIEW_PROBLEMS: &str = "view.problems";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
@@ -110,6 +111,8 @@ pub fn keymap(platform: Platform) -> Keymap {
     }
     // Ctrl+L: no other command, no platform or text-field binding uses it.
     add(EDIT_LAY_OUT, tr("Lay out drawing…"), tr("Edit"), false, &["Cmd+L"]);
+    // No chord: Cmd+, is the platform's on macOS, which its menu bar adds for the Settings role.
+    add(EDIT_PREFERENCES, tr("Preferences…"), tr("Edit"), false, &[]);
     add(VIEW_CODE, tr("Code"), tr("View"), true, &["Cmd+Shift+K"]);
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
@@ -194,6 +197,8 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(ELEMENT_MOVE_IN, tr("Move In")),
             Node::Separator,
             item(EDIT_LAY_OUT, tr("Lay out drawing…")),
+            Node::Separator,
+            Node::Item(Item::new(EDIT_PREFERENCES, tr("Preferences…")).role(ItemRole::Settings)),
         ],
     )
     .role(MenuRole::Edit);

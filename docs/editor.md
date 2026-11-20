@@ -30,8 +30,8 @@ code view, opening existing HTML (WC-08), design tokens (WC-05).
 | `crates/preview` (new) | Lays a page out at a width, from `style`, with `taffy`; returns a box per element | model, style, taffy |
 | `crates/ui` (new) | The egui panels; reads `edit`, sends it commands | edit, preview, export, craft-libs shell crates |
 | `apps/webcraft` (new) | The desktop window: eframe, the shell crates, files | ui |
-| `crates/mcp` (new) | The schemas of a command and of a file for agents and scripts; the MCP server later | craft-mcp-server |
-| `apps/webcraft-cli` | The command line (exists): export, check, apply, import, schema | model, export, edit, import, mcp |
+| `crates/mcp` (new) | The schemas of a command and of a file for agents and scripts; the MCP tools and the CLI's side of the open-window route (WC-11b) | craft-mcp-server, craft-control |
+| `apps/webcraft-cli` | The command line (exists): export, check, apply, import, schema, mcp | model, export, edit, import, mcp |
 
 Two rules hold the edges:
 
@@ -130,6 +130,22 @@ tries the command on a copy of the document and reads the answer, once per selec
 "decorative"; a link needs a target; a header cell needs a scope) opens a small dialog asking for
 it, so the model never holds an image without an alt decision (`AGENTS.md`). Changing away keeps
 the text and children.
+
+**Agents in the window (WC-11b).** An AI agent reaches the open window through `webcraft-cli mcp`,
+on craft-control's loopback channel (`README.md`, "Scripts and agents", has the tools). The window's
+side is `App::control(method, params)`: a plain function of the editor that runs a tool on the open
+document, called on the window's own thread for each request that arrives. It changes the site only
+through `App::apply`, the call the menus make, so `Document::apply` is the one judge; what fits where
+is the same trial as Insert's. Each change is said in the status line ("An agent: Added: Box (after
+Intro)"), is one undo step per command, and a refused command in an `apply` puts the whole call
+back. While the person has a dialog open, the tools that change anything wait. The desktop app
+listens only while the person allows it (Edit → Preferences…, off until turned on; and, where the
+suite's agents flag is on, the ArtCraft Launcher's switch),
+with a fresh token in an owner-only file, and stops and removes its connection file when either is
+turned off and when it quits. The window title says *Agents connected* while an agent has used the
+window in the last five minutes: the control server counts no connections, so use is what shows.
+No tool opens, saves, exports or imports a file; those wait for the suite's shared folder lock
+(WC-11c).
 
 ## 5. Accessibility of the editor itself
 

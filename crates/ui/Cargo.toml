@@ -18,6 +18,9 @@ egui = { workspace = true }
 craft-menu = { workspace = true }
 craft-keymap = { workspace = true }
 craft-ui = { workspace = true }
+craft-control = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true }

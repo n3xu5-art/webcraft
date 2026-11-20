@@ -19,5 +19,10 @@ webcraft-import = { workspace = true }
 webcraft-mcp = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+# The end-to-end test of `mcp` stands up a window's side: the control server, and the editor's own `App::control`.
+craft-control = { workspace = true }
+webcraft-ui = { workspace = true }
+
 [lints]
 workspace = true

@@ -126,6 +126,17 @@ impl App {
         self.code.shown = Some(Shown { key, result });
     }
 
+    /// The open page's HTML file name and text and the stylesheet's text, as the Code area shows
+    /// them (written once per revision), or the sentence saying why the page can't be written.
+    pub(crate) fn code_texts(&mut self) -> Result<(String, String, String), String> {
+        self.refresh_code();
+        match self.code.shown.as_ref().map(|s| &s.result) {
+            Some(Ok(texts)) => Ok((texts.html_name.clone(), texts.html.clone(), texts.css.clone())),
+            Some(Err(why)) => Err(why.clone()),
+            None => Err(tr("The page can't be written yet.").to_owned()),
+        }
+    }
+
     /// The Code area's contents.
     pub(crate) fn code(&mut self, ui: &mut Ui) {
         self.refresh_code();

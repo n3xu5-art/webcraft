@@ -5,6 +5,7 @@
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
 //! - `schema command|file` prints the JSON Schema of a command or of a site file.
+//! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
 //! Everything that comes from a file is hostile: sizes are limited, nothing is trusted because it
 //! parsed (every command is judged by `webcraft_edit::Document::apply`), and nothing panics.
@@ -81,6 +82,12 @@ enum Command {
         /// Which one
         which: Which,
     },
+    /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
+    Mcp {
+        /// Don't look for the window: answer every call with a sentence saying it is needed
+        #[arg(long)]
+        headless: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -91,6 +98,7 @@ fn main() -> ExitCode {
         Command::Apply { site, commands, out, page } => run::apply(&site, &commands, out.as_deref(), page.as_deref()),
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),
+        Command::Mcp { headless } => run::mcp(headless),
     };
     match result {
         Ok(code) => code,

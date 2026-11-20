@@ -147,6 +147,21 @@ pub fn import(folder: &Path, out: &Path, json: bool) -> Outcome {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Serves the MCP tools on stdin and stdout until the client closes them. Only protocol messages
+/// go to stdout; anything else goes to stderr.
+pub fn mcp(headless: bool) -> Outcome {
+    let tools = if headless {
+        webcraft_mcp::WebTools::headless()
+    } else {
+        let dir =
+            webcraft_mcp::settings_dir().ok_or("WebCraft keeps no settings here (WEBCRAFT_CONFIG_DIR is empty), so there is no window to find")?;
+        let cli = std::env::current_exe().unwrap_or_default();
+        webcraft_mcp::WebTools::new(webcraft_mcp::Config::from_environment(dir, &cli))
+    };
+    webcraft_mcp::serve(tools, std::io::stdin().lock(), std::io::stdout().lock()).map_err(|e| format!("the MCP session ended: {e}"))?;
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn schema(which: Which) -> Outcome {
     let schema = match which {
         Which::Command => webcraft_mcp::command_schema(),
