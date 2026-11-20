@@ -1513,7 +1513,7 @@ each is in `crates/import/tests/limits.rs`). Most are harmless: a stack's `main:
 page link; `Alt::Text("")` reads as decorative; page order, unused tokens, breakpoints that change
 nothing and text whitespace aren't in the files. Three are worth a brief:
 - **A `p`, heading or `li` holding a block element** is written, and is invalid HTML: browsers
-  close the `p` first. The model or `edit` should refuse it: WC-10.
+  close the `p` first. The model or `edit` should refuse it: WC-10 (**done** in WC-10a).
 - **Font sizes** are rounded to four places of `rem`, so 12.5 px reads back as 12.5008.
 - **A page with an empty title** is written with the site's name; the site name has no other place
   in the files.
@@ -1525,7 +1525,7 @@ another page: a `div` in a `p` (the `p` closes first), a `div` straight in a `ul
 table. "The output is the product" and "invalid states unrepresentable" (`AGENTS.md`) both say the
 model should refuse these. HTML's content model, for the tags the model has, is the rule.
 
-### WC-10a: content rules in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-10a: content rules in the core crates · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`3f58b15`)
 
 **May change:** `crates/model/` (new `src/content.rs`); `crates/edit/src/apply.rs` and tests;
 `crates/export/src/lib.rs` and tests; `crates/import/src/` and tests; `crates/reflow` not at all;
