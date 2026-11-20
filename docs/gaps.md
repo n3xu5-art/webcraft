@@ -1839,7 +1839,7 @@ WC-12a the site IR and shared parts; 12b template targets (Eleventy, Hugo, Jekyl
 12c component targets (React, Vue, Svelte, Solid, Web Components); 12d Tailwind out and in; 12e DTCG
 tokens and n3xu5 themes. Briefed in turn.
 
-### WC-12a: the site IR and shared parts (`crates/export`) · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-12a: the site IR and shared parts (`crates/export`) · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`881e231`)
 
 `docs/design.md` §11.3: one intermediate form of the exported site that every target renders: the
 HTML writer today, templates and components next (WC-12b, 12c). Export stops writing HTML text while
