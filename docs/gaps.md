@@ -1839,6 +1839,57 @@ WC-12a the site IR and shared parts; 12b template targets (Eleventy, Hugo, Jekyl
 12c component targets (React, Vue, Svelte, Solid, Web Components); 12d Tailwind out and in; 12e DTCG
 tokens and n3xu5 themes. Briefed in turn.
 
+### WC-12a: the site IR and shared parts (`crates/export`) · Sonnet (every line outside tests reviewed by the strongest model)
+
+`docs/design.md` §11.3: one intermediate form of the exported site that every target renders: the
+HTML writer today, templates and components next (WC-12b, 12c). Export stops writing HTML text while
+it walks the model; it builds the IR, and the HTML writer renders it. The golden files are the proof
+that nothing changed.
+
+**May change:** `crates/export/` (`src/lib.rs` split as needed: new `src/ir.rs` for the IR and
+shared parts, `src/html.rs` for the HTML renderer; tests); `docs/design.md` §11.3 (a short
+"As built" paragraph). Not the model, style, the golden files, or anything outside export.
+
+**Read first:** `docs/design.md` §5 and §11; `crates/export/src/lib.rs` (`export_with_map`,
+`PageOut` and how it writes elements and records the line map, `tag`, `href`, `Css` and the class
+naming, `document_head`, `document`); `crates/export/tests/` (golden, map, classes, colours, sizes).
+
+1. **The IR** (`export::ir`, public, no serde needed yet):
+   - `SiteIr { lang, pages: Vec<PageIr>, parts: Vec<Part>, layout: Option<LayoutIr>, stylesheet:
+     String, css_map: BTreeMap<String, Vec<Lines>> }`.
+   - `PageIr { slug, title, file /* "about.html" */, body: Vec<Node> }`; `Node::Element(ElementIr)` and
+     `Node::Text(String)` (raw text, not escaped: each target escapes for its own syntax);
+     `ElementIr { tag: &'static str /* "header" */, attrs: Vec<(String, String)> /* raw values,
+     in the order export writes them: class first, then the tag's own */, children: Vec<Node>,
+     path: Vec<usize> /* the model path, for the map */, void: bool }`.
+   - Built by the code that now writes HTML (`PageOut`'s walk, the class names from `Css`, links
+     resolved by `href`), with every check and refusal it makes today, in the same order.
+2. **The HTML renderer** (`export::html`): renders a `SiteIr` to exactly today's files and line map
+   (`export` and `export_with_map` keep their signatures and results). Escaping stays craft-html's.
+3. **Shared parts.** After the pages are built, the leading run of the body's top-level elements
+   that is the same on **every** page (equal `ElementIr` trees, ignoring `path`), and likewise the
+   trailing run, become `Part`s (`Part { name /* from the layer name, else the tag */, node }`) and a
+   `LayoutIr { before: Vec<usize> /* part indices */, after: Vec<usize> }`; each `PageIr.body` keeps
+   all its elements (the HTML renderer doesn't use parts), and `PageIr` gains `content: Range<usize>`,
+   the part of `body` between the layout's runs. With one page, or nothing shared, `layout` is `None`
+   and `content` is the whole body. On the test site: the header is shared (both pages start with
+   it), the footer is not (only `index` has it).
+4. **Tests:** the golden files and the line map unchanged (the existing tests, untouched); the IR of
+   the test site: two pages, one part ("Site header"), `before = [0]`, `after = []`, each page's
+   `content` starting after the header; shared runs at both ends; a site where the first elements
+   differ on one page shares nothing; one page shares nothing; text and attribute values in the IR are
+   raw (an `&` in text is `&`, the HTML file has `&amp;`). A property test: for generated sites
+   (the import crate's round-trip strategy, if it can be reused without a dependency cycle; else a
+   small one here), rendering the IR equals what export wrote before this change (compare against a
+   copy of the old writer kept only in the test, or against the golden-style output of known sites:
+   say which in the report).
+
+**Don't:** change what export writes; add a target (WC-12b, 12c); share parts that differ in any
+attribute or text; make parts out of elements in the middle of a page.
+
+**Done when:** `cargo xtask ci` passes with the golden files untouched; the reviewer reads every
+line outside tests and the IR of the test site.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
