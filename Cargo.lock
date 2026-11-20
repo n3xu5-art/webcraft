@@ -4175,6 +4175,7 @@ dependencies = [
  "egui_kittest",
  "webcraft-edit",
  "webcraft-export",
+ "webcraft-import",
  "webcraft-model",
  "webcraft-preview",
  "webcraft-reflow",

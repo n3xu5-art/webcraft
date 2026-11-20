@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
-use webcraft_ui::{Answer, Ask, Choice, Files, tr};
+use webcraft_ui::{Answer, Ask, Choice, Files, SiteFiles, tr};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
@@ -19,6 +19,9 @@ const TOLD: Ask = Ask(0);
 
 /// The most a site file may be, so that a hostile or damaged file can't use all the memory.
 const MAX_SITE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The most `.html` files read from a folder, and the most text of them in all.
+const MAX_FOLDER_PAGES: usize = 500;
 
 pub struct Desktop {
     dialogs: Shared,
@@ -53,6 +56,12 @@ impl Files for Desktop {
         ask
     }
 
+    fn open_site_folder(&mut self) -> Ask {
+        let ask = self.next();
+        self.dialogs.borrow_mut().ask(FileDialog::folder().title(tr("Open a site folder")), ask);
+        ask
+    }
+
     fn export_folder(&mut self) -> Ask {
         let ask = self.next();
         self.dialogs.borrow_mut().ask(FileDialog::folder().title(tr("Export the site into a folder")), ask);
@@ -79,6 +88,77 @@ impl Files for Desktop {
             return Err(tr("the file is too big to be a site").to_owned());
         }
         Ok(text)
+    }
+
+    fn read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            names.push(entry.map_err(|e| e.to_string())?.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        let mut found = SiteFiles::default();
+        let mut html_files = 0usize;
+        let mut total = 0u64;
+        for name in &names {
+            let is_page = name.ends_with(".html");
+            let path = dir.join(name);
+            let kind = match fs::symlink_metadata(&path) {
+                Ok(meta) => meta,
+                Err(why) => {
+                    if is_page || name == "style.css" {
+                        found.skipped.push(format!("{name}: {why}"));
+                    }
+                    continue;
+                }
+            };
+            if kind.is_dir() {
+                found.skipped.push(format!("{name}: {}", tr("a folder, not read")));
+                continue;
+            }
+            if !is_page && name != "style.css" {
+                continue;
+            }
+            if kind.file_type().is_symlink() {
+                found.skipped.push(format!("{name}: {}", tr("a symbolic link, not read")));
+                continue;
+            }
+            if !kind.is_file() {
+                found.skipped.push(format!("{name}: {}", tr("not an ordinary file, not read")));
+                continue;
+            }
+            if is_page {
+                html_files += 1;
+                if html_files > MAX_FOLDER_PAGES {
+                    found.skipped.push(format!("{name}: {} {MAX_FOLDER_PAGES} {}", tr("more than"), tr("pages, not read")));
+                    continue;
+                }
+            }
+            if total.saturating_add(kind.len()) > MAX_SITE_BYTES {
+                found.skipped.push(format!("{name}: {}", tr("the files together would be too big, not read")));
+                continue;
+            }
+            match self.read(&path) {
+                Ok(text) => {
+                    total = total.saturating_add(u64::try_from(text.len()).unwrap_or(u64::MAX));
+                    if is_page {
+                        found.pages.push((name.clone(), text));
+                    } else {
+                        found.css = text;
+                    }
+                }
+                Err(why) => found.skipped.push(format!("{name}: {why}")),
+            }
+        }
+        if html_files == 0 {
+            return Err(format!("{} {}", tr("there are no .html files in"), dir.display()));
+        }
+        if found.pages.is_empty() {
+            return Err(format!("{} {}", tr("none of the .html files could be read in"), dir.display()));
+        }
+        if !names.iter().any(|n| n == "style.css") {
+            found.skipped.push(tr("no style.css").to_owned());
+        }
+        Ok(found)
     }
 
     /// Writes beside the file and renames over it, so that a crash or a full disk never leaves half
@@ -194,5 +274,57 @@ mod tests {
         let big = fs::File::create(&path).unwrap();
         big.set_len(MAX_SITE_BYTES + 1).unwrap();
         assert!(desktop().read(&path).is_err());
+    }
+
+    #[test]
+    fn a_site_folder_reads_its_pages_and_stylesheet_and_lists_what_it_skipped() {
+        let dir = scratch("folder");
+        assert!(fs::write(dir.join("index.html"), "<p>Home</p>").is_ok());
+        assert!(fs::write(dir.join("about.html"), "<p>About</p>").is_ok());
+        assert!(fs::write(dir.join("style.css"), "p { margin: 0 }").is_ok());
+        assert!(fs::write(dir.join("notes.txt"), "not a page").is_ok());
+        assert!(fs::create_dir_all(dir.join("images")).is_ok());
+        assert!(fs::write(dir.join("images/inside.html"), "<p>inside</p>").is_ok());
+        assert!(fs::write(dir.join("bad.html"), [0xff, 0xfe, 0x00]).is_ok());
+        #[cfg(unix)]
+        assert!(std::os::unix::fs::symlink(dir.join("index.html"), dir.join("link.html")).is_ok());
+
+        let found = desktop().read_site_folder(&dir);
+        let Ok(found) = found else { panic!("the folder reads: {found:?}") };
+        let mut names: Vec<&str> = found.pages.iter().map(|(n, _)| n.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["about.html", "index.html"], "no subfolder, no link, no non-HTML file, no unreadable file");
+        assert_eq!(found.css, "p { margin: 0 }");
+        assert!(found.skipped.iter().any(|s| s.starts_with("images: ")), "{:?}", found.skipped);
+        assert!(found.skipped.iter().any(|s| s.starts_with("bad.html: ")), "{:?}", found.skipped);
+        #[cfg(unix)]
+        assert!(found.skipped.iter().any(|s| s == "link.html: a symbolic link, not read"), "{:?}", found.skipped);
+        assert!(!found.skipped.iter().any(|s| s.contains("notes.txt") || s.contains("no style.css")), "{:?}", found.skipped);
+    }
+
+    #[test]
+    fn a_folder_without_a_stylesheet_says_so_and_one_without_pages_is_an_error() {
+        let dir = scratch("folder-plain");
+        assert!(fs::write(dir.join("index.html"), "<p>Home</p>").is_ok());
+        let found = desktop().read_site_folder(&dir);
+        assert!(found.as_ref().is_ok_and(|f| f.css.is_empty() && f.skipped == ["no style.css"]), "{found:?}");
+
+        let empty = scratch("folder-empty");
+        assert!(fs::write(empty.join("style.css"), "p {}").is_ok());
+        let error = desktop().read_site_folder(&empty);
+        assert!(error.as_ref().is_err_and(|e| e.starts_with("there are no .html files in ")), "{error:?}");
+        assert!(desktop().read_site_folder(&empty.join("missing")).is_err());
+    }
+
+    #[test]
+    fn a_folder_holds_at_most_500_pages() {
+        let dir = scratch("folder-many");
+        for n in 0..=MAX_FOLDER_PAGES {
+            assert!(fs::write(dir.join(format!("p{n:04}.html")), "<p>x</p>").is_ok());
+        }
+        let found = desktop().read_site_folder(&dir);
+        let Ok(found) = found else { panic!("the folder reads: {found:?}") };
+        assert_eq!(found.pages.len(), MAX_FOLDER_PAGES);
+        assert!(found.skipped.iter().any(|s| s.starts_with("p0500.html: more than 500 pages")), "{:?}", found.skipped);
     }
 }

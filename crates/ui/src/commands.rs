@@ -13,6 +13,7 @@ use crate::tr;
 
 pub const FILE_NEW: &str = "file.new";
 pub const FILE_OPEN: &str = "file.open";
+pub const FILE_OPEN_FOLDER: &str = "file.open_folder";
 pub const FILE_SAVE: &str = "file.save";
 pub const FILE_SAVE_AS: &str = "file.save_as";
 pub const FILE_EXPORT: &str = "file.export";
@@ -92,6 +93,7 @@ pub fn keymap(platform: Platform) -> Keymap {
     };
     add(FILE_NEW, tr("New"), tr("File"), false, &["Cmd+N"]);
     add(FILE_OPEN, tr("Open…"), tr("File"), false, &["Cmd+O"]);
+    add(FILE_OPEN_FOLDER, tr("Open Site Folder…"), tr("File"), false, &[]);
     add(FILE_SAVE, tr("Save"), tr("File"), false, &["Cmd+S"]);
     add(FILE_SAVE_AS, tr("Save As…"), tr("File"), false, &["Cmd+Shift+S"]);
     add(FILE_EXPORT, tr("Export…"), tr("File"), false, &["Cmd+E"]);
@@ -165,6 +167,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(FILE_NEW, tr("New")),
             item(FILE_OPEN, tr("Open…")),
             Node::submenu(tr("Open Recent"), recent),
+            item(FILE_OPEN_FOLDER, tr("Open Site Folder…")),
             Node::Separator,
             item(FILE_SAVE, tr("Save")),
             item(FILE_SAVE_AS, tr("Save As…")),

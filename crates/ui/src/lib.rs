@@ -32,7 +32,7 @@ pub use app::App;
 pub use areas::{Area, AreaSizes};
 pub use canvas::CanvasColours;
 pub use craft_keymap::{CommandRef, Platform};
-pub use files::{Answer, Ask, Choice, Files};
+pub use files::{Answer, Ask, Choice, Files, SiteFiles};
 pub use i18n::tr;
 pub use regions::Region;
 pub use site::blank_site;

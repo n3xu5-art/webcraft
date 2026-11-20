@@ -6,7 +6,8 @@ use egui::accesskit::Role;
 use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
 use webcraft_export::Problem;
-use webcraft_model::Mode;
+use webcraft_import::ImportReport;
+use webcraft_model::{Mode, Site};
 
 use crate::App;
 use crate::canvas;
@@ -24,6 +25,27 @@ pub(crate) struct ProblemRow {
     path: Option<ElementPath>,
 }
 
+/// One thing the importer or the folder read left out, as the "Not kept when opening" group shows
+/// it. It is about the files as they were read, not about the model, so it names a page at most.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NotKeptRow {
+    pub(crate) sentence: String,
+    /// The index of the page it is on, when there is one in the site.
+    page: Option<usize>,
+}
+
+/// The rows for what `report` and the folder's `skipped` sentences say wasn't kept: the report's
+/// first, in the order found, each as "file: what — why".
+pub(crate) fn not_kept_rows(site: &Site, report: &ImportReport, skipped: &[String]) -> Vec<NotKeptRow> {
+    let items = report.items.iter().map(|item| {
+        let file = if item.page.is_empty() { tr("style.css") } else { item.page.as_str() };
+        let page = item.page.strip_suffix(".html").and_then(|slug| site.pages.iter().position(|p| p.slug == slug));
+        NotKeptRow { sentence: format!("{file}: {} — {}", item.what, item.why), page }
+    });
+    let skipped = skipped.iter().map(|sentence| NotKeptRow { sentence: sentence.clone(), page: None });
+    items.chain(skipped).collect()
+}
+
 /// The problems of one revision of one document.
 pub(crate) struct Problems {
     generation: u64,
@@ -37,6 +59,11 @@ pub struct ProblemsState {
     pub(crate) cached: Option<Problems>,
     /// The row that has the ring.
     active: usize,
+    /// What opening a folder left out, shown above the problems until another site is opened.
+    /// Not part of the document, so never saved.
+    pub(crate) not_kept: Vec<NotKeptRow>,
+    /// The row of that group that has the ring.
+    not_kept_active: usize,
 }
 
 /// The sentence for `problem` on a page titled `title`.
@@ -104,28 +131,59 @@ impl App {
         self.problem_rows().iter().map(|r| r.sentence.clone()).collect()
     }
 
-    /// The Problems area's contents.
+    /// The Problems area's contents: what wasn't kept when the site was opened from a folder, if
+    /// anything, then what the check found.
     pub(crate) fn problems(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let sentences = self.problem_sentences();
-        if sentences.is_empty() {
+        let not_kept: Vec<String> = self.problem_state.not_kept.iter().map(|r| r.sentence.clone()).collect();
+        if sentences.is_empty() && not_kept.is_empty() {
             ui.label(tr("No problems found."));
             return;
         }
         let active = self.problem_state.active.min(sentences.len().saturating_sub(1));
         self.problem_state.active = active;
+        let kept_active = self.problem_state.not_kept_active.min(not_kept.len().saturating_sub(1));
+        self.problem_state.not_kept_active = kept_active;
         let listening = self.lists_listening(&ctx);
-        let events = ScrollArea::vertical()
+        let (kept_events, events) = ScrollArea::vertical()
             .auto_shrink([false, false])
             .id_salt("webcraft-problems-scroll")
             .show(ui, |ui| {
-                ListBox::new(tr("Problems in the site"), &sentences, Some(active))
-                    .roles(Role::List, Role::ListItem)
-                    .listening(listening)
-                    .reveal_active(true)
-                    .show(ui)
+                let mut kept_events = Vec::new();
+                if !not_kept.is_empty() {
+                    ui.strong(tr("Not kept when opening"));
+                    kept_events = ui
+                        .push_id("webcraft-not-kept", |ui| {
+                            ListBox::new(tr("Not kept when opening"), &not_kept, Some(kept_active))
+                                .roles(Role::List, Role::ListItem)
+                                .listening(listening)
+                                .reveal_active(true)
+                                .show(ui)
+                        })
+                        .inner;
+                    ui.strong(tr("Problems in the site"));
+                }
+                let events = if sentences.is_empty() {
+                    ui.label(tr("No problems found."));
+                    Vec::new()
+                } else {
+                    ListBox::new(tr("Problems in the site"), &sentences, Some(active))
+                        .roles(Role::List, Role::ListItem)
+                        .listening(listening)
+                        .reveal_active(true)
+                        .show(ui)
+                };
+                (kept_events, events)
             })
             .inner;
+        for event in kept_events {
+            match event {
+                Event::Move(index) => self.problem_state.not_kept_active = index,
+                Event::Activate(index) => self.open_not_kept(index),
+                Event::Delete(_) | Event::Shift(..) => {}
+            }
+        }
         for event in events {
             match event {
                 Event::Move(index) => self.problem_state.active = index,
@@ -133,6 +191,22 @@ impl App {
                 Event::Delete(_) | Event::Shift(..) => {}
             }
         }
+    }
+
+    /// Opens the page that row `index` of "Not kept when opening" names. It selects no element:
+    /// the row's place is in the file as read, which the model's tree doesn't always match.
+    fn open_not_kept(&mut self, index: usize) {
+        let Some(page) = self.problem_state.not_kept.get(index).map(|r| r.page) else { return };
+        let Some(page) = page else {
+            self.status = tr("That isn't on a page of the site.").to_owned();
+            return;
+        };
+        if let Err(why) = self.doc.set_page(page) {
+            self.fail(tr("Couldn't open the page"), why);
+            return;
+        }
+        let title = self.doc.open_page().map(|p| p.title.clone()).unwrap_or_default();
+        self.status = format!("{}: {title}", tr("Opened page"));
     }
 
     /// Opens the page of problem `index` and selects its element, or the page's first element.

@@ -34,6 +34,8 @@ enum After {
     New,
     /// Open this file, or ask which when `None`.
     Open(Option<PathBuf>),
+    /// Ask for a folder of HTML files and a stylesheet, and open it as a new site.
+    OpenFolder,
     Quit,
 }
 
@@ -41,6 +43,7 @@ enum After {
 #[derive(Clone, Debug, PartialEq)]
 enum Pending {
     Open,
+    OpenFolder,
     SaveAs(After),
     Export,
     Discard(After),
@@ -64,6 +67,9 @@ pub struct App {
     /// Counts the documents opened, so caches know a document was replaced.
     pub(crate) generation: u64,
     path: Option<PathBuf>,
+    /// The name of the folder the document was imported from, until it is saved or replaced: Save
+    /// suggests it as the file's name.
+    folder: Option<String>,
     /// The last save wrote nothing: the document counts as edited although `Document` says it is
     /// clean (it clears that before the file is written).
     files: Box<dyn Files>,
@@ -116,6 +122,7 @@ impl App {
             doc: Document::new(blank_site()),
             generation: 0,
             path: None,
+            folder: None,
             files,
             pending: Vec::new(),
             focus: None,
@@ -256,6 +263,7 @@ impl App {
         match command.id.as_str() {
             commands::FILE_NEW => self.guard(ctx, After::New),
             commands::FILE_OPEN => self.guard(ctx, After::Open(None)),
+            commands::FILE_OPEN_FOLDER => self.guard(ctx, After::OpenFolder),
             commands::FILE_SAVE => self.save(ctx, After::Nothing),
             commands::FILE_SAVE_AS => self.save_as(),
             commands::FILE_EXPORT => {
@@ -411,6 +419,10 @@ impl App {
                 let ask = self.files.open();
                 self.pending.push((ask, Pending::Open));
             }
+            After::OpenFolder => {
+                let ask = self.files.open_site_folder();
+                self.pending.push((ask, Pending::OpenFolder));
+            }
             After::Quit => {
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -424,6 +436,7 @@ impl App {
         self.doc = doc;
         self.generation = self.generation.wrapping_add(1);
         self.path = path;
+        self.folder = None;
         self.history = None;
         self.layers = LayersState::default();
         self.image = None;
@@ -464,6 +477,38 @@ impl App {
         }
     }
 
+    /// Reads the site folder `dir` and opens what it holds as a new, unsaved document on its first
+    /// page, with what the importer left out in Problems. A folder that can't be read changes
+    /// nothing.
+    fn open_folder(&mut self, dir: &Path) {
+        let files = match self.files.read_site_folder(dir) {
+            Ok(files) => files,
+            Err(why) => return self.fail(&format!("{} {}", tr("Couldn't open"), dir.display()), why),
+        };
+        let (mut site, report) = webcraft_import::import(&files.pages, &files.css);
+        if site.pages.is_empty() {
+            let why = report.items.first().map_or_else(|| tr("there are no pages in it").to_owned(), |item| format!("{}: {}", item.page, item.why));
+            return self.fail(&format!("{} {}", tr("Couldn't open"), dir.display()), why);
+        }
+        let folder = dir.file_name().map_or_else(|| dir.display().to_string(), |n| n.to_string_lossy().into_owned());
+        if site.name.trim().is_empty() {
+            site.name.clone_from(&folder);
+        }
+        let pages = site.pages.len();
+        let rows = crate::problems::not_kept_rows(&site, &report, &files.skipped);
+        let count = rows.len();
+        self.open_document(Document::new(site), None);
+        self.folder = Some(folder.clone());
+        self.problem_state.not_kept = rows;
+        let pages = if pages == 1 { tr("1 page").to_owned() } else { format!("{pages} {}", tr("pages")) };
+        let outcome = match count {
+            0 => tr("everything was kept.").to_owned(),
+            1 => tr("1 thing wasn't kept (see Problems).").to_owned(),
+            n => format!("{n} {}", tr("things weren't kept (see Problems).")),
+        };
+        self.status = format!("{} {pages} {} \"{folder}\"; {outcome}", tr("Opened"), tr("from"));
+    }
+
     fn save(&mut self, ctx: &Context, after: After) {
         match self.path.clone() {
             Some(path) => {
@@ -480,7 +525,8 @@ impl App {
     }
 
     fn save_as_then(&mut self, after: After) {
-        let suggested = format!("{}.webcraft", self.doc.site().name);
+        let name = self.folder.as_deref().unwrap_or(&self.doc.site().name);
+        let suggested = format!("{name}.webcraft");
         let ask = self.files.save_as(&suggested);
         self.pending.push((ask, Pending::SaveAs(after)));
     }
@@ -548,6 +594,7 @@ impl App {
         match (what, answer) {
             (_, Answer::Failed(why)) => self.fail(tr("Couldn't ask"), why),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
+            (Pending::OpenFolder, Answer::Path(dir)) => self.open_folder(&dir),
             (Pending::SaveAs(after), Answer::Path(path)) => {
                 if self.write_to(&path) {
                     self.finish(ctx, after);

@@ -23,7 +23,7 @@ pub enum Choice {
 /// The answer to an [`Ask`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
-    /// A file or folder was chosen (for `open`, `save_as` and `export_folder`).
+    /// A file or folder was chosen (for `open`, `save_as`, `open_site_folder` and `export_folder`).
     Path(PathBuf),
     /// The answer to `confirm_discard`.
     Choice(Choice),
@@ -33,6 +33,18 @@ pub enum Answer {
     Failed(String),
 }
 
+/// The files of a folder opened as a site (`docs/design.md` §10), as text, ready for the importer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SiteFiles {
+    /// Each `.html` file in the folder: its file name and its text.
+    pub pages: Vec<(String, String)>,
+    /// The text of `style.css` beside them; empty when there is none.
+    pub css: String,
+    /// What in the folder was not read, as sentences (a symbolic link, a subfolder, a file over a
+    /// limit, no `style.css`).
+    pub skipped: Vec<String>,
+}
+
 /// File actions that don't block: a request is made now and answered on a later frame, as
 /// `craft-dialogs` does.
 pub trait Files {
@@ -40,6 +52,9 @@ pub trait Files {
     fn open(&mut self) -> Ask;
     /// Asks where to save, suggesting the file name `suggested`.
     fn save_as(&mut self, suggested: &str) -> Ask;
+    /// Asks for the folder of a site to open (`.html` files and a `style.css`). Answered with
+    /// [`Answer::Path`] or [`Answer::Cancelled`].
+    fn open_site_folder(&mut self) -> Ask;
     /// Asks for the folder to export the site into.
     fn export_folder(&mut self) -> Ask;
     /// Asks whether to save, discard or keep the unsaved changes to `name`. Answered with
@@ -47,6 +62,9 @@ pub trait Files {
     fn confirm_discard(&mut self, name: &str) -> Ask;
     /// The text of a file, or why it can't be read.
     fn read(&mut self, path: &Path) -> Result<String, String>;
+    /// The `.html` files directly in `dir` and its `style.css`, or why they can't be read. A folder
+    /// with no `.html` file is an error.
+    fn read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String>;
     /// Writes a file, or says why it can't.
     fn write(&mut self, path: &Path, text: &str) -> Result<(), String>;
     /// Writes the site as HTML and CSS files into `dir`; the number of files written.

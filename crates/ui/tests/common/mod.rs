@@ -15,13 +15,13 @@ use egui_kittest::{Harness, kittest::NodeT};
 use webcraft_model::Site;
 
 pub mod slice;
-use webcraft_ui::{Answer, App, Ask, Files, Region};
+use webcraft_ui::{Answer, App, Ask, Files, Region, SiteFiles};
 
 /// What the fake was asked, and what it was told to answer.
 #[derive(Default)]
 pub struct Log {
     next: u64,
-    /// The kind of each question asked, in order: `open`, `save_as`, `export_folder`,
+    /// The kind of each question asked, in order: `open`, `open_folder`, `save_as`, `export_folder`,
     /// `confirm_discard`.
     pub asks: Vec<String>,
     /// The name or file name each question carried.
@@ -31,6 +31,8 @@ pub struct Log {
     ready: Vec<(Ask, Answer)>,
     /// Files that can be read.
     pub files: HashMap<PathBuf, String>,
+    /// What `read_site_folder` gives for a folder: the files, or the error sentence.
+    pub folders: HashMap<PathBuf, Result<SiteFiles, String>>,
     /// Files written, in order.
     pub written: Vec<(PathBuf, String)>,
     /// Folders the site was exported into.
@@ -70,6 +72,9 @@ impl Files for Fake {
     fn save_as(&mut self, suggested: &str) -> Ask {
         self.ask("save_as", suggested)
     }
+    fn open_site_folder(&mut self) -> Ask {
+        self.ask("open_folder", "")
+    }
     fn export_folder(&mut self) -> Ask {
         self.ask("export_folder", "")
     }
@@ -78,6 +83,9 @@ impl Files for Fake {
     }
     fn read(&mut self, path: &Path) -> Result<String, String> {
         self.0.borrow().files.get(path).cloned().ok_or_else(|| "no such file".to_owned())
+    }
+    fn read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String> {
+        self.0.borrow().folders.get(dir).cloned().unwrap_or_else(|| Err("no such folder".to_owned()))
     }
     fn write(&mut self, path: &Path, text: &str) -> Result<(), String> {
         let mut log = self.0.borrow_mut();
