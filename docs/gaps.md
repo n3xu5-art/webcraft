@@ -1584,7 +1584,7 @@ rule to make a test pass.
 site in the editor (no refusal) and tries to insert a box into a paragraph (refused, with the
 sentence in the status line).
 
-### WC-10b: the editor offers only what fits · Sonnet (reviewed by the strongest model)
+### WC-10b: the editor offers only what fits · Sonnet (reviewed by the strongest model) · **done** (`a2b8d73`)
 
 With WC-10a, a command that breaks a content rule is refused after you choose it. The editor should
 offer only what fits, so refusals are rare. And with the rules, Insert (which always places after
