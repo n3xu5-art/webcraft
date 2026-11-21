@@ -30,6 +30,7 @@ use crate::regions::Region;
 use crate::site::{SiteDialog, blank_site};
 use crate::tr;
 use webcraft_export::Styles;
+use webcraft_export::into::Plan;
 use webcraft_export::targets::Target as Format;
 
 /// What to do once unsaved changes have been dealt with.
@@ -51,6 +52,8 @@ enum Pending {
     OpenFolder,
     SaveAs(After),
     Export(Format, Styles),
+    /// The folder of an existing project, to write the site into (`docs/design.md` §12.2).
+    ExportInto(Format, Styles),
     Discard(After),
 }
 
@@ -583,6 +586,51 @@ impl App {
         self.pending.push((ask, Pending::Export(target, styles)));
     }
 
+    /// Asks for the folder of an existing project; the plan is made, and shown, when it is answered.
+    pub(crate) fn ask_export_project(&mut self, target: Format, styles: Styles) {
+        let ask = self.files.export_folder();
+        self.pending.push((ask, Pending::ExportInto(target, styles)));
+    }
+
+    /// Works out what writing the site into the project in `dir` would do, writing nothing, and
+    /// shows it in the Export dialog.
+    fn plan_export_into(&mut self, dir: &Path, target: Format, styles: Styles) {
+        match self.files.plan_into(dir, self.doc.site(), target, styles) {
+            Ok(plan) => {
+                self.export_dialog = Some(ExportDialog::review(target, styles, plan));
+                self.status = tr("Check what will be written, then choose Write the files.").to_owned();
+            }
+            Err(why) => self.fail(tr("Couldn't export the site"), why),
+        }
+    }
+
+    /// Writes a plan the person has seen, then tells what was written and what was left alone: in a
+    /// message, in the status line and in Problems.
+    pub(crate) fn write_export_into(&mut self, plan: &Plan) {
+        match self.files.write_into(plan) {
+            Ok(count) => {
+                let written = written(count);
+                let kept: Vec<String> = plan.entries().iter().filter_map(crate::export_dialog::kept_sentence).collect();
+                let mut message = written.clone();
+                if !kept.is_empty() {
+                    message.push_str(". ");
+                    message.push_str(tr("Left alone:"));
+                    for sentence in &kept {
+                        message.push_str("\n- ");
+                        message.push_str(sentence);
+                    }
+                }
+                self.problem_state.export_report = kept.into_iter().map(crate::problems::NotKeptRow::about_no_page).collect();
+                if !self.problem_state.export_report.is_empty() {
+                    self.show_problems = true;
+                }
+                self.files.tell(&message);
+                self.status = written;
+            }
+            Err(why) => self.fail(tr("Couldn't export the site"), why),
+        }
+    }
+
     fn export_to(&mut self, dir: &Path, target: Format, styles: Styles) {
         match self.files.write_site(dir, self.doc.site(), target, styles) {
             Ok(count) => {
@@ -629,6 +677,7 @@ impl App {
                 }
             }
             (Pending::Export(target, styles), Answer::Path(dir)) => self.export_to(&dir, target, styles),
+            (Pending::ExportInto(target, styles), Answer::Path(dir)) => self.plan_export_into(&dir, target, styles),
             (Pending::Discard(after), Answer::Choice(Choice::Save)) => self.save(ctx, after),
             (Pending::Discard(after), Answer::Choice(Choice::DontSave)) => self.finish(ctx, after),
             _ => self.status = tr("Cancelled.").to_owned(),

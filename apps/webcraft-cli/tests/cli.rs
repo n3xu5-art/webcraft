@@ -91,3 +91,88 @@ fn export_with_tailwind_styles_writes_the_utility_classes_and_the_build() {
     assert!(stderr.contains("choose one of plain, tailwind"), "{stderr}");
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+// ---- export --into (WC-14a) ----
+
+/// The files under `dir`, by relative path, with their bytes.
+fn files_under(dir: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn walk(root: &std::path::Path, here: &std::path::Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(here).expect("reads the folder") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.insert(path.strip_prefix(root).expect("inside").to_string_lossy().into_owned(), std::fs::read(&path).expect("reads"));
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+#[test]
+fn export_into_a_project_keeps_a_developers_edit_and_dry_run_writes_nothing() {
+    let folder = fresh_folder("into");
+    let input = folder.join("slice.webcraft");
+    std::fs::write(&input, to_json(&site()).expect("the slice site saves")).expect("writes the site file");
+    let project = folder.join("project");
+    std::fs::create_dir_all(&project).expect("project");
+    std::fs::write(project.join("README.md"), "mine").expect("writes");
+    let into = |dry: bool| {
+        let mut args: Vec<&std::ffi::OsStr> = vec!["export".as_ref(), "--target".as_ref(), "react".as_ref(), "--into".as_ref(), project.as_ref()];
+        if dry {
+            args.push("--dry-run".as_ref());
+        }
+        args.push(input.as_ref());
+        common::run(&args)
+    };
+
+    // A dry run says what it would do and writes nothing.
+    let before = files_under(&project);
+    let dry = into(true);
+    assert!(dry.status.success(), "stderr: {}", String::from_utf8_lossy(&dry.stderr));
+    let said = String::from_utf8_lossy(&dry.stdout);
+    assert!(said.contains("write src/pages/About.jsx") && said.contains("dry run: ") && said.contains("nothing was written"), "{said}");
+    assert_eq!(files_under(&project), before, "--dry-run wrote something");
+
+    // The first export writes the files and the manifest, and leaves the README alone.
+    let first = into(false);
+    assert!(first.status.success(), "stderr: {}", String::from_utf8_lossy(&first.stderr));
+    let manifest = std::fs::read_to_string(project.join(".webcraft/manifest.json")).expect("manifest");
+    assert!(manifest.contains("\"webcraft-manifest\"") && manifest.contains("src/pages/About.jsx"), "{manifest}");
+    assert_eq!(std::fs::read_to_string(project.join("README.md")).expect("readme"), "mine");
+
+    // A developer edits a component; the same export again keeps it and writes the new version beside.
+    let component = project.join("src/pages/About.jsx");
+    let mut edited = std::fs::read_to_string(&component).expect("component");
+    edited.push_str("// my edit\n");
+    std::fs::write(&component, &edited).expect("edits");
+    let second = into(false);
+    assert!(second.status.success(), "stderr: {}", String::from_utf8_lossy(&second.stderr));
+    let said = String::from_utf8_lossy(&second.stdout);
+    assert!(
+        said.contains("kept src/pages/About.jsx: changed since WebCraft wrote it; new version written beside it as src/pages/About.jsx.webcraft-new"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read_to_string(&component).expect("kept"), edited);
+    assert!(project.join("src/pages/About.jsx.webcraft-new").is_file());
+
+    // --into and a folder together, and --dry-run alone, are refused.
+    let both = common::run(&["export".as_ref(), "--into".as_ref(), project.as_ref(), input.as_ref(), folder.join("out").as_ref()]);
+    assert_eq!(both.status.code(), Some(2));
+    let lone = common::run(&["export".as_ref(), "--dry-run".as_ref(), input.as_ref(), folder.join("out").as_ref()]);
+    assert_eq!(lone.status.code(), Some(2));
+    let neither = common::run(&["export".as_ref(), input.as_ref()]);
+    assert_eq!(neither.status.code(), Some(2));
+    assert!(!folder.join("out").exists());
+
+    // A manifest that can't be read is an error that writes nothing.
+    std::fs::write(project.join(".webcraft/manifest.json"), "not json").expect("breaks it");
+    let before = files_under(&project);
+    let broken = into(false);
+    assert_eq!(broken.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("manifest.json can't be read"), "{}", String::from_utf8_lossy(&broken.stderr));
+    assert_eq!(files_under(&project), before);
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}

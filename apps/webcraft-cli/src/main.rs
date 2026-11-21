@@ -1,6 +1,7 @@
 //! The `webcraft-cli` command line, for scripts, CI and agents: what the editor does, from a shell.
 //!
 //! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
+//! - `export … --into <PROJECT> [--dry-run] <SITE.webcraft>` writes into an existing project instead, owning only what WebCraft wrote before (`.webcraft/manifest.json`): a file you changed is left alone with the new version beside it as `<name>.webcraft-new`, nothing is deleted, and `--dry-run` prints what would happen and writes nothing.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
@@ -62,10 +63,17 @@ enum Command {
         /// How classes are written: plain (semantic classes and a stylesheet, the default) or tailwind (utility classes and a Tailwind build)
         #[arg(long, default_value = "plain", value_parser = parse_styles)]
         styles: Styles,
+        /// Write into an existing project, keeping what you changed there: only files WebCraft wrote before and nobody has changed are rewritten, anything else gets the new version beside it as <name>.webcraft-new, and nothing is deleted (see .webcraft/manifest.json)
+        #[arg(long, value_name = "PROJECT", conflicts_with = "out_dir")]
+        into: Option<PathBuf>,
+        /// With --into: print what would be written and written beside, and write nothing
+        #[arg(long, conflicts_with = "out_dir")]
+        dry_run: bool,
         /// The .webcraft file to read
         site: PathBuf,
         /// The folder to write into; it is created if it does not exist
-        out_dir: PathBuf,
+        #[arg(required_unless_present = "into")]
+        out_dir: Option<PathBuf>,
     },
     /// List what a designer should look at in a site, one sentence a line
     Check {
@@ -117,7 +125,11 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Export { target, styles, site, out_dir } => run::export(&site, &out_dir, target, styles),
+        Command::Export { target, styles, into, dry_run, site, out_dir } => match (into, out_dir) {
+            (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run),
+            (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles),
+            (None, None) => Err("give a folder to write into, or --into a project".to_owned()),
+        },
         Command::Check { site, json, strict } => run::check(&site, json, strict),
         Command::Apply { site, commands, out, page } => run::apply(&site, &commands, out.as_deref(), page.as_deref()),
         Command::Import { folder, out, json } => run::import(&folder, &out, json),

@@ -109,6 +109,29 @@ install the one you use.
 
 Part names come from the layer names (`Site header` becomes `site-header`, `SiteHeader` in Astro).
 
+### Into an existing project
+
+`webcraft-cli export --target react --into my-vite-app [--dry-run] site.webcraft` (and File → Export… → Next →
+"Into an existing project") writes the files where that framework expects them, inside a project you already
+have, and owns only what it writes. It keeps `.webcraft/manifest.json` in the project: each file it wrote and
+the SHA-256 of what it wrote. Every export compares the project with that manifest first and shows the plan
+(the editor shows it before writing, and asks you to confirm; `--dry-run` prints it and writes nothing):
+
+| The file | What happens |
+|---|---|
+| doesn't exist | written |
+| WebCraft wrote it and nobody has changed it | rewritten |
+| WebCraft wrote it and you changed it | left alone; the new version is written beside it as `About.jsx.webcraft-new` |
+| WebCraft never wrote it (your `package.json`, say) | left alone; the new version is beside it as `package.json.webcraft-new` |
+| already holds exactly the new version | nothing is written (and a file of yours stays yours) |
+| in the manifest, and this export no longer writes it | left where it is and reported; remove it yourself if you don't need it |
+
+Nothing is ever deleted, no file whose hash doesn't match the manifest is overwritten, nothing is written outside
+the project, and a symbolic link anywhere on a file's path (inside the project or out of it) is refused rather than
+followed. A manifest that can't be read is an error that writes nothing, never a fresh start; move it away to start
+again. Compare a `.webcraft-new` file with yours, merge what you want, and delete it; it is WebCraft's own, rewritten
+by the next export if you leave it. Your changed file keeps being yours: to give it back to WebCraft, delete it.
+
 ### Components
 
 Five more targets write the site as components instead of templates: one component for each part shared by

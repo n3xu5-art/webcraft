@@ -134,6 +134,20 @@ impl Files for Desktop {
         webcraft_export::write_styled_to(site, dir, target, styles).map(|(files, _)| files.len()).map_err(|e| e.to_string())
     }
 
+    fn plan_into(
+        &mut self,
+        dir: &Path,
+        site: &Site,
+        target: webcraft_export::targets::Target,
+        styles: webcraft_export::Styles,
+    ) -> Result<webcraft_export::into::Plan, String> {
+        webcraft_export::into::plan_site(site, dir, target, styles).map(|(plan, _)| plan).map_err(|e| e.to_string())
+    }
+
+    fn write_into(&mut self, plan: &webcraft_export::into::Plan) -> Result<usize, String> {
+        webcraft_export::into::apply(plan).map(|written| written.files.len()).map_err(|e| e.to_string())
+    }
+
     fn tell(&mut self, message: &str) {
         let message =
             Message { level: MessageLevel::Info, title: tr("WebCraft").to_owned(), description: message.to_owned(), buttons: MessageButtons::Ok };

@@ -5,8 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use webcraft_export::Styles;
+use webcraft_export::into::Plan;
 use webcraft_export::targets::Target;
 use webcraft_model::Site;
+
+use crate::tr;
 
 /// A request that has been made and not yet answered. The implementation of [`Files`] makes one
 /// up for each request it accepts and gives the same value back with the answer, so the editor
@@ -72,6 +75,15 @@ pub trait Files {
     /// Writes the site as `target` (plain HTML and CSS files, or a project for a template system) into
     /// `dir`; the number of files written.
     fn write_site(&mut self, dir: &Path, site: &Site, target: Target, styles: Styles) -> Result<usize, String>;
+    /// Works out what writing the site as `target` into the existing project folder `dir` would do
+    /// (`webcraft_export::into::plan_site`), writing nothing. The default says it can't be done here.
+    fn plan_into(&mut self, _dir: &Path, _site: &Site, _target: Target, _styles: Styles) -> Result<Plan, String> {
+        Err(tr("Writing into a project isn't available here.").to_owned())
+    }
+    /// Writes a plan `plan_into` made (`webcraft_export::into::apply`); the number of files written.
+    fn write_into(&mut self, _plan: &Plan) -> Result<usize, String> {
+        Err(tr("Writing into a project isn't available here.").to_owned())
+    }
     /// Tells the person something in a message of its own (an error, or what an export did).
     fn tell(&mut self, message: &str);
     /// The answers that came in since the last call, each with the [`Ask`] it answers.

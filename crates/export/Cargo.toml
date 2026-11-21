@@ -10,6 +10,10 @@ rust-version.workspace = true
 webcraft-model = { workspace = true }
 webcraft-style = { workspace = true }
 craft-html = { workspace = true }
+craft-atomic = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }

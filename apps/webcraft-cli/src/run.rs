@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 use webcraft_edit::{Command, Document};
+use webcraft_export::into;
 use webcraft_export::targets::Target;
 use webcraft_export::{Problem, Styles, check as site_problems, write_styled_to};
 use webcraft_model::file::from_json;
@@ -53,6 +54,39 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
     }
     stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))?;
     // Warnings never change the exit code, so a failed write to stderr is ignored too.
+    let mut stderr = std::io::stderr().lock();
+    for problem in site_problems(&site) {
+        let _ = writeln!(stderr, "warning: {problem}");
+    }
+    for entry in &unmapped {
+        let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
+        let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Reads the site, plans writing it as `target` into the existing `project` (`webcraft_export::into`), prints
+/// the plan one line a path, and writes it unless `dry_run`. Warnings go to stderr as for `export`.
+pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool) -> Outcome {
+    let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
+    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let (plan, unmapped) = into::plan_site(&site, project, target, styles).map_err(|e| e.to_string())?;
+    let mut lines = Vec::new();
+    for entry in plan.entries() {
+        lines.push(entry.to_string());
+    }
+    let count = plan.writes();
+    let summary = if dry_run {
+        format!("dry run: {count} {} would be written into {}; nothing was written", if count == 1 { "file" } else { "files" }, project.display())
+    } else {
+        let written = into::apply(&plan).map_err(|e| e.to_string())?;
+        let n = written.files.len();
+        format!("wrote {n} {} into {}; the manifest is {}", if n == 1 { "file" } else { "files" }, project.display(), into::MANIFEST_PATH)
+    };
+    for line in &lines {
+        say(line)?;
+    }
+    say(&summary)?;
     let mut stderr = std::io::stderr().lock();
     for problem in site_problems(&site) {
         let _ = writeln!(stderr, "warning: {problem}");

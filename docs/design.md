@@ -448,6 +448,31 @@ to use other frameworks." Two journeys, both first-class:
    the hash of what it wrote. A later export rewrites only files it owns that nobody has changed since;
    a changed file is left alone and reported, with WebCraft's new version beside it
    (`about.jsx.webcraft-new`) to compare. It never deletes or overwrites a file it didn't write.
+   **As built (WC-14a):** `export::into` (`crates/export/src/into.rs`). The manifest is
+   `{ "format": "webcraft-manifest", "version": 1, "site", "target", "styles", "files": { path: sha-256 } }`
+   (`Manifest`). `read_manifest` returns `None` when there is none and an error for anything it can't read
+   (not JSON, another format or version, a path outside the project or inside `.webcraft`, a hash that is
+   not 64 lowercase hex digits, larger than 4 MiB, a folder, a link). `plan(project, files, meta, manifest)`
+   (or `plan_project`, `plan_site`) returns a `Plan` of `Entry`s and writes nothing; `apply(&plan)` plans again
+   first and writes nothing if the project no longer matches (`IntoError::Changed`), then writes each file as a
+   temporary file renamed into place (`craft-atomic`, a new file created exclusively so it never replaces one
+   that appeared meanwhile), and the manifest last. The actions are `Create`, `Replace` (ours, hash matches),
+   `Same` (already holds exactly this: nothing written; the manifest records it only if WebCraft wrote it before, so a file of the project's own that happens to match stays the project's), `KeepEdited` and
+   `KeepExisting` (the file stays, the new version goes to `<name>.webcraft-new`, which is in the manifest
+   too so the next export can rewrite it; if a file that isn't WebCraft's is already called that, the
+   new version isn't written and the entry says so) and `NoLongerWritten` (left, reported, dropped from the
+   manifest only if unchanged). A kept file keeps the hash of what WebCraft wrote, so it stays the developer's
+   until they delete it. Paths are plain relative paths (no `..`, absolute path, empty part, backslash, colon,
+   control character, or first part `.webcraft`); every file's path is walked one part at a time without
+   following anything, and a symbolic link at any part is refused (`IntoError::Link`), as is a file where a
+   folder is needed; a folder where a file goes is refused before anything is written. SHA-256 is `sha2` 0.10
+   (RustCrypto, the version craft-libs' own crates pin; no craft-libs crate offers it outside a ZIP container
+   or a font installer). The CLI has `export --into <project> [--dry-run]`; the editor's Export dialog has a
+   second step (a new folder, or an existing project), then for a project the plan (written, left alone, new
+   beside), then the report in Problems as "Left alone by the last export". `Files` gained `plan_into` and
+   `write_into`, with a default that says it isn't available. Not done: a file changed or a link made in the
+   instant between the last look and the write can't be ruled out without `openat`; the look is repeated
+   right before each write.
 2. **Components that take inputs:** a designer marks an element's text, an image or a link as a prop
    (or a part of a page as a slot), so the exported components take `title`, `children` and so on
    and drop into the developer's app. A model feature of its own, briefed after islands.

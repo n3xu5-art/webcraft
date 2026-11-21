@@ -40,6 +40,10 @@ pub struct Log {
     /// The format each of those exports was asked for, in order.
     pub targets: Vec<webcraft_ui::Target>,
     pub styles: Vec<webcraft_ui::Styles>,
+    /// The folders a plan into a project was made for, and the plans' sizes (files to write), in order.
+    pub plans: Vec<PathBuf>,
+    /// The number of files each `write_into` wrote.
+    pub into_writes: Vec<usize>,
     /// Messages told.
     pub told: Vec<String>,
     /// Make `write` fail with this.
@@ -103,6 +107,21 @@ impl Files for Fake {
         self.0.borrow_mut().targets.push(target);
         self.0.borrow_mut().styles.push(styles);
         webcraft_export::targets::export_styled(site, target, styles).map(|(files, _)| files.len()).map_err(|e| e.to_string())
+    }
+    fn plan_into(
+        &mut self,
+        dir: &Path,
+        site: &Site,
+        target: webcraft_ui::Target,
+        styles: webcraft_ui::Styles,
+    ) -> Result<webcraft_export::into::Plan, String> {
+        self.0.borrow_mut().plans.push(dir.to_owned());
+        webcraft_export::into::plan_site(site, dir, target, styles).map(|(plan, _)| plan).map_err(|e| e.to_string())
+    }
+    fn write_into(&mut self, plan: &webcraft_export::into::Plan) -> Result<usize, String> {
+        let written = webcraft_export::into::apply(plan).map(|w| w.files.len()).map_err(|e| e.to_string())?;
+        self.0.borrow_mut().into_writes.push(written);
+        Ok(written)
     }
     fn tell(&mut self, message: &str) {
         self.0.borrow_mut().told.push(message.to_owned());

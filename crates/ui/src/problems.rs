@@ -34,6 +34,13 @@ pub(crate) struct NotKeptRow {
     page: Option<usize>,
 }
 
+impl NotKeptRow {
+    /// A row about a file of a project, not about a page of the site.
+    pub(crate) fn about_no_page(sentence: String) -> NotKeptRow {
+        NotKeptRow { sentence, page: None }
+    }
+}
+
 /// The rows for what `report` and the folder's `skipped` sentences say wasn't kept: the report's
 /// first, in the order found, each as "file: what — why".
 pub(crate) fn not_kept_rows(site: &Site, report: &ImportReport, skipped: &[String]) -> Vec<NotKeptRow> {
@@ -64,6 +71,11 @@ pub struct ProblemsState {
     pub(crate) not_kept: Vec<NotKeptRow>,
     /// The row of that group that has the ring.
     not_kept_active: usize,
+    /// What the last export into a project left alone, shown until another site is opened or the next
+    /// export into a project.
+    pub(crate) export_report: Vec<NotKeptRow>,
+    /// The row of that group that has the ring.
+    export_active: usize,
 }
 
 /// The sentence for `problem` on a page titled `title`.
@@ -137,7 +149,8 @@ impl App {
         let ctx = ui.ctx().clone();
         let sentences = self.problem_sentences();
         let not_kept: Vec<String> = self.problem_state.not_kept.iter().map(|r| r.sentence.clone()).collect();
-        if sentences.is_empty() && not_kept.is_empty() {
+        let report: Vec<String> = self.problem_state.export_report.iter().map(|r| r.sentence.clone()).collect();
+        if sentences.is_empty() && not_kept.is_empty() && report.is_empty() {
             ui.label(tr("No problems found."));
             return;
         }
@@ -145,8 +158,10 @@ impl App {
         self.problem_state.active = active;
         let kept_active = self.problem_state.not_kept_active.min(not_kept.len().saturating_sub(1));
         self.problem_state.not_kept_active = kept_active;
+        let report_active = self.problem_state.export_active.min(report.len().saturating_sub(1));
+        self.problem_state.export_active = report_active;
         let listening = self.lists_listening(&ctx);
-        let (kept_events, events) = ScrollArea::vertical()
+        let (kept_events, report_events, events) = ScrollArea::vertical()
             .auto_shrink([false, false])
             .id_salt("webcraft-problems-scroll")
             .show(ui, |ui| {
@@ -162,6 +177,21 @@ impl App {
                                 .show(ui)
                         })
                         .inner;
+                }
+                let mut report_events = Vec::new();
+                if !report.is_empty() {
+                    ui.strong(tr("Left alone by the last export"));
+                    report_events = ui
+                        .push_id("webcraft-export-report", |ui| {
+                            ListBox::new(tr("Left alone by the last export"), &report, Some(report_active))
+                                .roles(Role::List, Role::ListItem)
+                                .listening(listening)
+                                .reveal_active(true)
+                                .show(ui)
+                        })
+                        .inner;
+                }
+                if !not_kept.is_empty() || !report.is_empty() {
                     ui.strong(tr("Problems in the site"));
                 }
                 let events = if sentences.is_empty() {
@@ -174,9 +204,16 @@ impl App {
                         .reveal_active(true)
                         .show(ui)
                 };
-                (kept_events, events)
+                (kept_events, report_events, events)
             })
             .inner;
+        for event in report_events {
+            match event {
+                Event::Move(index) => self.problem_state.export_active = index,
+                Event::Activate(_) => self.status = tr("That is a file of the project, not a page of the site.").to_owned(),
+                Event::Delete(_) | Event::Shift(..) => {}
+            }
+        }
         for event in kept_events {
             match event {
                 Event::Move(index) => self.problem_state.not_kept_active = index,
