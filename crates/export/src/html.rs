@@ -56,11 +56,12 @@ fn document(head: String, body: &str) -> String {
 /// there is: a template target is this writer with another `Syntax`, never a writer of its own.
 ///
 /// Every syntax escapes as HTML does. The template syntaxes also make their own delimiters inert, and
-/// they do it the same way: `{` is written as the character reference `&#123;`, which a browser shows
-/// as `{` and no template engine reads as the start of `{{`, `{%` or `{#`. A reference works in text
-/// and in an attribute value alike, where `{% raw %}` could not go, and it needs no engine-specific
-/// quoting that would itself need escaping (`{% endraw %}` in the text, `{{ "{{" }}` in an address).
-/// Astro also reads `}` as the end of an expression, so it gets `&#125;` too.
+/// they do it the same way: `{` and `}` are written as the character references `&#123;` and
+/// `&#125;`, which a browser shows as `{` and `}` and no template engine reads as a delimiter. Both
+/// braces, not only `{`: Nunjucks refuses a stray `#}` ("unexpected end of comment"), found by
+/// building the Eleventy target for real, and Astro reads `}` as the end of an expression. A reference
+/// works in text and in an attribute value alike, where `{% raw %}` could not go, and it needs no
+/// engine-specific quoting that would itself need escaping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Syntax {
     /// Plain HTML: no delimiters.
@@ -83,8 +84,7 @@ impl Syntax {
         let html = escape_dq(text);
         let (open, close) = match self {
             Syntax::Html => return html,
-            Syntax::Astro => (true, true),
-            Syntax::Nunjucks | Syntax::Liquid | Syntax::Hugo | Syntax::Askama => (true, false),
+            Syntax::Nunjucks | Syntax::Liquid | Syntax::Hugo | Syntax::Askama | Syntax::Astro => (true, true),
         };
         let mut out = String::with_capacity(html.len());
         for c in html.chars() {

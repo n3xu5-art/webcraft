@@ -341,7 +341,9 @@ fn front_matter_values_are_quoted_so_no_title_can_end_its_string_or_start_a_line
     }
     // The askama title is text in a template, so it is escaped as text.
     let askama = export_target(&s, Target::Askama).expect("exports");
-    assert!(contents(&askama, "templates/about.html").contains("{% block title %}A &quot;q&quot; \\ &#123;&#123;x}} &#123;% y %}\n---"));
+    assert!(
+        contents(&askama, "templates/about.html").contains("{% block title %}A &quot;q&quot; \\ &#123;&#123;x&#125;&#125; &#123;% y %&#125;\n---")
+    );
     // package.json takes a stem of the name, not the name.
     let astro = export_target(&s, Target::Astro).expect("exports");
     assert!(contents(&astro, "package.json").contains("\"name\": \"a-q-x-y\""), "{}", contents(&astro, "package.json"));
@@ -353,10 +355,14 @@ fn front_matter_values_are_quoted_so_no_title_can_end_its_string_or_start_a_line
 fn each_syntax_escapes_html_and_makes_its_own_delimiters_inert() {
     let text = "{{ a }} {% b %} {# c #} { } &<>\"'";
     assert_eq!(Syntax::Html.escape(text), "{{ a }} {% b %} {# c #} { } &amp;&lt;&gt;&quot;'");
-    for syntax in [Syntax::Nunjucks, Syntax::Liquid, Syntax::Hugo, Syntax::Askama] {
-        assert_eq!(syntax.escape(text), "&#123;&#123; a }} &#123;% b %} &#123;# c #} &#123; } &amp;&lt;&gt;&quot;'", "{syntax:?}");
+    // Both braces in every template syntax: Nunjucks refuses a stray `#}`, found by a real build.
+    for syntax in [Syntax::Nunjucks, Syntax::Liquid, Syntax::Hugo, Syntax::Askama, Syntax::Astro] {
+        assert_eq!(
+            syntax.escape(text),
+            "&#123;&#123; a &#125;&#125; &#123;% b %&#125; &#123;# c #&#125; &#123; &#125; &amp;&lt;&gt;&quot;'",
+            "{syntax:?}"
+        );
     }
-    assert_eq!(Syntax::Astro.escape(text), "&#123;&#123; a &#125;&#125; &#123;% b %&#125; &#123;# c #&#125; &#123; &#125; &amp;&lt;&gt;&quot;'");
     // An escape of an escape is not what a second pass would write: `&` in a reference is escaped, so
     // text that already looks like a reference stays text.
     assert_eq!(Syntax::Nunjucks.escape("&#123;"), "&amp;#123;");
@@ -364,7 +370,9 @@ fn each_syntax_escapes_html_and_makes_its_own_delimiters_inert() {
         let out = syntax.escape("{{{{%%{#}}{{");
         assert!(!out.contains('{'), "{syntax:?}: {out}");
     }
-    assert!(!Syntax::Astro.escape("}}}").contains('}'));
+    for syntax in [Syntax::Nunjucks, Syntax::Liquid, Syntax::Hugo, Syntax::Askama, Syntax::Astro] {
+        assert!(!syntax.escape("}}}#}%}").contains('}'), "{syntax:?}");
+    }
 }
 
 /// What a browser makes of the references the escapes write.
@@ -421,16 +429,8 @@ fn designers_text_and_addresses_reach_every_engine_as_inert_text() {
         for f in &files {
             let Some(body) = own_content(target, &f.path, &f.contents) else { continue };
             checked += 1;
-            assert!(!body.contains('{'), "{} {}: an unescaped brace:\n{body}", target.id(), f.path);
-            if target == Target::Astro {
-                assert!(!body.contains('}'), "{} {}: an unescaped brace:\n{body}", target.id(), f.path);
-            }
-            assert!(
-                body.contains("&#123;&#123; a }}") || body.contains("&#123;&#123; a &#125;&#125;") || body.contains("&#123;&#123;b"),
-                "{} {}",
-                target.id(),
-                f.path
-            );
+            assert!(!body.contains('{') && !body.contains('}'), "{} {}: an unescaped brace:\n{body}", target.id(), f.path);
+            assert!(body.contains("&#123;&#123; a &#125;&#125;") || body.contains("&#123;&#123;b"), "{} {}", target.id(), f.path);
             // What a browser reads is what the plain export says: the text, the address and the alt.
             let want = decode(&body);
             assert!(plain_pages.iter().any(|page| page.contains(&want)), "{} {}: not what the plain export writes:\n{want}", target.id(), f.path);
@@ -467,14 +467,17 @@ fn write_target_to_creates_the_folders_of_the_files() {
 
 // ---- builds with the real tools (ignored: none is installed here) ----
 
-/// Whether `tool` runs. A test that needs it says so and passes when it doesn't.
+/// Whether `tool` runs. A test that needs it says so and passes when it doesn't. `--version` or, as
+/// Hugo has it (it has no `--version` flag), `version`.
 fn have(tool: &str) -> bool {
-    std::process::Command::new(tool)
-        .arg("--version")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    ["--version", "version"].iter().any(|arg| {
+        std::process::Command::new(tool)
+            .arg(arg)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
 }
 
 fn wanted() -> bool {
@@ -489,7 +492,8 @@ fn run(dir: &Path, program: &str, args: &[&str]) {
 /// Whitespace between tags dropped, runs of it folded, the references the escapes write decoded, and
 /// the doctype in one case: what two builds of one page may differ in without showing differently.
 fn normalise(html: &str) -> String {
-    let decoded = html.replace("&#123;", "{").replace("&#125;", "}");
+    // `&#34;` is how Hugo writes `"`; it is the same character as `&quot;`.
+    let decoded = html.replace("&#123;", "{").replace("&#125;", "}").replace("&#34;", "&quot;");
     let folded = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
     folded.replace("> <", "><").replace("> ", ">").replace(" <", "<").replace("<!DOCTYPE", "<!doctype")
 }
@@ -503,8 +507,10 @@ fn compare(target: Target, built: &Path, site: &Site) {
     assert!(built.join("style.css").is_file(), "{} did not copy style.css", target.id());
 }
 
-fn project(target: Target, site: &Site) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("targets-build-{}-{}", target.id(), std::process::id()));
+/// A fresh folder for building `site` (the `n`th of [`build_sites`]) with `target`: one per site, so a
+/// second build never meets the first one's output.
+fn project(target: Target, site: &Site, n: usize) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("targets-build-{}-{}-{n}", target.id(), std::process::id()));
     write_target_to(site, &dir, target).expect("writes the project");
     dir
 }
@@ -520,8 +526,8 @@ fn eleventy_builds_the_plain_pages() {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `eleventy` on the PATH are needed");
         return;
     }
-    for site in build_sites() {
-        let dir = project(Target::Eleventy, &site);
+    for (n, site) in build_sites().into_iter().enumerate() {
+        let dir = project(Target::Eleventy, &site, n);
         run(&dir, "eleventy", &[]);
         compare(Target::Eleventy, &dir.join("_site"), &site);
     }
@@ -534,8 +540,8 @@ fn hugo_builds_the_plain_pages() {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `hugo` on the PATH are needed");
         return;
     }
-    for site in build_sites() {
-        let dir = project(Target::Hugo, &site);
+    for (n, site) in build_sites().into_iter().enumerate() {
+        let dir = project(Target::Hugo, &site, n);
         run(&dir, "hugo", &[]);
         compare(Target::Hugo, &dir.join("public"), &site);
     }
@@ -548,8 +554,8 @@ fn jekyll_builds_the_plain_pages() {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `jekyll` on the PATH are needed");
         return;
     }
-    for site in build_sites() {
-        let dir = project(Target::Jekyll, &site);
+    for (n, site) in build_sites().into_iter().enumerate() {
+        let dir = project(Target::Jekyll, &site, n);
         run(&dir, "jekyll", &["build"]);
         compare(Target::Jekyll, &dir.join("_site"), &site);
     }
@@ -562,8 +568,8 @@ fn astro_builds_the_plain_pages() {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `npm` on the PATH are needed");
         return;
     }
-    for site in build_sites() {
-        let dir = project(Target::Astro, &site);
+    for (n, site) in build_sites().into_iter().enumerate() {
+        let dir = project(Target::Astro, &site, n);
         run(&dir, "npm", &["install", "--no-audit", "--no-fund"]);
         run(&dir, "npm", &["run", "build"]);
         compare(Target::Astro, &dir.join("dist"), &site);
@@ -577,8 +583,8 @@ fn askama_renders_the_plain_pages() {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `cargo` on the PATH are needed");
         return;
     }
-    for site in build_sites() {
-        let dir = project(Target::Askama, &site);
+    for (n, site) in build_sites().into_iter().enumerate() {
+        let dir = project(Target::Askama, &site, n);
         let mut main = String::from("use askama::Template;\n");
         let mut writes = String::new();
         for (i, page) in site.pages.iter().enumerate() {
@@ -598,7 +604,14 @@ fn askama_renders_the_plain_pages() {
         // The pages link style.css from the folder they are in, as the plain ones do.
         std::fs::create_dir_all(dir.join("built")).expect("folder");
         std::fs::copy(dir.join("static/style.css"), dir.join("built/style.css")).expect("copies the stylesheet");
-        run(&dir, "cargo", &["run", "--quiet"]);
+        // Its own build folder: a shared one would hand the second site the first one's binary.
+        let status = std::process::Command::new("cargo")
+            .args(["run", "--quiet"])
+            .current_dir(&dir)
+            .env("CARGO_TARGET_DIR", dir.join("target"))
+            .status()
+            .unwrap_or_else(|e| panic!("cargo: {e}"));
+        assert!(status.success(), "cargo run failed in {}", dir.display());
         compare(Target::Askama, &dir.join("built"), &site);
     }
 }

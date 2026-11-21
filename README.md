@@ -109,3 +109,9 @@ install the one you use.
 
 Part names come from the layer names (`Site header` becomes `site-header`, `SiteHeader` in Astro).
 
+
+Each target is checked by building it with the real tool: `WEBCRAFT_BUILD_TARGETS=1 cargo test -p
+webcraft-export --test targets -- --ignored` builds the test site and a site full of template syntax
+with `eleventy`, `hugo`, `jekyll`, `npm` (Astro) and `cargo` (askama), whichever are on the `PATH`,
+and compares every built page with the plain export. Last run 2026-11-20 with Eleventy 3.1.8,
+Hugo 0.170.1, Jekyll 4.2.2, Astro 7 and askama 0.14: all five match.
