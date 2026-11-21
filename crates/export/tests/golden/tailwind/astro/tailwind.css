@@ -1,0 +1,98 @@
+/* Written by WebCraft. Tailwind builds this into style.css: npm install, then npm run css. */
+@import "tailwindcss";
+
+@theme {
+  --breakpoint-wide: 768px;
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  body, h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote {
+    margin: 0;
+  }
+
+  ul, ol {
+    padding-left: 24px;
+  }
+
+  body {
+    font-family: system-ui, sans-serif;
+    line-height: 1.2;
+  }
+
+  h1 {
+    font-size: 2rem;
+  }
+
+  h2 {
+    font-size: 1.5rem;
+  }
+
+  h3 {
+    font-size: 1.17rem;
+  }
+
+  h4 {
+    font-size: 1rem;
+  }
+
+  h5 {
+    font-size: 0.83rem;
+  }
+
+  h6 {
+    font-size: 0.67rem;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-weight: revert-layer;
+  }
+
+  a {
+    text-decoration: revert-layer;
+  }
+
+  ul, ol {
+    list-style: revert-layer;
+  }
+
+  img {
+    display: revert-layer;
+    vertical-align: revert-layer;
+  }
+
+  table {
+    border-collapse: revert-layer;
+    border-color: revert-layer;
+    text-indent: revert-layer;
+  }
+
+  th, td {
+    padding: revert-layer;
+  }
+
+  button {
+    all: revert-layer;
+  }
+
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #1a1a1a;
+  }
+}

@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use webcraft_export::Styles;
 use webcraft_export::targets::Target;
 use webcraft_model::Site;
 
@@ -70,7 +71,7 @@ pub trait Files {
     fn write(&mut self, path: &Path, text: &str) -> Result<(), String>;
     /// Writes the site as `target` (plain HTML and CSS files, or a project for a template system) into
     /// `dir`; the number of files written.
-    fn write_site(&mut self, dir: &Path, site: &Site, target: Target) -> Result<usize, String>;
+    fn write_site(&mut self, dir: &Path, site: &Site, target: Target, styles: Styles) -> Result<usize, String>;
     /// Tells the person something in a message of its own (an error, or what an export did).
     fn tell(&mut self, message: &str);
     /// The answers that came in since the last call, each with the [`Ask`] it answers.

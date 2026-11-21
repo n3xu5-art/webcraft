@@ -29,6 +29,7 @@ use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::{SiteDialog, blank_site};
 use crate::tr;
+use webcraft_export::Styles;
 use webcraft_export::targets::Target as Format;
 
 /// What to do once unsaved changes have been dealt with.
@@ -49,7 +50,7 @@ enum Pending {
     Open,
     OpenFolder,
     SaveAs(After),
-    Export(Format),
+    Export(Format, Styles),
     Discard(After),
 }
 
@@ -577,13 +578,13 @@ impl App {
     }
 
     /// Asks for the folder to write the site in, as `target`; the export happens when it is answered.
-    pub(crate) fn ask_export_folder(&mut self, target: Format) {
+    pub(crate) fn ask_export_folder(&mut self, target: Format, styles: Styles) {
         let ask = self.files.export_folder();
-        self.pending.push((ask, Pending::Export(target)));
+        self.pending.push((ask, Pending::Export(target, styles)));
     }
 
-    fn export_to(&mut self, dir: &Path, target: Format) {
-        match self.files.write_site(dir, self.doc.site(), target) {
+    fn export_to(&mut self, dir: &Path, target: Format, styles: Styles) {
+        match self.files.write_site(dir, self.doc.site(), target, styles) {
             Ok(count) => {
                 let written = written(count);
                 let mut message = written.clone();
@@ -627,7 +628,7 @@ impl App {
                     self.finish(ctx, after);
                 }
             }
-            (Pending::Export(target), Answer::Path(dir)) => self.export_to(&dir, target),
+            (Pending::Export(target, styles), Answer::Path(dir)) => self.export_to(&dir, target, styles),
             (Pending::Discard(after), Answer::Choice(Choice::Save)) => self.save(ctx, after),
             (Pending::Discard(after), Answer::Choice(Choice::DontSave)) => self.finish(ctx, after),
             _ => self.status = tr("Cancelled.").to_owned(),

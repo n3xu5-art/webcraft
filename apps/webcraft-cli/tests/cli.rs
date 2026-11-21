@@ -64,3 +64,30 @@ fn a_page_without_main_exports_with_a_warning() {
     assert!(stderr.contains("\"lonely\""), "stderr: {stderr}");
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+#[test]
+fn export_with_tailwind_styles_writes_the_utility_classes_and_the_build() {
+    let folder = fresh_folder("tailwind");
+    let input = folder.join("slice.webcraft");
+    std::fs::write(&input, to_json(&site()).expect("the slice site saves")).expect("writes the site file");
+    let out = folder.join("out");
+
+    let run = common::run(&["export".as_ref(), "--styles".as_ref(), "tailwind".as_ref(), input.as_ref(), out.as_ref()]);
+    assert!(run.status.success(), "stderr: {}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "index.html\nabout.html\ntailwind.css\npackage.json\n");
+    assert!(run.stderr.is_empty(), "everything export writes has a utility: {}", String::from_utf8_lossy(&run.stderr));
+    let golden = golden_dir().join("tailwind/html");
+    for name in ["index.html", "about.html", "tailwind.css", "package.json"] {
+        let got = std::fs::read_to_string(out.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let want = std::fs::read_to_string(golden.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(got, want, "{name} differs from its golden file");
+    }
+    assert!(!out.join("style.css").exists(), "style.css is what Tailwind builds");
+
+    // Other styles are refused with the ones there are, and plain is what writes style.css.
+    let bad = common::run(&["export".as_ref(), "--styles".as_ref(), "css".as_ref(), input.as_ref(), out.as_ref()]);
+    assert_eq!(bad.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    assert!(stderr.contains("choose one of plain, tailwind"), "{stderr}");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}

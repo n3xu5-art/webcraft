@@ -21,8 +21,10 @@ use webcraft_style::{
 pub mod check;
 pub mod html;
 pub mod ir;
+pub mod tailwind;
 pub mod targets;
 pub use check::{Problem, check};
+pub use tailwind::Styles;
 
 /// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).
 pub use webcraft_style::MAX_DEPTH;
@@ -173,10 +175,21 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
         let content = 0..body.len();
         pages.push(ir::PageIr { slug: page.slug.clone(), title: title.clone(), file: format!("{}.html", page.slug), body, content });
     }
-    let (stylesheet, css_map) = css.finish(site, &bps, &theme);
+    let (stylesheet, css_map, rules, theming) = css.finish(site, &bps, &theme);
     let names: Vec<String> = site.pages.first().map(|p| p.body.iter().map(|el| el.name.clone()).collect()).unwrap_or_default();
     let (parts, layout) = ir::share_parts(&mut pages, &names);
-    Ok(ir::SiteIr { name: site.name.clone(), lang: site.lang.clone(), pages, parts, layout, stylesheet, css_map })
+    Ok(ir::SiteIr {
+        name: site.name.clone(),
+        lang: site.lang.clone(),
+        pages,
+        parts,
+        layout,
+        stylesheet,
+        css_map,
+        rules,
+        theming,
+        styles: Styles::Plain,
+    })
 }
 
 /// Exports the site into `dir`, creating it if needed, and returns the files written.
@@ -187,7 +200,18 @@ pub fn write_to(site: &Site, dir: &Path) -> Result<Vec<OutFile>, WriteError> {
 /// Exports the site as a project for `target` into `dir`, creating it and the folders of the files if
 /// needed, and returns the files written.
 pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Result<Vec<OutFile>, WriteError> {
-    let files = targets::export_target(site, target).map_err(WriteError::Export)?;
+    write_styled_to(site, dir, target, Styles::Plain).map(|(files, _)| files)
+}
+
+/// [`write_target_to`] with the classes written as `styles` say, and the declarations that had no
+/// Tailwind utility ([`tailwind::Unmapped`]; none for plain styles).
+pub fn write_styled_to(
+    site: &Site,
+    dir: &Path,
+    target: targets::Target,
+    styles: Styles,
+) -> Result<(Vec<OutFile>, Vec<tailwind::Unmapped>), WriteError> {
+    let (files, unmapped) = targets::export_styled(site, target, styles).map_err(WriteError::Export)?;
     std::fs::create_dir_all(dir).map_err(WriteError::Io)?;
     for f in &files {
         let path = dir.join(&f.path);
@@ -196,7 +220,7 @@ pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Resu
         }
         std::fs::write(path, &f.contents).map_err(WriteError::Io)?;
     }
-    Ok(files)
+    Ok((files, unmapped))
 }
 
 #[derive(Debug)]
@@ -419,6 +443,8 @@ struct Css {
     at_lines: BTreeMap<String, Vec<(String, Lines)>>,
     /// The ids of the tokens the theme or an element uses.
     used: BTreeSet<String>,
+    /// What each class declares.
+    declared: BTreeMap<String, ir::ClassRules>,
 }
 
 impl Css {
@@ -454,6 +480,9 @@ impl Css {
         }
         let class = self.unique(&stem);
         self.shared.insert(key, class.clone());
+        let owned = |d: &Decls| d.iter().map(|(p, v)| ((*p).to_owned(), v.clone())).collect::<ir::Declarations>();
+        self.declared
+            .insert(class.clone(), ir::ClassRules { base: owned(&base_all), at: steps.iter().map(|(id, d)| ((*id).to_owned(), owned(d))).collect() });
         if !base_all.is_empty() {
             let lines = rule(&mut self.base, &class, &base_all, "");
             self.base_lines.insert(class.clone(), lines);
@@ -510,7 +539,12 @@ impl Css {
     /// The stylesheet, and the lines of each class's rules in it (base rule first, then each
     /// `@media` block's, in file order). Lines are counted from what the sheet holds when each
     /// part is added.
-    fn finish(self, site: &Site, bps: &[Breakpoint], theme: &(String, String)) -> (String, BTreeMap<String, Vec<Lines>>) {
+    fn finish(
+        self,
+        site: &Site,
+        bps: &[Breakpoint],
+        theme: &(String, String),
+    ) -> (String, BTreeMap<String, Vec<Lines>>, BTreeMap<String, ir::ClassRules>, ir::Theming) {
         let mut rules: BTreeMap<String, Vec<Lines>> = BTreeMap::new();
         let mut s = base_rules();
         // The site's colours: what the browser draws the page with, then the page itself.
@@ -553,7 +587,15 @@ impl Css {
                 }
             }
         }
-        (s, rules)
+        let tokens = used.iter().map(|t| ir::TokenIr { id: t.id.clone(), light: t.light.hex(), dark: t.dark.as_ref().map(|d| d.hex()) }).collect();
+        let theming = ir::Theming {
+            tokens,
+            breakpoints: bps.iter().map(|b| (b.id.clone(), b.min_width)).collect(),
+            page: theme.0.clone(),
+            text: theme.1.clone(),
+            dark,
+        };
+        (s, rules, self.declared, theming)
     }
 }
 

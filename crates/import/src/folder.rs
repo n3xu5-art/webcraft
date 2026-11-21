@@ -56,7 +56,8 @@ pub struct Skipped {
 pub struct FolderFiles {
     /// Each page read: its file name and text, by name.
     pub pages: Vec<(String, String)>,
-    /// The text of `style.css`; empty when there is none.
+    /// The text of `style.css`; empty when there is none. A folder with a `tailwind.css`, the input of
+    /// a Tailwind build, gives that instead: `style.css` there is what the build wrote.
     pub css: String,
     pub skipped: Vec<Skipped>,
 }
@@ -82,14 +83,16 @@ pub fn read_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
     let mut found = FolderFiles::default();
     let mut html_files = 0usize;
     let mut total = 0u64;
+    let mut tailwind_input: Option<String> = None;
     let skip = |found: &mut FolderFiles, name: &str, why: Skip| found.skipped.push(Skipped { name: name.to_owned(), why });
     for name in &names {
         let is_page = name.ends_with(".html");
+        let is_sheet = name == "style.css" || name == "tailwind.css";
         let path = dir.join(name);
         let kind = match fs::symlink_metadata(&path) {
             Ok(meta) => meta,
             Err(why) => {
-                if is_page || name == "style.css" {
+                if is_page || is_sheet {
                     skip(&mut found, name, Skip::Unreadable(why.to_string()));
                 }
                 continue;
@@ -99,7 +102,7 @@ pub fn read_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
             skip(&mut found, name, Skip::Folder);
             continue;
         }
-        if !is_page && name != "style.css" {
+        if !is_page && !is_sheet {
             continue;
         }
         if kind.file_type().is_symlink() {
@@ -126,6 +129,8 @@ pub fn read_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
                 total = total.saturating_add(u64::try_from(text.len()).unwrap_or(u64::MAX));
                 if is_page {
                     found.pages.push((name.clone(), text));
+                } else if name == "tailwind.css" {
+                    tailwind_input = Some(text);
                 } else {
                     found.css = text;
                 }
@@ -139,7 +144,10 @@ pub fn read_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
     if found.pages.is_empty() {
         return Err(FolderError::NoneReadable);
     }
-    if !names.iter().any(|n| n == "style.css") {
+    if let Some(input) = tailwind_input {
+        found.css = input;
+    }
+    if !names.iter().any(|n| n == "style.css" || n == "tailwind.css") {
         skip(&mut found, "", Skip::NoStylesheet);
     }
     Ok(found)

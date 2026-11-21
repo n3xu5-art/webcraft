@@ -5,6 +5,7 @@
 
 use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers};
+use webcraft_export::Styles;
 use webcraft_export::targets::Target;
 
 use crate::App;
@@ -16,6 +17,26 @@ pub struct ExportDialog {
     fresh: bool,
     /// The format chosen so far.
     target: Target,
+    /// How its classes are written.
+    styles: Styles,
+}
+
+/// What the person reads for a way of writing the classes.
+fn styles_name(styles: Styles) -> &'static str {
+    match styles {
+        Styles::Plain => tr("Semantic classes and a stylesheet"),
+        Styles::Tailwind => tr("Utility classes"),
+    }
+}
+
+/// What it writes, in a sentence.
+fn styles_sentence(styles: Styles) -> &'static str {
+    match styles {
+        Styles::Plain => tr("Each element gets a class named for what it is, and one stylesheet holds the rules."),
+        Styles::Tailwind => tr(
+            "Each element gets utility classes, and the stylesheet is the input a package.json builds into the real one. Builds with Tailwind CSS.",
+        ),
+    }
 }
 
 /// What the person reads for a format: its name.
@@ -65,7 +86,7 @@ fn sentence_of(target: Target) -> &'static str {
 impl App {
     /// Opens the Export dialog.
     pub(crate) fn open_export_dialog(&mut self) {
-        self.export_dialog = Some(ExportDialog { fresh: true, target: Target::Html });
+        self.export_dialog = Some(ExportDialog { fresh: true, target: Target::Html, styles: Styles::Plain });
     }
 
     /// The Export dialog, while it is open. Esc or Cancel closes it and gives the keyboard back to
@@ -105,6 +126,23 @@ impl App {
                 }
             });
             ui.add_space(6.0);
+            let styles_group = tr("Write the classes as:");
+            ui.horizontal(|ui| {
+                ui.label(styles_group);
+                ui.scope(|ui| {
+                    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                        node.set_role(Role::RadioGroup);
+                        node.set_label(styles_group);
+                    });
+                    for styles in Styles::ALL {
+                        if ui.radio(dialog.styles == styles, styles_name(styles)).clicked() {
+                            dialog.styles = styles;
+                        }
+                    }
+                });
+            });
+            ui.label(styles_sentence(dialog.styles));
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if ui.button(tr("Choose folder…")).clicked() {
                     choose = true;
@@ -115,7 +153,7 @@ impl App {
             });
         });
         if choose {
-            self.ask_export_folder(dialog.target);
+            self.ask_export_folder(dialog.target, dialog.styles);
             self.focus_pages();
         } else if close {
             self.focus_pages();

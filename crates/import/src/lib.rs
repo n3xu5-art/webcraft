@@ -15,6 +15,7 @@ mod folder;
 mod page;
 mod report;
 mod sheet;
+mod tailwind;
 
 pub use folder::{FolderError, FolderFiles, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
 
@@ -77,12 +78,18 @@ pub fn import(pages: &[(String, String)], css: &str) -> (Site, ImportReport) {
     }
     files.sort_by(|a, b| (a.0 != "index").cmp(&(b.0 != "index")).then(a.0.cmp(b.0)));
 
-    let widths = sheet.widths.clone();
-    let mut cx = page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None };
-    let mut out_pages = Vec::with_capacity(files.len());
+    // Tailwind's utility classes (`tailwind.rs`): the widths their variants name are breakpoints too.
+    let trees: Vec<_> = files.into_iter().map(|(slug, name, html)| (slug, name, parse(html, Limits::default()))).collect();
+    let utilities = tailwind::Utilities::new(&sheet.sheet, sheet.token_ids(), sheet.breakpoints.clone(), sheet.tailwind);
+    let mut widths = sheet.widths.clone();
+    for (_, _, tree) in &trees {
+        widths.extend(utilities.widths_in(tree));
+    }
+    sheet::cap_widths(&mut widths, &mut report);
+    let mut cx = page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None, utilities: &utilities };
+    let mut out_pages = Vec::with_capacity(trees.len());
     let mut lang = None;
-    for (slug, name, html) in files {
-        let tree = parse(html, Limits::default());
+    for (slug, name, tree) in trees {
         let read = page::read(&mut cx, &mut report, slug, name, &tree);
         if lang.is_none() {
             lang = Some(read.lang.clone());

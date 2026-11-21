@@ -1,6 +1,6 @@
 //! The `webcraft-cli` command line, for scripts, CI and agents: what the editor does, from a shell.
 //!
-//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework.
+//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use webcraft_export::Styles;
 use webcraft_export::targets::Target;
 
 /// The `--target` value: one of the ids `Target` names.
@@ -25,6 +26,14 @@ fn parse_target(text: &str) -> Result<Target, String> {
     Target::parse(text).ok_or_else(|| {
         let ids: Vec<&str> = Target::ALL.iter().map(|t| t.id()).collect();
         format!("unknown target {text:?}; choose one of {}", ids.join(", "))
+    })
+}
+
+/// The `--styles` value: one of the ids `Styles` names.
+fn parse_styles(text: &str) -> Result<Styles, String> {
+    Styles::parse(text).ok_or_else(|| {
+        let ids: Vec<&str> = Styles::ALL.iter().map(|s| s.id()).collect();
+        format!("unknown styles {text:?}; choose one of {}", ids.join(", "))
     })
 }
 
@@ -50,6 +59,9 @@ enum Command {
         /// What to write: html (the default), eleventy, hugo, jekyll, astro, askama, react, solid, vue, svelte or web-components
         #[arg(long, default_value = "html", value_parser = parse_target)]
         target: Target,
+        /// How classes are written: plain (semantic classes and a stylesheet, the default) or tailwind (utility classes and a Tailwind build)
+        #[arg(long, default_value = "plain", value_parser = parse_styles)]
+        styles: Styles,
         /// The .webcraft file to read
         site: PathBuf,
         /// The folder to write into; it is created if it does not exist
@@ -105,7 +117,7 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Export { target, site, out_dir } => run::export(&site, &out_dir, target),
+        Command::Export { target, styles, site, out_dir } => run::export(&site, &out_dir, target, styles),
         Command::Check { site, json, strict } => run::check(&site, json, strict),
         Command::Apply { site, commands, out, page } => run::apply(&site, &commands, out.as_deref(), page.as_deref()),
         Command::Import { folder, out, json } => run::import(&folder, &out, json),

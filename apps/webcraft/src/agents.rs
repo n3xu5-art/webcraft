@@ -264,7 +264,7 @@ mod tests {
         fn write(&mut self, _: &Path, _: &str) -> Result<(), String> {
             Err(String::new())
         }
-        fn write_site(&mut self, _: &Path, _: &webcraft_model::Site, _: webcraft_ui::Target) -> Result<usize, String> {
+        fn write_site(&mut self, _: &Path, _: &webcraft_model::Site, _: webcraft_ui::Target, _: webcraft_ui::Styles) -> Result<usize, String> {
             Err(String::new())
         }
         fn tell(&mut self, _: &str) {}

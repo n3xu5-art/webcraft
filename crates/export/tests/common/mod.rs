@@ -100,3 +100,104 @@ pub fn files_under(dir: &Path) -> Vec<String> {
     found.sort();
     found
 }
+
+/// A site made to find where Tailwind's styles and the plain ones disagree: colours with dark values
+/// (one named `lg`, which Tailwind also uses for a text size), a breakpoint called `hover` (a Tailwind
+/// variant), every layout and size form, the elements preflight restyles (headings, lists, links,
+/// images, tables, buttons) and padding of every shape. The test site and the hostile site have no
+/// colours of their own, so this is the one that runs dark mode.
+pub fn themed_site() -> Site {
+    use webcraft_model::{Align, Breakpoint, Colour, Direction, Grid, Layout, Length, Overrides, Paint, Scope, Stack, Style, Theme, Token, Track};
+    let stack = |direction, gap, wrap, padding: [f64; 4], main, cross| Layout::Stack(Stack { direction, gap, wrap, padding, main, cross });
+    let token = |id: &str, light: (u8, u8, u8), dark: Option<(u8, u8, u8)>| Token {
+        id: id.into(),
+        name: id.into(),
+        light: Colour::rgb(light.0, light.1, light.2),
+        dark: dark.map(|d| Colour::rgb(d.0, d.1, d.2)),
+    };
+    let tokens = vec![
+        token("page", (255, 255, 255), Some((0x12, 0x12, 0x12))),
+        token("text", (0x1a, 0x1a, 0x1a), Some((0xe8, 0xe8, 0xe8))),
+        token("brand", (0x1d, 0x2a, 0x3a), Some((0xc8, 0xd8, 0xe8))),
+        token("lg", (0x88, 0x11, 0x11), Some((0xff, 0xaa, 0xaa))),
+    ];
+    let sized = |mut el: Element, width| {
+        el.width = width;
+        el
+    };
+    let token_paint = |id: &str| Some(Paint::Token(id.into()));
+    let mut banner = Element::new(Tag::Header, "Top banner")
+        .with_layout(stack(Direction::Row, 13.0, true, [1.0, 2.0, 3.0, 4.0], Align::SpaceBetween, Align::Center))
+        .with_children(vec![
+            Element::new(Tag::Heading(1), "").with_text("Themed"),
+            Element::new(Tag::Nav, "").with_children(vec![
+                Element::new(Tag::A { href: Href::Page("two".into()) }, "").with_text("Two"),
+                Element::new(Tag::A { href: Href::Url("https://example.com/".into()) }, "").with_text("Out"),
+            ]),
+        ]);
+    banner.style = Style { background: token_paint("brand"), color: token_paint("page"), font_size: None };
+    banner.at.insert(
+        "wide".into(),
+        Overrides { layout: Some(stack(Direction::Column, 0.0, false, [0.0, 16.0, 0.0, 16.0], Align::Start, Align::End)), width: None },
+    );
+    let mut accent = Element::new(Tag::Section, "Accent")
+        .with_layout(stack(Direction::Column, 8.0, false, [16.0; 4], Align::Center, Align::Center))
+        .with_children(vec![
+            Element::new(Tag::Heading(2), "").with_text("Accent colour"),
+            Element::new(Tag::P, "").with_text("Text on the colour named lg."),
+            Element::new(Tag::Button, "").with_text("A button"),
+        ]);
+    accent.style = Style { background: token_paint("lg"), color: token_paint("page"), font_size: Some(18.0) };
+    accent.width = Length::Max(480.0);
+    accent.at.insert("hover".into(), Overrides { layout: None, width: Some(Length::Fill) });
+    let grid = Element::new(Tag::Div, "Grid")
+        .with_layout(Layout::Grid(Grid { columns: vec![Track::Px(200.0), Track::Fr(2.0), Track::Auto], gap: 12.0, padding: [4.0, 8.0, 4.0, 8.0] }))
+        .with_children(vec![
+            Element::new(Tag::P, "").with_text("one"),
+            Element::new(Tag::P, "").with_text("two"),
+            Element::new(Tag::P, "").with_text("three"),
+        ]);
+    let mut row =
+        Element::new(Tag::Div, "Row").with_layout(stack(Direction::Row, 16.0, false, [0.0; 4], Align::Start, Align::Stretch)).with_children(vec![
+            sized(Element::new(Tag::Div, "Grows"), Length::Fill).with_children(vec![Element::new(Tag::P, "").with_text("grows")]),
+            sized(Element::new(Tag::Div, "Fixed"), Length::Px(120.5)).with_children(vec![Element::new(Tag::P, "").with_text("fixed")]),
+            sized(Element::new(Tag::Div, "Capped"), Length::Max(200.0)).with_children(vec![Element::new(Tag::P, "").with_text("capped")]),
+        ]);
+    row.height = Length::Px(90.0);
+    let list = Element::new(Tag::Ul, "Things")
+        .with_children(vec![Element::new(Tag::Li, "").with_text("first"), Element::new(Tag::Li, "").with_text("second")]);
+    let ordered =
+        Element::new(Tag::Ol, "Steps").with_children(vec![Element::new(Tag::Li, "").with_text("one"), Element::new(Tag::Li, "").with_text("two")]);
+    let table = Element::new(Tag::Table, "Facts").with_children(vec![
+        Element::new(Tag::Thead, "").with_children(vec![Element::new(Tag::Tr, "").with_children(vec![
+            Element::new(Tag::Th { scope: Scope::Col }, "").with_text("Name"),
+            Element::new(Tag::Th { scope: Scope::Col }, "").with_text("Value"),
+        ])]),
+        Element::new(Tag::Tbody, "").with_children(vec![
+            Element::new(Tag::Tr, "").with_children(vec![Element::new(Tag::Td, "").with_text("a"), Element::new(Tag::Td, "").with_text("b")]),
+        ]),
+    ]);
+    let figure = Element::new(Tag::Figure, "Figure").with_children(vec![
+        Element::new(Tag::Img { src: "x.png".into(), alt: Alt::Text("An image".into()) }, ""),
+        Element::new(Tag::Figcaption, "").with_text("Caption"),
+    ]);
+    let quote = Element::new(Tag::Blockquote, "Quote").with_text("Said.");
+    let main = Element::new(Tag::Main, "")
+        .with_layout(stack(Direction::Column, 24.0, false, [0.0, 16.0, 0.0, 16.0], Align::Start, Align::Stretch))
+        .with_children(vec![accent, grid, row, list, ordered, table, figure, quote]);
+    let page = |slug: &str, title: &str, body: Vec<Element>| Page { slug: slug.into(), title: title.into(), body };
+    let two = Element::new(Tag::Main, "")
+        .with_children(vec![Element::new(Tag::Heading(1), "").with_text("Two"), Element::new(Tag::P, "").with_text("Second page.")]);
+    Site {
+        name: "Themed".into(),
+        lang: "en".into(),
+        pages: vec![page("index", "Themed", vec![banner.clone(), main]), page("two", "Two", vec![banner, two])],
+        breakpoints: vec![
+            Breakpoint { id: "wide".into(), min_width: 768.0 },
+            Breakpoint { id: "hover".into(), min_width: 1024.0 },
+            Breakpoint { id: "huge".into(), min_width: 1280.0 },
+        ],
+        tokens,
+        theme: Theme { page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
+    }
+}

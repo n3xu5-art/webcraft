@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use crate::html::{self, Syntax};
 use crate::ir::{Node, PageIr, SiteIr};
+use crate::tailwind::{self, Styles, Unmapped};
 use crate::{ExportError, OutFile, Site, site_ir, stem_of};
 
 pub mod askama;
@@ -91,6 +92,17 @@ impl Target {
         Target::ALL.into_iter().find(|t| t.id().eq_ignore_ascii_case(id.trim()))
     }
 
+    /// Where the stylesheet the pages link is, when Tailwind's command line builds it (`None` for the
+    /// Vite targets, whose plugin builds it in place).
+    pub fn built_stylesheet(self) -> Option<&'static str> {
+        match self {
+            Target::Html | Target::Eleventy | Target::Jekyll | Target::WebComponents => Some(crate::STYLESHEET),
+            Target::Hugo | Target::Askama => Some("static/style.css"),
+            Target::Astro => Some("public/style.css"),
+            Target::React | Target::Solid | Target::Vue | Target::Svelte => None,
+        }
+    }
+
     /// The syntax elements are written in for this target.
     pub fn syntax(self) -> Syntax {
         match self {
@@ -113,6 +125,32 @@ impl Target {
 pub fn export_target(site: &Site, target: Target) -> Result<Vec<OutFile>, ExportError> {
     let ir = site_ir(site)?;
     render(&ir, target)
+}
+
+/// The files for `target` with its classes written as `styles` say, and what the table of utility
+/// classes had no row for (always empty for [`Styles::Plain`]). Nothing about the pages changes but the
+/// `class` attributes; the stylesheet becomes Tailwind's input, and the project gains the files that
+/// build it ([`tailwind`]).
+pub fn export_styled(site: &Site, target: Target, styles: Styles) -> Result<(Vec<OutFile>, Vec<Unmapped>), ExportError> {
+    let ir = site_ir(site)?;
+    match styles {
+        Styles::Plain => Ok((render(&ir, target)?, Vec::new())),
+        Styles::Tailwind => {
+            let (ir, unmapped) = tailwind::restyle(&ir)?;
+            let mut files = render(&ir, target)?;
+            if let Some(output) = target.built_stylesheet() {
+                // The command line writes the stylesheet the pages link; what is written is its input.
+                files.retain(|f| f.path != output);
+                files.push(file(tailwind::INPUT, ir.stylesheet.clone()));
+                if target == Target::Astro {
+                    // Astro has its own package.json, which names the command line itself.
+                } else {
+                    files.push(file("package.json", tailwind::package_json(&ir, output)));
+                }
+            }
+            Ok((files, unmapped))
+        }
+    }
 }
 
 /// [`export_target`] from a site IR already built.

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::Lines;
+use crate::tailwind::Styles;
 
 /// The exported site: what every target renders.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +31,48 @@ pub struct SiteIr {
     pub stylesheet: String,
     /// The lines of each class's rules in the stylesheet.
     pub css_map: BTreeMap<String, Vec<Lines>>,
+    /// What each class's rules declare, as data (the stylesheet holds them as text): a target that
+    /// writes the site's styles another way (the utility classes of [`crate::tailwind`]) starts here.
+    pub rules: BTreeMap<String, ClassRules>,
+    /// The site's colours and breakpoints as the stylesheet uses them.
+    pub theming: Theming,
+    /// How the classes and the stylesheet are written.
+    pub styles: Styles,
+}
+
+/// One class's declarations: a property and a value each, in the order the stylesheet writes them.
+pub type Declarations = Vec<(String, String)>;
+
+/// What a class declares: at every width, and what changes at each breakpoint above it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClassRules {
+    /// The declarations outside any `@media`.
+    pub base: Declarations,
+    /// Per breakpoint, smallest first, the declarations its `@media (min-width: …)` block writes.
+    pub at: Vec<(String, Declarations)>,
+}
+
+/// A colour the stylesheet uses, as the stylesheet writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenIr {
+    pub id: String,
+    /// `#rrggbb` or `#rrggbbaa`.
+    pub light: String,
+    pub dark: Option<String>,
+}
+
+/// The colours and breakpoints of the site.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Theming {
+    /// The colours the theme or an element uses, in the site's order.
+    pub tokens: Vec<TokenIr>,
+    /// Every breakpoint of the site, smallest first: id and minimum width in px.
+    pub breakpoints: Vec<(String, f64)>,
+    /// The page's background and the text colour, each a hex or `var(--id)`.
+    pub page: String,
+    pub text: String,
+    /// Some colour the page uses has a dark value.
+    pub dark: bool,
 }
 
 /// One page.

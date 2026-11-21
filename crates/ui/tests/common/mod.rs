@@ -39,6 +39,7 @@ pub struct Log {
     pub exports: Vec<PathBuf>,
     /// The format each of those exports was asked for, in order.
     pub targets: Vec<webcraft_ui::Target>,
+    pub styles: Vec<webcraft_ui::Styles>,
     /// Messages told.
     pub told: Vec<String>,
     /// Make `write` fail with this.
@@ -97,10 +98,11 @@ impl Files for Fake {
         log.written.push((path.to_owned(), text.to_owned()));
         Ok(())
     }
-    fn write_site(&mut self, dir: &Path, site: &Site, target: webcraft_ui::Target) -> Result<usize, String> {
+    fn write_site(&mut self, dir: &Path, site: &Site, target: webcraft_ui::Target, styles: webcraft_ui::Styles) -> Result<usize, String> {
         self.0.borrow_mut().exports.push(dir.to_owned());
         self.0.borrow_mut().targets.push(target);
-        webcraft_export::targets::export_target(site, target).map(|files| files.len()).map_err(|e| e.to_string())
+        self.0.borrow_mut().styles.push(styles);
+        webcraft_export::targets::export_styled(site, target, styles).map(|(files, _)| files.len()).map_err(|e| e.to_string())
     }
     fn tell(&mut self, message: &str) {
         self.0.borrow_mut().told.push(message.to_owned());

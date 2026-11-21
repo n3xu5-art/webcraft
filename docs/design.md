@@ -325,6 +325,34 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   themselves with their markup when they connect, so the page holds no wrapper element. Real renders (React, Solid, Vue
   and Svelte through their server renderers, Web Components through jsdom) match the plain export for the test site and
   the hostile site; the renderers' own markers are named in `tests/components.rs`.
+- **As built (WC-12d):** `--styles tailwind` (and the Export dialog's "Styles") writes any target with Tailwind 4's utility
+  classes. `export::tailwind` holds the one table, both ways: `utilities(property, value)` and `declarations(class, …)`, and a
+  property test over generated sites checks that every declaration export writes comes back unchanged. `Css` now also keeps what
+  each class declares as data (`SiteIr::rules`, with `SiteIr::theming`, the colours and breakpoints), so `tailwind::restyle` is a
+  pass over the IR that replaces each element's `class` and the stylesheet and nothing else. The table follows Tailwind's own
+  meaning: `flex-1` is `1 1 0%`, not `1 1 0`, so `flex: 1 1 0` is `flex-[1_1_0]`; a named size (`text-lg`) also sets the line
+  height, so a font size is `text-[1.5rem]`; a spacing step is `calc(var(--spacing) * N)` with `--spacing: 0.25rem`, so `gap` and
+  `padding` use the scale for whole 4px steps and an arbitrary value otherwise, while widths and heights are never spacing. A
+  value with no utility (`align-items: normal`, `display: revert`) is an arbitrary property, `[align-items:normal]`; one the table
+  has no row for at all is written so and reported (`Unmapped`, a warning in the CLI). A colour named like something else after
+  `bg-` or `text-` (`lg`, `center`) is written `text-(color:--color-lg)`. A breakpoint is a variant named by its id, declared in
+  `@theme`; an id Tailwind also uses (`hover`, `min-…`) or that is not a name is written `min-[Npx]:` and not declared. The input
+  stylesheet is `@import "tailwindcss"`, `@theme` (breakpoints, then `--color-<id>`), the dark values in an unlayered
+  `prefers-color-scheme: dark` block (which beats Tailwind's layered theme), and WebCraft's base rules in `@layer base` followed by
+  `revert-layer` rules that put back what preflight resets (heading weight, list markers, link underline, inline images, table
+  and button styles; `revert-layer`, not `revert`, because Chromium gives a table cell's padding `0` for `revert`, found by
+  comparing). The command-line targets write `tailwind.css` and a `package.json` whose `css` script writes the stylesheet the
+  pages link; Astro's own `package.json` runs it before `astro build`; the Vite targets keep `src/style.css` as the input and
+  name `@tailwindcss/vite` in `vite.config.js`. Real builds compare the computed layout, size, colour and font values, the box of
+  every element and the preflight-restored properties between the plain export and Tailwind's, at the narrowest width, each
+  breakpoint and the width under it, in light and dark mode, for the test site, the hostile site and a site with dark colours
+  and the elements preflight touches. Named equivalences: a border's `solid` style under preflight with a width of 0 (not
+  compared), and spacing steps in `rem` against `px` (equal at 16px).
+  The importer reads a Tailwind input (found by its `@import`) as the plain stylesheet it means, and reads utility classes
+  through `declarations` before the stylesheet's own rules, at the widths their variants name (the site's `@theme`, Tailwind's
+  `sm` to `2xl`, `min-[Npx]`). A class some rule of the stylesheet names is the stylesheet's, never a utility; a class that looks
+  like Tailwind's and is not in the table, or has another variant, is reported. A folder with a `tailwind.css` is read through
+  it, not through the `style.css` Tailwind built from it.
 - **Tokens:** DTCG JSON in and out (Style Dictionary, Tokens Studio and Penpot read it), and a theme
   written as n3xu5's token set (`--bg`, `--fg`, … in `THEMES.md`), so a WebCraft design can theme an
   n3xu5 site.

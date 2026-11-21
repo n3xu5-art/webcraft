@@ -1,0 +1,11 @@
+{
+  "name": "slice",
+  "private": true,
+  "scripts": {
+    "css": "tailwindcss -i tailwind.css -o style.css"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.0",
+    "tailwindcss": "^4.3.0"
+  }
+}

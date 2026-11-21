@@ -90,7 +90,7 @@ with no window, answer with one sentence saying so.
 Licensed under either of MIT or Apache-2.0, at your option.
 ## Exporting for a framework
 
-`webcraft-cli export --target <name> site.webcraft out/` (and File → Export…, which asks the format first,
+`webcraft-cli export --target <name> [--styles plain|tailwind] site.webcraft out/` (and File → Export…, which asks the format first,
 then the folder) writes the site as a project for a template system instead of plain files. `html` is the
 default and writes what it always has. Every target is built from the same pages as the plain export: the
 elements every page starts and ends with (a header, a footer) become one layout with one partial each, each
@@ -136,6 +136,44 @@ webcraft-export --test components -- --ignored` installs each project with `npm`
 four Vite projects, renders every page's component with the framework's own server renderer (`react-dom/server`,
 `@solidjs/web`, `@vue/server-renderer`, `svelte/server`), loads the Web Components in jsdom, and compares each
 page's body with the plain export's. It needs `node`, `npm` and the network.
+
+
+### Utility classes
+
+Any target can be written with [Tailwind](https://tailwindcss.com)'s utility classes instead of WebCraft's
+semantic classes and stylesheet: `webcraft-cli export --target html --styles tailwind site.webcraft out/`, or
+File → Export… → "Utility classes". The pages are the same, element for element; only each
+`class` attribute changes, from `class="site-header"` to `class="flex flex-col gap-3 p-4 wide:flex-row"`.
+Where Tailwind has a utility that means the same, that is the class (`flex`, `justify-between`, `grid-cols-2`,
+`w-full`, and `gap-4` or `p-4` when the value is a whole number of Tailwind's 4px spacing steps). Where it
+has not, the value is arbitrary (`gap-[13px]`, `max-w-[640px]`, `grid-cols-[200px_minmax(0,1fr)]`,
+`text-[1.5rem]`). Colours are `bg-brand` and `text-brand` from the theme, or `bg-[#1d2a3a]`. A breakpoint is a
+variant named for it (`wide:flex-row`). A declaration with no utility at all is written as an arbitrary
+property and listed as a warning; nothing is dropped.
+
+The stylesheet becomes Tailwind's input (`@import "tailwindcss"`, an `@theme` with your colours and
+breakpoints, your dark colours in a `prefers-color-scheme: dark` block, and WebCraft's base rules in
+`@layer base` after Tailwind's own reset, which also puts back what that reset takes away: heading weights,
+list markers, link underlines, inline images, table and button styles). What builds it:
+
+| `--target` | Input | Build it |
+|---|---|---|
+| `html`, `eleventy`, `hugo`, `jekyll`, `askama`, `web-components` | `tailwind.css`, and a `package.json` with `tailwindcss` and `@tailwindcss/cli` | `npm install && npm run css` writes the `style.css` the pages link (`static/style.css` for Hugo and askama) |
+| `astro` | `tailwind.css`, in its own `package.json` | `npm install && npm run build` runs `css` first |
+| `react`, `solid`, `vue`, `svelte` | `src/style.css` itself, which the Vite plugin builds | `npm install && npm run build`; `package.json` and `vite.config.js` name `@tailwindcss/vite` |
+
+Tailwind 4 is configured in CSS, so the project has no `tailwind.config.js`. Spacing steps are `rem` in Tailwind
+and `px` in the plain export, so they are equal at the browser's default text size and differ if a person sets
+another. Open Site Folder reads a folder like this through its `tailwind.css`, and reads pages styled with
+Tailwind's classes by hand (with its default breakpoints `sm` to `2xl`); classes it has no setting for are
+listed in the import report.
+
+The utility classes are checked in a browser: `PATH=$HOME/.cache/webcraft-tools/bin:$PATH WEBCRAFT_BUILD_TARGETS=1
+cargo test -p webcraft-export --test tailwind -- --ignored` builds the test site, a hostile site and a site
+with dark colours with Tailwind, opens them and the plain export in Chromium (`/usr/bin/chromium`, through
+`puppeteer-core`, installed into the test's own folder) and compares every element's computed layout, size,
+colour and font values at the narrowest width and at each breakpoint, in light and dark mode. It needs `node`,
+`npm`, Chromium and the network.
 
 
 Each target is checked by building it with the real tool: `WEBCRAFT_BUILD_TARGETS=1 cargo test -p

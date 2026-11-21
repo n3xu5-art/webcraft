@@ -17,6 +17,10 @@ pub(crate) const TOKEN_MARK: &str = "webcraft-token(";
 
 pub(crate) struct Prepared {
     pub(crate) sheet: Sheet,
+    /// The breakpoints a Tailwind input's `@theme` names, as variant names with their widths.
+    pub(crate) breakpoints: Vec<(String, f64)>,
+    /// The stylesheet is a Tailwind input.
+    pub(crate) tailwind: bool,
     pub(crate) tokens: Vec<Token>,
     /// The `min-width`s the sheet uses, smallest first.
     pub(crate) widths: Vec<f64>,
@@ -33,10 +37,15 @@ fn is_root_only(rule: &webcraft_htmlread::css::Rule) -> bool {
 }
 
 pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
-    let mut sheet = Sheet::parse(css, CssLimits::default());
+    // A Tailwind input is read as the plain stylesheet it means (`tailwind.rs`).
+    let input = crate::tailwind::read_input(css, report);
+    let (breakpoints, tailwind) = input.as_ref().map_or((Vec::new(), false), |i| (i.breakpoints.clone(), true));
+    let mut sheet = Sheet::parse(input.as_ref().map_or(css, |i| i.css.as_str()), CssLimits::default());
     // WebCraft's own rules are not the designer's: take out every rule that is exactly one of them,
-    // and the selectors the reader skipped in them (`*::before`).
-    let base = Sheet::parse(&base_rules(), CssLimits::default());
+    // and the selectors the reader skipped in them (`*::before`). A Tailwind input's base layer also
+    // holds the rules that put back what preflight takes away.
+    let own = if tailwind { format!("{}{}", base_rules(), webcraft_export::tailwind::restore_rules()) } else { base_rules() };
+    let base = Sheet::parse(&own, CssLimits::default());
     sheet.rules.retain(|r| !base.rules.contains(r));
     let mut own_skips = base.skipped.clone();
     sheet.skipped.retain(|s| match own_skips.iter().position(|b| b == s) {
@@ -140,6 +149,14 @@ pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
         .collect();
     widths.sort_by(f64::total_cmp);
     widths.dedup();
+    Prepared { sheet, breakpoints, tailwind, tokens, widths }
+}
+
+/// `widths` smallest first without repeats, and at most [`MAX_BREAKPOINTS`] of them (the rest are said
+/// to be left out).
+pub(crate) fn cap_widths(widths: &mut Vec<f64>, report: &mut Report) {
+    widths.sort_by(f64::total_cmp);
+    widths.dedup();
     if widths.len() > MAX_BREAKPOINTS {
         report.add(
             "",
@@ -149,5 +166,4 @@ pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
         );
         widths.truncate(MAX_BREAKPOINTS);
     }
-    Prepared { sheet, tokens, widths }
 }

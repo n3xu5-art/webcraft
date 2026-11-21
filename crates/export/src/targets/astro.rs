@@ -64,6 +64,19 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
 
 fn package(ir: &SiteIr) -> String {
     let name = stem_of(&ir.name, "site");
+    if ir.styles == crate::tailwind::Styles::Tailwind {
+        // The command line writes public/style.css first; Astro copies it.
+        return [
+            "{\n  \"name\": ",
+            &quoted(&name),
+            ",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"css\": \"tailwindcss -i tailwind.css -o public/style.css\",\n    \"build\": \"npm run css && astro build\"\n  },\n  \"dependencies\": {\n    \"astro\": \"^7.0.0\"\n  },\n  \"devDependencies\": {\n    \"@tailwindcss/cli\": \"",
+            crate::tailwind::TAILWIND_RANGE,
+            "\",\n    \"tailwindcss\": \"",
+            crate::tailwind::TAILWIND_RANGE,
+            "\"\n  }\n}\n",
+        ]
+        .concat();
+    }
     ["{\n  \"name\": ", &quoted(&name), ",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"build\": \"astro build\"\n  },\n  \"dependencies\": {\n    \"astro\": \"^7.0.0\"\n  }\n}\n"].concat()
 }
 

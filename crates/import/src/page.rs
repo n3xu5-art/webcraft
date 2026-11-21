@@ -1,5 +1,6 @@
 //! One page: its elements, then their layout, sizes and styles at each width.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use webcraft_export::{LAYOUT_PROPERTIES, read_decls, read_font_size, runs_code};
@@ -10,6 +11,7 @@ use webcraft_style::{Display, Resolved, Size, unresolve};
 
 use crate::report::Report;
 use crate::sheet::TOKEN_MARK;
+use crate::tailwind::{Utilities, merge};
 
 pub(crate) struct Cx<'a> {
     pub(crate) sheet: &'a Sheet,
@@ -18,6 +20,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) slugs: &'a BTreeSet<String>,
     /// The theme, from the first page that has a body.
     pub(crate) theme: Option<Theme>,
+    /// What Tailwind's classes mean, read before the stylesheet's own rules.
+    pub(crate) utilities: &'a Utilities,
 }
 
 pub(crate) struct PageRead {
@@ -65,6 +69,11 @@ fn layer_name(class: &str) -> String {
 
 fn first_class(el: &HtmlEl) -> Option<&str> {
     el.attr("class").and_then(|c| c.split_ascii_whitespace().next())
+}
+
+/// The first class that names the element, not styles it: the first that isn't one of Tailwind's.
+fn naming_class<'e>(el: &'e HtmlEl, utilities: &Utilities) -> Option<&'e str> {
+    el.attr("class").and_then(|c| crate::tailwind::classes(c).find(|class| !utilities.is_utility(class)))
 }
 
 fn collapse(text: &str) -> Option<String> {
@@ -428,7 +437,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 };
                 let mut path = parent_path;
                 path.push(index);
-                let name = first_class(el).map(layer_name).unwrap_or_default();
+                let name = naming_class(el, cx.utilities).map(layer_name).unwrap_or_default();
                 let kept = Kept { el, tag, parent, path, pre, text: String::new(), kids: 0, name };
                 for (what, why) in notes.items {
                     report.add(file, &kept.path, what, why);
@@ -528,15 +537,33 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     let mut elements: Vec<Option<Element>> = Vec::with_capacity(count);
     for id in 0..count {
         let Some(k) = nodes.get(id) else { break };
+        // The element's declarations at each width: its Tailwind classes first, then the stylesheet's.
+        let attr = k.el.attr("class").unwrap_or_default();
+        for (class, why) in cx.utilities.unknown(attr) {
+            report.add_once(
+                file,
+                format!("class {class}"),
+                &k.path,
+                format!("the class `{class}` of {}", describe(k)),
+                format!("{why}; it was left out"),
+            );
+        }
+        let decls: Vec<Cow<'_, [Decl]>> = widths
+            .iter()
+            .enumerate()
+            .map(|(wi, w)| merge(if attr.is_empty() { Vec::new() } else { cx.utilities.at(attr, *w) }, decls_of(wi, k.pre)))
+            .collect();
+        let no_merged: &[Decl] = &[];
+        let merged = |wi: usize| -> &[Decl] { decls.get(wi).map_or(no_merged, |d| d.as_ref()) };
         let mut per: Vec<(Layout, Length, Length)> = Vec::with_capacity(widths.len());
         for wi in 0..widths.len() {
             let parent_layout = k.parent.and_then(|p| layouts.get(p)).and_then(|l| l.get(wi));
             let mut reader = Reader { report, page: file, k };
-            per.push(reader.layout(decls_of(wi, k.pre), parent_layout));
+            per.push(reader.layout(merged(wi), parent_layout));
         }
         let (base_layout, base_width, base_height) = per.first().cloned().unwrap_or((Layout::Flow, Length::Auto, Length::Auto));
         let mut style = Style::default();
-        for d in decls_of(0, k.pre) {
+        for d in merged(0) {
             if is_layout(&d.name) || d.name.starts_with("--") {
                 continue;
             }
@@ -577,7 +604,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             if now.2 != below.2 {
                 other("the height".to_owned());
             }
-            let (a, b) = (decls_of(wi, k.pre), decls_of(wi - 1, k.pre));
+            let (a, b) = (merged(wi), merged(wi - 1));
             for d in a.iter().filter(|d| !is_layout(&d.name) && !d.name.starts_with("--")) {
                 if b.iter().find(|x| x.name == d.name).is_none_or(|x| x.value != d.value) {
                     other(format!("`{}`", d.name));

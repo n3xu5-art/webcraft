@@ -1,0 +1,16 @@
+{
+  "name": "slice",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "css": "tailwindcss -i tailwind.css -o public/style.css",
+    "build": "npm run css && astro build"
+  },
+  "dependencies": {
+    "astro": "^7.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.0",
+    "tailwindcss": "^4.3.0"
+  }
+}

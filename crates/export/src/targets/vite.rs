@@ -9,6 +9,7 @@
 use super::{file, quoted};
 use crate::html::{Syntax, document_head_with};
 use crate::ir::SiteIr;
+use crate::tailwind::Styles;
 use crate::{OutFile, stem_of};
 
 /// What differs between the four: the packages, the plugin, the extension and how a page is mounted.
@@ -53,13 +54,20 @@ fn shell(ir: &SiteIr, stack: &Stack, title: &str, name: &str) -> String {
 fn package(ir: &SiteIr, stack: &Stack) -> String {
     let list =
         |packages: &[(&str, &str)]| packages.iter().map(|(name, range)| format!("    \"{name}\": \"{range}\"")).collect::<Vec<_>>().join(",\n");
+    let range = crate::tailwind::TAILWIND_RANGE;
+    let tailwind = [("@tailwindcss/vite", range), ("tailwindcss", range)];
+    let dev: Vec<(&str, &str)> = if ir.styles == Styles::Tailwind {
+        stack.dev_dependencies.iter().chain(&tailwind).copied().collect()
+    } else {
+        stack.dev_dependencies.to_vec()
+    };
     [
         "{\n  \"name\": ",
         &quoted(&stem_of(&ir.name, "site")),
         ",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"vite build\"\n  },\n  \"dependencies\": {\n",
         &list(stack.dependencies),
         "\n  },\n  \"devDependencies\": {\n",
-        &list(stack.dev_dependencies),
+        &list(&dev),
         "\n  }\n}\n",
     ]
     .concat()
@@ -71,11 +79,14 @@ fn config(ir: &SiteIr, stack: &Stack) -> String {
         let key = quoted(page.file.trim_end_matches(".html"));
         inputs.push(format!("        {key}: {},\n", quoted(&page.file)));
     }
+    let tailwind = ir.styles == Styles::Tailwind;
     [
         "// Written by WebCraft. Builds one HTML file per page: about.html, not about/index.html.\nimport { defineConfig } from \"vite\";\n",
+        if tailwind { "import tailwindcss from \"@tailwindcss/vite\";\n" } else { "" },
         stack.plugin_import,
         "\n\nexport default defineConfig({\n  plugins: [",
         stack.plugin,
+        if tailwind { ", tailwindcss()" } else { "" },
         "],\n  build: {\n    rolldownOptions: {\n      input: {\n",
         &inputs.concat(),
         "      },\n    },\n  },\n});\n",

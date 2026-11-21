@@ -61,6 +61,9 @@ Put the folders `templates` and `static` where askama looks for them (`templates
         "```\n\nServe each page at its own name (`about.html` at `/about.html`: the links between pages use those names) \
 and `static/style.css` at `/style.css`, which every page links to.\n",
     );
+    if ir.styles == crate::tailwind::Styles::Tailwind {
+        readme.push_str("\n`static/style.css` is built by Tailwind from `tailwind.css`: run `npm install`, then `npm run css`, before serving.\n");
+    }
     out.push(stylesheet(ir, "static/style.css"));
     out.push(file("README.md", readme));
     Ok(out)
