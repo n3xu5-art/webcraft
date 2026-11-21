@@ -1957,6 +1957,82 @@ target write elements its own way.
 **Done when:** `cargo xtask ci` passes with the plain golden files unchanged; the reviewer reads each
 target's golden folder, and builds the ones whose tools Nova lets be installed.
 
+### WC-12c: component targets (React, Vue, Svelte, Solid, Web Components) · Sonnet (reviewed by the strongest model)
+
+`docs/design.md` §11.3: the site as components for five ways of building interfaces, from WC-12a's
+IR: a component per page and per shared part, a layout component around each page's content, the one
+stylesheet, and a small project that shows them. People will mostly lift the components into their
+own apps, so the components are the product; the project proves they work.
+
+**May change:** `crates/export/` (the writer's `Syntax` grows what JSX and the others need; new
+modules under `src/targets/`; tests and golden folders per target, blessed and read); the CLI's and
+the Export dialog's target lists; `README.md`, `docs/design.md` §11.3 ("As built"). Not the plain
+export or the template targets' output.
+
+**Read first:** `docs/design.md` §11; `crates/export/src/html.rs` (`Syntax`, the one element writer)
+and `src/targets/` (WC-12b, the pattern: one module per target, quoting, part names, golden
+folders, the real-build tests and their isolation); craft-contrib's `standards/naming.md` (labels
+name the format, the tool goes in the help sentence); each framework's own docs on its component
+format, how it escapes `{` in text, attribute names, void elements, and its server renderer.
+
+1. **One element writer, more syntaxes.** `Syntax` gains `Jsx` (React), `SolidJsx`, `Vue`, `Svelte`
+   and `WebComponent`, and the writer asks it, beyond escaping, only these: an attribute's name
+   (`class` → `className` for React; Solid keeps `class`), how a void element ends (`<img … />` in
+   JSX, Vue and Svelte), and how text and attribute values are written:
+   - JSX (both): text with `{` `}` as `{"{"}` `{"}"}` or as character references if the compiler
+     decodes them (check, and say which), `&`, `<`, `>` as references; attribute values as
+     double-quoted strings with `"` escaped as JSX allows.
+   - Vue: each component's template root gets `v-pre`, so nothing in it is read as a Vue expression
+     (one attribute, instead of escaping every `{{`); HTML escaping otherwise.
+   - Svelte: `{` and `}` as character references (Svelte decodes them; check), HTML otherwise.
+   - Web Components: the markup goes into a JavaScript template literal, so `` ` ``, `\` and `${`
+     are escaped on top of HTML escaping.
+2. **The targets** (one module each, files named from the parts' and pages' stems as WC-12b does,
+   in each framework's own casing):
+   - **React:** `src/components/<Part>.jsx`, `src/Layout.jsx` (the before parts, `{children}`, the
+     after parts), `src/pages/<Page>.jsx`; a Vite project (`package.json` with `react`, `react-dom`,
+     `vite`, `@vitejs/plugin-react`; `vite.config.js` building one HTML file per page:
+     `index.html`, `about.html`, each mounting its page).
+   - **Solid:** the same shape with `.jsx` for Solid, `solid-js` and `vite-plugin-solid`.
+   - **Vue:** `.vue` single-file components (template only, no script beyond what the layout's slot
+     needs), `vite` and `@vitejs/plugin-vue`, one HTML file per page.
+   - **Svelte:** `.svelte` components, the layout with `<slot />` (or `{@render children()}` in the
+     current Svelte, whichever its docs say), `vite` and `@sveltejs/vite-plugin-svelte`.
+   - **Web Components:** no build at all: `components.js` defining a custom element per part and the
+     layout (`customElements.define("site-header", …)`, light DOM so the one stylesheet applies), one
+     HTML file per page using them with `<script type="module" src="components.js">`. Names follow
+     the custom-element rule (a hyphen, lower case: `site-header`, a part named `header` becomes
+     `wc-header`).
+   - Every project's `package.json` pins the major versions current today (check them on npm and say
+     which), has `"private": true`, and no other dependency.
+3. **Choosing:** `--target react|solid|vue|svelte|web-components`, and in the Export dialog, labels
+   by format ("JSX components (.jsx)", "Solid JSX components (.jsx)", "Vue single-file components
+   (.vue)", "Svelte components (.svelte)", "Web Components (custom elements)"), with "Builds with
+   React." and the like in the help sentence.
+4. **Tests:**
+   - Golden folders per target for the test site, read before committing; the plain and template
+     golden files unchanged.
+   - Escaping per syntax, unit-tested with hostile text (`{{ }}`, `{` `}`, `` ` ``, `${`, `\`,
+     `&<>"`), and the hostile site through every target: nothing in a component that the framework
+     would read as code.
+   - **Rendered for real** (ignored tests, `WEBCRAFT_BUILD_TARGETS=1`, needing `npm`): for the test
+     site and the hostile site, each target's page components are rendered to HTML by the
+     framework's own server renderer (React's `react-dom/server`, Vue's `@vue/server-renderer`,
+     Svelte's `svelte/server`, Solid's `renderToString` with its SSR compile; Web Components by
+     loading `components.js` in a DOM, `happy-dom` or `jsdom`), from a small Node script the test
+     writes, and each page's body is compared with the plain export's (normalised as WC-12b does,
+     plus the framework's own harmless markers, such as Solid's hydration keys, which the test names
+     one by one). Also `npm run build` succeeds for the four Vite projects.
+5. **README:** the five targets under "Exporting for a framework", and how the render check runs.
+
+**Don't:** add state, events, props beyond the layout's children, routing libraries, CSS-in-JS or
+TypeScript; change the plain or template output; let a target write elements its own way; name a
+framework in a label.
+
+**Done when:** `cargo xtask ci` passes with the earlier golden files untouched; the reviewer reads
+each target's golden folder and runs the render checks with the tools already installed
+(`~/.cache/webcraft-tools`, npm).
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
