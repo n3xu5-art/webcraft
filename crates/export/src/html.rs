@@ -16,7 +16,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
         let head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title));
-        let mut out = Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html };
+        let mut out = Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0 };
         for node in &page.body {
             out.node(node, 1, &page.slug)?;
         }
@@ -31,12 +31,19 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
 /// The document up to and including `<body>`. `lang` and `title` are markup already: escaped text, or
 /// for a template layout the engine's own tag that prints the title.
 pub(crate) fn document_head(lang: &str, title: &str) -> String {
+    document_head_with(lang, title, STYLESHEET, "")
+}
+
+/// [`document_head`] linking the stylesheet at `href` (a markup-safe address) and with `extra`, whole
+/// lines of markup, as the last of the `<head>`.
+pub(crate) fn document_head_with(lang: &str, title: &str, href: &str, extra: &str) -> String {
     let mut s = String::new();
     s.push_str("<!doctype html>\n");
     let _ = writeln!(s, "<html lang=\"{lang}\">");
     s.push_str("<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     let _ = writeln!(s, "<title>{title}</title>");
-    let _ = writeln!(s, "<link rel=\"stylesheet\" href=\"{STYLESHEET}\">");
+    let _ = writeln!(s, "<link rel=\"stylesheet\" href=\"{href}\">");
+    s.push_str(extra);
     s.push_str("</head>\n<body>\n");
     s
 }
@@ -62,6 +69,12 @@ fn document(head: String, body: &str) -> String {
 /// building the Eleventy target for real, and Astro reads `}` as the end of an expression. A reference
 /// works in text and in an attribute value alike, where `{% raw %}` could not go, and it needs no
 /// engine-specific quoting that would itself need escaping.
+///
+/// The component syntaxes do the same where braces mean code (JSX for React and Solid, Svelte), and
+/// otherwise as their language needs: Vue puts `v-pre` on each top-level element, and a Web Component's
+/// markup, which sits in a JavaScript template literal, has `` ` ``, `\` and `${` escaped. Beyond escaping,
+/// a syntax decides only an attribute's name, how a void element ends and an attribute every top-level
+/// element carries; the writer does the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Syntax {
     /// Plain HTML: no delimiters.
@@ -76,33 +89,97 @@ pub enum Syntax {
     Astro,
     /// Askama: `{{`, `{%`, `{#`.
     Askama,
+    /// JSX for React: `{` and `}` hold expressions, `class` is `className`, void elements close with `/>`.
+    Jsx,
+    /// JSX for Solid: as [`Syntax::Jsx`], but `class` stays `class`.
+    SolidJsx,
+    /// A Vue template: each top-level element carries `v-pre`, so nothing inside it is read as Vue
+    /// syntax and no text needs more than HTML escaping.
+    Vue,
+    /// Svelte: `{` and `}` hold expressions, in text and in attribute values.
+    Svelte,
+    /// Markup inside a JavaScript template literal: `` ` ``, `\` and `${` are escaped on top of HTML.
+    WebComponent,
 }
 
 impl Syntax {
     /// `text` as it may stand in element content or in a double-quoted attribute value of this syntax.
     pub fn escape(self, text: &str) -> String {
         let html = escape_dq(text);
-        let (open, close) = match self {
-            Syntax::Html => return html,
-            Syntax::Nunjucks | Syntax::Liquid | Syntax::Hugo | Syntax::Askama | Syntax::Astro => (true, true),
-        };
-        let mut out = String::with_capacity(html.len());
-        for c in html.chars() {
-            match c {
-                '{' if open => out.push_str("&#123;"),
-                '}' if close => out.push_str("&#125;"),
-                c => out.push(c),
+        match self {
+            Syntax::Html | Syntax::Vue => html,
+            Syntax::WebComponent => {
+                // After HTML escaping, so the backslashes added here are not escaped again.
+                let mut out = String::with_capacity(html.len());
+                let mut chars = html.chars().peekable();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => out.push_str("\\\\"),
+                        '`' => out.push_str("\\`"),
+                        '$' if chars.peek() == Some(&'{') => out.push_str("\\$"),
+                        c => out.push(c),
+                    }
+                }
+                out
+            }
+            Syntax::Nunjucks | Syntax::Liquid | Syntax::Hugo | Syntax::Askama | Syntax::Astro | Syntax::Jsx | Syntax::SolidJsx | Syntax::Svelte => {
+                let mut out = String::with_capacity(html.len());
+                for c in html.chars() {
+                    match c {
+                        '{' => out.push_str("&#123;"),
+                        '}' => out.push_str("&#125;"),
+                        c => out.push(c),
+                    }
+                }
+                out
             }
         }
-        out
+    }
+
+    /// The name of attribute `name` in this syntax: React's `className` for `class`, and the like.
+    pub fn attr_name(self, name: &str) -> &str {
+        match self {
+            Syntax::Jsx => match name {
+                "class" => "className",
+                "for" => "htmlFor",
+                "tabindex" => "tabIndex",
+                "colspan" => "colSpan",
+                "rowspan" => "rowSpan",
+                "srcset" => "srcSet",
+                "datetime" => "dateTime",
+                "readonly" => "readOnly",
+                "maxlength" => "maxLength",
+                "autocomplete" => "autoComplete",
+                "crossorigin" => "crossOrigin",
+                "enctype" => "encType",
+                other => other,
+            },
+            _ => name,
+        }
+    }
+
+    /// How a void element's tag ends.
+    pub fn void_end(self) -> &'static str {
+        match self {
+            Syntax::Jsx | Syntax::SolidJsx | Syntax::Vue | Syntax::Svelte => " />",
+            _ => ">",
+        }
+    }
+
+    /// An attribute every top-level element of a fragment carries, if any.
+    pub fn root_attribute(self) -> Option<&'static str> {
+        match self {
+            Syntax::Vue => Some("v-pre"),
+            _ => None,
+        }
     }
 }
 
-/// `nodes` written as the body of a document is, in `syntax`, one level in. The files of a template
-/// target are made of these: a page's own content, and each shared part. `page` names the page in a
-/// depth error.
-pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str) -> Result<String, ExportError> {
-    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax };
+/// `nodes` written as the body of a document is, in `syntax`, `levels` levels further in than one level.
+/// The files of a template or component target are made of these: a page's own content, and each shared
+/// part. `page` names the page in a depth error.
+pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize) -> Result<String, ExportError> {
+    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels };
     for node in nodes {
         out.node(node, 1, page)?;
     }
@@ -115,9 +192,15 @@ struct Writer {
     lines: usize,
     map: PageMap,
     syntax: Syntax,
+    /// Levels of indentation added to every line, for a fragment written inside a component.
+    extra: usize,
 }
 
 impl Writer {
+    fn indent(&self, depth: usize) -> String {
+        "  ".repeat(depth.saturating_sub(1).saturating_add(self.extra))
+    }
+
     /// Writes one line (or more, if the text holds a newline) and counts the newlines written.
     fn put(&mut self, line: std::fmt::Arguments<'_>) {
         let before = self.html.len();
@@ -126,7 +209,7 @@ impl Writer {
     }
 
     fn node(&mut self, node: &Node, depth: usize, page: &str) -> Result<(), ExportError> {
-        let indent = "  ".repeat(depth.saturating_sub(1));
+        let indent = self.indent(depth);
         match node {
             Node::Text(t) => {
                 self.put(format_args!("{indent}{}", self.syntax.escape(t)));
@@ -142,12 +225,17 @@ impl Writer {
             return Err(ExportError::TooDeep(page.to_owned()));
         }
         let first = self.lines.saturating_add(1);
-        let indent = "  ".repeat(depth.saturating_sub(1));
+        let indent = self.indent(depth);
         let mut open = format!("<{}", el.tag);
-        for (name, value) in &el.attrs {
-            let _ = write!(open, " {name}=\"{}\"", self.syntax.escape(value));
+        if depth == 1
+            && let Some(attr) = self.syntax.root_attribute()
+        {
+            let _ = write!(open, " {attr}");
         }
-        open.push('>');
+        for (name, value) in &el.attrs {
+            let _ = write!(open, " {}=\"{}\"", self.syntax.attr_name(name), self.syntax.escape(value));
+        }
+        open.push_str(if el.void { self.syntax.void_end() } else { ">" });
         if let Some((name, value)) = el.attrs.first()
             && name == "class"
         {

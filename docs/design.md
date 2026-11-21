@@ -302,6 +302,20 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   as class names are (`class_stem`), made distinct, and a component's name is that in `CamelCase`. Hugo
   also needs `security.allowContent` to read `.html` content, which it denies by default. A site with one
   page, or nothing shared, still gets a layout holding the whole body. `SiteIr` gained `name`.
+- **As built (WC-12c):** `Target` gained `React`, `Solid`, `Vue`, `Svelte` and `WebComponents` (ids `react`,
+  `solid`, `vue`, `svelte`, `web-components`), each a module of `export::targets` over the same `SiteIr` and the same
+  element writer, given five more `Syntax` values. Beyond escaping, the writer asks the syntax three things only: an
+  attribute's name (`class` → `className` for React), how a void element ends (` />` in JSX, Vue and Svelte) and an
+  attribute every top-level element carries (`v-pre` in Vue). JSX decodes character references in text and in
+  attribute strings (React's Oxc transform and Solid's Babel one, both checked by rendering), so `{` and `}` are `&#123;` and `&#125;` as in
+  the template targets; Svelte decodes them too; Vue's `v-pre` leaves HTML escaping to do all of it; a Web Component's
+  markup sits in a JavaScript template literal, so `` ` ``, `\` and `${` are escaped after HTML. Solid 2 is the current Solid
+  (its plugin is `@solidjs/vite-plugin`, its DOM runtime `@solidjs/web`), so that is what the project names. The four
+  Vite projects share `targets::vite` (package.json, `vite.config.js` with `build.rolldownOptions.input` for one HTML file
+  per page, the mounting HTML); Vue's plugin is told not to turn `src="…"` into imports. Web Components replace
+  themselves with their markup when they connect, so the page holds no wrapper element. Real renders (React, Solid, Vue
+  and Svelte through their server renderers, Web Components through jsdom) match the plain export for the test site and
+  the hostile site; the renderers' own markers are named in `tests/components.rs`.
 - **Tokens:** DTCG JSON in and out (Style Dictionary, Tokens Studio and Penpot read it), and a theme
   written as n3xu5's token set (`--bg`, `--fg`, … in `THEMES.md`), so a WebCraft design can theme an
   n3xu5 site.

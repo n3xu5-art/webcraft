@@ -5,7 +5,8 @@
 //!
 //! Every target renders the same [`SiteIr`] and writes elements through [`crate::html`]'s one writer,
 //! given the target's [`Syntax`]; none writes an element its own way. We write templates, we don't run
-//! them: no template engine is a dependency.
+//! them: no template engine is a dependency. The component targets (React, Solid, Vue, Svelte, Web
+//! Components) work the same way, one component per page and per shared part.
 
 use std::collections::BTreeSet;
 
@@ -18,6 +19,12 @@ pub mod astro;
 pub mod eleventy;
 pub mod hugo;
 pub mod jekyll;
+pub mod react;
+pub mod solid;
+pub mod svelte;
+pub mod vite;
+pub mod vue;
+pub mod web_components;
 
 /// What the site is written as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,11 +41,33 @@ pub enum Target {
     Astro,
     /// Askama templates, for a Rust site.
     Askama,
+    /// React components (JSX) in a Vite project.
+    React,
+    /// Solid components (JSX) in a Vite project.
+    Solid,
+    /// Vue single-file components in a Vite project.
+    Vue,
+    /// Svelte components in a Vite project.
+    Svelte,
+    /// Standard Web Components (custom elements), with no build.
+    WebComponents,
 }
 
 impl Target {
     /// Every target, the plain one first.
-    pub const ALL: [Target; 6] = [Target::Html, Target::Eleventy, Target::Hugo, Target::Jekyll, Target::Astro, Target::Askama];
+    pub const ALL: [Target; 11] = [
+        Target::Html,
+        Target::Eleventy,
+        Target::Hugo,
+        Target::Jekyll,
+        Target::Astro,
+        Target::Askama,
+        Target::React,
+        Target::Solid,
+        Target::Vue,
+        Target::Svelte,
+        Target::WebComponents,
+    ];
 
     /// The name the command line takes, and the golden folder is called.
     pub fn id(self) -> &'static str {
@@ -49,6 +78,11 @@ impl Target {
             Target::Jekyll => "jekyll",
             Target::Astro => "astro",
             Target::Askama => "askama",
+            Target::React => "react",
+            Target::Solid => "solid",
+            Target::Vue => "vue",
+            Target::Svelte => "svelte",
+            Target::WebComponents => "web-components",
         }
     }
 
@@ -66,6 +100,11 @@ impl Target {
             Target::Jekyll => Syntax::Liquid,
             Target::Astro => Syntax::Astro,
             Target::Askama => Syntax::Askama,
+            Target::React => Syntax::Jsx,
+            Target::Solid => Syntax::SolidJsx,
+            Target::Vue => Syntax::Vue,
+            Target::Svelte => Syntax::Svelte,
+            Target::WebComponents => Syntax::WebComponent,
         }
     }
 }
@@ -85,6 +124,11 @@ pub fn render(ir: &SiteIr, target: Target) -> Result<Vec<OutFile>, ExportError> 
         Target::Jekyll => jekyll::files(ir),
         Target::Astro => astro::files(ir),
         Target::Askama => askama::files(ir),
+        Target::React => react::files(ir),
+        Target::Solid => solid::files(ir),
+        Target::Vue => vue::files(ir),
+        Target::Svelte => svelte::files(ir),
+        Target::WebComponents => web_components::files(ir),
     }
 }
 
@@ -173,19 +217,56 @@ pub(crate) fn framing(ir: &SiteIr) -> (&[usize], &[usize]) {
 
 /// A page's own content: its body without the shared parts, written in `syntax`.
 pub(crate) fn content(page: &PageIr, syntax: Syntax) -> Result<String, ExportError> {
+    content_in(page, syntax, 0)
+}
+
+/// [`content`] indented `levels` more levels, for a component that holds it inside its own markup.
+pub(crate) fn content_in(page: &PageIr, syntax: Syntax, levels: usize) -> Result<String, ExportError> {
     let nodes = page.body.get(page.content.clone()).unwrap_or(&[]);
-    html::fragment(nodes, syntax, &page.slug)
+    html::fragment(nodes, syntax, &page.slug, levels)
 }
 
 /// Each part of the site written in `syntax`, as its own file's text, with the file stem it is
 /// written to, in the order of `ir.parts`.
 pub(crate) fn parts(ir: &SiteIr, syntax: Syntax) -> Result<Vec<(String, String)>, ExportError> {
+    parts_in(ir, syntax, 0)
+}
+
+/// [`parts`] indented `levels` more levels.
+pub(crate) fn parts_in(ir: &SiteIr, syntax: Syntax, levels: usize) -> Result<Vec<(String, String)>, ExportError> {
     let stems = part_stems(ir);
     ir.parts
         .iter()
         .zip(stems)
-        .map(|(part, stem)| html::fragment(std::slice::from_ref(&part.node), syntax, &part.name).map(|text| (stem, text)))
+        .map(|(part, stem)| html::fragment(std::slice::from_ref(&part.node), syntax, &part.name, levels).map(|text| (stem, text)))
         .collect()
+}
+
+/// `name`, or `name2`, `name3`… when it is taken, and now taken: an identifier stays one.
+pub(crate) fn unique_ident(name: String, used: &mut BTreeSet<String>) -> String {
+    let mut candidate = name.clone();
+    let mut n: usize = 1;
+    while !used.insert(candidate.clone()) {
+        n = n.saturating_add(1);
+        candidate = format!("{name}{n}");
+    }
+    candidate
+}
+
+/// The component name of each part, in the order of `ir.parts`, and of each page, in the order of
+/// `ir.pages`: `CamelCase` from the file stems, never one of `reserved` (the names the project's own
+/// files take, and globals a component would shadow), never repeated within parts or within pages.
+pub(crate) fn component_names(ir: &SiteIr, reserved: &[&str]) -> (Vec<String>, Vec<String>) {
+    let name = |stem: &str, fallback: &str, used: &mut BTreeSet<String>| {
+        let name = camel(stem, fallback);
+        let name = if reserved.contains(&name.as_str()) { format!("{name}{fallback}") } else { name };
+        unique_ident(name, used)
+    };
+    let mut used = BTreeSet::new();
+    let parts = part_stems(ir).iter().map(|stem| name(stem, "Part", &mut used)).collect();
+    let mut used = BTreeSet::new();
+    let pages = ir.pages.iter().map(|page| name(&page.slug, "Page", &mut used)).collect();
+    (parts, pages)
 }
 
 /// The document head and tail of a layout: `head` up to `<body>` with the engine's own tag for the

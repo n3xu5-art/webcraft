@@ -10,61 +10,24 @@ use std::path::{Path, PathBuf};
 use webcraft_export::html::Syntax;
 use webcraft_export::targets::{Target, export_target};
 use webcraft_export::{OutFile, export, write_target_to};
-use webcraft_model::{Alt, Element, Href, Page, Site, Tag};
+use webcraft_model::{Element, Site, Tag};
 
-#[path = "../../ui/tests/common/slice.rs"]
-mod slice;
+mod common;
+use common::{banner, build_sites, files_under, golden_dir, have, hostile_site, normalise, page, paths, run, site, slice, wanted};
 
-fn paths(files: &[OutFile]) -> Vec<&str> {
-    files.iter().map(|f| f.path.as_str()).collect()
-}
+/// The template targets: the component targets have their own tests (`tests/components.rs`).
+const TEMPLATES: [Target; 5] = [Target::Eleventy, Target::Hugo, Target::Jekyll, Target::Astro, Target::Askama];
 
 fn contents<'a>(files: &'a [OutFile], path: &str) -> &'a str {
     files.iter().find(|f| f.path == path).map_or_else(|| panic!("no file {path} in {:?}", paths(files)), |f| f.contents.as_str())
 }
 
-fn page(slug: &str, title: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: title.into(), body }
-}
-
-fn banner(tag: Tag, name: &str, text: &str) -> Element {
-    Element::new(tag, name).with_children(vec![Element::new(Tag::P, "").with_text(text)])
-}
-
-fn site(pages: Vec<Page>) -> Site {
-    Site { pages, ..slice::slice_site() }
-}
-
 // ---- golden folders ----
-
-fn golden_dir(target: Target) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(target.id())
-}
-
-/// Every file under `dir`, by path relative to it with `/`.
-fn files_under(dir: &Path) -> Vec<String> {
-    fn walk(dir: &Path, prefix: &str, found: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
-            if entry.path().is_dir() {
-                walk(&entry.path(), &path, found);
-            } else {
-                found.push(path);
-            }
-        }
-    }
-    let mut found = Vec::new();
-    walk(dir, "", &mut found);
-    found.sort();
-    found
-}
 
 #[test]
 fn each_target_matches_its_golden_folder() {
     let bless = std::env::var_os("WEBCRAFT_BLESS").is_some();
-    for target in Target::ALL.into_iter().filter(|t| *t != Target::Html) {
+    for target in TEMPLATES {
         let dir = golden_dir(target);
         if bless {
             write_target_to(&slice::slice_site(), &dir, target).expect("writes the golden files");
@@ -209,7 +172,7 @@ fn a_footer_shared_by_every_page_goes_after_the_content() {
 #[test]
 fn a_site_with_nothing_shared_still_gets_a_layout_holding_the_whole_body() {
     let s = site(vec![page("index", "Only", vec![banner(Tag::Header, "Top", "Site"), Element::new(Tag::Main, "").with_text("x")])]);
-    for target in Target::ALL.into_iter().filter(|t| *t != Target::Html) {
+    for target in TEMPLATES {
         let files = export_target(&s, target).expect("exports");
         assert!(
             files.iter().any(|f| f.contents.contains("<header>") && !f.path.contains("parts/") && !f.path.contains("components/")),
@@ -380,22 +343,6 @@ fn decode(text: &str) -> String {
     text.replace("&#123;", "{").replace("&#125;", "}").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
 }
 
-fn hostile_site() -> Site {
-    let nasty = "{{ a }} {% b %} {# c #} { } & < > \"";
-    let body = |text: &str| {
-        vec![
-            banner(Tag::Header, "Top", nasty),
-            Element::new(Tag::Main, "").with_children(vec![
-                Element::new(Tag::P, "").with_text(nasty),
-                Element::new(Tag::A { href: Href::Url("https://example.com/?a={{b}}&c={%d%}#{#e#}{f}".into()) }, "").with_text(text),
-                Element::new(Tag::Img { src: "{{x}}.png".into(), alt: Alt::Text(nasty.into()) }, ""),
-            ]),
-            banner(Tag::Footer, "", nasty),
-        ]
-    };
-    site(vec![page("index", nasty, body("one {{")), page("two", "Two", body("two {%"))])
-}
-
 /// The part of a page file that is the page's own content, as the designer's elements, and the files
 /// that are nothing else (the parts).
 fn own_content(target: Target, path: &str, text: &str) -> Option<String> {
@@ -423,7 +370,7 @@ fn designers_text_and_addresses_reach_every_engine_as_inert_text() {
     let s = hostile_site();
     let plain = export(&s).expect("exports");
     let plain_pages: Vec<String> = plain.iter().filter(|f| f.path.ends_with(".html")).map(|f| decode(&f.contents)).collect();
-    for target in Target::ALL.into_iter().filter(|t| *t != Target::Html) {
+    for target in TEMPLATES {
         let files = export_target(&s, target).expect("exports");
         let mut checked = 0;
         for f in &files {
@@ -467,37 +414,6 @@ fn write_target_to_creates_the_folders_of_the_files() {
 
 // ---- builds with the real tools (ignored: none is installed here) ----
 
-/// Whether `tool` runs. A test that needs it says so and passes when it doesn't. `--version` or, as
-/// Hugo has it (it has no `--version` flag), `version`.
-fn have(tool: &str) -> bool {
-    ["--version", "version"].iter().any(|arg| {
-        std::process::Command::new(tool)
-            .arg(arg)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    })
-}
-
-fn wanted() -> bool {
-    std::env::var_os("WEBCRAFT_BUILD_TARGETS").is_some()
-}
-
-fn run(dir: &Path, program: &str, args: &[&str]) {
-    let status = std::process::Command::new(program).args(args).current_dir(dir).status().unwrap_or_else(|e| panic!("{program}: {e}"));
-    assert!(status.success(), "{program} {args:?} failed in {}", dir.display());
-}
-
-/// Whitespace between tags dropped, runs of it folded, the references the escapes write decoded, and
-/// the doctype in one case: what two builds of one page may differ in without showing differently.
-fn normalise(html: &str) -> String {
-    // `&#34;` is how Hugo writes `"`; it is the same character as `&quot;`.
-    let decoded = html.replace("&#123;", "{").replace("&#125;", "}").replace("&#34;", "&quot;");
-    let folded = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
-    folded.replace("> <", "><").replace("> ", ">").replace(" <", "<").replace("<!DOCTYPE", "<!doctype")
-}
-
 /// The files the tool built for the test site and the hostile site, compared with the plain export.
 fn compare(target: Target, built: &Path, site: &Site) {
     for f in export(site).expect("exports").iter().filter(|f| f.path.ends_with(".html")) {
@@ -513,10 +429,6 @@ fn project(target: Target, site: &Site, n: usize) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("targets-build-{}-{}-{n}", target.id(), std::process::id()));
     write_target_to(site, &dir, target).expect("writes the project");
     dir
-}
-
-fn build_sites() -> [Site; 2] {
-    [slice::slice_site(), hostile_site()]
 }
 
 #[test]

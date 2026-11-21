@@ -24,7 +24,7 @@ cargo run -p webcraft-cli -- --help
 
 ```sh
 webcraft-cli export site.webcraft out/            # HTML and CSS files
-webcraft-cli export --target hugo site.webcraft out/   # or eleventy, jekyll, astro, askama
+webcraft-cli export --target hugo site.webcraft out/   # or eleventy, jekyll, astro, askama, react, solid, vue, svelte, web-components
 webcraft-cli check site.webcraft [--json] [--strict]   # problems; --strict exits 1 when there are any
 webcraft-cli apply site.webcraft commands.json [--out changed.webcraft] [--page about]
 webcraft-cli import ./dist site.webcraft [--json]  # a folder of .html files and a style.css
@@ -108,6 +108,34 @@ install the one you use.
 | `askama` | `templates/base.html`, `templates/parts/<part>.html`, `templates/<page>.html`, `static/style.css`, `README.md` naming the struct each page needs | the site's own Rust program renders the templates |
 
 Part names come from the layer names (`Site header` becomes `site-header`, `SiteHeader` in Astro).
+
+### Components
+
+Five more targets write the site as components instead of templates: one component for each part shared by
+every page, a layout that places them around each page's own content, one component for each page, and the
+one stylesheet. People mostly lift the components into their own apps, so the components are the product;
+the small project around them shows they work. The four that build with [Vite](https://vite.dev) write a
+`package.json` (`private`, with only the framework and the Vite plugin), a `vite.config.js` that builds one
+HTML file per page (`about.html`, not `about/`) and an HTML file per page that mounts the page's component.
+`npm install && npm run build` → `dist/`. Needs Node 20.19 or newer, as Vite does.
+
+| `--target` | Writes | Notes |
+|---|---|---|
+| `react` | `src/components/<Part>.jsx`, `src/Layout.jsx` (`{children}`), `src/pages/<Page>.jsx`, `src/style.css`, the project | React 19; `class` is written `className` |
+| `solid` | the same files for Solid | Solid 2 (`solid-js`, `@solidjs/web`, `@solidjs/vite-plugin`); `class` stays `class`; the layout reads `props.children` |
+| `vue` | `src/components/<Part>.vue`, `src/Layout.vue` (`<slot />`), `src/pages/<Page>.vue`, `src/style.css`, the project | Vue 3.5; each template's top-level elements carry `v-pre`, so nothing in them is read as Vue syntax |
+| `svelte` | `src/components/<Part>.svelte`, `src/Layout.svelte` (`{@render children?.()}`), `src/pages/<Page>.svelte`, `src/style.css`, the project | Svelte 5 |
+| `web-components` | `components.js` (a custom element for each part and the layout, light DOM), `<page>.html`, `style.css` | no build: open the pages from any web server; a part named `header` becomes `wc-header` |
+
+Text and addresses that hold `{`, `}`, `{{`, `` ` `` or `${` are written so each framework prints them as they
+are: character references for braces in JSX and Svelte, `v-pre` in Vue, and escapes inside the template literal of a
+Web Component. The files are plain: no state, events, props beyond the layout's children, routing or CSS-in-JS.
+
+The component targets are checked by rendering them for real: `WEBCRAFT_BUILD_TARGETS=1 cargo test -p
+webcraft-export --test components -- --ignored` installs each project with `npm`, runs `npm run build` for the
+four Vite projects, renders every page's component with the framework's own server renderer (`react-dom/server`,
+`@solidjs/web`, `@vue/server-renderer`, `svelte/server`), loads the Web Components in jsdom, and compares each
+page's body with the plain export's. It needs `node`, `npm` and the network.
 
 
 Each target is checked by building it with the real tool: `WEBCRAFT_BUILD_TARGETS=1 cargo test -p

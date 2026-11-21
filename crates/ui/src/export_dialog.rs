@@ -27,6 +27,11 @@ fn name_of(target: Target) -> &'static str {
         Target::Jekyll => tr("Liquid templates with front matter"),
         Target::Astro => tr("Astro components (.astro)"),
         Target::Askama => tr("Jinja-style templates for Rust"),
+        Target::React => tr("JSX components (.jsx)"),
+        Target::Solid => tr("Solid JSX components (.jsx)"),
+        Target::Vue => tr("Vue single-file components (.vue)"),
+        Target::Svelte => tr("Svelte components (.svelte)"),
+        Target::WebComponents => tr("Web Components (custom elements)"),
     }
 }
 
@@ -39,6 +44,21 @@ fn sentence_of(target: Target) -> &'static str {
         Target::Jekyll => tr("A layout, includes and page files with front matter. Builds with Jekyll."),
         Target::Astro => tr("A layout, a component for each shared part and a page for each page, with a package.json. Builds with Astro."),
         Target::Askama => tr("A base template, parts and one template for each page, for a Rust site that renders them with the askama crate."),
+        Target::React => {
+            tr("A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with React.")
+        }
+        Target::Solid => {
+            tr("A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with Solid.")
+        }
+        Target::Vue => {
+            tr("A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with Vue.")
+        }
+        Target::Svelte => {
+            tr("A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with Svelte.")
+        }
+        Target::WebComponents => {
+            tr("One components.js with a custom element for each shared part and the layout, and a page file for each page. Needs no build.")
+        }
     }
 }
 

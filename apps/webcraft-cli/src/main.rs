@@ -1,6 +1,6 @@
 //! The `webcraft-cli` command line, for scripts, CI and agents: what the editor does, from a shell.
 //!
-//! - `export [--target html|eleventy|hugo|jekyll|astro|askama] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system.
+//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
@@ -45,9 +45,9 @@ pub enum Which {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Write a site as HTML and CSS files, or as a project for a template system
+    /// Write a site as HTML and CSS files, or as a project for a template system or a component framework
     Export {
-        /// What to write: html (the default), eleventy, hugo, jekyll, astro or askama
+        /// What to write: html (the default), eleventy, hugo, jekyll, astro, askama, react, solid, vue, svelte or web-components
         #[arg(long, default_value = "html", value_parser = parse_target)]
         target: Target,
         /// The .webcraft file to read
