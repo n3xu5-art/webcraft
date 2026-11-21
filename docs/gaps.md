@@ -2033,6 +2033,68 @@ framework in a label.
 each target's golden folder and runs the render checks with the tools already installed
 (`~/.cache/webcraft-tools`, npm).
 
+### WC-12d: Tailwind classes, out and in · Sonnet (the table and the importer's side reviewed by the strongest model)
+
+`docs/design.md` §11.3: any target can be written with Tailwind's utility classes instead of
+WebCraft's semantic classes and stylesheet, and pages styled with Tailwind's classes open in
+WebCraft. Tailwind's current major is 4 (4.3.5 on npm, 11-20): its configuration is CSS
+(`@import "tailwindcss"`, `@theme`), which maps cleanly onto tokens and breakpoints.
+
+**May change:** `crates/export/` (new `src/tailwind.rs`: the one table, both ways; a pass over the
+site IR; the stylesheet and build files each target gains; tests and golden folders); `crates/import/`
+(reading utility classes); the CLI (`--styles plain|tailwind`) and the Export dialog (a "Styles"
+choice beside the format); `README.md`, `docs/design.md` §11.3 ("As built"). Not the plain output
+or any existing golden file.
+
+**Read first:** `docs/design.md` §9 (colours, tokens, dark mode) and §11; `crates/export/src/lib.rs`
+(`css()`, `size_decl`, `padding_decl`, `gap_decl`, `align_value`, `initial()`, breakpoints, the base
+rules), `src/ir.rs`, `src/targets/` (WC-12b, 12c); `crates/import/src/` (WC-08c: how declarations
+are read through `read_decls`); Tailwind 4's own docs (theme variables, breakpoints and custom
+ones, arbitrary values, the spacing scale, preflight, the CLI and the Vite plugin).
+
+1. **One table, both ways** (`export::tailwind`): a declaration WebCraft writes ↔ a utility class.
+   Exact utilities where Tailwind 4 has one that means the same (`flex`, `flex-col`, `flex-wrap`,
+   `justify-between`, `items-center`, `grid`, `grid-cols-2` only for `repeat(2, minmax(0, 1fr))`,
+   `w-full`, `flex-1` only if it equals `flex: 1 1 0` exactly, spacing utilities only when the px
+   value is a whole step of the spacing scale); arbitrary values otherwise (`gap-[13px]`,
+   `max-w-[640px]`, `grid-cols-[200px_minmax(0,1fr)]`, `flex-[0_1_100px]`, `text-[1.5rem]`, never a
+   named font size, which also sets line height); colours as `bg-<token>` / `text-<token>` from
+   `@theme` colours (`--color-<id>`), hex as `bg-[#1d2a3a]`. Breakpoints as variants named by the
+   site's breakpoint ids (`wide:flex-row`), declared in `@theme` (`--breakpoint-wide: 768px`); the
+   values `initial()` writes at a breakpoint have their utilities (`wide:max-w-none`, …). A
+   declaration with no utility is reported, never dropped (the export's report, as the importer's).
+   Property test: for every declaration form export writes, table there and back is the identity.
+2. **Out:** `--styles tailwind` works with every target: a pass over the IR replaces each element's
+   WebCraft class with its utilities (the class attribute only; nothing else in the IR changes), and
+   the target's stylesheet becomes a `tailwind.css` input: `@import "tailwindcss";`, `@theme` with
+   the tokens (light values) and breakpoints, the dark values in a `prefers-color-scheme: dark`
+   block on `:root`, and WebCraft's base rules in `@layer base` after preflight (so headings and
+   lists look as in the plain export). Each target gains its build: the plain and template targets a
+   `package.json` with `tailwindcss` and `@tailwindcss/cli` and a script writing the target's
+   `style.css`; the Vite targets `@tailwindcss/vite` in their config. Majors as on npm when written.
+3. **In:** the importer reads utility classes it knows from the table as declarations (with the
+   site's breakpoints from their variants, and Tailwind's default breakpoints `sm`…`2xl` when a page
+   uses those), before its other styles; utilities it doesn't know are reported. A page exported
+   with `--styles tailwind` imports to the same site, but for names (property test, as WC-08c's).
+4. **Choosing:** `webcraft-cli export --target <t> --styles tailwind`; the Export dialog gets a
+   "Styles" choice ("Semantic classes and a stylesheet" / "Utility classes (Tailwind)"; the label
+   names the format, Tailwind in the help sentence where the naming rule wants it).
+5. **Checked for real** (ignored tests, `WEBCRAFT_BUILD_TARGETS=1`): for the test site and the
+   hostile site, build the html target with `--styles tailwind` (`npm install`, the CLI), then open
+   both it and the plain export in headless Chromium through `puppeteer-core` (installed in the
+   test's folder; the system's `/usr/bin/chromium`, no browser download) and compare, element by
+   element, the computed values of every property WebCraft writes (display, flex and grid
+   properties, gap, padding, width, max-width, height, background-color, color, font-size, margin
+   of the base rules) at the narrowest width and at each breakpoint, in light and dark mode. And one
+   Vite target and one template target build with Tailwind.
+6. **README:** "Utility classes": what `--styles tailwind` writes and how it builds.
+
+**Don't:** use named Tailwind sizes that also set other properties; drop a declaration without
+reporting it; change the plain output; add a CSS parser (the table reads class names, not CSS).
+
+**Done when:** `cargo xtask ci` passes with every earlier golden file untouched; the computed-style
+comparison passes for both sites at every width and in both modes; the reviewer runs it.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

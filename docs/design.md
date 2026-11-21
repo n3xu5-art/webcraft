@@ -240,6 +240,11 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   page, element and reason, for exports as well as imports.
 - **Everything is a command.** What the editor does is an `edit::Command`; agents and scripts use
   the same commands, through the CLI and MCP, judged by the same `Document`. No second API.
+- **Current majors, always** (Nova, 11-20: "We want to always be moving forward with any
+  dependencies or industry trends"). Every target pins the major current when it is written,
+  checked on the registry, never from memory; when a framework ships a new major, its target moves
+  to it, and the real-build and render tests prove the move. Holding back on an older major needs a
+  reason written here.
 - **Rust app, any output.** House rule 4 is about the app's own code. Writing JSX, Vue, Svelte or
   templates as *output* is text generation, like writing HTML, and is allowed.
 
