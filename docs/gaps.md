@@ -2033,7 +2033,7 @@ framework in a label.
 each target's golden folder and runs the render checks with the tools already installed
 (`~/.cache/webcraft-tools`, npm).
 
-### WC-12d: Tailwind classes, out and in · Sonnet (the table and the importer's side reviewed by the strongest model)
+### WC-12d: Tailwind classes, out and in · Sonnet (the table and the importer's side reviewed by the strongest model) · **done** (`3b1e54a`; computed styles equal in headless Chromium)
 
 `docs/design.md` §11.3: any target can be written with Tailwind's utility classes instead of
 WebCraft's semantic classes and stylesheet, and pages styled with Tailwind's classes open in
@@ -2077,7 +2077,7 @@ ones, arbitrary values, the spacing scale, preflight, the CLI and the Vite plugi
    uses those), before its other styles; utilities it doesn't know are reported. A page exported
    with `--styles tailwind` imports to the same site, but for names (property test, as WC-08c's).
 4. **Choosing:** `webcraft-cli export --target <t> --styles tailwind`; the Export dialog gets a
-   "Styles" choice ("Semantic classes and a stylesheet" / "Utility classes (Tailwind)"; the label
+   "Styles" choice ("Semantic classes and a stylesheet" / "Utility classes"; the label
    names the format, Tailwind in the help sentence where the naming rule wants it).
 5. **Checked for real** (ignored tests, `WEBCRAFT_BUILD_TARGETS=1`): for the test site and the
    hostile site, build the html target with `--styles tailwind` (`npm install`, the CLI), then open
