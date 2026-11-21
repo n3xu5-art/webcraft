@@ -2101,7 +2101,7 @@ Nova's direction (11-20): solutions for people coming from other frameworks and 
 using them. §12 has the plan: source import, code islands, export into an existing project, props
 and slots, guides.
 
-### WC-14a: export into an existing project, owning only what WebCraft writes · Sonnet (reviewed by the strongest model)
+### WC-14a: export into an existing project, owning only what WebCraft writes · Sonnet (reviewed by the strongest model) · **done** (`73190e1`)
 
 **May change:** `crates/export/` (a new `src/into.rs`: the manifest and the write rules, on top of
 `write_target_to`); `apps/webcraft-cli/` (`export --into`); `crates/ui/` (the Export dialog: "Into an
