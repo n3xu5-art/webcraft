@@ -1957,7 +1957,7 @@ target write elements its own way.
 **Done when:** `cargo xtask ci` passes with the plain golden files unchanged; the reviewer reads each
 target's golden folder, and builds the ones whose tools Nova lets be installed.
 
-### WC-12c: component targets (React, Vue, Svelte, Solid, Web Components) · Sonnet (reviewed by the strongest model) · **done** (`7e59681`; rendered for real by each framework)
+### WC-12c: component targets (React, Vue, Svelte, Solid, Web Components) · Sonnet (reviewed by the strongest model) · **done** (`7e59681`; rendered for real by each framework). Solid's current major, 2 (released 2026-11-19), is kept, with `@solidjs/web` and `@solidjs/vite-plugin` beside `solid-js` (Nova, 11-20); the older `vite-plugin-solid` supports Solid 1 only
 
 `docs/design.md` §11.3: the site as components for five ways of building interfaces, from WC-12a's
 IR: a component per page and per shared part, a layout component around each page's content, the one
