@@ -481,6 +481,43 @@ to use other frameworks." Two journeys, both first-class:
 4. **Guides:** a "Coming from …" page per framework in `docs/guides/`: what opens, what becomes an
    island, how to export back into the project.
 
+### 12.5 Code islands, as designed (WC-14b, 2026-11-20)
+
+What a framework page holds that WebCraft can't draw is kept, verbatim, in two places: **islands**
+among the elements, and **page code** around them.
+
+- **An island is an element** (`Tag::Island { syntax, source }`): a loop that makes list items, a
+  condition, a component with props, a slot, an expression standing for a block. It sits in the tree
+  where it stood in the source, has a layer name, a width and a height like any element, takes part in
+  layout (as a box the canvas shows labelled "JSX code", "Vue template code", …, at its set size, or
+  48 px tall when it has none), and has no children and no text of its own: its `source` is all of it.
+  `syntax` is one of `Jsx` (React, Preact), `SolidJsx`, `Vue`, `Svelte`, `Astro`, `Nunjucks`,
+  `Liquid`, `GoTemplate`, `Jinja` (askama): the language the source is written in.
+- **Page code is the rest of a component file** (`Page.code: Option<PageCode { syntax, source }>`):
+  the imports, state, handlers and the function around the markup (JSX); the `<script>` and `<style>`
+  blocks (Vue, Svelte); the front matter (Astro); the `extends` and `block` lines (template
+  languages). `source` holds that text with the page's markup replaced by one marker line,
+  `{/* webcraft:content */}` in JSX and the language's own comment elsewhere, so export can put
+  WebCraft's markup back exactly where it was.
+- **Inline code** (`Hello {name}!`) has no place yet: the model has no inline content (§7). Until it
+  does, an element whose text holds code becomes an island as a whole (its full source), reported
+  ("its text holds code, so it is kept as code").
+- **Export:** a target of the island's syntax writes its source verbatim at its place (re-indented
+  to its depth, never otherwise changed), and a page's code with the markup at the marker. Any other
+  target writes `<!-- webcraft: JSX code kept in the site file -->` where the island stood and reports
+  it, so a plain export is still valid HTML and nothing is silently lost.
+- **Content rules:** an island may stand wherever an element may, except in an image; what it holds
+  can't be checked, so the check treats it as opaque, and Problems lists each island once ("code
+  WebCraft can't check").
+- **Hostile input:** WebCraft never runs island code. It runs when the exported project is built, so
+  opening a site file with islands says so in Problems ("this site holds N pieces of code; they run
+  when an exported project is built"), and an island's `source` is capped (64 KiB) and kept as text
+  everywhere (never parsed into the model).
+- **Editing:** an island is moved, deleted, duplicated and laid out like any element; its source is
+  edited as text in Properties (a monospace field, the syntax shown, no parsing); "Code island…" in
+  Insert asks the syntax and starts empty. Agents and the CLI reach it through the same commands
+  (`Add` with an island, `SetIsland { path, source }`), in the published schema.
+
 ### 12.3 Order
 
 WC-14a export into an existing project (the manifest; independent of the rest, so first);

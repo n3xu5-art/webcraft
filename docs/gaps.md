@@ -2145,10 +2145,75 @@ follow a symbolic link out of it.
 **Done when:** `cargo xtask ci` passes; the reviewer exports the test site into a scratch Vite
 project, edits one component, exports again, and sees the edit kept and the new version beside it.
 
-### WC-14b to WC-14g
+### WC-14b1: code islands and page code in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
 
-Islands, JSX/TSX import with `oxc`, Vue/Svelte/Astro import, template-language import, props and
-slots, guides: briefed in turn (`docs/design.md` §12.3).
+`docs/design.md` §12.5 in the model and every crate that reads it. The editor's side is WC-14b2.
+
+**May change:** `crates/model/` (the types, the file reader's caps); `crates/edit/` (`SetIsland`,
+`SetPageCode`, the content rules applied as now); `crates/model/src/content.rs` (where an island may
+stand); `crates/style/` and `crates/preview/` (an island as a box); `crates/export/` (writing islands
+and page code per target, the placeholder comment and its report, `check`'s two problems); the IR
+(`Node::Island`); `crates/mcp/` (the schemas, re-blessed); `crates/import/` only to compile;
+`crates/ui/` only to compile (match arms; the editor's work is WC-14b2); `docs/schema/`. Not the
+golden files of sites without islands.
+
+**Read first:** `docs/design.md` §12 (all of it, §12.5 most); `crates/model/src/lib.rs` (`Tag`,
+`Element`, `Page`), `content.rs`, `file.rs`; `crates/export/src/ir.rs`, `html.rs` (`Syntax`), every
+module in `src/targets/` (where each writes a page's markup); `crates/mcp/src/` (the schemas);
+`crates/edit/src/apply.rs`.
+
+1. **Model.** `Tag::Island { syntax: IslandSyntax, source: String }` (serde as the other tags:
+   `{"type": "island", "value": {"syntax": "jsx", "source": "…"}}`); `IslandSyntax` with the nine
+   values of §12.5; `Page.code: Option<PageCode { syntax, source }>` (`#[serde(default,
+   skip_serializing_if)]`, so files without it are byte-for-byte as before). The file reader refuses
+   an island with children or text, a source over 64 KiB, page code over 1 MiB, and page code without
+   exactly one marker line for its syntax (`webcraft:content`), each with a sentence.
+2. **Content rules:** an island may stand wherever any element may, except inside an image; nothing
+   inside it is checked. `may_hold(parent, island)` says so; `content_ok` treats it as a leaf.
+3. **Edit:** `Command::SetIsland { path, source }` (the element must be an island; the cap applies)
+   and `Command::SetPageCode { page, code: Option<PageCode> }`; `Add`, `Delete`, `Move`, `Duplicate`
+   work on islands as on any element. Tests in `commands.rs` and `refusals.rs`.
+4. **Layout and preview:** an island resolves and lays out as a block (its width and height as set;
+   48 px tall when its height is natural), so the canvas can draw its box.
+5. **Export, per target:**
+   - The IR gains `Node::Island { syntax, source, path }`; `ir::same` compares islands by syntax and
+     source, so islands can be shared parts.
+   - The element writer writes an island's source verbatim, re-indented to its depth, when the
+     target's syntax is the island's (React target ↔ `Jsx`, Solid ↔ `SolidJsx`, Vue, Svelte, Astro,
+     Eleventy ↔ `Nunjucks`, Jekyll ↔ `Liquid`, Hugo ↔ `GoTemplate`, askama ↔ `Jinja`), and otherwise
+     `<!-- webcraft: <syntax> code kept in the site file -->` (the comment's text escaped for the
+     target), reported in the export's report as the Tailwind pass reports unmapped declarations.
+   - A page with code of the target's syntax is written by putting the page's markup at the marker;
+     with code of another syntax, the target writes its usual page and reports the code as not used.
+   - The plain export never writes island source; its golden files are unchanged.
+6. **Check:** `Problem::Island { page, path }` once per island ("holds JSX code WebCraft can't
+   check") and `Problem::CodeRuns { islands, pages }` once per site with any island or page code
+   ("this site holds N pieces of code; they run when an exported project is built").
+7. **Schemas:** the command and file schemas gain the island tag, `PageCode`, the two commands;
+   re-blessed and read.
+8. **Tests:** model round trip with islands and page code; each refusal; content rules; every
+   command; for every target: a site with one island of each syntax and page code of the target's own
+   syntax exports with the island verbatim in its own target and the placeholder plus a report entry
+   elsewhere; a shared island part; the real-build and render checks (WC-12b, 12c) still pass, and a
+   React project with a JSX island and page code (a `useState` counter, say) builds and renders.
+
+**Don't:** parse island source; run it; change output for sites without islands; let a target write
+islands its own way (the one writer writes them).
+
+**Done when:** `cargo xtask ci` passes with every earlier golden file unchanged; the earlier real
+checks pass; the reviewer reads every line outside tests and exports a site with islands to React and
+to plain HTML.
+
+### WC-14b2: islands in the editor · after WC-14b1
+
+The canvas draws an island as a labelled box at its size; Properties shows its syntax and edits its
+source as text (monospace, no parsing), and page code in a page's own section; Insert → "Code
+island…" asks the syntax; Problems shows the two island problems. Briefed when WC-14b1 lands.
+
+### WC-14c to WC-14g
+
+JSX/TSX import with `oxc`, Vue/Svelte/Astro import, template-language import, props and slots,
+guides: briefed in turn (`docs/design.md` §12.3).
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
