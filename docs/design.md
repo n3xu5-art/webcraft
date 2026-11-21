@@ -240,6 +240,10 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   page, element and reason, for exports as well as imports.
 - **Everything is a command.** What the editor does is an `edit::Command`; agents and scripts use
   the same commands, through the CLI and MCP, judged by the same `Document`. No second API.
+- **n3xu5 and ArtCraft beside the mainstream, never instead of it** (Nova, 11-20: "Like for SSO
+  solutions we wanna offer n3xu5 alongside normal solutions like google or github"). Wherever a
+  person chooses a service (sign-in, hosting, storage, AI), n3xu5's and ArtCraft's own are offered as
+  peers of the usual ones, listed with them, on the same open standards, and none is required.
 - **Current majors, always** (Nova, 11-20: "We want to always be moving forward with any
   dependencies or industry trends"). Every target pins the major current when it is written,
   checked on the registry, never from memory; when a framework ships a new major, its target moves
@@ -338,6 +342,15 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   servers; and **`webcraft serve`**, a runner that reads the site and serves pages and endpoints
   with axum and SQLite through sqlx, which is n3xu5's one way (D-33, `SITES.md`). Other hosts read the
   OpenAPI.
+- **Sign-in, by open standards, with n3xu5 beside the usual providers:** an endpoint can require a
+  signed-in person. `webcraft-cli serve` signs people in with OpenID Connect (authorization code and
+  PKCE), set up from a provider's discovery document, offering **n3xu5** (`https://sso.n3xu5.art`,
+  `n3xu5-rs/docs/SSO.md`), **Google** and **any OpenID provider** by its discovery URL, and **GitHub**
+  through its OAuth 2 sign-in and user API (GitHub doesn't speak OIDC for people), each as one entry
+  in the site's list of sign-in providers, chosen by the designer. Never a login form for another
+  provider's accounts; secrets in the server's environment, never in the site file. The relying-party
+  code is n3xu5's `crates/oidc-rp` if it is general enough (then offered to craft-libs, house rule 16),
+  else a maintained OIDC crate: decided when WC-13 is briefed.
 - **The node graph** (§7) is an editor of this same data, not a second format.
 
 ### 11.5 Direction from ArtCraft
