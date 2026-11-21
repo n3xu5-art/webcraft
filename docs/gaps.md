@@ -2095,6 +2095,61 @@ reporting it; change the plain output; add a CSS parser (the table reads class n
 **Done when:** `cargo xtask ci` passes with every earlier golden file untouched; the computed-style
 comparison passes for both sites at every width and in both modes; the reviewer runs it.
 
+### WC-14: coming from, and staying with, other frameworks · designed (`docs/design.md` §12)
+
+Nova's direction (11-20): solutions for people coming from other frameworks and for people who keep
+using them. §12 has the plan: source import, code islands, export into an existing project, props
+and slots, guides.
+
+### WC-14a: export into an existing project, owning only what WebCraft writes · Sonnet (reviewed by the strongest model)
+
+**May change:** `crates/export/` (a new `src/into.rs`: the manifest and the write rules, on top of
+`write_target_to`); `apps/webcraft-cli/` (`export --into`); `crates/ui/` (the Export dialog: "Into an
+existing project"; the report in Problems' "Not kept" style); `README.md`, `docs/design.md` §12.2
+("As built"). Not what any target writes.
+
+**Read first:** `docs/design.md` §11 and §12; `crates/export/src/lib.rs` (`write_to`,
+`write_target_to`, `WriteError`) and `src/targets/` (the files each target writes); the editor's
+Export flow (`crates/ui/src/app.rs`, `export_dialog.rs`, `files.rs`).
+
+1. **The manifest:** `<project>/.webcraft/manifest.json`, `{ "format": "webcraft-manifest",
+   "version": 1, "site": "<site name>", "target": "<id>", "styles": "<plain|tailwind>",
+   "files": { "<path relative to the project>": "<sha-256 of what WebCraft wrote>" } }`. Paths only
+   inside the project (no `..`, no absolute paths, no symbolic links followed out of it), checked
+   before anything is written. A manifest that can't be read is an error, never a fresh start.
+2. **The rules** (`export::into::plan(project, files, manifest) -> Plan` then `apply(plan)`, so the
+   plan can be shown before anything is written):
+   - a file WebCraft wrote before and nobody changed (its hash matches): rewritten;
+   - a file WebCraft wrote before that has been changed: left alone, reported, and WebCraft's new
+     version written beside it as `<name>.webcraft-new`;
+   - a file WebCraft never wrote that already exists: left alone, reported, new version beside it;
+   - a file that doesn't exist: written;
+   - a file in the manifest that this export no longer writes: left where it is and reported ("no
+     longer written by WebCraft; remove it yourself if you don't need it"), and dropped from the
+     manifest only if unchanged; nothing is deleted;
+   - the manifest is written last, with the hashes of what was written this time.
+   Writes are temp file then rename, as `write_to` does.
+3. **The CLI:** `webcraft-cli export --target <t> --into <project> <site>` prints the plan's report;
+   `--dry-run` prints it without writing.
+4. **The editor:** the Export dialog's second step offers "A new folder" or "Into an existing
+   project"; for the latter it shows the plan (written, kept because changed, new beside) before
+   writing, and the report afterwards in Problems' "Not kept" style.
+5. **Tests:** each rule on its own; a second export after a developer edits one file keeps the edit
+   and writes the `.webcraft-new` file; a file the project had before is never overwritten; paths
+   escaping the project, a symbolic link out of it and a broken manifest are refused; `--dry-run`
+   writes nothing; the editor's dialog by keyboard with the accessibility check on.
+
+**Don't:** delete anything; overwrite a file whose hash doesn't match; write outside the project;
+follow a symbolic link out of it.
+
+**Done when:** `cargo xtask ci` passes; the reviewer exports the test site into a scratch Vite
+project, edits one component, exports again, and sees the edit kept and the new version beside it.
+
+### WC-14b to WC-14g
+
+Islands, JSX/TSX import with `oxc`, Vue/Svelte/Astro import, template-language import, props and
+slots, guides: briefed in turn (`docs/design.md` §12.3).
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

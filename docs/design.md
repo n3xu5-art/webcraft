@@ -368,3 +368,57 @@ site IR and shared parts, 12b template targets, 12c component targets, 12d Tailw
 12e DTCG tokens and n3xu5 themes); WC-13 backend (13a forms, 13b backend data and OpenAPI, 13c
 `webcraft serve`, 13d the node graph's design). Each is briefed when the one before lands; the
 strongest model writes the design parts (13b's data model, 13c's server).
+
+## 12. Coming from, and staying with, other frameworks (Nova, 11-20)
+
+**Nova's direction (11-20):** "We want to be providing solutions for users coming from or continuing
+to use other frameworks." Two journeys, both first-class:
+- **Coming from** a framework: their project, source and all, opens in WebCraft as a site they can
+  keep designing.
+- **Staying with** it: WebCraft works inside their project, writing only what it owns, so a
+  designer in WebCraft and a developer in their framework can work on one product.
+
+### 12.1 Coming from
+
+1. **Built output** opens today (WC-08: Open Site Folder on `dist/`).
+2. **Utility classes** read as styles (WC-12d).
+3. **Source**, by syntax, into the model:
+   - **JSX and TSX** (React, Preact, Solid, and Astro's expressions) through `oxc`'s parser
+     (MIT; the current, fastest JavaScript/TypeScript parser in Rust; craft-libs has none, so this is
+     WebCraft's until a second Craft app needs one, then an RFC to move it there).
+   - **Vue single-file components, Svelte and Astro** through `webcraft-htmlread`'s tree for their
+     markup and each syntax's own delimiters for expressions (`{{ }}` and `v-` directives; `{…}`
+     blocks; Astro's front matter and `{…}`), expressions parsed with `oxc`.
+   - **Template languages** (Nunjucks, Liquid, Go templates, Jinja/askama) by their delimiters.
+   - Static markup and its classes become elements and styles, as the HTML importer does.
+4. **Code islands for what can't be drawn.** A loop, a condition, a prop, an event handler, an
+   import: rather than drop them, the model gains an island, an element holding verbatim source in
+   one syntax (`Tag::Island { syntax, source }`). The canvas shows it as a labelled box; it is moved,
+   sized and laid out like any element but not edited visually; export writes it back verbatim into
+   targets of the same syntax, and reports it (with a visible placeholder) in any other. An island
+   keeps a round trip honest: nothing a developer wrote is lost because WebCraft can't draw it.
+5. **Design files and tokens:** tokens in and out as W3C Design Tokens (WC-12e: Tokens Studio,
+   Penpot, Style Dictionary); FigCraft documents when its maintainers answer (WC-09).
+
+### 12.2 Staying with
+
+1. **Export into an existing project** (`--into <folder>`): WebCraft writes the target's files where
+   that framework expects them and keeps a manifest, `.webcraft/manifest.json`: each file it wrote and
+   the hash of what it wrote. A later export rewrites only files it owns that nobody has changed since;
+   a changed file is left alone and reported, with WebCraft's new version beside it
+   (`about.jsx.webcraft-new`) to compare. It never deletes or overwrites a file it didn't write.
+2. **Components that take inputs:** a designer marks an element's text, an image or a link as a prop
+   (or a part of a page as a slot), so the exported components take `title`, `children` and so on
+   and drop into the developer's app. A model feature of its own, briefed after islands.
+3. **Round trips:** a developer's edits come back by opening the project's source again (12.1), and
+   islands keep what WebCraft can't draw.
+4. **Guides:** a "Coming from …" page per framework in `docs/guides/`: what opens, what becomes an
+   island, how to export back into the project.
+
+### 12.3 Order
+
+WC-14a export into an existing project (the manifest; independent of the rest, so first);
+WC-14b islands (the model and every crate that reads it: designed by the strongest model);
+WC-14c JSX and TSX import with `oxc`; WC-14d Vue, Svelte and Astro import; WC-14e template-language
+import; WC-14f props and slots; WC-14g the guides. Each briefed when the one before lands, but 14a,
+which can go now.
