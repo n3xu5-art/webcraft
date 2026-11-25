@@ -2318,7 +2318,7 @@ check with an island); `crates/ui/src/tags.rs` (`syntax_label`, `syntax_name`).
 **Done when:** `cargo xtask ci` passes with every earlier golden file unchanged, the earlier real
 checks pass and the two new ones pass; the reviewer reads every line outside tests.
 
-### WC-14c2: opening JSX and TSX projects · Sonnet (every line outside tests reviewed by the strongest model) · after WC-14c1
+### WC-14c2: opening JSX and TSX projects · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`9932d1d`)
 
 `docs/design.md` §12.1 item 3, first bullet: a React, Preact or Solid project's source opens as a
 site; what can be drawn becomes elements and styles through the HTML importer's own pipeline, and
