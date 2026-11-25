@@ -2271,10 +2271,142 @@ editor crate (the egui text field is the one way, rule 5); change export output.
 pass; the reviewer runs the editor, inserts and edits an island and page code by keyboard, exports
 to React and to plain HTML, and reads the accessibility tree for the new controls.
 
-### WC-14c to WC-14g
+### WC-14c1: TSX as a code syntax · Sonnet (reviewed by the strongest model)
 
-JSX/TSX import with `oxc`, Vue/Svelte/Astro import, template-language import, props and slots,
-guides: briefed in turn (`docs/design.md` §12.3).
+Most React and Solid projects are TypeScript. Before WC-14c2 imports them, the model needs a place
+for TSX code, and the React and Solid targets need to write it back, or a TypeScript project would
+lose every island on its way out (`docs/design.md` §12.5, "TSX").
+
+**May change:** `crates/model/src/code.rs` (two syntaxes); `crates/export/` (`Syntax`, the React and
+Solid targets, `kept_code`); `crates/ui/` (the syntax lists and labels only); `crates/mcp/` and
+`docs/schema/` (re-blessed); tests. Not the golden files of sites without TSX code.
+
+**Read first:** `docs/design.md` §12.5; `crates/model/src/code.rs`; `crates/export/src/html.rs`
+(`Syntax`, `island`, `island_placeholder`), `src/targets/mod.rs` (`kept_code`, `coded`),
+`src/targets/react.rs`, `solid.rs`; `crates/export/tests/islands.rs`, `components.rs` (the real React
+check with an island); `crates/ui/src/tags.rs` (`syntax_label`, `syntax_name`).
+
+1. **Model.** `IslandSyntax` gains `Tsx` and `SolidTsx` (serde `tsx`, `solidTsx`), with the JSX
+   marker line, the same caps, in `ALL` after their JSX twins.
+2. **Which code a target writes as it is** becomes a set, not one syntax: replace
+   `Syntax::island() -> Option<IslandSyntax>` with `Syntax::writes(self, IslandSyntax) -> bool`, used
+   by the writer, `coded` and `kept_code` alike (one rule). Export's `Syntax` gains `Tsx` and
+   `SolidTsx`, written exactly as `Jsx` and `SolidJsx` (same escaping, same attribute names); a `Tsx`
+   writer writes `Jsx` and `Tsx` code verbatim (JSX is valid TSX), a `Jsx` writer only `Jsx`.
+3. **The React and Solid targets choose their flavour from the site:** TypeScript when any island or
+   page code is `Tsx` (React) or `SolidTsx` (Solid), else JavaScript as now, so every existing golden
+   file is unchanged. In TypeScript every `.jsx` file is `.tsx` (`Layout.tsx`, the parts and the
+   pages; `Stack::extension` in `react.rs`), every import names `.tsx`, the module script in each
+   page's HTML entry included, and the project gains a `tsconfig.json` (strict, `jsx:
+   "react-jsx"` or `"preserve"` with `jsxImportSource: "solid-js"`, `noEmit`, `moduleResolution:
+   "bundler"`) and `typescript` in `devDependencies` (plus `@types/react` and `@types/react-dom` for
+   React), each pinned to the current major on npm when you write it (check; don't recall). A `Jsx`
+   island in a TypeScript project is written as it is; a `Tsx` island in a JavaScript project can't
+   happen (it makes the project TypeScript). Every other target writes TSX code as the comment and
+   reports it, as for any other syntax.
+4. **Editor:** the Insert dialog and the page-code combo list the two new syntaxes ("TSX", "Solid
+   TSX"), labels from `tags.rs` as the rest.
+5. **Tests:** model round trip and marker for both; for React and Solid, a site with a `Tsx` island
+   and `Tsx` page code exports `.tsx` files, a `tsconfig.json` and the dev dependencies, with both a
+   `Jsx` and a `Tsx` island verbatim; plain HTML writes both as comments and reports them; a golden
+   folder per flavour under `tests/golden/islands-tsx/`; and real checks: the React and the Solid
+   TypeScript projects build with Vite and pass `tsc --noEmit` (an island holding a typed
+   `useState<number>(0)` and a typed prop), and the React one renders.
+
+**Don't:** strip or rewrite types; read the code; change the JavaScript projects' files.
+
+**Done when:** `cargo xtask ci` passes with every earlier golden file unchanged, the earlier real
+checks pass and the two new ones pass; the reviewer reads every line outside tests.
+
+### WC-14c2: opening JSX and TSX projects · Sonnet (every line outside tests reviewed by the strongest model) · after WC-14c1
+
+`docs/design.md` §12.1 item 3, first bullet: a React, Preact or Solid project's source opens as a
+site; what can be drawn becomes elements and styles through the HTML importer's own pipeline, and
+what can't becomes islands and page code, so exporting it back to its own target loses nothing.
+
+**May change:** `crates/import/` (a new module `jsx`, and `page.rs`/`lib.rs` only to take a tree
+from it); the workspace `Cargo.toml` (`oxc_parser`, `oxc_ast`, `oxc_allocator`, `oxc_span` at the
+current version, 0.160 when this was written; check crates.io first and take what is current; MIT;
+`rust-version` up to what oxc needs, 1.98 for 0.160); `apps/webcraft-cli/` (`import` takes a
+project); `crates/ui/` and `apps/webcraft/` only so Open Site Folder opens a project too (through the
+same function); tests and fixtures. Not `crates/htmlread/` (it is shaped for craft-html, which has
+no business knowing about islands), not the model, not export.
+
+**Read first:** `docs/design.md` §12 all; `crates/import/src/lib.rs` (`import`), `page.rs` (`read`,
+`map_element`), `folder.rs`, `tailwind.rs`, `report.rs`; `crates/htmlread/src/lib.rs` (`Tree`,
+`Node`); `crates/export/src/targets/react.rs` and `solid.rs` (what WebCraft itself writes: the shape
+a round trip must read); oxc's `oxc_parser` docs (`Parser::new(&allocator, source, SourceType)`).
+
+1. **What a project is.** A folder with a `package.json` naming `react`, `preact` or `solid-js` in
+   `dependencies` or `devDependencies`. Pages are the files, `.jsx`, `.tsx` or `.js` holding JSX,
+   under `src/pages/`, `pages/` (both routed by file name: `index` is the home page, `about` and
+   `about/index` are `about`, `blog/post` is `blog-post`, reported as flattened), and `app/` (the
+   `page.jsx`/`page.tsx` of each folder; the root is `index`). A dynamic route (`[id]`, `[...all]`)
+   isn't a page: skipped and reported. Solid when `solid-js` is a dependency, else React (Preact
+   included). The stylesheet is the CSS the pages and their components import (`import
+   "./style.css"`), in import order, each file once; with a Tailwind input (`@import
+   "tailwindcss"`), the classes are read as WC-12d reads them. The caps of `read_folder` apply (files,
+   bytes); `node_modules`, dot-folders and links are never read.
+2. **Parsing.** Each file with oxc, its `SourceType` from its extension (`.tsx` TypeScript with
+   JSX, `.jsx`/`.js` JavaScript with JSX). A file oxc can't parse is skipped and reported with oxc's
+   first message. Before parsing, refuse a file nested deeper than 256 brackets (a cheap scan of
+   `( [ { <`), so no input can exhaust the stack; oxc's parser recurses.
+3. **A page's markup** is what its default export returns: a function declaration, arrow function
+   or `export default` of a named function, with one `return` of JSX at its top level or a JSX
+   arrow body. Fragments flatten. Anything else (no JSX returned, several returns) makes the file a
+   page of one island holding the whole JSX it returns, or, with none, a skipped file, reported.
+4. **JSX to elements.** Build an `htmlread::Tree` from the JSX and hand it to `page::read`, so tag
+   mapping, content rules, classes and styles stay the HTML importer's (one way). Attributes:
+   string literals, `{"…"}`, template literals without `${}` and numbers are text; `className` is
+   `class`, `htmlFor` is `for`; JSX text follows JSX's whitespace rule (lines trimmed, line breaks
+   dropped) with entities decoded. An island travels through the tree as an element whose name the
+   HTML reader can never produce (`#island`, say) and an index into a table of sources; `page::read`
+   turns it into `Tag::Island`. Nothing else in the tree differs from what `parse` gives.
+5. **What becomes an island,** its `source` the exact text of the JSX node from the file (sliced by
+   its span, never re-printed): an expression container (`{items.map(…)}`, `{ok && <p/>}`); an
+   element with any attribute that isn't static text (an event handler, `style={{…}}`, a spread,
+   `className={x}`) or with an expression among its children: the element as a whole; a component
+   that can't be followed (below). Static text inside `{" "}` and `{"text"}` is text. Each island
+   is reported once ("kept as code: …").
+6. **Components.** A capitalised tag imported from a relative path inside the project is followed:
+   its file is parsed and its returned JSX put where the tag stood. Its own `{children}` (or
+   `{props.children}`) takes the tag's children; any other prop or JSX the component uses makes the
+   tag an island instead (`<Card title="x" />`, verbatim). Imports from packages, namespaced tags and
+   member tags (`<Foo.Bar>`) are islands. Bounded: 16 components deep, a cycle is an island, each file
+   parsed once.
+7. **Page code** is kept only when the page file holds anything beyond imports of components that
+   were followed and the default export returning JSX: then `PageCode { syntax, source }`, the file
+   with the returned JSX's span replaced by the marker line (indented as the JSX was), `Jsx`, `Tsx`,
+   `SolidJsx` or `SolidTsx` by flavour and extension. Islands take the same syntax. So a project
+   WebCraft wrote opens with no page code and no islands.
+8. **Entry points:** `webcraft_import::project::read(dir, read_file) -> Result<(Site, ImportReport,
+   Vec<Skipped>), FolderError>` and one `open_folder(dir, read_file)` that is the HTML folder reader
+   for a folder without such a `package.json` and the project reader for one with it; the CLI's
+   `import` and the editor's Open Site Folder both call `open_folder`.
+9. **Tests:**
+   - **Round trip, the bar:** every site in the export golden set and the islands golden set, written
+     as React and as Solid (JavaScript, and TypeScript for the TSX set), opens and exports again
+     byte for byte the same.
+   - Hand-written fixtures (clean room, ours) under `crates/import/tests/projects/`: a Vite React TSX
+     app with `useState`, a `map`, a condition, an event handler, a CSS import and a component with
+     `children`; a Next-style `app/` folder; a Preact app; a Solid app. Each asserts the elements, the
+     islands' exact sources, the page code and the report.
+   - Each refusal and cap: a parse error, a 100,000-deep nesting (no crash, reported), a component
+     cycle, a dynamic route, `node_modules` and a link never read, an over-size file.
+   - A proptest feeding arbitrary text as a `.tsx` page: never panics.
+   - Real check: the TSX fixture opens, exports to React, builds with Vite, passes `tsc --noEmit`,
+     and renders the same text as the original built with Vite.
+
+**Don't:** run, evaluate or rewrite code; print it back from the AST (slice spans); read
+`node_modules`; add an importer path beside `page::read`.
+
+**Done when:** `cargo xtask ci` passes with every golden file unchanged; the round trips and the
+real check pass; the reviewer reads every line outside tests and opens the TSX fixture in the editor.
+
+### WC-14d to WC-14g
+
+Vue/Svelte/Astro import, template-language import, props and slots, guides: briefed in turn
+(`docs/design.md` §12.3).
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

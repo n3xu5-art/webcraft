@@ -506,6 +506,10 @@ among the elements, and **page code** around them.
   to its depth, never otherwise changed), and a page's code with the markup at the marker. Any other
   target writes `<!-- webcraft: JSX code kept in the site file -->` where the island stood and reports
   it, so a plain export is still valid HTML and nothing is silently lost.
+- **TSX (WC-14c1):** `Tsx` and `SolidTsx` join the syntaxes, with the JSX marker. The React and
+  Solid targets write a TypeScript project (`.tsx` files, a `tsconfig.json`, `typescript` among the
+  dev dependencies) when the site holds code in either, and a JavaScript one otherwise; a
+  TypeScript project writes JSX code as it is too, since JSX is valid TSX. Types are never stripped.
 - **Content rules:** an island may stand wherever an element may, except in an image; what it holds
   can't be checked, so the check treats it as opaque, and Problems lists each island once ("code
   WebCraft can't check").
@@ -522,6 +526,6 @@ among the elements, and **page code** around them.
 
 WC-14a export into an existing project (the manifest; independent of the rest, so first);
 WC-14b islands (the model and every crate that reads it: designed by the strongest model);
-WC-14c JSX and TSX import with `oxc`; WC-14d Vue, Svelte and Astro import; WC-14e template-language
+WC-14c1 TSX as a code syntax, then WC-14c2 JSX and TSX import with `oxc`; WC-14d Vue, Svelte and Astro import; WC-14e template-language
 import; WC-14f props and slots; WC-14g the guides. Each briefed when the one before lands, but 14a,
 which can go now.
