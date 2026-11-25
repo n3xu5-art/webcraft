@@ -1,7 +1,10 @@
 //! Each refusal names its reason and leaves the site exactly as it was.
 
 use webcraft_edit::{Command, Document, EditError};
-use webcraft_model::{Breakpoint, Colour, Element, Overrides, Page, Paint, Site, Style, Tag, Theme, Token};
+use webcraft_model::{
+    Breakpoint, Colour, Element, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, Overrides, Page, PageCode, Paint, Site, Style, Tag, Theme,
+    Token,
+};
 
 fn site() -> Site {
     let home = Page {
@@ -12,8 +15,9 @@ fn site() -> Site {
             Element::new(Tag::Section, "Box").with_children(vec![Element::new(Tag::P, "Para").with_text("One")]),
             Element::new(Tag::P, "Last").with_text("Two"),
         ])],
+        code: None,
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")] };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
         name: "Test".into(),
         lang: "en".into(),
@@ -102,7 +106,7 @@ fn moving_into_a_parent_that_does_not_exist_is_refused() {
 fn a_bad_page_name_is_refused() {
     let mut doc = Document::new(site());
     for slug in ["", "About", "two words", "under_score", "café"] {
-        let page = Page { slug: slug.into(), title: String::new(), body: vec![] };
+        let page = Page { slug: slug.into(), title: String::new(), body: vec![], code: None };
         let err = refused(&mut doc, Command::AddPage { index: 0, page });
         assert_eq!(err, EditError::BadSlug(slug.into()));
         let err = refused(&mut doc, Command::EditPage { index: 1, slug: slug.into(), title: String::new() });
@@ -113,7 +117,7 @@ fn a_bad_page_name_is_refused() {
 #[test]
 fn a_page_name_used_by_another_page_is_refused() {
     let mut doc = Document::new(site());
-    let page = Page { slug: "about".into(), title: String::new(), body: vec![] };
+    let page = Page { slug: "about".into(), title: String::new(), body: vec![], code: None };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 0, page }), EditError::DuplicateSlug("about".into()));
     let err = refused(&mut doc, Command::EditPage { index: 0, slug: "about".into(), title: String::new() });
     assert_eq!(err, EditError::DuplicateSlug("about".into()));
@@ -122,7 +126,7 @@ fn a_page_name_used_by_another_page_is_refused() {
 #[test]
 fn a_page_index_that_does_not_exist_is_refused() {
     let mut doc = Document::new(site());
-    let page = Page { slug: "news".into(), title: String::new(), body: vec![] };
+    let page = Page { slug: "news".into(), title: String::new(), body: vec![], code: None };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 3, page }), EditError::NoPosition { index: 3, len: 2 });
     assert_eq!(refused(&mut doc, Command::EditPage { index: 2, slug: "x".into(), title: String::new() }), EditError::NoPage(2));
     assert_eq!(refused(&mut doc, Command::RemovePage { index: 2 }), EditError::NoPage(2));
@@ -132,7 +136,7 @@ fn a_page_index_that_does_not_exist_is_refused() {
 
 #[test]
 fn the_last_page_cannot_be_removed() {
-    let only = Page { slug: "only".into(), title: String::new(), body: vec![] };
+    let only = Page { slug: "only".into(), title: String::new(), body: vec![], code: None };
     let mut doc = Document::new(Site {
         name: "One".into(),
         lang: "en".into(),
@@ -480,7 +484,7 @@ fn a_paint_naming_a_missing_token_is_refused() {
     let mut element = Element::new(Tag::P, "New");
     element.style = using("gone");
     assert_eq!(refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: element.clone() }), EditError::NoToken("gone".into()));
-    let page = Page { slug: "more".into(), title: "More".into(), body: vec![element] };
+    let page = Page { slug: "more".into(), title: "More".into(), body: vec![element], code: None };
     assert_eq!(refused(&mut doc, Command::AddPage { index: 0, page }), EditError::NoToken("gone".into()));
 }
 
@@ -496,7 +500,7 @@ mod content {
     fn listed() -> Document {
         let list = Element::new(Tag::Ul, "Menu")
             .with_children(vec![Element::new(Tag::Li, "First").with_text("a"), Element::new(Tag::Li, "Second").with_text("b")]);
-        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![list, Element::new(Tag::P, "Para").with_text("c")] };
+        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![list, Element::new(Tag::P, "Para").with_text("c")], code: None };
         Document::new(Site { pages: vec![page], ..site() })
     }
 
@@ -546,7 +550,7 @@ mod content {
     fn a_duplicate_and_a_new_page_are_checked_too() {
         let mut doc = listed();
         doc.apply(Command::Duplicate { path: vec![0, 0] }).expect("a copy of a list item stays in its list");
-        let bad = Page { slug: "more".into(), title: "More".into(), body: vec![Element::new(Tag::Li, "Stray")] };
+        let bad = Page { slug: "more".into(), title: "More".into(), body: vec![Element::new(Tag::Li, "Stray")], code: None };
         doc.mark_saved();
         let err = refused(&mut doc, Command::AddPage { index: 1, page: bad });
         assert!(err.to_string().starts_with("\"Stray\" (a list item) can't be inside the page body"), "{err}");
@@ -557,7 +561,7 @@ mod content {
     fn a_reflow_proposal_that_would_put_a_group_in_a_list_is_refused() {
         let list =
             Element::new(Tag::Ul, "Menu").with_children(vec![Element::new(Tag::Li, "A").with_text("a"), Element::new(Tag::Li, "B").with_text("b")]);
-        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![list] };
+        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![list], code: None };
         let mut doc = Document::new(Site { pages: vec![page], ..site() });
         let rects = vec![Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }, Rect { x: 20.0, y: 0.0, w: 10.0, h: 10.0 }];
         doc.apply(Command::Unlayout { path: vec![0], rects }).expect("a list can be drawn on");
@@ -577,4 +581,89 @@ mod content {
         let proposal = Proposal { layout: Layout::Flow, items: vec![child(0), child(1)], notes: vec![] };
         doc.apply(Command::ApplyProposal { path: vec![0], proposal }).expect("items stay in the list");
     }
+}
+
+fn island(source: &str) -> Element {
+    Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: source.into() }, "Loop")
+}
+
+/// The test site with `first` as the first child of the main element (path `[0, 0]`).
+fn doc_with(first: Element) -> Document {
+    let mut site = site();
+    site.pages[0].body[0].children.insert(0, first);
+    Document::new(site)
+}
+
+#[test]
+fn set_island_on_another_element_is_refused() {
+    let mut doc = Document::new(site());
+    let err = refused(&mut doc, Command::SetIsland { path: vec![0, 0], source: "x".into() });
+    assert_eq!(err, EditError::NotAnIsland(vec![0, 0]));
+    assert!(err.to_string().contains("not a piece of code"));
+    assert_eq!(refused(&mut doc, Command::SetIsland { path: vec![9], source: "x".into() }), EditError::NoElement(vec![9]));
+}
+
+#[test]
+fn island_source_over_the_cap_is_refused_by_add_and_set_island() {
+    let long = "a".repeat(MAX_ISLAND_BYTES + 1);
+    let mut doc = Document::new(site());
+    let err = refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: island(&long) });
+    assert!(matches!(err, EditError::Code(_)), "{err:?}");
+    let mut doc = doc_with(island("x"));
+    let err = refused(&mut doc, Command::SetIsland { path: vec![0, 0], source: long });
+    assert!(matches!(&err, EditError::Code(c) if c.why.contains("65536")), "{err:?}");
+}
+
+#[test]
+fn an_island_with_text_or_children_is_refused_however_it_is_made() {
+    let mut doc = Document::new(site());
+    let with_text = island("x").with_text("hello");
+    assert!(matches!(refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: with_text }), EditError::Content(_)));
+    let with_kids = island("x").with_children(vec![Element::new(Tag::P, "")]);
+    assert!(matches!(refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: with_kids }), EditError::Content(_)));
+    // A paragraph with text can't become an island and keep it.
+    assert!(matches!(
+        refused(&mut doc, Command::SetTag { path: vec![0, 2], tag: Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() } }),
+        EditError::Content(_)
+    ));
+    let mut doc = doc_with(island("x"));
+    assert!(matches!(refused(&mut doc, Command::SetText { path: vec![0, 0], text: Some("t".into()), group: None }), EditError::Content(_)));
+    let into = Command::Add { parent: vec![0, 0], index: 0, element: Element::new(Tag::P, "") };
+    assert!(matches!(refused(&mut doc, into), EditError::Content(_)));
+}
+
+#[test]
+fn an_island_in_an_image_is_refused() {
+    let img = Element::new(Tag::Img { src: "a.png".into(), alt: webcraft_model::Alt::Decorative }, "Pic");
+    let mut doc = doc_with(img);
+    let err = refused(&mut doc, Command::Add { parent: vec![0, 0], index: 0, element: island("x") });
+    assert!(matches!(err, EditError::Content(_)), "{err:?}");
+}
+
+#[test]
+fn page_code_needs_its_page_one_marker_line_and_the_cap() {
+    let mut doc = Document::new(site());
+    let code = |source: &str| Some(PageCode { syntax: IslandSyntax::Jsx, source: source.into() });
+    assert_eq!(refused(&mut doc, Command::SetPageCode { page: 9, code: code("{/* webcraft:content */}") }), EditError::NoPage(9));
+    let err = refused(&mut doc, Command::SetPageCode { page: 0, code: code("no marker") });
+    assert!(matches!(&err, EditError::Code(c) if c.why.contains("exactly one line") && c.page == "index"), "{err:?}");
+    let two = "{/* webcraft:content */}\n{/* webcraft:content */}";
+    assert!(matches!(refused(&mut doc, Command::SetPageCode { page: 0, code: code(two) }), EditError::Code(_)));
+    // The marker of another syntax is not this one's.
+    assert!(matches!(refused(&mut doc, Command::SetPageCode { page: 0, code: code("<!-- webcraft:content -->") }), EditError::Code(_)));
+    let long = format!("{{/* webcraft:content */}}\n{}", "a".repeat(MAX_PAGE_CODE_BYTES));
+    let err = refused(&mut doc, Command::SetPageCode { page: 0, code: code(&long) });
+    assert!(matches!(&err, EditError::Code(c) if c.why.contains("1048576")), "{err:?}");
+}
+
+#[test]
+fn add_page_with_bad_code_is_refused() {
+    let mut doc = Document::new(site());
+    let page = Page {
+        slug: "news".into(),
+        title: "News".into(),
+        body: vec![],
+        code: Some(PageCode { syntax: IslandSyntax::Astro, source: "---\n---\n".into() }),
+    };
+    assert!(matches!(refused(&mut doc, Command::AddPage { index: 2, page }), EditError::Code(_)));
 }

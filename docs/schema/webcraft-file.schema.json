@@ -213,6 +213,21 @@
         }
       ]
     },
+    "islandSyntax": {
+      "description": "The language a piece of code is written in.",
+      "enum": [
+        "jsx",
+        "solidJsx",
+        "vue",
+        "svelte",
+        "astro",
+        "nunjucks",
+        "liquid",
+        "goTemplate",
+        "jinja"
+      ],
+      "type": "string"
+    },
     "layout": {
       "oneOf": [
         {
@@ -373,6 +388,16 @@
           },
           "type": "array"
         },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pageCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "slug": {
           "description": "The file name without .html.",
           "type": "string"
@@ -386,6 +411,24 @@
         "slug",
         "title",
         "body"
+      ],
+      "type": "object"
+    },
+    "pageCode": {
+      "additionalProperties": false,
+      "description": "What is around a page's markup in a framework's component file.",
+      "properties": {
+        "source": {
+          "description": "The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx and solidJsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate.",
+          "type": "string"
+        },
+        "syntax": {
+          "$ref": "#/$defs/islandSyntax"
+        }
+      },
+      "required": [
+        "syntax",
+        "source"
       ],
       "type": "object"
     },
@@ -693,6 +736,37 @@
               },
               "required": [
                 "scope"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "island"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Code WebCraft can't draw, kept for the framework that can.",
+              "properties": {
+                "source": {
+                  "description": "The code, as text: kept as it is, never read or run by WebCraft; at most 65536 bytes. An island holds no children and no text.",
+                  "type": "string"
+                },
+                "syntax": {
+                  "$ref": "#/$defs/islandSyntax"
+                }
+              },
+              "required": [
+                "syntax",
+                "source"
               ],
               "type": "object"
             }

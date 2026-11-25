@@ -84,7 +84,10 @@ fn every_command() -> Vec<Command> {
         },
         Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: Some(Overrides { layout: None, width: Some(Length::Auto) }) },
         Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: None },
-        Command::AddPage { index: 1, page: Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "")] } },
+        Command::AddPage {
+            index: 1,
+            page: Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "")], code: None },
+        },
         Command::EditPage { index: 0, slug: "home".into(), title: "Home".into() },
         Command::RemovePage { index: 1 },
         Command::MovePage { from: 0, to: 1 },

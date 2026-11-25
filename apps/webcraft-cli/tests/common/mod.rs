@@ -82,6 +82,7 @@ pub fn site() -> Site {
             ]),
             Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
         ],
+        code: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -93,6 +94,7 @@ pub fn site() -> Site {
                 Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Divider"),
             ]),
         ],
+        code: None,
     };
     Site {
         name: "Slice".into(),

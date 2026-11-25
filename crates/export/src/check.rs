@@ -5,7 +5,7 @@
 //! elements deeper than [`MAX_DEPTH`] the same way export does. Per page, `NoMain` comes first,
 //! then `NoH1` or `SeveralH1`, then the rest in document order.
 
-use webcraft_model::{Alt, Colour, Element, Layout, Mode, Page, Site, Tag, Theme, contrast};
+use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Mode, Page, Site, Tag, Theme, contrast};
 use webcraft_style::default_font_size;
 
 use crate::MAX_DEPTH;
@@ -33,6 +33,13 @@ pub enum Problem {
     /// An element with text whose text colour against its background is under 4.5:1 (3:1 at 24 px
     /// and up) in `mode`. `ratio` is the contrast in hundredths, rounded down, so `Problem` stays `Eq`.
     LowContrast { page: String, path: Vec<usize>, mode: Mode, ratio: u32 },
+    /// A code island: WebCraft keeps its source as text and can't check what it makes. One per
+    /// island; `path` is the island; `syntax` is the language it is written in.
+    Island { page: String, path: Vec<usize>, syntax: IslandSyntax },
+    /// The site holds code (islands, a page's code) that runs when an exported project is built, never
+    /// in WebCraft. Once per site that has any: `islands` counts the islands and `pages` the pages that
+    /// have code of their own.
+    CodeRuns { islands: usize, pages: usize },
 }
 
 impl std::fmt::Display for Problem {
@@ -47,6 +54,14 @@ impl std::fmt::Display for Problem {
             Problem::EmptyLink { page, .. } => write!(f, "page {page:?} has a link with no text and no image alt text"),
             Problem::EmptyButton { page, .. } => write!(f, "page {page:?} has a button with no text"),
             Problem::NotLaidOut { page, .. } => write!(f, "page {page:?} has a drawing that isn't laid out yet"),
+            Problem::Island { page, syntax, .. } => {
+                write!(f, "page {page:?} holds {} code WebCraft can't check", syntax.name())
+            }
+            Problem::CodeRuns { islands, pages } => {
+                let n = islands.saturating_add(*pages);
+                let (pieces, run) = if n == 1 { ("piece", "it runs") } else { ("pieces", "they run") };
+                write!(f, "this site holds {n} {pieces} of code; {run} when an exported project is built")
+            }
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
                     Mode::Light => "light",
@@ -70,6 +85,11 @@ pub fn check(site: &Site) -> Vec<Problem> {
     let mut out = Vec::new();
     for page in &site.pages {
         check_page(site, page, &mut out);
+    }
+    let islands = out.iter().filter(|p| matches!(p, Problem::Island { .. })).count();
+    let pages = site.pages.iter().filter(|p| p.code.is_some()).count();
+    if islands > 0 || pages > 0 {
+        out.push(Problem::CodeRuns { islands, pages });
     }
     out
 }
@@ -129,6 +149,11 @@ impl Walk<'_> {
     /// Visits `el` (at `path`) at `depth` (body children are at depth 1), then its children.
     fn element(&mut self, el: &Element, depth: usize, path: &mut Vec<usize>, from: &Inherited) {
         if depth > MAX_DEPTH {
+            return;
+        }
+        if let Tag::Island { syntax, .. } = &el.tag {
+            // Opaque: what it holds is source, so no layout, text or contrast rule applies to it.
+            self.found.push(Problem::Island { page: self.page.to_owned(), path: path.clone(), syntax: *syntax });
             return;
         }
         let here = self.inherit(el, from, path);

@@ -1,7 +1,9 @@
 //! Each command applies and does what it says.
 
 use webcraft_edit::{Command, Document};
-use webcraft_model::{Align, Breakpoint, Colour, Direction, Element, Layout, Length, Overrides, Page, Paint, Site, Stack, Style, Tag};
+use webcraft_model::{
+    Align, Breakpoint, Colour, Direction, Element, IslandSyntax, Layout, Length, Overrides, Page, PageCode, Paint, Site, Stack, Style, Tag,
+};
 
 fn site() -> Site {
     let home = Page {
@@ -12,8 +14,9 @@ fn site() -> Site {
             Element::new(Tag::Section, "Box").with_children(vec![Element::new(Tag::P, "Para").with_text("One")]),
             Element::new(Tag::P, "Last").with_text("Two"),
         ])],
+        code: None,
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")] };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
         name: "Test".into(),
         lang: "en".into(),
@@ -80,7 +83,7 @@ fn delete_of_a_top_level_element_selects_nothing() {
 
 #[test]
 fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
-    let only = Page { slug: "only".into(), title: "Only".into(), body: vec![Element::new(Tag::P, "Lonely").with_text("Alone")] };
+    let only = Page { slug: "only".into(), title: "Only".into(), body: vec![Element::new(Tag::P, "Lonely").with_text("Alone")], code: None };
     let mut doc = Document::new(Site {
         name: "One".into(),
         lang: "en".into(),
@@ -189,7 +192,7 @@ fn set_override_adds_and_clears_at_a_breakpoint() {
 fn add_page_inserts_it_and_the_open_page_stays_open() {
     let mut doc = Document::new(site());
     doc.set_page(1).unwrap();
-    let page = Page { slug: "news".into(), title: "News".into(), body: vec![] };
+    let page = Page { slug: "news".into(), title: "News".into(), body: vec![], code: None };
     doc.apply(Command::AddPage { index: 0, page }).unwrap();
     let slugs: Vec<&str> = doc.site().pages.iter().map(|p| p.slug.as_str()).collect();
     assert_eq!(slugs, ["news", "index", "about"]);
@@ -219,7 +222,7 @@ fn remove_page_removes_it() {
 #[test]
 fn move_page_puts_the_page_at_the_new_index() {
     let mut doc = Document::new(site());
-    let page = Page { slug: "news".into(), title: "News".into(), body: vec![] };
+    let page = Page { slug: "news".into(), title: "News".into(), body: vec![], code: None };
     doc.apply(Command::AddPage { index: 2, page }).unwrap();
     doc.apply(Command::MovePage { from: 2, to: 0 }).unwrap();
     let slugs: Vec<&str> = doc.site().pages.iter().map(|p| p.slug.as_str()).collect();
@@ -246,8 +249,9 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
         slug: "index".into(),
         title: "Home".into(),
         body: vec![Element::new(Tag::Nav, "Nav").with_children(vec![link("about"), link("index")])],
+        code: None,
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![link("about")] };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![link("about")], code: None };
     let site = Site {
         name: "S".into(),
         lang: "en".into(),
@@ -314,7 +318,8 @@ mod drawing {
     /// One page with a section "Canvas" at `[0]`, holding three divs A, B, C in a row at 10, 130 and 250.
     fn canvas() -> Document {
         let kids = ["A", "B", "C"].map(|n| Element::new(Tag::Div, n)).to_vec();
-        let page = Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Section, "Canvas").with_children(kids)] };
+        let page =
+            Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Section, "Canvas").with_children(kids)], code: None };
         Document::new(Site {
             name: "Test".into(),
             lang: "en".into(),
@@ -405,7 +410,7 @@ mod drawing {
         let mut empty = Document::new(Site {
             name: "T".into(),
             lang: "en".into(),
-            pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")] }],
+            pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")], code: None }],
             breakpoints: vec![],
             tokens: Vec::new(),
             theme: webcraft_model::Theme::default(),
@@ -434,7 +439,7 @@ mod drawing {
     fn move_into_a_drawing_draws_the_element_and_out_of_one_clears_it() {
         let mut body = drawn_canvas().site().pages[0].body.clone();
         body.push(Element::new(Tag::Footer, "Foot"));
-        let page = Page { slug: "index".into(), title: "T".into(), body };
+        let page = Page { slug: "index".into(), title: "T".into(), body, code: None };
         let mut doc2 = Document::new(Site {
             name: "Test".into(),
             lang: "en".into(),
@@ -609,4 +614,67 @@ fn set_theme_sets_both_paints() {
     assert_eq!(doc.site().theme, theme);
     assert!(doc.undo());
     assert_eq!(doc.site().theme, webcraft_model::Theme::default());
+}
+
+fn island(source: &str) -> Element {
+    Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: source.into() }, "Loop")
+}
+
+fn source_at(doc: &Document, path: &[usize]) -> String {
+    match &find(&doc.site().pages[0].body, path).tag {
+        Tag::Island { source, .. } => source.clone(),
+        other => panic!("not an island: {other:?}"),
+    }
+}
+
+#[test]
+fn an_island_is_added_moved_duplicated_and_deleted_like_any_element() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::Add { parent: vec![0], index: 1, element: island("{a.map(f)}") }).unwrap();
+    assert_eq!(names(&doc.site().pages[0].body[0].children), ["Title", "Loop", "Box", "Last"]);
+    assert_eq!(doc.selection(), Some(&vec![0, 1]));
+    doc.apply(Command::Duplicate { path: vec![0, 1] }).unwrap();
+    assert_eq!(names(&doc.site().pages[0].body[0].children), ["Title", "Loop", "Loop", "Box", "Last"]);
+    assert_eq!(source_at(&doc, &[0, 2]), "{a.map(f)}");
+    doc.apply(Command::Move { path: vec![0, 2], parent: vec![0, 3], index: 1 }).unwrap();
+    assert_eq!(names(&doc.site().pages[0].body[0].children), ["Title", "Loop", "Box", "Last"]);
+    assert_eq!(source_at(&doc, &[0, 2, 1]), "{a.map(f)}");
+    doc.apply(Command::Delete { path: vec![0, 1] }).unwrap();
+    assert_eq!(names(&doc.site().pages[0].body[0].children), ["Title", "Box", "Last"]);
+}
+
+#[test]
+fn set_island_changes_the_source_and_undoes() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::Add { parent: vec![0], index: 0, element: island("one") }).unwrap();
+    doc.apply(Command::SetIsland { path: vec![0, 0], source: "{two}\n  <b/>".into() }).unwrap();
+    assert_eq!(source_at(&doc, &[0, 0]), "{two}\n  <b/>");
+    // The syntax stays.
+    assert!(matches!(&find(&doc.site().pages[0].body, &[0, 0]).tag, Tag::Island { syntax: IslandSyntax::Jsx, .. }));
+    assert!(doc.undo());
+    assert_eq!(source_at(&doc, &[0, 0]), "one");
+}
+
+#[test]
+fn set_page_code_sets_replaces_and_clears_a_pages_code() {
+    let mut doc = Document::new(site());
+    let code = PageCode { syntax: IslandSyntax::Svelte, source: "<script>let n = 0;</script>\n<!-- webcraft:content -->\n".into() };
+    doc.apply(Command::SetPageCode { page: 1, code: Some(code.clone()) }).unwrap();
+    assert_eq!(doc.site().pages[1].code, Some(code));
+    assert_eq!(doc.site().pages[0].code, None);
+    doc.apply(Command::SetPageCode { page: 1, code: None }).unwrap();
+    assert_eq!(doc.site().pages[1].code, None);
+    assert!(doc.undo());
+    assert!(doc.site().pages[1].code.is_some());
+}
+
+#[test]
+fn the_commands_are_data_in_the_shape_agents_write() {
+    let value = serde_json::json!({"command": "setIsland", "path": [0, 1], "source": "x"});
+    assert_eq!(serde_json::from_value::<Command>(value).unwrap(), Command::SetIsland { path: vec![0, 1], source: "x".into() });
+    let value = serde_json::json!({"command": "setPageCode", "page": 0, "code": {"syntax": "vue", "source": "<!-- webcraft:content -->"}});
+    assert_eq!(
+        serde_json::from_value::<Command>(value).unwrap(),
+        Command::SetPageCode { page: 0, code: Some(PageCode { syntax: IslandSyntax::Vue, source: "<!-- webcraft:content -->".into() }) }
+    );
 }

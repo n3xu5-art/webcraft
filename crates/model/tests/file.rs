@@ -21,11 +21,13 @@ fn site() -> Site {
             Element::new(Tag::Nav, "").with_children(vec![menu]),
             Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn".into()) }, "Hero"),
         ],
+        code: None,
     };
     let about = Page {
         slug: "about".into(),
         title: "About".into(),
         body: vec![Element::new(Tag::Heading(1), "").with_text("About"), Element::new(Tag::P, "").with_text("Plain files you own.")],
+        code: None,
     };
     Site {
         name: "Slice".into(),
@@ -112,7 +114,7 @@ fn drawing() -> Site {
     Site {
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card] }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card], code: None }],
         breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),

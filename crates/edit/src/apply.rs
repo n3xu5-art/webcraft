@@ -2,8 +2,8 @@
 
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
-    Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, content_ok, drawing_ok, paints, rect_ok, tokens_ok,
-    valid_slug as model_slug,
+    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, code_ok, content_ok, drawing_ok, island_source_error,
+    page_code_error, paints, rect_ok, tokens_ok, valid_slug as model_slug,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -45,7 +45,9 @@ impl Document {
             .and_then(|()| drawing_ok(&self.site).map_err(EditError::Drawing))
             .and_then(|()| tokens_ok(&self.site).map_err(EditError::from))
             // And the same for what each element may hold: no command can leave a `div` in a `p`.
-            .and_then(|()| content_ok(&self.site).map_err(EditError::Content));
+            .and_then(|()| content_ok(&self.site).map_err(EditError::Content))
+            // And for code: no command can leave an island holding children, or source over the cap.
+            .and_then(|()| code_ok(&self.site).map_err(EditError::Code));
         if let Err(err) = done {
             // Checks run first, so a failure in `perform` should not happen; the one above can, for
             // an element that brings its own drawing. Either way nothing is left half changed.
@@ -86,6 +88,27 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetWidth { path, .. }
         | Command::SetHeight { path, .. }
         | Command::SetStyle { path, .. } => element_exists(doc, path),
+        Command::SetIsland { path, source } => {
+            let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
+            if !matches!(el.tag, Tag::Island { .. }) {
+                return Err(EditError::NotAnIsland(path.clone()));
+            }
+            match island_source_error(source) {
+                Some(why) => Err(EditError::Code(code_error(doc, el, why))),
+                None => Ok(()),
+            }
+        }
+        Command::SetPageCode { page, code } => {
+            page_exists(&doc.site, *page)?;
+            match code.as_ref().and_then(page_code_error) {
+                Some(why) => Err(EditError::Code(CodeError {
+                    page: doc.site.pages.get(*page).map(|p| p.slug.clone()).unwrap_or_default(),
+                    element: String::new(),
+                    why,
+                })),
+                None => Ok(()),
+            }
+        }
         Command::Move { path, parent, index } => {
             element_exists(doc, path)?;
             if parent.starts_with(path) {
@@ -270,6 +293,15 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetText { path, text, .. } => {
             doc.element_mut(&path)?.text = text;
+        }
+        Command::SetIsland { path, source } => {
+            let el = doc.element_mut(&path)?;
+            if let Tag::Island { source: held, .. } = &mut el.tag {
+                *held = source;
+            }
+        }
+        Command::SetPageCode { page, code } => {
+            doc.site.pages.get_mut(page).ok_or(EditError::NoPage(page))?.code = code;
         }
         Command::SetLayout { path, layout } => {
             let el = doc.element_mut(&path)?;
@@ -532,6 +564,12 @@ fn moved_index(index: usize, from: usize, to: usize) -> usize {
 fn parent_of(path: &[usize]) -> Option<ElementPath> {
     let (_, parents) = path.split_last()?;
     (!parents.is_empty()).then(|| parents.to_vec())
+}
+
+/// The refusal for the island `el` (on the open page) with `why` as its sentence.
+fn code_error(doc: &Document, el: &Element, why: String) -> CodeError {
+    let page = doc.site.pages.get(doc.page).map(|p| p.slug.clone()).unwrap_or_default();
+    CodeError { page, element: if el.name.is_empty() { "code".to_owned() } else { el.name.clone() }, why }
 }
 
 fn element_exists(doc: &Document, path: &[usize]) -> Result<(), EditError> {

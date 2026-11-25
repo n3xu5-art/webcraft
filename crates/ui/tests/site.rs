@@ -242,11 +242,15 @@ fn the_site_menu_removes_and_moves_pages_and_disables_what_cannot_apply() {
 fn site_with_an_empty_link() -> Site {
     let main = |children: Vec<Element>| Element::new(Tag::Main, "Content").with_children(children);
     let heading = || Element::new(Tag::Heading(1), "").with_text("Title");
-    let clean = Page { slug: "index".into(), title: "Home".into(), body: vec![main(vec![heading()])] };
+    let clean = Page { slug: "index".into(), title: "Home".into(), body: vec![main(vec![heading()])], code: None };
     let link = Element::new(Tag::A { href: Href::Url("https://example.com/".into()) }, "Link");
-    let contacts = Page { slug: "contacts".into(), title: "Contacts".into(), body: vec![main(vec![heading(), link])] };
-    let bare =
-        Page { slug: "bare".into(), title: "Bare".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("Bare"), Element::new(Tag::P, "")] };
+    let contacts = Page { slug: "contacts".into(), title: "Contacts".into(), body: vec![main(vec![heading(), link])], code: None };
+    let bare = Page {
+        slug: "bare".into(),
+        title: "Bare".into(),
+        body: vec![Element::new(Tag::Heading(1), "").with_text("Bare"), Element::new(Tag::P, "")],
+        code: None,
+    };
     Site {
         name: "Check".into(),
         lang: "en".into(),

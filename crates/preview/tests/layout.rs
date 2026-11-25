@@ -81,6 +81,7 @@ fn site() -> Site {
             ]),
             Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
         ],
+        code: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -92,6 +93,7 @@ fn site() -> Site {
                 Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Divider"),
             ]),
         ],
+        code: None,
     };
     Site {
         name: "Slice".into(),
@@ -222,7 +224,7 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
     let s = Site {
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap] }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap], code: None }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -244,7 +246,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
     let s = Site {
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas] }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas], code: None }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -254,7 +256,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 }
 
 fn one_page(body: Vec<Element>) -> Site {
-    let page = Page { slug: "index".into(), title: "Home".into(), body };
+    let page = Page { slug: "index".into(), title: "Home".into(), body, code: None };
     Site {
         name: "Sizes".into(),
         lang: "en".into(),
@@ -322,4 +324,43 @@ fn an_image_in_flow_fills_up_to_its_cap() {
     let site = one_page(vec![Element::new(Tag::Section, "Holder").with_children(vec![image])]);
     assert_eq!(at(&layout_page(&site, 0, 600.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 375.0);
     assert_eq!(at(&layout_page(&site, 0, 300.0, &FixedMeasure).expect("lays out"), &[0, 0]).w, 300.0);
+}
+
+fn island() -> Element {
+    Element::new(Tag::Island { syntax: webcraft_model::IslandSyntax::Jsx, source: "{rows.map(row)}".into() }, "Rows")
+}
+
+#[test]
+fn an_island_is_a_block_48_px_tall_when_its_height_is_natural() {
+    let site = one_page(vec![Element::new(Tag::Main, "Main").with_children(vec![island(), Element::new(Tag::P, "After").with_text("Below")])]);
+    let placed = layout_page(&site, 0, 400.0, &FixedMeasure).expect("lays out");
+    let rows = at(&placed, &[0, 0]);
+    assert_eq!((rows.w, rows.h), (400.0, 48.0));
+    // The next block starts where the island ends.
+    assert_eq!(at(&placed, &[0, 1]).y, rows.y + 48.0);
+}
+
+#[test]
+fn an_island_has_the_width_and_height_it_was_given() {
+    let mut sized = island();
+    sized.width = Length::Px(120.0);
+    sized.height = Length::Px(90.0);
+    let mut capped_island = island();
+    capped_island.width = Length::Max(300.0);
+    let site = one_page(vec![Element::new(Tag::Main, "Main").with_children(vec![sized, capped_island])]);
+    let placed = layout_page(&site, 0, 500.0, &FixedMeasure).expect("lays out");
+    let first = at(&placed, &[0, 0]);
+    assert_eq!((first.w, first.h), (120.0, 90.0));
+    let second = at(&placed, &[0, 1]);
+    assert_eq!((second.w, second.h), (300.0, 48.0));
+}
+
+#[test]
+fn an_island_is_a_block_whatever_layout_it_was_given() {
+    let mut odd = island();
+    odd.layout = stack(Direction::Row, 40.0, 30.0);
+    let site = one_page(vec![Element::new(Tag::Main, "Main").with_children(vec![odd])]);
+    let placed = layout_page(&site, 0, 400.0, &FixedMeasure).expect("lays out");
+    let el = at(&placed, &[0, 0]);
+    assert_eq!((el.w, el.h), (400.0, 48.0));
 }

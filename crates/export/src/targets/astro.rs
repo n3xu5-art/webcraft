@@ -14,7 +14,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{camel, content, file, framing, layout, part_stems, parts, quoted, stylesheet, unique};
+use super::{camel, coded, content, file, framing, layout, part_stems, parts, quoted, stylesheet, unique};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile, stem_of};
@@ -52,6 +52,10 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["src/components/", name, ".astro"].concat(), text));
     }
     for page in &ir.pages {
+        if let Some(text) = coded(page, syntax)? {
+            out.push(file(["src/pages/", &page.slug, ".astro"].concat(), text));
+            continue;
+        }
         let mut text = String::from("---\nimport Base from '../layouts/Base.astro';\n");
         text.push_str(&["const title = ", &quoted(&page.title), ";\n---\n<Base title={title}>\n"].concat());
         text.push_str(&content(page, syntax)?);

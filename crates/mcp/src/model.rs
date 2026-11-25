@@ -83,6 +83,24 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
         ("alt", one_of(vec![variant("text", string("What the image shows.")), bare("decorative")])),
         ("scope", one_of_strings(&["col", "row"], "Which cells a header cell heads.")),
         (
+            "islandSyntax",
+            one_of_strings(
+                &["jsx", "solidJsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja"],
+                "The language a piece of code is written in.",
+            ),
+        ),
+        (
+            "pageCode",
+            obj(
+                json!({
+                    "syntax": def("islandSyntax"),
+                    "source": string("The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx and solidJsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate."),
+                }),
+                &["syntax", "source"],
+                "What is around a page's markup in a framework's component file.",
+            ),
+        ),
+        (
             "tag",
             one_of(vec![
                 json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td"]}}, "required": ["type"], "additionalProperties": false}),
@@ -93,6 +111,14 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 variant("a", obj(json!({"href": def("href")}), &["href"], "")),
                 variant("img", obj(json!({"src": string("The image's address."), "alt": def("alt")}), &["src", "alt"], "")),
                 variant("th", obj(json!({"scope": def("scope")}), &["scope"], "")),
+                variant(
+                    "island",
+                    obj(
+                        json!({"syntax": def("islandSyntax"), "source": string("The code, as text: kept as it is, never read or run by WebCraft; at most 65536 bytes. An island holds no children and no text.")}),
+                        &["syntax", "source"],
+                        "Code WebCraft can't draw, kept for the framework that can.",
+                    ),
+                ),
             ]),
         ),
         (
@@ -117,7 +143,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
         (
             "page",
             obj(
-                json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body.")}),
+                json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body."), "code": nullable(def("pageCode"))}),
                 &["slug", "title", "body"],
                 "One HTML file.",
             ),

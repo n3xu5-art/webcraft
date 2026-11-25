@@ -62,7 +62,7 @@ fn narrow_paragraph() -> Document {
     let mut site = slice_site();
     let mut p = Element::new(Tag::P, "Short").with_text("Hello");
     p.width = Length::Px(100.0);
-    site.pages = vec![Page { slug: "index".into(), title: "Home".into(), body: vec![p] }];
+    site.pages = vec![Page { slug: "index".into(), title: "Home".into(), body: vec![p], code: None }];
     Document::new(site)
 }
 

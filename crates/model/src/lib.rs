@@ -14,12 +14,17 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+mod code;
 mod colour;
 mod content;
 mod drawing;
 pub mod file;
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
+
+pub use code::{
+    CodeError, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, PageCode, code_ok, island_source_error, page_code_error, page_code_ok,
+};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 
@@ -68,6 +73,11 @@ pub struct Page {
     pub title: String,
     /// The children of `<body>`.
     pub body: Vec<Element>,
+    /// What is around the page's markup in a framework's component file (the imports, state and
+    /// the function; the `<script>` block; the front matter), when the page came from one and
+    /// WebCraft can't draw it. See [`PageCode`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<PageCode>,
 }
 
 /// One element on a page.
@@ -185,6 +195,13 @@ pub enum Tag {
     },
     /// A `<td>`: a data cell.
     Td,
+    /// Code WebCraft can't draw (a loop, a condition, a component with props), kept as the source
+    /// text of a framework. It holds no children and no text: its `source` is all of it. It is
+    /// never parsed or run here; see [`IslandSyntax`] and `docs/design.md` §12.5.
+    Island {
+        syntax: IslandSyntax,
+        source: String,
+    },
 }
 
 /// Which cells a header cell (`th`) heads.

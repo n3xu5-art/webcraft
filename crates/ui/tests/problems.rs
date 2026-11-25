@@ -12,7 +12,12 @@ use webcraft_model::{Colour, Element, Page, Paint, Tag};
 fn a_page_without_main_is_listed_as_a_sentence() {
     let (mut harness, _log) = editor();
     let mut site = webcraft_ui::blank_site();
-    site.pages.push(Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")] });
+    site.pages.push(Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![Element::new(Tag::Heading(1), "").with_text("About")],
+        code: None,
+    });
     harness.state_mut().open_document(Document::new(site), None);
     harness.run();
 

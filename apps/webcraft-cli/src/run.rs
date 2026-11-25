@@ -108,7 +108,9 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::EmptyLink { page, path }
         | Problem::EmptyButton { page, path }
         | Problem::NotLaidOut { page, path }
+        | Problem::Island { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
+        Problem::CodeRuns { .. } => ("", None),
     }
 }
 

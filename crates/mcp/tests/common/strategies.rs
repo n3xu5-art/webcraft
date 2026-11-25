@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use webcraft_edit::Command;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Colour, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Paint, Rect, Scope, Site, Stack, Style, Tag,
-    Theme, Token, Track,
+    Align, Alt, Breakpoint, Colour, Direction, Element, Grid, Href, IslandSyntax, Layout, Length, Overrides, Page, PageCode, Paint, Rect, Scope,
+    Site, Stack, Style, Tag, Theme, Token, Track,
 };
 use webcraft_reflow::{Item, Note, Proposal};
 
@@ -114,7 +114,16 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         prop_oneof![text().prop_map(Href::Page), text().prop_map(Href::Url)].prop_map(|href| Tag::A { href }),
         (text(), prop_oneof![text().prop_map(Alt::Text), Just(Alt::Decorative)]).prop_map(|(src, alt)| Tag::Img { src, alt }),
         prop::sample::select(vec![Scope::Col, Scope::Row]).prop_map(|scope| Tag::Th { scope }),
+        (syntax(), text()).prop_map(|(syntax, source)| Tag::Island { syntax, source }),
     ]
+}
+
+fn syntax() -> impl Strategy<Value = IslandSyntax> {
+    prop::sample::select(IslandSyntax::ALL.to_vec())
+}
+
+fn page_code() -> impl Strategy<Value = PageCode> {
+    (syntax(), text()).prop_map(|(syntax, source)| PageCode { syntax, source })
 }
 
 pub fn element() -> impl Strategy<Value = Element> {
@@ -142,7 +151,12 @@ pub fn element() -> impl Strategy<Value = Element> {
 }
 
 fn page() -> impl Strategy<Value = Page> {
-    (text(), text(), prop::collection::vec(element(), 0..3)).prop_map(|(slug, title, body)| Page { slug, title, body })
+    (text(), text(), prop::collection::vec(element(), 0..3), prop::option::of(page_code())).prop_map(|(slug, title, body, code)| Page {
+        slug,
+        title,
+        body,
+        code,
+    })
 }
 
 fn breakpoint() -> impl Strategy<Value = Breakpoint> {
@@ -221,6 +235,8 @@ pub fn command() -> impl Strategy<Value = Command> {
     all.push((path(), prop::collection::vec(rect(), 0..4)).prop_map(|(path, rects)| Command::Unlayout { path, rects }).boxed());
     all.push((path(), rect(), group()).prop_map(|(path, rect, group)| Command::SetDrawn { path, rect, group }).boxed());
     all.push((path(), rect()).prop_map(|(parent, rect)| Command::Draw { parent, rect }).boxed());
+    all.push((path(), text()).prop_map(|(path, source)| Command::SetIsland { path, source }).boxed());
+    all.push((index(), prop::option::of(page_code())).prop_map(|(page, code)| Command::SetPageCode { page, code }).boxed());
     all.push((path(), proposal()).prop_map(|(path, proposal)| Command::ApplyProposal { path, proposal }).boxed());
     proptest::strategy::Union::new(all)
 }

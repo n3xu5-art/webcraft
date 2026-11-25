@@ -250,7 +250,12 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::Move { path, .. } => format!("{}: {}", tr("Moved"), of(path)),
         Command::SetTag { path, .. } => format!("{} {}", tr("Changed the tag of"), of(path)),
         Command::SetName { path, name, .. } => format!("{} {} {} {name}", tr("Renamed"), of(path), tr("to")),
-        Command::SetText { path, .. } => format!("{} {}", tr("Changed the text of"), of(path)),
+        // The editor words code in WC-14b2; its text is the closest thing there is until then.
+        Command::SetText { path, .. } | Command::SetIsland { path, .. } => format!("{} {}", tr("Changed the text of"), of(path)),
+        Command::SetPageCode { page, .. } => {
+            let title = doc.site().pages.get(*page).map(|p| p.title.clone()).unwrap_or_default();
+            format!("{}: {title}", tr("Changed page"))
+        }
         Command::SetLayout { path, .. } | Command::Unlayout { path, .. } | Command::ApplyProposal { path, .. } => {
             format!("{} {}", tr("Changed the layout of"), of(path))
         }

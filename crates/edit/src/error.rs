@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{ContentError, DrawingError, MAX_DRAWN, TokenError};
+use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, TokenError};
 
 use crate::ElementPath;
 
@@ -73,6 +73,11 @@ pub enum EditError {
     Drawing(DrawingError),
     /// The command would leave an element where HTML doesn't allow it (a `div` in a `p`).
     Content(ContentError),
+    /// The command would leave code that breaks its rules: an island or page code that is too long,
+    /// an island with children or text, page code without its one marker line.
+    Code(CodeError),
+    /// `SetIsland` was given an element that is not a code island.
+    NotAnIsland(ElementPath),
     /// The file could not be read or written.
     File(FileError),
 }
@@ -122,6 +127,8 @@ impl fmt::Display for EditError {
             EditError::StaleProposal => write!(f, "the drawing changed since this proposal was made; lay it out again"),
             EditError::Drawing(err) => write!(f, "{err}"),
             EditError::Content(err) => write!(f, "{err}"),
+            EditError::Code(err) => write!(f, "{err}"),
+            EditError::NotAnIsland(path) => write!(f, "the element at {path:?} is not a piece of code, so it has no source to set"),
             EditError::File(err) => write!(f, "{err}"),
         }
     }

@@ -9,7 +9,7 @@
 //!
 //! Delimiters in the designer's text are neutralised by [`Syntax::Liquid`].
 
-use super::{content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
+use super::{coded, content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -31,6 +31,14 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["_includes/", &stem, ".html"].concat(), text));
     }
     for page in &ir.pages {
+        if let Some(code) = coded(page, syntax)? {
+            // The page's code says its own layout; the front matter only makes Jekyll read the file.
+            let mut text = String::from("---\n");
+            text.push_str(&["title: ", &quoted(&page.title), "\n---\n"].concat());
+            text.push_str(&code);
+            out.push(file(page.file.clone(), text));
+            continue;
+        }
         let mut text = String::from("---\nlayout: default\n");
         text.push_str(&["title: ", &quoted(&page.title), "\n---\n"].concat());
         text.push_str(&content(page, syntax)?);

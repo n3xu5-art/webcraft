@@ -49,7 +49,12 @@ fn a_page_without_main_exports_with_a_warning() {
     let lonely = Site {
         name: "Lonely".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "lonely".into(), title: "Lonely".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("Alone")] }],
+        pages: vec![Page {
+            slug: "lonely".into(),
+            title: "Lonely".into(),
+            body: vec![Element::new(Tag::Heading(1), "").with_text("Alone")],
+            code: None,
+        }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),

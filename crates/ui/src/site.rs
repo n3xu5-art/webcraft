@@ -17,7 +17,7 @@ use crate::tr;
 
 /// One page, `index`, titled "Home", holding an empty `main`.
 pub fn blank_site() -> Site {
-    let home = Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")] };
+    let home = Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")], code: None };
     Site {
         name: tr("Untitled").into(),
         lang: "en".into(),

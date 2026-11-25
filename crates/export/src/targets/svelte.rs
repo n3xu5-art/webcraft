@@ -12,7 +12,7 @@
 //! and `}` as character references, which Svelte decodes.
 
 use super::vite::{self, Stack, component_path};
-use super::{component_names, content_in, file, framing, parts_in};
+use super::{coded, component_names, content_in, file, framing, parts_in};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -48,6 +48,10 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(component_path("src/components/", name, "svelte"), text));
     }
     for (page, name) in ir.pages.iter().zip(&page_names) {
+        if let Some(text) = coded(page, syntax)? {
+            out.push(file(component_path("src/pages/", name, "svelte"), text));
+            continue;
+        }
         let mut text = String::from("<script>\n  import Layout from \"../Layout.svelte\";\n</script>\n\n");
         let own = content_in(page, syntax, 0)?;
         if own.is_empty() {

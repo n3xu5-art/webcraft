@@ -13,8 +13,9 @@ fn site() -> Site {
             Element::new(Tag::Section, "Box").with_children(vec![Element::new(Tag::P, "Para").with_text("One")]),
             Element::new(Tag::P, "Last").with_text("Two"),
         ])],
+        code: None,
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")] };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
         name: "Test".into(),
         lang: "en".into(),
@@ -26,7 +27,7 @@ fn site() -> Site {
 }
 
 fn page(slug: &str) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body: vec![] }
+    Page { slug: slug.into(), title: slug.into(), body: vec![], code: None }
 }
 
 #[test]
@@ -72,7 +73,7 @@ fn a_setter_leaves_the_selection_alone() {
 #[test]
 fn remove_page_of_the_open_page_opens_the_one_before_it() {
     let mut doc = Document::new(site());
-    let story = Page { slug: "news".into(), title: "News".into(), body: vec![Element::new(Tag::P, "Story")] };
+    let story = Page { slug: "news".into(), title: "News".into(), body: vec![Element::new(Tag::P, "Story")], code: None };
     doc.apply(Command::AddPage { index: 2, page: story }).unwrap();
     doc.set_page(2).unwrap();
     doc.select(Some(vec![0])).unwrap();

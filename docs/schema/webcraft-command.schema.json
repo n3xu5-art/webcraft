@@ -213,6 +213,21 @@
         }
       ]
     },
+    "islandSyntax": {
+      "description": "The language a piece of code is written in.",
+      "enum": [
+        "jsx",
+        "solidJsx",
+        "vue",
+        "svelte",
+        "astro",
+        "nunjucks",
+        "liquid",
+        "goTemplate",
+        "jinja"
+      ],
+      "type": "string"
+    },
     "item": {
       "oneOf": [
         {
@@ -542,6 +557,16 @@
           },
           "type": "array"
         },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pageCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "slug": {
           "description": "The file name without .html.",
           "type": "string"
@@ -555,6 +580,24 @@
         "slug",
         "title",
         "body"
+      ],
+      "type": "object"
+    },
+    "pageCode": {
+      "additionalProperties": false,
+      "description": "What is around a page's markup in a framework's component file.",
+      "properties": {
+        "source": {
+          "description": "The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx and solidJsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate.",
+          "type": "string"
+        },
+        "syntax": {
+          "$ref": "#/$defs/islandSyntax"
+        }
+      },
+      "required": [
+        "syntax",
+        "source"
       ],
       "type": "object"
     },
@@ -899,6 +942,37 @@
             "value"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "island"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Code WebCraft can't draw, kept for the framework that can.",
+              "properties": {
+                "source": {
+                  "description": "The code, as text: kept as it is, never read or run by WebCraft; at most 65536 bytes. An island holds no children and no text.",
+                  "type": "string"
+                },
+                "syntax": {
+                  "$ref": "#/$defs/islandSyntax"
+                }
+              },
+              "required": [
+                "syntax",
+                "source"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1226,6 +1300,62 @@
       "required": [
         "command",
         "path"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets the source of a code island; refused for any other element.",
+      "properties": {
+        "command": {
+          "const": "setIsland"
+        },
+        "path": {
+          "description": "Child indices from the page body down: [1, 0] is the first child of the second element.",
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "source": {
+          "description": "The code, as text; at most 65536 bytes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "path",
+        "source"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets a page's code, or clears it with null; refused without exactly one marker line.",
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/pageCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "const": "setPageCode"
+        },
+        "page": {
+          "description": "The page.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command",
+        "page"
       ],
       "type": "object"
     },

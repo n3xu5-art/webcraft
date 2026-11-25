@@ -1,0 +1,24 @@
+---
+title: "Home"
+---
+{% assign count = 5 %}
+<div>
+  <p>Count {{ count }}</p>
+  <header>
+    <p>Shared header</p>
+  </header>
+  <main>
+    <h1>Island site</h1>
+    <ul>
+      <!-- webcraft: JSX code kept in the site file -->
+      <!-- webcraft: Solid JSX code kept in the site file -->
+      <!-- webcraft: Vue template code kept in the site file -->
+      <!-- webcraft: Svelte code kept in the site file -->
+      <!-- webcraft: Astro code kept in the site file -->
+      <!-- webcraft: Nunjucks code kept in the site file -->
+      {% for item in items %}<li>{{ item.name | escape }}</li>{% endfor %}
+      <!-- webcraft: Go template code kept in the site file -->
+      <!-- webcraft: Jinja code kept in the site file -->
+    </ul>
+  </main>
+</div>

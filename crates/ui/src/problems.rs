@@ -90,6 +90,8 @@ fn sentence(title: &str, problem: &Problem) -> String {
         Problem::EmptyLink { .. } => format!("{title}: {}", tr("a link has no text and no image alt text.")),
         Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
         Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
+        // The editor words these in WC-14b2; until then the sentence is the check's own.
+        Problem::Island { .. } | Problem::CodeRuns { .. } => problem.to_string(),
         Problem::LowContrast { mode, ratio, .. } => {
             let mode = match mode {
                 Mode::Light => tr("light mode"),
@@ -111,7 +113,9 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::EmptyLink { page, path }
         | Problem::EmptyButton { page, path }
         | Problem::LowContrast { page, path, .. }
+        | Problem::Island { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
+        Problem::CodeRuns { .. } => ("", None),
     }
 }
 

@@ -16,7 +16,7 @@ use webcraft_model::{Alt, Direction, Element, Grid, Href, Layout, Length, Page, 
 mod slice;
 
 fn page(slug: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body }
+    Page { slug: slug.into(), title: slug.into(), body, code: None }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -35,6 +35,7 @@ fn element(node: &Node) -> &ElementIr {
     match node {
         Node::Element(el) => el,
         Node::Text(t) => panic!("expected an element, found text {t:?}"),
+        Node::Island { .. } => panic!("expected an element, found an island"),
     }
 }
 
@@ -297,6 +298,7 @@ fn old_tag(el: &Element) -> (String, String) {
             return ("th".to_owned(), format!(" scope=\"{scope}\""));
         }
         Tag::Td => "td",
+        Tag::Island { .. } => "code",
     };
     (name.to_owned(), String::new())
 }
@@ -368,7 +370,7 @@ fn generated_site() -> impl Strategy<Value = Site> {
                 body.extend(middle);
                 body.extend(pick(end));
                 let slug = slugs.next().unwrap_or("last");
-                Page { slug: slug.into(), title: name.clone().unwrap_or_default(), body }
+                Page { slug: slug.into(), title: name.clone().unwrap_or_default(), body, code: None }
             })
             .collect();
         let mut site = slice::slice_site();

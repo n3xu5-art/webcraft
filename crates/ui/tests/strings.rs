@@ -226,6 +226,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("figure", "HTML element name"),
     ("figcaption", "HTML element name"),
     ("blockquote", "HTML element name"),
+    ("code", "HTML element name; what a code island shows as until the editor words it (WC-14b2)"),
     ("table", "HTML element name"),
     ("caption", "HTML element name"),
     ("thead", "HTML element name"),

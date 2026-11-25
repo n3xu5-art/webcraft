@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use craft_html::escape_dq;
+use webcraft_model::IslandSyntax;
 
 use crate::ir::{ElementIr, Node, SiteIr};
 use crate::{ExportError, Lines, MAX_DEPTH, OutFile, PageMap, STYLESHEET, SiteMap};
@@ -166,6 +167,35 @@ impl Syntax {
         }
     }
 
+    /// The island syntax this target writes as it is, or `None` when it writes none (plain HTML and
+    /// Web Components): an island of this syntax is written verbatim, any other becomes a comment
+    /// that says where it stayed.
+    pub fn island(self) -> Option<IslandSyntax> {
+        match self {
+            Syntax::Html | Syntax::WebComponent => None,
+            Syntax::Nunjucks => Some(IslandSyntax::Nunjucks),
+            Syntax::Liquid => Some(IslandSyntax::Liquid),
+            Syntax::Hugo => Some(IslandSyntax::GoTemplate),
+            Syntax::Astro => Some(IslandSyntax::Astro),
+            Syntax::Askama => Some(IslandSyntax::Jinja),
+            Syntax::Jsx => Some(IslandSyntax::Jsx),
+            Syntax::SolidJsx => Some(IslandSyntax::SolidJsx),
+            Syntax::Vue => Some(IslandSyntax::Vue),
+            Syntax::Svelte => Some(IslandSyntax::Svelte),
+        }
+    }
+
+    /// The comment an island of another syntax is replaced by: valid wherever an element may stand in
+    /// this syntax (a JSX comment in JSX, an HTML comment elsewhere). Its words are fixed, so nothing
+    /// of the island reaches it.
+    pub fn island_placeholder(self, island: IslandSyntax) -> String {
+        let text = self.escape(&format!("webcraft: {} code kept in the site file", island.name()));
+        match self {
+            Syntax::Jsx | Syntax::SolidJsx => format!("{{/* {text} */}}"),
+            _ => format!("<!-- {text} -->"),
+        }
+    }
+
     /// An attribute every top-level element of a fragment carries, if any.
     pub fn root_attribute(self) -> Option<&'static str> {
         match self {
@@ -216,7 +246,37 @@ impl Writer {
                 Ok(())
             }
             Node::Element(el) => self.element(el, depth, page),
+            Node::Island { syntax, source, path } => {
+                self.island(*syntax, source, path, depth, page)?;
+                Ok(())
+            }
         }
+    }
+
+    /// Writes an island: its source as it is when this syntax is its own, re-indented to `depth` (the
+    /// lines lose the indentation they all share and gain this one; nothing else changes), and
+    /// otherwise the comment saying where it stayed. Never read, only copied.
+    fn island(&mut self, syntax: IslandSyntax, source: &str, path: &[usize], depth: usize, page: &str) -> Result<(), ExportError> {
+        if depth > MAX_DEPTH {
+            return Err(ExportError::TooDeep(page.to_owned()));
+        }
+        let first = self.lines.saturating_add(1);
+        let indent = self.indent(depth);
+        if self.syntax.island() == Some(syntax) {
+            for line in reindent(source) {
+                if line.is_empty() {
+                    self.put(format_args!(""));
+                } else {
+                    self.put(format_args!("{indent}{line}"));
+                }
+            }
+        } else {
+            self.put(format_args!("{indent}{}", self.syntax.island_placeholder(syntax)));
+        }
+        if self.lines >= first {
+            self.map.html.insert(path.to_vec(), Lines { first, last: self.lines });
+        }
+        Ok(())
     }
 
     /// Writes an element and records its lines, from its opening tag's line to its closing tag's.
@@ -259,4 +319,29 @@ impl Writer {
         self.map.html.insert(el.path.clone(), Lines { first, last: self.lines });
         Ok(())
     }
+}
+
+/// The lines of `source` without the leading spaces and tabs every non-blank line shares, and without
+/// trailing blank lines: what is left to indent to a depth. Blank lines are kept empty. The common
+/// indentation is counted in characters of the same kind (a prefix both lines have), so a tab is never
+/// taken for spaces.
+pub(crate) fn reindent(source: &str) -> Vec<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut common: Option<&str> = None;
+    for line in lines.iter().filter(|l| !l.trim().is_empty()) {
+        let lead = line.get(..line.len().saturating_sub(line.trim_start_matches([' ', '\t']).len())).unwrap_or("");
+        common = Some(match common {
+            None => lead,
+            Some(c) => {
+                let n = c.bytes().zip(lead.bytes()).take_while(|(a, b)| a == b).count();
+                c.get(..n).unwrap_or("")
+            }
+        });
+    }
+    let cut = common.map_or(0, str::len);
+    let mut out: Vec<String> = lines.iter().map(|l| if l.trim().is_empty() { String::new() } else { l.get(cut..).unwrap_or(l).to_owned() }).collect();
+    while out.last().is_some_and(String::is_empty) {
+        out.pop();
+    }
+    out
 }

@@ -8,7 +8,7 @@ fn site(body: Vec<Element>) -> Site {
     Site {
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),
@@ -40,7 +40,7 @@ fn each_kind_of_break_is_refused_on_any_page() {
     ];
     for bad in breaks {
         let mut s = site(vec![]);
-        s.pages.push(Page { slug: "second".into(), title: "Two".into(), body: vec![bad.clone()] });
+        s.pages.push(Page { slug: "second".into(), title: "Two".into(), body: vec![bad.clone()], code: None });
         let err = export(&s).expect_err("refused");
         assert!(matches!(&err, ExportError::Content(c) if c.page == "second"), "{bad:?}: {err:?}");
     }

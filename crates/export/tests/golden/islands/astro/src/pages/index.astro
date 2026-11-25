@@ -1,0 +1,23 @@
+---
+const count = 5;
+---
+<div>
+  <p>Count {count}</p>
+  <header>
+    <p>Shared header</p>
+  </header>
+  <main>
+    <h1>Island site</h1>
+    <ul>
+      <!-- webcraft: JSX code kept in the site file -->
+      <!-- webcraft: Solid JSX code kept in the site file -->
+      <!-- webcraft: Vue template code kept in the site file -->
+      <!-- webcraft: Svelte code kept in the site file -->
+      {items.map((item) => <li set:html={item.html} />)}
+      <!-- webcraft: Nunjucks code kept in the site file -->
+      <!-- webcraft: Liquid code kept in the site file -->
+      <!-- webcraft: Go template code kept in the site file -->
+      <!-- webcraft: Jinja code kept in the site file -->
+    </ul>
+  </main>
+</div>

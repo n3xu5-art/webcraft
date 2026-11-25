@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+  <p>Count {{ count }}</p>
+  <header>
+    <p>Shared header</p>
+  </header>
+  <main>
+    <h1>Island site</h1>
+    <ul>
+      <!-- webcraft: JSX code kept in the site file -->
+      <!-- webcraft: Solid JSX code kept in the site file -->
+      <!-- webcraft: Vue template code kept in the site file -->
+      <!-- webcraft: Svelte code kept in the site file -->
+      <!-- webcraft: Astro code kept in the site file -->
+      <!-- webcraft: Nunjucks code kept in the site file -->
+      <!-- webcraft: Liquid code kept in the site file -->
+      <!-- webcraft: Go template code kept in the site file -->
+      {% for item in items %}<li>{{ item.name|e }}</li>{% endfor %}
+    </ul>
+  </main>
+{% endblock %}

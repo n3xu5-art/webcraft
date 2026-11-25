@@ -13,7 +13,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{camel, content, file, framing, layout, lines, part_stems, parts, stylesheet, unique};
+use super::{camel, coded, content, file, framing, layout, lines, part_stems, parts, stylesheet, unique};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -49,10 +49,19 @@ Each page template holds its content as it is, with no variables, so each needs 
 Put the folders `templates` and `static` where askama looks for them (`templates` beside `Cargo.toml` by default), then:\n\n```rust\n",
     );
     for page in &ir.pages {
-        let mut text =
-            ["{% extends \"", &base_file, "\" %}\n{% block title %}", &syntax.escape(&page.title), "{% endblock %}\n{% block content %}\n"].concat();
-        text.push_str(&content(page, syntax)?);
-        text.push_str("{% endblock %}\n");
+        // A page with Jinja code is that code with the page's markup at its marker: it extends and fills
+        // blocks as it likes.
+        let text = match coded(page, syntax)? {
+            Some(code) => code,
+            None => {
+                let mut text =
+                    ["{% extends \"", &base_file, "\" %}\n{% block title %}", &syntax.escape(&page.title), "{% endblock %}\n{% block content %}\n"]
+                        .concat();
+                text.push_str(&content(page, syntax)?);
+                text.push_str("{% endblock %}\n");
+                text
+            }
+        };
         out.push(file(["templates/", &page.file].concat(), text));
         let name = unique(camel(&page.slug, "Page"), &mut used);
         readme.push_str(&["#[derive(askama::Template)]\n#[template(path = \"", &page.file, "\")]\nstruct ", &name, ";\n\n"].concat());

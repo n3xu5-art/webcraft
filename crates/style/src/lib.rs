@@ -184,6 +184,11 @@ pub fn is_replaced(tag: &Tag) -> bool {
     matches!(tag, Tag::Img { .. })
 }
 
+/// True for a code island.
+pub fn is_island(tag: &Tag) -> bool {
+    matches!(tag, Tag::Island { .. })
+}
+
 /// `Fill` grows only along the parent's main axis; across it, it is the full size.
 fn size(len: Length, main_axis: bool, prop: &str, max: &str) -> Result<Size, StyleError> {
     Ok(match len {
@@ -232,6 +237,14 @@ pub fn effective_width(el: &Element, upto: &[Breakpoint]) -> Length {
 /// The indent of a list's items, in CSS pixels. The browser's own is 40; the exported stylesheet and
 /// the preview both use this one.
 pub const LIST_INDENT: f64 = 24.0;
+
+/// The height of a code island's box (`Tag::Island`) when it has none of its own, in CSS pixels: the
+/// island is written verbatim, so the canvas has nothing to measure and draws it this tall.
+pub const ISLAND_HEIGHT: f64 = 48.0;
+
+/// The layout an island is laid out with, whatever its own says: a block. It holds no children, so
+/// no other layout means anything.
+pub const ISLAND_LAYOUT: Layout = Layout::Flow;
 
 /// The line height as a multiple of the font size, in the exported stylesheet and the preview.
 pub const LINE_HEIGHT: f64 = 1.2;

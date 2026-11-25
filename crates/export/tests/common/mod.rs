@@ -15,7 +15,7 @@ pub fn paths(files: &[OutFile]) -> Vec<&str> {
 }
 
 pub fn page(slug: &str, title: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: title.into(), body }
+    Page { slug: slug.into(), title: title.into(), body, code: None }
 }
 
 pub fn banner(tag: Tag, name: &str, text: &str) -> Element {
@@ -185,7 +185,7 @@ pub fn themed_site() -> Site {
     let main = Element::new(Tag::Main, "")
         .with_layout(stack(Direction::Column, 24.0, false, [0.0, 16.0, 0.0, 16.0], Align::Start, Align::Stretch))
         .with_children(vec![accent, grid, row, list, ordered, table, figure, quote]);
-    let page = |slug: &str, title: &str, body: Vec<Element>| Page { slug: slug.into(), title: title.into(), body };
+    let page = |slug: &str, title: &str, body: Vec<Element>| Page { slug: slug.into(), title: title.into(), body, code: None };
     let two = Element::new(Tag::Main, "")
         .with_children(vec![Element::new(Tag::Heading(1), "").with_text("Two"), Element::new(Tag::P, "").with_text("Second page.")]);
     Site {
@@ -200,4 +200,86 @@ pub fn themed_site() -> Site {
         tokens,
         theme: Theme { page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
     }
+}
+
+// ---- code islands (WC-14b1) ----
+
+/// An island's source for each syntax: several lines, braces and delimiters, and each different from
+/// the others so a test can tell which was written.
+pub fn island_source(syntax: webcraft_model::IslandSyntax) -> &'static str {
+    use webcraft_model::IslandSyntax::*;
+    match syntax {
+        Jsx => "{items.map((item) => (\n  <li key={item.id}>{item.name}</li>\n))}",
+        SolidJsx => "<For each={items()}>\n  {(item) => <li>{item.name}</li>}\n</For>",
+        Vue => "<li v-for=\"item in items\" :key=\"item.id\">\n  {{ item.name }}\n</li>",
+        Svelte => "{#each items as item}\n  <li>{item.name}</li>\n{/each}",
+        Astro => "{items.map((item) => <li set:html={item.html} />)}",
+        Nunjucks => "{% for item in items %}\n  <li>{{ item.name | safe }}</li>\n{% endfor %}",
+        Liquid => "{% for item in items %}<li>{{ item.name | escape }}</li>{% endfor %}",
+        GoTemplate => "{{ range .Items }}<li>{{ .Name }}</li>{{ end }}",
+        Jinja => "{% for item in items %}<li>{{ item.name|e }}</li>{% endfor %}",
+    }
+}
+
+/// Page code for each syntax: what a component file holds around the markup, with the marker line
+/// where the page's markup goes (indented, so the writer's re-indenting shows).
+pub fn page_code(syntax: webcraft_model::IslandSyntax) -> webcraft_model::PageCode {
+    use webcraft_model::IslandSyntax::*;
+    let source = match syntax {
+        Jsx => {
+            "import { useState } from \"react\";\n\nexport default function Page() {\n  const [count, setCount] = useState(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count + 1)}>Count {count}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
+        }
+        SolidJsx => {
+            "import { createSignal } from \"solid-js\";\n\nexport default function Page() {\n  const [count, setCount] = createSignal(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count() + 1)}>Count {count()}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
+        }
+        Vue => {
+            "<script setup>\nimport { ref } from \"vue\";\nconst count = ref(5);\n</script>\n\n<template>\n  <div>\n    <button @click=\"count++\">Count {{ count }}</button>\n    <!-- webcraft:content -->\n  </div>\n</template>\n"
+        }
+        Svelte => {
+            "<script>\n  let count = $state(5);\n</script>\n\n<div>\n  <button onclick={() => count++}>Count {count}</button>\n  <!-- webcraft:content -->\n</div>\n"
+        }
+        Astro => "---\nconst count = 5;\n---\n<div>\n  <p>Count {count}</p>\n  <!-- webcraft:content -->\n</div>\n",
+        Nunjucks => "{% extends \"layouts/base.njk\" %}\n{% block content %}\n  <p>Count {{ count }}</p>\n  {# webcraft:content #}\n{% endblock %}\n",
+        Liquid => "{% assign count = 5 %}\n<div>\n  <p>Count {{ count }}</p>\n  {% comment %}webcraft:content{% endcomment %}\n</div>\n",
+        GoTemplate => "{{ define \"main\" }}\n  <p>Count {{ .Params.count }}</p>\n  {{/* webcraft:content */}}\n{{ end }}\n",
+        Jinja => "{% extends \"base.html\" %}\n{% block content %}\n  <p>Count {{ count }}</p>\n  {# webcraft:content #}\n{% endblock %}\n",
+    };
+    webcraft_model::PageCode { syntax, source: source.into() }
+}
+
+/// A site with one island of every syntax in a list on its first page, and page code of
+/// `code_syntax` on that page; a second page holds only a header, a heading and a paragraph.
+pub fn island_site(code_syntax: webcraft_model::IslandSyntax) -> Site {
+    let islands: Vec<Element> = webcraft_model::IslandSyntax::ALL
+        .into_iter()
+        .map(|syntax| Element::new(Tag::Island { syntax, source: island_source(syntax).into() }, format!("Code {}", syntax.name())))
+        .collect();
+    let main = |extra: Vec<Element>| {
+        let mut kids = vec![Element::new(Tag::Heading(1), "").with_text("Island site")];
+        kids.extend(extra);
+        Element::new(Tag::Main, "").with_children(kids)
+    };
+    let header = || banner(Tag::Header, "Top", "Shared header");
+    let mut index = page("index", "Home", vec![header(), main(vec![Element::new(Tag::Ul, "List").with_children(islands)])]);
+    index.code = Some(page_code(code_syntax));
+    let about = page("about", "About", vec![header(), main(vec![Element::new(Tag::P, "").with_text("Plain.")])]);
+    site(vec![index, about])
+}
+
+/// Whether `text` holds the lines of `source` one after another, each indented as the first is (the
+/// way the one writer re-indents an island): the first line may have any indent, the rest keep their own
+/// relative to it.
+pub fn holds_verbatim(text: &str, source: &str) -> bool {
+    let want: Vec<&str> = source.lines().collect();
+    let Some(first) = want.first() else { return true };
+    let have: Vec<&str> = text.lines().collect();
+    (0..have.len()).any(|i| {
+        let Some(line) = have.get(i) else { return false };
+        let Some(indent) = line.strip_suffix(first) else { return false };
+        indent.chars().all(|c| c == ' ')
+            && want.iter().enumerate().all(|(k, w)| {
+                let expected = if w.is_empty() { String::new() } else { format!("{indent}{w}") };
+                have.get(i + k).is_some_and(|got| *got == expected)
+            })
+    })
 }

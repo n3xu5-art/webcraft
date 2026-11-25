@@ -65,6 +65,9 @@ pub enum ExportError {
     BadToken(String),
     /// An element is where HTML doesn't allow it (a `div` in a `p`); the first one in document order.
     Content(webcraft_model::ContentError),
+    /// An island or a page's code breaks a rule of the model (too long, with children or text, page
+    /// code without its one marker line).
+    Code(webcraft_model::CodeError),
 }
 
 impl std::fmt::Display for ExportError {
@@ -81,6 +84,7 @@ impl std::fmt::Display for ExportError {
             ExportError::MissingToken(id) => write!(f, "a colour is used that the site doesn't have: {id:?}"),
             ExportError::BadToken(id) => write!(f, "colour id {id:?} is repeated, empty or uses characters other than a-z, 0-9 and -"),
             ExportError::Content(err) => write!(f, "{err}"),
+            ExportError::Code(err) => write!(f, "{err}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -162,6 +166,8 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
     // What each element may hold: the one rule is the model's, so what is written is HTML that a
     // browser reads as the tree it was written from.
     webcraft_model::content_ok(site).map_err(ExportError::Content)?;
+    // Island and page-code source is only ever copied; the rules for it are the model's too.
+    webcraft_model::code_ok(site).map_err(ExportError::Code)?;
     let mut css = Css::default();
     // The theme first: the tokens it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -170,11 +176,18 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
         let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0 };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
-            body.push(ir::Node::Element(build.element(el, None, 1, index)?));
+            body.push(build.node(el, None, 1, index)?);
         }
         let title = if page.title.is_empty() { &site.name } else { &page.title };
         let content = 0..body.len();
-        pages.push(ir::PageIr { slug: page.slug.clone(), title: title.clone(), file: format!("{}.html", page.slug), body, content });
+        pages.push(ir::PageIr {
+            slug: page.slug.clone(),
+            title: title.clone(),
+            file: format!("{}.html", page.slug),
+            body,
+            content,
+            code: page.code.clone(),
+        });
     }
     let (stylesheet, css_map, rules, theming) = css.finish(site, &bps, &theme);
     let names: Vec<String> = site.pages.first().map(|p| p.body.iter().map(|el| el.name.clone()).collect()).unwrap_or_default();
@@ -300,10 +313,15 @@ struct PageBuild<'a> {
 }
 
 impl PageBuild<'_> {
-    /// Builds the element at `index` among its siblings, and its children.
-    fn element(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<ir::ElementIr, ExportError> {
+    /// Builds the node for the element at `index` among its siblings, and its children: an island
+    /// is a node of its own, with nothing built from it but its source.
+    fn node(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<ir::Node, ExportError> {
         self.path.push(index);
-        let done = self.build(el, parent, depth);
+        let done = match &el.tag {
+            Tag::Island { .. } if depth > MAX_DEPTH => Err(ExportError::TooDeep(self.page.slug.clone())),
+            Tag::Island { syntax, source } => Ok(ir::Node::Island { syntax: *syntax, source: source.clone(), path: self.path.clone() }),
+            _ => self.build(el, parent, depth).map(ir::Node::Element),
+        };
         self.path.pop();
         done
     }
@@ -339,7 +357,7 @@ impl PageBuild<'_> {
             children.push(ir::Node::Text(t.clone()));
         }
         for (index, child) in el.children.iter().enumerate() {
-            children.push(ir::Node::Element(self.element(child, Some(el), depth.saturating_add(1), index)?));
+            children.push(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
         Ok(ir::ElementIr { tag, attrs, children, path, void: false })
     }
@@ -391,6 +409,8 @@ impl PageBuild<'_> {
                 return Ok(("th", vec![("scope".to_owned(), scope.to_owned())]));
             }
             Tag::Td => "td",
+            // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
+            Tag::Island { .. } => "code",
         };
         Ok((name, Vec::new()))
     }
@@ -675,6 +695,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Tr => "row",
         Tag::Th { .. } => "heading-cell",
         Tag::Td => "cell",
+        Tag::Island { .. } => "code",
     }
 }
 

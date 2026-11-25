@@ -289,6 +289,7 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Tr => "tr",
         Tag::Th { .. } => "th",
         Tag::Td => "td",
+        Tag::Island { .. } => "code",
     };
     name.to_owned()
 }

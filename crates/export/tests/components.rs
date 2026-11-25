@@ -650,3 +650,59 @@ for (const file of files) {\n\
         }
     }
 }
+
+// ---- a React project with an island and page code (WC-14b1) ----
+
+/// A site whose first page holds page code (a `useState` counter) and a JSX island (a loop that makes
+/// list items), and a Vue island that React can only keep as a comment; the second page is plain.
+fn react_island_site() -> webcraft_model::Site {
+    let loop_ = "{[1, 2, 3].map((n) => (\n  <li key={n}>Item {n}</li>\n))}";
+    let list = Element::new(Tag::Ul, "List").with_children(vec![
+        Element::new(Tag::Island { syntax: webcraft_model::IslandSyntax::Jsx, source: loop_.into() }, "Loop"),
+        Element::new(Tag::Island { syntax: webcraft_model::IslandSyntax::Vue, source: "<li v-for=\"n in 3\">{{ n }}</li>".into() }, "Vue loop"),
+    ]);
+    let main = Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::Heading(1), "").with_text("Counting"), list]);
+    let mut index = page("index", "Home", vec![main]);
+    index.code = Some(webcraft_model::PageCode {
+        syntax: webcraft_model::IslandSyntax::Jsx,
+        source: "import { useState } from \"react\";\n\nexport default function Page() {\n  const [count, setCount] = useState(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count + 1)}>Count {count}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n".into(),
+    });
+    let about = page("about", "About", vec![Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::P, "").with_text("Plain.")])]);
+    site(vec![index, about])
+}
+
+#[test]
+#[ignore = "builds and renders a React project with an island and page code, which npm installs; set WEBCRAFT_BUILD_TARGETS=1"]
+fn react_builds_and_renders_a_project_with_an_island_and_page_code() {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    let site = react_island_site();
+    let dir = project(Target::React, &site, 2);
+    // The page file is the code with the markup where the marker was; the island is written as it is.
+    let page_file = std::fs::read_to_string(dir.join("src/pages/Index.jsx")).expect("the page file");
+    assert!(page_file.contains("useState(5)") && page_file.contains("<li key={n}>Item {n}</li>"), "{page_file}");
+    assert!(page_file.contains("{/* webcraft: Vue template code kept in the site file */}") && !page_file.contains("v-for"), "{page_file}");
+    run(&dir, "npm", &["install", "--no-audit", "--no-fund"]);
+    run(&dir, "npm", &["run", "build"]);
+    for file in ["index.html", "about.html"] {
+        assert!(dir.join("dist").join(file).is_file(), "the build wrote no {file}");
+    }
+    // Rendered by React's own server renderer, through Vite, as a build of the site would load it.
+    let script = render_script(
+        "import { createElement } from \"react\";\nimport { renderToString } from \"react-dom/server\";",
+        "renderToString(createElement(Page))",
+    );
+    std::fs::write(dir.join("render.mjs"), script).expect("writes the render script");
+    run(&dir, "node", &["render.mjs", "[[\"index.html\", \"/src/pages/Index.jsx\"], [\"about.html\", \"/src/pages/About.jsx\"]]"]);
+    let index = std::fs::read_to_string(dir.join("rendered/index.html")).expect("rendered index").replace("<!-- -->", "");
+    assert!(index.contains("<button>Count 5</button>"), "{index}");
+    assert!(index.contains("<h1>Counting</h1>"), "{index}");
+    for n in 1..=3 {
+        assert!(index.contains(&format!("<li>Item {n}</li>")), "item {n} in {index}");
+    }
+    assert!(!index.contains("webcraft") && !index.contains("v-for"), "{index}");
+    let about = std::fs::read_to_string(dir.join("rendered/about.html")).expect("rendered about");
+    assert!(about.contains("<p>Plain.</p>"), "{about}");
+}

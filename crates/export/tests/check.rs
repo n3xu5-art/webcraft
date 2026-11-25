@@ -21,7 +21,7 @@ fn link_to(to: &str, children: Vec<Element>) -> Element {
 }
 
 fn page(slug: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body }
+    Page { slug: slug.into(), title: slug.into(), body, code: None }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -323,4 +323,60 @@ fn a_token_that_fails_in_both_modes_is_reported_in_each() {
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![pale], theme);
     let found = low_contrast(&check(&site));
     assert_eq!(found.iter().map(|(_, mode, _)| *mode).collect::<Vec<_>>(), [Mode::Light, Mode::Dark]);
+}
+
+fn island(syntax: webcraft_model::IslandSyntax) -> Element {
+    Element::new(Tag::Island { syntax, source: "{x}".into() }, "Code")
+}
+
+#[test]
+fn each_island_is_one_problem_and_the_site_says_once_that_code_runs() {
+    use webcraft_model::IslandSyntax::{Jsx, Vue};
+    let body = vec![main_with(vec![heading(1, "Title"), island(Jsx), Element::new(Tag::Ul, "List").with_children(vec![island(Vue)])])];
+    assert_eq!(
+        checked(body),
+        vec![
+            Problem::Island { page: "about".into(), path: vec![0, 1], syntax: Jsx },
+            Problem::Island { page: "about".into(), path: vec![0, 2, 0], syntax: Vue },
+            Problem::CodeRuns { islands: 2, pages: 0 },
+        ]
+    );
+}
+
+#[test]
+fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing() {
+    use webcraft_model::{IslandSyntax, PageCode};
+    let mut site = Site {
+        name: "Code".into(),
+        lang: "en".into(),
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main_with(vec![heading(1, "Title")])], code: None }],
+        breakpoints: Vec::new(),
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    };
+    assert_eq!(check(&site), vec![]);
+    site.pages[0].code = Some(PageCode { syntax: IslandSyntax::Astro, source: "<!-- webcraft:content -->".into() });
+    assert_eq!(check(&site), vec![Problem::CodeRuns { islands: 0, pages: 1 }]);
+}
+
+#[test]
+fn an_island_is_not_checked_inside_and_reads_as_a_sentence() {
+    use webcraft_model::IslandSyntax::Jsx;
+    // A drawn island, or one with a style that would fail contrast, adds nothing but its own problem.
+    let mut el = island(Jsx);
+    el.layout = Layout::Free;
+    let body = vec![main_with(vec![heading(1, "Title"), el])];
+    assert_eq!(
+        checked(body),
+        vec![Problem::Island { page: "about".into(), path: vec![0, 1], syntax: Jsx }, Problem::CodeRuns { islands: 1, pages: 0 }]
+    );
+    assert_eq!(
+        Problem::Island { page: "about".into(), path: vec![0, 1], syntax: Jsx }.to_string(),
+        r#"page "about" holds JSX code WebCraft can't check"#
+    );
+    assert_eq!(
+        Problem::CodeRuns { islands: 3, pages: 1 }.to_string(),
+        "this site holds 4 pieces of code; they run when an exported project is built"
+    );
+    assert_eq!(Problem::CodeRuns { islands: 1, pages: 0 }.to_string(), "this site holds 1 piece of code; it runs when an exported project is built");
 }

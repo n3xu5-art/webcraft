@@ -87,7 +87,7 @@ fn a_text_with_a_newline_in_it_still_gets_the_right_lines() {
     let mut site = slice::slice_site();
     let p = Element::new(Tag::P, "").with_text("one\ntwo");
     let after = Element::new(Tag::A { href: Href::Url("https://example.org/".into()) }, "").with_text("after");
-    site.pages = vec![Page { slug: "index".into(), title: "Home".into(), body: vec![p, after] }];
+    site.pages = vec![Page { slug: "index".into(), title: "Home".into(), body: vec![p, after], code: None }];
     let (files, map) = export_with_map(&site).expect("exports");
     let html = &files[0].contents;
     let page = &map.pages[0];
@@ -103,6 +103,7 @@ fn a_refused_site_returns_the_error_and_no_map() {
         slug: "index".into(),
         title: "Home".into(),
         body: vec![Element::new(Tag::A { href: Href::Page("gone".into()) }, "").with_text("x")],
+        code: None,
     }];
     let refused: Site = site;
     assert!(export_with_map(&refused).is_err());

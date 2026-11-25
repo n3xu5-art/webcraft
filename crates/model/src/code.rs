@@ -1,0 +1,182 @@
+//! Code islands and page code (`docs/design.md` §12.5): what a framework page holds that WebCraft
+//! can't draw, kept as text.
+//!
+//! An island is an element ([`crate::Tag::Island`]) whose `source` is all of it; page code
+//! ([`PageCode`]) is the rest of a component file, with the page's markup replaced by one marker
+//! line. WebCraft never parses or runs either: they are text here and in every crate that reads the
+//! model, and they run only when an exported project is built. The size caps and the marker rule are
+//! one definition, [`code_ok`], which `file` applies to every site it reads and `edit` and `export`
+//! apply to every site they make. Nothing here recurses over the tree.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Element, Page, Site, Tag};
+
+/// The longest source an island may hold, in bytes.
+pub const MAX_ISLAND_BYTES: usize = 64 * 1024;
+/// The longest page code, in bytes.
+pub const MAX_PAGE_CODE_BYTES: usize = 1024 * 1024;
+
+/// The language an island's source, or a page's code, is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IslandSyntax {
+    /// JSX for React and Preact.
+    Jsx,
+    /// JSX for Solid.
+    SolidJsx,
+    /// A Vue template.
+    Vue,
+    Svelte,
+    Astro,
+    /// Nunjucks (Eleventy).
+    Nunjucks,
+    /// Liquid (Jekyll).
+    Liquid,
+    /// Go templates (Hugo).
+    GoTemplate,
+    /// Jinja, and askama's templates, which read the same.
+    Jinja,
+}
+
+impl IslandSyntax {
+    /// Every syntax, in the order the editor lists them.
+    pub const ALL: [IslandSyntax; 9] = [
+        IslandSyntax::Jsx,
+        IslandSyntax::SolidJsx,
+        IslandSyntax::Vue,
+        IslandSyntax::Svelte,
+        IslandSyntax::Astro,
+        IslandSyntax::Nunjucks,
+        IslandSyntax::Liquid,
+        IslandSyntax::GoTemplate,
+        IslandSyntax::Jinja,
+    ];
+
+    /// What the language is called, as a sentence says it ("JSX", "Vue template").
+    pub fn name(self) -> &'static str {
+        match self {
+            IslandSyntax::Jsx => "JSX",
+            IslandSyntax::SolidJsx => "Solid JSX",
+            IslandSyntax::Vue => "Vue template",
+            IslandSyntax::Svelte => "Svelte",
+            IslandSyntax::Astro => "Astro",
+            IslandSyntax::Nunjucks => "Nunjucks",
+            IslandSyntax::Liquid => "Liquid",
+            IslandSyntax::GoTemplate => "Go template",
+            IslandSyntax::Jinja => "Jinja",
+        }
+    }
+
+    /// The line page code holds where the page's markup goes: the language's own comment, holding
+    /// `webcraft:content`.
+    pub fn marker(self) -> &'static str {
+        match self {
+            IslandSyntax::Jsx | IslandSyntax::SolidJsx => "{/* webcraft:content */}",
+            IslandSyntax::Vue | IslandSyntax::Svelte | IslandSyntax::Astro => "<!-- webcraft:content -->",
+            IslandSyntax::Nunjucks | IslandSyntax::Jinja => "{# webcraft:content #}",
+            IslandSyntax::Liquid => "{% comment %}webcraft:content{% endcomment %}",
+            IslandSyntax::GoTemplate => "{{/* webcraft:content */}}",
+        }
+    }
+}
+
+/// The rest of a component file: what is around a page's markup. `source` holds the text with the
+/// markup replaced by one line, [`IslandSyntax::marker`], so export can put the markup back exactly
+/// where it was.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageCode {
+    pub syntax: IslandSyntax,
+    pub source: String,
+}
+
+impl PageCode {
+    /// How many lines of the source hold only the marker (spaces around it don't count). A page's
+    /// code needs exactly one.
+    pub fn marker_lines(&self) -> usize {
+        let marker = self.syntax.marker();
+        self.source.split('\n').filter(|line| line.trim() == marker).count()
+    }
+}
+
+/// An island, or page code, that breaks a rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeError {
+    /// The page's file name (its slug).
+    pub page: String,
+    /// The element's layer name, or `code` if it has none; empty for a page's code.
+    pub element: String,
+    /// A sentence.
+    pub why: String,
+}
+
+impl fmt::Display for CodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} (on page {:?})", self.why, self.page)
+    }
+}
+
+impl std::error::Error for CodeError {}
+
+/// The sentence for an island source that is too long, or `None`.
+pub fn island_source_error(source: &str) -> Option<String> {
+    (source.len() > MAX_ISLAND_BYTES).then(|| format!("a piece of code holds {} bytes; the limit is {MAX_ISLAND_BYTES}", source.len()))
+}
+
+/// The sentence for page code that is too long or lacks its marker, or `None`.
+pub fn page_code_error(code: &PageCode) -> Option<String> {
+    if code.source.len() > MAX_PAGE_CODE_BYTES {
+        return Some(format!("the page's code holds {} bytes; the limit is {MAX_PAGE_CODE_BYTES}", code.source.len()));
+    }
+    match code.marker_lines() {
+        1 => None,
+        n => Some(format!(
+            "the page's {} code needs exactly one line holding only {}, where the page's content goes; it has {n}",
+            code.syntax.name(),
+            code.syntax.marker()
+        )),
+    }
+}
+
+/// The sentence for an island that breaks a rule of its own (the content rules say where it may
+/// stand), or `None` for any other element.
+fn island_error(el: &Element) -> Option<String> {
+    let Tag::Island { source, .. } = &el.tag else {
+        return None;
+    };
+    if el.text.is_some() {
+        return Some("a piece of code has no text of its own: its source is all of it".to_owned());
+    }
+    if !el.children.is_empty() {
+        return Some("a piece of code holds no elements: its source is all of it".to_owned());
+    }
+    island_source_error(source)
+}
+
+fn element_name(el: &Element) -> String {
+    if el.name.is_empty() { "code".to_owned() } else { el.name.clone() }
+}
+
+/// Checks one page: its code, then each island in document order; the first break is returned. Walks
+/// with its own stack, so a deep tree can't overflow the call stack.
+pub fn page_code_ok(page: &Page) -> Result<(), CodeError> {
+    if let Some(why) = page.code.as_ref().and_then(page_code_error) {
+        return Err(CodeError { page: page.slug.clone(), element: String::new(), why });
+    }
+    let mut todo: Vec<&Element> = page.body.iter().rev().collect();
+    while let Some(el) = todo.pop() {
+        if let Some(why) = island_error(el) {
+            return Err(CodeError { page: page.slug.clone(), element: element_name(el), why });
+        }
+        todo.extend(el.children.iter().rev());
+    }
+    Ok(())
+}
+
+/// Checks the rules for code on a site, page by page; the first break is returned.
+pub fn code_ok(site: &Site) -> Result<(), CodeError> {
+    site.pages.iter().try_for_each(page_code_ok)
+}

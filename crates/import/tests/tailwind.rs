@@ -195,7 +195,7 @@ fn an_exported_site_with_awkward_names_reads_back() {
     let site = Site {
         name: String::new(),
         lang: "en".into(),
-        pages: vec![webcraft_model::Page { slug: "index".into(), title: "T".into(), body: vec![a] }],
+        pages: vec![webcraft_model::Page { slug: "index".into(), title: "T".into(), body: vec![a], code: None }],
         breakpoints: vec![webcraft_model::Breakpoint { id: "hover".into(), min_width: 900.0 }],
         tokens,
         theme: webcraft_model::Theme::default(),

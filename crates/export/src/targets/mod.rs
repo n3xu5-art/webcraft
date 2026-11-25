@@ -11,6 +11,8 @@
 use std::collections::BTreeSet;
 
 use crate::html::{self, Syntax};
+use webcraft_model::IslandSyntax;
+
 use crate::ir::{Node, PageIr, SiteIr};
 use crate::tailwind::{self, Styles, Unmapped};
 use crate::{ExportError, OutFile, Site, site_ir, stem_of};
@@ -132,9 +134,72 @@ pub fn export_target(site: &Site, target: Target) -> Result<Vec<OutFile>, Export
 /// `class` attributes; the stylesheet becomes Tailwind's input, and the project gains the files that
 /// build it ([`tailwind`]).
 pub fn export_styled(site: &Site, target: Target, styles: Styles) -> Result<(Vec<OutFile>, Vec<Unmapped>), ExportError> {
+    export_report(site, target, styles).map(|(files, report)| (files, report.unmapped))
+}
+
+/// What an export tells the person besides its files: what the Tailwind pass had no utility for, and
+/// the code the target did not write.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Report {
+    pub unmapped: Vec<Unmapped>,
+    pub kept_code: Vec<KeptCode>,
+}
+
+/// Code of the site that the target did not write as it is: an island of another syntax (a comment
+/// stands where it was) or a page's code of another syntax (the target wrote its usual page). It stays
+/// in the site file; nothing is lost, and nothing is silent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptCode {
+    /// The island at `path` on `page`, written as a comment.
+    Island { page: String, path: Vec<usize>, syntax: IslandSyntax },
+    /// `page`'s code, not used.
+    PageCode { page: String, syntax: IslandSyntax },
+}
+
+impl std::fmt::Display for KeptCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            KeptCode::Island { page, syntax, .. } => {
+                write!(f, "page {page:?} has a piece of {} code that this target doesn't write; a comment stands where it was", syntax.name())
+            }
+            KeptCode::PageCode { page, syntax } => {
+                write!(f, "page {page:?} has {} code around its content that this target doesn't use; the page is written as usual", syntax.name())
+            }
+        }
+    }
+}
+
+/// The code of `ir` that `target` does not write as it is, in page order and, on a page, document
+/// order. Walks with its own stack: a deep tree can't overflow the call stack.
+pub fn kept_code(ir: &SiteIr, target: Target) -> Vec<KeptCode> {
+    let own = target.syntax().island();
+    let mut out = Vec::new();
+    for page in &ir.pages {
+        if let Some(code) = &page.code
+            && Some(code.syntax) != own
+        {
+            out.push(KeptCode::PageCode { page: page.slug.clone(), syntax: code.syntax });
+        }
+        let mut todo: Vec<&Node> = page.body.iter().rev().collect();
+        while let Some(node) = todo.pop() {
+            match node {
+                Node::Island { syntax, path, .. } if Some(*syntax) != own => {
+                    out.push(KeptCode::Island { page: page.slug.clone(), path: path.clone(), syntax: *syntax });
+                }
+                Node::Element(el) => todo.extend(el.children.iter().rev()),
+                Node::Island { .. } | Node::Text(_) => {}
+            }
+        }
+    }
+    out
+}
+
+/// [`export_styled`], and what it kept out of the files as well.
+pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec<OutFile>, Report), ExportError> {
     let ir = site_ir(site)?;
+    let kept_code = kept_code(&ir, target);
     match styles {
-        Styles::Plain => Ok((render(&ir, target)?, Vec::new())),
+        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code })),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -148,7 +213,7 @@ pub fn export_styled(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, unmapped))
+            Ok((files, Report { unmapped, kept_code }))
         }
     }
 }
@@ -224,6 +289,7 @@ pub(crate) fn part_stems(ir: &SiteIr) -> Vec<String> {
         .map(|part| {
             let fallback = match &part.node {
                 Node::Element(el) => el.tag,
+                Node::Island { .. } => "code",
                 Node::Text(_) => "part",
             };
             unique(stem_of(&part.name, fallback), &mut used)
@@ -262,6 +328,38 @@ pub(crate) fn content(page: &PageIr, syntax: Syntax) -> Result<String, ExportErr
 pub(crate) fn content_in(page: &PageIr, syntax: Syntax, levels: usize) -> Result<String, ExportError> {
     let nodes = page.body.get(page.content.clone()).unwrap_or(&[]);
     html::fragment(nodes, syntax, &page.slug, levels)
+}
+
+/// A page's code written around its markup, when it is code of `syntax`'s own: the code's text with
+/// the one marker line replaced by the page's whole body written in `syntax`, each line of it indented as
+/// the marker was. Every other line is the code's, as it is. `None` when the page has no code or has
+/// another syntax's (the target writes its usual page; [`kept_code`] reports it). The code is text and
+/// is never read beyond finding its marker line.
+pub(crate) fn coded(page: &PageIr, syntax: Syntax) -> Result<Option<String>, ExportError> {
+    let Some(code) = page.code.as_ref().filter(|code| Some(code.syntax) == syntax.island()) else {
+        return Ok(None);
+    };
+    let marker = code.syntax.marker();
+    let markup = html::fragment(&page.body, syntax, &page.slug, 0)?;
+    let mut out = String::with_capacity(code.source.len().saturating_add(markup.len()));
+    for line in code.source.lines() {
+        if line.trim() == marker {
+            let lead = line.get(..line.len().saturating_sub(line.trim_start().len())).unwrap_or("");
+            for markup_line in markup.lines() {
+                if markup_line.is_empty() {
+                    out.push('\n');
+                } else {
+                    out.push_str(lead);
+                    out.push_str(markup_line);
+                    out.push('\n');
+                }
+            }
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    Ok(Some(out))
 }
 
 /// Each part of the site written in `syntax`, as its own file's text, with the file stem it is

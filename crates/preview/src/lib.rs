@@ -19,7 +19,8 @@ use taffy::tree::NodeId;
 use taffy::{TaffyTree, compute_leaf_layout};
 use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Site, Tag, Track, rect_ok};
 use webcraft_style::{
-    Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout, effective_width, is_replaced, number, resolve,
+    Display, ISLAND_HEIGHT, ISLAND_LAYOUT, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout,
+    effective_width, is_island, is_replaced, number, resolve,
 };
 
 /// The deepest element tree that is laid out; deeper is refused. One value, shared with export.
@@ -212,10 +213,16 @@ impl<'a> Build<'a> {
                 _ => parent_font,
             },
         };
-        let own_layout = effective_layout(el, &self.upto);
+        // An island holds nothing, so it is a block whatever layout it was given.
+        let island = is_island(&el.tag);
+        let own_layout = if island { &ISLAND_LAYOUT } else { effective_layout(el, &self.upto) };
         let resolved =
             resolve(own_layout, effective_width(el, &self.upto), el.height, parent_layout, is_replaced(&el.tag)).map_err(PreviewError::Style)?;
         let mut style = taffy_style(&resolved, &el.tag);
+        if island && resolved.height == Size::Auto {
+            // Nothing to measure: the box is as tall as the canvas draws a piece of code.
+            style.size.height = length(ISLAND_HEIGHT);
+        }
         if resolved.display == Display::Free && resolved.height == Size::Auto {
             // Absolute children don't grow a block, so its height is at least the lowest one's bottom.
             let bottom = el.children.iter().filter_map(|c| c.drawn.as_ref().filter(|r| rect_ok(r))).map(|r| r.y + r.h).fold(0.0, f64::max);

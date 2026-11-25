@@ -19,6 +19,9 @@
 //! - **Landmarks:** one `main` per page, with nothing but the page and `div`s around it (HTML's
 //!   "hierarchically correct" main); no `header` or `footer` inside a `header` or `footer`, at any
 //!   depth.
+//! - **Code islands** may stand wherever any element may (a loop that makes list items, rows or
+//!   cells included), except inside an image, and hold nothing: what is in one is its source, and
+//!   the check treats it as opaque.
 //! - Every other element (`header`, `nav`, `main`, `section`, `article`, `aside`, `footer`, `div`,
 //!   `blockquote`, `li`, `td`, `th`, `figure`, `figcaption`, `caption`) holds text and any element
 //!   that isn't a list item, table part or figure caption. So does the page body.
@@ -59,6 +62,7 @@ enum K {
     Tr,
     Th,
     Td,
+    Island,
 }
 
 fn kind(tag: &Tag) -> K {
@@ -89,6 +93,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Tr => K::Tr,
         Tag::Th { .. } => K::Th,
         Tag::Td => K::Td,
+        Tag::Island { .. } => K::Island,
     }
 }
 
@@ -120,6 +125,7 @@ fn phrase(k: K) -> &'static str {
         K::Tr => "a table row",
         K::Th => "a table header cell",
         K::Td => "a table cell",
+        K::Island => "a piece of code",
     }
 }
 
@@ -152,6 +158,7 @@ fn word(k: K) -> &'static str {
         K::Tr => "tr",
         K::Th => "th",
         K::Td => "td",
+        K::Island => "code",
     }
 }
 
@@ -268,7 +275,7 @@ impl Place {
                 Kids::Images | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
             K::Ul | K::Ol => Kids::Items,
-            K::Img => Kids::Nothing,
+            K::Img | K::Island => Kids::Nothing,
             K::Table => Kids::Table,
             K::Thead | K::Tbody => Kids::Rows,
             K::Tr => Kids::Cells,
@@ -304,12 +311,13 @@ impl Place {
         let direct = match self.kids {
             Kids::Flow => is_flow(c),
             Kids::Figure => is_flow(c) || c == K::Figcaption,
-            Kids::Phrasing => is_phrasing(c),
-            Kids::Images => c == K::Img,
-            Kids::Items => c == K::Li,
-            Kids::Table => matches!(c, K::Caption | K::Thead | K::Tbody | K::Tr),
-            Kids::Rows => c == K::Tr,
-            Kids::Cells => matches!(c, K::Th | K::Td),
+            // Code stands wherever an element does: what it makes is not for WebCraft to check.
+            Kids::Phrasing => is_phrasing(c) || c == K::Island,
+            Kids::Images => c == K::Img || c == K::Island,
+            Kids::Items => c == K::Li || c == K::Island,
+            Kids::Table => matches!(c, K::Caption | K::Thead | K::Tbody | K::Tr | K::Island),
+            Kids::Rows => matches!(c, K::Tr | K::Island),
+            Kids::Cells => matches!(c, K::Th | K::Td | K::Island),
             Kids::Nothing => false,
         };
         if !direct {
@@ -395,6 +403,7 @@ fn holds(k: K) -> &'static str {
         K::Tbody => "a table body holds only table rows",
         K::Tr => "a table row holds only table cells",
         K::Img => "an image holds nothing",
+        K::Island => "a piece of code holds nothing but its source",
         K::Header
         | K::Nav
         | K::Main
@@ -462,7 +471,7 @@ fn order_sentence(parent: K, subject: &str) -> String {
 /// Whether an element with this tag may have text of its own. A list, a table, its header, body
 /// and rows hold only elements, and an image holds nothing.
 pub fn may_have_text(tag: &Tag) -> bool {
-    !matches!(kind(tag), K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img)
+    !matches!(kind(tag), K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img | K::Island)
 }
 
 /// Whether text is more than the spaces HTML ignores.

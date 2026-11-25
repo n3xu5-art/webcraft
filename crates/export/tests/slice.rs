@@ -85,6 +85,7 @@ fn site() -> Site {
             ]),
             Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
         ],
+        code: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -96,6 +97,7 @@ fn site() -> Site {
                 Element::new(Tag::Img { src: "rule.png".into(), alt: Alt::Decorative }, "Divider"),
             ]),
         ],
+        code: None,
     };
     Site {
         name: "Slice".into(),
@@ -242,7 +244,7 @@ fn figures_and_tables_export_as_written() {
             Element::new(Tag::Tr, "").with_children(vec![row_head("Coffee"), cell(Tag::Td, "3.00")]),
         ]),
     ]);
-    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table] };
+    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None };
     let site = Site {
         name: "Menu".into(),
         lang: "en".into(),

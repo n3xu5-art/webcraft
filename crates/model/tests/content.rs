@@ -7,7 +7,7 @@ fn site(body: Vec<Element>) -> Site {
     Site {
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),
@@ -269,8 +269,8 @@ fn the_first_break_in_document_order_is_the_one_reported() {
     assert!(refused(body).starts_with("\"first\""));
     let err = content_ok(&Site {
         pages: vec![
-            Page { slug: "a".into(), title: "A".into(), body: vec![] },
-            Page { slug: "b".into(), title: "B".into(), body: vec![el(Tag::Li, "x", vec![])] },
+            Page { slug: "a".into(), title: "A".into(), body: vec![], code: None },
+            Page { slug: "b".into(), title: "B".into(), body: vec![el(Tag::Li, "x", vec![])], code: None },
         ],
         ..site(vec![])
     });

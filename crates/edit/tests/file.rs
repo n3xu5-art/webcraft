@@ -25,8 +25,9 @@ fn site() -> Site {
             Element::new(Tag::Nav, "").with_children(vec![menu]),
             Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn".into()) }, "Hero"),
         ],
+        code: None,
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")] };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")], code: None };
     Site {
         name: "Slice".into(),
         lang: "en".into(),

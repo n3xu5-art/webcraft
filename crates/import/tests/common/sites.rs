@@ -220,7 +220,7 @@ fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {
             if let Some((m, at)) = main {
                 body.insert(at.min(body.len()), m);
             }
-            Page { slug: slug.clone(), title, body }
+            Page { slug: slug.clone(), title, body, code: None }
         })
         .boxed()
 }
@@ -276,7 +276,7 @@ pub fn site_with_colours() -> Site {
     Site {
         name: String::new(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![a] }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![a], code: None }],
         breakpoints: Vec::new(),
         tokens,
         theme: Theme { page: Paint::Token("brand".into()), text: Paint::Token("lg".into()) },

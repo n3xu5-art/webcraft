@@ -1,0 +1,371 @@
+//! Code islands and page code in export (`docs/design.md` §12.5, WC-14b1): every target writes an island
+//! of its own syntax verbatim and a comment for any other, reports what it did not write, writes page
+//! code of its own syntax around the page's markup, and leaves the plain export alone. The one element
+//! writer writes islands: no target has a way of its own.
+//!
+//! The golden folders are `tests/golden/islands/<target>`; bless with `WEBCRAFT_BLESS=1 cargo test -p
+//! webcraft-export --test islands` and read every file.
+
+use std::path::PathBuf;
+
+use webcraft_export::html::Syntax;
+use webcraft_export::targets::{KeptCode, Target, export_report, export_target, kept_code};
+use webcraft_export::{ExportError, OutFile, Styles, export, export_with_map, site_ir, write_target_to};
+use webcraft_model::{Element, IslandSyntax, PageCode, Tag};
+
+mod common;
+use common::{holds_verbatim, island_site, island_source, page, page_code, paths, site};
+
+/// The syntax of the islands and code a target writes as they are.
+fn own(target: Target) -> Option<IslandSyntax> {
+    target.syntax().island()
+}
+
+/// The syntax of the page code the site for `target` holds: its own, or JSX where it has none.
+fn code_syntax(target: Target) -> IslandSyntax {
+    own(target).unwrap_or(IslandSyntax::Jsx)
+}
+
+/// Where the page called `index` is written for `target`.
+fn index_file(target: Target) -> &'static str {
+    match target {
+        Target::Html | Target::Jekyll | Target::Eleventy => "index.html",
+        Target::Hugo => "layouts/index.html",
+        Target::Astro => "src/pages/index.astro",
+        Target::Askama => "templates/index.html",
+        Target::React | Target::Solid => "src/pages/Index.jsx",
+        Target::Vue => "src/pages/Index.vue",
+        Target::Svelte => "src/pages/Index.svelte",
+        Target::WebComponents => "index.html",
+    }
+}
+
+fn text_of<'a>(files: &'a [OutFile], path: &str) -> &'a str {
+    files.iter().find(|f| f.path == path).map_or_else(|| panic!("no file {path} in {:?}", paths(files)), |f| f.contents.as_str())
+}
+
+/// Every file's text but the stylesheets', in one string.
+fn everything(files: &[OutFile]) -> String {
+    files.iter().filter(|f| !f.path.ends_with(".css")).map(|f| f.contents.as_str()).collect::<Vec<_>>().join("\n")
+}
+
+fn placeholder(target: Target, syntax: IslandSyntax) -> String {
+    target.syntax().island_placeholder(syntax)
+}
+
+// ---- golden folders ----
+
+#[test]
+fn each_target_matches_its_island_golden_folder() {
+    let bless = std::env::var_os("WEBCRAFT_BLESS").is_some();
+    for target in Target::ALL {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/islands").join(target.id());
+        let site = island_site(code_syntax(target));
+        if bless {
+            write_target_to(&site, &dir, target).expect("writes the golden files");
+            continue;
+        }
+        let files = export_target(&site, target).expect("exports");
+        for f in &files {
+            let want = std::fs::read_to_string(dir.join(&f.path)).unwrap_or_else(|e| panic!("{}/{}: {e}", target.id(), f.path));
+            assert_eq!(f.contents, want, "{}/{} differs from its golden file", target.id(), f.path);
+        }
+        let mut written: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+        written.sort();
+        assert_eq!(written, common::files_under(&dir), "{} writes the files its golden folder holds", target.id());
+    }
+}
+
+// ---- islands, per target ----
+
+#[test]
+fn every_target_writes_its_own_islands_verbatim_and_a_comment_for_the_rest() {
+    for target in Target::ALL {
+        let site = island_site(code_syntax(target));
+        let files = export_target(&site, target).expect("exports");
+        let all = everything(&files);
+        for syntax in IslandSyntax::ALL {
+            let source = island_source(syntax);
+            if Some(syntax) == own(target) {
+                assert!(holds_verbatim(&all, source), "{}: the {syntax:?} island is written as it is\n{all}", target.id());
+                assert!(!all.contains(&placeholder(target, syntax)), "{}: no comment for its own", target.id());
+            } else {
+                assert!(!holds_verbatim(&all, source), "{}: {syntax:?} source must not be written", target.id());
+                let comment = placeholder(target, syntax);
+                assert_eq!(all.matches(&comment).count(), 1, "{}: one comment for {syntax:?}\n{all}", target.id());
+            }
+        }
+    }
+}
+
+#[test]
+fn the_comment_is_the_targets_own_kind_and_says_which_code_stayed() {
+    assert_eq!(Syntax::Html.island_placeholder(IslandSyntax::Jsx), "<!-- webcraft: JSX code kept in the site file -->");
+    assert_eq!(Syntax::Vue.island_placeholder(IslandSyntax::Svelte), "<!-- webcraft: Svelte code kept in the site file -->");
+    assert_eq!(Syntax::Nunjucks.island_placeholder(IslandSyntax::Vue), "<!-- webcraft: Vue template code kept in the site file -->");
+    // JSX has no HTML comments: a JSX comment stands in an element's children.
+    assert_eq!(Syntax::Jsx.island_placeholder(IslandSyntax::Vue), "{/* webcraft: Vue template code kept in the site file */}");
+    assert_eq!(Syntax::SolidJsx.island_placeholder(IslandSyntax::GoTemplate), "{/* webcraft: Go template code kept in the site file */}");
+}
+
+#[test]
+fn the_plain_export_and_web_components_never_write_island_source() {
+    for target in [Target::Html, Target::WebComponents] {
+        let site = island_site(IslandSyntax::Jsx);
+        let files = export_target(&site, target).expect("exports");
+        let all = everything(&files);
+        for syntax in IslandSyntax::ALL {
+            assert!(!holds_verbatim(&all, island_source(syntax)), "{}: {syntax:?}", target.id());
+            assert!(all.contains(&placeholder(target, syntax)), "{}: {syntax:?}", target.id());
+        }
+    }
+    // And the plain export is the Html target's.
+    let site = island_site(IslandSyntax::Jsx);
+    assert_eq!(export_target(&site, Target::Html).expect("exports"), export(&site).expect("exports"));
+}
+
+#[test]
+fn an_island_is_indented_to_its_depth_and_only_re_indented() {
+    // main > div > island: the island is at depth 3, so four spaces in a page file (two per level below the first).
+    let source = "    {a}\n      <b>\n    {c}\n\n";
+    let el = Element::new(Tag::Island { syntax: IslandSyntax::Astro, source: source.into() }, "Code");
+    let site =
+        site(vec![page("index", "Home", vec![Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::Div, "").with_children(vec![el])])])]);
+    let files = export_target(&site, Target::Astro).expect("exports");
+    let text = text_of(&files, "src/pages/index.astro");
+    assert!(text.contains("\n    {a}\n      <b>\n    {c}\n  </div>"), "{text}");
+}
+
+#[test]
+fn an_empty_island_writes_nothing_and_one_line_stays_one_line() {
+    let island = |source: &str| Element::new(Tag::Island { syntax: IslandSyntax::Vue, source: source.into() }, "Code");
+    let body = vec![Element::new(Tag::Main, "").with_children(vec![island(""), island("<x/>")])];
+    let site = site(vec![page("index", "Home", body)]);
+    let files = export_target(&site, Target::Vue).expect("exports");
+    let text = text_of(&files, "src/pages/Index.vue");
+    assert!(text.contains("<main v-pre>\n    <x/>\n  </main>") || text.contains("<x/>"), "{text}");
+    assert_eq!(text.matches("<x/>").count(), 1);
+}
+
+#[test]
+fn braces_and_delimiters_in_island_source_are_not_escaped_or_read() {
+    // The source of its own syntax is copied; none of the escapes a designer's text gets are applied.
+    let files = export_target(&island_site(IslandSyntax::Jsx), Target::React).expect("exports");
+    let all = everything(&files);
+    assert!(all.contains("{items.map((item) => ("), "{all}");
+    assert!(!all.contains("&#123;items"), "{all}");
+}
+
+// ---- the report ----
+
+#[test]
+fn what_a_target_did_not_write_is_reported_and_what_it_did_is_not() {
+    for target in Target::ALL {
+        let site = island_site(code_syntax(target));
+        let (_, report) = export_report(&site, target, Styles::Plain).expect("exports");
+        assert!(report.unmapped.is_empty());
+        let islands: Vec<&KeptCode> = report.kept_code.iter().filter(|k| matches!(k, KeptCode::Island { .. })).collect();
+        let pages = report.kept_code.iter().filter(|k| matches!(k, KeptCode::PageCode { .. })).count();
+        let expected = if own(target).is_some() { 8 } else { 9 };
+        assert_eq!(islands.len(), expected, "{}", target.id());
+        assert_eq!(pages, usize::from(own(target).is_none()), "{}: page code is used when it is the target's own", target.id());
+        // Each names its page and, for an island, its place: the list in main holds nine islands, in order.
+        for (n, entry) in islands.iter().enumerate() {
+            let KeptCode::Island { page, path, syntax } = entry else { unreachable!("filtered") };
+            assert_eq!(page, "index");
+            assert_eq!(path.len(), 3);
+            assert_ne!(Some(*syntax), own(target));
+            if n > 0 {
+                let KeptCode::Island { path: before, .. } = islands[n - 1] else { unreachable!("filtered") };
+                assert!(before < path, "document order");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_report_reads_as_sentences_and_export_styled_is_unchanged() {
+    let site = island_site(IslandSyntax::Jsx);
+    let ir = site_ir(&site).expect("builds");
+    let kept = kept_code(&ir, Target::Vue);
+    let first = kept.first().expect("page code first").to_string();
+    assert_eq!(first, "page \"index\" has JSX code around its content that this target doesn't use; the page is written as usual");
+    assert_eq!(
+        kept.get(1).expect("an island").to_string(),
+        "page \"index\" has a piece of JSX code that this target doesn't write; a comment stands where it was"
+    );
+    let (files, unmapped) = webcraft_export::targets::export_styled(&site, Target::Vue, Styles::Plain).expect("exports");
+    assert_eq!(files, export_target(&site, Target::Vue).expect("exports"));
+    assert!(unmapped.is_empty());
+}
+
+#[test]
+fn tailwind_styles_leave_islands_alone_and_report_them_too() {
+    let site = island_site(IslandSyntax::Jsx);
+    let (files, report) = export_report(&site, Target::React, Styles::Tailwind).expect("exports");
+    assert!(holds_verbatim(&everything(&files), island_source(IslandSyntax::Jsx)));
+    assert_eq!(report.kept_code.len(), 8);
+}
+
+// ---- page code ----
+
+#[test]
+fn page_code_of_the_targets_syntax_wraps_the_markup_at_its_marker() {
+    for target in Target::ALL.into_iter().filter(|t| own(*t).is_some()) {
+        let site = island_site(code_syntax(target));
+        let code = page_code(code_syntax(target));
+        let files = export_target(&site, target).expect("exports");
+        let text = text_of(&files, index_file(target));
+        let marker = code.syntax.marker();
+        assert!(!text.contains(marker), "{}: the marker line is replaced\n{text}", target.id());
+        // The line before the marker and the one after it, and the markup between them in order.
+        let lines: Vec<&str> = code.source.lines().collect();
+        let at = lines.iter().position(|l| l.trim() == marker).expect("a marker line");
+        let (before, after) = (lines[at - 1], lines[at + 1]);
+        let (b, h, a) = (text.find(before), text.find("Island site"), text.rfind(after));
+        assert!(matches!((b, h, a), (Some(b), Some(h), Some(a)) if b < h && h < a), "{}: {b:?} {h:?} {a:?}\n{text}", target.id());
+        // Everything else of the code is there as written, and every island is inside it.
+        for line in lines.iter().filter(|l| l.trim() != marker) {
+            assert!(text.lines().any(|l| l == *line), "{}: code line {line:?} kept\n{text}", target.id());
+        }
+        assert!(holds_verbatim(text, island_source(code.syntax)), "{}\n{text}", target.id());
+        // The markup keeps the marker's indentation.
+        let lead: String = lines[at].chars().take_while(|c| *c == ' ').collect();
+        let heading_line = text.lines().find(|l| l.contains("Island site")).expect("the heading");
+        assert!(heading_line.starts_with(&lead), "{}: {heading_line:?} under the marker's indent {lead:?}", target.id());
+    }
+}
+
+#[test]
+fn page_code_of_another_syntax_is_not_used_and_the_usual_page_is_written() {
+    for target in Target::ALL {
+        let other = if own(target) == Some(IslandSyntax::Jsx) { IslandSyntax::Vue } else { IslandSyntax::Jsx };
+        let site = island_site(other);
+        let files = export_target(&site, target).expect("exports");
+        let plain_site = {
+            let mut s = island_site(other);
+            s.pages[0].code = None;
+            s
+        };
+        assert_eq!(files, export_target(&plain_site, target).expect("exports"), "{}: code of another syntax changes nothing", target.id());
+        let (_, report) = export_report(&site, target, Styles::Plain).expect("exports");
+        assert_eq!(report.kept_code.iter().filter(|k| matches!(k, KeptCode::PageCode { .. })).count(), 1, "{}", target.id());
+    }
+}
+
+#[test]
+fn a_site_without_islands_or_code_is_written_as_before_and_reports_nothing() {
+    let mut s = island_site(IslandSyntax::Jsx);
+    for page in &mut s.pages {
+        page.code = None;
+        page.body.iter_mut().for_each(|el| el.children.iter_mut().for_each(|c| c.children.retain(|k| !matches!(k.tag, Tag::Island { .. }))));
+    }
+    for target in Target::ALL {
+        let (files, report) = export_report(&s, target, Styles::Plain).expect("exports");
+        assert!(report.kept_code.is_empty() && report.unmapped.is_empty());
+        assert!(!everything(&files).contains("webcraft:"), "{}", target.id());
+    }
+}
+
+// ---- shared parts ----
+
+fn shared_island_site() -> webcraft_model::Site {
+    let shared = || Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: "<Nav items={nav} />".into() }, "Navigation");
+    let main = |text: &str| Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::P, "").with_text(text)]);
+    site(vec![page("index", "Home", vec![shared(), main("One")]), page("about", "About", vec![shared(), main("Two")])])
+}
+
+#[test]
+fn an_island_both_pages_start_with_is_a_shared_part_written_once() {
+    let site = shared_island_site();
+    let ir = site_ir(&site).expect("builds");
+    assert_eq!(ir.parts.len(), 1);
+    assert_eq!(ir.parts[0].name, "Navigation");
+    // In its own target it is the part, verbatim.
+    let react = export_target(&site, Target::React).expect("exports");
+    assert!(holds_verbatim(text_of(&react, "src/components/Navigation.jsx"), "<Nav items={nav} />"), "{:?}", paths(&react));
+    assert!(!text_of(&react, "src/pages/Index.jsx").contains("<Nav"));
+    // Elsewhere it is the comment, in the part.
+    let vue = export_target(&site, Target::Vue).expect("exports");
+    assert!(text_of(&vue, "src/components/Navigation.vue").contains("<!-- webcraft: JSX code kept in the site file -->"));
+    let eleventy = export_target(&site, Target::Eleventy).expect("exports");
+    assert!(text_of(&eleventy, "_includes/parts/navigation.njk").contains("code kept in the site file"));
+}
+
+#[test]
+fn islands_are_the_same_part_only_with_the_same_syntax_and_source() {
+    let island = |syntax, source: &str| Element::new(Tag::Island { syntax, source: source.into() }, "Code");
+    let main = |text: &str| Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::P, "").with_text(text)]);
+    let one = |a: Element, b: Element| site(vec![page("index", "Home", vec![a, main("one")]), page("about", "About", vec![b, main("two")])]);
+    let parts = |s| site_ir(&s).expect("builds").parts.len();
+    assert_eq!(parts(one(island(IslandSyntax::Jsx, "{a}"), island(IslandSyntax::Jsx, "{a}"))), 1);
+    assert_eq!(parts(one(island(IslandSyntax::Jsx, "{a}"), island(IslandSyntax::Jsx, "{b}"))), 0);
+    assert_eq!(parts(one(island(IslandSyntax::Jsx, "{a}"), island(IslandSyntax::SolidJsx, "{a}"))), 0);
+    // The layer name does not matter, as for any element.
+    let mut renamed = island(IslandSyntax::Jsx, "{a}");
+    renamed.name = "Other".into();
+    assert_eq!(parts(one(island(IslandSyntax::Jsx, "{a}"), renamed)), 1);
+}
+
+// ---- the map, refusals and hostile input ----
+
+#[test]
+fn the_map_holds_the_lines_of_each_island() {
+    let site = island_site(IslandSyntax::Jsx);
+    let (files, map) = export_with_map(&site).expect("exports");
+    let text = files.iter().find(|f| f.path == "index.html").expect("index").contents.clone();
+    let lines: Vec<&str> = text.lines().collect();
+    let list = map.pages[0].html.get(&vec![1, 1]).expect("the list");
+    let first = map.pages[0].html.get(&vec![1, 1, 0]).expect("the first island");
+    // In plain HTML each island is one comment line, and the map says which.
+    assert_eq!(first.first, first.last);
+    assert!(lines[first.first - 1].contains("webcraft: JSX code kept"), "{:?}", lines[first.first - 1]);
+    assert!(list.first < first.first && first.last < list.last);
+}
+
+#[test]
+fn an_island_or_code_that_breaks_a_rule_is_refused_by_export() {
+    let too_long = "a".repeat(webcraft_model::MAX_ISLAND_BYTES + 1);
+    let el = Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: too_long }, "Code");
+    let s = site(vec![page("index", "Home", vec![Element::new(Tag::Main, "").with_children(vec![el])])]);
+    assert!(matches!(export(&s), Err(ExportError::Code(_))));
+    let mut s = island_site(IslandSyntax::Jsx);
+    s.pages[0].code = Some(PageCode { syntax: IslandSyntax::Jsx, source: "no marker".into() });
+    assert!(matches!(export_target(&s, Target::React), Err(ExportError::Code(_))));
+    let with_text = Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() }, "Code").with_text("t");
+    let s = site(vec![page("index", "Home", vec![Element::new(Tag::Main, "").with_children(vec![with_text])])]);
+    assert!(matches!(export(&s), Err(ExportError::Content(_))));
+}
+
+#[test]
+fn an_island_past_the_depth_limit_is_refused_without_recursing_into_it() {
+    let mut el = Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: "{x}".into() }, "Code");
+    for _ in 0..webcraft_export::MAX_DEPTH {
+        el = Element::new(Tag::Div, "").with_children(vec![el]);
+    }
+    let s = site(vec![page("index", "Home", vec![el])]);
+    assert!(matches!(export(&s), Err(ExportError::TooDeep(_))));
+    // One level fewer is within the limit, and the island is written.
+    let mut el = Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: "{x}".into() }, "Code");
+    for _ in 0..webcraft_export::MAX_DEPTH - 1 {
+        el = Element::new(Tag::Div, "").with_children(vec![el]);
+    }
+    let s = site(vec![page("index", "Home", vec![el])]);
+    assert!(export(&s).is_ok());
+}
+
+#[test]
+fn source_that_looks_like_the_comment_or_the_marker_cannot_change_what_is_written() {
+    // Hostile text: closes a comment, holds the marker, looks like a part of the writer's output.
+    let source = "--> {/* webcraft:content */} <!-- webcraft:content --> </main>";
+    let el = Element::new(Tag::Island { syntax: IslandSyntax::Vue, source: source.into() }, "Code");
+    let mut s = site(vec![page("index", "Home", vec![Element::new(Tag::Main, "").with_children(vec![el])])]);
+    s.pages[0].code = Some(page_code(IslandSyntax::Jsx));
+    // Not its target: the source is never written.
+    let react = export_target(&s, Target::React).expect("exports");
+    assert!(!everything(&react).contains("</main> "), "{}", everything(&react));
+    assert!(!everything(&react).contains("-->"), "{}", everything(&react));
+    // Its own target: it is copied, and the page code's marker (found by line) is still the one marker line.
+    let vue = export_target(&s, Target::Vue).expect("exports");
+    assert!(text_of(&vue, "src/pages/Index.vue").contains(source));
+}

@@ -11,6 +11,8 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use webcraft_model::{IslandSyntax, PageCode};
+
 use crate::Lines;
 use crate::tailwind::Styles;
 
@@ -88,6 +90,9 @@ pub struct PageIr {
     /// The part of `body` between the layout's leading and trailing runs; the whole body when there is
     /// no layout.
     pub content: Range<usize>,
+    /// The page's code, when it has any (`Page::code`): what a target of its syntax writes around
+    /// the page's markup. Raw, never parsed.
+    pub code: Option<PageCode>,
 }
 
 /// A node of a page's tree.
@@ -96,6 +101,14 @@ pub enum Node {
     Element(ElementIr),
     /// Raw text, not escaped.
     Text(String),
+    /// Code WebCraft can't draw, kept as text: a target of the same syntax writes `source` as it
+    /// is, any other writes a comment saying where it stayed. Never parsed.
+    Island {
+        syntax: IslandSyntax,
+        source: String,
+        /// Where the island is in the model, as [`ElementIr::path`] is.
+        path: Vec<usize>,
+    },
 }
 
 /// An element the designer chose.
@@ -131,11 +144,12 @@ pub struct LayoutIr {
     pub after: Vec<usize>,
 }
 
-/// Whether two nodes are equal in everything they write: tag, attributes, text and children. The model
-/// path is not compared.
+/// Whether two nodes are equal in everything they write: tag, attributes, text and children (an
+/// island: its syntax and source). The model path is not compared.
 pub fn same(a: &Node, b: &Node) -> bool {
     match (a, b) {
         (Node::Text(x), Node::Text(y)) => x == y,
+        (Node::Island { syntax: a, source: x, .. }, Node::Island { syntax: b, source: y, .. }) => a == b && x == y,
         (Node::Element(x), Node::Element(y)) => {
             x.tag == y.tag
                 && x.void == y.void
@@ -183,6 +197,7 @@ pub fn share_parts(pages: &mut [PageIr], names: &[String]) -> (Vec<Part>, Option
             let name = match (own, node) {
                 (Some(n), _) => n.to_owned(),
                 (None, Node::Element(el)) => el.tag.to_owned(),
+                (None, Node::Island { .. }) => "code".to_owned(),
                 (None, Node::Text(_)) => String::new(),
             };
             parts.push(Part { name, node: node.clone() });

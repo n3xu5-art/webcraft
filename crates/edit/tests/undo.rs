@@ -12,8 +12,9 @@ fn site() -> Site {
             Element::new(Tag::Section, "Box").with_children(vec![Element::new(Tag::P, "Para").with_text("One")]),
             Element::new(Tag::P, "Last").with_text("Two"),
         ])],
+        code: None,
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")] };
+    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
         name: "Test".into(),
         lang: "en".into(),
