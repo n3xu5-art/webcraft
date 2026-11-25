@@ -2204,7 +2204,7 @@ islands its own way (the one writer writes them).
 checks pass; the reviewer reads every line outside tests and exports a site with islands to React and
 to plain HTML.
 
-### WC-14b2: islands in the editor, and the export's report shown · Sonnet (reviewed by the strongest model)
+### WC-14b2: islands in the editor, and the export's report shown · Sonnet (reviewed by the strongest model) · **done** (`0f2d1e7`)
 
 `docs/design.md` §12.5, "Editing": the editor's side of what WC-14b1 put in the core crates. Also
 two debts WC-14b1 left on purpose: the editor and the CLI word the two island problems with the
