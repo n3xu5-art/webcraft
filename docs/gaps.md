@@ -2145,7 +2145,7 @@ follow a symbolic link out of it.
 **Done when:** `cargo xtask ci` passes; the reviewer exports the test site into a scratch Vite
 project, edits one component, exports again, and sees the edit kept and the new version beside it.
 
-### WC-14b1: code islands and page code in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-14b1: code islands and page code in the core crates · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`dabaf29`)
 
 `docs/design.md` §12.5 in the model and every crate that reads it. The editor's side is WC-14b2.
 
