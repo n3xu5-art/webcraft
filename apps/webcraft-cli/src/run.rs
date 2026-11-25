@@ -13,7 +13,7 @@ use webcraft_export::{Problem, Styles, check as site_problems, write_styled_to};
 use webcraft_model::file::from_json;
 
 use crate::Which;
-use crate::folder::{read_limited, read_site_folder};
+use crate::folder::{open_site_folder, read_limited};
 
 type Outcome = Result<ExitCode, String>;
 
@@ -166,8 +166,8 @@ pub fn import(folder: &Path, out: &Path, json: bool) -> Outcome {
     if out.exists() {
         return Err(format!("{} already exists; choose another name", out.display()));
     }
-    let files = read_site_folder(folder)?;
-    let (mut site, report) = webcraft_import::import(&files.pages, &files.css);
+    let opened = open_site_folder(folder)?;
+    let (mut site, report, skipped) = (opened.site, opened.report, opened.skipped);
     if site.pages.is_empty() {
         let why = report.items.first().map_or_else(|| "there are no pages in it".to_owned(), |item| format!("{}: {}", item.page, item.why));
         return Err(format!("could not open {}: {why}", folder.display()));
@@ -180,7 +180,7 @@ pub fn import(folder: &Path, out: &Path, json: bool) -> Outcome {
     write_whole(out, &text)?;
     if json {
         let not_kept: Vec<Value> = report.items.iter().map(|i| json!({"page": i.page, "path": i.path, "what": i.what, "why": i.why})).collect();
-        let doc = json!({"site": out.display().to_string(), "pages": pages, "notKept": not_kept, "skipped": files.skipped});
+        let doc = json!({"site": out.display().to_string(), "pages": pages, "notKept": not_kept, "skipped": skipped});
         say(&serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?)?;
     } else {
         say(&format!("wrote {}: {pages} {}", out.display(), if pages == 1 { "page" } else { "pages" }))?;
@@ -188,7 +188,7 @@ pub fn import(folder: &Path, out: &Path, json: bool) -> Outcome {
             let place = if item.path.is_empty() { item.page.clone() } else { format!("{} at {:?}", item.page, item.path) };
             say(&format!("not kept: {place}: {}: {}", item.what, item.why))?;
         }
-        for sentence in &files.skipped {
+        for sentence in &skipped {
             say(&format!("not read: {sentence}"))?;
         }
     }

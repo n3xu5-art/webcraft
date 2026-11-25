@@ -101,3 +101,34 @@ fn the_tsx_site_opens_and_exports_again() {
         assert!(back.pages[0].code.is_some());
     }
 }
+
+/// Opens the project `files` (written to a folder) and exports it again to `target`.
+fn reopen(files: &[OutFile], target: Target, name: &str) -> Vec<OutFile> {
+    let dir = scratch(name);
+    for f in files {
+        let path = dir.join(&f.path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("makes the folders");
+        std::fs::write(path, &f.contents).expect("writes the file");
+    }
+    let (back, _, skipped) = open_folder(&dir, read_file).expect("opens as a project");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let out = export_target(&back, target).expect("exports again");
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+#[test]
+fn a_page_whose_code_holds_markup_of_its_own_settles_after_one_round_and_keeps_its_code() {
+    // Code beside the marker (here a button with a handler) comes back as an island among the markup, which
+    // the exporter then writes where it was: the page file is what it was, and from then on nothing changes.
+    for (target, own, ext) in [(Target::React, IslandSyntax::Jsx, "jsx"), (Target::Solid, IslandSyntax::SolidJsx, "jsx")] {
+        let site = only_own(island_site(own), &[own]);
+        let first = export_target(&site, target).expect("exports");
+        let once = reopen(&first, target, &format!("settle-1-{}", target.id()));
+        let twice = reopen(&once, target, &format!("settle-2-{}", target.id()));
+        same(&once, &twice, &format!("{} again", target.id()));
+        let page = format!("src/pages/Index.{ext}");
+        let (a, b) = (first.iter().find(|f| f.path == page), once.iter().find(|f| f.path == page));
+        assert_eq!(a.map(|f| &f.contents), b.map(|f| &f.contents), "{} page file", target.id());
+    }
+}

@@ -19,8 +19,8 @@ mod report;
 mod sheet;
 mod tailwind;
 
-pub use project::{MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILES, Opened, open_folder};
 pub use folder::{FolderError, FolderFiles, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
+pub use project::{MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILES, Opened, open_folder};
 
 use std::collections::BTreeSet;
 
@@ -117,7 +117,8 @@ pub(crate) fn assemble(
         widths.extend(utilities.widths_in(&input.tree));
     }
     sheet::cap_widths(&mut widths, &mut report);
-    let mut cx = page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None, utilities: &utilities, islands };
+    let mut cx =
+        page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None, utilities: &utilities, islands };
     let mut out_pages = Vec::with_capacity(inputs.len());
     let mut lang = None;
     for input in inputs {

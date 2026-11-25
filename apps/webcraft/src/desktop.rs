@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
-use webcraft_ui::{Answer, Ask, Choice, Files, SiteFiles, tr};
+use webcraft_ui::{Answer, Ask, Choice, Files, OpenedSite, SiteFiles, tr};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
@@ -90,24 +90,15 @@ impl Files for Desktop {
     fn read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String> {
         // The one folder reader (`webcraft_import::read_folder`, shared with `webcraft-cli import`),
         // each file through `read`, with its size and UTF-8 checks; the reasons in the person's words.
-        let files = webcraft_import::read_folder(dir, |path| self.read(path)).map_err(|e| match e {
-            webcraft_import::FolderError::Unlisted(why) => why,
-            webcraft_import::FolderError::NoPages => format!("{} {}", tr("there are no .html files in"), dir.display()),
-            webcraft_import::FolderError::NoneReadable => format!("{} {}", tr("none of the .html files could be read in"), dir.display()),
-        })?;
-        let skipped = files
-            .skipped
-            .iter()
-            .map(|s| {
-                let why = match (&s.why, s.why.english()) {
-                    (webcraft_import::Skip::Unreadable(why), _) => why.clone(),
-                    (_, Some(english)) => tr(english).to_owned(),
-                    (_, None) => String::new(),
-                };
-                if s.name.is_empty() { why } else { format!("{}: {why}", s.name) }
-            })
-            .collect();
-        Ok(SiteFiles { pages: files.pages, css: files.css, skipped })
+        let files = webcraft_import::read_folder(dir, |path| self.read(path)).map_err(|e| folder_error(&e, dir))?;
+        Ok(SiteFiles { pages: files.pages, css: files.css, skipped: sentences(&files.skipped) })
+    }
+
+    fn open_site(&mut self, dir: &Path) -> Result<OpenedSite, String> {
+        // The one function a folder is opened with, shared with `webcraft-cli import`: a project from its
+        // source, or HTML files and a stylesheet.
+        let (site, report, skipped) = webcraft_import::open_folder(dir, |path| self.read(path)).map_err(|e| folder_error(&e, dir))?;
+        Ok(OpenedSite { site, report, skipped: sentences(&skipped) })
     }
 
     /// Writes beside the file and renames over it, so that a crash or a full disk never leaves half
@@ -158,6 +149,31 @@ impl Files for Desktop {
         let answers = self.dialogs.borrow_mut().take_answers();
         answers.into_iter().filter(|(ask, _)| *ask != TOLD).map(|(ask, reply)| (ask, answer_of(reply))).collect()
     }
+}
+
+/// Why a folder can't be opened, in the person's words.
+fn folder_error(error: &webcraft_import::FolderError, dir: &Path) -> String {
+    match error {
+        webcraft_import::FolderError::Unlisted(why) => why.clone(),
+        webcraft_import::FolderError::NoPages => format!("{} {}", tr("there are no .html files in"), dir.display()),
+        webcraft_import::FolderError::NoneReadable => format!("{} {}", tr("none of the .html files could be read in"), dir.display()),
+        webcraft_import::FolderError::NoProjectPages => format!("{} {}", tr("there are no pages in src/pages, pages or app in"), dir.display()),
+    }
+}
+
+/// The files of a folder that were not read, as sentences.
+fn sentences(skipped: &[webcraft_import::Skipped]) -> Vec<String> {
+    skipped
+        .iter()
+        .map(|s| {
+            let why = match (&s.why, s.why.english()) {
+                (webcraft_import::Skip::Unreadable(why), _) => why.clone(),
+                (_, Some(english)) => tr(english).to_owned(),
+                (_, None) => String::new(),
+            };
+            if s.name.is_empty() { why } else { format!("{}: {why}", s.name) }
+        })
+        .collect()
 }
 
 /// What a dialog's reply means to the editor.

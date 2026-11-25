@@ -130,3 +130,33 @@ fn a_folder_is_read_with_the_editors_limits() {
     );
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+#[test]
+fn a_framework_project_is_opened_from_its_source_with_its_code_kept() {
+    let folder = fresh_folder("import-project");
+    let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/import/tests/projects/vite-react-tsx");
+    let out = folder.join("project.webcraft");
+    let run_it = run(&["import".as_ref(), project.as_ref(), out.as_ref()]);
+    assert_eq!(run_it.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&run_it.stderr));
+    let text = String::from_utf8_lossy(&run_it.stdout).into_owned();
+    assert!(text.starts_with(&format!("wrote {}: 1 page\n", out.display())), "{text}");
+    assert_eq!(text.matches("TSX code").count(), 4, "{text}");
+    let doc = Document::open_json(&std::fs::read_to_string(&out).expect("reads")).expect("the file opens");
+    let page = &doc.site().pages[0];
+    assert_eq!(doc.site().name, "vite-react-tsx");
+    assert!(page.code.as_ref().is_some_and(|c| c.syntax == webcraft_model::IslandSyntax::Tsx && c.marker_lines() == 1));
+    assert!(page.body[0].children.iter().any(|el| matches!(el.tag, webcraft_model::Tag::Island { .. })));
+
+    // A project with no page file says what a project's pages are.
+    let bare = folder.join("bare");
+    std::fs::create_dir(&bare).expect("makes the folder");
+    std::fs::write(bare.join("package.json"), "{ \"dependencies\": { \"react\": \"19\" } }").expect("writes");
+    let none = run(&["import".as_ref(), bare.as_ref(), folder.join("bare.webcraft").as_ref()]);
+    assert_eq!(none.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&none.stderr).contains("there are no pages in src/pages, pages or app in"),
+        "{}",
+        String::from_utf8_lossy(&none.stderr)
+    );
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}

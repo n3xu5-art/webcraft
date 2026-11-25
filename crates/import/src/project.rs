@@ -504,7 +504,7 @@ impl Project<'_> {
         for ext in ["tsx", "jsx", "js"] {
             candidates.push(format!("{base}/index.{ext}"));
         }
-        candidates.into_iter().find(|c| matches!(self.stat(c), Some(Stat::File(_))))
+        candidates.into_iter().find(|c| matches!(self.stat(c), Some(Stat::File(_) | Stat::Link)))
     }
 
     fn syntax_of(&self, file: usize) -> IslandSyntax {
@@ -520,15 +520,20 @@ impl Project<'_> {
     /// One page file as a tree and the code around its markup; `None` (and a line in the report) when it is
     /// no page.
     fn page(&mut self, rel: &str, islands: &mut Vec<Island>) -> Option<(Tree, Option<PageCode>)> {
-        let Some(id) = self.load(rel) else { return None };
-        let Some(file) = self.files.get(id) else { return None };
+        let id = self.load(rel)?;
+        let file = self.files.get(id)?;
         let Some(parsed) = file.parsed.clone() else {
             let why = file.error.clone().unwrap_or_default();
             self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as JSX ({why}); it was skipped"));
             return None;
         };
         let Some(func) = parsed.export("default") else {
-            self.report.add(rel, &[], format!("the file {rel:?}"), "it has no default export that is a function, so it is no page; it was skipped".to_owned());
+            self.report.add(
+                rel,
+                &[],
+                format!("the file {rel:?}"),
+                "it has no default export that is a function, so it is no page; it was skipped".to_owned(),
+            );
             return None;
         };
         let syntax = self.syntax_of(id);
@@ -544,7 +549,7 @@ impl Project<'_> {
                 return None;
             }
             Returned::Many { last } => {
-                let Some(span) = *last else { return None };
+                let span = (*last)?;
                 (vec![Jx::Island { span, expr: false }], span, true)
             }
             Returned::One { root, span, .. } => (vec![root.clone()], *span, false),
@@ -555,9 +560,7 @@ impl Project<'_> {
         let mut has_code = forced_code || parsed.other_code || func.extra || !imports_are_followed(&parsed, &followed);
         // A wrapper (a fragment, or a `div` with no attribute) stays in the code when there is code; the
         // markup is what it holds, so that export puts it back inside.
-        if has_code
-            && let Returned::One { root, inner: Some(inner), .. } = &func.returned
-        {
+        if has_code && let Returned::One { root, inner: Some(inner), .. } = &func.returned {
             let text = &parsed.text;
             let inner_text = slice(text, *inner);
             let start = inner.0.saturating_add(inner_text.len().saturating_sub(inner_text.trim_start().len()));
@@ -655,10 +658,8 @@ impl Loader for Project<'_> {
         self.syntax_of(file)
     }
 
-    fn name(&self, file: usize) -> String {
-        let rel = self.files.get(file).map_or("", |f| f.rel.as_str());
-        let name = rel.rsplit('/').next().unwrap_or(rel);
-        kebab(name.rsplit_once('.').map_or(name, |(stem, _)| stem))
+    fn name(&self, local: &str) -> String {
+        kebab(local)
     }
 
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)> {

@@ -518,11 +518,11 @@ impl App {
     /// page, with what the importer left out in Problems. A folder that can't be read changes
     /// nothing.
     fn open_folder(&mut self, dir: &Path) {
-        let files = match self.files.read_site_folder(dir) {
-            Ok(files) => files,
+        let opened = match self.files.open_site(dir) {
+            Ok(opened) => opened,
             Err(why) => return self.fail(&format!("{} {}", tr("Couldn't open"), dir.display()), why),
         };
-        let (mut site, report) = webcraft_import::import(&files.pages, &files.css);
+        let (mut site, report, skipped) = (opened.site, opened.report, opened.skipped);
         if site.pages.is_empty() {
             let why = report.items.first().map_or_else(|| tr("there are no pages in it").to_owned(), |item| format!("{}: {}", item.page, item.why));
             return self.fail(&format!("{} {}", tr("Couldn't open"), dir.display()), why);
@@ -532,7 +532,7 @@ impl App {
             site.name.clone_from(&folder);
         }
         let pages = site.pages.len();
-        let rows = crate::problems::not_kept_rows(&site, &report, &files.skipped);
+        let rows = crate::problems::not_kept_rows(&site, &report, &skipped);
         let count = rows.len();
         self.open_document(Document::new(site), None);
         self.folder = Some(folder.clone());

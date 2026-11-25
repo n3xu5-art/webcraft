@@ -357,8 +357,8 @@ fn jsx_root(expr: &Expression<'_>, props: Option<&str>, text: &str) -> Option<Re
 
 /// The span of what is between `<div>` and `</div>`, for a `div` with no attribute, trimmed.
 fn element_inner(e: &JSXElement<'_>) -> Option<Span> {
-    let plain_div = e.opening_element.attributes.is_empty()
-        && matches!(&e.opening_element.name, JSXElementName::Identifier(i) if i.name.as_str() == "div");
+    let plain_div =
+        e.opening_element.attributes.is_empty() && matches!(&e.opening_element.name, JSXElementName::Identifier(i) if i.name.as_str() == "div");
     let close = e.closing_element.as_ref()?;
     plain_div.then(|| (span_of(e.opening_element.span).1, span_of(close.span).0))
 }
@@ -640,8 +640,8 @@ fn jsx_text(t: &JSXText<'_>, text: &str) -> String {
 pub(crate) trait Loader {
     fn text(&self, file: usize) -> &str;
     fn syntax(&self, file: usize) -> IslandSyntax;
-    /// A class-like name (`site-header`) for what the component in `file` draws.
-    fn name(&self, file: usize) -> String;
+    /// A class-like name (`site-header`) for what the component a tag names draws.
+    fn name(&self, local: &str) -> String;
     /// The component `local` stands for in the file `from`, when it is imported from a relative path inside
     /// the project and the file returns JSX: its file and that JSX.
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)>;
@@ -685,7 +685,11 @@ enum Head {
     Root,
     /// Its children stand where it stood: a fragment, a component, `{children}`.
     Pass,
-    El { name: String, attrs: Vec<(String, String)>, span: Span },
+    El {
+        name: String,
+        attrs: Vec<(String, String)>,
+        span: Span,
+    },
 }
 
 struct Frame {
@@ -862,19 +866,19 @@ pub(crate) fn expand<L: Loader>(
                         st.notes.truncate(saved.1);
                         st.nodes = saved.2;
                     }
-                    out.map(|nodes| (nodes, file))
+                    out
                 });
                 match nodes {
-                    Some((mut nodes, file_of_use)) => {
+                    Some(mut nodes) => {
                         if Rc::ptr_eq(&here, page) {
-                            st.followed.insert(local);
+                            st.followed.insert(local.clone());
                         }
                         // What one component draws as one element is named for the component, unless a class
                         // already names it.
                         if let [Node::Element(only)] = nodes.as_mut_slice()
                             && only.attr(NAME_ATTR).is_none()
                         {
-                            only.attrs.push((NAME_ATTR.to_owned(), lo.name(file_of_use)));
+                            only.attrs.push((NAME_ATTR.to_owned(), lo.name(&local)));
                         }
                         top.kids.extend(nodes);
                     }

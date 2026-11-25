@@ -50,6 +50,15 @@ pub struct SiteFiles {
     pub skipped: Vec<String>,
 }
 
+/// A folder opened as a site: what the importer made of it, what it left out, and the files it didn't read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenedSite {
+    pub site: Site,
+    pub report: webcraft_import::ImportReport,
+    /// What in the folder was not read, as sentences.
+    pub skipped: Vec<String>,
+}
+
 /// File actions that don't block: a request is made now and answered on a later frame, as
 /// `craft-dialogs` does.
 pub trait Files {
@@ -70,6 +79,14 @@ pub trait Files {
     /// The `.html` files directly in `dir` and its `style.css`, or why they can't be read. A folder
     /// with no `.html` file is an error.
     fn read_site_folder(&mut self, dir: &Path) -> Result<SiteFiles, String>;
+    /// Opens the folder `dir` as a site: a React, Preact or Solid project (a `package.json` that names one) is
+    /// read from its source, any other folder as `.html` files and a stylesheet. The default reads the HTML
+    /// folder with [`Files::read_site_folder`]; the desktop reads either through `webcraft_import::open_folder`.
+    fn open_site(&mut self, dir: &Path) -> Result<OpenedSite, String> {
+        let files = self.read_site_folder(dir)?;
+        let (site, report) = webcraft_import::import(&files.pages, &files.css);
+        Ok(OpenedSite { site, report, skipped: files.skipped })
+    }
     /// Writes a file, or says why it can't.
     fn write(&mut self, path: &Path, text: &str) -> Result<(), String>;
     /// Writes the site as `target` (plain HTML and CSS files, or a project for a template system) into
