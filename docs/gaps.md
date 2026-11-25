@@ -2204,11 +2204,72 @@ islands its own way (the one writer writes them).
 checks pass; the reviewer reads every line outside tests and exports a site with islands to React and
 to plain HTML.
 
-### WC-14b2: islands in the editor · after WC-14b1
+### WC-14b2: islands in the editor, and the export's report shown · Sonnet (reviewed by the strongest model)
 
-The canvas draws an island as a labelled box at its size; Properties shows its syntax and edits its
-source as text (monospace, no parsing), and page code in a page's own section; Insert → "Code
-island…" asks the syntax; Problems shows the two island problems. Briefed when WC-14b1 lands.
+`docs/design.md` §12.5, "Editing": the editor's side of what WC-14b1 put in the core crates. Also
+two debts WC-14b1 left on purpose: the editor and the CLI word the two island problems with the
+check's own English, and neither shows the export's report of code kept back.
+
+**May change:** `crates/ui/` (canvas, properties, pages, problems, control, commands, export dialog,
+files, layers, tags; `tests/`); `apps/webcraft/` (the real `Files` implementation);
+`apps/webcraft-cli/` (export and export-into printing the report); `crates/export/` only to have
+`write_styled_to` and `into::plan_site` return `targets::Report` instead of the unmapped list alone
+(keep `export_styled` as is). Not the model, edit, the schemas or any golden file.
+
+**Read first:** `docs/design.md` §12.5; `docs/editor.md` (the areas, Properties, Problems, the
+Export dialog); `crates/ui/src/properties.rs` (`element_group`, `text_as_typed`), `canvas.rs`,
+`pages.rs`, `problems.rs` (`sentence`), `control.rs` (the undo labels), `commands.rs` (`INSERT`,
+`INSERT_BOX`, `fits`), `tags.rs`, `export_dialog.rs`, `files.rs`, `i18n.rs` and `tests/strings.rs`;
+`crates/export/src/targets/mod.rs` (`Report`, `KeptCode`, `export_report`).
+
+1. **Canvas.** An island draws as a box at its laid-out size (preview already gives it one, 48 px
+   tall by default) with a label naming its syntax ("JSX code", "Vue template code", …; one
+   `tr` string per syntax, in one function the whole editor uses) and nothing of its source. Its
+   outline is distinct from a drawn box's dashed edge and keeps 3:1 contrast in both themes. Its
+   AccessKit node has the role a canvas element has now and a name that starts with that label.
+2. **Insert → "Code island…".** Asks the syntax in a dialog (a radio group of the nine, the
+   default the open page's code syntax if it has one, else JSX), then adds an empty island where
+   Insert adds anything, through `Command::Add`. Offered only where `fits` says an island may
+   stand (not in an image). Esc closes the dialog and returns focus.
+3. **Properties for an island.** The tag box shows "Code island" and can't change it: `tags::all`
+   gets no island entry, so no element turns into an island or back (that would lose text or
+   source). A read-only line names the syntax. The source is a multi-line monospace text field
+   (`text_as_typed`, enough rows to read, wrapping off with a sideways scroll, since code lines
+   matter), committing `SetIsland` the way text fields commit now; a refusal (over 64 KiB) shows
+   its sentence beside the field and keeps what was typed. Layer name, width and height work as for
+   any element; no text field, no layout group.
+4. **Page code, in the page's own section** (the Pages area's properties for the open page): "Page
+   code" with a syntax choice (none, or one of the nine) and the source field as in 3. Choosing a
+   syntax with no code starts the source as that syntax's marker line alone; choosing none asks
+   first if there is code, then sends `SetPageCode { code: None }`. A missing or doubled marker line
+   is refused by edit; show its sentence and keep the text.
+5. **Words.** `problems.rs` words `Problem::Island` ("{page}: holds {syntax label} WebCraft can't
+   check.") and `Problem::CodeRuns` ("This site holds N pieces of code; they run when an exported
+   project is built.", singular for one) through `tr`, and Island selects its element as other
+   problems do. `control.rs` labels `SetIsland` "Changed the code of …" and `SetPageCode` "Changed
+   the code of page …". Remove the two "WC-14b2" comments.
+6. **The export's report, shown.** `write_styled_to` and `plan_site` return `Report`. The Export
+   dialog's review step (export into a project) lists what stays behind: each kept island ("Home,
+   element Hero: JSX code kept in the site file") and each unused page code, plus the Tailwind
+   unmapped declarations, which are dropped today without a word (`apps/webcraft/src/desktop.rs`
+   discards both). A plain export to a folder has no review step, so `Files::write_site` returns
+   the report with the count, and the message `tell` gives after writing lists the same lines. The
+   CLI prints each `KeptCode` on stderr as a warning beside the unmapped ones, for `export` and
+   `export --into` both; exit codes don't change.
+7. **Tests (kittest, keyboard-driven, accessibility check on):** insert an island by keyboard and
+   find its canvas node by name; edit its source and undo; a refused over-cap source keeps the text
+   and shows the sentence; no island in the tag box, and none offered inside an image; page code set,
+   marker refused, set to none with the question; both problems' sentences and selecting from
+   Problems; the Export dialog lists a kept island and an unmapped declaration; `strings.rs` passes
+   with every new word through `tr`. CLI: a site with an island exported to plain HTML warns once
+   per island; exported to React it doesn't.
+
+**Don't:** parse, highlight or run island source; let island text reach the canvas; add a code
+editor crate (the egui text field is the one way, rule 5); change export output.
+
+**Done when:** `cargo xtask ci` passes with every golden file unchanged; the earlier real checks
+pass; the reviewer runs the editor, inserts and edits an island and page code by keyboard, exports
+to React and to plain HTML, and reads the accessibility tree for the new controls.
 
 ### WC-14c to WC-14g
 
