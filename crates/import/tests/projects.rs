@@ -225,9 +225,9 @@ fn a_file_that_cannot_be_parsed_is_skipped_with_oxcs_first_message_and_the_rest_
 }
 
 #[test]
-fn a_hundred_thousand_levels_of_nesting_is_refused_and_reported_not_a_crash() {
+fn twenty_thousand_levels_of_nesting_are_refused_and_reported_not_a_crash() {
     for (i, nested) in
-        ["<div>".repeat(100_000), "(".repeat(100_000), "[".repeat(100_000), "{".repeat(100_000), "<>".repeat(100_000)].into_iter().enumerate()
+        ["<div>".repeat(20_000), "(".repeat(20_000), "[".repeat(20_000), "{".repeat(20_000), "<>".repeat(20_000)].into_iter().enumerate()
     {
         let dir = Scratch::react(&format!("deep-{i}"));
         dir.file("src/pages/index.tsx", HOME);

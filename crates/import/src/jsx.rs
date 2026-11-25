@@ -127,7 +127,8 @@ fn span_of(s: oxc_span::Span) -> Span {
 
 /// Whether the file nests brackets more than [`MAX_NESTING`] deep, by a scan of `( [ {` and the tags of
 /// JSX (`<X` opens, `</` and `/>` close). A `<` that follows a name is a type argument or a comparison, not
-/// a tag. It doesn't read strings or comments, so it is a guard against stack use, not a parser.
+/// a tag. It doesn't read strings or comments, so a closing bracket in one fools it: it refuses deep files
+/// early and says why, but the parsing thread's stack ([`parse`]) is what bounds the stack used.
 pub(crate) fn too_deep(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut depth = 0usize;
@@ -166,11 +167,38 @@ pub(crate) fn too_deep(text: &str) -> bool {
     false
 }
 
+/// The largest file read as code. `oxc`'s parser recurses and has no depth limit, and no cheap scan can tell
+/// every bracket inside a string, a regular expression or JSX text from one in code, so the parse runs on a
+/// thread of its own whose stack holds the deepest nesting a file this size can have (below).
+pub(crate) const MAX_PARSE_BYTES: usize = 128 * 1024;
+
+/// The stack of the parsing thread: [`STACK_BASE`] and [`STACK_PER_BYTE`] for each byte of the file. Measured
+/// with `oxc` 0.160 in a debug build, the costliest nesting is one `(` or `[` per byte, about 4 KiB of stack
+/// each; this allows twice that. The stack is reserved, not used: only a file that nests that deep touches it.
+/// A newer `oxc` is measured again (`deep_nesting_of_every_kind_never_overflows`).
+const STACK_BASE: usize = 16 * 1024 * 1024;
+const STACK_PER_BYTE: usize = 8 * 1024;
+
 /// Reads `text` as a TSX file (`tsx`) or a JSX one. The error is `oxc`'s first message.
 pub(crate) fn parse(text: &str, tsx: bool) -> Result<Parsed, String> {
+    if text.len() > MAX_PARSE_BYTES {
+        return Err(format!("it is over {} KiB, more than is read as code", MAX_PARSE_BYTES / 1024));
+    }
+    // Early, for files nested deeper than anyone writes; the stack below is what keeps any file safe.
     if too_deep(text) {
         return Err(format!("it nests more than {MAX_NESTING} brackets deep"));
     }
+    let stack = STACK_BASE.saturating_add(text.len().saturating_mul(STACK_PER_BYTE));
+    std::thread::scope(|scope| {
+        match std::thread::Builder::new().name("webcraft-jsx".to_owned()).stack_size(stack).spawn_scoped(scope, || parse_here(text, tsx)) {
+            Ok(worker) => worker.join().unwrap_or_else(|_| Err("it can't be parsed".to_owned())),
+            Err(why) => Err(format!("there was no room to read it ({why})")),
+        }
+    })
+}
+
+/// [`parse`] on the current thread, whose stack must be large enough for `text`.
+fn parse_here(text: &str, tsx: bool) -> Result<Parsed, String> {
     let allocator = Allocator::default();
     let source_type = if tsx { SourceType::tsx() } else { SourceType::jsx() };
     let parsed = Parser::new(&allocator, text, source_type).parse();
@@ -1015,5 +1043,35 @@ mod tests {
         assert!(too_deep(&"<div>".repeat(300)));
         assert!(!too_deep(&"const a: Array<number> = useState<number>(0);\n".repeat(1000)));
         assert!(!too_deep(&"if (a < b && c > d) {}\n".repeat(1000)));
+        let big = format!("export default () => <p>{}</p>;", "a".repeat(MAX_PARSE_BYTES));
+        assert!(parse(&big, true).expect_err("too big").contains("KiB"));
+    }
+
+    /// Each of these overflowed the stack and aborted the process when parsed on an ordinary thread (the
+    /// bracket scan doesn't see them, or is fooled by a `)` in a string or in JSX text). Each fills a file of
+    /// the largest size read; a newer `oxc` that needs more stack per level fails here, not in a person's hands.
+    #[test]
+    fn deep_nesting_of_every_kind_never_overflows() {
+        let fill = |open: &str, close: &str| {
+            let n = (MAX_PARSE_BYTES - 64) / (open.len() + close.len());
+            format!("x = {}1{};", open.repeat(n), close.repeat(n))
+        };
+        let cases = [
+            fill("(\")\"", ")"),
+            fill("[\"]\",", "]"),
+            fill("!", ""),
+            fill("a?", ":b"),
+            fill("a=", ""),
+            fill("()=>", ""),
+            fill("<b>)", "</b>"),
+            fill("`${", "}`"),
+            fill("<a b={", "}/>"),
+            format!("let x: {}1{};", "A<".repeat((MAX_PARSE_BYTES - 64) / 3), ">".repeat((MAX_PARSE_BYTES - 64) / 3)),
+        ];
+        for text in cases {
+            assert!(text.len() <= MAX_PARSE_BYTES);
+            // Read or refused; the point is that the process is still here.
+            let _ = parse(&text, true);
+        }
     }
 }

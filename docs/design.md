@@ -443,7 +443,8 @@ to use other frameworks." Two journeys, both first-class:
    stylesheet otherwise; the editor's Open Site Folder and `webcraft-cli import` both call it. Pages are the files
    under `src/pages/`, `pages/` and `app/` (`page.*` files there), routed by name (`index`, `about/index` and
    `About` are `index` and `about`; `blog/post` is `blog-post`, reported; a `[dynamic]` route is skipped and
-   reported). Each file is read with `oxc` (0.160, MIT); its JSX becomes an `htmlread` tree that `page::read`
+   reported). Each file is read with `oxc` (0.160, MIT), up to 128 KiB, on a thread whose stack holds the deepest nesting a
+   file that size can have (`oxc` recurses and has no depth limit); its JSX becomes an `htmlread` tree that `page::read`
    reads as it reads HTML, so tags, classes, styles and the content rules are the HTML importer's. A static
    element is an element; an element with a handler, a spread or any attribute that isn't text, an expression
    among the children, or a component that can't be followed (one with props, one from a package, a member tag, a

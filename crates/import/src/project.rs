@@ -29,6 +29,8 @@ use crate::{ImportReport, Input, assemble, sheet};
 pub const MAX_PROJECT_FILE_BYTES: u64 = 1024 * 1024;
 /// The most files read from one project, besides `package.json`.
 pub const MAX_PROJECT_FILES: usize = 2000;
+/// The most names looked at in a project's page folders, all of them together.
+const MAX_PROJECT_ENTRIES: usize = 20_000;
 
 /// What opening a folder gives: the site, what wasn't kept, and the files that weren't read.
 pub type Opened = (Site, ImportReport, Vec<Skipped>);
@@ -388,10 +390,17 @@ impl Project<'_> {
     /// `app` hold. A dynamic route, and a path that names several parts, are reported.
     fn page_files(&mut self) -> Vec<(String, String)> {
         let mut found: Vec<(String, String)> = Vec::new();
+        // Names looked at in all the page folders together, so that a tree of many folders of many names is
+        // not walked to its end.
+        let mut looked = 0usize;
         for (root, app_style) in PAGE_ROOTS {
             let mut folders = vec![root.to_owned()];
             let mut count = 0usize;
             while let Some(folder) = folders.pop() {
+                if looked >= MAX_PROJECT_ENTRIES {
+                    self.skip(&folder, Skip::TooManyFiles);
+                    continue;
+                }
                 match self.stat(&folder) {
                     Some(Stat::Folder) => {}
                     Some(Stat::Link) => {
@@ -402,8 +411,9 @@ impl Project<'_> {
                 }
                 let Ok(entries) = fs::read_dir(self.dir.join(&folder)) else { continue };
                 // A folder of millions of names is no project: only the first ones are looked at.
-                let mut names: Vec<String> =
-                    entries.flatten().take(MAX_PROJECT_FILES).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+                let room = MAX_PROJECT_FILES.min(MAX_PROJECT_ENTRIES.saturating_sub(looked));
+                let mut names: Vec<String> = entries.flatten().take(room).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+                looked = looked.saturating_add(names.len());
                 names.sort();
                 for name in names {
                     if name == "node_modules" || name.starts_with('.') {
