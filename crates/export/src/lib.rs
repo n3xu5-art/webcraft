@@ -218,14 +218,10 @@ pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Resu
 }
 
 /// [`write_target_to`] with the classes written as `styles` say, and the declarations that had no
-/// Tailwind utility ([`tailwind::Unmapped`]; none for plain styles).
-pub fn write_styled_to(
-    site: &Site,
-    dir: &Path,
-    target: targets::Target,
-    styles: Styles,
-) -> Result<(Vec<OutFile>, Vec<tailwind::Unmapped>), WriteError> {
-    let (files, unmapped) = targets::export_styled(site, target, styles).map_err(WriteError::Export)?;
+/// Tailwind utility ([`tailwind::Unmapped`]; none for plain styles) and the code the target did not
+/// write ([`targets::KeptCode`]), as the export's [`targets::Report`].
+pub fn write_styled_to(site: &Site, dir: &Path, target: targets::Target, styles: Styles) -> Result<(Vec<OutFile>, targets::Report), WriteError> {
+    let (files, report) = targets::export_report(site, target, styles).map_err(WriteError::Export)?;
     std::fs::create_dir_all(dir).map_err(WriteError::Io)?;
     for f in &files {
         let path = dir.join(&f.path);
@@ -234,7 +230,7 @@ pub fn write_styled_to(
         }
         std::fs::write(path, &f.contents).map_err(WriteError::Io)?;
     }
-    Ok((files, unmapped))
+    Ok((files, report))
 }
 
 #[derive(Debug)]

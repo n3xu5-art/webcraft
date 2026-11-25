@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use webcraft_edit::{Command, Document, ElementPath};
-use webcraft_model::{Element, Site};
+use webcraft_model::{Element, IslandSyntax, Site, Tag};
 
 use crate::App;
 use crate::layers::{children_at, shift_command};
@@ -108,6 +108,9 @@ impl Trial {
 pub struct Answers {
     /// For each of [`tags::all`], where Insert would put it, or why nowhere.
     pub inserts: Vec<Result<Where, String>>,
+    /// Where Insert → Code island… would put an island, or why nowhere. Any syntax fits wherever
+    /// another does, so one is tried.
+    pub island: Option<Result<Where, String>>,
     pub delete: Option<Result<(), String>>,
     pub duplicate: Option<Result<(), String>>,
     pub up: Option<Result<(), String>>,
@@ -123,6 +126,11 @@ impl Answers {
     /// Whether the Insert item at `index` of [`tags::all`] fits somewhere.
     pub fn insert_ok(&self, index: usize) -> bool {
         self.inserts.get(index).is_some_and(Result::is_ok)
+    }
+
+    /// Whether a code island fits somewhere.
+    pub fn island_ok(&self) -> bool {
+        matches!(self.island, Some(Ok(_)))
     }
 
     /// Whether the element command `id` (`commands::ELEMENT_*`) would be accepted. A command that
@@ -147,7 +155,9 @@ impl Answers {
         let slug = site.pages.get(page).map(|p| p.slug.clone()).unwrap_or_default();
         let entries = tags::all(&slug);
         let inserts = entries.iter().map(|(label, tag)| trial.place(&Element::new(tag.clone(), *label)).map(|(_, at)| at)).collect();
-        let mut answers = Answers { inserts, ..Answers::default() };
+        let island = Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() }, tags::island_name());
+        let island = Some(trial.place(&island).map(|(_, at)| at));
+        let mut answers = Answers { inserts, island, ..Answers::default() };
         let Some(path) = selection else { return answers };
         answers.delete = Some(trial.accepts(Command::Delete { path: path.clone() }));
         answers.duplicate = Some(trial.accepts(Command::Duplicate { path: path.clone() }));

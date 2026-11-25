@@ -682,8 +682,8 @@ fn tailwind_classes_compute_to_the_plain_exports_values_in_a_browser() {
         let dir = build_dir("html", n + 1);
         let (plain, tw) = (dir.join("plain"), dir.join("tailwind"));
         write_styled_to(&site, &plain, Target::Html, Styles::Plain).expect("writes the plain export");
-        let (_, unmapped) = write_styled_to(&site, &tw, Target::Html, Styles::Tailwind).expect("writes the project");
-        assert_eq!(unmapped, Vec::new());
+        let (_, report) = write_styled_to(&site, &tw, Target::Html, Styles::Tailwind).expect("writes the project");
+        assert_eq!(report.unmapped, Vec::new());
         npm(&tw, &["install", "--no-audit", "--no-fund"]);
         npm(&tw, &["run", "css"]);
         assert!(tw.join("style.css").is_file(), "{label}: Tailwind wrote no style.css");

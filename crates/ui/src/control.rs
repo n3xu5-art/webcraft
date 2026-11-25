@@ -208,10 +208,7 @@ fn name_of(element: &Element) -> String {
     if !element.name.is_empty() {
         return element.name.clone();
     }
-    tags::all("")
-        .into_iter()
-        .find(|(_, tag)| tags::same_kind(tag, &element.tag))
-        .map_or_else(|| tag_name(&element.tag), |(label, _)| label.to_owned())
+    tags::kind_name(&element.tag).map_or_else(|| tag_name(&element.tag), str::to_owned)
 }
 
 /// The name of the element at `path` of the open page, or nothing when there is none.
@@ -250,11 +247,11 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::Move { path, .. } => format!("{}: {}", tr("Moved"), of(path)),
         Command::SetTag { path, .. } => format!("{} {}", tr("Changed the tag of"), of(path)),
         Command::SetName { path, name, .. } => format!("{} {} {} {name}", tr("Renamed"), of(path), tr("to")),
-        // The editor words code in WC-14b2; its text is the closest thing there is until then.
-        Command::SetText { path, .. } | Command::SetIsland { path, .. } => format!("{} {}", tr("Changed the text of"), of(path)),
+        Command::SetText { path, .. } => format!("{} {}", tr("Changed the text of"), of(path)),
+        Command::SetIsland { path, .. } => format!("{} {}", tr("Changed the code of"), of(path)),
         Command::SetPageCode { page, .. } => {
             let title = doc.site().pages.get(*page).map(|p| p.title.clone()).unwrap_or_default();
-            format!("{}: {title}", tr("Changed page"))
+            format!("{} {title}", tr("Changed the code of page"))
         }
         Command::SetLayout { path, .. } | Command::Unlayout { path, .. } | Command::ApplyProposal { path, .. } => {
             format!("{} {}", tr("Changed the layout of"), of(path))
@@ -404,9 +401,8 @@ impl App {
         if let Err(why) = self.doc.select(path.clone()) {
             return Err(format!("{} {why}", tr("Couldn't select that:")));
         }
-        let slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let said = match path.as_ref().and_then(|p| self.doc.open_page().and_then(|page| element_at(&page.body, p))) {
-            Some(element) => format!("{}: {}: {}", tr("An agent"), tr("Selected"), canvas::describe(element, &slug)),
+            Some(element) => format!("{}: {}: {}", tr("An agent"), tr("Selected"), canvas::describe(element)),
             None => format!("{}: {}", tr("An agent"), tr("Nothing selected.")),
         };
         self.agent_status(said.clone());

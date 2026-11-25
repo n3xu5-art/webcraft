@@ -647,7 +647,7 @@ fn an_island_is_added_moved_duplicated_and_deleted_like_any_element() {
 fn set_island_changes_the_source_and_undoes() {
     let mut doc = Document::new(site());
     doc.apply(Command::Add { parent: vec![0], index: 0, element: island("one") }).unwrap();
-    doc.apply(Command::SetIsland { path: vec![0, 0], source: "{two}\n  <b/>".into() }).unwrap();
+    doc.apply(Command::SetIsland { path: vec![0, 0], source: "{two}\n  <b/>".into(), group: None }).unwrap();
     assert_eq!(source_at(&doc, &[0, 0]), "{two}\n  <b/>");
     // The syntax stays.
     assert!(matches!(&find(&doc.site().pages[0].body, &[0, 0]).tag, Tag::Island { syntax: IslandSyntax::Jsx, .. }));
@@ -659,10 +659,10 @@ fn set_island_changes_the_source_and_undoes() {
 fn set_page_code_sets_replaces_and_clears_a_pages_code() {
     let mut doc = Document::new(site());
     let code = PageCode { syntax: IslandSyntax::Svelte, source: "<script>let n = 0;</script>\n<!-- webcraft:content -->\n".into() };
-    doc.apply(Command::SetPageCode { page: 1, code: Some(code.clone()) }).unwrap();
+    doc.apply(Command::SetPageCode { page: 1, code: Some(code.clone()), group: None }).unwrap();
     assert_eq!(doc.site().pages[1].code, Some(code));
     assert_eq!(doc.site().pages[0].code, None);
-    doc.apply(Command::SetPageCode { page: 1, code: None }).unwrap();
+    doc.apply(Command::SetPageCode { page: 1, code: None, group: None }).unwrap();
     assert_eq!(doc.site().pages[1].code, None);
     assert!(doc.undo());
     assert!(doc.site().pages[1].code.is_some());
@@ -671,10 +671,29 @@ fn set_page_code_sets_replaces_and_clears_a_pages_code() {
 #[test]
 fn the_commands_are_data_in_the_shape_agents_write() {
     let value = serde_json::json!({"command": "setIsland", "path": [0, 1], "source": "x"});
-    assert_eq!(serde_json::from_value::<Command>(value).unwrap(), Command::SetIsland { path: vec![0, 1], source: "x".into() });
+    assert_eq!(serde_json::from_value::<Command>(value).unwrap(), Command::SetIsland { path: vec![0, 1], source: "x".into(), group: None });
     let value = serde_json::json!({"command": "setPageCode", "page": 0, "code": {"syntax": "vue", "source": "<!-- webcraft:content -->"}});
     assert_eq!(
         serde_json::from_value::<Command>(value).unwrap(),
-        Command::SetPageCode { page: 0, code: Some(PageCode { syntax: IslandSyntax::Vue, source: "<!-- webcraft:content -->".into() }) }
+        Command::SetPageCode { page: 0, code: Some(PageCode { syntax: IslandSyntax::Vue, source: "<!-- webcraft:content -->".into() }), group: None }
     );
+}
+
+#[test]
+fn typing_in_code_with_one_group_is_one_undo_step() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::Add { parent: vec![0], index: 0, element: island("") }).unwrap();
+    for source in ["{", "{a", "{a}"] {
+        doc.apply(Command::SetIsland { path: vec![0, 0], source: source.into(), group: Some(7) }).unwrap();
+    }
+    assert!(doc.undo());
+    assert_eq!(source_at(&doc, &[0, 0]), "");
+    let marker = "<!-- webcraft:content -->";
+    doc.apply(Command::SetPageCode { page: 1, code: Some(PageCode { syntax: IslandSyntax::Vue, source: marker.into() }), group: None }).unwrap();
+    for script in ["<p>", "<p>1</p>"] {
+        let source = format!("{script}\n{marker}");
+        doc.apply(Command::SetPageCode { page: 1, code: Some(PageCode { syntax: IslandSyntax::Vue, source }), group: Some(8) }).unwrap();
+    }
+    assert!(doc.undo());
+    assert_eq!(doc.site().pages[1].code.as_ref().map(|c| c.source.as_str()), Some(marker));
 }

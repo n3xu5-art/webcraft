@@ -134,6 +134,8 @@ struct Node {
 
 enum Content {
     Nothing,
+    /// A code island: only what its syntax is called, never its source.
+    Code(&'static str),
     Text(String),
     /// An image: its alt text, or `None` when it is decorative.
     Image(Option<String>),
@@ -216,15 +218,15 @@ pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode
     let text = resolve(site, Some(&site.theme.text), mode).unwrap_or(Color32::BLACK);
     let page_colour = resolve(site, Some(&site.theme.page), mode).unwrap_or(Color32::WHITE);
     colours(site, mode, &page.body, &mut Vec::new(), text, &mut inherited);
-    let kinds = tags::all(&page.slug);
 
     let mut height: f64 = 0.0;
     let mut items = Vec::with_capacity(placed.len());
     for placed in placed {
         let (Some(element), Some(from)) = (element_at(&page.body, &placed.path), inherited.get(&placed.path)) else { continue };
         height = height.max(placed.y + placed.h);
-        let kind = kinds.iter().find(|(_, tag)| tags::same_kind(tag, &element.tag)).map_or("", |(name, _)| *name);
+        let kind = tags::kind_name(&element.tag).unwrap_or("");
         let content = match &element.tag {
+            Tag::Island { syntax, .. } => Content::Code(tags::syntax_label(*syntax)),
             Tag::Img { alt, .. } => Content::Image(match alt {
                 Alt::Text(text) => Some(text.clone()),
                 Alt::Decorative => None,
@@ -257,7 +259,14 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
     let text = element.text.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let alt = alt.map(str::trim).filter(|t| !t.is_empty());
     let name = Some(element.name.trim()).filter(|t| !t.is_empty());
-    let label = text.or(alt).or(name).unwrap_or(kind).to_owned();
+    let label = match &element.tag {
+        // Starts with what the code is called, then the layer name; never the source.
+        Tag::Island { syntax, .. } => match name {
+            Some(name) => format!("{}: {name}", tags::syntax_label(*syntax)),
+            None => tags::syntax_label(*syntax).to_owned(),
+        },
+        _ => text.or(alt).or(name).unwrap_or(kind).to_owned(),
+    };
     let (role, level) = match &element.tag {
         Tag::Header => (Role::Banner, None),
         Tag::Nav => (Role::Navigation, None),
@@ -286,10 +295,10 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
 }
 
 /// What the status line says about a selected element: its role and name, `heading level 1, Title`.
-pub(crate) fn describe(element: &Element, slug: &str) -> String {
+pub(crate) fn describe(element: &Element) -> String {
     let role = match &element.tag {
         Tag::Heading(level) => format!("{} {}", tr("heading level"), (*level).clamp(1, 6)),
-        tag => tags::all(slug).iter().find(|(_, t)| tags::same_kind(t, tag)).map_or_else(String::new, |(name, _)| name.to_lowercase()),
+        tag => tags::kind_name(tag).map_or_else(String::new, str::to_lowercase),
     };
     let alt = match &element.tag {
         Tag::Img { alt: Alt::Text(text), .. } => Some(text.trim()).filter(|t| !t.is_empty()),
@@ -615,7 +624,7 @@ impl App {
             if let Some(background) = item.background {
                 painter.rect_filled(rect, 0.0, background);
             }
-            draw_content(&painter, item, rect, scale);
+            draw_content(&painter, item, rect, scale, item.background.unwrap_or(page.page));
         }
 
         // Outlines and the label above the selection.
@@ -879,6 +888,18 @@ pub(crate) fn accent(ui: &Ui) -> Color32 {
     if ui.visuals().dark_mode { selection.bg_fill } else { selection.stroke.color }
 }
 
+/// The darker and the paler ink of a code island's edge and label.
+const CODE_INK_DARK: Color32 = Color32::from_rgb(0x2a, 0x10, 0x60);
+const CODE_INK_PALE: Color32 = Color32::from_rgb(0xef, 0xe6, 0xff);
+
+/// The ink a code island is drawn in on `ground`: whichever of two violets contrasts more, which
+/// is at least 3:1 on any ground, so the edge reads in both themes.
+pub(crate) fn code_ink(ground: Color32) -> Color32 {
+    let ground = colour_of(ground);
+    let ratio = |ink: Color32| webcraft_model::contrast(colour_of(ink), ground);
+    if ratio(CODE_INK_DARK) >= ratio(CODE_INK_PALE) { CODE_INK_DARK } else { CODE_INK_PALE }
+}
+
 /// A dashed outline.
 fn dashed(painter: &egui::Painter, rect: Rect, colour: Color32) {
     let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
@@ -898,11 +919,33 @@ fn bounds(rect: Rect) -> accesskit::Rect {
 }
 
 /// An element's text, or an image's grey box and alt text, in `rect` (already scaled).
-fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32) {
+fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, ground: Color32) {
     let size = (item.placed.font_size as f32 * scale).max(1.0);
     let line = size * LINE_HEIGHT as f32;
     match &item.content {
         Content::Nothing => {}
+        Content::Code(label) => {
+            // A tinted box with a solid double edge (a drawn box's edge is dashed), and what the
+            // code is called. Nothing of its source reaches the canvas.
+            let ink = code_ink(ground);
+            painter.rect_filled(rect, 0.0, ink.gamma_multiply(0.08));
+            painter.rect_stroke(rect, 0.0, Stroke::new(2.0, ink), StrokeKind::Inside);
+            let inner = rect.shrink(4.0 * scale.max(0.5));
+            if inner.is_positive() {
+                painter.rect_stroke(inner, 0.0, Stroke::new(1.0, ink), StrokeKind::Inside);
+            }
+            let margin = 8.0 * scale.max(0.5);
+            paint_text(
+                painter,
+                label,
+                rect.min + vec2(margin, margin),
+                (rect.width() - 2.0 * margin).max(0.0),
+                size.max(8.0),
+                line.max(10.0),
+                ink,
+                false,
+            );
+        }
         Content::Text(text) => {
             // Where the preview laid the text out, moved into the element's scaled rectangle.
             let Some(boxed) = item.placed.text else { return };
@@ -953,6 +996,20 @@ mod tests {
         assert_eq!(resolve(&site, None, Mode::Light), None);
         site.tokens.clear();
         assert_eq!(resolve(&site, Some(&Paint::Token("brand".into())), Mode::Light), None);
+    }
+
+    #[test]
+    fn a_code_islands_ink_has_three_to_one_on_every_ground() {
+        let mut worst = f64::MAX;
+        for grey in 0..=255u8 {
+            let ground = Color32::from_gray(grey);
+            let ratio = webcraft_model::contrast(colour_of(code_ink(ground)), colour_of(ground));
+            worst = worst.min(ratio);
+        }
+        assert!(worst >= 3.0, "the worst grey gives {worst}");
+        let white = webcraft_model::contrast(colour_of(code_ink(Color32::WHITE)), colour_of(Color32::WHITE));
+        let dark = webcraft_model::contrast(colour_of(code_ink(Color32::from_gray(0x12))), colour_of(Color32::from_gray(0x12)));
+        assert!(white >= 4.5 && dark >= 4.5, "{white} {dark}");
     }
 
     #[test]
@@ -1007,12 +1064,12 @@ mod tests {
     fn the_status_names_the_role_and_the_name() {
         use webcraft_model::Href;
         let mut title = Element::new(Tag::Heading(1), "Title").with_text("Plain files you own");
-        assert_eq!(describe(&title, "index"), "heading level 1, Title");
+        assert_eq!(describe(&title), "heading level 1, Title");
         title.name.clear();
-        assert_eq!(describe(&title, "index"), "heading level 1, Plain files you own");
+        assert_eq!(describe(&title), "heading level 1, Plain files you own");
         let hero = Element::new(Tag::Img { src: String::new(), alt: Alt::Text("A page".into()) }, "Hero");
-        assert_eq!(describe(&hero, "index"), "image, A page");
+        assert_eq!(describe(&hero), "image, A page");
         let link = Element::new(Tag::A { href: Href::Page("index".into()) }, "");
-        assert_eq!(describe(&link, "index"), "link");
+        assert_eq!(describe(&link), "link");
     }
 }

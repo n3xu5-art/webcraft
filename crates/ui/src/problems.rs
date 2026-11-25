@@ -13,7 +13,7 @@ use crate::App;
 use crate::canvas;
 use crate::layers::element_at;
 use crate::listbox::{Event, ListBox};
-use crate::tr;
+use crate::{tags, tr};
 
 /// One problem, as the list shows it and as it takes you there.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,8 +90,15 @@ fn sentence(title: &str, problem: &Problem) -> String {
         Problem::EmptyLink { .. } => format!("{title}: {}", tr("a link has no text and no image alt text.")),
         Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
         Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
-        // The editor words these in WC-14b2; until then the sentence is the check's own.
-        Problem::Island { .. } | Problem::CodeRuns { .. } => problem.to_string(),
+        Problem::Island { syntax, .. } => format!("{title}: {} {} {}", tr("holds"), tags::syntax_label(*syntax), tr("WebCraft can't check.")),
+        Problem::CodeRuns { islands, pages } => {
+            let n = islands.saturating_add(*pages);
+            if n == 1 {
+                tr("This site holds 1 piece of code; it runs when an exported project is built.").to_owned()
+            } else {
+                format!("{} {n} {}", tr("This site holds"), tr("pieces of code; they run when an exported project is built."))
+            }
+        }
         Problem::LowContrast { mode, ratio, .. } => {
             let mode = match mode {
                 Mode::Light => tr("light mode"),
@@ -267,10 +274,9 @@ impl App {
         // announcement doesn't mention.
         let page = self.doc.open_page();
         let title = page.map(|p| p.title.clone()).unwrap_or_default();
-        let slug = page.map(|p| p.slug.clone()).unwrap_or_default();
         let element = path.as_ref().and_then(|p| page.and_then(|page| element_at(&page.body, p)));
         self.status = match element {
-            Some(element) => format!("{}: {title}. {}: {}", tr("Opened page"), tr("Selected"), canvas::describe(element, &slug)),
+            Some(element) => format!("{}: {title}. {}: {}", tr("Opened page"), tr("Selected"), canvas::describe(element)),
             None => format!("{}: {title}", tr("Opened page")),
         };
     }

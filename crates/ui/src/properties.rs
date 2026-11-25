@@ -10,12 +10,13 @@ use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
 use egui::accesskit::Role;
-use egui::{Button, DragValue, Id, Key, Label, RichText, ScrollArea, TextEdit, Ui};
+use egui::text::LayoutJob;
+use egui::{Button, DragValue, Id, Key, Label, RichText, ScrollArea, TextEdit, TextStyle, Ui};
 use webcraft_edit::{Command, ElementPath};
 use webcraft_export::runs_code;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Direction, Element, Grid, Href, Layout, Length, MAX_DRAWN, Mode, Overrides, Rect as Drawn, Scope, Site, Stack, Style,
-    Tag, Track,
+    Align, Alt, Breakpoint, Direction, Element, Grid, Href, IslandSyntax, Layout, Length, MAX_DRAWN, Mode, Overrides, PageCode, Rect as Drawn, Scope,
+    Site, Stack, Style, Tag, Track,
 };
 use webcraft_style::{effective_layout, effective_width};
 
@@ -34,6 +35,8 @@ const FONT_PX: RangeInclusive<f64> = 1.0..=400.0;
 /// it is first made fixed.
 const FONT_START: f64 = 16.0;
 const SIZE_START: f64 = 100.0;
+/// How many lines tall a code field is before it scrolls.
+const CODE_ROWS: usize = 10;
 const LEFT_QUOTE: char = '“';
 const RIGHT_QUOTE: char = '”';
 
@@ -63,12 +66,39 @@ pub struct PropertiesState {
     pickers: PickerState,
     /// What the above belongs to: the document, the element and the breakpoint.
     context: Option<(u64, ElementPath, Option<String>)>,
+    /// Code the document refused as typed, kept so the field goes on showing it beside the sentence.
+    refused: Option<Refused>,
+    /// Give the Page code syntax box the keyboard this frame (after the question about removing it).
+    focus_page_syntax: bool,
+}
+
+/// What a code field belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Owner {
+    /// The code island at this path of the open page.
+    Island(ElementPath),
+    /// The code of the page at this index.
+    Page(usize),
+}
+
+/// Code that was typed and refused: the field shows `text` and `why` for as long as the code it
+/// would have replaced, `base`, is still what the document holds.
+struct Refused {
+    owner: Owner,
+    base: String,
+    text: String,
+    why: String,
 }
 
 impl PropertiesState {
     /// Gives the "Lay out…" button the keyboard on the next frame (after the Lay out dialog).
     pub(crate) fn focus_lay_out(&mut self) {
         self.focus_lay_out = true;
+    }
+
+    /// Gives the Page code syntax box the keyboard on the next frame.
+    pub(crate) fn focus_page_syntax(&mut self) {
+        self.focus_page_syntax = true;
     }
 
     /// Gives the Tag box the keyboard on the next frame (after the image question).
@@ -109,6 +139,8 @@ enum Edit {
     AskImage,
     Name(String, u64),
     Text(Option<String>, u64),
+    /// The source of the selected code island, as typed.
+    Island(String, u64),
     Alt(Alt),
     Href(Href),
     Heads(Scope),
@@ -127,6 +159,20 @@ enum Edit {
     /// Goes back to the value of smaller widths for one field.
     Clear(Field),
     Say(String),
+}
+
+/// One change the Page code group asks for.
+enum PageEdit {
+    /// A syntax chosen, or `None` for no code.
+    Syntax(Option<IslandSyntax>),
+    /// The source, as typed.
+    Source(String, u64),
+}
+
+/// What the Page code group needs to know about the open page.
+struct PageFacts {
+    index: usize,
+    code: Option<PageCode>,
 }
 
 /// What the form needs to know about the selection.
@@ -196,10 +242,19 @@ impl App {
         let nothing = tr("Select an element in Layers to see its properties.");
         let selected = self.doc.selection().cloned();
         let element = selected.as_ref().and_then(|path| self.doc.open_page().and_then(|page| element_at(&page.body, path))).cloned();
+        let page = PageFacts { index: self.doc.page(), code: self.doc.open_page().and_then(|p| p.code.clone()) };
         let (Some(path), Some(element)) = (selected, element) else {
-            ui.label(nothing);
+            let mut page_edits = Vec::new();
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.label(nothing);
+                page_code_group(ui, &mut self.props, &page, &mut page_edits);
+            });
+            for edit in page_edits {
+                self.run_page_code(edit);
+            }
             return;
         };
+        let island = matches!(element.tag, Tag::Island { .. });
         let mut breakpoints = self.doc.site().breakpoints.clone();
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
         // The width the edits go to is the canvas width: the breakpoint it is in, or all widths.
@@ -213,15 +268,22 @@ impl App {
         let site = self.doc.site();
 
         let mut edits = Vec::new();
+        let mut page_edits = Vec::new();
         let mut width = None;
         let state = &mut self.props;
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
             drawn_group(ui, state, &facts, &mut edits);
-            layout_group(ui, state, &facts, &mut edits);
+            // Code has no layout of its own and writes no style: its source is all of it.
+            if !island {
+                layout_group(ui, state, &facts, &mut edits);
+            }
             size_group(ui, state, &facts, &mut edits);
-            style_group(ui, state, &facts, site, mode, &mut edits);
+            if !island {
+                style_group(ui, state, &facts, site, mode, &mut edits);
+            }
+            page_code_group(ui, state, &page, &mut page_edits);
         });
         if let Some(width) = width {
             self.canvas.set_width(width);
@@ -232,6 +294,57 @@ impl App {
                 Edit::MakeDrawing => self.make_drawing(&ctx, &path),
                 Edit::LayOut => self.open_layout_dialog(&ctx, Back::Button),
                 edit => self.run(&path, edit),
+            }
+        }
+        for edit in page_edits {
+            self.run_page_code(edit);
+        }
+    }
+
+    /// Turns one change of the Page code group into a command on the open page.
+    fn run_page_code(&mut self, edit: PageEdit) {
+        let index = self.doc.page();
+        let Some(code) = self.doc.open_page().map(|page| page.code.clone()) else { return };
+        match (edit, code) {
+            // Asks first: the code is the person's work.
+            (PageEdit::Syntax(None), Some(_)) => self.ask_remove_page_code(index),
+            (PageEdit::Syntax(None), None) => {}
+            // A first syntax starts as its marker line alone.
+            (PageEdit::Syntax(Some(syntax)), None) => {
+                self.set_page_code(index, Some(PageCode { syntax, source: syntax.marker().to_owned() }), None, None);
+            }
+            // Another syntax keeps the code and writes the new marker where the old one stood.
+            (PageEdit::Syntax(Some(syntax)), Some(old)) => {
+                if syntax != old.syntax {
+                    let source = swap_marker(&old, syntax);
+                    self.set_page_code(index, Some(PageCode { syntax, source }), None, None);
+                }
+            }
+            (PageEdit::Source(source, group), Some(old)) => {
+                let base = old.source.clone();
+                self.set_page_code(index, Some(PageCode { syntax: old.syntax, source }), Some(base), Some(group));
+            }
+            (PageEdit::Source(..), None) => {}
+        }
+    }
+
+    /// Sets (`Some`) or clears (`None`) the code of the page at `index`. When the source typed is
+    /// refused, `typed_over` is the source it would have replaced: the field keeps the typed text
+    /// and the sentence.
+    pub(crate) fn set_page_code(&mut self, index: usize, code: Option<PageCode>, typed_over: Option<String>, group: Option<u64>) {
+        let typed = code.as_ref().map(|c| c.source.clone());
+        let title = self.doc.site().pages.get(index).map(|p| p.title.clone()).unwrap_or_default();
+        match self.apply(Command::SetPageCode { page: index, code, group }) {
+            Ok(()) => {
+                self.props.refused = None;
+                self.status = format!("{} {title}", tr("Changed the code of page"));
+            }
+            Err(why) => {
+                let why = why.to_string();
+                if let (Some(base), Some(text)) = (typed_over, typed) {
+                    self.props.refused = Some(Refused { owner: Owner::Page(index), base, text, why: why.clone() });
+                }
+                self.status = format!("{} {why}", tr("Couldn't change the page:"));
             }
         }
     }
@@ -262,8 +375,10 @@ impl App {
         let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[] };
+        let owner = Owner::Island(path.clone());
         let path = path.clone();
         let mut replaced = None;
+        let mut typed_code = None;
         let command = match edit {
             Edit::Tag(tag) => Command::SetTag { path, tag },
             Edit::AskImage => {
@@ -272,6 +387,10 @@ impl App {
             }
             Edit::Name(name, group) => Command::SetName { path, name, group: Some(group) },
             Edit::Text(text, group) => Command::SetText { path, text, group: Some(group) },
+            Edit::Island(source, group) => {
+                typed_code = Some(source.clone());
+                Command::SetIsland { path, source, group: Some(group) }
+            }
             Edit::Alt(alt) => match &element.tag {
                 Tag::Img { src, .. } => Command::SetTag { path, tag: Tag::Img { src: src.clone(), alt } },
                 _ => return,
@@ -306,13 +425,40 @@ impl App {
         };
         match self.apply(command) {
             Ok(()) => {
+                if typed_code.is_some() {
+                    self.props.refused = None;
+                }
                 if let Some(sentence) = replaced {
                     self.status = sentence.to_owned();
                 }
             }
-            Err(why) => self.status = format!("{} {why}", tr("Couldn't change the page:")),
+            Err(why) => {
+                let why = why.to_string();
+                if let (Some(text), Tag::Island { source, .. }) = (typed_code, &element.tag) {
+                    self.props.refused = Some(Refused { owner, base: source.clone(), text, why: why.clone() });
+                }
+                self.status = format!("{} {why}", tr("Couldn't change the page:"));
+            }
         }
     }
+}
+
+/// `old`'s source with each line that holds only its marker holding `syntax`'s marker instead,
+/// at the same indent.
+fn swap_marker(old: &PageCode, syntax: IslandSyntax) -> String {
+    let marker = old.syntax.marker();
+    old.source
+        .split('\n')
+        .map(|line| {
+            if line.trim() == marker {
+                let indent = &line[..line.len() - line.trim_start().len()];
+                format!("{indent}{}", syntax.marker())
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// What the status line says when a drawing is given a layout and so stops being one.
@@ -443,6 +589,45 @@ fn text_as_typed(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, la
     response.changed().then_some(text)
 }
 
+/// A multi-line field for code, in the monospace font, without wrapping (a sideways scroll instead:
+/// where a line breaks is part of the code). It applies as you type, as the Text field does; when
+/// the document refuses what was typed, the field goes on showing it, with the sentence under it.
+/// The text is never read, only shown.
+fn code_field(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label: &'static str, owner: &Owner, current: &str) -> Option<String> {
+    let kept = state.refused.as_ref().filter(|r| r.owner == *owner && r.base == current);
+    let (mut text, why) = match kept {
+        Some(r) => (r.text.clone(), Some(r.why.clone())),
+        None => (current.to_owned(), None),
+    };
+    let id = ui.make_persistent_id(("webcraft-text", key));
+    let name = ui.label(label);
+    let font = TextStyle::Monospace.resolve(ui.style());
+    let ink = ui.visuals().text_color();
+    let wide = ui.available_width();
+    let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+        let job = LayoutJob::simple(buf.as_str().to_owned(), font.clone(), ink, f32::INFINITY);
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let response = ScrollArea::horizontal()
+        .id_salt(("webcraft-code-scroll", key))
+        .show(ui, |ui| {
+            ui.add(
+                TextEdit::multiline(&mut text).id(id).font(TextStyle::Monospace).layouter(&mut layouter).desired_rows(CODE_ROWS).desired_width(wide),
+            )
+        })
+        .inner
+        .labelled_by(name.id);
+    // Each stay in the field is one typing group: one undo step, as for text.
+    if response.gained_focus() {
+        state.new_group();
+    }
+    if let Some(why) = why {
+        ui.label(RichText::new(why).color(ui.visuals().error_fg_color));
+    }
+    state.live_focus = state.live_focus || response.has_focus();
+    response.changed().then_some(text)
+}
+
 /// A number field: type, use the arrow keys or drag. The edit is returned once, on Enter, when
 /// the keyboard leaves it, at the end of a drag, or for each arrow key step; while it is dragged
 /// the field shows the value being dragged.
@@ -497,7 +682,9 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
     group(ui, tr("Element"), |ui| {
         note(ui, tr("Same at every width."));
         let element = facts.element;
-        let entries = tags::all(facts.open_slug);
+        let island = matches!(element.tag, Tag::Island { .. });
+        // A code island is never chosen as a tag and never turns into another: its box lists only itself.
+        let entries = if island { vec![(tags::island_name(), element.tag.clone())] } else { tags::all(facts.open_slug) };
         let before = entries.iter().position(|(_, tag)| tags::same_kind(tag, &element.tag)).unwrap_or(0);
         let mut selected = before;
         let shown =
@@ -505,7 +692,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 let mut chosen = false;
                 for (i, (label, _)) in entries.iter().enumerate() {
                     // A tag the element can't become stays in the list, said as well as greyed.
-                    let refusal = facts.tag_fits.get(i).and_then(|answer| answer.as_ref().err());
+                    let refusal = facts.tag_fits.get(i).filter(|_| !island).and_then(|answer| answer.as_ref().err());
                     let option = ui.add_enabled(refusal.is_none(), Button::selectable(i == selected, *label));
                     if let Some(why) = refusal {
                         ui.ctx().accesskit_node_builder(option.id, |node| node.set_description(why.as_str()));
@@ -541,12 +728,21 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         if let Some(name) = text_as_typed(state, ui, "name", tr("Name"), &element.name, 1) {
             edits.push(Edit::Name(name, state.group));
         }
-        if !matches!(element.tag, Tag::Img { .. })
+        if !matches!(element.tag, Tag::Img { .. } | Tag::Island { .. })
             && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
         }
         match &element.tag {
+            Tag::Island { syntax, source } => {
+                ui.label(format!("{}: {}", tr("Syntax"), tags::syntax_name(*syntax)));
+                let owner = state.context.as_ref().map(|c| Owner::Island(c.1.clone()));
+                if let Some(owner) = owner
+                    && let Some(typed) = code_field(state, ui, "island", tr("Island source"), &owner, source)
+                {
+                    edits.push(Edit::Island(typed, state.group));
+                }
+            }
             Tag::Img { alt, .. } => alt_fields(ui, state, alt, edits),
             Tag::A { href } => link_fields(ui, state, facts, href, edits),
             Tag::Th { scope } => {
@@ -557,6 +753,38 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 }
             }
             _ => {}
+        }
+    });
+}
+
+/// The open page's own section: the code around its content, with the syntax it is written in (or
+/// none) and the source.
+fn page_code_group(ui: &mut Ui, state: &mut PropertiesState, page: &PageFacts, edits: &mut Vec<PageEdit>) {
+    group(ui, tr("Page code"), |ui| {
+        note(
+            ui,
+            tr(
+                "The text around this page's content in a framework's file, kept as it is. The line with the marker is where the page's content goes.",
+            ),
+        );
+        let mut entries = vec![tr("None")];
+        entries.extend(IslandSyntax::ALL.iter().map(|syntax| tags::syntax_name(*syntax)));
+        let before = page.code.as_ref().and_then(|c| IslandSyntax::ALL.iter().position(|s| *s == c.syntax)).map_or(0, |at| at.saturating_add(1));
+        let mut selected = before;
+        let response =
+            craft_ui::ComboBox::new("webcraft-page-code-syntax", tr("Page code syntax"))
+                .show_index(ui, &mut selected, entries.len(), |i| entries.get(i).copied().unwrap_or_default());
+        if std::mem::take(&mut state.focus_page_syntax) {
+            response.request_focus();
+        }
+        if response.changed() && selected != before {
+            edits.push(PageEdit::Syntax(selected.checked_sub(1).and_then(|at| IslandSyntax::ALL.get(at)).copied()));
+        }
+        if let Some(code) = &page.code {
+            ui.label(format!("{}: {}", tr("The marker line"), code.syntax.marker()));
+            if let Some(typed) = code_field(state, ui, "page-code", tr("Page code source"), &Owner::Page(page.index), &code.source) {
+                edits.push(PageEdit::Source(typed, state.group));
+            }
         }
     });
 }

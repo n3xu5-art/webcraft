@@ -48,6 +48,8 @@ pub const ELEMENT_MOVE_IN: &str = "element.move_in";
 pub const INSERT: &str = "insert.";
 /// Insert → Box…: a box drawn in a drawing. Not a number, so it is matched before [`INSERT`].
 pub const INSERT_BOX: &str = "insert.box";
+/// Insert → Code island…: asks the syntax, then adds an empty island. Not a number either.
+pub const INSERT_ISLAND: &str = "insert.island";
 pub const HELP_ABOUT: &str = "help.about";
 pub const APP_QUIT: &str = "app.quit";
 /// `file.open_recent.0` to `file.open_recent.4`: the index of the file in the recent list.
@@ -209,6 +211,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
         .collect();
     inserts.push(Node::Separator);
     inserts.push(item(INSERT_BOX, tr("Drawn box…")));
+    inserts.push(item(INSERT_ISLAND, tr("Code island…")));
     let insert = Menu::new(tr("Insert"), inserts);
     let site = Menu::new(
         tr("Site"),
@@ -253,6 +256,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
                 s.enabled = state.has_selection && state.fits.element_ok(id);
             }
             INSERT_BOX => s.enabled = state.can_draw,
+            INSERT_ISLAND => s.enabled = state.fits.island_ok(),
             _ if id.starts_with(INSERT) => {
                 s.enabled = id.strip_prefix(INSERT).and_then(|n| n.parse::<usize>().ok()).is_some_and(|index| state.fits.insert_ok(index));
             }

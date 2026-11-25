@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use webcraft_export::Styles;
 use webcraft_export::into::Plan;
-use webcraft_export::targets::Target;
+use webcraft_export::targets::{Report, Target};
 use webcraft_model::Site;
 
 use crate::tr;
@@ -73,11 +73,13 @@ pub trait Files {
     /// Writes a file, or says why it can't.
     fn write(&mut self, path: &Path, text: &str) -> Result<(), String>;
     /// Writes the site as `target` (plain HTML and CSS files, or a project for a template system) into
-    /// `dir`; the number of files written.
-    fn write_site(&mut self, dir: &Path, site: &Site, target: Target, styles: Styles) -> Result<usize, String>;
+    /// `dir`; the number of files written, and the export's report of what stayed behind (code kept
+    /// in the site file, declarations with no utility class).
+    fn write_site(&mut self, dir: &Path, site: &Site, target: Target, styles: Styles) -> Result<(usize, Report), String>;
     /// Works out what writing the site as `target` into the existing project folder `dir` would do
-    /// (`webcraft_export::into::plan_site`), writing nothing. The default says it can't be done here.
-    fn plan_into(&mut self, _dir: &Path, _site: &Site, _target: Target, _styles: Styles) -> Result<Plan, String> {
+    /// (`webcraft_export::into::plan_site`), writing nothing; with the export's report. The default says
+    /// it can't be done here.
+    fn plan_into(&mut self, _dir: &Path, _site: &Site, _target: Target, _styles: Styles) -> Result<(Plan, Report), String> {
         Err(tr("Writing into a project isn't available here.").to_owned())
     }
     /// Writes a plan `plan_into` made (`webcraft_export::into::apply`); the number of files written.

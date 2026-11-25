@@ -579,8 +579,8 @@ fn the_site_and_styles_are_recorded_and_a_site_helper_plans_the_same() {
     let s = Scratch::new("site-helper");
     let project = s.project();
     let site: Site = slice::slice_site();
-    let (plan, unmapped) = into::plan_site(&site, &project, Target::Hugo, webcraft_export::Styles::Plain).expect("plans");
-    assert!(unmapped.is_empty());
+    let (plan, report) = into::plan_site(&site, &project, Target::Hugo, webcraft_export::Styles::Plain).expect("plans");
+    assert!(report.unmapped.is_empty() && report.kept_code.is_empty());
     assert_eq!(plan.manifest().target, "hugo");
     assert_eq!(plan.manifest().styles, "plain");
     assert_eq!(plan.manifest().site, site.name);

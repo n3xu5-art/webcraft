@@ -48,6 +48,9 @@ pub struct Log {
     pub told: Vec<String>,
     /// Make `write` fail with this.
     pub write_fails: Option<String>,
+    /// Declarations with no utility class, added to the report of every plan (the table has a
+    /// utility for all the model can hold, so a test says one).
+    pub unmapped: Vec<webcraft_export::tailwind::Unmapped>,
 }
 
 impl Log {
@@ -102,11 +105,19 @@ impl Files for Fake {
         log.written.push((path.to_owned(), text.to_owned()));
         Ok(())
     }
-    fn write_site(&mut self, dir: &Path, site: &Site, target: webcraft_ui::Target, styles: webcraft_ui::Styles) -> Result<usize, String> {
+    fn write_site(
+        &mut self,
+        dir: &Path,
+        site: &Site,
+        target: webcraft_ui::Target,
+        styles: webcraft_ui::Styles,
+    ) -> Result<(usize, webcraft_export::targets::Report), String> {
         self.0.borrow_mut().exports.push(dir.to_owned());
         self.0.borrow_mut().targets.push(target);
         self.0.borrow_mut().styles.push(styles);
-        webcraft_export::targets::export_styled(site, target, styles).map(|(files, _)| files.len()).map_err(|e| e.to_string())
+        let (files, mut report) = webcraft_export::targets::export_report(site, target, styles).map_err(|e| e.to_string())?;
+        report.unmapped.extend(self.0.borrow().unmapped.clone());
+        Ok((files.len(), report))
     }
     fn plan_into(
         &mut self,
@@ -114,9 +125,11 @@ impl Files for Fake {
         site: &Site,
         target: webcraft_ui::Target,
         styles: webcraft_ui::Styles,
-    ) -> Result<webcraft_export::into::Plan, String> {
+    ) -> Result<(webcraft_export::into::Plan, webcraft_export::targets::Report), String> {
         self.0.borrow_mut().plans.push(dir.to_owned());
-        webcraft_export::into::plan_site(site, dir, target, styles).map(|(plan, _)| plan).map_err(|e| e.to_string())
+        let (plan, mut report) = webcraft_export::into::plan_site(site, dir, target, styles).map_err(|e| e.to_string())?;
+        report.unmapped.extend(self.0.borrow().unmapped.clone());
+        Ok((plan, report))
     }
     fn write_into(&mut self, plan: &webcraft_export::into::Plan) -> Result<usize, String> {
         let written = webcraft_export::into::apply(plan).map(|w| w.files.len()).map_err(|e| e.to_string())?;

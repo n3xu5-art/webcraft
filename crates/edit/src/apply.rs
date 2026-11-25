@@ -17,6 +17,9 @@ pub(crate) enum Kind {
     Text,
     Name,
     Drawn,
+    Island,
+    /// A page's code; its typing's path is the page's index alone.
+    PageCode,
 }
 
 /// A typing command that the next one may merge with: its kind, its path and its group.
@@ -31,7 +34,7 @@ impl Document {
     /// Applies a command to the open page, or refuses it and changes nothing.
     ///
     /// On success the document is dirty and its revision goes up. Unless the command merges with
-    /// the one before (a `SetText`, `SetName` or `SetDrawn` with the same group, path and kind), a snapshot of
+    /// the one before (a `SetText`, `SetName`, `SetDrawn`, `SetIsland` or `SetPageCode` with the same group, path and kind), a snapshot of
     /// the site is kept first, so one undo step takes back one command.
     pub fn apply(&mut self, command: Command) -> Result<(), EditError> {
         validate(self, &command)?;
@@ -69,6 +72,8 @@ fn typing_of(command: &Command) -> Option<Typing> {
         Command::SetText { path, group: Some(group), .. } => Some(Typing { kind: Kind::Text, path: path.clone(), group: *group }),
         Command::SetName { path, group: Some(group), .. } => Some(Typing { kind: Kind::Name, path: path.clone(), group: *group }),
         Command::SetDrawn { path, group: Some(group), .. } => Some(Typing { kind: Kind::Drawn, path: path.clone(), group: *group }),
+        Command::SetIsland { path, group: Some(group), .. } => Some(Typing { kind: Kind::Island, path: path.clone(), group: *group }),
+        Command::SetPageCode { page, group: Some(group), .. } => Some(Typing { kind: Kind::PageCode, path: vec![*page], group: *group }),
         _ => None,
     }
 }
@@ -88,7 +93,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetWidth { path, .. }
         | Command::SetHeight { path, .. }
         | Command::SetStyle { path, .. } => element_exists(doc, path),
-        Command::SetIsland { path, source } => {
+        Command::SetIsland { path, source, .. } => {
             let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
             if !matches!(el.tag, Tag::Island { .. }) {
                 return Err(EditError::NotAnIsland(path.clone()));
@@ -98,7 +103,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
                 None => Ok(()),
             }
         }
-        Command::SetPageCode { page, code } => {
+        Command::SetPageCode { page, code, .. } => {
             page_exists(&doc.site, *page)?;
             match code.as_ref().and_then(page_code_error) {
                 Some(why) => Err(EditError::Code(CodeError {
@@ -294,13 +299,13 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         Command::SetText { path, text, .. } => {
             doc.element_mut(&path)?.text = text;
         }
-        Command::SetIsland { path, source } => {
+        Command::SetIsland { path, source, .. } => {
             let el = doc.element_mut(&path)?;
             if let Tag::Island { source: held, .. } = &mut el.tag {
                 *held = source;
             }
         }
-        Command::SetPageCode { page, code } => {
+        Command::SetPageCode { page, code, .. } => {
             doc.site.pages.get_mut(page).ok_or(EditError::NoPage(page))?.code = code;
         }
         Command::SetLayout { path, layout } => {

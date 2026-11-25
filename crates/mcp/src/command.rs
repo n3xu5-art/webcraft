@@ -56,13 +56,13 @@ pub fn command_schema() -> Value {
         ),
         command(
             "setIsland",
-            json!({"path": p(), "source": string("The code, as text; at most 65536 bytes.")}),
+            json!({"path": p(), "source": string("The code, as text; at most 65536 bytes."), "group": group()}),
             &["path", "source"],
             "Sets the source of a code island; refused for any other element.",
         ),
         command(
             "setPageCode",
-            json!({"page": index("The page."), "code": nullable(def("pageCode"))}),
+            json!({"page": index("The page."), "code": nullable(def("pageCode")), "group": group()}),
             &["page"],
             "Sets a page's code, or clears it with null; refused without exactly one marker line.",
         ),

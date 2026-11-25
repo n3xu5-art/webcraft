@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::tailwind::{Styles, Unmapped};
-use crate::targets::{Target, export_styled};
+use crate::tailwind::Styles;
+use crate::targets::{Report, Target, export_report};
 use crate::{ExportError, OutFile, Site};
 
 /// The folder in the project that is WebCraft's own.
@@ -535,12 +535,13 @@ pub fn plan_project(project: &Path, files: &[OutFile], meta: &Meta) -> Result<Pl
     plan(project, files, meta, previous.as_ref())
 }
 
-/// Exports `site` as `target` with `styles` and plans writing it into `project`. Also returns what
-/// the table of utility classes had no row for.
-pub fn plan_site(site: &Site, project: &Path, target: Target, styles: Styles) -> Result<(Plan, Vec<Unmapped>), IntoError> {
-    let (files, unmapped) = export_styled(site, target, styles)?;
+/// Exports `site` as `target` with `styles` and plans writing it into `project`. Also returns the
+/// export's report: what the table of utility classes had no row for, and the code the target did
+/// not write.
+pub fn plan_site(site: &Site, project: &Path, target: Target, styles: Styles) -> Result<(Plan, Report), IntoError> {
+    let (files, report) = export_report(site, target, styles)?;
     let meta = Meta { site: site.name.clone(), target: target.id().to_owned(), styles: styles.id().to_owned() };
-    Ok((plan_project(project, &files, &meta)?, unmapped))
+    Ok((plan_project(project, &files, &meta)?, report))
 }
 
 /// What [`apply`] wrote.

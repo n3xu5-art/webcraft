@@ -597,10 +597,10 @@ fn doc_with(first: Element) -> Document {
 #[test]
 fn set_island_on_another_element_is_refused() {
     let mut doc = Document::new(site());
-    let err = refused(&mut doc, Command::SetIsland { path: vec![0, 0], source: "x".into() });
+    let err = refused(&mut doc, Command::SetIsland { path: vec![0, 0], source: "x".into(), group: None });
     assert_eq!(err, EditError::NotAnIsland(vec![0, 0]));
     assert!(err.to_string().contains("not a piece of code"));
-    assert_eq!(refused(&mut doc, Command::SetIsland { path: vec![9], source: "x".into() }), EditError::NoElement(vec![9]));
+    assert_eq!(refused(&mut doc, Command::SetIsland { path: vec![9], source: "x".into(), group: None }), EditError::NoElement(vec![9]));
 }
 
 #[test]
@@ -610,7 +610,7 @@ fn island_source_over_the_cap_is_refused_by_add_and_set_island() {
     let err = refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: island(&long) });
     assert!(matches!(err, EditError::Code(_)), "{err:?}");
     let mut doc = doc_with(island("x"));
-    let err = refused(&mut doc, Command::SetIsland { path: vec![0, 0], source: long });
+    let err = refused(&mut doc, Command::SetIsland { path: vec![0, 0], source: long, group: None });
     assert!(matches!(&err, EditError::Code(c) if c.why.contains("65536")), "{err:?}");
 }
 
@@ -644,15 +644,15 @@ fn an_island_in_an_image_is_refused() {
 fn page_code_needs_its_page_one_marker_line_and_the_cap() {
     let mut doc = Document::new(site());
     let code = |source: &str| Some(PageCode { syntax: IslandSyntax::Jsx, source: source.into() });
-    assert_eq!(refused(&mut doc, Command::SetPageCode { page: 9, code: code("{/* webcraft:content */}") }), EditError::NoPage(9));
-    let err = refused(&mut doc, Command::SetPageCode { page: 0, code: code("no marker") });
+    assert_eq!(refused(&mut doc, Command::SetPageCode { page: 9, code: code("{/* webcraft:content */}"), group: None }), EditError::NoPage(9));
+    let err = refused(&mut doc, Command::SetPageCode { page: 0, code: code("no marker"), group: None });
     assert!(matches!(&err, EditError::Code(c) if c.why.contains("exactly one line") && c.page == "index"), "{err:?}");
     let two = "{/* webcraft:content */}\n{/* webcraft:content */}";
-    assert!(matches!(refused(&mut doc, Command::SetPageCode { page: 0, code: code(two) }), EditError::Code(_)));
+    assert!(matches!(refused(&mut doc, Command::SetPageCode { page: 0, code: code(two), group: None }), EditError::Code(_)));
     // The marker of another syntax is not this one's.
-    assert!(matches!(refused(&mut doc, Command::SetPageCode { page: 0, code: code("<!-- webcraft:content -->") }), EditError::Code(_)));
+    assert!(matches!(refused(&mut doc, Command::SetPageCode { page: 0, code: code("<!-- webcraft:content -->"), group: None }), EditError::Code(_)));
     let long = format!("{{/* webcraft:content */}}\n{}", "a".repeat(MAX_PAGE_CODE_BYTES));
-    let err = refused(&mut doc, Command::SetPageCode { page: 0, code: code(&long) });
+    let err = refused(&mut doc, Command::SetPageCode { page: 0, code: code(&long), group: None });
     assert!(matches!(&err, EditError::Code(c) if c.why.contains("1048576")), "{err:?}");
 }
 

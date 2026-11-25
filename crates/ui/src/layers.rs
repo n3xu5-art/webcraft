@@ -500,15 +500,12 @@ impl App {
         let element = self.doc.selection().and_then(|path| self.doc.open_page().and_then(|page| element_at(&page.body, path)));
         match element {
             Some(element) if !element.name.is_empty() => element.name.clone(),
-            Some(element) => tags::all("")
-                .into_iter()
-                .find(|(_, tag)| tags::same_kind(tag, &element.tag))
-                .map_or_else(|| tag_name(&element.tag), |(label, _)| label.to_owned()),
+            Some(element) => tags::kind_name(&element.tag).map_or_else(|| tag_name(&element.tag), str::to_owned),
             None => String::new(),
         }
     }
 
-    fn insert_element(&mut self, element: Element, label: &str) {
+    pub(crate) fn insert_element(&mut self, element: Element, label: &str) {
         let mut trial = Trial::new(self.doc.site(), self.doc.page(), self.doc.selection());
         let (command, at) = match trial.place(&element) {
             Ok(placed) => placed,

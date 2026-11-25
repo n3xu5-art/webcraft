@@ -1,12 +1,13 @@
 //! The tags a person can choose, in plain words: the list behind both the Insert menu and the
 //! Tag box of the properties. One list, so the two never disagree.
 
-use webcraft_model::{Alt, Href, Scope, Tag};
+use webcraft_model::{Alt, Href, IslandSyntax, Scope, Tag};
 
 use crate::tr;
 
-/// Every tag, in the order of `Tag`'s variants: the words people read and the tag an element
-/// starts as. `slug` is the open page's, which a new link points at. An image
+/// Every tag a person can choose, in the order of `Tag`'s variants: the words people read and the tag an element
+/// starts as. A code island is not among them: no element turns into one or back (it would lose
+/// its text or its source), and Insert → Code island… asks for its syntax first. `slug` is the open page's, which a new link points at. An image
 /// starts with a placeholder: it is only inserted once its alt text has been decided.
 pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
     vec![
@@ -50,5 +51,50 @@ pub fn same_kind(a: &Tag, b: &Tag) -> bool {
     match (a, b) {
         (Tag::Heading(x), Tag::Heading(y)) => x.clamp(&1, &6) == y.clamp(&1, &6),
         _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
+/// What a code island is called wherever a kind of element is named (the Tag box, the status line,
+/// the selection's label on the canvas).
+pub fn island_name() -> &'static str {
+    tr("Code island")
+}
+
+/// The words for an element's kind: the entry of [`all`] it matches, or "Code island".
+pub fn kind_name(tag: &Tag) -> Option<&'static str> {
+    if matches!(tag, Tag::Island { .. }) {
+        return Some(island_name());
+    }
+    all("").into_iter().find(|(_, t)| same_kind(t, tag)).map(|(name, _)| name)
+}
+
+/// What the language of an island or of a page's code is called: "JSX", "Vue template".
+pub fn syntax_name(syntax: IslandSyntax) -> &'static str {
+    match syntax {
+        IslandSyntax::Jsx => tr("JSX"),
+        IslandSyntax::SolidJsx => tr("Solid JSX"),
+        IslandSyntax::Vue => tr("Vue template"),
+        IslandSyntax::Svelte => tr("Svelte"),
+        IslandSyntax::Astro => tr("Astro"),
+        IslandSyntax::Nunjucks => tr("Nunjucks"),
+        IslandSyntax::Liquid => tr("Liquid"),
+        IslandSyntax::GoTemplate => tr("Go template"),
+        IslandSyntax::Jinja => tr("Jinja"),
+    }
+}
+
+/// What an island of this syntax is called on the canvas and in Problems: "JSX code". The one
+/// place these words are made, so the box, its node and the sentences never disagree.
+pub fn syntax_label(syntax: IslandSyntax) -> &'static str {
+    match syntax {
+        IslandSyntax::Jsx => tr("JSX code"),
+        IslandSyntax::SolidJsx => tr("Solid JSX code"),
+        IslandSyntax::Vue => tr("Vue template code"),
+        IslandSyntax::Svelte => tr("Svelte code"),
+        IslandSyntax::Astro => tr("Astro code"),
+        IslandSyntax::Nunjucks => tr("Nunjucks code"),
+        IslandSyntax::Liquid => tr("Liquid code"),
+        IslandSyntax::GoTemplate => tr("Go template code"),
+        IslandSyntax::Jinja => tr("Jinja code"),
     }
 }

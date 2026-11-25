@@ -20,6 +20,7 @@ use crate::drawing::BoxDialog;
 use crate::export_dialog::ExportDialog;
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::fits::FitsCache;
+use crate::island::{IslandDialog, RemoveCodeDialog};
 use crate::layers::{ImageDialog, LayersState, element_at};
 use crate::layout_dialog::{Back, LayoutDialog};
 use crate::pages::PagesState;
@@ -108,6 +109,10 @@ pub struct App {
     /// The Box dialog (Insert → Box…) and the Lay out dialog, while they are open.
     pub(crate) box_dialog: Option<BoxDialog>,
     pub(crate) layout_dialog: Option<LayoutDialog>,
+    /// The Code island dialog (Insert → Code island…) and the question before a page's code is
+    /// removed, while they are open.
+    pub(crate) island_dialog: Option<IslandDialog>,
+    pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
     /// The Preferences dialog, while it is open.
     pub(crate) prefs_dialog: Option<PrefsDialog>,
     /// The Export dialog, while it is open.
@@ -161,6 +166,8 @@ impl App {
             site_dialog: None,
             box_dialog: None,
             layout_dialog: None,
+            island_dialog: None,
+            remove_code_dialog: None,
             prefs_dialog: None,
             export_dialog: None,
             agents: AgentsState::default(),
@@ -235,6 +242,8 @@ impl App {
             || self.site_dialog.is_some()
             || self.box_dialog.is_some()
             || self.layout_dialog.is_some()
+            || self.island_dialog.is_some()
+            || self.remove_code_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.export_dialog.is_some()
     }
@@ -298,6 +307,7 @@ impl App {
             commands::VIEW_CODE => self.show_code = self.toggled(Region::Code, self.show_code),
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::INSERT_BOX => self.open_box_dialog(),
+            commands::INSERT_ISLAND => self.open_island_dialog(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
             commands::EDIT_PREFERENCES => self.open_preferences(),
             commands::SITE_ADD_PAGE
@@ -468,6 +478,8 @@ impl App {
         self.site_dialog = None;
         self.box_dialog = None;
         self.layout_dialog = None;
+        self.island_dialog = None;
+        self.remove_code_dialog = None;
         self.export_dialog = None;
         self.problem_state = ProblemsState::default();
         self.props = PropertiesState::default();
@@ -596,8 +608,9 @@ impl App {
     /// shows it in the Export dialog.
     fn plan_export_into(&mut self, dir: &Path, target: Format, styles: Styles) {
         match self.files.plan_into(dir, self.doc.site(), target, styles) {
-            Ok(plan) => {
-                self.export_dialog = Some(ExportDialog::review(target, styles, plan));
+            Ok((plan, report)) => {
+                let report = crate::export_dialog::report_sentences(self.doc.site(), &report);
+                self.export_dialog = Some(ExportDialog::review(target, styles, plan, report));
                 self.status = tr("Check what will be written, then choose Write the files.").to_owned();
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
@@ -606,7 +619,7 @@ impl App {
 
     /// Writes a plan the person has seen, then tells what was written and what was left alone: in a
     /// message, in the status line and in Problems.
-    pub(crate) fn write_export_into(&mut self, plan: &Plan) {
+    pub(crate) fn write_export_into(&mut self, plan: &Plan, stays: &[String]) {
         match self.files.write_into(plan) {
             Ok(count) => {
                 let written = written(count);
@@ -620,6 +633,7 @@ impl App {
                         message.push_str(sentence);
                     }
                 }
+                push_stays(&mut message, stays);
                 self.problem_state.export_report = kept.into_iter().map(crate::problems::NotKeptRow::about_no_page).collect();
                 if !self.problem_state.export_report.is_empty() {
                     self.show_problems = true;
@@ -633,9 +647,10 @@ impl App {
 
     fn export_to(&mut self, dir: &Path, target: Format, styles: Styles) {
         match self.files.write_site(dir, self.doc.site(), target, styles) {
-            Ok(count) => {
+            Ok((count, report)) => {
                 let written = written(count);
                 let mut message = written.clone();
+                push_stays(&mut message, &crate::export_dialog::report_sentences(self.doc.site(), &report));
                 let problems = self.doc.problems();
                 if !problems.is_empty() {
                     message.push_str(". ");
@@ -739,6 +754,8 @@ impl App {
         self.site_modal(&ctx);
         self.box_modal(&ctx);
         self.layout_modal(&ctx);
+        self.island_modal(&ctx);
+        self.remove_code_modal(&ctx);
         self.preferences_modal(&ctx);
         self.export_modal(&ctx);
         self.announce_selection(&said);
@@ -755,13 +772,10 @@ impl App {
         }
         self.status = match &now.1 {
             None => tr("Nothing selected.").to_owned(),
-            Some(path) => {
-                let slug = self.doc.open_page().map(|p| p.slug.as_str()).unwrap_or_default();
-                match self.doc.open_page().and_then(|page| element_at(&page.body, path)) {
-                    Some(element) => format!("{}: {}", tr("Selected"), canvas::describe(element, slug)),
-                    None => return,
-                }
-            }
+            Some(path) => match self.doc.open_page().and_then(|page| element_at(&page.body, path)) {
+                Some(element) => format!("{}: {}", tr("Selected"), canvas::describe(element)),
+                None => return,
+            },
         };
     }
 
@@ -922,6 +936,19 @@ impl App {
             Region::Canvas => self.canvas(ui),
             Region::Code => self.code(ui),
         }
+    }
+}
+
+/// Adds what the export kept back to the message told after writing: a line each.
+fn push_stays(message: &mut String, stays: &[String]) {
+    if stays.is_empty() {
+        return;
+    }
+    message.push_str(". ");
+    message.push_str(tr("Stays behind:"));
+    for sentence in stays {
+        message.push_str("\n- ");
+        message.push_str(sentence);
     }
 }
 

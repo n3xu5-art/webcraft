@@ -235,8 +235,8 @@ pub fn command() -> impl Strategy<Value = Command> {
     all.push((path(), prop::collection::vec(rect(), 0..4)).prop_map(|(path, rects)| Command::Unlayout { path, rects }).boxed());
     all.push((path(), rect(), group()).prop_map(|(path, rect, group)| Command::SetDrawn { path, rect, group }).boxed());
     all.push((path(), rect()).prop_map(|(parent, rect)| Command::Draw { parent, rect }).boxed());
-    all.push((path(), text()).prop_map(|(path, source)| Command::SetIsland { path, source }).boxed());
-    all.push((index(), prop::option::of(page_code())).prop_map(|(page, code)| Command::SetPageCode { page, code }).boxed());
+    all.push((path(), text(), group()).prop_map(|(path, source, group)| Command::SetIsland { path, source, group }).boxed());
+    all.push((index(), prop::option::of(page_code()), group()).prop_map(|(page, code, group)| Command::SetPageCode { page, code, group }).boxed());
     all.push((path(), proposal()).prop_map(|(path, proposal)| Command::ApplyProposal { path, proposal }).boxed());
     proptest::strategy::Union::new(all)
 }

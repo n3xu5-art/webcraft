@@ -19,6 +19,7 @@ mod export_dialog;
 mod files;
 mod fits;
 mod i18n;
+mod island;
 mod layers;
 mod layout_dialog;
 mod listbox;

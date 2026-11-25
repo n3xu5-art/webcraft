@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use serde_json::{Value, json};
 use webcraft_edit::{Command, Document};
 use webcraft_export::into;
-use webcraft_export::targets::Target;
+use webcraft_export::targets::{Report, Target};
 use webcraft_export::{Problem, Styles, check as site_problems, write_styled_to};
 use webcraft_model::file::from_json;
 
@@ -42,12 +42,25 @@ fn write_whole(path: &Path, text: &str) -> Result<(), String> {
     written.map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Warns, on stderr, about what the export kept back: each piece of code a target did not write as it
+/// is (it stays in the site file), then each declaration that had no utility class. Warnings never
+/// change the exit code, so a failed write to stderr is ignored.
+fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
+    for kept in &report.kept_code {
+        let _ = writeln!(stderr, "warning: {kept}");
+    }
+    for entry in &report.unmapped {
+        let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
+        let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
+    }
+}
+
 /// Reads the site, writes its files for `target`, prints the path of each one written, then warns about each
 /// problem `check` finds (on stderr).
 pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
     let site = from_json(&text).map_err(|e| e.to_string())?;
-    let (files, unmapped) = write_styled_to(&site, out_dir, target, styles).map_err(|e| e.to_string())?;
+    let (files, report) = write_styled_to(&site, out_dir, target, styles).map_err(|e| e.to_string())?;
     let mut stdout = std::io::stdout().lock();
     for file in &files {
         writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;
@@ -58,10 +71,7 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
     for problem in site_problems(&site) {
         let _ = writeln!(stderr, "warning: {problem}");
     }
-    for entry in &unmapped {
-        let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
-        let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
-    }
+    warn_report(&mut stderr, &report);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -70,7 +80,7 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
 pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
     let site = from_json(&text).map_err(|e| e.to_string())?;
-    let (plan, unmapped) = into::plan_site(&site, project, target, styles).map_err(|e| e.to_string())?;
+    let (plan, report) = into::plan_site(&site, project, target, styles).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     for entry in plan.entries() {
         lines.push(entry.to_string());
@@ -91,10 +101,7 @@ pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, 
     for problem in site_problems(&site) {
         let _ = writeln!(stderr, "warning: {problem}");
     }
-    for entry in &unmapped {
-        let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
-        let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
-    }
+    warn_report(&mut stderr, &report);
     Ok(ExitCode::SUCCESS)
 }
 

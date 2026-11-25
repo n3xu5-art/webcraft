@@ -1310,6 +1310,18 @@
         "command": {
           "const": "setIsland"
         },
+        "group": {
+          "anyOf": [
+            {
+              "description": "Ties together the edits of one typing session or gesture: one undo step. Null or left out for none.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "path": {
           "description": "Child indices from the page body down: [1, 0] is the first child of the second element.",
           "items": {
@@ -1346,6 +1358,18 @@
         },
         "command": {
           "const": "setPageCode"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "description": "Ties together the edits of one typing session or gesture: one undo step. Null or left out for none.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "page": {
           "description": "The page.",

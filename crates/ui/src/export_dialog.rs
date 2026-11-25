@@ -11,10 +11,11 @@ use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers, ScrollArea, Ui};
 use webcraft_export::Styles;
 use webcraft_export::into::{Action, Beside, Entry, Plan};
-use webcraft_export::targets::Target;
+use webcraft_export::targets::{KeptCode, Report, Target};
+use webcraft_model::{Element, Site};
 
-use crate::App;
-use crate::tr;
+use crate::layers::element_at;
+use crate::{App, tags, tr};
 
 /// The Export dialog, while it is open.
 pub struct ExportDialog {
@@ -27,6 +28,8 @@ pub struct ExportDialog {
     step: Step,
     /// Where it goes, as chosen on the second step.
     place: Place,
+    /// What the export keeps back, as sentences (`report_sentences`); shown on the review step.
+    report: Vec<String>,
 }
 
 /// Where the dialog is.
@@ -202,8 +205,8 @@ fn sentence_of(target: Target) -> &'static str {
 
 impl ExportDialog {
     /// The third step, with the plan for the project a person chose.
-    pub(crate) fn review(target: Target, styles: Styles, plan: Plan) -> ExportDialog {
-        ExportDialog { fresh: true, target, styles, step: Step::Review(Box::new(plan)), place: Place::Project }
+    pub(crate) fn review(target: Target, styles: Styles, plan: Plan, report: Vec<String>) -> ExportDialog {
+        ExportDialog { fresh: true, target, styles, step: Step::Review(Box::new(plan)), place: Place::Project, report }
     }
 
     /// The format and classes: what the first step shows.
@@ -296,8 +299,59 @@ impl ExportDialog {
     }
 }
 
-/// What the plan says, before anything is written.
-fn review_step(fresh: &mut bool, plan: &Plan, ui: &mut Ui) -> Move {
+/// The name of the element at `path` on the page `slug`: its layer name, else its kind.
+fn element_words(site: &Site, slug: &str, path: &[usize]) -> String {
+    let element: Option<&Element> = site.pages.iter().find(|p| p.slug == slug).and_then(|page| element_at(&page.body, path));
+    match element {
+        Some(element) if !element.name.trim().is_empty() => element.name.clone(),
+        Some(element) => tags::kind_name(&element.tag).unwrap_or_default().to_lowercase(),
+        None => String::new(),
+    }
+}
+
+/// A page's title for a sentence: its title, else its page name, else the name as given.
+fn page_words(site: &Site, slug: &str) -> String {
+    match site.pages.iter().find(|p| p.slug == slug) {
+        Some(page) if !page.title.trim().is_empty() => page.title.clone(),
+        _ => slug.to_owned(),
+    }
+}
+
+/// What an export keeps back, one sentence each, in words a person reads: each island written as a
+/// comment ("Home, element Hero: JSX code kept in the site file"), each page's code not used, and
+/// each declaration that has no utility class. Empty when the export kept nothing back.
+pub(crate) fn report_sentences(site: &Site, report: &Report) -> Vec<String> {
+    let mut out = Vec::new();
+    for kept in &report.kept_code {
+        match kept {
+            KeptCode::Island { page, path, syntax } => {
+                let (title, element) = (page_words(site, page), element_words(site, page, path));
+                out.push(format!("{title}, {} {element}: {} {}", tr("element"), tags::syntax_label(*syntax), tr("kept in the site file")));
+            }
+            KeptCode::PageCode { page, syntax } => {
+                let title = page_words(site, page);
+                out.push(format!(
+                    "{title}: {} {}",
+                    tags::syntax_label(*syntax),
+                    tr("around the page isn't used by this format; the page is written as usual")
+                ));
+            }
+        }
+    }
+    for entry in &report.unmapped {
+        let place = if entry.page.is_empty() {
+            tr("a shared part").to_owned()
+        } else {
+            format!("{}, {} {}", page_words(site, &entry.page), tr("element"), element_words(site, &entry.page, &entry.path))
+        };
+        let how = if entry.written { tr("written as an arbitrary property") } else { tr("not written") };
+        out.push(format!("{place}: {}: {} {} ({how})", entry.property, entry.value, tr("has no utility class")));
+    }
+    out
+}
+
+/// What the plan says, before anything is written. `stays` is what the export keeps back.
+fn review_step(fresh: &mut bool, plan: &Plan, stays: &[String], ui: &mut Ui) -> Move {
     let mut mv = Move::Stay;
     ui.label(format!("{} {}", tr("Into the project"), plan.project().display()));
     ui.label(will_write(plan.writes()));
@@ -310,6 +364,9 @@ fn review_step(fresh: &mut bool, plan: &Plan, ui: &mut Ui) -> Move {
         }
         if !kept.is_empty() {
             rows(ui, tr("Will be left alone"), &kept);
+        }
+        if !stays.is_empty() {
+            rows(ui, tr("Stays behind"), stays);
         }
         if same > 0 {
             let note = if same == 1 {
@@ -339,8 +396,14 @@ fn review_step(fresh: &mut bool, plan: &Plan, ui: &mut Ui) -> Move {
 impl App {
     /// Opens the Export dialog.
     pub(crate) fn open_export_dialog(&mut self) {
-        self.export_dialog =
-            Some(ExportDialog { fresh: true, target: Target::Html, styles: Styles::Plain, step: Step::Format, place: Place::NewFolder });
+        self.export_dialog = Some(ExportDialog {
+            fresh: true,
+            target: Target::Html,
+            styles: Styles::Plain,
+            step: Step::Format,
+            place: Place::NewFolder,
+            report: Vec::new(),
+        });
     }
 
     /// The Export dialog, while it is open. Esc or Cancel closes it and gives the keyboard back to
@@ -363,7 +426,7 @@ impl App {
             let step = match dialog.step {
                 Step::Format => dialog.format_step(ui),
                 Step::Place => dialog.place_step(ui),
-                Step::Review(ref plan) => review_step(&mut dialog.fresh, plan, ui),
+                Step::Review(ref plan) => review_step(&mut dialog.fresh, plan, &dialog.report, ui),
             };
             if !matches!(step, Move::Stay) {
                 mv = step;
@@ -393,7 +456,7 @@ impl App {
             }
             (Move::Write, Step::Review(_)) => {
                 if let Step::Review(plan) = dialog.step {
-                    self.write_export_into(&plan);
+                    self.write_export_into(&plan, &dialog.report);
                 }
                 self.focus_pages();
             }

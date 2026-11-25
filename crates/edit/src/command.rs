@@ -150,15 +150,19 @@ pub enum Command {
     /// Sets the source of the code island at `path` (an element whose tag is `Tag::Island`; any other
     /// is refused). The source is text: it is never read, only capped at
     /// [`webcraft_model::MAX_ISLAND_BYTES`].
+    /// `group` ties together the edits of one typing session, as for [`Command::SetText`].
     SetIsland {
         path: ElementPath,
         source: String,
+        group: Option<u64>,
     },
     /// Sets the code of the page at index `page`, or clears it with `None`. The code needs exactly
     /// one line holding only its syntax's marker, and is capped at [`webcraft_model::MAX_PAGE_CODE_BYTES`].
+    /// `group` ties together the edits of one typing session, as for [`Command::SetText`].
     SetPageCode {
         page: usize,
         code: Option<PageCode>,
+        group: Option<u64>,
     },
     /// Adds a `div` named "Box" ("Box 2", and so on: the first name no sibling has) at the end of
     /// a `Free` parent, drawn at `rect`.
