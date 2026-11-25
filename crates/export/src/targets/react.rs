@@ -7,14 +7,18 @@
 //! - `src/pages/<Page>.jsx` per page: its own content inside the layout;
 //! - `src/style.css`.
 //!
+//! When the site holds TSX code (an island or a page's code), the project is TypeScript: every `.jsx` file is
+//! `.tsx`, and it has a `tsconfig.json` and `typescript` and the React type packages among its dev
+//! dependencies ([`Syntax::Tsx`] writes JSX code as it is too). Otherwise it is JavaScript.
+//!
 //! A page with JSX code (`Page::code`) is written as that code with the page's markup at its marker; an
 //! island of JSX is written as it is.
 //!
 //! The markup is JSX in [`Syntax::Jsx`]: `class` is `className`, a void element ends `/>`, and `{`, `}`
 //! are character references, which JSX decodes in text and in attribute strings.
 
-use super::vite::{self, Stack, component_path};
-use super::{coded, component_names, content_in, file, framing, parts_in};
+use super::vite::{self, Stack, TypeScript, component_path};
+use super::{Target, coded, component_names, content_in, file, framing, parts_in, typescript};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -29,19 +33,29 @@ const STACK: Stack = Stack {
     plugin_import: "import react from \"@vitejs/plugin-react\";",
     plugin: "react()",
     extension: "jsx",
+    typescript: Some(TypeScript {
+        extension: "tsx",
+        dev_dependencies: &[("@types/react", "^19.0.0"), ("@types/react-dom", "^19.0.0")],
+        jsx_options: "    \"jsx\": \"react-jsx\",\n",
+        children_import: "import type { ReactNode } from \"react\";\n",
+        children_type: "{ children?: ReactNode }",
+    }),
     mount: "import { createElement } from \"react\";\nimport { createRoot } from \"react-dom/client\";\nimport Page from \"{page}\";\ncreateRoot(document.getElementById(\"root\")).render(createElement(Page));\n",
 };
 
 pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
-    jsx_files(ir, Syntax::Jsx, &STACK, "children")
+    let ts = typescript(ir, Target::React);
+    jsx_files(ir, if ts { Syntax::Tsx } else { Syntax::Jsx }, &STACK, "children", ts)
 }
 
-/// The files of a JSX project; `children` is how the layout reaches what it wraps.
-pub(super) fn jsx_files(ir: &SiteIr, syntax: Syntax, stack: &Stack, children: &str) -> Result<Vec<OutFile>, ExportError> {
+/// The files of a JSX project, or a TSX one (`ts`: every component file is `.tsx`, and the project has
+/// a `tsconfig.json`); `children` is how the layout reaches what it wraps.
+pub(super) fn jsx_files(ir: &SiteIr, syntax: Syntax, stack: &Stack, children: &str, ts: bool) -> Result<Vec<OutFile>, ExportError> {
     let (part_names, page_names) = component_names(ir, RESERVED);
-    let ext = stack.extension;
+    let ext = stack.extension(ts);
     let (before, after) = framing(ir);
-    let mut imports = String::new();
+    let typescript = stack.typescript.as_ref().filter(|_| ts);
+    let mut imports = typescript.map_or_else(String::new, |t| t.children_import.to_owned());
     for name in before.iter().chain(after).filter_map(|&i| part_names.get(i)) {
         imports.push_str(&["import ", name, " from \"./components/", name, ".", ext, "\";\n"].concat());
     }
@@ -50,9 +64,10 @@ pub(super) fn jsx_files(ir: &SiteIr, syntax: Syntax, stack: &Stack, children: &s
     if !layout.is_empty() {
         layout.push('\n');
     }
-    let signature = if children == "children" { "{ children }" } else { "props" };
+    let untyped = if children == "children" { "{ children }" } else { "props" };
+    let signature = typescript.map_or_else(|| untyped.to_owned(), |t| [untyped, ": ", t.children_type].concat());
     let inner = if children == "children" { "children" } else { "props.children" };
-    layout.push_str(&["export default function Layout(", signature, ") {\n  return (\n    <>\n"].concat());
+    layout.push_str(&["export default function Layout(", &signature, ") {\n  return (\n    <>\n"].concat());
     layout.extend(before.iter().filter_map(tag));
     layout.push_str(&["      {", inner, "}\n"].concat());
     layout.extend(after.iter().filter_map(tag));
@@ -80,6 +95,6 @@ pub(super) fn jsx_files(ir: &SiteIr, syntax: Syntax, stack: &Stack, children: &s
         text.push_str("  );\n}\n");
         out.push(file(component_path("src/pages/", name, ext), text));
     }
-    out.extend(vite::files(ir, stack, &page_names));
+    out.extend(vite::files(ir, stack, &page_names, ts));
     Ok(out)
 }

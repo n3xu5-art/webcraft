@@ -92,8 +92,13 @@ pub enum Syntax {
     Askama,
     /// JSX for React: `{` and `}` hold expressions, `class` is `className`, void elements close with `/>`.
     Jsx,
+    /// TSX for React: written exactly as [`Syntax::Jsx`]. It differs in what it writes as it is
+    /// (see [`Syntax::writes`]): JSX is valid TSX.
+    Tsx,
     /// JSX for Solid: as [`Syntax::Jsx`], but `class` stays `class`.
     SolidJsx,
+    /// TSX for Solid: written exactly as [`Syntax::SolidJsx`].
+    SolidTsx,
     /// A Vue template: each top-level element carries `v-pre`, so nothing inside it is read as Vue
     /// syntax and no text needs more than HTML escaping.
     Vue,
@@ -123,7 +128,16 @@ impl Syntax {
                 }
                 out
             }
-            Syntax::Nunjucks | Syntax::Liquid | Syntax::Hugo | Syntax::Askama | Syntax::Astro | Syntax::Jsx | Syntax::SolidJsx | Syntax::Svelte => {
+            Syntax::Nunjucks
+            | Syntax::Liquid
+            | Syntax::Hugo
+            | Syntax::Askama
+            | Syntax::Astro
+            | Syntax::Jsx
+            | Syntax::Tsx
+            | Syntax::SolidJsx
+            | Syntax::SolidTsx
+            | Syntax::Svelte => {
                 let mut out = String::with_capacity(html.len());
                 for c in html.chars() {
                     match c {
@@ -140,7 +154,7 @@ impl Syntax {
     /// The name of attribute `name` in this syntax: React's `className` for `class`, and the like.
     pub fn attr_name(self, name: &str) -> &str {
         match self {
-            Syntax::Jsx => match name {
+            Syntax::Jsx | Syntax::Tsx => match name {
                 "class" => "className",
                 "for" => "htmlFor",
                 "tabindex" => "tabIndex",
@@ -162,26 +176,28 @@ impl Syntax {
     /// How a void element's tag ends.
     pub fn void_end(self) -> &'static str {
         match self {
-            Syntax::Jsx | Syntax::SolidJsx | Syntax::Vue | Syntax::Svelte => " />",
+            Syntax::Jsx | Syntax::Tsx | Syntax::SolidJsx | Syntax::SolidTsx | Syntax::Vue | Syntax::Svelte => " />",
             _ => ">",
         }
     }
 
-    /// The island syntax this target writes as it is, or `None` when it writes none (plain HTML and
-    /// Web Components): an island of this syntax is written verbatim, any other becomes a comment
-    /// that says where it stayed.
-    pub fn island(self) -> Option<IslandSyntax> {
+    /// Whether code of `syntax` is written as it is in this syntax, rather than kept as a comment: the
+    /// one rule the writer, the page code and the report share. Plain HTML and Web Components write
+    /// none. A TSX syntax writes its JSX twin's code too, since JSX is valid TSX; the reverse is not so.
+    pub fn writes(self, syntax: IslandSyntax) -> bool {
         match self {
-            Syntax::Html | Syntax::WebComponent => None,
-            Syntax::Nunjucks => Some(IslandSyntax::Nunjucks),
-            Syntax::Liquid => Some(IslandSyntax::Liquid),
-            Syntax::Hugo => Some(IslandSyntax::GoTemplate),
-            Syntax::Astro => Some(IslandSyntax::Astro),
-            Syntax::Askama => Some(IslandSyntax::Jinja),
-            Syntax::Jsx => Some(IslandSyntax::Jsx),
-            Syntax::SolidJsx => Some(IslandSyntax::SolidJsx),
-            Syntax::Vue => Some(IslandSyntax::Vue),
-            Syntax::Svelte => Some(IslandSyntax::Svelte),
+            Syntax::Html | Syntax::WebComponent => false,
+            Syntax::Nunjucks => syntax == IslandSyntax::Nunjucks,
+            Syntax::Liquid => syntax == IslandSyntax::Liquid,
+            Syntax::Hugo => syntax == IslandSyntax::GoTemplate,
+            Syntax::Astro => syntax == IslandSyntax::Astro,
+            Syntax::Askama => syntax == IslandSyntax::Jinja,
+            Syntax::Jsx => syntax == IslandSyntax::Jsx,
+            Syntax::Tsx => matches!(syntax, IslandSyntax::Jsx | IslandSyntax::Tsx),
+            Syntax::SolidJsx => syntax == IslandSyntax::SolidJsx,
+            Syntax::SolidTsx => matches!(syntax, IslandSyntax::SolidJsx | IslandSyntax::SolidTsx),
+            Syntax::Vue => syntax == IslandSyntax::Vue,
+            Syntax::Svelte => syntax == IslandSyntax::Svelte,
         }
     }
 
@@ -191,7 +207,7 @@ impl Syntax {
     pub fn island_placeholder(self, island: IslandSyntax) -> String {
         let text = self.escape(&format!("webcraft: {} code kept in the site file", island.name()));
         match self {
-            Syntax::Jsx | Syntax::SolidJsx => format!("{{/* {text} */}}"),
+            Syntax::Jsx | Syntax::Tsx | Syntax::SolidJsx | Syntax::SolidTsx => format!("{{/* {text} */}}"),
             _ => format!("<!-- {text} -->"),
         }
     }
@@ -262,7 +278,7 @@ impl Writer {
         }
         let first = self.lines.saturating_add(1);
         let indent = self.indent(depth);
-        if self.syntax.island() == Some(syntax) {
+        if self.syntax.writes(syntax) {
             for line in reindent(source) {
                 if line.is_empty() {
                     self.put(format_args!(""));

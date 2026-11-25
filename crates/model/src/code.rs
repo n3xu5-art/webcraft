@@ -27,6 +27,10 @@ pub enum IslandSyntax {
     Jsx,
     /// JSX for Solid.
     SolidJsx,
+    /// TSX for React and Preact: JSX in a TypeScript file.
+    Tsx,
+    /// TSX for Solid.
+    SolidTsx,
     /// A Vue template.
     Vue,
     Svelte,
@@ -43,9 +47,11 @@ pub enum IslandSyntax {
 
 impl IslandSyntax {
     /// Every syntax, in the order the editor lists them.
-    pub const ALL: [IslandSyntax; 9] = [
+    pub const ALL: [IslandSyntax; 11] = [
         IslandSyntax::Jsx,
+        IslandSyntax::Tsx,
         IslandSyntax::SolidJsx,
+        IslandSyntax::SolidTsx,
         IslandSyntax::Vue,
         IslandSyntax::Svelte,
         IslandSyntax::Astro,
@@ -59,7 +65,9 @@ impl IslandSyntax {
     pub fn name(self) -> &'static str {
         match self {
             IslandSyntax::Jsx => "JSX",
+            IslandSyntax::Tsx => "TSX",
             IslandSyntax::SolidJsx => "Solid JSX",
+            IslandSyntax::SolidTsx => "Solid TSX",
             IslandSyntax::Vue => "Vue template",
             IslandSyntax::Svelte => "Svelte",
             IslandSyntax::Astro => "Astro",
@@ -74,7 +82,7 @@ impl IslandSyntax {
     /// `webcraft:content`.
     pub fn marker(self) -> &'static str {
         match self {
-            IslandSyntax::Jsx | IslandSyntax::SolidJsx => "{/* webcraft:content */}",
+            IslandSyntax::Jsx | IslandSyntax::Tsx | IslandSyntax::SolidJsx | IslandSyntax::SolidTsx => "{/* webcraft:content */}",
             IslandSyntax::Vue | IslandSyntax::Svelte | IslandSyntax::Astro => "<!-- webcraft:content -->",
             IslandSyntax::Nunjucks | IslandSyntax::Jinja => "{# webcraft:content #}",
             IslandSyntax::Liquid => "{% comment %}webcraft:content{% endcomment %}",

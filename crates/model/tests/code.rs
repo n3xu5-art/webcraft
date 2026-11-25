@@ -45,7 +45,7 @@ fn an_island_and_page_code_round_trip_in_the_shape_the_brief_gives() {
 
 #[test]
 fn every_syntax_has_its_own_name_in_the_file_and_one_marker() {
-    let names = ["jsx", "solidJsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja"];
+    let names = ["jsx", "tsx", "solidJsx", "solidTsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja"];
     assert_eq!(IslandSyntax::ALL.len(), names.len());
     for (syntax, name) in IslandSyntax::ALL.into_iter().zip(names) {
         assert_eq!(serde_json::to_value(syntax).expect("json"), name);
@@ -173,4 +173,21 @@ fn a_deep_tree_is_checked_without_recursion() {
     let site = site_with(vec![el], None);
     assert_eq!(code_ok(&site), Ok(()));
     std::mem::forget(site);
+}
+
+#[test]
+fn the_tsx_syntaxes_share_the_jsx_marker_and_say_what_they_are() {
+    let marker = "{/* webcraft:content */}";
+    for syntax in [IslandSyntax::Jsx, IslandSyntax::Tsx, IslandSyntax::SolidJsx, IslandSyntax::SolidTsx] {
+        assert_eq!(syntax.marker(), marker, "{syntax:?}");
+    }
+    assert_eq!(IslandSyntax::Tsx.name(), "TSX");
+    assert_eq!(IslandSyntax::SolidTsx.name(), "Solid TSX");
+    // Each comes after its JSX twin in the editor's order.
+    let at = |syntax| IslandSyntax::ALL.iter().position(|s| *s == syntax).expect("listed");
+    assert_eq!(at(IslandSyntax::Tsx), at(IslandSyntax::Jsx) + 1);
+    assert_eq!(at(IslandSyntax::SolidTsx), at(IslandSyntax::SolidJsx) + 1);
+    let code = page_code(IslandSyntax::Tsx, &["const n: number = 1;", marker]);
+    assert_eq!(code.marker_lines(), 1);
+    assert!(webcraft_model::page_code_error(&code).is_none());
 }

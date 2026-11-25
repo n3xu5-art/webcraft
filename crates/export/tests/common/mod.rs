@@ -210,7 +210,9 @@ pub fn island_source(syntax: webcraft_model::IslandSyntax) -> &'static str {
     use webcraft_model::IslandSyntax::*;
     match syntax {
         Jsx => "{items.map((item) => (\n  <li key={item.id}>{item.name}</li>\n))}",
+        Tsx => "{items.map((item: Item) => (\n  <li key={item.id}>{item.name as string}</li>\n))}",
         SolidJsx => "<For each={items()}>\n  {(item) => <li>{item.name}</li>}\n</For>",
+        SolidTsx => "<For each={items()}>\n  {(item: Accessor<Item>) => <li>{item().name as string}</li>}\n</For>",
         Vue => "<li v-for=\"item in items\" :key=\"item.id\">\n  {{ item.name }}\n</li>",
         Svelte => "{#each items as item}\n  <li>{item.name}</li>\n{/each}",
         Astro => "{items.map((item) => <li set:html={item.html} />)}",
@@ -228,6 +230,12 @@ pub fn page_code(syntax: webcraft_model::IslandSyntax) -> webcraft_model::PageCo
     let source = match syntax {
         Jsx => {
             "import { useState } from \"react\";\n\nexport default function Page() {\n  const [count, setCount] = useState(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count + 1)}>Count {count}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
+        }
+        Tsx => {
+            "import { useState } from \"react\";\n\nexport default function Page() {\n  const [count, setCount] = useState<number>(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count + 1)}>Count {count}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
+        }
+        SolidTsx => {
+            "import { createSignal } from \"solid-js\";\n\nexport default function Page() {\n  const [count, setCount] = createSignal<number>(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count() + 1)}>Count {count()}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
         }
         SolidJsx => {
             "import { createSignal } from \"solid-js\";\n\nexport default function Page() {\n  const [count, setCount] = createSignal(5);\n  return (\n    <div>\n      <button onClick={() => setCount(count() + 1)}>Count {count()}</button>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
@@ -247,10 +255,17 @@ pub fn page_code(syntax: webcraft_model::IslandSyntax) -> webcraft_model::PageCo
     webcraft_model::PageCode { syntax, source: source.into() }
 }
 
-/// A site with one island of every syntax in a list on its first page, and page code of
+/// The nine syntaxes before the TSX ones: what [`island_site`] holds one island of, so the golden
+/// folders in `tests/golden/islands` stay as they were.
+pub const FIRST_SYNTAXES: [webcraft_model::IslandSyntax; 9] = {
+    use webcraft_model::IslandSyntax::*;
+    [Jsx, SolidJsx, Vue, Svelte, Astro, Nunjucks, Liquid, GoTemplate, Jinja]
+};
+
+/// A site with one island of each of [`FIRST_SYNTAXES`] in a list on its first page, and page code of
 /// `code_syntax` on that page; a second page holds only a header, a heading and a paragraph.
 pub fn island_site(code_syntax: webcraft_model::IslandSyntax) -> Site {
-    let islands: Vec<Element> = webcraft_model::IslandSyntax::ALL
+    let islands: Vec<Element> = FIRST_SYNTAXES
         .into_iter()
         .map(|syntax| Element::new(Tag::Island { syntax, source: island_source(syntax).into() }, format!("Code {}", syntax.name())))
         .collect();
@@ -263,6 +278,47 @@ pub fn island_site(code_syntax: webcraft_model::IslandSyntax) -> Site {
     let mut index = page("index", "Home", vec![header(), main(vec![Element::new(Tag::Ul, "List").with_children(islands)])]);
     index.code = Some(page_code(code_syntax));
     let about = page("about", "About", vec![header(), main(vec![Element::new(Tag::P, "").with_text("Plain.")])]);
+    site(vec![index, about])
+}
+
+/// The JSX syntax a TSX syntax writes as well: `Jsx` for `Tsx`, `SolidJsx` for `SolidTsx`.
+pub fn jsx_twin(tsx: webcraft_model::IslandSyntax) -> webcraft_model::IslandSyntax {
+    match tsx {
+        webcraft_model::IslandSyntax::SolidTsx => webcraft_model::IslandSyntax::SolidJsx,
+        _ => webcraft_model::IslandSyntax::Jsx,
+    }
+}
+
+/// The source of the islands of [`tsx_site`]: the component the page code defines, used with its typed
+/// prop (a TSX island), and a loop that makes list items (a JSX island).
+pub fn tsx_island_sources(tsx: webcraft_model::IslandSyntax) -> (&'static str, &'static str) {
+    let counter = "<Counter label=\"Clicks\" />";
+    match tsx {
+        webcraft_model::IslandSyntax::SolidTsx => (counter, "{[1, 2, 3].map((n) => (\n  <li>Item {n}</li>\n))}"),
+        _ => (counter, "{[1, 2, 3].map((n) => (\n  <li key={n}>Item {n}</li>\n))}"),
+    }
+}
+
+/// A site for a TypeScript project (`tsx` is `Tsx` or `SolidTsx`): its first page has page code of `tsx`
+/// (a typed component with `useState<number>` or `createSignal<number>` and a typed prop, around the
+/// markup), a TSX island using that component and, in a list, an island of the JSX twin; the second page
+/// is plain.
+pub fn tsx_site(tsx: webcraft_model::IslandSyntax) -> Site {
+    use webcraft_model::{IslandSyntax, PageCode};
+    let (counter, list) = tsx_island_sources(tsx);
+    let source = if tsx == IslandSyntax::SolidTsx {
+        "import { createSignal } from \"solid-js\";\n\nfunction Counter(props: { label: string }) {\n  const [count, setCount] = createSignal<number>(0);\n  return <button onClick={() => setCount(count() + 1)}>{props.label} {count()}</button>;\n}\n\nexport default function Page() {\n  return (\n    <div>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
+    } else {
+        "import { useState } from \"react\";\n\nfunction Counter({ label }: { label: string }) {\n  const [count, setCount] = useState<number>(0);\n  return <button onClick={() => setCount(count + 1)}>{label} {count}</button>;\n}\n\nexport default function Page() {\n  return (\n    <div>\n      {/* webcraft:content */}\n    </div>\n  );\n}\n"
+    };
+    let island = |syntax, source: &str, name: &str| Element::new(Tag::Island { syntax, source: source.into() }, name);
+    let items = Element::new(Tag::Ul, "List").with_children(vec![island(jsx_twin(tsx), list, "Loop")]);
+    let main =
+        Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::Heading(1), "").with_text("Typed"), island(tsx, counter, "Counter"), items]);
+    let header = || banner(Tag::Header, "Top", "Shared header");
+    let mut index = page("index", "Home", vec![header(), main]);
+    index.code = Some(PageCode { syntax: tsx, source: source.into() });
+    let about = page("about", "About", vec![header(), Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::P, "").with_text("Plain.")])]);
     site(vec![index, about])
 }
 

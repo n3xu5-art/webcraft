@@ -27,6 +27,7 @@ const STACK: Stack = Stack {
     plugin_import: "import vue from \"@vitejs/plugin-vue\";",
     plugin: "vue({ template: { transformAssetUrls: false } })",
     extension: "vue",
+    typescript: None,
     mount: "import { createApp } from \"vue\";\nimport Page from \"{page}\";\ncreateApp(Page).mount(\"#root\");\n",
 };
 
@@ -70,6 +71,6 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         text.push_str("</template>\n");
         out.push(file(component_path("src/pages/", name, "vue"), text));
     }
-    out.extend(vite::files(ir, &STACK, &page_names));
+    out.extend(vite::files(ir, &STACK, &page_names, false));
     Ok(out)
 }

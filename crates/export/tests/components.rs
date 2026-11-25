@@ -706,3 +706,56 @@ fn react_builds_and_renders_a_project_with_an_island_and_page_code() {
     let about = std::fs::read_to_string(dir.join("rendered/about.html")).expect("rendered about");
     assert!(about.contains("<p>Plain.</p>"), "{about}");
 }
+
+// ---- TypeScript projects (WC-14c1) ----
+
+/// Installs and builds the TypeScript project of `target` for [`common::tsx_site`] of `tsx`, and checks it
+/// with `tsc --noEmit`: the page code's typed `useState<number>` (or signal) and typed prop, the layout and
+/// the part must all type-check. Returns the folder.
+fn typescript_project(target: Target, tsx: webcraft_model::IslandSyntax) -> PathBuf {
+    let site = common::tsx_site(tsx);
+    let dir = project(target, &site, 3);
+    assert!(dir.join("tsconfig.json").is_file() && dir.join("src/pages/Index.tsx").is_file(), "{:?}", files_under(&dir));
+    run(&dir, "npm", &["install", "--no-audit", "--no-fund"]);
+    run(&dir, "npm", &["run", "build"]);
+    for file in ["index.html", "about.html"] {
+        assert!(dir.join("dist").join(file).is_file(), "{}: the build wrote no {file}", target.id());
+    }
+    run(&dir, "npx", &["--no-install", "tsc", "--noEmit"]);
+    dir
+}
+
+#[test]
+#[ignore = "builds a React TypeScript project with Vite, type-checks it with tsc and renders it; npm installs them; set WEBCRAFT_BUILD_TARGETS=1"]
+fn react_typescript_project_builds_type_checks_and_renders() {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    let dir = typescript_project(Target::React, webcraft_model::IslandSyntax::Tsx);
+    let script = render_script(
+        "import { createElement } from \"react\";\nimport { renderToString } from \"react-dom/server\";",
+        "renderToString(createElement(Page))",
+    );
+    std::fs::write(dir.join("render.mjs"), script).expect("writes the render script");
+    run(&dir, "node", &["render.mjs", "[[\"index.html\", \"/src/pages/Index.tsx\"], [\"about.html\", \"/src/pages/About.tsx\"]]"]);
+    let index = std::fs::read_to_string(dir.join("rendered/index.html")).expect("rendered index").replace("<!-- -->", "");
+    assert!(index.contains("<button>Clicks 0</button>"), "{index}");
+    assert!(index.contains("<h1>Typed</h1>") && index.contains("Shared header"), "{index}");
+    for n in 1..=3 {
+        assert!(index.contains(&format!("<li>Item {n}</li>")), "item {n} in {index}");
+    }
+    assert!(!index.contains("webcraft"), "{index}");
+    let about = std::fs::read_to_string(dir.join("rendered/about.html")).expect("rendered about");
+    assert!(about.contains("<p>Plain.</p>") && about.contains("Shared header"), "{about}");
+}
+
+#[test]
+#[ignore = "builds a Solid TypeScript project with Vite and type-checks it with tsc; npm installs them; set WEBCRAFT_BUILD_TARGETS=1"]
+fn solid_typescript_project_builds_and_type_checks() {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    typescript_project(Target::Solid, webcraft_model::IslandSyntax::SolidTsx);
+}

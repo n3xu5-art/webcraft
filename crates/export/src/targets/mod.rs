@@ -121,6 +121,16 @@ impl Target {
             Target::WebComponents => Syntax::WebComponent,
         }
     }
+
+    /// The syntax elements are written in for this target on this site: [`Target::syntax`], except
+    /// that React and Solid write TypeScript (TSX) when the site holds code in it ([`typescript`]).
+    pub fn syntax_for(self, ir: &SiteIr) -> Syntax {
+        match (self, typescript(ir, self)) {
+            (Target::React, true) => Syntax::Tsx,
+            (Target::Solid, true) => Syntax::SolidTsx,
+            _ => self.syntax(),
+        }
+    }
 }
 
 /// The files of the site for `target`, by path relative to the folder they are written into.
@@ -172,19 +182,19 @@ impl std::fmt::Display for KeptCode {
 /// The code of `ir` that `target` does not write as it is, in page order and, on a page, document
 /// order. Walks with its own stack: a deep tree can't overflow the call stack.
 pub fn kept_code(ir: &SiteIr, target: Target) -> Vec<KeptCode> {
-    let own = target.syntax().island();
+    let syntax = target.syntax_for(ir);
     let mut out = Vec::new();
     for page in &ir.pages {
         if let Some(code) = &page.code
-            && Some(code.syntax) != own
+            && !syntax.writes(code.syntax)
         {
             out.push(KeptCode::PageCode { page: page.slug.clone(), syntax: code.syntax });
         }
         let mut todo: Vec<&Node> = page.body.iter().rev().collect();
         while let Some(node) = todo.pop() {
             match node {
-                Node::Island { syntax, path, .. } if Some(*syntax) != own => {
-                    out.push(KeptCode::Island { page: page.slug.clone(), path: path.clone(), syntax: *syntax });
+                Node::Island { syntax: kept, path, .. } if !syntax.writes(*kept) => {
+                    out.push(KeptCode::Island { page: page.slug.clone(), path: path.clone(), syntax: *kept });
                 }
                 Node::Element(el) => todo.extend(el.children.iter().rev()),
                 Node::Island { .. } | Node::Text(_) => {}
@@ -192,6 +202,31 @@ pub fn kept_code(ir: &SiteIr, target: Target) -> Vec<KeptCode> {
         }
     }
     out
+}
+
+/// Whether the project `target` writes for `ir` is TypeScript: React with any island or page code in
+/// TSX, Solid with any in Solid TSX. Every other target, and every other site, is not. Walks with its
+/// own stack: a deep tree can't overflow the call stack.
+pub(crate) fn typescript(ir: &SiteIr, target: Target) -> bool {
+    let tsx = match target {
+        Target::React => IslandSyntax::Tsx,
+        Target::Solid => IslandSyntax::SolidTsx,
+        _ => return false,
+    };
+    ir.pages.iter().any(|page| {
+        if page.code.as_ref().is_some_and(|code| code.syntax == tsx) {
+            return true;
+        }
+        let mut todo: Vec<&Node> = page.body.iter().collect();
+        while let Some(node) = todo.pop() {
+            match node {
+                Node::Island { syntax, .. } if *syntax == tsx => return true,
+                Node::Element(el) => todo.extend(el.children.iter()),
+                Node::Island { .. } | Node::Text(_) => {}
+            }
+        }
+        false
+    })
 }
 
 /// [`export_styled`], and what it kept out of the files as well.
@@ -336,7 +371,7 @@ pub(crate) fn content_in(page: &PageIr, syntax: Syntax, levels: usize) -> Result
 /// another syntax's (the target writes its usual page; [`kept_code`] reports it). The code is text and
 /// is never read beyond finding its marker line.
 pub(crate) fn coded(page: &PageIr, syntax: Syntax) -> Result<Option<String>, ExportError> {
-    let Some(code) = page.code.as_ref().filter(|code| Some(code.syntax) == syntax.island()) else {
+    let Some(code) = page.code.as_ref().filter(|code| syntax.writes(code.syntax)) else {
         return Ok(None);
     };
     let marker = code.syntax.marker();

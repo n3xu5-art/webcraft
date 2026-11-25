@@ -72,7 +72,9 @@ pub fn kind_name(tag: &Tag) -> Option<&'static str> {
 pub fn syntax_name(syntax: IslandSyntax) -> &'static str {
     match syntax {
         IslandSyntax::Jsx => tr("JSX"),
+        IslandSyntax::Tsx => tr("TSX"),
         IslandSyntax::SolidJsx => tr("Solid JSX"),
+        IslandSyntax::SolidTsx => tr("Solid TSX"),
         IslandSyntax::Vue => tr("Vue template"),
         IslandSyntax::Svelte => tr("Svelte"),
         IslandSyntax::Astro => tr("Astro"),
@@ -88,7 +90,9 @@ pub fn syntax_name(syntax: IslandSyntax) -> &'static str {
 pub fn syntax_label(syntax: IslandSyntax) -> &'static str {
     match syntax {
         IslandSyntax::Jsx => tr("JSX code"),
+        IslandSyntax::Tsx => tr("TSX code"),
         IslandSyntax::SolidJsx => tr("Solid JSX code"),
+        IslandSyntax::SolidTsx => tr("Solid TSX code"),
         IslandSyntax::Vue => tr("Vue template code"),
         IslandSyntax::Svelte => tr("Svelte code"),
         IslandSyntax::Astro => tr("Astro code"),

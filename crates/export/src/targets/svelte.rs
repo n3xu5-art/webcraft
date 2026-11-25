@@ -27,6 +27,7 @@ const STACK: Stack = Stack {
     plugin_import: "import { svelte } from \"@sveltejs/vite-plugin-svelte\";",
     plugin: "svelte()",
     extension: "svelte",
+    typescript: None,
     mount: "import { mount } from \"svelte\";\nimport Page from \"{page}\";\nmount(Page, { target: document.getElementById(\"root\") });\n",
 };
 
@@ -63,6 +64,6 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         }
         out.push(file(component_path("src/pages/", name, "svelte"), text));
     }
-    out.extend(vite::files(ir, &STACK, &page_names));
+    out.extend(vite::files(ir, &STACK, &page_names, false));
     Ok(out)
 }

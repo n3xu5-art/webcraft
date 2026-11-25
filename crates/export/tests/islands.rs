@@ -14,11 +14,11 @@ use webcraft_export::{ExportError, OutFile, Styles, export, export_with_map, sit
 use webcraft_model::{Element, IslandSyntax, PageCode, Tag};
 
 mod common;
-use common::{holds_verbatim, island_site, island_source, page, page_code, paths, site};
+use common::{FIRST_SYNTAXES, holds_verbatim, island_site, island_source, page, page_code, paths, site};
 
-/// The syntax of the islands and code a target writes as they are.
+/// The syntax of the islands and code a target writes as they are, among the ones [`island_site`] holds.
 fn own(target: Target) -> Option<IslandSyntax> {
-    target.syntax().island()
+    FIRST_SYNTAXES.into_iter().find(|syntax| target.syntax().writes(*syntax))
 }
 
 /// The syntax of the page code the site for `target` holds: its own, or JSX where it has none.
@@ -84,7 +84,7 @@ fn every_target_writes_its_own_islands_verbatim_and_a_comment_for_the_rest() {
         let site = island_site(code_syntax(target));
         let files = export_target(&site, target).expect("exports");
         let all = everything(&files);
-        for syntax in IslandSyntax::ALL {
+        for syntax in FIRST_SYNTAXES {
             let source = island_source(syntax);
             if Some(syntax) == own(target) {
                 assert!(holds_verbatim(&all, source), "{}: the {syntax:?} island is written as it is\n{all}", target.id());
@@ -114,7 +114,7 @@ fn the_plain_export_and_web_components_never_write_island_source() {
         let site = island_site(IslandSyntax::Jsx);
         let files = export_target(&site, target).expect("exports");
         let all = everything(&files);
-        for syntax in IslandSyntax::ALL {
+        for syntax in FIRST_SYNTAXES {
             assert!(!holds_verbatim(&all, island_source(syntax)), "{}: {syntax:?}", target.id());
             assert!(all.contains(&placeholder(target, syntax)), "{}: {syntax:?}", target.id());
         }
