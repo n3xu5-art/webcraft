@@ -401,7 +401,9 @@ impl Project<'_> {
                     _ => continue,
                 }
                 let Ok(entries) = fs::read_dir(self.dir.join(&folder)) else { continue };
-                let mut names: Vec<String> = entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+                // A folder of millions of names is no project: only the first ones are looked at.
+                let mut names: Vec<String> =
+                    entries.flatten().take(MAX_PROJECT_FILES).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
                 names.sort();
                 for name in names {
                     if name == "node_modules" || name.starts_with('.') {

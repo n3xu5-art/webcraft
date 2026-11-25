@@ -246,6 +246,7 @@ fn a_hundred_thousand_levels_of_nesting_is_refused_and_reported_not_a_crash() {
 fn a_page_that_returns_no_jsx_or_exports_no_function_is_skipped_and_one_with_several_returns_is_one_island() {
     let dir = Scratch::react("returns");
     dir.file("src/pages/index.tsx", HOME);
+    dir.file("src/pages/legacy.js", "export default function Legacy() { return <main><p>Old</p></main>; }\n");
     dir.file("src/pages/none.tsx", "export default function None() { return null; }\n");
     dir.file("src/pages/nodefault.tsx", "export function Named() { return <p>x</p>; }\n");
     dir.file(
@@ -253,7 +254,8 @@ fn a_page_that_returns_no_jsx_or_exports_no_function_is_skipped_and_one_with_sev
         "export default function Early({ ready }: { ready: boolean }) {\n  if (!ready) return null;\n  return <main><p>Ready</p></main>;\n}\n",
     );
     let (site, report, _) = dir.open().expect("opens");
-    assert_eq!(site.pages.iter().map(|p| p.slug.as_str()).collect::<Vec<_>>(), ["index", "early"]);
+    assert_eq!(site.pages.iter().map(|p| p.slug.as_str()).collect::<Vec<_>>(), ["index", "early", "legacy"]);
+    assert_eq!(outline(site.pages.iter().find(|p| p.slug == "legacy").expect("legacy")), ["Main", "  P \"Old\""]);
     let early = site.pages.iter().find(|p| p.slug == "early").expect("early");
     assert_eq!(outline(early), ["island TSX \"<main><p>Ready</p></main>\""]);
     assert!(early.code.as_ref().is_some_and(|c| c.source.contains("if (!ready) return null;") && c.marker_lines() == 1));
@@ -374,6 +376,27 @@ fn a_component_cycle_is_an_island_and_so_is_one_too_deep() {
 }
 
 #[test]
+fn components_that_fan_out_stop_at_the_limit_instead_of_running_for_ever() {
+    // Twelve components each using the next one ten times: 10^12 elements if they were all made.
+    let dir = Scratch::react("fan-out");
+    dir.file("src/pages/index.tsx", "import F0 from \"../F0\";\nexport default function Home() { return <main><F0 /></main>; }\n");
+    for n in 0..12 {
+        let (import, inner) = if n == 11 {
+            (String::new(), "<p>x</p>".to_owned())
+        } else {
+            (format!("import F{} from \"./F{}\";\n", n + 1, n + 1), format!("<F{} />", n + 1).repeat(10))
+        };
+        dir.file(&format!("src/F{n}.tsx"), &format!("{import}export default function F{n}() {{ return <div>{inner}</div>; }}\n"));
+    }
+    let started = std::time::Instant::now();
+    let (site, report, _) = dir.open().expect("opens");
+    assert!(started.elapsed() < std::time::Duration::from_secs(60), "took {:?}", started.elapsed());
+    assert_eq!(site.pages.len(), 1);
+    assert!(report.items.iter().any(|i| i.what == "the end of the page"), "{:?}", report.items);
+    assert!(webcraft_model::content_ok(&site).is_ok());
+}
+
+#[test]
 fn a_component_used_several_times_is_followed_each_time_with_the_children_it_was_given() {
     let dir = Scratch::react("slot");
     dir.file(
@@ -408,6 +431,26 @@ fn stylesheets_are_read_in_import_order_once_each() {
     assert_eq!(side.style.font_size, Some(20.0));
     assert!(matches!(page.body[0].layout, webcraft_model::Layout::Stack(_)), "c.css made main a row");
     assert!(page.code.is_none(), "stylesheet imports and followed components are no code");
+}
+
+#[test]
+fn a_tailwind_project_reads_its_classes_as_the_html_importer_does() {
+    let dir = Scratch::react("tailwind");
+    dir.file(
+        "src/pages/index.tsx",
+        "import \"../index.css\";\nexport default function Home() { return <main className=\"flex flex-col gap-4 p-6 md:flex-row\"><p className=\"text-lg\">x</p></main>; }\n",
+    );
+    dir.file("src/index.css", "@import \"tailwindcss\";\n");
+    let (site, report, _) = dir.open().expect("opens");
+    let main = &site.pages[0].body[0];
+    assert!(
+        matches!(&main.layout, webcraft_model::Layout::Stack(s) if s.direction == webcraft_model::Direction::Column && s.gap == 16.0 && s.padding == [24.0; 4]),
+        "{:?}",
+        main.layout
+    );
+    assert!(main.at.values().any(|o| o.layout.is_some()), "the md: variant is a breakpoint: {:?}", main.at);
+    assert_eq!(site.breakpoints.len(), 1);
+    assert_eq!(report.items.iter().filter(|i| i.why.contains("kept as code")).count(), 0, "{:?}", report.items);
 }
 
 // ---- what is never read ----

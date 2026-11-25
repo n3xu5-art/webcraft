@@ -647,6 +647,9 @@ pub(crate) trait Loader {
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)>;
 }
 
+/// The most items of JSX looked at for one page, components that are followed included.
+const MAX_WORK: usize = 4_000_000;
+
 /// The most components inside components that are followed.
 pub(crate) const MAX_COMPONENT_DEPTH: usize = 16;
 
@@ -673,11 +676,13 @@ pub(crate) struct State<'a> {
     /// The names, in the page's file, of the components that were followed.
     pub(crate) followed: BTreeSet<String>,
     nodes: usize,
+    /// Items of JSX looked at, so a component that uses components that use components can't run for ever.
+    work: usize,
 }
 
 impl<'a> State<'a> {
     pub(crate) fn new(islands: &'a mut Vec<Island>) -> State<'a> {
-        State { islands, notes: Vec::new(), truncated: false, followed: BTreeSet::new(), nodes: 0 }
+        State { islands, notes: Vec::new(), truncated: false, followed: BTreeSet::new(), nodes: 0, work: 0 }
     }
 }
 
@@ -733,6 +738,7 @@ fn island<L: Loader>(lo: &L, st: &mut State<'_>, file: usize, span: Span) -> Opt
         st.notes.push((what, format!("a piece of code may hold {MAX_ISLAND_BYTES} bytes, so it was left out")));
         return None;
     }
+    st.nodes = st.nodes.saturating_add(1);
     let index = st.islands.len();
     st.islands.push(Island { syntax: lo.syntax(file), source, expr: false });
     Some(Node::Element(Element { name: ISLAND_TAG.to_owned(), attrs: vec![("index".to_owned(), index.to_string())], children: Vec::new() }))
@@ -768,7 +774,14 @@ pub(crate) fn expand<L: Loader>(
     let mut stack = vec![Frame { iter: items.into_iter(), ctx, head: Head::Root, kids: Vec::new(), depth }];
     loop {
         let Some(top) = stack.last_mut() else { return Some(Vec::new()) };
-        let Some(jx) = top.iter.next() else {
+        let next = if st.work > MAX_WORK {
+            st.truncated = true;
+            None
+        } else {
+            st.work = st.work.saturating_add(1);
+            top.iter.next()
+        };
+        let Some(jx) = next else {
             let Some(done) = stack.pop() else { continue };
             let here = Rc::clone(&done.ctx);
             let nodes = match done.head {

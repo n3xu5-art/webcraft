@@ -438,6 +438,25 @@ to use other frameworks." Two journeys, both first-class:
    sized and laid out like any element but not edited visually; export writes it back verbatim into
    targets of the same syntax, and reports it (with a visible placeholder) in any other. An island
    keeps a round trip honest: nothing a developer wrote is lost because WebCraft can't draw it.
+   **As built for JSX and TSX (WC-14c2):** `webcraft_import::open_folder` opens a folder as a project when its
+   `package.json` names `react`, `preact` or `solid-js` (Solid when `solid-js` is named), and as HTML files and a
+   stylesheet otherwise; the editor's Open Site Folder and `webcraft-cli import` both call it. Pages are the files
+   under `src/pages/`, `pages/` and `app/` (`page.*` files there), routed by name (`index`, `about/index` and
+   `About` are `index` and `about`; `blog/post` is `blog-post`, reported; a `[dynamic]` route is skipped and
+   reported). Each file is read with `oxc` (0.160, MIT); its JSX becomes an `htmlread` tree that `page::read`
+   reads as it reads HTML, so tags, classes, styles and the content rules are the HTML importer's. A static
+   element is an element; an element with a handler, a spread or any attribute that isn't text, an expression
+   among the children, or a component that can't be followed (one with props, one from a package, a member tag, a
+   cycle, one more than 16 deep, one that holds code of its own) is an island holding the exact text of its JSX.
+   A component imported from a path inside the project is followed: its JSX stands where its tag stood, with the
+   tag's children where it has `{children}`. The page's own file is kept as page code, with the imports of what
+   was followed and of stylesheets taken out and the returned JSX replaced by the marker (a `<div>` with no
+   attribute, or a fragment, stays in the code and the marker replaces what it holds), unless the file holds
+   nothing but those imports and the function that returns the JSX. The stylesheet is the CSS the pages and
+   components import, then what the pages' shell HTML files link, each once, in that order; a Tailwind input is
+   read as WC-12d reads it. A project WebCraft wrote for React or Solid opens and exports again byte for byte the
+   same, except that a layer name that is in no class survives only through the file of the component that
+   held it (`Top.jsx` names its element "Top").
 5. **Design files and tokens:** tokens in and out as W3C Design Tokens (WC-12e: Tokens Studio,
    Penpot, Style Dictionary); FigCraft documents when its maintainers answer (WC-09).
 
