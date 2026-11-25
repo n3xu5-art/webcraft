@@ -2271,7 +2271,7 @@ editor crate (the egui text field is the one way, rule 5); change export output.
 pass; the reviewer runs the editor, inserts and edits an island and page code by keyboard, exports
 to React and to plain HTML, and reads the accessibility tree for the new controls.
 
-### WC-14c1: TSX as a code syntax · Sonnet (reviewed by the strongest model)
+### WC-14c1: TSX as a code syntax · Sonnet (reviewed by the strongest model) · **done** (`0340016`)
 
 Most React and Solid projects are TypeScript. Before WC-14c2 imports them, the model needs a place
 for TSX code, and the React and Solid targets need to write it back, or a TypeScript project would
