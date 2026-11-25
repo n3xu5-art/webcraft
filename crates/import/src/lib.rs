@@ -12,17 +12,20 @@
 
 mod content;
 mod folder;
+mod jsx;
 mod page;
+pub mod project;
 mod report;
 mod sheet;
 mod tailwind;
 
+pub use project::{MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILES, Opened, open_folder};
 pub use folder::{FolderError, FolderFiles, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
 
 use std::collections::BTreeSet;
 
-use webcraft_htmlread::{Limits, parse};
-use webcraft_model::{Breakpoint, Site, page_content_ok, valid_slug};
+use webcraft_htmlread::{Limits, Tree, parse};
+use webcraft_model::{Breakpoint, PageCode, Site, page_code_error, page_content_ok, valid_slug};
 
 use report::Report;
 
@@ -54,6 +57,16 @@ pub fn breakpoint_id(width: f64) -> String {
 /// The most widths the importer reads breakpoints for.
 const MAX_BREAKPOINTS: usize = 32;
 
+/// One page ready to be read: its tree, from HTML or from JSX.
+pub(crate) struct Input {
+    pub(crate) slug: String,
+    /// What the report calls the page's file.
+    pub(crate) file: String,
+    pub(crate) tree: Tree,
+    /// The code around the page's markup, from a JSX project (`project.rs`).
+    pub(crate) code: Option<PageCode>,
+}
+
 /// Reads `pages` (file name and HTML) and the stylesheet `css` into a site. Never fails.
 ///
 /// Page names come from the file names (`about.html` is `about`; a name that isn't a page name is
@@ -76,25 +89,50 @@ pub fn import(pages: &[(String, String)], css: &str) -> (Site, ImportReport) {
             Some(slug) => files.push((slug, name, html)),
         }
     }
-    files.sort_by(|a, b| (a.0 != "index").cmp(&(b.0 != "index")).then(a.0.cmp(b.0)));
+    let inputs = files
+        .into_iter()
+        .map(|(slug, name, html)| Input { slug: slug.to_owned(), file: name.to_owned(), tree: parse(html, Limits::default()), code: None })
+        .collect();
+    assemble(sheet, report, inputs, &[], None)
+}
+
+/// The site made of `inputs` (pages already read into trees) and the stylesheet `sheet`, with what
+/// wasn't kept added to `report`. `islands` is the table of the code the trees refer to; `name` the site's
+/// name, when it isn't its first page's title. Shared by the HTML reader and the JSX project reader, so
+/// both go through [`page::read`].
+pub(crate) fn assemble(
+    sheet: sheet::Prepared,
+    mut report: Report,
+    mut inputs: Vec<Input>,
+    islands: &[page::Island],
+    name: Option<String>,
+) -> (Site, ImportReport) {
+    let slugs: BTreeSet<String> = inputs.iter().map(|i| i.slug.clone()).collect();
+    inputs.sort_by(|a, b| (a.slug != "index").cmp(&(b.slug != "index")).then(a.slug.cmp(&b.slug)));
 
     // Tailwind's utility classes (`tailwind.rs`): the widths their variants name are breakpoints too.
-    let trees: Vec<_> = files.into_iter().map(|(slug, name, html)| (slug, name, parse(html, Limits::default()))).collect();
     let utilities = tailwind::Utilities::new(&sheet.sheet, sheet.token_ids(), sheet.breakpoints.clone(), sheet.tailwind);
     let mut widths = sheet.widths.clone();
-    for (_, _, tree) in &trees {
-        widths.extend(utilities.widths_in(tree));
+    for input in &inputs {
+        widths.extend(utilities.widths_in(&input.tree));
     }
     sheet::cap_widths(&mut widths, &mut report);
-    let mut cx = page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None, utilities: &utilities };
-    let mut out_pages = Vec::with_capacity(trees.len());
+    let mut cx = page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None, utilities: &utilities, islands };
+    let mut out_pages = Vec::with_capacity(inputs.len());
     let mut lang = None;
-    for (slug, name, tree) in trees {
-        let read = page::read(&mut cx, &mut report, slug, name, &tree);
+    for input in inputs {
+        let read = page::read(&mut cx, &mut report, &input.slug, &input.file, &input.tree);
         if lang.is_none() {
             lang = Some(read.lang.clone());
         }
-        out_pages.push(read.page);
+        let mut page = read.page;
+        if let Some(code) = input.code {
+            match page_code_error(&code) {
+                None => page.code = Some(code),
+                Some(why) => report.add(&input.file, &[], "the code around the page's content".to_owned(), format!("{why}; it was left out")),
+            }
+        }
+        out_pages.push(page);
     }
     // `content::enforce` leaves every page obeying the content rules. Should one not, the page is
     // left empty and says so: what is returned always passes `content_ok`.
@@ -104,7 +142,7 @@ pub fn import(pages: &[(String, String)], css: &str) -> (Site, ImportReport) {
             page.body.clear();
         }
     }
-    let site_name = out_pages.first().map(|p| p.title.clone()).unwrap_or_default();
+    let site_name = name.filter(|n| !n.trim().is_empty()).or_else(|| out_pages.first().map(|p| p.title.clone())).unwrap_or_default();
     let site = Site {
         name: site_name,
         lang: lang.flatten().unwrap_or_else(|| "en".to_owned()),

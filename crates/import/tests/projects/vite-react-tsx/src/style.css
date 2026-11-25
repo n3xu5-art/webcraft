@@ -1,0 +1,15 @@
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.title {
+  font-size: 2rem;
+}
+
+.card {
+  padding: 16px;
+  background-color: #eef2f7;
+}

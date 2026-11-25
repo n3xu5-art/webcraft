@@ -1,0 +1,7 @@
+{
+  "name": "preact-app",
+  "private": true,
+  "dependencies": {
+    "preact": "^10.0.0"
+  }
+}

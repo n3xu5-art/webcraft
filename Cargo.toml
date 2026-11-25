@@ -6,7 +6,7 @@ members = ["crates/*", "apps/*", "xtask"]
 version = "0.0.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-rust-version = "1.95"
+rust-version = "1.98"
 
 [workspace.dependencies]
 webcraft-model = { path = "crates/model" }
@@ -41,6 +41,18 @@ craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e
 # the font installer), so this is the crate they use, at the version they pin, with no default features.
 # MIT OR Apache-2.0, RustCrypto.
 sha2 = { version = "0.10", default-features = false, features = ["std"] }
+
+# JSX and TSX source read into a site (WC-14c2, `webcraft-import`'s `jsx`): oxc's parser (MIT; the fastest
+# JavaScript and TypeScript parser in Rust, and the one `docs/design.md` §12.1 names; craft-libs has none).
+# `oxc_parser` reads the file, `oxc_ast` is the tree it builds (the JSX nodes, the function and import
+# statements), `oxc_allocator` holds that tree's arena and `oxc_span` has `SourceType` (which language a
+# file is, from its extension) and the spans the importer slices the source text by. Version 0.160 needs
+# Rust 1.98, which is the workspace's `rust-version`. Default features of `oxc_parser` (`regular_expression`)
+# are left off: nothing here reads a regular expression.
+oxc_parser = { version = "0.160", default-features = false }
+oxc_ast = "0.160"
+oxc_allocator = "0.160"
+oxc_span = "0.160"
 
 # Typed colours (WC-05a): `parse_hex` and `to_hex` read and write `#rrggbb[aa]`, `srgb_to_linear` is the
 # one linearisation the contrast formula uses. Default features; it depends on serde only.

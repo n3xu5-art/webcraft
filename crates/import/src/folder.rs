@@ -21,7 +21,11 @@ pub enum Skip {
     SymbolicLink,
     NotAFile,
     TooManyPages,
+    /// More files read from a project than the importer takes.
+    TooManyFiles,
     TooBig,
+    /// One file of a project over the size the importer reads.
+    FileTooBig,
     /// The file couldn't be read: the reader's reason.
     Unreadable(String),
     /// The folder has no `style.css`.
@@ -37,6 +41,8 @@ impl Skip {
             Skip::SymbolicLink => "a symbolic link, not read",
             Skip::NotAFile => "not an ordinary file, not read",
             Skip::TooManyPages => "more than 500 pages, not read",
+            Skip::TooManyFiles => "more than 2000 files, not read",
+            Skip::FileTooBig => "the file is too big, not read",
             Skip::TooBig => "the files together would be too big, not read",
             Skip::NoStylesheet => "no style.css",
             Skip::Unreadable(_) => return None,
@@ -71,6 +77,8 @@ pub enum FolderError {
     NoPages,
     /// It has `.html` files, and none could be read.
     NoneReadable,
+    /// It is a React, Preact or Solid project, and it has no page files (`src/pages`, `pages`, `app`).
+    NoProjectPages,
 }
 
 /// Reads the folder `dir`, each file through `read_file`.

@@ -6,12 +6,29 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use webcraft_export::{LAYOUT_PROPERTIES, read_decls, read_font_size, runs_code};
 use webcraft_htmlread::css::{At, Decl, Declared, Sheet};
 use webcraft_htmlread::{Element as HtmlEl, Node as HtmlNode, Tree};
-use webcraft_model::{Alt, Colour, Element, Href, Layout, Length, Overrides, Page, Paint, Scope, Style, Tag, Theme};
+use webcraft_model::{Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, Scope, Style, Tag, Theme};
 use webcraft_style::{Display, Resolved, Size, unresolve};
 
 use crate::report::Report;
 use crate::sheet::TOKEN_MARK;
 use crate::tailwind::{Utilities, merge};
+
+/// The name of the element that stands for a piece of code in a tree made from JSX: a name the HTML reader
+/// can never produce. Its `index` attribute is the place of its source in [`Cx::islands`].
+pub(crate) const ISLAND_TAG: &str = "#island";
+
+/// The attribute that names an element in a tree made from JSX, as a class names one in HTML: a name HTML can
+/// never give an attribute. It holds a class-like name (`site-header`), used when the element has no class
+/// that names it: the name of the component the element came from.
+pub(crate) const NAME_ATTR: &str = "#name";
+
+/// A piece of code a tree made from JSX holds, kept as it was written.
+pub(crate) struct Island {
+    pub(crate) syntax: IslandSyntax,
+    pub(crate) source: String,
+    /// It stood for content of its parent (an expression among the children), not for an element.
+    pub(crate) expr: bool,
+}
 
 pub(crate) struct Cx<'a> {
     pub(crate) sheet: &'a Sheet,
@@ -22,6 +39,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) theme: Option<Theme>,
     /// What Tailwind's classes mean, read before the stylesheet's own rules.
     pub(crate) utilities: &'a Utilities,
+    /// The code of the trees that hold [`ISLAND_TAG`] elements; empty for trees of HTML.
+    pub(crate) islands: &'a [Island],
 }
 
 pub(crate) struct PageRead {
@@ -137,6 +156,17 @@ struct Notes {
 fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes) -> Mapped {
     let mut note = |what: String, why: &str| notes.items.push((what, why.to_owned()));
     let name = el.name.as_str();
+    if name == ISLAND_TAG {
+        let island = el.attr("index").and_then(|i| i.parse::<usize>().ok()).and_then(|i| cx.islands.get(i));
+        return match island {
+            Some(i) => {
+                let what = format!("the {} code {:?}", i.syntax.name(), excerpt(&i.source));
+                note(what, "kept as code: WebCraft can't draw it, so it is kept as it was written and written back by a target of its language");
+                Mapped::Tag(Tag::Island { syntax: i.syntax, source: i.source.clone() })
+            }
+            None => Mapped::Unwrap("a piece of code that is not in the table".to_owned()),
+        };
+    }
     if let Some(tag) = tag_of(name) {
         return Mapped::Tag(tag);
     }
@@ -437,14 +467,15 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 };
                 let mut path = parent_path;
                 path.push(index);
-                let name = naming_class(el, cx.utilities).map(layer_name).unwrap_or_default();
+                let name = naming_class(el, cx.utilities).or_else(|| el.attr(NAME_ATTR)).map(layer_name).unwrap_or_default();
                 let kept = Kept { el, tag, parent, path, pre, text: String::new(), kids: 0, name };
                 for (what, why) in notes.items {
                     report.add(file, &kept.path, what, why);
                 }
                 let allowed = written_attrs(&kept.tag);
-                for (n, v) in &el.attrs {
-                    let fine = n == "class" || allowed.contains(&n.as_str()) && !(n == "type" && v != "button");
+                let held = if matches!(kept.tag, Tag::Island { .. }) { &[][..] } else { el.attrs.as_slice() };
+                for (n, v) in held {
+                    let fine = n == "class" || n == NAME_ATTR || allowed.contains(&n.as_str()) && !(n == "type" && v != "button");
                     if n == "style" {
                         report.add(
                             file,
