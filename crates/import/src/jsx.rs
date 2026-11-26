@@ -188,13 +188,41 @@ pub(crate) fn parse(text: &str, tsx: bool) -> Result<Parsed, String> {
     if too_deep(text) {
         return Err(format!("it nests more than {MAX_NESTING} brackets deep"));
     }
-    let stack = STACK_BASE.saturating_add(text.len().saturating_mul(STACK_PER_BYTE));
-    std::thread::scope(|scope| {
-        match std::thread::Builder::new().name("webcraft-jsx".to_owned()).stack_size(stack).spawn_scoped(scope, || parse_here(text, tsx)) {
-            Ok(worker) => worker.join().unwrap_or_else(|_| Err("it can't be parsed".to_owned())),
-            Err(why) => Err(format!("there was no room to read it ({why})")),
-        }
+    sized(text.len(), || parse_here(text, tsx))
+}
+
+/// Runs `work` on a thread whose stack holds the deepest nesting a text of `len` bytes can have: the one way
+/// anything here calls `oxc`.
+pub(crate) fn sized<T: Send>(len: usize, work: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
+    let stack = STACK_BASE.saturating_add(len.saturating_mul(STACK_PER_BYTE));
+    std::thread::scope(|scope| match std::thread::Builder::new().name("webcraft-jsx".to_owned()).stack_size(stack).spawn_scoped(scope, work) {
+        Ok(worker) => worker.join().unwrap_or_else(|_| Err("it can't be parsed".to_owned())),
+        Err(why) => Err(format!("there was no room to read it ({why})")),
     })
+}
+
+/// Checks that `text` is one expression, as the templates of Vue and Svelte hold them (TypeScript, so types
+/// are allowed; no JSX). `Some` is the value when the expression is one string literal. The error is `oxc`'s
+/// first message. It must run on a thread made by [`sized`], for a text no longer than the one that thread was
+/// sized for.
+pub(crate) fn expression(text: &str) -> Result<Option<String>, String> {
+    if text.len() > MAX_PARSE_BYTES {
+        return Err(format!("it is over {} KiB, more than is read as code", MAX_PARSE_BYTES / 1024));
+    }
+    if too_deep(text) {
+        return Err(format!("it nests more than {MAX_NESTING} brackets deep"));
+    }
+    let allocator = Allocator::default();
+    match Parser::new(&allocator, text, SourceType::ts()).parse_expression() {
+        Ok(expr) => Ok(match expr.get_inner_expression() {
+            Expression::StringLiteral(s) => s.value.as_str().map(str::to_owned),
+            _ => None,
+        }),
+        Err(diagnostics) => {
+            let first = diagnostics.errors().next().map(ToString::to_string).unwrap_or_default();
+            Err(if first.is_empty() { "it can't be parsed".to_owned() } else { first })
+        }
+    }
 }
 
 /// [`parse`] on the current thread, whose stack must be large enough for `text`.
@@ -673,6 +701,9 @@ pub(crate) trait Loader {
     /// The component `local` stands for in the file `from`, when it is imported from a relative path inside
     /// the project and the file returns JSX: its file and that JSX.
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)>;
+    /// The component of `file` was followed: its JSX stands where its tag stood. Called once the tag has
+    /// been expanded, never for one that turned out to hold code.
+    fn followed(&mut self, _file: usize) {}
 }
 
 /// The most items of JSX looked at for one page, components that are followed included.
@@ -906,6 +937,8 @@ pub(crate) fn expand<L: Loader>(
                         st.islands.truncate(saved.0);
                         st.notes.truncate(saved.1);
                         st.nodes = saved.2;
+                    } else {
+                        lo.followed(file);
                     }
                     out
                 });

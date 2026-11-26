@@ -1,6 +1,8 @@
-//! A real check of WC-14c2 (ignored unless `WEBCRAFT_BUILD_TARGETS=1`; it needs `node` and `npm`, which install
-//! what the projects name): the Vite React TSX fixture opens, exports to React, builds with Vite, passes `tsc
-//! --noEmit`, and renders the same text as the original built with Vite.
+//! Real checks of WC-14c2 and WC-14d1 (ignored unless `WEBCRAFT_BUILD_TARGETS=1`; they need `node` and `npm`,
+//! which install what the projects name): the Vite React TSX, Vue and Svelte fixtures open, export to their own
+//! target, build with Vite, and render the same text as the original built with Vite, each with its framework's
+//! own server renderer (React's `react-dom/server`, `vue/server-renderer`, `svelte/server`); the React one also
+//! passes `tsc --noEmit`.
 
 use std::path::{Path, PathBuf};
 
@@ -25,21 +27,53 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
-/// Renders the default export of each of `modules` with React's server renderer, through Vite, as a build of
-/// the project would load it, into `rendered/<n>.html`.
-const RENDER: &str = "import { createServer } from \"vite\";\nimport { createElement } from \"react\";\nimport { renderToString } from \"react-dom/server\";\nimport { mkdirSync, writeFileSync } from \"node:fs\";\n\
-const modules = JSON.parse(process.argv[2]);\n\
-const server = await createServer({ server: { middlewareMode: true }, appType: \"custom\", logLevel: \"error\" });\n\
-mkdirSync(\"rendered\", { recursive: true });\n\
-try {\n  for (const [i, module] of modules.entries()) {\n    const { default: Page } = await server.ssrLoadModule(module);\n    writeFileSync(\"rendered/\" + i + \".html\", renderToString(createElement(Page)));\n  }\n} finally {\n  await server.close();\n}\n";
+/// What a framework renders a page's component with, through Vite's server: the lines that import its renderer
+/// and the expression that turns `Page` into HTML.
+struct Renderer {
+    imports: &'static str,
+    render: &'static str,
+}
 
-/// The text of rendered markup: the text nodes in order, with React's `<!-- -->` separators and all tags
-/// removed and each run of spaces folded.
+const REACT: Renderer = Renderer {
+    imports: "import { createElement } from \"react\";\nimport { renderToString } from \"react-dom/server\";",
+    render: "renderToString(createElement(Page))",
+};
+
+const VUE: Renderer = Renderer {
+    imports: "import { createSSRApp } from \"vue\";\nimport { renderToString } from \"vue/server-renderer\";",
+    render: "await renderToString(createSSRApp(Page))",
+};
+
+// Loaded through Vite, like the component, so both use one copy of Svelte's server runtime.
+const SVELTE: Renderer = Renderer { imports: "", render: "(await server.ssrLoadModule(\"svelte/server\")).render(Page).body" };
+
+/// Renders the default export of each of `modules` with the framework's server renderer, through Vite, as a build
+/// of the project would load it, into `rendered/<n>.html`.
+fn render_script(renderer: &Renderer) -> String {
+    format!(
+        "import {{ createServer }} from \"vite\";\n{}\nimport {{ mkdirSync, writeFileSync }} from \"node:fs\";\n\
+const modules = JSON.parse(process.argv[2]);\n\
+const server = await createServer({{ server: {{ middlewareMode: true }}, appType: \"custom\", logLevel: \"error\" }});\n\
+mkdirSync(\"rendered\", {{ recursive: true }});\n\
+try {{\n  for (const [i, module] of modules.entries()) {{\n    const {{ default: Page }} = await server.ssrLoadModule(module);\n    writeFileSync(\"rendered/\" + i + \".html\", {});\n  }}\n}} finally {{\n  await server.close();\n}}\n",
+        renderer.imports, renderer.render
+    )
+}
+
+/// The text of rendered markup: the text nodes in order, with comments (the markers frameworks leave between
+/// pieces of text) and all tags removed and each run of spaces folded.
 fn text_of(html: &str) -> Vec<String> {
+    let mut stripped = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find("<!--") {
+        stripped.push_str(rest.get(..start).unwrap_or(""));
+        rest = rest.get(start..).and_then(|r| r.find("-->").and_then(|end| r.get(end + 3..))).unwrap_or("");
+    }
+    stripped.push_str(rest);
     let mut out = Vec::new();
     let mut text = String::new();
     let mut in_tag = false;
-    for c in html.replace("<!-- -->", "").chars() {
+    for c in stripped.chars() {
         match (c, in_tag) {
             ('<', _) => {
                 in_tag = true;
@@ -62,11 +96,11 @@ fn push(out: &mut Vec<String>, text: &mut String) {
     text.clear();
 }
 
-fn build_and_render(dir: &Path, module: &str) -> Vec<String> {
+fn build_and_render(dir: &Path, module: &str, renderer: &Renderer) -> Vec<String> {
     run(dir, "npm", &["install", "--no-audit", "--no-fund"]);
     run(dir, "npm", &["run", "build"]);
     assert!(dir.join("dist/index.html").is_file(), "the build wrote no index.html in {}", dir.display());
-    std::fs::write(dir.join("render.mjs"), RENDER).expect("writes the render script");
+    std::fs::write(dir.join("render.mjs"), render_script(renderer)).expect("writes the render script");
     run(dir, "node", &["render.mjs", &format!("[{module:?}]")]);
     text_of(&std::fs::read_to_string(dir.join("rendered/0.html")).expect("rendered"))
 }
@@ -83,7 +117,7 @@ fn the_tsx_fixture_opens_exports_to_react_builds_type_checks_and_renders_the_sam
     // The original, built and rendered with Vite.
     let original = work.join("original");
     copy_folder(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects/vite-react-tsx"), &original);
-    let want = build_and_render(&original, "/src/pages/index.tsx");
+    let want = build_and_render(&original, "/src/pages/index.tsx", &REACT);
     assert!(want.contains(&"Clicked 0 times".to_owned()) && want.contains(&"Inside a card.".to_owned()), "{want:?}");
 
     // Opened, exported to React, built, type-checked and rendered.
@@ -92,8 +126,57 @@ fn the_tsx_fixture_opens_exports_to_react_builds_type_checks_and_renders_the_sam
     let exported = work.join("exported");
     webcraft_export::write_target_to(&site, &exported, Target::React).expect("writes the project");
     assert!(exported.join("tsconfig.json").is_file() && exported.join("src/pages/Index.tsx").is_file());
-    let got = build_and_render(&exported, "/src/pages/Index.tsx");
+    let got = build_and_render(&exported, "/src/pages/Index.tsx", &REACT);
     run(&exported, "npx", &["--no-install", "tsc", "--noEmit"]);
     assert_eq!(got, want, "the exported project renders other text than the original");
     let _ = std::fs::remove_dir_all(&work);
+}
+
+/// Opens `fixture`, exports it to `target`, and builds and renders the original and the export: the same text.
+fn same_text_after_export(fixture: &str, original_module: &str, target: Target, exported_module: &str, renderer: &Renderer, must_show: &[&str]) {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("project-real-{fixture}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let original = work.join("original");
+    copy_folder(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects").join(fixture), &original);
+    let want = build_and_render(&original, original_module, renderer);
+    for text in must_show {
+        assert!(want.contains(&(*text).to_owned()), "{text:?} in {want:?}");
+    }
+    let (site, _, skipped) = open_folder(&original, |p| std::fs::read_to_string(p).map_err(|e| e.to_string())).expect("opens");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let exported = work.join("exported");
+    webcraft_export::write_target_to(&site, &exported, target).expect("writes the project");
+    let got = build_and_render(&exported, exported_module, renderer);
+    assert_eq!(got, want, "the exported project renders other text than the original");
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+#[ignore = "opens the Vue fixture, exports it to Vue, builds with Vite and renders it; npm installs them; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_vue_fixture_opens_exports_to_vue_builds_and_renders_the_same_text() {
+    same_text_after_export(
+        "vite-vue-ts",
+        "/src/pages/index.vue",
+        Target::Vue,
+        "/src/pages/Index.vue",
+        &VUE,
+        &["Clicked 0 times", "Inside a card.", "Draw", "Own", "A { brace and a } brace"],
+    );
+}
+
+#[test]
+#[ignore = "opens the Svelte fixture, exports it to Svelte, builds with Vite and renders it; npm installs them; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_svelte_fixture_opens_exports_to_svelte_builds_and_renders_the_same_text() {
+    same_text_after_export(
+        "vite-svelte",
+        "/src/pages/index.svelte",
+        Target::Svelte,
+        "/src/pages/Index.svelte",
+        &SVELTE,
+        &["Clicked 0 times", "Inside a card.", "Draw", "Own", "A { brace and a } brace"],
+    );
 }

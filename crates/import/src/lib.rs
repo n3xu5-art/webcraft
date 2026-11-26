@@ -18,6 +18,7 @@ pub mod project;
 mod report;
 mod sheet;
 mod tailwind;
+mod template;
 
 pub use folder::{FolderError, FolderFiles, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
 pub use project::{MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILES, Opened, open_folder};

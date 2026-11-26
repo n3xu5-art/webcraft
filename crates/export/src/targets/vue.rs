@@ -7,8 +7,10 @@
 //! - `src/pages/<Page>.vue` per page: its own content inside the layout;
 //! - `src/style.css`.
 //!
-//! Every top-level element of a template carries `v-pre` ([`Syntax::Vue`]), so Vue's compiler leaves
-//! its whole subtree alone: no `{{` in a designer's text is ever read as an expression. The plugin is told
+//! The topmost elements of a template that hold no Vue island carry `v-pre` ([`Syntax::Vue`]), so Vue's
+//! compiler leaves their whole subtree alone: no `{{` in a designer's text is ever read as an expression.
+//! An element that holds an island has none, so Vue compiles the island, and the rule applies again to its
+//! children; text outside every `v-pre` element has its braces written as references. The plugin is told
 //! not to turn `src="hero.png"` into an import: an address stays the address the designer chose, as in the
 //! plain export.
 

@@ -1,10 +1,13 @@
-//! Opening a React, Preact or Solid project's source as a site (`docs/design.md` §12.1 item 3, WC-14c2).
+//! Opening a React, Preact, Solid, Vue or Svelte project's source as a site (`docs/design.md` §12.1 item 3,
+//! WC-14c2 and WC-14d1).
 //!
-//! A folder with a `package.json` that names `react`, `preact` or `solid-js` is a project. Its pages are the
-//! files under `src/pages/`, `pages/` and `app/` that return JSX, routed by their names; each page's JSX
-//! becomes an element tree (`jsx`) that goes through `page::read` as a page of HTML does, so tags, content
-//! rules, classes and styles are the HTML importer's. What can't be drawn becomes islands and page code, so
-//! exporting the site back to its own target loses nothing.
+//! A folder with a `package.json` that names `svelte` or `@sveltejs/kit`, `vue` or `nuxt`, `solid-js`, `react` or
+//! `preact` (the first of them in that order wins) is a project. Its pages are the files under `src/pages/`,
+//! `pages/`, `app/` (React) and `src/routes/` (SvelteKit) that return JSX or are `.vue` or `.svelte` files,
+//! routed by their names, or `src/App.<ext>` when no folder holds a page; each page's JSX, or its template,
+//! becomes an element tree (`jsx`, `template`) that goes through `page::read` as a page of HTML does, so tags,
+//! content rules, classes and styles are the HTML importer's. What can't be drawn becomes islands and page
+//! code, so exporting the site back to its own target loses nothing.
 //!
 //! Input is hostile. Every file is read through the caller's `read_file`, never `node_modules`, a folder or
 //! file that starts with a dot, or a symbolic link (at any part of a path); a file over
@@ -23,6 +26,7 @@ use crate::folder::{FolderError, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipp
 use crate::jsx::{self, Ctx, Jx, Loader, Parsed, Returned, State, slice};
 use crate::page::Island;
 use crate::report::Report;
+use crate::template::{self, Dialect, Sfc};
 use crate::{ImportReport, Input, assemble, sheet};
 
 /// The largest file read, in bytes: a source file, a stylesheet, a page's shell.
@@ -35,30 +39,92 @@ const MAX_PROJECT_ENTRIES: usize = 20_000;
 /// What opening a folder gives: the site, what wasn't kept, and the files that weren't read.
 pub type Opened = (Site, ImportReport, Vec<Skipped>);
 
-/// The folders pages are read from, in this order.
-const PAGE_ROOTS: [(&str, bool); 3] = [("src/pages", false), ("pages", false), ("app", true)];
+/// How the files of a pages folder are routed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Style {
+    /// Each file is a page, named by its path (`src/pages`, `pages`).
+    Files,
+    /// A `page.*` file in each folder (Next's `app`).
+    App,
+    /// A `+page.svelte` file in each folder (SvelteKit's `src/routes`).
+    Kit,
+}
 
 /// The language a project's source is written for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Flavour {
     React,
     Solid,
+    Vue,
+    Svelte,
 }
 
-/// What `package.json` says: the flavour (`None` when it names none of the frameworks) and the name.
-fn manifest(text: &str) -> (Option<Flavour>, Option<String>) {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else { return (None, None) };
+impl Flavour {
+    /// The folders pages are read from, in this order.
+    fn roots(self) -> &'static [(&'static str, Style)] {
+        match self {
+            Flavour::React | Flavour::Solid => &[("src/pages", Style::Files), ("pages", Style::Files), ("app", Style::App)],
+            Flavour::Vue => &[("src/pages", Style::Files), ("pages", Style::Files)],
+            Flavour::Svelte => &[("src/pages", Style::Files), ("pages", Style::Files), ("src/routes", Style::Kit)],
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Flavour::React => "React",
+            Flavour::Solid => "Solid",
+            Flavour::Vue => "Vue",
+            Flavour::Svelte => "Svelte",
+        }
+    }
+
+    /// The reader for the files of a framework that has its own syntax.
+    fn dialect(self) -> Option<Dialect> {
+        match self {
+            Flavour::Vue => Some(Dialect::Vue),
+            Flavour::Svelte => Some(Dialect::Svelte),
+            Flavour::React | Flavour::Solid => None,
+        }
+    }
+
+    /// The extensions of a source file of this flavour.
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Flavour::React | Flavour::Solid => &[".tsx", ".jsx", ".js"],
+            Flavour::Vue => &[".vue"],
+            Flavour::Svelte => &[".svelte"],
+        }
+    }
+}
+
+/// What `package.json` says: the flavour (`None` when it names none of the frameworks), the other frameworks
+/// it names, and the name.
+struct Manifest {
+    flavour: Option<Flavour>,
+    others: Vec<Flavour>,
+    name: Option<String>,
+}
+
+fn manifest(text: &str) -> Manifest {
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(text) else { return Manifest { flavour: None, others: Vec::new(), name: None } };
     let names = |key: &str| json.get(key).and_then(|d| d.as_object()).map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
     let all: Vec<String> = names("dependencies").into_iter().chain(names("devDependencies")).collect();
     let has = |n: &str| all.iter().any(|d| d == n);
-    let flavour = if has("solid-js") {
-        Some(Flavour::Solid)
-    } else if has("react") || has("preact") {
-        Some(Flavour::React)
-    } else {
-        None
-    };
-    (flavour, json.get("name").and_then(|n| n.as_str()).map(str::to_owned))
+    // In the order the first one wins.
+    let named: Vec<Flavour> = [
+        (Flavour::Svelte, has("svelte") || has("@sveltejs/kit")),
+        (Flavour::Vue, has("vue") || has("nuxt")),
+        (Flavour::Solid, has("solid-js")),
+        (Flavour::React, has("react") || has("preact")),
+    ]
+    .into_iter()
+    .filter_map(|(flavour, named)| named.then_some(flavour))
+    .collect();
+    Manifest {
+        flavour: named.first().copied(),
+        others: named.get(1..).unwrap_or(&[]).to_vec(),
+        name: json.get("name").and_then(|n| n.as_str()).map(str::to_owned),
+    }
 }
 
 /// Reads `package.json` of `dir`, if it is an ordinary file of a fair size.
@@ -76,9 +142,9 @@ fn read_manifest(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, 
 /// each passes its own way of reading one file, and says the reasons in its own words.
 pub fn open_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String, String>) -> Result<Opened, FolderError> {
     if let Some(text) = read_manifest(dir, &mut read_file)
-        && let (Some(flavour), name) = manifest(&text)
+        && let Manifest { flavour: Some(flavour), others, name } = manifest(&text)
     {
-        return read_project(dir, &mut read_file, flavour, name);
+        return read_project(dir, &mut read_file, flavour, &others, name);
     }
     let files = read_folder(dir, read_file)?;
     let (site, report) = crate::import(&files.pages, &files.css);
@@ -88,9 +154,8 @@ pub fn open_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
 /// Reads the project in `dir`. The folder needs a `package.json` that names a framework; without one it is
 /// [`FolderError::NoProjectPages`].
 pub fn read(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String, String>) -> Result<Opened, FolderError> {
-    let manifest = read_manifest(dir, &mut read_file).map(|text| manifest(&text));
-    match manifest {
-        Some((Some(flavour), name)) => read_project(dir, &mut read_file, flavour, name),
+    match read_manifest(dir, &mut read_file).map(|text| manifest(&text)) {
+        Some(Manifest { flavour: Some(flavour), others, name }) => read_project(dir, &mut read_file, flavour, &others, name),
         _ => Err(FolderError::NoProjectPages),
     }
 }
@@ -101,8 +166,18 @@ struct File {
     /// TypeScript with JSX (`.tsx`), or JavaScript with JSX.
     tsx: bool,
     parsed: Option<Parsed>,
+    /// A `.vue` or `.svelte` file, read.
+    sfc: Option<Sfc>,
     /// Why it couldn't be parsed.
     error: Option<String>,
+}
+
+/// A piece of the site's stylesheet, in the order they are read.
+enum Css {
+    /// A file of the project.
+    File(String),
+    /// A `<style>` block's rules.
+    Text(String),
 }
 
 struct Project<'f> {
@@ -114,8 +189,13 @@ struct Project<'f> {
     bytes: u64,
     reads: usize,
     skipped: Vec<Skipped>,
-    /// The stylesheets, by path in the project, in the order they are imported.
-    css: Vec<String>,
+    /// The stylesheets, in the order they are imported or written.
+    css: Vec<Css>,
+    /// The component files whose `<style>` blocks have been taken.
+    styled: BTreeSet<usize>,
+    /// Whether each `.vue` or `.svelte` file holds code of its own, once known (so a component used many times
+    /// is looked at once).
+    holds_code: HashMap<usize, bool>,
     report: Report,
 }
 
@@ -131,6 +211,7 @@ fn read_project(
     dir: &Path,
     read_file: &mut dyn FnMut(&Path) -> Result<String, String>,
     flavour: Flavour,
+    others: &[Flavour],
     name: Option<String>,
 ) -> Result<Opened, FolderError> {
     fs::read_dir(dir).map_err(|e| FolderError::Unlisted(e.to_string()))?;
@@ -144,11 +225,26 @@ fn read_project(
         reads: 0,
         skipped: Vec::new(),
         css: Vec::new(),
+        styled: BTreeSet::new(),
+        holds_code: HashMap::new(),
         report: Report::default(),
     };
-    let pages = project.page_files();
+    let mut pages = project.page_files();
     if pages.is_empty() {
-        return Err(FolderError::NoProjectPages);
+        // Vite's starter has no pages folder: `src/App` is the home page.
+        match project.app_file() {
+            Some(rel) => pages.push((rel, "index".to_owned())),
+            None => return Err(FolderError::NoProjectPages),
+        }
+    }
+    if !others.is_empty() {
+        let names: Vec<&str> = others.iter().map(|f| f.name()).collect();
+        project.report.add(
+            "package.json",
+            &[],
+            format!("the other frameworks the project uses ({})", names.join(", ")),
+            format!("only {} source is read; the components of the others are kept as code", flavour.name()),
+        );
     }
     let mut islands: Vec<Island> = Vec::new();
     let mut inputs: Vec<(String, String, Tree, Option<PageCode>)> = Vec::new();
@@ -179,8 +275,12 @@ fn read_project(
     }
     let mut css = String::new();
     let sheets = std::mem::take(&mut project.css);
-    for rel in &sheets {
-        if let Some(text) = project.read_text(rel) {
+    for sheet in &sheets {
+        let text = match sheet {
+            Css::File(rel) => project.read_text(rel),
+            Css::Text(text) => Some(text.clone()),
+        };
+        if let Some(text) = text {
             css.push_str(&text);
             css.push('\n');
         }
@@ -258,7 +358,7 @@ fn parent(rel: &str) -> &str {
 
 /// `CamelCase` and `snake_case` as `camel-case` and `snake-case`: the page names WebCraft writes
 /// (`BlogPost`) read as the names it takes (`blog-post`).
-fn kebab(name: &str) -> String {
+pub(crate) fn kebab(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut prev_lower = false;
     for c in name.chars() {
@@ -271,24 +371,33 @@ fn kebab(name: &str) -> String {
     out
 }
 
-fn is_source(name: &str) -> bool {
-    [".tsx", ".jsx", ".js"].iter().any(|e| name.ends_with(e))
+fn is_source(flavour: Flavour, name: &str) -> bool {
+    flavour.extensions().iter().any(|e| name.ends_with(e))
 }
 
 /// The route of the file `rel_in_root` of a pages folder (`app` when `app_style`): its page name, whether
 /// that joined parts of the path, or why it is no page.
 enum Route {
-    Page { slug: String, joined: bool },
+    Page {
+        slug: String,
+        joined: bool,
+    },
     Dynamic,
+    /// SvelteKit's `+layout.svelte`, which isn't read yet.
+    Layout,
     NotAPage,
 }
 
-fn route(rel_in_root: &str, app_style: bool) -> Route {
+fn route(rel_in_root: &str, style: Style) -> Route {
     let mut parts: Vec<&str> = rel_in_root.split('/').collect();
     let Some(file) = parts.pop() else { return Route::NotAPage };
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    let app_style = style != Style::Files;
     if app_style {
-        if stem != "page" {
+        if style == Style::Kit && stem == "+layout" {
+            return Route::Layout;
+        }
+        if stem != if style == Style::Kit { "+page" } else { "page" } {
             return Route::NotAPage;
         }
         parts.retain(|p| !(p.starts_with('(') && p.ends_with(')')));
@@ -381,9 +490,15 @@ impl Project<'_> {
     }
 
     fn add_css(&mut self, rel: String) {
-        if !self.css.contains(&rel) {
-            self.css.push(rel);
+        if !self.css.iter().any(|c| matches!(c, Css::File(r) if *r == rel)) {
+            self.css.push(Css::File(rel));
         }
+    }
+
+    /// The home page of a project with no pages folder: Vite's `src/App`.
+    fn app_file(&mut self) -> Option<String> {
+        let exts: &[&str] = if self.flavour.dialect().is_some() { self.flavour.extensions() } else { &[".tsx", ".jsx"] };
+        exts.iter().map(|ext| format!("src/App{ext}")).find(|rel| matches!(self.stat(rel), Some(Stat::File(_))))
     }
 
     /// The page files, with their page names, in the order of their paths: what `src/pages`, `pages` and
@@ -393,7 +508,7 @@ impl Project<'_> {
         // Names looked at in all the page folders together, so that a tree of many folders of many names is
         // not walked to its end.
         let mut looked = 0usize;
-        for (root, app_style) in PAGE_ROOTS {
+        for &(root, style) in self.flavour.roots() {
             let mut folders = vec![root.to_owned()];
             let mut count = 0usize;
             while let Some(folder) = folders.pop() {
@@ -423,10 +538,17 @@ impl Project<'_> {
                     match self.stat(&rel) {
                         Some(Stat::Folder) => folders.push(rel),
                         Some(Stat::Link) => self.skip(&rel, Skip::SymbolicLink),
-                        Some(Stat::File(_)) if is_source(&name) => {
+                        Some(Stat::File(_)) if is_source(self.flavour, &name) => {
                             let in_root = rel.strip_prefix(root).map_or("", |r| r.trim_start_matches('/'));
-                            match route(in_root, app_style) {
+                            match route(in_root, style) {
                                 Route::NotAPage => {}
+                                Route::Layout => self.report.add_once(
+                                    root,
+                                    "+layout".to_owned(),
+                                    &[],
+                                    "the layout files (+layout.svelte)".to_owned(),
+                                    "layouts aren't read yet; each page is read without its layout".to_owned(),
+                                ),
                                 Route::Dynamic => self.report.add(
                                     &rel,
                                     &[],
@@ -473,16 +595,34 @@ impl Project<'_> {
         }
         let text = self.read_text(rel)?;
         let tsx = rel.ends_with(".tsx");
-        let (parsed, error) = match jsx::parse(&text, tsx) {
-            Ok(parsed) => (Some(parsed), None),
-            Err(why) => (None, Some(why)),
-        };
+        let dialect = self.flavour.dialect().filter(|_| is_source(self.flavour, rel));
+        let (mut parsed, mut sfc, mut error) = (None, None, None);
+        match dialect {
+            Some(dialect) => match template::read(&text, dialect) {
+                Ok(read) => sfc = Some(read),
+                Err(why) => error = Some(why),
+            },
+            None => match jsx::parse(&text, tsx) {
+                Ok(read) => parsed = Some(read),
+                Err(why) => error = Some(why),
+            },
+        }
         let id = self.files.len();
         self.index.insert(rel.to_owned(), id);
+        if let Some(sfc) = &sfc {
+            for (what, why) in &sfc.notes {
+                self.report.add(rel, &[], what.clone(), why.clone());
+            }
+        }
         // Stylesheets a file imports are read after the pages, in the order the files were read.
-        if let Some(p) = &parsed {
+        let imports: Vec<&jsx::Import> = match (&parsed, &sfc) {
+            (Some(p), _) => p.imports.iter().collect(),
+            (None, Some(sfc)) => sfc.imports().collect(),
+            (None, None) => Vec::new(),
+        };
+        {
             let imported: Vec<String> =
-                p.imports.iter().filter(|i| i.bindings.is_empty() && i.spec.ends_with(".css")).map(|i| i.spec.clone()).collect();
+                imports.iter().filter(|i| i.bindings.is_empty() && i.spec.ends_with(".css")).map(|i| i.spec.clone()).collect();
             for spec in imported {
                 match join_rel(parent(rel), &spec).filter(|_| spec.starts_with('.')) {
                     Some(css) => self.add_css(css),
@@ -496,7 +636,7 @@ impl Project<'_> {
                 }
             }
         }
-        self.files.push(File { rel: rel.to_owned(), tsx, parsed, error });
+        self.files.push(File { rel: rel.to_owned(), tsx, parsed, sfc, error });
         Some(id)
     }
 
@@ -507,13 +647,14 @@ impl Project<'_> {
         }
         let base = join_rel(parent(from), spec)?;
         let mut candidates = Vec::new();
-        if is_source(&base) {
+        if is_source(self.flavour, &base) {
             candidates.push(base.clone());
         }
-        for ext in ["tsx", "jsx", "js"] {
+        let exts: Vec<&str> = self.flavour.extensions().iter().map(|e| e.trim_start_matches('.')).collect();
+        for ext in &exts {
             candidates.push(format!("{base}.{ext}"));
         }
-        for ext in ["tsx", "jsx", "js"] {
+        for ext in &exts {
             candidates.push(format!("{base}/index.{ext}"));
         }
         candidates.into_iter().find(|c| matches!(self.stat(c), Some(Stat::File(_) | Stat::Link)))
@@ -522,6 +663,8 @@ impl Project<'_> {
     fn syntax_of(&self, file: usize) -> IslandSyntax {
         let tsx = self.files.get(file).is_some_and(|f| f.tsx);
         match (self.flavour, tsx) {
+            (Flavour::Vue, _) => IslandSyntax::Vue,
+            (Flavour::Svelte, _) => IslandSyntax::Svelte,
             (Flavour::React, false) => IslandSyntax::Jsx,
             (Flavour::React, true) => IslandSyntax::Tsx,
             (Flavour::Solid, false) => IslandSyntax::SolidJsx,
@@ -534,9 +677,13 @@ impl Project<'_> {
     fn page(&mut self, rel: &str, islands: &mut Vec<Island>) -> Option<(Tree, Option<PageCode>)> {
         let id = self.load(rel)?;
         let file = self.files.get(id)?;
+        if let Some(sfc) = file.sfc.clone() {
+            return self.page_sfc(rel, id, &sfc, islands);
+        }
         let Some(parsed) = file.parsed.clone() else {
             let why = file.error.clone().unwrap_or_default();
-            self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as JSX ({why}); it was skipped"));
+            let what = if self.flavour.dialect().is_some() { "a component" } else { "JSX" };
+            self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as {what} ({why}); it was skipped"));
             return None;
         };
         let Some(func) = parsed.export("default") else {
@@ -603,6 +750,75 @@ impl Project<'_> {
     }
 }
 
+/// A page's expansion: its nodes, what couldn't be kept, whether a limit stopped the tree, and the names (in
+/// the page's file) of the components that were followed.
+type Expanded = (Vec<Node>, Vec<(String, String)>, bool, BTreeSet<String>);
+
+impl Project<'_> {
+    /// `items` expanded as the page file `ctx` reads them: the nodes, what couldn't be kept, whether a limit
+    /// stopped the tree, and the names (in the page's file) of the components that were followed.
+    fn expand_page(&mut self, items: Vec<Jx>, islands: &mut Vec<Island>, ctx: &Rc<Ctx>) -> Expanded {
+        let mut st = State::new(islands);
+        let nodes = jsx::expand(self, &mut st, items, Rc::clone(ctx), ctx, 0, &mut Vec::new(), 1).unwrap_or_default();
+        (nodes, st.notes, st.truncated, st.followed)
+    }
+
+    /// A `.vue` or `.svelte` page as a tree and the code around its markup.
+    fn page_sfc(&mut self, rel: &str, id: usize, sfc: &Sfc, islands: &mut Vec<Island>) -> Option<(Tree, Option<PageCode>)> {
+        let syntax = self.syntax_of(id);
+        let page_ctx = Rc::new(Ctx { file: id, slot: None });
+        let before = islands.len();
+        let (mut nodes, mut notes, mut truncated, mut followed) = self.expand_page(sfc.nodes.clone(), islands, &page_ctx);
+        let plan_of =
+            |followed: &BTreeSet<String>| sfc.plan(&|i| import_is_followed(i, followed), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), false);
+        let mut plan = plan_of(&followed);
+        let mut region = sfc.region;
+        // A wrapper (a `div` with no attribute) stays in the code when there is code; the markup is what it
+        // holds, so that export puts it back inside.
+        if plan.code
+            && let Some(inner) = sfc.lone
+            && let [Jx::El { kids, .. }] = sfc.nodes.as_slice()
+        {
+            let inner = template::trimmed(&sfc.text, inner);
+            if inner.0 < inner.1 {
+                islands.truncate(before);
+                (nodes, notes, truncated, followed) = self.expand_page(kids.clone(), islands, &page_ctx);
+                region = inner;
+                plan = plan_of(&followed);
+            }
+        }
+        for (what, why) in notes {
+            self.report.add(rel, &[], what, why);
+        }
+        self.take_styles(rel, sfc);
+        let code = plan.code.then(|| PageCode { syntax, source: with_marker(&sfc.text, region, syntax.marker(), &plan.dropped) });
+        let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
+        let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
+        Some((Tree { children: vec![Node::Element(html)], truncated }, code))
+    }
+
+    /// Adds the rules of the file's `<style>` blocks that are plain CSS to the stylesheet, after the CSS the
+    /// file imports, and says what applies more widely than it did and what wasn't read.
+    fn take_styles(&mut self, rel: &str, sfc: &Sfc) {
+        for style in &sfc.styles {
+            if style.readable {
+                self.css.push(Css::Text(slice(&sfc.text, style.content).to_owned()));
+                if style.scoped {
+                    self.report.add_once(
+                        rel,
+                        "scoped".to_owned(),
+                        &[],
+                        format!("the scope of the styles of {rel:?}"),
+                        "its styles now apply to the whole site".to_owned(),
+                    );
+                }
+            } else if let Some(why) = &style.why_not {
+                self.report.add(rel, &[], format!("a <style> block of {rel:?}"), format!("{why}, so it is not read"));
+            }
+        }
+    }
+}
+
 /// Whether an import is one the page needs no code for: components that were all followed, or a stylesheet.
 fn import_is_followed(import: &jsx::Import, followed: &BTreeSet<String>) -> bool {
     if import.bindings.is_empty() {
@@ -644,7 +860,7 @@ fn with_marker(text: &str, region: jsx::Span, marker: &str, dropped: &[jsx::Span
 }
 
 /// `text[from..to]` without the `spans` that lie inside it (sorted), and the line break after each.
-fn without(text: &str, from: usize, to: usize, spans: &[jsx::Span]) -> String {
+pub(crate) fn without(text: &str, from: usize, to: usize, spans: &[jsx::Span]) -> String {
     let mut out = String::new();
     let mut at = from;
     for span in spans.iter().filter(|s| s.0 >= from && s.1 <= to) {
@@ -663,7 +879,8 @@ fn without(text: &str, from: usize, to: usize, spans: &[jsx::Span]) -> String {
 
 impl Loader for Project<'_> {
     fn text(&self, file: usize) -> &str {
-        self.files.get(file).and_then(|f| f.parsed.as_ref()).map_or("", |p| p.text.as_str())
+        let Some(f) = self.files.get(file) else { return "" };
+        f.parsed.as_ref().map(|p| p.text.as_str()).or_else(|| f.sfc.as_ref().map(|s| s.text.as_str())).unwrap_or("")
     }
 
     fn syntax(&self, file: usize) -> IslandSyntax {
@@ -676,16 +893,59 @@ impl Loader for Project<'_> {
 
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)> {
         let (spec, imported) = {
-            let parsed = self.files.get(from)?.parsed.as_ref()?;
-            parsed.imports.iter().find_map(|i| i.bindings.iter().find(|b| b.local == local).map(|b| (i.spec.clone(), b.imported.clone())))?
+            let file = self.files.get(from)?;
+            let imports: Vec<&jsx::Import> = match (&file.parsed, &file.sfc) {
+                (Some(p), _) => p.imports.iter().collect(),
+                (None, Some(sfc)) => sfc.imports().collect(),
+                (None, None) => return None,
+            };
+            imports.iter().find_map(|i| i.bindings.iter().find(|b| b.local == local).map(|b| (i.spec.clone(), b.imported.clone())))?
         };
         let from_rel = self.files.get(from)?.rel.clone();
         let rel = self.resolve(&from_rel, &spec)?;
         let id = self.load(&rel)?;
+        if self.flavour.dialect().is_some() {
+            // A component of a `.vue` or `.svelte` file is its default export, and is followed when it holds no
+            // code of its own: imports of components and stylesheets, and for Svelte its children.
+            let flavour = self.flavour;
+            let sfc = self.files.get(id)?.sfc.as_ref()?;
+            if imported.is_some() {
+                return None;
+            }
+            let code = match self.holds_code.get(&id) {
+                Some(code) => *code,
+                // A style block that can't be read (another language, `module`, `:deep`) is code: following the
+                // component would lose it.
+                None => sfc.plan(&|i| component_import(flavour, i), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), true).code,
+            };
+            self.holds_code.insert(id, code);
+            if code {
+                return None;
+            }
+            let sfc = self.files.get(id)?.sfc.as_ref()?;
+            return Some((id, Jx::Frag(sfc.nodes.clone())));
+        }
         let name = imported.as_deref().unwrap_or("default");
         match &self.files.get(id)?.parsed.as_ref()?.export(name)?.returned {
             Returned::One { root, .. } => Some((id, root.clone())),
             _ => None,
         }
     }
+
+    fn followed(&mut self, file: usize) {
+        if !self.styled.insert(file) {
+            return;
+        }
+        let Some((rel, Some(sfc))) = self.files.get(file).map(|f| (f.rel.clone(), f.sfc.clone())) else { return };
+        self.take_styles(&rel, &sfc);
+    }
+}
+
+/// Whether an import of a component file is of a component of the project or a stylesheet: what a followed
+/// component may import.
+fn component_import(flavour: Flavour, import: &jsx::Import) -> bool {
+    if import.bindings.is_empty() {
+        return import.spec.ends_with(".css") && import.spec.starts_with('.');
+    }
+    import.spec.starts_with('.') && is_source(flavour, &import.spec) && import.bindings.iter().all(|b| b.imported.is_none())
 }

@@ -369,3 +369,43 @@ fn source_that_looks_like_the_comment_or_the_marker_cannot_change_what_is_writte
     let vue = export_target(&s, Target::Vue).expect("exports");
     assert!(text_of(&vue, "src/pages/Index.vue").contains(source));
 }
+
+// ---- Vue: v-pre only where no island is (WC-14d1) ----
+
+#[test]
+fn vue_puts_v_pre_on_the_topmost_elements_that_hold_no_island_and_keeps_braces_outside_them_text() {
+    let island = Element::new(Tag::Island { syntax: IslandSyntax::Vue, source: "<li v-for=\"n in 3\">{{ n }}</li>".into() }, "Loop");
+    let main = Element::new(Tag::Main, "").with_children(vec![
+        Element::new(Tag::Heading(1), "").with_text("Braces {{ a }} stay"),
+        Element::new(Tag::Ul, "").with_children(vec![island]),
+        Element::new(Tag::Section, "").with_children(vec![Element::new(Tag::P, "").with_text("{{ b }} and { c }")]),
+    ]);
+    let header = Element::new(Tag::Header, "").with_children(vec![Element::new(Tag::P, "").with_text("{{ top }}")]);
+    let site = site(vec![page("index", "Home", vec![header, main])]);
+    let files = export_target(&site, Target::Vue).expect("exports");
+    let text = text_of(&files, "src/pages/Index.vue");
+    // `main` holds the island, so Vue compiles it and its children are each read again: the heading and the
+    // section hold none and carry `v-pre`, the list holds the island and doesn't.
+    assert_eq!(
+        text,
+        "<script setup>\nimport Layout from \"../Layout.vue\";\n</script>\n\n<template>\n  <Layout>\n    <header v-pre>\n      <p>{{ top }}</p>\n    </header>\n    <main>\n      <h1 v-pre>Braces {{ a }} stay</h1>\n      <ul>\n        <li v-for=\"n in 3\">{{ n }}</li>\n      </ul>\n      <section v-pre>\n        <p>{{ b }} and { c }</p>\n      </section>\n    </main>\n  </Layout>\n</template>\n"
+    );
+    // A page without a Vue island is written as it was: `v-pre` on its one top-level element only.
+    let plain = export_target(&common::hostile_site(), Target::Vue).expect("exports");
+    assert_eq!(text_of(&plain, "src/pages/Index.vue").matches("v-pre").count(), 1);
+}
+
+#[test]
+fn vue_writes_braces_of_text_outside_every_v_pre_element_as_references() {
+    // An element that holds an island and also text of its own: no `v-pre` anywhere above the text, so Vue
+    // would read `{{ x }}` in it as an interpolation if it were written as it is.
+    let island = Element::new(Tag::Island { syntax: IslandSyntax::Vue, source: "<b v-if=\"on\">on</b>".into() }, "Code");
+    let mut para = Element::new(Tag::Div, "").with_children(vec![island]);
+    para.text = Some("{{ x }} } {".into());
+    let site = site(vec![page("index", "Home", vec![Element::new(Tag::Main, "").with_children(vec![para])])]);
+    let files = export_target(&site, Target::Vue).expect("exports");
+    let text = text_of(&files, "src/pages/Index.vue");
+    assert!(!text.contains("v-pre"), "{text}");
+    assert!(text.contains("<div>\n        &#123;&#123; x &#125;&#125; &#125; &#123;\n        <b v-if=\"on\">on</b>"), "{text}");
+    assert!(!text.contains("{{"), "{text}");
+}

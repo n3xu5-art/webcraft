@@ -9,8 +9,8 @@ const count = ref(5);
     <header v-pre>
       <p>Shared header</p>
     </header>
-    <main v-pre>
-      <h1>Island site</h1>
+    <main>
+      <h1 v-pre>Island site</h1>
       <ul>
         <!-- webcraft: JSX code kept in the site file -->
         <!-- webcraft: Solid JSX code kept in the site file -->

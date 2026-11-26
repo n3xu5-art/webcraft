@@ -17,7 +17,8 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
         let head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title));
-        let mut out = Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0 };
+        let mut out =
+            Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0, pre: false };
         for node in &page.body {
             out.node(node, 1, &page.slug)?;
         }
@@ -72,8 +73,8 @@ fn document(head: String, body: &str) -> String {
 /// engine-specific quoting that would itself need escaping.
 ///
 /// The component syntaxes do the same where braces mean code (JSX for React and Solid, Svelte), and
-/// otherwise as their language needs: Vue puts `v-pre` on each top-level element, and a Web Component's
-/// markup, which sits in a JavaScript template literal, has `` ` ``, `\` and `${` escaped. Beyond escaping,
+/// otherwise as their language needs: Vue puts `v-pre` on the topmost elements that hold no Vue island
+/// and writes braces as references in text outside them, and a Web Component's markup, which sits in a JavaScript template literal, has `` ` ``, `\` and `${` escaped. Beyond escaping,
 /// a syntax decides only an attribute's name, how a void element ends and an attribute every top-level
 /// element carries; the writer does the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,8 +100,11 @@ pub enum Syntax {
     SolidJsx,
     /// TSX for Solid: written exactly as [`Syntax::SolidJsx`].
     SolidTsx,
-    /// A Vue template: each top-level element carries `v-pre`, so nothing inside it is read as Vue
-    /// syntax and no text needs more than HTML escaping.
+    /// A Vue template: the topmost elements that hold no Vue island carry `v-pre`, so nothing inside
+    /// them is read as Vue syntax and their text needs no more than HTML escaping. An element that holds
+    /// an island has none (Vue must compile the island), and the rule applies again to its children;
+    /// text outside every `v-pre` element has its braces written as references, as the template
+    /// syntaxes do.
     Vue,
     /// Svelte: `{` and `}` hold expressions, in text and in attribute values.
     Svelte,
@@ -212,7 +216,8 @@ impl Syntax {
         }
     }
 
-    /// An attribute every top-level element of a fragment carries, if any.
+    /// The attribute the topmost elements of a fragment carry, if any: those that hold no island of this
+    /// syntax (an element that holds one gets none, and the rule applies again to its children).
     pub fn root_attribute(self) -> Option<&'static str> {
         match self {
             Syntax::Vue => Some("v-pre"),
@@ -225,7 +230,7 @@ impl Syntax {
 /// The files of a template or component target are made of these: a page's own content, and each shared
 /// part. `page` names the page in a depth error.
 pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize) -> Result<String, ExportError> {
-    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels };
+    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false };
     for node in nodes {
         out.node(node, 1, page)?;
     }
@@ -240,11 +245,31 @@ struct Writer {
     syntax: Syntax,
     /// Levels of indentation added to every line, for a fragment written inside a component.
     extra: usize,
+    /// The element being written stands inside one that carries the syntax's root attribute (`v-pre`).
+    pre: bool,
 }
 
 impl Writer {
     fn indent(&self, depth: usize) -> String {
         "  ".repeat(depth.saturating_sub(1).saturating_add(self.extra))
+    }
+
+    /// `text` as it stands in element content: escaped as the syntax does, and for Vue, outside every
+    /// `v-pre` element (`pre` false), with `{` and `}` as references so no `{{` is ever an interpolation.
+    fn text(&self, text: &str, pre: bool) -> String {
+        let escaped = self.syntax.escape(text);
+        if self.syntax != Syntax::Vue || pre {
+            return escaped;
+        }
+        let mut out = String::with_capacity(escaped.len());
+        for c in escaped.chars() {
+            match c {
+                '{' => out.push_str("&#123;"),
+                '}' => out.push_str("&#125;"),
+                c => out.push(c),
+            }
+        }
+        out
     }
 
     /// Writes one line (or more, if the text holds a newline) and counts the newlines written.
@@ -258,7 +283,7 @@ impl Writer {
         let indent = self.indent(depth);
         match node {
             Node::Text(t) => {
-                self.put(format_args!("{indent}{}", self.syntax.escape(t)));
+                self.put(format_args!("{indent}{}", self.text(t, self.pre)));
                 Ok(())
             }
             Node::Element(el) => self.element(el, depth, page),
@@ -303,11 +328,17 @@ impl Writer {
         let first = self.lines.saturating_add(1);
         let indent = self.indent(depth);
         let mut open = format!("<{}", el.tag);
-        if depth == 1
+        // The topmost element that holds no island of this syntax carries the root attribute; below it
+        // nothing needs one.
+        let mut marked = false;
+        if !self.pre
             && let Some(attr) = self.syntax.root_attribute()
+            && !holds_island(el, self.syntax)
         {
             let _ = write!(open, " {attr}");
+            marked = true;
         }
+        let inside = self.pre || marked;
         for (name, value) in &el.attrs {
             let _ = write!(open, " {}=\"{}\"", self.syntax.attr_name(name), self.syntax.escape(value));
         }
@@ -321,20 +352,34 @@ impl Writer {
             self.put(format_args!("{indent}{open}"));
         } else if let [] | [Node::Text(_)] = el.children.as_slice() {
             let text = match el.children.first() {
-                Some(Node::Text(t)) => self.syntax.escape(t),
+                Some(Node::Text(t)) => self.text(t, inside),
                 _ => String::new(),
             };
             self.put(format_args!("{indent}{open}{text}</{}>", el.tag));
         } else {
             self.put(format_args!("{indent}{open}"));
-            for child in &el.children {
-                self.node(child, depth.saturating_add(1), page)?;
-            }
+            let outer = std::mem::replace(&mut self.pre, inside);
+            let written = el.children.iter().try_for_each(|child| self.node(child, depth.saturating_add(1), page));
+            self.pre = outer;
+            written?;
             self.put(format_args!("{indent}</{}>", el.tag));
         }
         self.map.html.insert(el.path.clone(), Lines { first, last: self.lines });
         Ok(())
     }
+}
+
+/// Whether `el` holds an island that `syntax` writes as it is. Walks with its own stack.
+fn holds_island(el: &ElementIr, syntax: Syntax) -> bool {
+    let mut todo: Vec<&Node> = el.children.iter().collect();
+    while let Some(node) = todo.pop() {
+        match node {
+            Node::Island { syntax: kept, .. } if syntax.writes(*kept) => return true,
+            Node::Element(inner) => todo.extend(inner.children.iter()),
+            Node::Island { .. } | Node::Text(_) => {}
+        }
+    }
+    false
 }
 
 /// The lines of `source` without the leading spaces and tabs every non-blank line shares, and without

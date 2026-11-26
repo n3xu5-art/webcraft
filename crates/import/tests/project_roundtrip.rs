@@ -1,5 +1,5 @@
-//! The bar of WC-14c2: a project WebCraft writes for React or Solid opens as a site that exports again byte for
-//! byte the same. Each site the export tests build is written as a project, opened with `open_folder` and
+//! The bar of WC-14c2 and WC-14d1: a project WebCraft writes for React, Solid, Vue or Svelte opens as a site that
+//! exports again byte for byte the same. Each site the export tests build is written as a project, opened with `open_folder` and
 //! exported again to the same target.
 
 use std::path::{Path, PathBuf};
@@ -56,7 +56,7 @@ fn only_own(mut site: Site, own: &[IslandSyntax]) -> Site {
     site
 }
 
-const TARGETS: [Target; 2] = [Target::React, Target::Solid];
+const TARGETS: [Target; 4] = [Target::React, Target::Solid, Target::Vue, Target::Svelte];
 
 #[test]
 fn the_test_sites_open_and_export_again_the_same() {
@@ -71,7 +71,12 @@ fn the_test_sites_open_and_export_again_the_same() {
 
 #[test]
 fn the_islands_site_without_page_code_opens_and_exports_again_the_same() {
-    for (target, own) in [(Target::React, IslandSyntax::Jsx), (Target::Solid, IslandSyntax::SolidJsx)] {
+    for (target, own) in [
+        (Target::React, IslandSyntax::Jsx),
+        (Target::Solid, IslandSyntax::SolidJsx),
+        (Target::Vue, IslandSyntax::Vue),
+        (Target::Svelte, IslandSyntax::Svelte),
+    ] {
         let mut site = only_own(island_site(own), &[own]);
         for page in &mut site.pages {
             page.code = None;
@@ -121,7 +126,12 @@ fn reopen(files: &[OutFile], target: Target, name: &str) -> Vec<OutFile> {
 fn a_page_whose_code_holds_markup_of_its_own_settles_after_one_round_and_keeps_its_code() {
     // Code beside the marker (here a button with a handler) comes back as an island among the markup, which
     // the exporter then writes where it was: the page file is what it was, and from then on nothing changes.
-    for (target, own, ext) in [(Target::React, IslandSyntax::Jsx, "jsx"), (Target::Solid, IslandSyntax::SolidJsx, "jsx")] {
+    for (target, own, ext) in [
+        (Target::React, IslandSyntax::Jsx, "jsx"),
+        (Target::Solid, IslandSyntax::SolidJsx, "jsx"),
+        (Target::Vue, IslandSyntax::Vue, "vue"),
+        (Target::Svelte, IslandSyntax::Svelte, "svelte"),
+    ] {
         let site = only_own(island_site(own), &[own]);
         let first = export_target(&site, target).expect("exports");
         let once = reopen(&first, target, &format!("settle-1-{}", target.id()));

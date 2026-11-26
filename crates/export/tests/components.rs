@@ -707,6 +707,72 @@ fn react_builds_and_renders_a_project_with_an_island_and_page_code() {
     assert!(about.contains("<p>Plain.</p>"), "{about}");
 }
 
+// ---- a Vue project with an island and page code (WC-14d1) ----
+
+/// A site whose first page holds page code (a counter and a list of items) and a Vue island (a loop over
+/// them), next to a heading and a paragraph whose text holds `{{`; the second page is plain.
+fn vue_island_site() -> webcraft_model::Site {
+    let list = Element::new(Tag::Ul, "List").with_children(vec![Element::new(
+        Tag::Island {
+            syntax: webcraft_model::IslandSyntax::Vue,
+            source: "<li v-for=\"item in items\" :key=\"item.id\">\n  {{ item.name }}\n</li>".into(),
+        },
+        "Loop",
+    )]);
+    let main = Element::new(Tag::Main, "").with_children(vec![
+        Element::new(Tag::Heading(1), "").with_text("Counting"),
+        Element::new(Tag::P, "").with_text("Literal {{ braces }} stay"),
+        list,
+    ]);
+    let mut index = page("index", "Home", vec![main]);
+    index.code = Some(webcraft_model::PageCode {
+        syntax: webcraft_model::IslandSyntax::Vue,
+        source: "<script setup>\nimport { ref } from \"vue\";\nconst count = ref(5);\nconst items = [{ id: 1, name: \"One\" }, { id: 2, name: \"Two\" }, { id: 3, name: \"Three\" }];\n</script>\n\n<template>\n  <div>\n    <button @click=\"count++\">Count {{ count }}</button>\n    <!-- webcraft:content -->\n  </div>\n</template>\n".into(),
+    });
+    let about = page("about", "About", vec![Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::P, "").with_text("Plain.")])]);
+    site(vec![index, about])
+}
+
+#[test]
+#[ignore = "builds and renders a Vue project with an island and page code, which npm installs; set WEBCRAFT_BUILD_TARGETS=1"]
+fn vue_builds_and_renders_a_project_whose_island_is_compiled_and_whose_braces_stay_text() {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    let site = vue_island_site();
+    let dir = project(Target::Vue, &site, 3);
+    // The island is outside every `v-pre` element, so Vue compiles it; the paragraph is inside one.
+    let page_file = std::fs::read_to_string(dir.join("src/pages/Index.vue")).expect("the page file");
+    assert!(
+        page_file.contains("<main>") && page_file.contains("<p v-pre>Literal {{ braces }} stay</p>") && page_file.contains("<ul>"),
+        "{page_file}"
+    );
+    run(&dir, "npm", &["install", "--no-audit", "--no-fund"]);
+    run(&dir, "npm", &["run", "build"]);
+    for file in ["index.html", "about.html"] {
+        assert!(dir.join("dist").join(file).is_file(), "the build wrote no {file}");
+    }
+    // Rendered by Vue's own server renderer, through Vite, as a build of the site would load it.
+    let script = render_script(
+        "import { createSSRApp } from \"vue\";\nimport { renderToString } from \"vue/server-renderer\";",
+        "await renderToString(createSSRApp(Page))",
+    );
+    std::fs::write(dir.join("render.mjs"), script).expect("writes the render script");
+    run(&dir, "node", &["render.mjs", "[[\"index.html\", \"/src/pages/Index.vue\"], [\"about.html\", \"/src/pages/About.vue\"]]"]);
+    let index = std::fs::read_to_string(dir.join("rendered/index.html")).expect("rendered index");
+    let index: String = index.replace("<!--[-->", "").replace("<!--]-->", "");
+    assert!(index.contains("<button>Count 5</button>"), "{index}");
+    assert_eq!(index.matches("<li").count(), 3, "{index}");
+    for name in ["One", "Two", "Three"] {
+        assert!(index.contains(name), "{name} in {index}");
+    }
+    assert!(index.contains("Literal {{ braces }} stay"), "{index}");
+    assert!(!index.contains("v-for") && !index.contains("webcraft"), "{index}");
+    let about = std::fs::read_to_string(dir.join("rendered/about.html")).expect("rendered about");
+    assert!(about.contains("<p>Plain.</p>"), "{about}");
+}
+
 // ---- TypeScript projects (WC-14c1) ----
 
 /// Installs and builds the TypeScript project of `target` for [`common::tsx_site`] of `tsx`, and checks it
