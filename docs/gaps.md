@@ -2403,7 +2403,7 @@ a round trip must read); oxc's `oxc_parser` docs (`Parser::new(&allocator, sourc
 **Done when:** `cargo xtask ci` passes with every golden file unchanged; the round trips and the
 real check pass; the reviewer reads every line outside tests and opens the TSX fixture in the editor.
 
-### WC-14d1: opening Vue and Svelte projects · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`6e9c09e`; not yet opened in the desktop editor)
+### WC-14d1: opening Vue and Svelte projects · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`6e9c09e`; opened in the desktop editor 11-26)
 
 `docs/design.md` §12.1 item 3, second bullet, for Vue single-file components and Svelte: a Vue or
 Svelte project's source opens as a site the way WC-14c2 opens a React one, and exporting it back to

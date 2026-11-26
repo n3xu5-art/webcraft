@@ -768,6 +768,11 @@ struct Frame {
 /// `source` without the indentation of the line it starts on, from its second line on: what export puts
 /// back when it writes an island at a depth.
 fn dedent(text: &str, start: usize, source: &str) -> String {
+    // One line has no second line to take the indentation from; and the look back to the start of the line,
+    // done for every piece of code on a long line, made reading a file quadratic.
+    if !source.contains('\n') {
+        return source.strip_suffix('\r').unwrap_or(source).to_owned();
+    }
     let line_start = text.get(..start).and_then(|before| before.rfind('\n')).map_or(0, |i| i.saturating_add(1));
     let lead: &str = text.get(line_start..start).map_or("", |line| {
         let n = line.len().saturating_sub(line.trim_start_matches([' ', '\t']).len());
@@ -971,6 +976,16 @@ pub(crate) fn expand<L: Loader>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_on_one_line_is_kept_as_it_is_and_code_on_many_loses_its_first_lines_indentation() {
+        let text = "  <p>{a}</p>\n    {b &&\n      <i/>}\n";
+        let a = text.find("{a}").expect("a");
+        assert_eq!(dedent(text, a, "{a}"), "{a}");
+        let b = text.find("{b").expect("b");
+        let source = &text[b..text.rfind('}').expect("end") + 1];
+        assert_eq!(dedent(text, b, source), "{b &&\n  <i/>}");
+    }
 
     fn returned(source: &str, tsx: bool) -> Returned {
         let parsed = parse(source, tsx).expect("parses");
