@@ -2403,10 +2403,261 @@ a round trip must read); oxc's `oxc_parser` docs (`Parser::new(&allocator, sourc
 **Done when:** `cargo xtask ci` passes with every golden file unchanged; the round trips and the
 real check pass; the reviewer reads every line outside tests and opens the TSX fixture in the editor.
 
-### WC-14d to WC-14g
+### WC-14d1: opening Vue and Svelte projects · Sonnet (every line outside tests reviewed by the strongest model)
 
-Vue/Svelte/Astro import, template-language import, props and slots, guides: briefed in turn
-(`docs/design.md` §12.3).
+`docs/design.md` §12.1 item 3, second bullet, for Vue single-file components and Svelte: a Vue or
+Svelte project's source opens as a site the way WC-14c2 opens a React one, and exporting it back to
+its own target loses nothing. Astro is WC-14d2, on the reader this brief builds.
+
+**Decided (11-25), recorded in `docs/design.md` §12.1:** the markup of a `.vue` or `.svelte` file
+is read by a new reader in `crates/import/`, not by `webcraft-htmlread`. htmlread lowercases tag
+names, reads `<Card />` as an open `card` that swallows what follows, and keeps no offsets, and an
+island's source must be the file's own text. It is also shaped for craft-html, which has no business
+knowing about Vue. The new reader produces the intermediate tree that `jsx` already produces (`Jx`),
+so component following, islands, caps and page code stay one way (`jsx::expand`, `project.rs`).
+htmlread still reads what that tree becomes, through `page::read`, as before.
+
+**May change:**
+- `crates/import/`: a new module `template` (the reader); `project.rs` (more flavours, page roots,
+  the loader); `jsx.rs`, only to share its types, `parse`, and the sized thread with the new reader.
+  Renaming `Jx` and its variants to neutral names is fine if it is done everywhere.
+- `crates/export/src/html.rs` and `targets/vue.rs`: the `v-pre` fix in step 7, and nothing else.
+- `crates/export/tests/golden/islands/vue/`: changed by that fix only. The diff is read before the
+  commit; no other golden file changes.
+- Tests and fixtures.
+
+Not `crates/htmlread/`, not the model, not the CLI or editor: they already call `open_folder`.
+
+**Read first:**
+- `docs/design.md` §12 all.
+- `crates/import/src/project.rs` and `jsx.rs` (`Jx`, `Loader`, `expand`, `parse`, `MAX_PARSE_BYTES`,
+  the sized thread).
+- `crates/import/src/page.rs` (`ISLAND_TAG`, `read`).
+- `crates/export/src/targets/vue.rs`, `svelte.rs`, `vite.rs` and `html.rs` (`Syntax::Vue`,
+  `Syntax::Svelte`, `root_attribute`): the shape a round trip must read.
+- `crates/export/tests/golden/{vue,svelte}/`, `golden/islands/{vue,svelte}/`.
+- `crates/import/tests/projects.rs`, `project_roundtrip.rs`, `real_check.rs` (the WC-14c2 tests to
+  copy).
+- oxc's `Parser::parse_expression`.
+
+1. **What a project is.** `open_folder` gains three flavours from `package.json`:
+   - **Svelte:** `svelte`, or `@sveltejs/kit`.
+   - **Vue:** `vue`, or `nuxt`.
+   - React and Solid, as now.
+
+   If the manifest names more than one, the first in that order wins (Astro will come before all of
+   them in WC-14d2). The report names the others: their components are kept as code.
+
+   Pages, routed by file name as WC-14c2 routes them:
+   - `src/pages/` and `pages/`, for Nuxt as well: `.vue` or `.svelte` files.
+   - SvelteKit's `src/routes/`: the `+page.svelte` of each folder; the root is `index`. A
+     `(group)` folder drops out of the route, as SvelteKit does. `+layout.svelte` isn't read yet;
+     the report says so once.
+   - When no root holds a page, `src/App.<ext>` is the home page: Vite's starter shape. This holds
+     for every flavour, so React's and Solid's `src/App.jsx` and `src/App.tsx` too.
+
+   A dynamic route (`[id]`), the caps, `node_modules`, dot-folders and links work as WC-14c2 does.
+   So do the pages' shell HTML files and their linked stylesheets.
+2. **A component file's parts.**
+   - **Vue:** the top-level `<template>`, `<script>` and `<script setup>` (`lang="ts"` reads as
+     TypeScript), and `<style>` blocks. A `<template lang>` other than `html` (Pug, say), or no
+     `<template>`, means the file is skipped and reported.
+   - **Svelte:** the top-level `<script>` blocks (`module` or `context="module"` included,
+     `lang="ts"` as above) and `<style>` blocks. Everything else is markup. If a block stands
+     between two pieces of markup, the file is skipped and reported.
+   - **Scripts:** each is parsed with `jsx::parse` on the sized thread, under the same 128 KiB cap
+     for the whole file, for its imports and whether it holds anything else.
+3. **The reader** turns markup into `Jx`. It must be iterative, keep offsets into the file, and
+   keep the case of names.
+   - `<X />` ends itself. Void elements end themselves. Any other element ends at its closing tag;
+     a missing one is closed at the parent's end, and the report says so.
+   - Comments are dropped. Text is read as HTML reads it: entities decoded, whitespace left for
+     `page::read` to collapse.
+   - Open elements are capped at `jsx::MAX_NESTING`; a deeper file is skipped and reported. No
+     input can exhaust the stack or run long, and every loop advances.
+   - Per syntax:
+     - **Vue.** `{{ … }}` in text runs to the next `}}`, as Vue's own tokenizer reads it, and is
+       an expression (`Jx::Island { expr: true }`). An unclosed `{{` is text.
+       `{{ '…' }}` or `{{ "…" }}`, whose whole expression is one string literal, is that text, as
+       `{"…"}` is in JSX.
+       An element carrying any `v-` directive other than `v-pre`, or any `:x`, `@x` or `#x`
+       attribute, is an island as a whole: that covers `<template v-if>`, `v-for`, `v-model`,
+       `v-slot` and `v-bind="…"`. So is `<component>`, a `<slot>` with a name or props, and
+       `<slot>` anywhere but in a component being followed.
+       `v-pre` is dropped from the element. Inside it, everything is text and static markup:
+       `{{` is text there, as Vue reads it.
+     - **Svelte.** Text and attribute values hold `{…}` expressions. Find each one's end with a
+       scanner that knows strings, template literals with nested `${}`, comments, and the usual
+       places a regular expression may start. Then check the span with `parse_expression` on the
+       sized thread. If it doesn't parse, the file is skipped and reported with oxc's first
+       message, so a span the scanner got wrong is never read silently.
+       - A text `{…}` is an expression island, except that a string literal is its text.
+       - A block, `{#if}`…`{/if}`, `{#each}`, `{#await}`, `{#key}` or `{#snippet}`, with its
+         `{:else}` parts, is one expression island from `{#` to the end of its `{/…}`. Blocks
+         nest: match the closing one.
+       - A tag `{@html}`, `{@const}`, `{@debug}` or `{@render x()}` is an expression island,
+         except `{@render children()}` and `{@render children?.()}`, which are the slot in a
+         component being followed.
+       - An element with an attribute that isn't static text is an island as a whole. That covers
+         `{x}` inside a value, shorthand `{name}`, `{...spread}`, `onclick={…}`, `bind:`, `class:`,
+         `style:`, `use:`, `on:` and `transition:`. So is any `svelte:` element.
+       - `<slot />` in a component being followed is the slot; elsewhere it is an island.
+     - **Both.** A capitalised tag, or a kebab-case one matching an import's binding, is
+       `Jx::Use`. A tag that matches no import is an island, which covers Vue's and Nuxt's
+       built-ins and auto-imported components, and Svelte's components passed as props. An element
+       whose children hold an expression follows `jsx::expand`'s rule as built: one expression on
+       its own stays its own island, and text mixed with code makes the whole element one. Each
+       island's syntax is `Vue` or `Svelte`.
+4. **Components** are followed as in WC-14c2, from relative imports of the same language only. A
+   `.jsx` file in a Vue project is an island. A component is followed only when it holds no code of
+   its own:
+   - **Vue:** a component with no script, or a `<script setup>` of imports of followed components
+     and stylesheets.
+   - **Svelte:** the same, plus exactly one `let { children } = $props();`.
+
+   So the layouts WebCraft writes are followed: their `<slot />` and `{@render children?.()}` take
+   the tag's children. Any prop makes the tag an island. Depth, cycles and the work cap work as now.
+5. **Styles.** A `<style>` block (plain CSS, with no `lang` or `lang="css"`) is read into the
+   stylesheet, after the CSS that file imports, each file once.
+   - A `scoped` Vue block, or any Svelte block, is reported once per file: "its styles now apply to
+     the whole site".
+   - A block using `v-bind(`, `:global`, `:deep`, `::v-deep`, `:slotted` or `:root`, or with any
+     other `lang`, isn't read. It stays in the page's code and is reported.
+
+   Styles in a component file that isn't followed stay there.
+6. **Page code** follows WC-14c2's rule. The file becomes page code unless it holds only the parts
+   below:
+   - its markup;
+   - imports of followed components and stylesheets;
+   - style blocks that were read.
+
+   The page code is the file without those imports and read blocks, with the markup replaced by the
+   marker, indented as the markup was. For Vue, the marker replaces what the `<template>` holds. A
+   lone `div` with no attribute stays in the code and the marker replaces what it holds, as in
+   JSX. The syntax is `Vue` or `Svelte`. A project WebCraft wrote opens with no page code and no
+   islands.
+7. **The export fix this needs.** Today the Vue target puts `v-pre` on every top-level element, even
+   one holding a Vue island, so Vue never compiles that island
+   (`golden/islands/vue/src/pages/Index.vue`: the `v-for` sits inside `<main v-pre>`).
+   - `v-pre` goes on the topmost elements that hold no `Vue` island.
+   - An element that holds one gets no `v-pre`, and the rule applies again to its children.
+   - Text written outside any `v-pre` element has `{` and `}` written as `&#123;` and `&#125;`, as
+     the Astro target writes them.
+
+   Sites without Vue islands are written exactly as today. The real check below proves both: the
+   island runs, and a text holding `{{` shows as written.
+8. **Tests:**
+   - **Round trip, the bar:** every site in the export golden set and the islands golden set,
+     written as Vue and as Svelte, opens and exports again byte for byte the same. The exception is
+     WC-14c2's, which reaches its fixed point after one round.
+   - Hand-written fixtures (clean room, ours) under `crates/import/tests/projects/`, each asserting
+     the elements, the islands' exact sources, the page code and the report:
+     - a Vite Vue app with `<script setup lang="ts">`, `ref`, `v-for`, `v-if`, `@click`,
+       `{{ }}`, a scoped style and a component with a `<slot />`;
+     - a Nuxt-style `pages/` folder with an auto-imported component;
+     - a Vite Svelte 5 app with `$state`, `{#each}`, `{#if}`, `onclick`, a style and a component
+       with `{@render children?.()}`;
+     - a SvelteKit `src/routes/` folder with a `(group)` and a `[slug]`;
+     - a starter with only `src/App.vue`, and one with only `src/App.jsx`.
+   - Refusals and caps:
+     - unbalanced Svelte braces, and a brace inside a string, a template literal and a regular
+       expression;
+     - a Svelte expression oxc refuses;
+     - a 20,000-deep nesting in each syntax: refused, no crash;
+     - a block between two pieces of Svelte markup;
+     - Pug;
+     - a component cycle.
+   - A proptest feeding arbitrary text as a `.vue` page and as a `.svelte` page: never panics.
+   - The `v-pre` fix: a golden test, and an export unit test with `{{` in text next to an island.
+   - **Real checks:** the Vue fixture and the Svelte fixture each open and export to their own
+     target. The export builds with Vite and renders, with the framework's server renderer through
+     Vite (`vue/server-renderer`, `svelte/server`), the same text as the original rendered that
+     way. The Vue islands golden site builds, and its rendered text shows the `v-for`'s items and
+     the literal `{{`.
+
+**Don't:**
+- run, evaluate or rewrite code;
+- re-print code from a tree: slice spans;
+- parse templates with htmlread;
+- add a second path into `page::read`;
+- change any golden file but `islands/vue`.
+
+**Done when:**
+- `cargo xtask ci` passes, and only `islands/vue` changed among the golden files.
+- The round trips pass.
+- The earlier real checks pass, and the new ones too.
+- The reviewer has read every line outside tests and opened the Vue fixture in the editor.
+
+### WC-14d2: opening Astro projects · Sonnet (every line outside tests reviewed by the strongest model)
+
+`docs/design.md` §12.1 item 3, second bullet, for Astro, on WC-14d1's reader. Starts after WC-14d1
+is merged.
+
+**May change:** `crates/import/` (`template`, `project.rs`); tests and fixtures. Not htmlread, the
+model, or export.
+
+**Read first:**
+- WC-14d1 as built.
+- `crates/export/src/targets/astro.rs`; `golden/astro/` and `golden/islands/astro/`.
+- `project.rs`: `shell_of` and `shell_into`, how a shell's title, language and stylesheets reach a
+  page.
+
+1. **What a project is:** `astro` in `package.json`, ahead of every other flavour. The report names
+   the other frameworks the project uses; their components are islands.
+
+   Pages are the `.astro` files under `src/pages/`, routed as before.
+   - Files whose name starts with `_` are left out silently, as Astro does.
+   - `.md`, `.mdx` and `.html` pages, and `.js` and `.ts` endpoints, are skipped and reported.
+   - A `[param]` route is skipped and reported.
+2. **A file:** front matter between a first line `---` and the next line `---`, parsed with
+   `jsx::parse` as TypeScript. Then markup, read by WC-14d1's reader in an Astro mode:
+   - **Expressions:** `{…}` in text and attributes is JavaScript with JSX inside. The scanner
+     enters markup at a `<` where an expression may start, and inside that markup it ignores
+     quotes in text and reads `{` as JavaScript again. Each span is checked with
+     `parse_expression`, JSX and TypeScript on.
+   - **Islands:** text `{…}` is an expression island, a string literal is text, and
+     `{items.map(…)}` is one island. An element with an attribute that isn't static text is an
+     island as a whole. That covers `attr={…}`, `{…spread}`, shorthand `{name}`, `class:list`,
+     `set:html`, `set:text`, `define:vars` and `client:*`.
+   - `is:raw` content is text. `<script>` is an island. `<style>` is read into the stylesheet as
+     WC-14d1 reads Svelte's: scoped by default, reported, and `is:global` without the report.
+3. **Layouts.** A component whose markup is a whole document (`<html>`) is a layout. It is followed
+   when:
+   - its own code is only imports of followed components and one `const { … } = Astro.props;`;
+   - each prop it uses stands only as `{name}` inside `<title>`;
+   - every prop the page gives it is a string literal, or a front-matter `const` bound to one.
+
+   Its `<slot />` takes the tag's children, the `title` prop becomes the page's title, and its head
+   (language, stylesheet links) is read as WC-14c2 reads a shell page.
+   A stylesheet link resolves into `public/`: `style.css` and `/style.css` are `public/style.css`.
+
+   Any other component with props is an island, until WC-14f.
+4. **Page code** follows WC-14d1's rule. The front matter's imports of followed components and
+   stylesheets don't count, and nor does a `const` that is only a prop given to the followed layout.
+   Page code is the file with those dropped and the markup replaced by the marker, syntax `Astro`.
+   A project WebCraft wrote opens with none.
+5. **Tests:**
+   - Round trip of the export golden set and the islands golden set written as Astro, byte for
+     byte, with WC-14c2's exception.
+   - Hand-written fixtures, each asserting elements, islands, page code and report:
+     - an Astro app with a layout, a `{items.map(i => <li>{i}</li>)}`, a `<p>it's {x}</p>`, a
+       `client:load` component, a scoped style and `[slug].astro`;
+     - an Astro project that also uses React.
+   - Refusals: an expression oxc refuses, unbalanced braces, deep nesting, no closing `---`.
+   - A proptest feeding arbitrary text as an `.astro` page: never panics.
+   - Real check: the fixture opens, exports to Astro, and `astro build` of the original and of the
+     export give the same text in each page's HTML.
+
+**Don't:** as WC-14d1.
+
+**Done when:**
+- `cargo xtask ci` passes with every golden file unchanged.
+- The round trip and the real checks pass.
+- The reviewer has read every line outside tests and opened the Astro fixture in the editor.
+
+### WC-14e to WC-14g
+
+Template-language import, props and slots, guides: briefed in turn (`docs/design.md` §12.3).
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

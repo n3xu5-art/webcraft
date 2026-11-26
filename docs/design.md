@@ -430,6 +430,9 @@ to use other frameworks." Two journeys, both first-class:
    - **Vue single-file components, Svelte and Astro** through `webcraft-htmlread`'s tree for their
      markup and each syntax's own delimiters for expressions (`{{ }}` and `v-` directives; `{…}`
      blocks; Astro's front matter and `{…}`), expressions parsed with `oxc`.
+     **Decided (11-25, WC-14d):** not htmlread after all. Their markup is read by a reader of the
+     importer's own that keeps names' case, `<X />` and every offset (an island is the file's own text),
+     into the tree the JSX reader makes, so components, islands and page code stay one way.
    - **Template languages** (Nunjucks, Liquid, Go templates, Jinja/askama) by their delimiters.
    - Static markup and its classes become elements and styles, as the HTML importer does.
 4. **Code islands for what can't be drawn.** A loop, a condition, a prop, an event handler, an
