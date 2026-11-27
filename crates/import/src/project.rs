@@ -955,7 +955,7 @@ impl Project<'_> {
         Some(PageLayout {
             file,
             local: local.clone(),
-            items: vec![Jx::Use { local: local.clone(), plain: true, kids: kids.clone(), span: *span }],
+            items: vec![Jx::Use { local: local.clone(), plain: true, kids: kids.clone(), span: *span, expr: false }],
             consts: used,
             title,
             lang: layout.lang,

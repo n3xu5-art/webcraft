@@ -58,7 +58,9 @@ pub(crate) enum Jx {
     /// `{children}` or `{props.children}`.
     Slot { span: Span },
     /// A capitalised tag: a component. `plain` is true when it has no attribute at all.
-    Use { local: String, plain: bool, kids: Vec<Jx>, span: Span },
+    /// `expr` is true for what stands for content of its parent (a template's `{% include %}`): kept as an
+    /// expression island when it can't be followed.
+    Use { local: String, plain: bool, kids: Vec<Jx>, span: Span, expr: bool },
 }
 
 /// One binding an `import` declaration makes.
@@ -530,7 +532,7 @@ fn convert(root: Open<'_>, props: Option<&str>, text: &str) -> Jx {
             let Some(done) = stack.pop() else { continue };
             let jx = match done.head {
                 ConvHead::El { name, attrs, span } => Jx::El { name, attrs, kids: done.kids, span },
-                ConvHead::Use { local, plain, span } => Jx::Use { local, plain, kids: done.kids, span },
+                ConvHead::Use { local, plain, span } => Jx::Use { local, plain, kids: done.kids, span, expr: false },
                 ConvHead::Frag => Jx::Frag(done.kids),
             };
             match stack.last_mut() {
@@ -931,7 +933,7 @@ pub(crate) fn expand<L: Loader>(
                     }
                 }
             },
-            Jx::Use { local, plain, kids, span } => {
+            Jx::Use { local, plain, kids, span, expr } => {
                 let followed = if plain && level < MAX_COMPONENT_DEPTH { lo.component(here.file, &local) } else { None };
                 let nodes = followed.filter(|(file, _)| !chain.contains(file)).and_then(|(file, root)| {
                     let saved = (st.islands.len(), st.notes.len(), st.nodes);
@@ -964,7 +966,7 @@ pub(crate) fn expand<L: Loader>(
                     }
                     // A component that can't be followed is code, as written where the tag was.
                     None => {
-                        if !code(lo, st, top, span, false) {
+                        if !code(lo, st, top, span, expr) {
                             return None;
                         }
                     }

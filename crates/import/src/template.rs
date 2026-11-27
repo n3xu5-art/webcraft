@@ -26,6 +26,8 @@
 //! [`MAX_NESTING`] deep; no walk recurses, every loop advances, and the whole read runs on the thread `oxc`
 //! needs (`jsx::sized`), since each expression is checked by it. Nothing is run or evaluated.
 
+use std::collections::HashMap;
+
 use crate::jsx::{self, Import, Jx, MAX_NESTING, MAX_PARSE_BYTES, Span, slice};
 
 /// The most notes (what couldn't be kept, and why) one file gives.
@@ -37,6 +39,24 @@ pub(crate) enum Dialect {
     Vue,
     Svelte,
     Astro,
+    /// Eleventy's Nunjucks (WC-14e1).
+    Nunjucks,
+    /// Liquid, as Jekyll and Eleventy read it (WC-14e1).
+    Liquid,
+    /// Markup with no delimiters at all: a Jekyll page with no front matter, which Jekyll copies as it is.
+    Static,
+}
+
+impl Dialect {
+    /// The languages of the template systems, whose files are layouts and pages with front matter.
+    pub(crate) fn is_template(self) -> bool {
+        matches!(self, Dialect::Nunjucks | Dialect::Liquid | Dialect::Static)
+    }
+
+    /// Whether `{{`, `{%` (and Nunjucks' `{#`) mean something.
+    fn delimited(self) -> bool {
+        matches!(self, Dialect::Nunjucks | Dialect::Liquid)
+    }
 }
 
 /// One `<script>` block.
@@ -140,6 +160,10 @@ pub(crate) struct Sfc {
     pub notes: Vec<(String, String)>,
     /// Astro: when the markup is one component's tag, the attributes it was given.
     pub root_props: Option<Vec<Prop>>,
+    /// The template languages: the front matter.
+    pub front: Option<Front>,
+    /// Nunjucks: the layout a page `{% extends %}`, when it names one as a string.
+    pub extends: Option<String>,
 }
 
 /// What a file's text is, once what the page doesn't need is taken out.
@@ -176,6 +200,9 @@ impl Sfc {
         drops_const: &dyn Fn(&str) -> bool,
     ) -> Plan {
         let mut dropped: Vec<Span> = Vec::new();
+        if let Some(front) = &self.front {
+            dropped.push(front.whole);
+        }
         for script in &self.scripts {
             let mut parts: Vec<Span> = script.imports.iter().filter(|i| drops_import(i)).map(|i| i.span).collect();
             if self.dialect == Dialect::Astro {
@@ -211,7 +238,8 @@ impl Sfc {
 
     /// Whether the markup of an Astro file is a whole document: a layout, or a page that is no component.
     pub(crate) fn is_document(&self) -> bool {
-        self.dialect == Dialect::Astro && self.nodes.iter().any(|n| matches!(n, Jx::El { name, .. } if name == "html"))
+        (self.dialect == Dialect::Astro || self.dialect.is_template())
+            && self.nodes.iter().any(|n| matches!(n, Jx::El { name, .. } if name == "html"))
     }
 
     /// What an Astro layout is, when everything its markup holds can be read: `<html>` with at most a `lang`,
@@ -220,19 +248,26 @@ impl Sfc {
     /// there (a script, a component, an expression) is code, and `None`: the layout can't be followed without
     /// losing it. What `<body>` holds is left for the project to expand.
     pub(crate) fn layout(&self) -> Option<Layout> {
-        let [Jx::El { name, attrs, kids, .. }] = self.nodes.as_slice() else { return None };
+        self.layout_why().ok()
+    }
+
+    /// [`Sfc::layout`], with the reason when the markup isn't one a layout can be followed from.
+    pub(crate) fn layout_why(&self) -> Result<Layout, String> {
+        let shape = || "its markup isn't `<html>` (with at most a `lang`) holding a `<head>` and a `<body>` with no attributes".to_owned();
+        let code = || "its head holds code or an element that isn't read".to_owned();
+        let [Jx::El { name, attrs, kids, .. }] = self.nodes.as_slice() else { return Err(shape()) };
         if name != "html" || attrs.iter().any(|(k, _)| k != "lang") {
-            return None;
+            return Err(shape());
         }
         let lang = attrs.iter().find(|(k, _)| k == "lang").map(|(_, v)| v.clone());
         let parts: Vec<&Jx> = kids.iter().filter(|k| !is_blank(k)).collect();
         let [Jx::El { name: head_name, attrs: head_attrs, kids: head, .. }, Jx::El { name: body_name, attrs: body_attrs, kids: body, .. }] =
             parts.as_slice()
         else {
-            return None;
+            return Err(shape());
         };
         if head_name != "head" || body_name != "body" || !head_attrs.is_empty() || !body_attrs.is_empty() {
-            return None;
+            return Err(shape());
         }
         let takes: Vec<&str> = self.scripts.iter().flat_map(|s| s.props.iter()).flat_map(|p| p.names.iter()).map(String::as_str).collect();
         let mut links = Vec::new();
@@ -244,9 +279,9 @@ impl Sfc {
                 Jx::El { name, attrs, kids, .. } => match name.as_str() {
                     "title" => {
                         if title.is_some() {
-                            return None;
+                            return Err("it has more than one <title>".to_owned());
                         }
-                        title = Some(self.title_of(kids, &takes)?);
+                        title = Some(self.title_of(kids, &takes).ok_or("its <title> holds more than the page's title")?);
                     }
                     "link" => {
                         let value = |wanted: &str| attrs.iter().find(|(k, _)| k == wanted).map(|(_, v)| v.as_str());
@@ -259,10 +294,10 @@ impl Sfc {
                     _ => todo.extend(kids.iter().rev()),
                 },
                 Jx::Frag(kids) => todo.extend(kids.iter().rev()),
-                Jx::Island { .. } | Jx::Slot { .. } | Jx::Use { .. } => return None,
+                Jx::Island { .. } | Jx::Slot { .. } | Jx::Use { .. } => return Err(code()),
             }
         }
-        Some(Layout { lang, links, title: title.unwrap_or(Title::None), body: body.clone() })
+        Ok(Layout { lang, links, title: title.unwrap_or(Title::None), body: body.clone() })
     }
 
     /// What a `<title>` holds, when it is text or one `{name}` of a prop the file takes.
@@ -270,6 +305,9 @@ impl Sfc {
         let parts: Vec<&Jx> = kids.iter().filter(|k| !is_blank(k)).collect();
         match parts.as_slice() {
             [] => Some(Title::None),
+            [Jx::Island { span, expr: true }] if self.dialect.is_template() => {
+                title_expr(slice(&self.text, *span)).then(|| Title::Prop("title".to_owned()))
+            }
             [Jx::Island { span, expr: true }] => {
                 let name = slice(&self.text, *span).strip_prefix('{')?.strip_suffix('}')?.trim();
                 takes.contains(&name).then(|| Title::Prop(name.to_owned()))
@@ -295,13 +333,73 @@ pub(crate) fn read(text: &str, dialect: Dialect) -> Result<Sfc, String> {
     jsx::sized(text.len(), || build(text, dialect))
 }
 
+/// A Nunjucks, Liquid or static markup file: its front matter, its delimited regions (all found and paired in
+/// one pass), then the markup.
+fn build_template(text: &str, dialect: Dialect) -> Result<Sfc, String> {
+    let front = if dialect.delimited() { read_front(text, dialect == Dialect::Nunjucks)? } else { None };
+    let start = front.as_ref().map_or(0, |f| f.whole.1);
+    let mut regions = if dialect.delimited() { lex(text, dialect, start)? } else { Vec::new() };
+    if dialect.delimited() {
+        match_blocks(text, dialect, &mut regions)?;
+    }
+    // A Nunjucks page that extends a layout shows only its blocks: its markup is what `{% block content %}` holds.
+    let mut limit = text.len();
+    let mut from = start;
+    let mut extends = None;
+    if dialect == Dialect::Nunjucks
+        && let Some(tag) = regions.iter().find(|r| r.role == Role::Setup && r.depth == 0 && slice(text, r.name) == "extends")
+    {
+        extends = quoted_argument(slice(text, (tag.name.1, tag.end.saturating_sub(2))));
+        let content = regions.iter().find_map(|r| match r.role {
+            Role::Open(close) if r.depth == 0 && slice(text, r.name) == "block" && block_argument(text, r) == "content" => {
+                regions.get(close).map(|c| (r.end, c.start))
+            }
+            _ => None,
+        });
+        if let Some((open_end, close_start)) = content {
+            (from, limit) = (open_end, close_start);
+        }
+    }
+    let read = scan(text, dialect, &[], from, regions, limit)?;
+    Ok(Sfc {
+        text: text.to_owned(),
+        dialect,
+        scripts: Vec::new(),
+        styles: Vec::new(),
+        nodes: read.nodes,
+        region: read.region,
+        markup: read.markup,
+        lone: read.lone,
+        notes: read.notes,
+        root_props: None,
+        front,
+        extends,
+    })
+}
+
+/// `"text"` or `'text'`, alone, as what a tag is given: the text.
+fn quoted_argument(rest: &str) -> Option<String> {
+    let rest = rest.trim().trim_end_matches(['-', '+', '~']).trim();
+    let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let inner = rest.strip_prefix(quote)?.strip_suffix(quote)?;
+    (!inner.contains([quote, '\\'])).then(|| inner.to_owned())
+}
+
+/// The word after the name of a tag: `content` in `{% block content %}`.
+fn block_argument<'t>(text: &'t str, r: &Region) -> &'t str {
+    slice(text, (r.name.1, r.end.saturating_sub(2))).trim().trim_end_matches(['-', '+', '~']).trim()
+}
+
 fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
+    if dialect.is_template() {
+        return build_template(text, dialect);
+    }
     // Astro's front matter is its one script; the markup follows it.
     let front = if dialect == Dialect::Astro { front_matter(text)? } else { None };
     let start = front.map_or(0, |(whole, _)| whole.1);
     // First read: where the blocks are. Second: the same read, now knowing which names the scripts import, so
     // that a hyphenated tag can be the component of that name.
-    let first = scan(text, dialect, &[], start)?;
+    let first = scan(text, dialect, &[], start, Vec::new(), text.len())?;
     let mut scripts = Vec::new();
     if let Some((whole, content)) = front {
         let parsed = jsx::parse(slice(text, content), true).map_err(|why| format!("its front matter can't be read ({why})"))?;
@@ -326,7 +424,7 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
             .filter(|b| b.imported.as_deref() != Some("*"))
             .map(|b| (crate::project::kebab(&b.local), b.local.clone()))
             .collect();
-        scan(text, dialect, &bindings, start)?
+        scan(text, dialect, &bindings, start, Vec::new(), text.len())?
     };
     let styles = read
         .blocks
@@ -338,6 +436,7 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
                 Dialect::Vue => raw.attr("scoped").is_some(),
                 Dialect::Svelte => true,
                 Dialect::Astro => raw.attr("is:global").is_none(),
+                Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => false,
             };
             Style { whole: raw.whole, content: raw.content, readable: why_not.is_none(), why_not, scoped }
         })
@@ -353,6 +452,8 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
         lone: read.lone,
         notes: read.notes,
         root_props: read.root_props,
+        front: None,
+        extends: None,
     })
 }
 
@@ -723,9 +824,31 @@ struct Scanner<'t> {
     start: usize,
     /// Astro: what the last top-level component's tag was given.
     root_props: Option<Vec<Prop>>,
+    /// The template languages: the delimited regions of the file, in order, and where the scan stops.
+    regions: Vec<Region>,
+    limit: usize,
+    /// The blocks open at this point of the scan.
+    open_blocks: Vec<OpenBlock>,
+    /// Tags that set something, at the top level, that no markup has followed yet.
+    held: Vec<Span>,
+    /// A block's elements didn't balance at the top level: the whole markup is one piece of code.
+    whole: bool,
 }
 
-fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usize) -> Result<Scanned, String> {
+/// A block of a template language, open.
+struct OpenBlock {
+    /// Its region.
+    index: usize,
+    start: usize,
+    /// How many elements were open around it.
+    elem_depth: usize,
+    /// How many children the element around it held.
+    kids_len: usize,
+    /// Its elements didn't balance, and what holds it was made code as a whole.
+    broken: bool,
+}
+
+fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usize, regions: Vec<Region>, limit: usize) -> Result<Scanned, String> {
     let mut s = Scanner {
         text,
         bytes: text.as_bytes(),
@@ -740,6 +863,11 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usiz
         root_inner: None,
         start,
         root_props: None,
+        regions,
+        limit,
+        open_blocks: Vec::new(),
+        held: Vec::new(),
+        whole: false,
     };
     s.run()?;
     let (markup, region) = match dialect {
@@ -747,7 +875,7 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usiz
             Some((whole, content)) => (whole, trimmed(text, content)),
             None => return Err("it has no <template>".to_owned()),
         },
-        Dialect::Svelte | Dialect::Astro => {
+        Dialect::Svelte | Dialect::Astro | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => {
             let region = match s.first {
                 Some(first) => (first, s.last.max(first)),
                 None => (text.len(), text.len()),
@@ -761,6 +889,9 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usiz
             (region, region)
         }
     };
+    if s.whole {
+        s.nodes = if region.0 < region.1 { vec![Jx::Island { span: region, expr: false }] } else { Vec::new() };
+    }
     let lone = match s.nodes.as_slice() {
         [Jx::El { name, attrs, .. }] if name == "div" && attrs.is_empty() => s.root_inner,
         _ => None,
@@ -796,19 +927,63 @@ impl Scanner<'_> {
         }
     }
 
+    /// The index of the delimited region that holds `pos`, if one does (template languages).
+    fn region_index(&self, pos: usize) -> Option<usize> {
+        let k = self.regions.partition_point(|r| r.end <= pos);
+        self.regions.get(k).filter(|r| r.start <= pos).map(|_| k)
+    }
+
+    /// The delimited region that starts at `pos`.
+    fn region_starting(&self, pos: usize) -> Option<(usize, Region)> {
+        let k = self.region_index(pos)?;
+        self.regions.get(k).copied().filter(|r| r.start == pos).map(|r| (k, r))
+    }
+
+    /// Where `needle` first stands from `from`, outside every delimited region: a `>` or `-->` inside `{{ "-->" }}`
+    /// ends nothing. Each region is jumped over, so the search never goes back.
+    fn find_outside(&self, from: usize, needle: &str) -> Option<usize> {
+        let mut at = from;
+        loop {
+            let found = at.saturating_add(self.text.get(at..)?.find(needle)?);
+            match self.region_index(found).and_then(|k| self.regions.get(k)) {
+                Some(r) => at = r.end.max(found.saturating_add(1)),
+                None => return Some(found),
+            }
+        }
+    }
+
+    /// The regions that lie in `from..to`, a piece the scan took whole (a tag, a comment, a script): whether any
+    /// holds code, and an error if a block starts or ends inside without its other end.
+    fn unit(&self, from: usize, to: usize) -> Result<bool, String> {
+        if self.regions.is_empty() {
+            return Ok(false);
+        }
+        let first = self.regions.partition_point(|r| r.end <= from);
+        let last = self.regions.partition_point(|r| r.start < to);
+        let mut code = false;
+        for r in self.regions.get(first..last).unwrap_or(&[]) {
+            match r.role {
+                Role::Open(close) if close >= last => return Err(format!("a block starts at byte {} and ends outside the tag or comment it starts in", r.start)),
+                Role::Close(open) if open < first => return Err(format!("a block ends at byte {} and starts outside the tag or comment it ends in", r.start)),
+                Role::Comment | Role::RawOpen | Role::RawClose => {}
+                _ => code = true,
+            }
+        }
+        Ok(code)
+    }
+
     /// The end of the closing tag `</name>` that follows `from`, and where it starts: for the content of
     /// elements that hold text (`script`, `style`) and are read to their closing tag.
     fn find_close(&self, from: usize, name: &str) -> Option<(usize, usize)> {
         let mut at = from;
-        while let Some(found) = self.text.get(at..).and_then(|t| t.find("</")) {
-            let start = at.saturating_add(found);
+        while let Some(start) = self.find_outside(at, "</") {
             let after = start.saturating_add(2);
             let candidate = self.text.get(after..after.saturating_add(name.len())).unwrap_or("");
             if candidate.eq_ignore_ascii_case(name) {
                 let next = self.at(after.saturating_add(name.len()));
                 if next == b'>' || next == b'/' || is_ws(next) {
-                    let gt = self.text.get(after..).and_then(|t| t.find('>'))?;
-                    return Some((start, after.saturating_add(gt).saturating_add(1)));
+                    let gt = self.find_outside(after, ">")?;
+                    return Some((start, gt.saturating_add(1)));
                 }
             }
             at = after;
@@ -1108,6 +1283,7 @@ impl Scanner<'_> {
         let n = self.bytes.len();
         let svelte = self.dialect == Dialect::Svelte;
         let astro = self.dialect == Dialect::Astro;
+        let tpl = self.dialect.delimited();
         let mut attrs = Vec::new();
         loop {
             i = self.skip_ws(i);
@@ -1122,6 +1298,12 @@ impl Scanner<'_> {
                     }
                     i = i.saturating_add(1);
                 }
+                b'{' if tpl && self.region_starting(i).is_some() => {
+                    // A region among the attributes (`{% if a %}hidden{% endif %}`): the element is code.
+                    let end = self.region_starting(i).map_or(i.saturating_add(1), |(_, r)| r.end);
+                    attrs.push(RawAttr { name: String::new(), value: None, dynamic: true, ident: None });
+                    i = end;
+                }
                 b'{' if svelte || astro => {
                     let close = self.scan_expr(i.saturating_add(1))?;
                     self.check(slice(self.text, (i.saturating_add(1), close)))?;
@@ -1130,20 +1312,27 @@ impl Scanner<'_> {
                 }
                 _ => {
                     let start = i;
+                    let mut in_name = false;
                     while i < n
                         && !is_ws(self.at(i))
                         && self.at(i) != b'='
                         && self.at(i) != b'>'
                         && !(self.at(i) == b'/' && self.at(i.saturating_add(1)) == b'>')
                     {
-                        i = i.saturating_add(1);
+                        match self.region_starting(i).filter(|_| tpl && self.at(i) == b'{') {
+                            Some((_, r)) => {
+                                in_name = true;
+                                i = r.end;
+                            }
+                            None => i = i.saturating_add(1),
+                        }
                     }
                     if i == start {
                         i = i.saturating_add(1);
                         continue;
                     }
                     let name = slice(self.text, (start, i)).to_owned();
-                    let mut dynamic = (svelte && SVELTE_DIRECTIVES.iter().any(|p| name.starts_with(p))) || (astro && astro_directive(&name));
+                    let mut dynamic = in_name || (svelte && SVELTE_DIRECTIVES.iter().any(|p| name.starts_with(p))) || (astro && astro_directive(&name));
                     let mut ident = None;
                     let after = self.skip_ws(i);
                     if self.at(after) != b'=' {
@@ -1162,8 +1351,12 @@ impl Scanner<'_> {
                             if self.at(k) == quote {
                                 break;
                             }
+                            // In a template language a quoted value may hold regions, which hold quotes of their own.
+                            if let Some((_, r)) = self.region_starting(k).filter(|_| tpl && self.at(k) == b'{') {
+                                dynamic = true;
+                                k = r.end;
                             // In Svelte a quoted value holds `{…}`; in Astro it is text.
-                            if svelte && self.at(k) == b'{' {
+                            } else if svelte && self.at(k) == b'{' {
                                 let close = self.scan_expr(k.saturating_add(1))?;
                                 self.check(slice(self.text, (k.saturating_add(1), close)))?;
                                 dynamic = true;
@@ -1187,7 +1380,10 @@ impl Scanner<'_> {
                     } else {
                         let mut k = vstart;
                         while k < n && !is_ws(self.at(k)) && self.at(k) != b'>' && !(self.at(k) == b'/' && self.at(k.saturating_add(1)) == b'>') {
-                            if svelte && self.at(k) == b'{' {
+                            if let Some((_, r)) = self.region_starting(k).filter(|_| tpl && self.at(k) == b'{') {
+                                dynamic = true;
+                                k = r.end;
+                            } else if svelte && self.at(k) == b'{' {
                                 let close = self.scan_expr(k.saturating_add(1))?;
                                 self.check(slice(self.text, (k.saturating_add(1), close)))?;
                                 dynamic = true;
@@ -1306,20 +1502,24 @@ impl Scanner<'_> {
 
     /// What kind of element the tag is.
     fn kind_of(&self, name: &str, attrs: &[RawAttr], inherited_pre: bool) -> (Kind, bool) {
+        // The template languages have no components: an element, or code as a whole when its tag holds a region.
+        if self.dialect.is_template() {
+            return (if attrs.iter().any(|a| a.dynamic) || name.contains('.') { Kind::Whole } else { Kind::El }, false);
+        }
         let lower = name.to_ascii_lowercase();
         let capital = name.starts_with(|c: char| c.is_ascii_uppercase());
         let own_pre = match self.dialect {
             Dialect::Vue => attrs.iter().any(|a| a.name == "v-pre"),
             // `is:raw`: what the element holds is text.
             Dialect::Astro => attrs.iter().any(|a| a.name == "is:raw") && !capital && !name.contains('-'),
-            Dialect::Svelte => false,
+            Dialect::Svelte | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => false,
         };
         if inherited_pre || own_pre {
             return (Kind::El, true);
         }
         let dynamic = match self.dialect {
             Dialect::Vue => attrs.iter().any(|a| a.name.starts_with("v-") || a.name.starts_with([':', '@', '#'])),
-            Dialect::Svelte | Dialect::Astro => attrs.iter().any(|a| a.dynamic),
+            Dialect::Svelte | Dialect::Astro | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => attrs.iter().any(|a| a.dynamic),
         };
         // An Astro component whose attributes are text and plain names stays a component, so that a layout's
         // tag can be looked at; the project follows it only when it has none (`Jx::Use::plain`).
@@ -1354,6 +1554,17 @@ impl Scanner<'_> {
 
     fn emit(&mut self, stack: &mut [Frame], node: Jx, span: Span) {
         let at_root = stack.len() == 1;
+        // Tags that set something and stand before any markup are code outside it; between pieces of markup, they
+        // are pieces of it.
+        if at_root && self.open_blocks.is_empty() && !self.held.is_empty() {
+            let held = std::mem::take(&mut self.held);
+            if let Some(top) = stack.last_mut()
+                && !top.drop
+                && !top.kids.is_empty()
+            {
+                top.kids.extend(held.into_iter().map(|span| Jx::Island { span, expr: true }));
+            }
+        }
         if let Some(top) = stack.last_mut()
             && !top.drop
         {
@@ -1383,9 +1594,49 @@ impl Scanner<'_> {
         self.emit(stack, Jx::Text(craft_html::unescape(raw)), (from.saturating_add(lead), to.saturating_sub(trail)));
     }
 
+    /// An element that stood open around blocks was closed (`stack` is what is left): each block that started
+    /// inside it and ends outside is broken, and the element that holds them, the smallest, is code as a whole.
+    fn break_blocks(&mut self, stack: &mut [Frame]) {
+        let popped = stack.len();
+        let mut broke = false;
+        for b in self.open_blocks.iter_mut().rev() {
+            if b.elem_depth <= popped {
+                break;
+            }
+            broke |= !b.broken;
+            b.broken = true;
+        }
+        if broke {
+            self.poison(stack, popped.saturating_sub(1), "a block that opens inside an element closes outside it");
+        }
+    }
+
+    /// The frame `at` (the nearest element that holds a block whose elements don't balance, or the markup itself
+    /// when `at` is 0) is kept as code as a whole: what it held is dropped, and what follows in it is read only to
+    /// find where it ends.
+    fn poison(&mut self, stack: &mut [Frame], at: usize, why: &str) {
+        if at == 0 {
+            if !self.whole {
+                self.whole = true;
+                self.note("the page's markup".to_owned(), &format!("{why}, so all of it is kept as one piece of code"));
+            }
+        } else if let Some(f) = stack.get_mut(at)
+            && !matches!(f.kind, Kind::Whole)
+        {
+            let what = format!("the element <{}>", f.name);
+            f.kind = Kind::Whole;
+            self.note(what, &format!("{why}, so it is kept as code as a whole"));
+        }
+        for f in stack.get_mut(at..).unwrap_or(&mut []) {
+            f.drop = true;
+            f.kids.clear();
+        }
+    }
+
     /// Closes the top frame at `end`; `close` is where its closing tag starts when it had one.
     fn close_top(&mut self, stack: &mut Vec<Frame>, end: usize, close: Option<usize>) {
         let Some(f) = stack.pop() else { return };
+        self.break_blocks(stack);
         let span = (f.start, end.max(f.open_end));
         let level = if self.dialect == Dialect::Vue { 2 } else { 1 };
         let node = match f.kind {
@@ -1408,7 +1659,7 @@ impl Scanner<'_> {
                 if stack.len() == 1 {
                     self.root_props = Some(f.props);
                 }
-                Jx::Use { local, plain, kids: f.kids, span }
+                Jx::Use { local, plain, kids: f.kids, span, expr: false }
             }
             Kind::Frag => Jx::Frag(f.kids),
             Kind::Whole => Jx::Island { span, expr: false },
@@ -1426,7 +1677,7 @@ impl Scanner<'_> {
             end = end.saturating_sub(1);
         }
         while stack.len() > keep {
-            if let Some(f) = stack.last() {
+            if let Some(f) = stack.last().filter(|f| !f.drop) {
                 let what = format!("the tag <{}>", f.name);
                 self.note(what, "it has no closing tag, so it was closed at the end of its parent");
             }
@@ -1434,8 +1685,123 @@ impl Scanner<'_> {
         }
     }
 
+    /// Whether any delimited region starts in `from..to`.
+    fn has_region(&self, from: usize, to: usize) -> bool {
+        let k = self.regions.partition_point(|r| r.end <= from);
+        self.regions.get(k).is_some_and(|r| r.start < to)
+    }
+
+    /// The node a `{{ … }}` is: the page's content (a layout's slot), a string literal that is plain text, or an
+    /// expression island.
+    fn expr_node(&self, r: Region) -> Option<Jx> {
+        let span = (r.start, r.end);
+        let source = slice(self.text, span);
+        if content_expr(source) {
+            return Some(Jx::Slot { span });
+        }
+        let inner = expr_inner(source);
+        if let Some(quote) = inner.chars().next().filter(|c| matches!(c, '"' | '\''))
+            && inner.len() > 1
+            && inner.ends_with(quote)
+        {
+            let literal = inner.get(1..inner.len().saturating_sub(1)).unwrap_or("");
+            // A literal with a character that an engine may escape, or that reads as markup, stays code.
+            if !literal.contains([quote, '\\', '<', '>', '&']) {
+                return if literal.is_empty() { None } else { Some(Jx::Text(literal.to_owned())) };
+            }
+        }
+        Some(Jx::Island { span, expr: true })
+    }
+
+    /// What `{% include … %}` names, when it names a file and nothing else (no arguments).
+    fn include_spec(&self, r: Region) -> Option<String> {
+        let rest = block_argument(self.text, &r);
+        if let Some(spec) = quoted_argument(rest) {
+            return Some(spec);
+        }
+        let bare = self.dialect == Dialect::Liquid
+            && !rest.is_empty()
+            && rest.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'));
+        bare.then(|| rest.to_owned())
+    }
+
+    /// Reads the region `r` (number `index`) that starts where the scan is; where it goes on.
+    fn template_region(&mut self, stack: &mut Vec<Frame>, index: usize, r: Region) -> Result<usize, String> {
+        let span = (r.start, r.end);
+        match r.role {
+            Role::Comment | Role::RawOpen | Role::RawClose | Role::Middle => {}
+            Role::Expr => {
+                if let Some(node) = self.expr_node(r) {
+                    self.emit(stack, node, span);
+                }
+            }
+            Role::Setup if stack.len() == 1 && self.open_blocks.is_empty() => self.held.push(span),
+            Role::Setup => self.emit(stack, Jx::Island { span, expr: true }, span),
+            Role::Single => {
+                let node = match self.include_spec(r).filter(|_| slice(self.text, r.name) == "include") {
+                    Some(spec) => Jx::Use { local: format!("include:{spec}"), plain: true, kids: Vec::new(), span, expr: true },
+                    None => Jx::Island { span, expr: true },
+                };
+                self.emit(stack, node, span);
+            }
+            Role::Open(close) => return self.open_block(stack, index, r, close),
+            Role::Close(open) => self.close_block(stack, open, r)?,
+        }
+        Ok(r.end)
+    }
+
+    /// A block opens. Its end is found already; whether its elements balance is known when it closes. The one
+    /// block that is no code is a layout's `{% block content %}{{ content | safe }}{% endblock %}`: the slot.
+    fn open_block(&mut self, stack: &mut Vec<Frame>, index: usize, r: Region, close: usize) -> Result<usize, String> {
+        if self.open_blocks.len().saturating_add(stack.len()) > MAX_NESTING {
+            return Err(format!("blocks and elements nest more than {MAX_NESTING} deep"));
+        }
+        if self.dialect == Dialect::Nunjucks
+            && slice(self.text, r.name) == "block"
+            && block_argument(self.text, &r) == "content"
+            && close == index.saturating_add(2)
+            && let (Some(&mid), Some(&end)) = (self.regions.get(index.saturating_add(1)), self.regions.get(close))
+            && mid.role == Role::Expr
+            && mid.start == r.end
+            && end.start == mid.end
+            && content_expr(slice(self.text, (mid.start, mid.end)))
+        {
+            let span = (r.start, end.end);
+            self.emit(stack, Jx::Slot { span }, span);
+            return Ok(end.end);
+        }
+        if stack.len() == 1 && self.open_blocks.is_empty() {
+            self.first.get_or_insert(r.start);
+        }
+        let kids_len = stack.last().map_or(0, |f| f.kids.len());
+        self.open_blocks.push(OpenBlock { index, start: r.start, elem_depth: stack.len(), kids_len, broken: false });
+        Ok(r.end)
+    }
+
+    /// A block closes: one expression island from its opening tag to the end of this one, when the elements
+    /// inside balance; otherwise the element that holds it is code as a whole.
+    fn close_block(&mut self, stack: &mut Vec<Frame>, open: usize, r: Region) -> Result<(), String> {
+        let Some(block) = self.open_blocks.pop() else { return Err(format!("a block ends at byte {} and none is open", r.start)) };
+        if block.index != open {
+            return Err(format!("a block ends at byte {} where another is open", r.start));
+        }
+        if block.broken {
+            return Ok(());
+        }
+        if stack.len() != block.elem_depth {
+            self.poison(stack, block.elem_depth.saturating_sub(1), "a block leaves elements open that close after it");
+            return Ok(());
+        }
+        if let Some(top) = stack.last_mut().filter(|top| !top.drop) {
+            top.kids.truncate(block.kids_len);
+        }
+        let span = (block.start, r.end);
+        self.emit(stack, Jx::Island { span, expr: true }, span);
+        Ok(())
+    }
+
     fn run(&mut self) -> Result<(), String> {
-        let n = self.bytes.len();
+        let n = self.limit.min(self.bytes.len());
         let root = Frame {
             name: String::new(),
             kind: Kind::El,
@@ -1486,6 +1852,15 @@ impl Scanner<'_> {
                 pending = i;
                 continue;
             }
+            if c == b'{'
+                && self.dialect.delimited()
+                && let Some((index, region)) = self.region_starting(i)
+            {
+                self.flush(&mut stack, pending, i);
+                i = self.template_region(&mut stack, index, region)?;
+                pending = i;
+                continue;
+            }
             if c != b'<' {
                 i = i.saturating_add(1);
                 continue;
@@ -1493,16 +1868,16 @@ impl Scanner<'_> {
             let next = self.at(i.saturating_add(1));
             if self.text.get(i..).is_some_and(|t| t.starts_with("<!--")) {
                 self.flush(&mut stack, pending, i);
-                let end = self
-                    .text
-                    .get(i.saturating_add(4)..)
-                    .and_then(|t| t.find("-->"))
-                    .map_or(n, |e| i.saturating_add(4).saturating_add(e).saturating_add(3));
+                let end = self.find_outside(i.saturating_add(4), "-->").map_or(n, |e| e.saturating_add(3));
+                // A comment that holds code (`<!-- {{ x }} -->`) is code; any other is dropped.
+                if self.dialect.delimited() && self.unit(i, end)? {
+                    self.emit(&mut stack, Jx::Island { span: (i, end), expr: true }, (i, end));
+                }
                 i = end;
                 pending = i;
             } else if next == b'!' || next == b'?' {
                 self.flush(&mut stack, pending, i);
-                let end = self.text.get(i..).and_then(|t| t.find('>')).map_or(n, |e| i.saturating_add(e).saturating_add(1));
+                let end = self.find_outside(i, ">").map_or(n, |e| e.saturating_add(1));
                 if self.dialect == Dialect::Astro && stack.len() == 1 && next == b'!' {
                     // `<!doctype html>` is part of the markup: a layout holds no code beyond it.
                     self.first.get_or_insert(i);
@@ -1518,8 +1893,11 @@ impl Scanner<'_> {
                     j = j.saturating_add(1);
                 }
                 let name = slice(self.text, (name_start, j)).to_owned();
-                let gt = self.text.get(j..).and_then(|t| t.find('>')).ok_or("a closing tag is never finished")?;
-                let end = j.saturating_add(gt).saturating_add(1);
+                if self.has_region(name_start, j) {
+                    return Err("a tag name holds template code".to_owned());
+                }
+                let gt = self.find_outside(j, ">").ok_or("a closing tag is never finished")?;
+                let end = gt.saturating_add(1);
                 // `</>` closes Astro's `<>`.
                 let wanted = if name.is_empty() && self.dialect == Dialect::Astro { FRAGMENT } else { name.as_str() };
                 match stack.iter().rposition(|f| !f.name.is_empty() && f.name.eq_ignore_ascii_case(wanted)) {
@@ -1531,6 +1909,8 @@ impl Scanner<'_> {
                 }
                 i = end;
                 pending = i;
+            } else if next == b'{' && self.region_starting(i.saturating_add(1)).is_some() {
+                return Err("a tag name holds template code".to_owned());
             } else if next.is_ascii_alphabetic() || (next == b'>' && self.dialect == Dialect::Astro) {
                 self.flush(&mut stack, pending, i);
                 i = self.open_tag(&mut stack, i)?;
@@ -1541,6 +1921,9 @@ impl Scanner<'_> {
         }
         self.flush(&mut stack, pending, n);
         self.close_unclosed(&mut stack, 1, n);
+        if !self.open_blocks.is_empty() {
+            return Err("a block is never closed".to_owned());
+        }
         if self.dialect != Dialect::Vue
             && let Some(root) = stack.pop()
         {
@@ -1558,7 +1941,10 @@ impl Scanner<'_> {
         }
         let name = slice(self.text, (name_start, j)).to_owned();
         let lower = name.to_ascii_lowercase();
+        // The template languages have HTML's elements, whose names are not case sensitive.
+        let name = if self.dialect.is_template() { lower.clone() } else { name };
         let (attrs, self_close, tag_end) = self.read_attrs(j)?;
+        self.unit(i, tag_end)?;
         let value = |a: &str| attrs.iter().find(|x| x.name == a).map(|x| x.value.clone().unwrap_or_default());
         let at_root = stack.len() == 1;
         let raw_text = lower == "script" || lower == "style";
@@ -1569,6 +1955,7 @@ impl Scanner<'_> {
                 Dialect::Vue => lower != "template",
                 Dialect::Svelte => raw_text,
                 Dialect::Astro => lower == "style",
+                Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => false,
             };
         if block || raw_text {
             // A block, or a raw-text element: read to its closing tag.
@@ -1579,6 +1966,7 @@ impl Scanner<'_> {
                 ((tag_end, close_start), close_end)
             };
             if !block {
+                self.unit(i, end)?;
                 self.emit(stack, Jx::Island { span: (i, end), expr: false }, (i, end));
             } else if raw_text {
                 let kind = if lower == "script" { BlockKind::Script } else { BlockKind::Style };
@@ -1610,8 +1998,8 @@ impl Scanner<'_> {
             };
             (kind, pre || parent_pre, out)
         };
-        if stack.len() > MAX_NESTING {
-            return Err(format!("it nests more than {MAX_NESTING} elements deep"));
+        if stack.len().saturating_add(self.open_blocks.len()) > MAX_NESTING {
+            return Err(format!("it nests more than {MAX_NESTING} elements and blocks deep"));
         }
         let void = matches!(kind, Kind::El | Kind::Whole) && VOID.contains(&name.as_str());
         let drop = parent_drop || matches!(kind, Kind::Whole);
@@ -1658,6 +2046,450 @@ fn excerpt(text: &str) -> String {
     if short.len() < text.len() { format!("{short}…") } else { short }
 }
 
+// ---- Nunjucks and Liquid (WC-14e1) ----
+
+/// What a delimited region of a template file is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    /// `{{ … }}`.
+    Expr,
+    /// `{# … #}` (Nunjucks), or Liquid's `{% comment %}…{% endcomment %}` as a whole: dropped.
+    Comment,
+    /// `{% raw %}` and `{% endraw %}`: dropped; what lies between them has no delimiters.
+    RawOpen,
+    RawClose,
+    /// A tag that opens no block and closes none.
+    Single,
+    /// A tag that sets something and outputs nothing (`{% assign %}`, `{% set x = 1 %}`, `{% extends %}`).
+    Setup,
+    /// A tag that opens a block; the index of the region that closes it.
+    Open(usize),
+    /// `else`, `elif` and the like.
+    Middle,
+    /// A tag that closes a block; the index of the region that opened it.
+    Close(usize),
+}
+
+/// A delimited region: from its opening delimiter to the end of its closing one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Region {
+    pub start: usize,
+    pub end: usize,
+    pub role: Role,
+    /// The tag's name (empty for anything but a tag).
+    pub name: Span,
+    /// How many blocks are open around it.
+    pub depth: usize,
+}
+
+/// Where the closing delimiter of the region that opens at `start` (`{{` or `{%`) ends: the first `}}` (`%}`)
+/// outside a string literal. Nunjucks' strings take a backslash; Liquid's don't.
+fn code_end(text: &str, dialect: Dialect, start: usize, close: u8) -> Result<usize, String> {
+    let bytes = text.as_bytes();
+    let mut i = start.saturating_add(2);
+    while i < bytes.len() {
+        let c = bytes.get(i).copied().unwrap_or(0);
+        if c == b'"' || c == b'\'' {
+            let mut k = i.saturating_add(1);
+            loop {
+                match bytes.get(k) {
+                    None => return Err(never_closed(start, close)),
+                    Some(&b) if b == c => break,
+                    Some(b'\\') if dialect == Dialect::Nunjucks => k = k.saturating_add(2),
+                    Some(_) => k = k.saturating_add(1),
+                }
+            }
+            i = k.saturating_add(1);
+        } else if c == close && bytes.get(i.saturating_add(1)) == Some(&b'}') {
+            return Ok(i.saturating_add(2));
+        } else {
+            i = i.saturating_add(1);
+        }
+    }
+    Err(never_closed(start, close))
+}
+
+fn never_closed(start: usize, close: u8) -> String {
+    let (open, end) = if close == b'}' { ("{{", "}}") } else { ("{%", "%}") };
+    format!("a `{open}` (at byte {start}) is never closed: its `{end}` is missing, or stands only inside a string")
+}
+
+/// The name of the tag whose region is `from..end` (`from` is just after `{%`): after one of `-+~` and white space.
+fn tag_name(text: &str, from: usize, end: usize) -> Span {
+    let bytes = text.as_bytes();
+    let mut i = from;
+    if matches!(bytes.get(i), Some(b'-' | b'+' | b'~')) {
+        i = i.saturating_add(1);
+    }
+    while i < end && bytes.get(i).copied().is_some_and(is_ws) {
+        i = i.saturating_add(1);
+    }
+    let start = i;
+    while i < end && bytes.get(i).copied().is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        i = i.saturating_add(1);
+    }
+    (start, i)
+}
+
+/// The tag `{% word %}` (with the white-space marks) first found from `from`: where it starts and ends. No
+/// delimiter or string is looked at before it: what is searched is raw text.
+fn find_end_tag(text: &str, from: usize, word: &str) -> Option<Span> {
+    let mut at = from;
+    while let Some(found) = text.get(at..).and_then(|t| t.find("{%")) {
+        let start = at.saturating_add(found);
+        let name = tag_name(text, start.saturating_add(2), text.len());
+        if slice(text, name) == word {
+            let mut k = name.1;
+            while text.as_bytes().get(k).copied().is_some_and(is_ws) {
+                k = k.saturating_add(1);
+            }
+            if matches!(text.as_bytes().get(k), Some(b'-' | b'+' | b'~')) {
+                k = k.saturating_add(1);
+            }
+            if text.get(k..).is_some_and(|t| t.starts_with("%}")) {
+                return Some((start, k.saturating_add(2)));
+            }
+        }
+        at = start.saturating_add(2);
+    }
+    None
+}
+
+/// The word that ends a block whose own text isn't read: `{% raw %}`, Nunjucks' `{% verbatim %}`, Liquid's
+/// `{% comment %}`.
+fn raw_closer(dialect: Dialect, word: &str) -> Option<&'static str> {
+    match (dialect, word) {
+        (_, "raw") => Some("endraw"),
+        (Dialect::Nunjucks, "verbatim") => Some("endverbatim"),
+        (Dialect::Liquid, "comment") => Some("endcomment"),
+        _ => None,
+    }
+}
+
+/// Every delimited region of `text` from `from` on, in order, with a one-pass read: no region is searched for
+/// again. A region that never closes is an error.
+fn lex(text: &str, dialect: Dialect, from: usize) -> Result<Vec<Region>, String> {
+    let bytes = text.as_bytes();
+    let mut out: Vec<Region> = Vec::new();
+    let mut i = from;
+    let region = |start: usize, end: usize, role: Role, name: Span| Region { start, end, role, name, depth: 0 };
+    while i < bytes.len() {
+        let Some(rel) = bytes.get(i..).and_then(|s| s.iter().position(|&b| b == b'{')) else { break };
+        let start = i.saturating_add(rel);
+        i = match bytes.get(start.saturating_add(1)).copied().unwrap_or(0) {
+            b'{' => {
+                let end = code_end(text, dialect, start, b'}')?;
+                out.push(region(start, end, Role::Expr, (0, 0)));
+                end
+            }
+            b'%' => {
+                let end = code_end(text, dialect, start, b'%')?;
+                let name = tag_name(text, start.saturating_add(2), end);
+                let word = slice(text, name);
+                if let Some(closer) = raw_closer(dialect, word) {
+                    let (close_start, close_end) = find_end_tag(text, end, closer).ok_or_else(|| format!("a {{% {word} %}} is never closed"))?;
+                    if word == "comment" {
+                        out.push(region(start, close_end, Role::Comment, (0, 0)));
+                    } else {
+                        out.push(region(start, end, Role::RawOpen, name));
+                        out.push(region(close_start, close_end, Role::RawClose, (0, 0)));
+                    }
+                    close_end
+                } else {
+                    out.push(region(start, end, Role::Single, name));
+                    end
+                }
+            }
+            b'#' if dialect == Dialect::Nunjucks => {
+                let found = text.get(start.saturating_add(2)..).and_then(|t| t.find("#}")).ok_or("a `{#` comment is never closed")?;
+                let end = start.saturating_add(2).saturating_add(found).saturating_add(2);
+                out.push(region(start, end, Role::Comment, (0, 0)));
+                end
+            }
+            _ => start.saturating_add(1),
+        };
+    }
+    Ok(out)
+}
+
+const MIDDLE_TAGS: [&str; 6] = ["else", "elif", "elsif", "elseif", "when", "empty"];
+
+/// What the end tag of the block `name` opens is called after `end`, when `name` opens a block of its own
+/// dialect: Nunjucks' `if`, `for`, `asyncEach`, `asyncAll`, `macro`, `call`, `filter`, `block`, and `set` with no
+/// `=`; Liquid's `if`, `unless`, `case`, `for`, `tablerow`, `capture`, `highlight`.
+fn opener_key<'t>(dialect: Dialect, name: &'t str, has_equals: bool) -> Option<&'t str> {
+    match dialect {
+        Dialect::Nunjucks => match name {
+            "if" | "for" | "macro" | "call" | "filter" | "block" => Some(name),
+            "asyncEach" => Some("each"),
+            "asyncAll" => Some("all"),
+            "set" if !has_equals => Some(name),
+            _ => None,
+        },
+        Dialect::Liquid => matches!(name, "if" | "unless" | "case" | "for" | "tablerow" | "capture" | "highlight").then_some(name),
+        _ => None,
+    }
+}
+
+/// Whether the tag `name` sets something and outputs nothing.
+fn is_setup(dialect: Dialect, name: &str, has_equals: bool) -> bool {
+    match dialect {
+        Dialect::Nunjucks => matches!(name, "extends" | "import" | "from") || (name == "set" && has_equals),
+        Dialect::Liquid => name == "assign",
+        _ => false,
+    }
+}
+
+/// Pairs the block tags of `regions` and sets their roles, with one stack and counts of the end tags (so a tag
+/// that no end tag closes is a tag of its own, and nothing is searched for). An end tag with no opener, a
+/// middle tag outside a block, or a block that never closes is an error.
+fn match_blocks(text: &str, dialect: Dialect, regions: &mut [Region]) -> Result<(), String> {
+    let mut remaining: HashMap<&str, usize> = HashMap::new();
+    for r in regions.iter().filter(|r| r.role == Role::Single) {
+        if let Some(rest) = slice(text, r.name).strip_prefix("end").filter(|rest| !rest.is_empty()) {
+            let count = remaining.entry(rest).or_insert(0);
+            *count = count.saturating_add(1);
+        }
+    }
+    // `(region, what its end tag is called after "end")`.
+    let mut stack: Vec<(usize, &str)> = Vec::new();
+    let mut open_unknown: HashMap<&str, usize> = HashMap::new();
+    for index in 0..regions.len() {
+        let Some(r) = regions.get(index).copied() else { break };
+        if r.role != Role::Single {
+            continue;
+        }
+        let name = slice(text, r.name);
+        let has_equals = slice(text, (r.start, r.end)).contains('=');
+        if let Some(rest) = name.strip_prefix("end").filter(|rest| !rest.is_empty()) {
+            if let Some(count) = remaining.get_mut(rest) {
+                *count = count.saturating_sub(1);
+            }
+            let Some((open, key)) = stack.pop() else { return Err(format!("a {{% {name} %}} has no block to close")) };
+            if key != rest {
+                let opener = regions.get(open).map_or("", |o| slice(text, o.name));
+                return Err(format!("a {{% {name} %}} doesn't close the {{% {opener} %}} it stands in"));
+            }
+            if let Some(count) = open_unknown.get_mut(rest) {
+                *count = count.saturating_sub(1);
+            }
+            if let Some(o) = regions.get_mut(open) {
+                o.role = Role::Open(index);
+            }
+            if let Some(c) = regions.get_mut(index) {
+                c.role = Role::Close(open);
+                c.depth = stack.len();
+            }
+            continue;
+        }
+        if let Some(c) = regions.get_mut(index) {
+            c.depth = stack.len();
+        }
+        if MIDDLE_TAGS.contains(&name) {
+            if stack.is_empty() {
+                return Err(format!("a {{% {name} %}} stands outside a block"));
+            }
+            if let Some(c) = regions.get_mut(index) {
+                c.role = Role::Middle;
+            }
+            continue;
+        }
+        let key = match opener_key(dialect, name, has_equals) {
+            Some(key) => Some(key),
+            None if !name.is_empty() => {
+                // Any other tag opens a block when an end tag still to come closes it, after the ones the open
+                // blocks of its name need.
+                let coming = remaining.get(name).copied().unwrap_or(0);
+                let open = open_unknown.get(name).copied().unwrap_or(0);
+                (coming > open).then(|| {
+                    open_unknown.insert(name, open.saturating_add(1));
+                    name
+                })
+            }
+            None => None,
+        };
+        match key {
+            Some(key) => {
+                if stack.len() >= MAX_NESTING {
+                    return Err(format!("blocks nest more than {MAX_NESTING} deep"));
+                }
+                stack.push((index, key));
+            }
+            None if is_setup(dialect, name, has_equals) => {
+                if let Some(c) = regions.get_mut(index) {
+                    c.role = Role::Setup;
+                }
+            }
+            None => {}
+        }
+    }
+    match stack.pop() {
+        Some((open, _)) => Err(format!("a {{% {} %}} is never closed", regions.get(open).map_or("", |o| slice(text, o.name)))),
+        None => Ok(()),
+    }
+}
+
+/// What the front matter of a Nunjucks or Liquid file says: the scalar keys that are read, and what isn't.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Front {
+    /// Both fences, without the line break after the closing one.
+    pub whole: Span,
+    pub title: Option<String>,
+    pub layout: Option<String>,
+    pub permalink: Option<String>,
+    /// The keys not kept (or lines that are no key), and why.
+    pub unread: Vec<(String, String)>,
+    pub pagination: bool,
+}
+
+/// A front matter value that is a scalar on one line: `"…"` (with `\\"`, `\\\\` and the escapes WebCraft's own
+/// quoting writes: `\\n`, `\\t`, `\\uXXXX`), `'…'` (with `''`) or bare text to the end of the line.
+fn scalar(rest: &str) -> Result<String, &'static str> {
+    let rest = rest.trim();
+    let mut chars = rest.chars();
+    match chars.next() {
+        None => Err("it isn't a value on one line"),
+        Some('"') => {
+            let mut out = String::new();
+            let mut done = false;
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => {
+                        done = true;
+                        break;
+                    }
+                    '\\' => match chars.next() {
+                        Some('"') => out.push('"'),
+                        Some('\\') => out.push('\\'),
+                        Some('n') => out.push('\n'),
+                        Some('t') => out.push('\t'),
+                        Some('u') => {
+                            let hex: String = chars.by_ref().take(4).collect();
+                            let c = u32::from_str_radix(&hex, 16).ok().filter(|_| hex.len() == 4).and_then(char::from_u32);
+                            out.push(c.ok_or("it holds an escape that isn't read")?);
+                        }
+                        _ => return Err("it holds an escape that isn't read"),
+                    },
+                    c => out.push(c),
+                }
+            }
+            if !done {
+                return Err("its quote never closes on the line");
+            }
+            if !chars.as_str().trim().is_empty() {
+                return Err("something follows its closing quote");
+            }
+            Ok(out)
+        }
+        Some('\'') => {
+            let mut out = String::new();
+            let mut done = false;
+            while let Some(c) = chars.next() {
+                if c == '\'' {
+                    if chars.as_str().starts_with('\'') {
+                        chars.next();
+                        out.push('\'');
+                    } else {
+                        done = true;
+                        break;
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            if !done {
+                return Err("its quote never closes on the line");
+            }
+            if !chars.as_str().trim().is_empty() {
+                return Err("something follows its closing quote");
+            }
+            Ok(out)
+        }
+        Some(c) if "[{|>&*!%@`".contains(c) => Err("it isn't a plain value"),
+        Some(_) => Ok(rest.to_owned()),
+    }
+}
+
+/// The front matter of a template file: `Ok(None)` when it has none, an error when it never closes. `permalink` is
+/// a key that is read (Eleventy's).
+pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, String> {
+    let Some((whole, content)) = front_matter(text)? else { return Ok(None) };
+    let mut front = Front { whole, ..Front::default() };
+    // The key whose value the line being read continues, if any.
+    let mut last: Option<String> = None;
+    for line in slice(text, content).split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        if line.starts_with([' ', '\t']) || line.starts_with("- ") || line == "-" {
+            if last.is_none() && front.unread.len() < MAX_NOTES {
+                front.unread.push((excerpt(line.trim()), "it belongs to no key".to_owned()));
+            }
+            continue;
+        }
+        let key_ok = |k: &str| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+        let Some((key, rest)) = line.split_once(':').filter(|(k, _)| key_ok(k)) else {
+            last = None;
+            if front.unread.len() < MAX_NOTES {
+                front.unread.push((excerpt(line.trim()), "it isn't `key: value`".to_owned()));
+            }
+            continue;
+        };
+        last = Some(key.to_owned());
+        let read = matches!(key, "title" | "layout") || (permalink && key == "permalink");
+        if key == "pagination" {
+            front.pagination = true;
+        }
+        let mut unread = |why: &str| {
+            if front.unread.len() < MAX_NOTES {
+                front.unread.push((key.to_owned(), why.to_owned()));
+            }
+        };
+        if !read {
+            unread("export writes its own front matter");
+            continue;
+        }
+        match scalar(rest) {
+            Ok(value) => {
+                let slot = match key {
+                    "title" => &mut front.title,
+                    "layout" => &mut front.layout,
+                    _ => &mut front.permalink,
+                };
+                if slot.is_some() {
+                    unread("it is given twice");
+                } else {
+                    *slot = Some(value);
+                }
+            }
+            Err(why) => unread(why),
+        }
+    }
+    front.title = front.title.filter(|t| !t.is_empty());
+    Ok(Some(front))
+}
+
+/// Whether `{{ … }}` is exactly the page's title: `title` or `page.title`, bare or with `| escape`.
+fn title_expr(source: &str) -> bool {
+    let inner = expr_inner(source);
+    let squashed: String = inner.split_whitespace().collect();
+    matches!(squashed.as_str(), "title" | "page.title" | "title|escape" | "page.title|escape")
+}
+
+/// The text between the delimiters of `{{ … }}`, without the white-space marks.
+fn expr_inner(source: &str) -> &str {
+    let inner = source.strip_prefix("{{").and_then(|s| s.strip_suffix("}}")).unwrap_or("");
+    let inner = inner.strip_prefix(['-', '+', '~']).unwrap_or(inner);
+    inner.strip_suffix(['-', '+', '~']).unwrap_or(inner).trim()
+}
+
+/// Whether `{{ … }}` is the place a layout puts a page's content: `content` or `content | safe`.
+fn content_expr(source: &str) -> bool {
+    let squashed: String = expr_inner(source).split_whitespace().collect();
+    matches!(squashed.as_str(), "content" | "content|safe")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1681,6 +2513,11 @@ mod tests {
             root_inner: None,
             start: 0,
             root_props: None,
+            regions: Vec::new(),
+            limit: text.len(),
+            open_blocks: Vec::new(),
+            held: Vec::new(),
+            whole: false,
         }
     }
 
