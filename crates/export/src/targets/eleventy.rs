@@ -24,7 +24,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         &syntax.escape(&ir.lang),
         "{{ title | escape }}",
         &lines(before, &stems, include),
-        "{{ content | safe }}",
+        "{% block content %}{{ content | safe }}{% endblock %}",
         &lines(after, &stems, include),
     );
     let mut out = vec![file("_includes/layouts/base.njk", base)];

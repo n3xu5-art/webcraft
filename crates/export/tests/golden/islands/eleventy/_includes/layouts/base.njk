@@ -8,6 +8,6 @@
 </head>
 <body>
 {% include "parts/top.njk" %}
-{{ content | safe }}
+{% block content %}{{ content | safe }}{% endblock %}
 </body>
 </html>
