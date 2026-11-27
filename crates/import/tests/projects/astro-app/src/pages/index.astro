@@ -1,0 +1,21 @@
+---
+import Base from '../layouts/Base.astro';
+import Counter from '../components/Counter.jsx';
+const title = "Home";
+const items = ["One", "Two"];
+const x = 5;
+---
+<Base title={title}>
+  <main class="home">
+    <h1>Astro app</h1>
+    <ul>
+      {items.map(i => <li>{i}</li>)}
+    </ul>
+    <p>it's {x}</p>
+    <Counter client:load />
+  </main>
+</Base>
+
+<style>
+  .home { padding: 8px; }
+</style>

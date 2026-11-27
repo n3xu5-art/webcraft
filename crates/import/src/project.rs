@@ -1,13 +1,13 @@
-//! Opening a React, Preact, Solid, Vue or Svelte project's source as a site (`docs/design.md` §12.1 item 3,
-//! WC-14c2 and WC-14d1).
+//! Opening a React, Preact, Solid, Vue, Svelte or Astro project's source as a site (`docs/design.md` §12.1
+//! item 3, WC-14c2, WC-14d1 and WC-14d2).
 //!
-//! A folder with a `package.json` that names `svelte` or `@sveltejs/kit`, `vue` or `nuxt`, `solid-js`, `react` or
-//! `preact` (the first of them in that order wins) is a project. Its pages are the files under `src/pages/`,
-//! `pages/`, `app/` (React) and `src/routes/` (SvelteKit) that return JSX or are `.vue` or `.svelte` files,
-//! routed by their names, or `src/App.<ext>` when no folder holds a page; each page's JSX, or its template,
-//! becomes an element tree (`jsx`, `template`) that goes through `page::read` as a page of HTML does, so tags,
-//! content rules, classes and styles are the HTML importer's. What can't be drawn becomes islands and page
-//! code, so exporting the site back to its own target loses nothing.
+//! A folder with a `package.json` that names `astro`, `svelte` or `@sveltejs/kit`, `vue` or `nuxt`, `solid-js`,
+//! `react` or `preact` (the first of them in that order wins) is a project. Its pages are the files under
+//! `src/pages/`, `pages/`, `app/` (React) and `src/routes/` (SvelteKit) that return JSX or are `.vue`, `.svelte`
+//! or `.astro` files, routed by their names, or `src/App.<ext>` when no folder holds a page (not for Astro);
+//! each page's JSX, or its template, becomes an element tree (`jsx`, `template`) that goes through `page::read`
+//! as a page of HTML does, so tags, content rules, classes and styles are the HTML importer's. What can't be
+//! drawn becomes islands and page code, so exporting the site back to its own target loses nothing.
 //!
 //! Input is hostile. Every file is read through the caller's `read_file`, never `node_modules`, a folder or
 //! file that starts with a dot, or a symbolic link (at any part of a path); a file over
@@ -24,9 +24,9 @@ use webcraft_model::{IslandSyntax, PageCode, Site, valid_slug};
 
 use crate::folder::{FolderError, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
 use crate::jsx::{self, Ctx, Jx, Loader, Parsed, Returned, State, slice};
-use crate::page::Island;
+use crate::page::{Island, NAME_ATTR};
 use crate::report::Report;
-use crate::template::{self, Dialect, Sfc};
+use crate::template::{self, ConstDecl, Dialect, Plan, PropValue, Sfc, Title};
 use crate::{ImportReport, Input, assemble, sheet};
 
 /// The largest file read, in bytes: a source file, a stylesheet, a page's shell.
@@ -48,6 +48,8 @@ enum Style {
     App,
     /// A `+page.svelte` file in each folder (SvelteKit's `src/routes`).
     Kit,
+    /// Each `.astro` file is a page, named by its path; names that start with `_` are left out.
+    Astro,
 }
 
 /// The language a project's source is written for.
@@ -57,6 +59,7 @@ enum Flavour {
     Solid,
     Vue,
     Svelte,
+    Astro,
 }
 
 impl Flavour {
@@ -66,6 +69,7 @@ impl Flavour {
             Flavour::React | Flavour::Solid => &[("src/pages", Style::Files), ("pages", Style::Files), ("app", Style::App)],
             Flavour::Vue => &[("src/pages", Style::Files), ("pages", Style::Files)],
             Flavour::Svelte => &[("src/pages", Style::Files), ("pages", Style::Files), ("src/routes", Style::Kit)],
+            Flavour::Astro => &[("src/pages", Style::Astro)],
         }
     }
 
@@ -75,6 +79,7 @@ impl Flavour {
             Flavour::Solid => "Solid",
             Flavour::Vue => "Vue",
             Flavour::Svelte => "Svelte",
+            Flavour::Astro => "Astro",
         }
     }
 
@@ -83,6 +88,7 @@ impl Flavour {
         match self {
             Flavour::Vue => Some(Dialect::Vue),
             Flavour::Svelte => Some(Dialect::Svelte),
+            Flavour::Astro => Some(Dialect::Astro),
             Flavour::React | Flavour::Solid => None,
         }
     }
@@ -93,6 +99,7 @@ impl Flavour {
             Flavour::React | Flavour::Solid => &[".tsx", ".jsx", ".js"],
             Flavour::Vue => &[".vue"],
             Flavour::Svelte => &[".svelte"],
+            Flavour::Astro => &[".astro"],
         }
     }
 }
@@ -112,6 +119,7 @@ fn manifest(text: &str) -> Manifest {
     let has = |n: &str| all.iter().any(|d| d == n);
     // In the order the first one wins.
     let named: Vec<Flavour> = [
+        (Flavour::Astro, has("astro")),
         (Flavour::Svelte, has("svelte") || has("@sveltejs/kit")),
         (Flavour::Vue, has("vue") || has("nuxt")),
         (Flavour::Solid, has("solid-js")),
@@ -196,6 +204,10 @@ struct Project<'f> {
     /// Whether each `.vue` or `.svelte` file holds code of its own, once known (so a component used many times
     /// is looked at once).
     holds_code: HashMap<usize, bool>,
+    /// The title and language an Astro page's layout gave it, by the page's file.
+    page_shell: HashMap<String, (Option<String>, Option<String>)>,
+    /// While an Astro page is expanded: the page's file and the layout its tag names, which is followed.
+    active_layout: Option<(usize, usize)>,
     report: Report,
 }
 
@@ -227,6 +239,8 @@ fn read_project(
         css: Vec::new(),
         styled: BTreeSet::new(),
         holds_code: HashMap::new(),
+        page_shell: HashMap::new(),
+        active_layout: None,
         report: Report::default(),
     };
     let mut pages = project.page_files();
@@ -261,7 +275,15 @@ fn read_project(
     // The stylesheets pages and components import, then those the pages' shells link; `title` and `lang`
     // are the shells' too.
     let mut shells: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
-    for (slug, ..) in &inputs {
+    for (slug, file, ..) in &inputs {
+        if let Some(shell) = project.page_shell.remove(file) {
+            // An Astro page's layout is its shell.
+            shells.insert(slug.clone(), shell);
+            continue;
+        }
+        if project.flavour == Flavour::Astro {
+            continue;
+        }
         let shell = format!("{slug}.html");
         if let Some(text) = project.read_text(&shell) {
             let (title, lang, links) = shell_of(&parse(&text, Limits::default()));
@@ -375,6 +397,19 @@ fn is_source(flavour: Flavour, name: &str) -> bool {
     flavour.extensions().iter().any(|e| name.ends_with(e))
 }
 
+/// What an Astro page file that isn't a component is, for the report: a Markdown, MDX or HTML page, or a
+/// script that is an endpoint.
+fn astro_other(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e)?;
+    match ext {
+        "md" => Some("a Markdown page"),
+        "mdx" => Some("an MDX page"),
+        "html" => Some("an HTML page"),
+        "js" | "ts" => Some("an endpoint"),
+        _ => None,
+    }
+}
+
 /// The route of the file `rel_in_root` of a pages folder (`app` when `app_style`): its page name, whether
 /// that joined parts of the path, or why it is no page.
 enum Route {
@@ -392,7 +427,7 @@ fn route(rel_in_root: &str, style: Style) -> Route {
     let mut parts: Vec<&str> = rel_in_root.split('/').collect();
     let Some(file) = parts.pop() else { return Route::NotAPage };
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
-    let app_style = style != Style::Files;
+    let app_style = !matches!(style, Style::Files | Style::Astro);
     if app_style {
         if style == Style::Kit && stem == "+layout" {
             return Route::Layout;
@@ -402,8 +437,12 @@ fn route(rel_in_root: &str, style: Style) -> Route {
         }
         parts.retain(|p| !(p.starts_with('(') && p.ends_with(')')));
     } else {
-        // Next's own files, and its API routes, are no pages.
-        if stem.starts_with('_') || parts.first() == Some(&"api") {
+        // Next's own files, and its API routes, are no pages; Astro leaves out what starts with `_`, in any part
+        // of the path.
+        if stem.starts_with('_') || (style == Style::Files && parts.first() == Some(&"api")) {
+            return Route::NotAPage;
+        }
+        if style == Style::Astro && parts.iter().any(|p| p.starts_with('_')) {
             return Route::NotAPage;
         }
         parts.push(stem);
@@ -497,6 +536,10 @@ impl Project<'_> {
 
     /// The home page of a project with no pages folder: Vite's `src/App`.
     fn app_file(&mut self) -> Option<String> {
+        // Astro has no `App`: a project with no page has none.
+        if self.flavour == Flavour::Astro {
+            return None;
+        }
         let exts: &[&str] = if self.flavour.dialect().is_some() { self.flavour.extensions() } else { &[".tsx", ".jsx"] };
         exts.iter().map(|ext| format!("src/App{ext}")).find(|rel| matches!(self.stat(rel), Some(Stat::File(_))))
     }
@@ -535,19 +578,20 @@ impl Project<'_> {
                         continue;
                     }
                     let rel = format!("{folder}/{name}");
+                    let in_root = rel.strip_prefix(root).map_or("", |r| r.trim_start_matches('/')).to_owned();
+                    let in_root = in_root.as_str();
                     match self.stat(&rel) {
                         Some(Stat::Folder) => folders.push(rel),
                         Some(Stat::Link) => self.skip(&rel, Skip::SymbolicLink),
-                        Some(Stat::File(_)) if is_source(self.flavour, &name) => {
-                            let in_root = rel.strip_prefix(root).map_or("", |r| r.trim_start_matches('/'));
+                        Some(Stat::File(_)) if self.flavour == Flavour::Astro && !is_source(self.flavour, &name) && astro_other(&name).is_some() => {
+                            // Pages and endpoints of Astro that aren't components: said, not read.
+                            let kind = astro_other(&name).unwrap_or("a file");
                             match route(in_root, style) {
-                                Route::NotAPage => {}
-                                Route::Layout => self.report.add_once(
-                                    root,
-                                    "+layout".to_owned(),
+                                Route::Page { .. } => self.report.add(
+                                    &rel,
                                     &[],
-                                    "the layout files (+layout.svelte)".to_owned(),
-                                    "layouts aren't read yet; each page is read without its layout".to_owned(),
+                                    format!("the file {rel:?}"),
+                                    format!("{kind} isn't read as a page of the site; it was skipped"),
                                 ),
                                 Route::Dynamic => self.report.add(
                                     &rel,
@@ -555,30 +599,47 @@ impl Project<'_> {
                                     format!("the file {rel:?}"),
                                     "a dynamic route stands for many pages, so it is not a page; it was skipped".to_owned(),
                                 ),
-                                Route::Page { slug, .. } if !valid_slug(&slug) => self.report.add(
-                                    &rel,
-                                    &[],
-                                    format!("the file {rel:?}"),
-                                    format!("{slug:?} isn't a page name (a-z, 0-9 and -); it was skipped"),
-                                ),
-                                Route::Page { slug, joined } => {
-                                    count = count.saturating_add(1);
-                                    if count > MAX_FOLDER_PAGES {
-                                        self.skip(&rel, Skip::TooManyPages);
-                                        continue;
-                                    }
-                                    if joined {
-                                        self.report.add(
-                                            &rel,
-                                            &[],
-                                            format!("the route of {rel:?}"),
-                                            format!("a page name has no parts, so the route was flattened to {slug:?}"),
-                                        );
-                                    }
-                                    found.push((rel, slug));
-                                }
+                                Route::NotAPage | Route::Layout => {}
                             }
                         }
+                        Some(Stat::File(_)) if is_source(self.flavour, &name) => match route(in_root, style) {
+                            Route::NotAPage => {}
+                            Route::Layout => self.report.add_once(
+                                root,
+                                "+layout".to_owned(),
+                                &[],
+                                "the layout files (+layout.svelte)".to_owned(),
+                                "layouts aren't read yet; each page is read without its layout".to_owned(),
+                            ),
+                            Route::Dynamic => self.report.add(
+                                &rel,
+                                &[],
+                                format!("the file {rel:?}"),
+                                "a dynamic route stands for many pages, so it is not a page; it was skipped".to_owned(),
+                            ),
+                            Route::Page { slug, .. } if !valid_slug(&slug) => self.report.add(
+                                &rel,
+                                &[],
+                                format!("the file {rel:?}"),
+                                format!("{slug:?} isn't a page name (a-z, 0-9 and -); it was skipped"),
+                            ),
+                            Route::Page { slug, joined } => {
+                                count = count.saturating_add(1);
+                                if count > MAX_FOLDER_PAGES {
+                                    self.skip(&rel, Skip::TooManyPages);
+                                    continue;
+                                }
+                                if joined {
+                                    self.report.add(
+                                        &rel,
+                                        &[],
+                                        format!("the route of {rel:?}"),
+                                        format!("a page name has no parts, so the route was flattened to {slug:?}"),
+                                    );
+                                }
+                                found.push((rel, slug));
+                            }
+                        },
                         _ => {}
                     }
                 }
@@ -665,6 +726,7 @@ impl Project<'_> {
         match (self.flavour, tsx) {
             (Flavour::Vue, _) => IslandSyntax::Vue,
             (Flavour::Svelte, _) => IslandSyntax::Svelte,
+            (Flavour::Astro, _) => IslandSyntax::Astro,
             (Flavour::React, false) => IslandSyntax::Jsx,
             (Flavour::React, true) => IslandSyntax::Tsx,
             (Flavour::Solid, false) => IslandSyntax::SolidJsx,
@@ -763,15 +825,33 @@ impl Project<'_> {
         (nodes, st.notes, st.truncated, st.followed)
     }
 
-    /// A `.vue` or `.svelte` page as a tree and the code around its markup.
+    /// A `.vue`, `.svelte` or `.astro` page as a tree and the code around its markup.
     fn page_sfc(&mut self, rel: &str, id: usize, sfc: &Sfc, islands: &mut Vec<Island>) -> Option<(Tree, Option<PageCode>)> {
+        if sfc.is_document() {
+            self.report.add(
+                rel,
+                &[],
+                format!("the file {rel:?}"),
+                "its markup is a whole document, which is read only as a layout; it was skipped".to_owned(),
+            );
+            return None;
+        }
         let syntax = self.syntax_of(id);
         let page_ctx = Rc::new(Ctx { file: id, slot: None });
         let before = islands.len();
-        let (mut nodes, mut notes, mut truncated, mut followed) = self.expand_page(sfc.nodes.clone(), islands, &page_ctx);
-        let plan_of =
-            |followed: &BTreeSet<String>| sfc.plan(&|i| import_is_followed(i, followed), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), false);
-        let mut plan = plan_of(&followed);
+        // An Astro page that is one layout's tag is read as the layout's markup around the tag's children.
+        let layout = self.page_layout(id, sfc);
+        let items = layout.as_ref().map_or_else(|| sfc.nodes.clone(), |l| l.items.clone());
+        self.active_layout = layout.as_ref().map(|l| (id, l.file));
+        let (mut nodes, mut notes, mut truncated, mut followed) = self.expand_page(items, islands, &page_ctx);
+        self.active_layout = None;
+        let layout = layout.filter(|l| followed.contains(&l.local));
+        let plan_of = |followed: &BTreeSet<String>, mine: &[Island]| {
+            sfc.plan(&|i| import_is_followed(i, followed), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), false, &|name| {
+                layout.as_ref().is_some_and(|l| l.consts.contains(name) && only_a_prop(sfc, mine, name))
+            })
+        };
+        let mut plan = plan_of(&followed, islands.get(before..).unwrap_or(&[]));
         let mut region = sfc.region;
         // A wrapper (a `div` with no attribute) stays in the code when there is code; the markup is what it
         // holds, so that export puts it back inside.
@@ -784,17 +864,103 @@ impl Project<'_> {
                 islands.truncate(before);
                 (nodes, notes, truncated, followed) = self.expand_page(kids.clone(), islands, &page_ctx);
                 region = inner;
-                plan = plan_of(&followed);
+                plan = plan_of(&followed, islands.get(before..).unwrap_or(&[]));
+            }
+        }
+        if let Some(l) = &layout {
+            // The layout's own name is no name of what it drew around the page's content.
+            if let [Node::Element(only)] = nodes.as_mut_slice() {
+                let named = kebab(&l.local);
+                only.attrs.retain(|(k, v)| !(k == NAME_ATTR && *v == named));
+            }
+            self.page_shell.insert(rel.to_owned(), (l.title.clone(), l.lang.clone()));
+            for href in &l.links {
+                if let Some(css) = join_rel("public", href.trim_start_matches('/')).filter(|_| !href.contains(':') && !href.starts_with("//")) {
+                    self.add_css(css);
+                }
             }
         }
         for (what, why) in notes {
             self.report.add(rel, &[], what, why);
         }
         self.take_styles(rel, sfc);
-        let code = plan.code.then(|| PageCode { syntax, source: with_marker(&sfc.text, region, syntax.marker(), &plan.dropped) });
+        let Plan { dropped, code } = plan;
+        let code = code.then(|| PageCode { syntax, source: with_marker(&sfc.text, region, syntax.marker(), &dropped) });
         let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
         let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
         Some((Tree { children: vec![Node::Element(html)], truncated }, code))
+    }
+
+    /// The component file `local` names in the file `from`, when it is imported from a relative path inside
+    /// the project and the file is read; with the name it imports (`None` for the default export).
+    fn component_file(&mut self, from: usize, local: &str) -> Option<(usize, Option<String>)> {
+        let (spec, imported) = {
+            let file = self.files.get(from)?;
+            let imports: Vec<&jsx::Import> = match (&file.parsed, &file.sfc) {
+                (Some(p), _) => p.imports.iter().collect(),
+                (None, Some(sfc)) => sfc.imports().collect(),
+                (None, None) => return None,
+            };
+            imports.iter().find_map(|i| i.bindings.iter().find(|b| b.local == local).map(|b| (i.spec.clone(), b.imported.clone())))?
+        };
+        let from_rel = self.files.get(from)?.rel.clone();
+        let rel = self.resolve(&from_rel, &spec)?;
+        Some((self.load(&rel)?, imported))
+    }
+
+    /// The layout an Astro page is the tag of, when it can be followed without losing anything: the page is
+    /// that one tag; the layout is a document that holds only the code `Sfc::layout` allows, its own code
+    /// is nothing but imports of components and styles that can be read and the props it takes; and what the
+    /// tag gives it is text, or the name of a `const` of the page that is text.
+    fn page_layout(&mut self, id: usize, sfc: &Sfc) -> Option<PageLayout> {
+        if self.flavour != Flavour::Astro {
+            return None;
+        }
+        let props = sfc.root_props.as_ref()?;
+        let [Jx::Use { local, kids, span, .. }] = sfc.nodes.as_slice() else { return None };
+        let (file, imported) = self.component_file(id, local)?;
+        if imported.is_some() {
+            return None;
+        }
+        let layout_sfc = self.files.get(file)?.sfc.as_ref()?;
+        let layout = layout_sfc.layout()?;
+        let flavour = self.flavour;
+        let code =
+            layout_sfc.plan(&|i| component_import(flavour, i), &|k| layout_sfc.styles.get(k).is_some_and(|s| s.readable), true, &|_| false).code;
+        if code {
+            return None;
+        }
+        let consts: Vec<&ConstDecl> = sfc.scripts.iter().flat_map(|s| s.consts.iter()).collect();
+        let mut title = None;
+        let mut used = BTreeSet::new();
+        for prop in props {
+            let value = match &prop.value {
+                PropValue::Text(text) => text.clone(),
+                PropValue::Ident(name) => {
+                    let decl = consts.iter().find(|c| c.name == *name)?;
+                    used.insert(name.clone());
+                    decl.value.clone()
+                }
+                PropValue::Other => return None,
+            };
+            if matches!(&layout.title, Title::Prop(p) if *p == prop.name) {
+                title = Some(value);
+            }
+        }
+        let title = match layout.title {
+            Title::Text(text) => Some(text),
+            Title::Prop(_) => title,
+            Title::None => None,
+        };
+        Some(PageLayout {
+            file,
+            local: local.clone(),
+            items: vec![Jx::Use { local: local.clone(), plain: true, kids: kids.clone(), span: *span }],
+            consts: used,
+            title,
+            lang: layout.lang,
+            links: layout.links,
+        })
     }
 
     /// Adds the rules of the file's `<style>` blocks that are plain CSS to the stylesheet, after the CSS the
@@ -817,6 +983,40 @@ impl Project<'_> {
             }
         }
     }
+}
+
+/// The layout an Astro page is the tag of, and what it gives the page.
+struct PageLayout {
+    /// The layout's file.
+    file: usize,
+    /// The name the page's file gives it.
+    local: String,
+    /// What is expanded in place of the page's markup: the layout's tag, as a component with no props, around the
+    /// tag's children.
+    items: Vec<Jx>,
+    /// The `const`s of the page that the tag gives the layout as props.
+    consts: BTreeSet<String>,
+    title: Option<String>,
+    lang: Option<String>,
+    /// The stylesheets the layout's head links.
+    links: Vec<String>,
+}
+
+/// Whether `name`, a `const` of an Astro page that was given to its layout, is used nowhere else: not by a piece of
+/// code (`mine`, the page's islands) and not by another statement of the front matter.
+fn only_a_prop(sfc: &Sfc, mine: &[Island], name: &str) -> bool {
+    let word = |text: &str| {
+        let bytes = text.as_bytes();
+        text.match_indices(name)
+            .filter(|(at, _)| {
+                let before = at.checked_sub(1).and_then(|i| bytes.get(i)).copied().unwrap_or(b' ');
+                let after = bytes.get(at.saturating_add(name.len())).copied().unwrap_or(b' ');
+                !(before.is_ascii_alphanumeric() || matches!(before, b'_' | b'$') || after.is_ascii_alphanumeric() || matches!(after, b'_' | b'$'))
+            })
+            .count()
+    };
+    let in_front: usize = sfc.scripts.iter().map(|s| word(jsx::slice(&sfc.text, s.content))).sum();
+    in_front == 1 && mine.iter().all(|i| word(&i.source) == 0)
 }
 
 /// Whether an import is one the page needs no code for: components that were all followed, or a stylesheet.
@@ -892,18 +1092,7 @@ impl Loader for Project<'_> {
     }
 
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)> {
-        let (spec, imported) = {
-            let file = self.files.get(from)?;
-            let imports: Vec<&jsx::Import> = match (&file.parsed, &file.sfc) {
-                (Some(p), _) => p.imports.iter().collect(),
-                (None, Some(sfc)) => sfc.imports().collect(),
-                (None, None) => return None,
-            };
-            imports.iter().find_map(|i| i.bindings.iter().find(|b| b.local == local).map(|b| (i.spec.clone(), b.imported.clone())))?
-        };
-        let from_rel = self.files.get(from)?.rel.clone();
-        let rel = self.resolve(&from_rel, &spec)?;
-        let id = self.load(&rel)?;
+        let (id, imported) = self.component_file(from, local)?;
         if self.flavour.dialect().is_some() {
             // A component of a `.vue` or `.svelte` file is its default export, and is followed when it holds no
             // code of its own: imports of components and stylesheets, and for Svelte its children.
@@ -912,11 +1101,15 @@ impl Loader for Project<'_> {
             if imported.is_some() {
                 return None;
             }
+            if sfc.is_document() {
+                // A layout is followed only as the tag a page is made of, which `page_layout` has looked at.
+                return if self.active_layout == Some((from, id)) { Some((id, Jx::Frag(sfc.layout()?.body))) } else { None };
+            }
             let code = match self.holds_code.get(&id) {
                 Some(code) => *code,
                 // A style block that can't be read (another language, `module`, `:deep`) is code: following the
                 // component would lose it.
-                None => sfc.plan(&|i| component_import(flavour, i), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), true).code,
+                None => sfc.plan(&|i| component_import(flavour, i), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), true, &|_| false).code,
             };
             self.holds_code.insert(id, code);
             if code {

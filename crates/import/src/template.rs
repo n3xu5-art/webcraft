@@ -1,5 +1,5 @@
-//! Vue single-file components and Svelte components read into the tree `jsx` makes (`docs/design.md` §12.1
-//! item 3, WC-14d1).
+//! Vue single-file components, Svelte components and Astro components read into the tree `jsx` makes
+//! (`docs/design.md` §12.1 item 3, WC-14d1 and WC-14d2).
 //!
 //! `webcraft-htmlread` isn't used for the markup of these files: it lowercases tag names, reads `<Card />` as an
 //! open `card` that swallows what follows, and keeps no offsets, and an island's source must be the file's own
@@ -14,7 +14,13 @@
 //! - Vue's `{{ … }}` and Svelte's `{…}` in text are expression islands, and one that is only a string literal is
 //!   its text; a Svelte block (`{#if}…{/if}`) is one expression island from its opening to its closing tag;
 //! - a capitalised tag, or a hyphenated one that matches an import, is a component (`Jx::Use`), and a plain
-//!   `<slot />` or `{@render children?.()}` is the slot (`Jx::Slot`).
+//!   `<slot />` or `{@render children?.()}` is the slot (`Jx::Slot`);
+//! - Astro (WC-14d2): the front matter between two lines `---` is the script; `{…}` in text and in attributes is
+//!   JavaScript with JSX inside, so the scanner that finds the end of one enters markup where an expression may
+//!   start; an attribute that is not static text (`attr={…}`, `{…spread}`, `class:list`, `set:html`, `client:*`)
+//!   makes the element an island as a whole; a `<script>` is an island and a top-level `<style>` is read into
+//!   the stylesheet (scoped unless `is:global`). A component whose markup is a whole document is a layout
+//!   ([`Sfc::layout`]): the project follows it for a page that is nothing but the layout's tag.
 //!
 //! Input is hostile. A file over [`MAX_PARSE_BYTES`] isn't read; elements and blocks nest at most
 //! [`MAX_NESTING`] deep; no walk recurses, every loop advances, and the whole read runs on the thread `oxc`
@@ -30,14 +36,76 @@ const MAX_NOTES: usize = 64;
 pub(crate) enum Dialect {
     Vue,
     Svelte,
+    Astro,
 }
 
 /// One `<script>` block.
 #[derive(Clone, Debug)]
 pub(crate) struct Script {
-    /// From `<script` to the end of `</script>`.
+    /// From `<script` to the end of `</script>`; for Astro's front matter, from the first `---` to the end of
+    /// the closing one.
     pub whole: Span,
+    /// What the block holds: between the tags (Astro: between the two lines `---`).
+    pub content: Span,
     pub imports: Vec<Import>,
+    /// Astro's front matter: the `const name = "text";` statements it opens with, after its imports.
+    pub consts: Vec<ConstDecl>,
+    /// Astro's front matter: the `const { … } = Astro.props;` statements it opens with.
+    pub props: Vec<PropsDecl>,
+}
+
+/// `const name = "text";` in Astro's front matter.
+#[derive(Clone, Debug)]
+pub(crate) struct ConstDecl {
+    pub name: String,
+    pub value: String,
+    /// The statement, without the line break after it.
+    pub span: Span,
+}
+
+/// `const { a, b } = Astro.props;` in Astro's front matter.
+#[derive(Clone, Debug)]
+pub(crate) struct PropsDecl {
+    pub names: Vec<String>,
+    pub span: Span,
+}
+
+/// What a tag gives a component as one attribute.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PropValue {
+    /// A string: `title="Home"`.
+    Text(String),
+    /// A name: `title={title}`.
+    Ident(String),
+    /// Anything else.
+    Other,
+}
+
+/// One attribute of a component's tag.
+#[derive(Clone, Debug)]
+pub(crate) struct Prop {
+    pub name: String,
+    pub value: PropValue,
+}
+
+/// What is read of a layout: an Astro component whose markup is a whole document.
+#[derive(Clone, Debug)]
+pub(crate) struct Layout {
+    pub lang: Option<String>,
+    /// The `href`s of the stylesheets its head links, in order.
+    pub links: Vec<String>,
+    pub title: Title,
+    /// What its `<body>` holds.
+    pub body: Vec<Jx>,
+}
+
+/// What a layout's `<title>` holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Title {
+    None,
+    Text(String),
+    /// `{name}`, a prop the layout takes.
+    Prop(String),
 }
 
 /// One `<style>` block.
@@ -70,6 +138,8 @@ pub(crate) struct Sfc {
     pub lone: Option<Span>,
     /// What couldn't be kept in reading it: what, and why.
     pub notes: Vec<(String, String)>,
+    /// Astro: when the markup is one component's tag, the attributes it was given.
+    pub root_props: Option<Vec<Prop>>,
 }
 
 /// What a file's text is, once what the page doesn't need is taken out.
@@ -93,23 +163,37 @@ impl Sfc {
     }
 
     /// What the file holds besides its markup. `drops_import` says which imports need no code (components that
-    /// were followed, stylesheets); `drops_style` which style blocks were read. A script left with nothing is
-    /// dropped whole; for Svelte a component that takes its children (`let { children } = $props();`) is
-    /// code-free too when `allow_props`.
-    pub(crate) fn plan(&self, drops_import: &dyn Fn(&Import) -> bool, drops_style: &dyn Fn(usize) -> bool, allow_props: bool) -> Plan {
+    /// were followed, stylesheets); `drops_style` which style blocks were read; `drops_const` which of Astro's
+    /// `const name = "text";` statements are no code (a prop that went to a layout, and nothing else). A script
+    /// left with nothing is dropped whole; for Svelte a component that takes its children
+    /// (`let { children } = $props();`) and for Astro one that takes `const { … } = Astro.props;` is code-free too
+    /// when `allow_props`.
+    pub(crate) fn plan(
+        &self,
+        drops_import: &dyn Fn(&Import) -> bool,
+        drops_style: &dyn Fn(usize) -> bool,
+        allow_props: bool,
+        drops_const: &dyn Fn(&str) -> bool,
+    ) -> Plan {
         let mut dropped: Vec<Span> = Vec::new();
         for script in &self.scripts {
-            let imports: Vec<Span> = script.imports.iter().filter(|i| drops_import(i)).map(|i| i.span).collect();
-            let rest = crate::project::without(&self.text, script.whole.0, script.whole.1, &imports);
-            let rest = script_content(&rest);
+            let mut parts: Vec<Span> = script.imports.iter().filter(|i| drops_import(i)).map(|i| i.span).collect();
+            if self.dialect == Dialect::Astro {
+                parts.extend(script.consts.iter().filter(|c| drops_const(&c.name)).map(|c| c.span));
+                if allow_props {
+                    parts.extend(script.props.iter().map(|p| p.span));
+                }
+            }
+            parts.sort_unstable();
+            let rest = crate::project::without(&self.text, script.content.0, script.content.1, &parts);
             let squashed: String = rest.split_whitespace().collect();
             let props =
                 allow_props && self.dialect == Dialect::Svelte && (squashed == "let{children}=$props();" || squashed == "let{children}=$props()");
             if rest.trim().is_empty() || props {
                 dropped.push(script.whole);
             } else {
-                // An import on a line of its own goes with the indentation before it.
-                dropped.extend(imports.into_iter().map(|(start, end)| (self.line_start(start), end)));
+                // A statement on a line of its own goes with the indentation before it.
+                dropped.extend(parts.into_iter().map(|(start, end)| (self.line_start(start), end)));
             }
         }
         for (i, style) in self.styles.iter().enumerate() {
@@ -124,12 +208,83 @@ impl Sfc {
         let rest = crate::project::without(&self.text, 0, self.text.len(), &cuts);
         Plan { dropped, code: !rest.trim().is_empty() }
     }
+
+    /// Whether the markup of an Astro file is a whole document: a layout, or a page that is no component.
+    pub(crate) fn is_document(&self) -> bool {
+        self.dialect == Dialect::Astro && self.nodes.iter().any(|n| matches!(n, Jx::El { name, .. } if name == "html"))
+    }
+
+    /// What an Astro layout is, when everything its markup holds can be read: `<html>` with at most a `lang`,
+    /// a `<head>` and a `<body>` with no attribute; in the head only elements with static attributes, a
+    /// `<title>` that is text or `{name}` of a prop the file takes, and the stylesheets it links. Anything else
+    /// there (a script, a component, an expression) is code, and `None`: the layout can't be followed without
+    /// losing it. What `<body>` holds is left for the project to expand.
+    pub(crate) fn layout(&self) -> Option<Layout> {
+        let [Jx::El { name, attrs, kids, .. }] = self.nodes.as_slice() else { return None };
+        if name != "html" || attrs.iter().any(|(k, _)| k != "lang") {
+            return None;
+        }
+        let lang = attrs.iter().find(|(k, _)| k == "lang").map(|(_, v)| v.clone());
+        let parts: Vec<&Jx> = kids.iter().filter(|k| !is_blank(k)).collect();
+        let [Jx::El { name: head_name, attrs: head_attrs, kids: head, .. }, Jx::El { name: body_name, attrs: body_attrs, kids: body, .. }] =
+            parts.as_slice()
+        else {
+            return None;
+        };
+        if head_name != "head" || body_name != "body" || !head_attrs.is_empty() || !body_attrs.is_empty() {
+            return None;
+        }
+        let takes: Vec<&str> = self.scripts.iter().flat_map(|s| s.props.iter()).flat_map(|p| p.names.iter()).map(String::as_str).collect();
+        let mut links = Vec::new();
+        let mut title = None;
+        let mut todo: Vec<&Jx> = head.iter().rev().collect();
+        while let Some(node) = todo.pop() {
+            match node {
+                Jx::Text(_) => {}
+                Jx::El { name, attrs, kids, .. } => match name.as_str() {
+                    "title" => {
+                        if title.is_some() {
+                            return None;
+                        }
+                        title = Some(self.title_of(kids, &takes)?);
+                    }
+                    "link" => {
+                        let value = |wanted: &str| attrs.iter().find(|(k, _)| k == wanted).map(|(_, v)| v.as_str());
+                        if value("rel").is_some_and(|r| r.split_ascii_whitespace().any(|t| t.eq_ignore_ascii_case("stylesheet")))
+                            && let Some(href) = value("href")
+                        {
+                            links.push(href.to_owned());
+                        }
+                    }
+                    _ => todo.extend(kids.iter().rev()),
+                },
+                Jx::Frag(kids) => todo.extend(kids.iter().rev()),
+                Jx::Island { .. } | Jx::Slot { .. } | Jx::Use { .. } => return None,
+            }
+        }
+        Some(Layout { lang, links, title: title.unwrap_or(Title::None), body: body.clone() })
+    }
+
+    /// What a `<title>` holds, when it is text or one `{name}` of a prop the file takes.
+    fn title_of(&self, kids: &[Jx], takes: &[&str]) -> Option<Title> {
+        let parts: Vec<&Jx> = kids.iter().filter(|k| !is_blank(k)).collect();
+        match parts.as_slice() {
+            [] => Some(Title::None),
+            [Jx::Island { span, expr: true }] => {
+                let name = slice(&self.text, *span).strip_prefix('{')?.strip_suffix('}')?.trim();
+                takes.contains(&name).then(|| Title::Prop(name.to_owned()))
+            }
+            many if many.iter().all(|k| matches!(k, Jx::Text(_))) => {
+                Some(Title::Text(kids.iter().filter_map(|k| if let Jx::Text(t) = k { Some(t.as_str()) } else { None }).collect()))
+            }
+            _ => None,
+        }
+    }
 }
 
-/// What a `<script …>…</script>` block holds, given the block's text (as `without` leaves it).
-fn script_content(block: &str) -> &str {
-    let after_open = block.find('>').map_or("", |i| block.get(i.saturating_add(1)..).unwrap_or(""));
-    after_open.rfind("</").map_or(after_open, |i| after_open.get(..i).unwrap_or(""))
+/// Text that is only white space.
+fn is_blank(node: &Jx) -> bool {
+    matches!(node, Jx::Text(t) if t.bytes().all(is_ws))
 }
 
 /// Reads a file. The error is why it can't be read as a component, as a sentence fragment.
@@ -141,42 +296,50 @@ pub(crate) fn read(text: &str, dialect: Dialect) -> Result<Sfc, String> {
 }
 
 fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
+    // Astro's front matter is its one script; the markup follows it.
+    let front = if dialect == Dialect::Astro { front_matter(text)? } else { None };
+    let start = front.map_or(0, |(whole, _)| whole.1);
     // First read: where the blocks are. Second: the same read, now knowing which names the scripts import, so
     // that a hyphenated tag can be the component of that name.
-    let first = scan(text, dialect, &[])?;
+    let first = scan(text, dialect, &[], start)?;
     let mut scripts = Vec::new();
+    if let Some((whole, content)) = front {
+        let parsed = jsx::parse(slice(text, content), true).map_err(|why| format!("its front matter can't be read ({why})"))?;
+        let imports = shifted(parsed.imports, content.0);
+        let (consts, props) = front_statements(text, content, &imports);
+        scripts.push(Script { whole, content, imports, consts, props });
+    }
     for raw in first.blocks.iter().filter(|b| b.kind == BlockKind::Script) {
         let lang = raw.attr("lang");
         let tsx = matches!(lang, Some("ts" | "tsx"));
         let parsed = jsx::parse(slice(text, raw.content), tsx).map_err(|why| format!("a <script> block can't be read ({why})"))?;
-        let shift = raw.content.0;
-        let imports = parsed.imports.into_iter().map(|mut i| {
-            i.span = (i.span.0.saturating_add(shift), i.span.1.saturating_add(shift));
-            i
-        });
-        scripts.push(Script { whole: raw.whole, imports: imports.collect() });
+        let imports = shifted(parsed.imports, raw.content.0);
+        scripts.push(Script { whole: raw.whole, content: raw.content, imports, consts: Vec::new(), props: Vec::new() });
     }
-    let bindings: Vec<(String, String)> = scripts
-        .iter()
-        .flat_map(|s| s.imports.iter())
-        .flat_map(|i| i.bindings.iter())
-        .filter(|b| b.imported.as_deref() != Some("*"))
-        .map(|b| (crate::project::kebab(&b.local), b.local.clone()))
-        .collect();
-    let read = scan(text, dialect, &bindings)?;
+    let read = if dialect == Dialect::Astro {
+        first
+    } else {
+        let bindings: Vec<(String, String)> = scripts
+            .iter()
+            .flat_map(|s| s.imports.iter())
+            .flat_map(|i| i.bindings.iter())
+            .filter(|b| b.imported.as_deref() != Some("*"))
+            .map(|b| (crate::project::kebab(&b.local), b.local.clone()))
+            .collect();
+        scan(text, dialect, &bindings, start)?
+    };
     let styles = read
         .blocks
         .iter()
         .filter(|b| b.kind == BlockKind::Style)
         .map(|raw| {
             let why_not = style_problem(raw, slice(text, raw.content));
-            Style {
-                whole: raw.whole,
-                content: raw.content,
-                readable: why_not.is_none(),
-                why_not,
-                scoped: dialect == Dialect::Svelte || raw.attr("scoped").is_some(),
-            }
+            let scoped = match dialect {
+                Dialect::Vue => raw.attr("scoped").is_some(),
+                Dialect::Svelte => true,
+                Dialect::Astro => raw.attr("is:global").is_none(),
+            };
+            Style { whole: raw.whole, content: raw.content, readable: why_not.is_none(), why_not, scoped }
         })
         .collect();
     Ok(Sfc {
@@ -189,7 +352,172 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
         markup: read.markup,
         lone: read.lone,
         notes: read.notes,
+        root_props: read.root_props,
     })
+}
+
+/// `imports`, parsed from a piece of the file that starts at `shift`, as spans of the whole file.
+fn shifted(imports: Vec<Import>, shift: usize) -> Vec<Import> {
+    imports
+        .into_iter()
+        .map(|mut i| {
+            i.span = (i.span.0.saturating_add(shift), i.span.1.saturating_add(shift));
+            i
+        })
+        .collect()
+}
+
+/// The front matter of an Astro file: the whole of it (both fences, without the line break after the closing
+/// one) and what lies between them. `None` when the file doesn't open with a line `---`; an error when the
+/// fence is never closed.
+fn front_matter(text: &str) -> Result<Option<(Span, Span)>, String> {
+    let first_end = text.find('\n').unwrap_or(text.len());
+    if text.get(..first_end).map(str::trim_end) != Some("---") {
+        return Ok(None);
+    }
+    let content_start = first_end.saturating_add(1).min(text.len());
+    let mut line = content_start;
+    loop {
+        let end = text.get(line..).and_then(|t| t.find('\n')).map_or(text.len(), |e| line.saturating_add(e));
+        let this = text.get(line..end).unwrap_or("").trim_end();
+        if this == "---" {
+            return Ok(Some(((0, line.saturating_add(3)), (content_start, line))));
+        }
+        if end >= text.len() {
+            return Err("its front matter has no closing `---`".to_owned());
+        }
+        line = end.saturating_add(1);
+    }
+}
+
+/// The statements Astro's front matter opens with that say nothing a page needs code for: its imports (spans
+/// known), `const name = "text";` and `const { a, b } = Astro.props;`. It stops at the first statement that is
+/// anything else. Must run on a thread made by [`jsx::sized`].
+fn front_statements(text: &str, content: Span, imports: &[Import]) -> (Vec<ConstDecl>, Vec<PropsDecl>) {
+    let (mut consts, mut props) = (Vec::new(), Vec::new());
+    let mut i = content.0;
+    loop {
+        while i < content.1 && text.as_bytes().get(i).copied().is_some_and(is_ws) {
+            i = i.saturating_add(1);
+        }
+        if i >= content.1 {
+            break;
+        }
+        if let Some(import) = imports.iter().find(|m| m.span.0 == i && m.span.1 > i) {
+            i = import.span.1;
+            continue;
+        }
+        match const_statement(text, i, content.1) {
+            Some(Statement::Const(decl)) => {
+                i = decl.span.1;
+                consts.push(decl);
+            }
+            Some(Statement::Props(decl)) => {
+                i = decl.span.1;
+                props.push(decl);
+            }
+            None => break,
+        }
+    }
+    (consts, props)
+}
+
+enum Statement {
+    Const(ConstDecl),
+    Props(PropsDecl),
+}
+
+/// Whether `name` is a plain name: letters, digits, `_` and `$`, not starting with a digit.
+fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(is_ident) && !name.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// The statement of Astro's front matter that starts at `start`, if it is `const name = "text";` or
+/// `const { a, b } = Astro.props;`, written plainly (no type, default, rename or computed value).
+fn const_statement(text: &str, start: usize, end: usize) -> Option<Statement> {
+    let at = |p: usize| if p < end { text.as_bytes().get(p).copied().unwrap_or(0) } else { 0 };
+    let skip = |mut p: usize| {
+        while p < end && is_ws(at(p)) {
+            p = p.saturating_add(1);
+        }
+        p
+    };
+    // Where the statement ends: a `;`, or a line break that the next statement follows.
+    let stop = |mut p: usize| -> Option<usize> {
+        while matches!(at(p), b' ' | b'\t') {
+            p = p.saturating_add(1);
+        }
+        if at(p) == b';' {
+            return Some(p.saturating_add(1));
+        }
+        let next = skip(p);
+        if next >= end {
+            return Some(p);
+        }
+        (matches!(at(p), b'\n' | b'\r') && (is_ident(at(next)) || at(next) == b'}')).then_some(p)
+    };
+    if !text.get(start..end)?.starts_with("const") {
+        return None;
+    }
+    let mut p = start.saturating_add(5);
+    if !(is_ws(at(p)) || at(p) == b'{') {
+        return None;
+    }
+    p = skip(p);
+    if at(p) == b'{' {
+        let close = text.get(p..end)?.find('}')?.saturating_add(p);
+        let inner = text.get(p.saturating_add(1)..close)?;
+        let mut names: Vec<String> = inner.split(',').map(|n| n.trim().to_owned()).collect();
+        if names.last().is_some_and(String::is_empty) {
+            names.pop();
+        }
+        if names.is_empty() || !names.iter().all(|n| is_plain_name(n)) {
+            return None;
+        }
+        p = skip(close.saturating_add(1));
+        if at(p) != b'=' {
+            return None;
+        }
+        p = skip(p.saturating_add(1));
+        let source = "Astro.props";
+        if !text.get(p..end)?.starts_with(source) {
+            return None;
+        }
+        p = p.saturating_add(source.len());
+        if is_ident(at(p)) || at(p) == b'.' {
+            return None;
+        }
+        return Some(Statement::Props(PropsDecl { names, span: (start, stop(p)?) }));
+    }
+    let name_start = p;
+    while is_ident(at(p)) {
+        p = p.saturating_add(1);
+    }
+    let name = text.get(name_start..p)?;
+    if !is_plain_name(name) {
+        return None;
+    }
+    p = skip(p);
+    if at(p) != b'=' {
+        return None;
+    }
+    p = skip(p.saturating_add(1));
+    let quote = at(p);
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    let mut k = p.saturating_add(1);
+    loop {
+        match at(k) {
+            0 | b'\n' => return None,
+            b'\\' => k = k.saturating_add(2),
+            c if c == quote => break,
+            _ => k = k.saturating_add(1),
+        }
+    }
+    let literal = text.get(p..=k)?;
+    let value = jsx::expression(literal, false).ok()??;
+    Some(Statement::Const(ConstDecl { name: name.to_owned(), value, span: (start, stop(k.saturating_add(1))?) }))
 }
 
 /// Why a style block isn't plain CSS for the site's stylesheet, if it isn't.
@@ -202,6 +530,13 @@ fn style_problem(raw: &RawBlock, css: &str) -> Option<String> {
     }
     if raw.attr("src").is_some() {
         return Some("it names a file instead of holding rules".to_owned());
+    }
+    // Astro: the block is written into the page as it stands, or takes values from the page's code.
+    if raw.attr("is:inline").is_some() {
+        return Some("it is written into the page as it stands (`is:inline`)".to_owned());
+    }
+    if raw.attrs.iter().any(|(name, _)| name == "define:vars") {
+        return Some("it takes values from the page's code (`define:vars`)".to_owned());
     }
     ["v-bind(", ":global", ":deep", "::v-deep", ":slotted", ":root"].into_iter().find(|t| css.contains(t)).map(|t| format!("it uses `{t}`"))
 }
@@ -233,6 +568,7 @@ struct Scanned {
     lone: Option<Span>,
     blocks: Vec<RawBlock>,
     notes: Vec<(String, String)>,
+    root_props: Option<Vec<Prop>>,
 }
 
 /// What an element is, from its tag and attributes.
@@ -248,6 +584,8 @@ enum Kind {
     Whole,
     /// `<slot />`, unless it turns out to hold something.
     Slot,
+    /// Astro's `<>…</>`: its children stand where it stood.
+    Frag,
 }
 
 struct Frame {
@@ -261,12 +599,16 @@ struct Frame {
     pre: bool,
     /// What it holds isn't kept.
     drop: bool,
+    /// What a component's tag gives it, for Astro.
+    props: Vec<Prop>,
 }
 
 struct RawAttr {
     name: String,
     value: Option<String>,
     dynamic: bool,
+    /// Astro: the value is `{name}`, one plain name.
+    ident: Option<String>,
 }
 
 const VOID: [&str; 14] = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
@@ -293,6 +635,75 @@ const REGEX_KEYWORDS: [&str; 14] =
 /// Svelte's attribute prefixes that make an attribute code.
 const SVELTE_DIRECTIVES: [&str; 10] = ["bind:", "class:", "style:", "use:", "on:", "transition:", "in:", "out:", "animate:", "let:"];
 
+/// Astro's attribute prefixes that make an attribute code: `class:list`, `set:html`, `define:vars`,
+/// `client:load`, `transition:name`, `server:defer`, `is:inline` and the like.
+const ASTRO_DIRECTIVES: [&str; 7] = ["class:", "set:", "define:", "client:", "transition:", "server:", "is:"];
+
+fn astro_directive(name: &str) -> bool {
+    ASTRO_DIRECTIVES.iter().any(|p| name.starts_with(p))
+}
+
+/// `text` is one plain name.
+fn bare_name(text: &str) -> Option<String> {
+    let name = text.trim();
+    is_plain_name(name).then(|| name.to_owned())
+}
+
+/// `{/* … */}`: braces that hold nothing but comments, which is no code and no content.
+fn only_comments(inner: &str) -> bool {
+    let mut rest = inner.trim_start();
+    let mut any = false;
+    loop {
+        if let Some(after) = rest.strip_prefix("/*") {
+            let Some(end) = after.find("*/") else { return false };
+            rest = after.get(end.saturating_add(2)..).unwrap_or("").trim_start();
+        } else if let Some(after) = rest.strip_prefix("//") {
+            rest = after.split_once('\n').map_or("", |(_, next)| next).trim_start();
+        } else {
+            return any && rest.is_empty();
+        }
+        any = true;
+    }
+}
+
+/// The code between braces (or a template literal) that a scan of an expression is in.
+struct Code {
+    /// Open `{`, the one that started the code included.
+    depth: usize,
+    /// The depths at which a `${` of a template literal was opened.
+    templates: Vec<usize>,
+    in_template: bool,
+    /// The last byte that isn't white space, outside strings; `)` stands for any operand.
+    prev: u8,
+    /// The word `prev` ends.
+    word: Span,
+    /// A template literal that is an attribute's value: it ends at its closing backtick, not at a `}`.
+    tick: bool,
+}
+
+impl Code {
+    fn braces() -> Code {
+        Code { depth: 1, templates: Vec::new(), in_template: false, prev: b'{', word: (0, 0), tick: false }
+    }
+
+    fn template() -> Code {
+        Code { depth: 0, templates: Vec::new(), in_template: true, prev: b'(', word: (0, 0), tick: true }
+    }
+}
+
+/// What an Astro expression's scan is in.
+enum Level {
+    Code(Code),
+    /// The attributes of an open tag; its name.
+    Tag {
+        name: Span,
+    },
+    /// The children of an open element; its name (empty for a fragment).
+    Children {
+        name: Span,
+    },
+}
+
 struct Scanner<'t> {
     text: &'t str,
     bytes: &'t [u8],
@@ -303,14 +714,18 @@ struct Scanner<'t> {
     notes: Vec<(String, String)>,
     template: Option<(Span, Span)>,
     nodes: Vec<Jx>,
-    /// Svelte: where the markup starts and ends.
+    /// Svelte and Astro: where the markup starts and ends.
     first: Option<usize>,
     last: usize,
     /// What the last explicitly closed top-level element held.
     root_inner: Option<Span>,
+    /// Where the markup starts being read: after Astro's front matter.
+    start: usize,
+    /// Astro: what the last top-level component's tag was given.
+    root_props: Option<Vec<Prop>>,
 }
 
-fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)]) -> Result<Scanned, String> {
+fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usize) -> Result<Scanned, String> {
     let mut s = Scanner {
         text,
         bytes: text.as_bytes(),
@@ -323,6 +738,8 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)]) -> Result<S
         first: None,
         last: 0,
         root_inner: None,
+        start,
+        root_props: None,
     };
     s.run()?;
     let (markup, region) = match dialect {
@@ -330,7 +747,7 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)]) -> Result<S
             Some((whole, content)) => (whole, trimmed(text, content)),
             None => return Err("it has no <template>".to_owned()),
         },
-        Dialect::Svelte => {
+        Dialect::Svelte | Dialect::Astro => {
             let region = match s.first {
                 Some(first) => (first, s.last.max(first)),
                 None => (text.len(), text.len()),
@@ -348,7 +765,9 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)]) -> Result<S
         [Jx::El { name, attrs, .. }] if name == "div" && attrs.is_empty() => s.root_inner,
         _ => None,
     };
-    Ok(Scanned { nodes: s.nodes, region, markup, lone, blocks: s.blocks, notes: s.notes })
+    // Only a file that is one component's tag, and nothing else, has props for the project to look at.
+    let root_props = s.root_props.take().filter(|_| matches!(s.nodes.as_slice(), [Jx::Use { .. }]));
+    Ok(Scanned { nodes: s.nodes, region, markup, lone, blocks: s.blocks, notes: s.notes, root_props })
 }
 
 /// `span` without the white space at its ends.
@@ -398,161 +817,297 @@ impl Scanner<'_> {
     }
 
     /// The `}` that ends the `{` just before `from`, knowing strings, template literals with nested `${}`,
-    /// comments and the places a regular expression may start.
+    /// comments and the places a regular expression may start. For Astro, whose expressions hold markup, also
+    /// the places an element may start (see [`Scanner::scan_code`]).
     fn scan_expr(&self, from: usize) -> Result<usize, String> {
-        let n = self.bytes.len();
         let mut i = from;
-        let mut depth = 1usize;
-        let mut templates: Vec<usize> = Vec::new();
-        let mut in_template = false;
-        // The last byte that isn't white space, outside strings; `)` stands for any operand.
-        let mut prev = b'{';
-        let mut word = (0usize, 0usize);
+        let mut code = Code::braces();
         // `{#if`, `{/if`, `{:else`, `{@html`: the word is the tag's, not JavaScript, so a `/` after it starts a
         // regular expression and `{/each}` doesn't.
-        if matches!(self.at(from), b'#' | b'/' | b':' | b'@') {
+        if self.dialect == Dialect::Svelte && matches!(self.at(from), b'#' | b'/' | b':' | b'@') {
             i = i.saturating_add(1);
             while is_ident(self.at(i)) {
                 i = i.saturating_add(1);
             }
-            prev = b'(';
+            code.prev = b'(';
         }
+        self.scan_code(i, code)
+    }
+
+    /// The backtick that ends the template literal that starts just before `from` (an Astro attribute's value).
+    fn scan_template(&self, from: usize) -> Result<usize, String> {
+        self.scan_code(from, Code::template())
+    }
+
+    /// Whether a `/` or a `<` after the last token starts a regular expression or an element, not a division
+    /// or a comparison: `prev` is the last byte that isn't white space (outside strings), `word` the word it
+    /// ends, if any.
+    fn operand_expected(&self, prev: u8, word: Span) -> bool {
+        let keyword = is_ident(prev) && REGEX_KEYWORDS.contains(&slice(self.text, word));
+        keyword || (!is_ident(prev) && b"(,=:[!&|?{};+-*%<>~^".contains(&prev))
+    }
+
+    /// Whether an element starts at the `<` at `i`: a name, or `>` for a fragment.
+    fn starts_element(&self, i: usize) -> bool {
+        let next = self.at(i.saturating_add(1));
+        next.is_ascii_alphabetic() || matches!(next, b'_' | b'$' | b'>')
+    }
+
+    /// What follows the `<` at `i`: the level that reads the rest of the element, and where. Call only where
+    /// [`Scanner::starts_element`] holds.
+    fn open_element(&self, i: usize) -> (Level, usize) {
+        let start = i.saturating_add(1);
+        if self.at(start) == b'>' {
+            return (Level::Children { name: (start, start) }, start.saturating_add(1));
+        }
+        let mut end = start;
+        while is_name(self.at(end)) {
+            end = end.saturating_add(1);
+        }
+        (Level::Tag { name: (start, end) }, end)
+    }
+
+    /// The scanner behind [`Scanner::scan_expr`]: reads from `i`, in the code `first` stands for, to the `}` (or,
+    /// for a template literal, the backtick) that ends it. It keeps its own stack of what is open, so nothing
+    /// recurses: a level is code between braces, the attributes of an open tag, or the children of an open
+    /// element. Inside children, quotes are text and a `{` is code again.
+    fn scan_code(&self, mut i: usize, first: Code) -> Result<usize, String> {
+        let n = self.bytes.len();
+        let jsx = self.dialect == Dialect::Astro;
+        let mut stack: Vec<Level> = Vec::new();
+        let mut level = Level::Code(first);
         while i < n {
             let c = self.at(i);
-            if in_template {
-                match c {
+            match &mut level {
+                Level::Code(code) if code.in_template => match c {
                     b'\\' => i = i.saturating_add(2),
                     b'`' => {
-                        in_template = false;
-                        prev = b')';
+                        code.in_template = false;
+                        code.prev = b')';
                         i = i.saturating_add(1);
+                        if code.tick && code.templates.is_empty() {
+                            match stack.pop() {
+                                None => return Ok(i.saturating_sub(1)),
+                                Some(up) => level = up,
+                            }
+                        }
                     }
                     b'$' if self.at(i.saturating_add(1)) == b'{' => {
-                        depth = depth.saturating_add(1);
-                        if depth > MAX_NESTING {
+                        code.depth = code.depth.saturating_add(1);
+                        if code.depth > MAX_NESTING {
                             return Err(format!("a `{{` holds more than {MAX_NESTING} levels of braces"));
                         }
-                        templates.push(depth);
-                        in_template = false;
-                        prev = b'{';
+                        code.templates.push(code.depth);
+                        code.in_template = false;
+                        code.prev = b'{';
                         i = i.saturating_add(2);
                     }
                     _ => i = i.saturating_add(1),
-                }
-                continue;
-            }
-            match c {
-                _ if is_ws(c) => i = i.saturating_add(1),
-                b'\'' | b'"' => {
-                    let mut k = i.saturating_add(1);
-                    loop {
-                        if k >= n || self.at(k) == b'\n' {
-                            return Err("a string in braces is never closed".to_owned());
+                },
+                Level::Code(code) => match c {
+                    _ if is_ws(c) => i = i.saturating_add(1),
+                    b'\'' | b'"' => {
+                        let mut k = i.saturating_add(1);
+                        loop {
+                            if k >= n || self.at(k) == b'\n' {
+                                return Err("a string in braces is never closed".to_owned());
+                            }
+                            if self.at(k) == b'\\' {
+                                k = k.saturating_add(2);
+                            } else if self.at(k) == c {
+                                break;
+                            } else {
+                                k = k.saturating_add(1);
+                            }
                         }
-                        if self.at(k) == b'\\' {
-                            k = k.saturating_add(2);
-                        } else if self.at(k) == c {
-                            break;
+                        i = k.saturating_add(1);
+                        code.prev = b')';
+                    }
+                    b'`' => {
+                        code.in_template = true;
+                        i = i.saturating_add(1);
+                    }
+                    b'/' => match self.at(i.saturating_add(1)) {
+                        b'/' => {
+                            let line = self.text.get(i..).and_then(|t| t.find('\n')).unwrap_or(n.saturating_sub(i));
+                            i = i.saturating_add(line);
+                        }
+                        b'*' => {
+                            let end = self.text.get(i.saturating_add(2)..).and_then(|t| t.find("*/")).ok_or("a comment in braces is never closed")?;
+                            i = i.saturating_add(2).saturating_add(end).saturating_add(2);
+                        }
+                        _ => {
+                            if self.operand_expected(code.prev, code.word) {
+                                let mut k = i.saturating_add(1);
+                                let mut class = false;
+                                loop {
+                                    if k >= n || self.at(k) == b'\n' {
+                                        return Err("a regular expression in braces is never closed".to_owned());
+                                    }
+                                    match self.at(k) {
+                                        b'\\' => k = k.saturating_add(1),
+                                        b'[' => class = true,
+                                        b']' => class = false,
+                                        b'/' if !class => break,
+                                        _ => {}
+                                    }
+                                    k = k.saturating_add(1);
+                                }
+                                k = k.saturating_add(1);
+                                while self.at(k).is_ascii_alphabetic() {
+                                    k = k.saturating_add(1);
+                                }
+                                i = k;
+                                code.prev = b')';
+                            } else {
+                                code.prev = b'/';
+                                i = i.saturating_add(1);
+                            }
+                        }
+                    },
+                    b'<' if jsx && self.starts_element(i) && self.operand_expected(code.prev, code.word) => {
+                        if stack.len() >= MAX_NESTING {
+                            return Err(format!("elements in braces nest more than {MAX_NESTING} deep"));
+                        }
+                        let (next, at) = self.open_element(i);
+                        stack.push(std::mem::replace(&mut level, next));
+                        i = at;
+                    }
+                    b'{' => {
+                        code.depth = code.depth.saturating_add(1);
+                        if code.depth > MAX_NESTING {
+                            return Err(format!("a `{{` holds more than {MAX_NESTING} levels of braces"));
+                        }
+                        code.prev = b'{';
+                        i = i.saturating_add(1);
+                    }
+                    b'}' => {
+                        i = i.saturating_add(1);
+                        if code.templates.last() == Some(&code.depth) {
+                            code.templates.pop();
+                            code.depth = code.depth.saturating_sub(1);
+                            code.in_template = true;
                         } else {
-                            k = k.saturating_add(1);
+                            code.depth = code.depth.saturating_sub(1);
+                            if code.depth == 0 {
+                                match stack.pop() {
+                                    None => return Ok(i.saturating_sub(1)),
+                                    Some(up) => level = up,
+                                }
+                            } else {
+                                code.prev = b'}';
+                            }
                         }
-                    }
-                    i = k.saturating_add(1);
-                    prev = b')';
-                }
-                b'`' => {
-                    in_template = true;
-                    i = i.saturating_add(1);
-                }
-                b'/' => match self.at(i.saturating_add(1)) {
-                    b'/' => {
-                        let line = self.text.get(i..).and_then(|t| t.find('\n')).unwrap_or(n.saturating_sub(i));
-                        i = i.saturating_add(line);
-                    }
-                    b'*' => {
-                        let end = self.text.get(i.saturating_add(2)..).and_then(|t| t.find("*/")).ok_or("a comment in braces is never closed")?;
-                        i = i.saturating_add(2).saturating_add(end).saturating_add(2);
                     }
                     _ => {
-                        let keyword = is_ident(prev) && REGEX_KEYWORDS.contains(&slice(self.text, word));
-                        let regex = keyword || (!is_ident(prev) && b"(,=:[!&|?{};+-*%<>~^".contains(&prev));
-                        if regex {
-                            let mut k = i.saturating_add(1);
-                            let mut class = false;
-                            loop {
-                                if k >= n || self.at(k) == b'\n' {
-                                    return Err("a regular expression in braces is never closed".to_owned());
-                                }
-                                match self.at(k) {
-                                    b'\\' => k = k.saturating_add(1),
-                                    b'[' => class = true,
-                                    b']' => class = false,
-                                    b'/' if !class => break,
-                                    _ => {}
-                                }
-                                k = k.saturating_add(1);
+                        if is_ident(c) {
+                            if is_ident(code.prev) && code.word.1 == i {
+                                code.word.1 = i.saturating_add(1);
+                            } else {
+                                code.word = (i, i.saturating_add(1));
                             }
-                            k = k.saturating_add(1);
-                            while self.at(k).is_ascii_alphabetic() {
-                                k = k.saturating_add(1);
-                            }
-                            i = k;
-                            prev = b')';
-                        } else {
-                            prev = b'/';
-                            i = i.saturating_add(1);
                         }
+                        code.prev = c;
+                        i = i.saturating_add(1);
                     }
                 },
-                b'{' => {
-                    depth = depth.saturating_add(1);
-                    if depth > MAX_NESTING {
-                        return Err(format!("a `{{` holds more than {MAX_NESTING} levels of braces"));
-                    }
-                    prev = b'{';
-                    i = i.saturating_add(1);
-                }
-                b'}' => {
-                    if templates.last() == Some(&depth) {
-                        templates.pop();
-                        depth = depth.saturating_sub(1);
-                        in_template = true;
-                    } else {
-                        depth = depth.saturating_sub(1);
-                        if depth == 0 {
-                            return Ok(i);
-                        }
-                        prev = b'}';
-                    }
-                    i = i.saturating_add(1);
-                }
-                _ => {
-                    if is_ident(c) {
-                        if is_ident(prev) && word.1 == i {
-                            word.1 = i.saturating_add(1);
+                Level::Tag { name } => match c {
+                    _ if is_ws(c) => i = i.saturating_add(1),
+                    b'>' => {
+                        let name = *name;
+                        i = i.saturating_add(1);
+                        // A void element (`<br>`, `<img src={x}>`) holds nothing and has no closing tag.
+                        if VOID.iter().any(|v| v.eq_ignore_ascii_case(slice(self.text, name))) {
+                            level = self.finish_element(&mut stack)?;
                         } else {
-                            word = (i, i.saturating_add(1));
+                            level = Level::Children { name };
                         }
                     }
-                    prev = c;
-                    i = i.saturating_add(1);
-                }
+                    b'/' if self.at(i.saturating_add(1)) == b'>' => {
+                        i = i.saturating_add(2);
+                        level = self.finish_element(&mut stack)?;
+                    }
+                    b'{' | b'`' => {
+                        if stack.len() >= MAX_NESTING {
+                            return Err(format!("elements in braces nest more than {MAX_NESTING} deep"));
+                        }
+                        let next = if c == b'{' { Code::braces() } else { Code::template() };
+                        stack.push(std::mem::replace(&mut level, Level::Code(next)));
+                        i = i.saturating_add(1);
+                    }
+                    b'"' | b'\'' => {
+                        let close =
+                            self.text.get(i.saturating_add(1)..).and_then(|t| t.find(c as char)).ok_or("an attribute's value is never closed")?;
+                        i = i.saturating_add(1).saturating_add(close).saturating_add(1);
+                    }
+                    _ => i = i.saturating_add(1),
+                },
+                Level::Children { name } => match c {
+                    b'{' => {
+                        if stack.len() >= MAX_NESTING {
+                            return Err(format!("elements in braces nest more than {MAX_NESTING} deep"));
+                        }
+                        stack.push(std::mem::replace(&mut level, Level::Code(Code::braces())));
+                        i = i.saturating_add(1);
+                    }
+                    b'<' if self.text.get(i..).is_some_and(|t| t.starts_with("<!--")) => {
+                        let end = self.text.get(i.saturating_add(4)..).and_then(|t| t.find("-->")).ok_or("a comment in braces is never closed")?;
+                        i = i.saturating_add(4).saturating_add(end).saturating_add(3);
+                    }
+                    b'<' if self.at(i.saturating_add(1)) == b'/' => {
+                        let wanted = slice(self.text, *name);
+                        let start = i.saturating_add(2);
+                        let mut end = start;
+                        while is_name(self.at(end)) {
+                            end = end.saturating_add(1);
+                        }
+                        let found = slice(self.text, (start, end));
+                        let gt = self.skip_ws(end);
+                        if self.at(gt) != b'>' {
+                            return Err("a closing tag in braces is never finished".to_owned());
+                        }
+                        if found != wanted {
+                            return Err(format!("a </{found}> in braces doesn't close the <{wanted}> it stands in"));
+                        }
+                        i = gt.saturating_add(1);
+                        level = self.finish_element(&mut stack)?;
+                    }
+                    b'<' if self.starts_element(i) => {
+                        if stack.len() >= MAX_NESTING {
+                            return Err(format!("elements in braces nest more than {MAX_NESTING} deep"));
+                        }
+                        let (next, at) = self.open_element(i);
+                        stack.push(std::mem::replace(&mut level, next));
+                        i = at;
+                    }
+                    _ => i = i.saturating_add(1),
+                },
             }
         }
         Err("a `{` is never closed".to_owned())
+    }
+
+    /// An element in braces is over: the level it stood in, which sees an operand where the element was.
+    fn finish_element(&self, stack: &mut Vec<Level>) -> Result<Level, String> {
+        let mut up = stack.pop().ok_or("an element in braces is never opened")?;
+        if let Level::Code(code) = &mut up {
+            code.prev = b')';
+        }
+        Ok(up)
     }
 
     /// Checks the expression in `{…}` (`inner`, between the braces) with `oxc`.
     fn check(&self, inner: &str) -> Result<Option<String>, String> {
         let expr = inner.trim();
         let expr = expr.strip_prefix("...").unwrap_or(expr);
-        jsx::expression(expr).map_err(|why| format!("an expression ({}) can't be read: {why}", excerpt(expr)))
+        jsx::expression(expr, self.dialect == Dialect::Astro).map_err(|why| format!("an expression ({}) can't be read: {why}", excerpt(expr)))
     }
 
     /// The attributes of the tag whose name ends at `i`: them, whether the tag ends itself, and where it ends.
     fn read_attrs(&self, mut i: usize) -> Result<(Vec<RawAttr>, bool, usize), String> {
         let n = self.bytes.len();
         let svelte = self.dialect == Dialect::Svelte;
+        let astro = self.dialect == Dialect::Astro;
         let mut attrs = Vec::new();
         loop {
             i = self.skip_ws(i);
@@ -567,10 +1122,10 @@ impl Scanner<'_> {
                     }
                     i = i.saturating_add(1);
                 }
-                b'{' if svelte => {
+                b'{' if svelte || astro => {
                     let close = self.scan_expr(i.saturating_add(1))?;
                     self.check(slice(self.text, (i.saturating_add(1), close)))?;
-                    attrs.push(RawAttr { name: String::new(), value: None, dynamic: true });
+                    attrs.push(RawAttr { name: String::new(), value: None, dynamic: true, ident: None });
                     i = close.saturating_add(1);
                 }
                 _ => {
@@ -588,10 +1143,11 @@ impl Scanner<'_> {
                         continue;
                     }
                     let name = slice(self.text, (start, i)).to_owned();
-                    let mut dynamic = svelte && SVELTE_DIRECTIVES.iter().any(|p| name.starts_with(p));
+                    let mut dynamic = (svelte && SVELTE_DIRECTIVES.iter().any(|p| name.starts_with(p))) || (astro && astro_directive(&name));
+                    let mut ident = None;
                     let after = self.skip_ws(i);
                     if self.at(after) != b'=' {
-                        attrs.push(RawAttr { name, value: None, dynamic });
+                        attrs.push(RawAttr { name, value: None, dynamic, ident });
                         continue;
                     }
                     let vstart = self.skip_ws(after.saturating_add(1));
@@ -606,6 +1162,7 @@ impl Scanner<'_> {
                             if self.at(k) == quote {
                                 break;
                             }
+                            // In Svelte a quoted value holds `{…}`; in Astro it is text.
                             if svelte && self.at(k) == b'{' {
                                 let close = self.scan_expr(k.saturating_add(1))?;
                                 self.check(slice(self.text, (k.saturating_add(1), close)))?;
@@ -616,6 +1173,17 @@ impl Scanner<'_> {
                             }
                         }
                         (slice(self.text, (from, k)), k.saturating_add(1))
+                    } else if astro && quote == b'{' {
+                        let close = self.scan_expr(vstart.saturating_add(1))?;
+                        let inner = slice(self.text, (vstart.saturating_add(1), close));
+                        self.check(inner)?;
+                        dynamic = true;
+                        ident = bare_name(inner);
+                        ("", close.saturating_add(1))
+                    } else if astro && quote == b'`' {
+                        let close = self.scan_template(vstart.saturating_add(1))?;
+                        dynamic = true;
+                        ("", close.saturating_add(1))
                     } else {
                         let mut k = vstart;
                         while k < n && !is_ws(self.at(k)) && self.at(k) != b'>' && !(self.at(k) == b'/' && self.at(k.saturating_add(1)) == b'>') {
@@ -630,7 +1198,7 @@ impl Scanner<'_> {
                         }
                         (slice(self.text, (vstart, k)), k)
                     };
-                    attrs.push(RawAttr { name, value: Some(craft_html::unescape_attr(raw)), dynamic });
+                    attrs.push(RawAttr { name, value: Some(craft_html::unescape_attr(raw)), dynamic, ident });
                     i = next;
                 }
             }
@@ -720,33 +1288,67 @@ impl Scanner<'_> {
         }
     }
 
+    /// Reads the Astro `{…}` that starts at `i`: where it ends and what it is. A string literal is its text,
+    /// braces of comments only are nothing, and anything else is an expression island.
+    fn astro_tag(&self, i: usize) -> Result<(usize, Jx), String> {
+        let open = i.saturating_add(1);
+        let close = self.scan_expr(open)?;
+        let inner = slice(self.text, (open, close));
+        let end = close.saturating_add(1);
+        if only_comments(inner) {
+            return Ok((end, Jx::Text(String::new())));
+        }
+        match self.check(inner)? {
+            Some(text) => Ok((end, Jx::Text(text))),
+            None => Ok((end, Jx::Island { span: (i, end), expr: true })),
+        }
+    }
+
     /// What kind of element the tag is.
     fn kind_of(&self, name: &str, attrs: &[RawAttr], inherited_pre: bool) -> (Kind, bool) {
         let lower = name.to_ascii_lowercase();
-        let own_pre = self.dialect == Dialect::Vue && attrs.iter().any(|a| a.name == "v-pre");
+        let capital = name.starts_with(|c: char| c.is_ascii_uppercase());
+        let own_pre = match self.dialect {
+            Dialect::Vue => attrs.iter().any(|a| a.name == "v-pre"),
+            // `is:raw`: what the element holds is text.
+            Dialect::Astro => attrs.iter().any(|a| a.name == "is:raw") && !capital && !name.contains('-'),
+            Dialect::Svelte => false,
+        };
         if inherited_pre || own_pre {
             return (Kind::El, true);
         }
         let dynamic = match self.dialect {
             Dialect::Vue => attrs.iter().any(|a| a.name.starts_with("v-") || a.name.starts_with([':', '@', '#'])),
-            Dialect::Svelte => attrs.iter().any(|a| a.dynamic),
+            Dialect::Svelte | Dialect::Astro => attrs.iter().any(|a| a.dynamic),
         };
+        // An Astro component whose attributes are text and plain names stays a component, so that a layout's
+        // tag can be looked at; the project follows it only when it has none (`Jx::Use::plain`).
+        let names_only = self.dialect == Dialect::Astro
+            && capital
+            && !name.contains('.')
+            && attrs.iter().all(|a| !a.dynamic || (a.ident.is_some() && !a.name.is_empty() && !astro_directive(&a.name)));
         let builtin = self.dialect == Dialect::Vue && VUE_BUILTINS.contains(&name);
-        let kind =
-            if dynamic || builtin || lower == "component" || name.starts_with("svelte:") || (self.dialect == Dialect::Svelte && name.contains('.')) {
-                Kind::Whole
-            } else if lower == "slot" {
-                if attrs.is_empty() { Kind::Slot } else { Kind::Whole }
-            } else if name.starts_with(|c: char| c.is_ascii_uppercase()) {
-                Kind::Use { local: name.to_owned(), plain: attrs.is_empty() }
-            } else if name.contains('-') {
-                match self.bindings.iter().find(|(kebab, _)| *kebab == lower) {
-                    Some((_, local)) => Kind::Use { local: local.clone(), plain: attrs.is_empty() },
-                    None => Kind::Whole,
-                }
-            } else {
-                Kind::El
-            };
+        let kind = if names_only {
+            Kind::Use { local: name.to_owned(), plain: attrs.is_empty() }
+        } else if dynamic
+            || builtin
+            || (self.dialect != Dialect::Astro && lower == "component")
+            || name.starts_with("svelte:")
+            || (self.dialect != Dialect::Vue && name.contains('.'))
+        {
+            Kind::Whole
+        } else if lower == "slot" {
+            if attrs.is_empty() { Kind::Slot } else { Kind::Whole }
+        } else if capital {
+            Kind::Use { local: name.to_owned(), plain: attrs.is_empty() }
+        } else if name.contains('-') {
+            match self.bindings.iter().find(|(kebab, _)| *kebab == lower) {
+                Some((_, local)) => Kind::Use { local: local.clone(), plain: attrs.is_empty() },
+                None => Kind::Whole,
+            }
+        } else {
+            Kind::El
+        };
         (kind, false)
     }
 
@@ -757,7 +1359,7 @@ impl Scanner<'_> {
         {
             top.kids.push(node);
         }
-        if at_root && self.dialect == Dialect::Svelte {
+        if at_root && self.dialect != Dialect::Vue {
             self.first.get_or_insert(span.0);
             self.last = self.last.max(span.1);
         }
@@ -802,7 +1404,13 @@ impl Scanner<'_> {
                 }
                 Jx::El { name: f.name, attrs: f.attrs, kids: f.kids, span }
             }
-            Kind::Use { local, plain } => Jx::Use { local, plain, kids: f.kids, span },
+            Kind::Use { local, plain } => {
+                if stack.len() == 1 {
+                    self.root_props = Some(f.props);
+                }
+                Jx::Use { local, plain, kids: f.kids, span }
+            }
+            Kind::Frag => Jx::Frag(f.kids),
             Kind::Whole => Jx::Island { span, expr: false },
             Kind::Slot if f.kids.is_empty() => Jx::Slot { span },
             Kind::Slot => Jx::Island { span, expr: true },
@@ -828,10 +1436,20 @@ impl Scanner<'_> {
 
     fn run(&mut self) -> Result<(), String> {
         let n = self.bytes.len();
-        let root = Frame { name: String::new(), kind: Kind::El, attrs: Vec::new(), kids: Vec::new(), start: 0, open_end: 0, pre: false, drop: false };
+        let root = Frame {
+            name: String::new(),
+            kind: Kind::El,
+            attrs: Vec::new(),
+            kids: Vec::new(),
+            start: 0,
+            open_end: 0,
+            pre: false,
+            drop: false,
+            props: Vec::new(),
+        };
         let mut stack: Vec<Frame> = vec![root];
-        let mut i = 0usize;
-        let mut pending = 0usize;
+        let mut i = self.start;
+        let mut pending = self.start;
         while i < n {
             let c = self.at(i);
             let pre = stack.last().is_some_and(|f| f.pre);
@@ -845,7 +1463,7 @@ impl Scanner<'_> {
                 self.flush(&mut stack, pending, i);
                 let inner = slice(self.text, (i.saturating_add(2), end.saturating_sub(2))).trim();
                 let quoted = inner.len() > 1 && (inner.starts_with('\'') || inner.starts_with('"')) && inner.ends_with(inner.get(..1).unwrap_or("'"));
-                let literal = if quoted { jsx::expression(inner).ok().flatten() } else { None };
+                let literal = if quoted { jsx::expression(inner, false).ok().flatten() } else { None };
                 let node = match literal {
                     Some(text) if text.is_empty() => None,
                     Some(text) => Some(Jx::Text(text)),
@@ -858,9 +1476,9 @@ impl Scanner<'_> {
                 pending = i;
                 continue;
             }
-            if c == b'{' && self.dialect == Dialect::Svelte {
+            if c == b'{' && (self.dialect == Dialect::Svelte || (self.dialect == Dialect::Astro && !pre)) {
                 self.flush(&mut stack, pending, i);
-                let (end, node) = self.svelte_tag(i)?;
+                let (end, node) = if self.dialect == Dialect::Astro { self.astro_tag(i)? } else { self.svelte_tag(i)? };
                 if !matches!(&node, Jx::Text(t) if t.is_empty()) {
                     self.emit(&mut stack, node, (i, end));
                 }
@@ -884,7 +1502,13 @@ impl Scanner<'_> {
                 pending = i;
             } else if next == b'!' || next == b'?' {
                 self.flush(&mut stack, pending, i);
-                i = self.text.get(i..).and_then(|t| t.find('>')).map_or(n, |e| i.saturating_add(e).saturating_add(1));
+                let end = self.text.get(i..).and_then(|t| t.find('>')).map_or(n, |e| i.saturating_add(e).saturating_add(1));
+                if self.dialect == Dialect::Astro && stack.len() == 1 && next == b'!' {
+                    // `<!doctype html>` is part of the markup: a layout holds no code beyond it.
+                    self.first.get_or_insert(i);
+                    self.last = self.last.max(end);
+                }
+                i = end;
                 pending = i;
             } else if next == b'/' {
                 self.flush(&mut stack, pending, i);
@@ -896,7 +1520,9 @@ impl Scanner<'_> {
                 let name = slice(self.text, (name_start, j)).to_owned();
                 let gt = self.text.get(j..).and_then(|t| t.find('>')).ok_or("a closing tag is never finished")?;
                 let end = j.saturating_add(gt).saturating_add(1);
-                match stack.iter().rposition(|f| !f.name.is_empty() && f.name.eq_ignore_ascii_case(&name)) {
+                // `</>` closes Astro's `<>`.
+                let wanted = if name.is_empty() && self.dialect == Dialect::Astro { FRAGMENT } else { name.as_str() };
+                match stack.iter().rposition(|f| !f.name.is_empty() && f.name.eq_ignore_ascii_case(wanted)) {
                     Some(k) => {
                         self.close_unclosed(&mut stack, k.saturating_add(1), i);
                         self.close_top(&mut stack, end, Some(i));
@@ -905,7 +1531,7 @@ impl Scanner<'_> {
                 }
                 i = end;
                 pending = i;
-            } else if next.is_ascii_alphabetic() {
+            } else if next.is_ascii_alphabetic() || (next == b'>' && self.dialect == Dialect::Astro) {
                 self.flush(&mut stack, pending, i);
                 i = self.open_tag(&mut stack, i)?;
                 pending = i;
@@ -915,7 +1541,7 @@ impl Scanner<'_> {
         }
         self.flush(&mut stack, pending, n);
         self.close_unclosed(&mut stack, 1, n);
-        if self.dialect == Dialect::Svelte
+        if self.dialect != Dialect::Vue
             && let Some(root) = stack.pop()
         {
             self.nodes = root.kids;
@@ -936,7 +1562,15 @@ impl Scanner<'_> {
         let value = |a: &str| attrs.iter().find(|x| x.name == a).map(|x| x.value.clone().unwrap_or_default());
         let at_root = stack.len() == 1;
         let raw_text = lower == "script" || lower == "style";
-        if (at_root && (raw_text || self.dialect == Dialect::Vue && lower != "template")) || (!at_root && raw_text) {
+        // A block of the file, which is not markup: Vue's non-template parts, Svelte's `<script>` and `<style>`,
+        // Astro's top-level `<style>` (its `<script>` is markup, an island).
+        let block = at_root
+            && match self.dialect {
+                Dialect::Vue => lower != "template",
+                Dialect::Svelte => raw_text,
+                Dialect::Astro => lower == "style",
+            };
+        if block || raw_text {
             // A block, or a raw-text element: read to its closing tag.
             let (content, end) = if self_close {
                 ((tag_end, tag_end), tag_end)
@@ -944,7 +1578,7 @@ impl Scanner<'_> {
                 let (close_start, close_end) = self.find_close(tag_end, &lower).ok_or_else(|| format!("a <{lower}> is never closed"))?;
                 ((tag_end, close_start), close_end)
             };
-            if !at_root {
+            if !block {
                 self.emit(stack, Jx::Island { span: (i, end), expr: false }, (i, end));
             } else if raw_text {
                 let kind = if lower == "script" { BlockKind::Script } else { BlockKind::Style };
@@ -955,7 +1589,10 @@ impl Scanner<'_> {
         }
         let parent_pre = stack.last().is_some_and(|f| f.pre);
         let parent_drop = stack.last().is_some_and(|f| f.drop);
-        let (kind, pre, attrs_out): (Kind, bool, Vec<(String, String)>) = if at_root && self.dialect == Dialect::Vue {
+        let (kind, pre, attrs_out): (Kind, bool, Vec<(String, String)>) = if name.is_empty() {
+            // Astro's `<>`.
+            (Kind::Frag, parent_pre, Vec::new())
+        } else if at_root && self.dialect == Dialect::Vue {
             if self.template.is_some() {
                 return Err("it has more than one <template>".to_owned());
             }
@@ -965,7 +1602,7 @@ impl Scanner<'_> {
             (Kind::Template, false, Vec::new())
         } else {
             let (kind, pre) = self.kind_of(&name, &attrs, parent_pre);
-            let keep = |a: &RawAttr| !(self.dialect == Dialect::Vue && a.name == "v-pre");
+            let keep = |a: &RawAttr| !((self.dialect == Dialect::Vue && a.name == "v-pre") || (self.dialect == Dialect::Astro && a.name == "is:raw"));
             let out = if matches!(kind, Kind::El) {
                 attrs.iter().filter(|a| keep(a)).map(|a| (attr_name(&a.name), a.value.clone().unwrap_or_default())).collect()
             } else {
@@ -978,13 +1615,31 @@ impl Scanner<'_> {
         }
         let void = matches!(kind, Kind::El | Kind::Whole) && VOID.contains(&name.as_str());
         let drop = parent_drop || matches!(kind, Kind::Whole);
-        stack.push(Frame { name, kind, attrs: attrs_out, kids: Vec::new(), start: i, open_end: tag_end, pre, drop });
+        let props = match kind {
+            Kind::Use { .. } if at_root => attrs.iter().map(prop_of).collect(),
+            _ => Vec::new(),
+        };
+        let name = if name.is_empty() { FRAGMENT.to_owned() } else { name };
+        stack.push(Frame { name, kind, attrs: attrs_out, kids: Vec::new(), start: i, open_end: tag_end, pre, drop, props });
         if self_close || void {
             self.close_top(stack, tag_end, None);
         }
         Ok(tag_end)
     }
 }
+
+/// What a component's tag gives it with one attribute.
+fn prop_of(attr: &RawAttr) -> Prop {
+    let value = match (&attr.value, &attr.ident) {
+        (_, Some(name)) if attr.dynamic => PropValue::Ident(name.clone()),
+        (Some(text), None) if !attr.dynamic => PropValue::Text(text.clone()),
+        _ => PropValue::Other,
+    };
+    Prop { name: attr.name.clone(), value }
+}
+
+/// The name Astro's `<>` has as an open element, which no tag can have.
+const FRAGMENT: &str = "<>";
 
 /// The word that follows `#`, `/`, `:` or `@` in a Svelte tag, and the rest.
 fn tag_word(text: &str) -> (&str, &str) {
@@ -1008,10 +1663,14 @@ mod tests {
     use super::*;
 
     fn scanner(text: &str) -> Scanner<'_> {
+        scanner_for(text, Dialect::Svelte)
+    }
+
+    fn scanner_for(text: &str, dialect: Dialect) -> Scanner<'_> {
         Scanner {
             text,
             bytes: text.as_bytes(),
-            dialect: Dialect::Svelte,
+            dialect,
             bindings: &[],
             blocks: Vec::new(),
             notes: Vec::new(),
@@ -1020,6 +1679,8 @@ mod tests {
             first: None,
             last: 0,
             root_inner: None,
+            start: 0,
+            root_props: None,
         }
     }
 
@@ -1057,5 +1718,26 @@ mod tests {
         }
         let deep = format!("{{{}", "{".repeat(MAX_NESTING + 10));
         assert!(braces(&deep).is_err());
+    }
+
+    #[test]
+    fn an_astro_expression_enters_markup_where_an_operand_may_start_and_ignores_quotes_there() {
+        let astro = |text: &str| scanner_for(text, Dialect::Astro).scan_expr(1).map(|end| text.get(..end.saturating_add(1)).unwrap_or("").to_owned());
+        for (text, want) in [
+            ("{a && <p>it's</p>} }", "{a && <p>it's</p>}"),
+            ("{a ? <b>x}</b> : 'y'} }", "{a ? <b>x}</b> : 'y'}"),
+            ("{<><i>{'}'}</i></>} }", "{<><i>{'}'}</i></>}"),
+            ("{a < b} }", "{a < b}"),
+            ("{a <b> c} }", "{a <b> c}"),
+            ("{x.map(i => <li title=\"}\" {...p}>{i}</li>)} }", "{x.map(i => <li title=\"}\" {...p}>{i}</li>)}"),
+            ("{/}/.test(a)} }", "{/}/.test(a)}"),
+            ("{a && <br>} }", "{a && <br>}"),
+            ("{x.map(i => <li><img src={i} alt=\"\">{i}</li>)} }", "{x.map(i => <li><img src={i} alt=\"\">{i}</li>)}"),
+        ] {
+            assert_eq!(astro(text).as_deref(), Ok(want), "{text}");
+        }
+        for text in ["{a && <p>x", "{a && <p>x</b>}", "{<p {a}", "{<>x}"] {
+            assert!(astro(text).is_err(), "{text}");
+        }
     }
 }

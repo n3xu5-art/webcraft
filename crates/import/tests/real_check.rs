@@ -1,4 +1,4 @@
-//! Real checks of WC-14c2 and WC-14d1 (ignored unless `WEBCRAFT_BUILD_TARGETS=1`; they need `node` and `npm`,
+//! Real checks of WC-14c2, WC-14d1 and WC-14d2 (ignored unless `WEBCRAFT_BUILD_TARGETS=1`; they need `node` and `npm`,
 //! which install what the projects name): the Vite React TSX, Vue and Svelte fixtures open, export to their own
 //! target, build with Vite, and render the same text as the original built with Vite, each with its framework's
 //! own server renderer (React's `react-dom/server`, `vue/server-renderer`, `svelte/server`); the React one also
@@ -179,4 +179,49 @@ fn the_svelte_fixture_opens_exports_to_svelte_builds_and_renders_the_same_text()
         &SVELTE,
         &["Clicked 0 times", "Inside a card.", "Draw", "Own", "A { brace and a } brace"],
     );
+}
+
+#[test]
+#[ignore = "opens the Astro fixture, exports it to Astro and builds both with Astro; npm installs it; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_astro_fixture_opens_exports_to_astro_builds_and_gives_the_same_text_in_each_page() {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("project-real-astro-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let original = work.join("original");
+    copy_folder(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects/astro-build"), &original);
+    let built = |dir: &Path| -> Vec<(String, Vec<String>)> {
+        run(dir, "npm", &["install", "--no-audit", "--no-fund"]);
+        run(dir, "npm", &["run", "build"]);
+        ["index", "about", "contact"]
+            .into_iter()
+            .map(|page| {
+                let html = std::fs::read_to_string(dir.join(format!("dist/{page}.html"))).expect("the build wrote the page");
+                // Style rules are no text, and braces are written as references in the export.
+                let mut plain = String::new();
+                let mut rest = html.as_str();
+                while let Some(start) = rest.find("<style") {
+                    plain.push_str(rest.get(..start).unwrap_or(""));
+                    rest = rest.get(start..).and_then(|r| r.find("</style>").and_then(|end| r.get(end + 8..))).unwrap_or("");
+                }
+                plain.push_str(rest);
+                let plain = plain.replace("&#123;", "{").replace("&#125;", "}");
+                (page.to_owned(), text_of(&plain))
+            })
+            .collect()
+    };
+    let want = built(&original);
+    let home = &want[0].1;
+    for text in ["Astro app", "One", "Two", "it's 5", "{not} code"] {
+        assert!(home.iter().any(|t| t.contains(text)), "{text:?} in {home:?}");
+    }
+    let (site, _, skipped) = open_folder(&original, |p| std::fs::read_to_string(p).map_err(|e| e.to_string())).expect("opens");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let exported = work.join("exported");
+    webcraft_export::write_target_to(&site, &exported, Target::Astro).expect("writes the project");
+    let got = built(&exported);
+    assert_eq!(got, want, "the exported project builds other text than the original");
+    let _ = std::fs::remove_dir_all(&work);
 }

@@ -201,11 +201,11 @@ pub(crate) fn sized<T: Send>(len: usize, work: impl FnOnce() -> Result<T, String
     })
 }
 
-/// Checks that `text` is one expression, as the templates of Vue and Svelte hold them (TypeScript, so types
-/// are allowed; no JSX). `Some` is the value when the expression is one string literal. The error is `oxc`'s
-/// first message. It must run on a thread made by [`sized`], for a text no longer than the one that thread was
-/// sized for.
-pub(crate) fn expression(text: &str) -> Result<Option<String>, String> {
+/// Checks that `text` is one expression, as the templates of Vue, Svelte and Astro hold them (TypeScript, so
+/// types are allowed; JSX too when `jsx`, as Astro's expressions hold markup). `Some` is the value when the
+/// expression is one string literal. The error is `oxc`'s first message. It must run on a thread made by
+/// [`sized`], for a text no longer than the one that thread was sized for.
+pub(crate) fn expression(text: &str, jsx: bool) -> Result<Option<String>, String> {
     if text.len() > MAX_PARSE_BYTES {
         return Err(format!("it is over {} KiB, more than is read as code", MAX_PARSE_BYTES / 1024));
     }
@@ -213,7 +213,8 @@ pub(crate) fn expression(text: &str) -> Result<Option<String>, String> {
         return Err(format!("it nests more than {MAX_NESTING} brackets deep"));
     }
     let allocator = Allocator::default();
-    match Parser::new(&allocator, text, SourceType::ts()).parse_expression() {
+    let source_type = if jsx { SourceType::tsx() } else { SourceType::ts() };
+    match Parser::new(&allocator, text, source_type).parse_expression() {
         Ok(expr) => Ok(match expr.get_inner_expression() {
             Expression::StringLiteral(s) => s.value.as_str().map(str::to_owned),
             _ => None,
