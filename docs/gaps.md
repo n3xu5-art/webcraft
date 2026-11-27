@@ -2588,7 +2588,7 @@ Not `crates/htmlread/`, not the model, not the CLI or editor: they already call 
 - The earlier real checks pass, and the new ones too.
 - The reviewer has read every line outside tests and opened the Vue fixture in the editor.
 
-### WC-14d2: opening Astro projects · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-14d2: opening Astro projects · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`6e01d7e`; not yet opened in the desktop editor). **Follow-up:** a page that follows a layout and also has page code loses the layout's title and `<html>` shell on export (the model keeps them; the Astro target writes coded pages without a layout), a design call
 
 `docs/design.md` §12.1 item 3, second bullet, for Astro, on WC-14d1's reader. Starts after WC-14d1
 is merged.
