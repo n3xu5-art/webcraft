@@ -2655,9 +2655,287 @@ model, or export.
 - The round trip and the real checks pass.
 - The reviewer has read every line outside tests and opened the Astro fixture in the editor.
 
-### WC-14e to WC-14g
+### WC-14e1: opening Eleventy and Jekyll sites (Nunjucks and Liquid) · Sonnet (every line outside tests reviewed by the strongest model)
 
-Template-language import, props and slots, guides: briefed in turn (`docs/design.md` §12.3).
+`docs/design.md` §12.1 item 3, third bullet, for the two template languages that come with front matter and
+layouts: an Eleventy or Jekyll site's source opens as a site, and exporting it back to its own target loses
+nothing. Hugo and askama are WC-14e2, on the reader this brief extends.
+
+**Before you start:** re-read `tasks/QUEUE.md` in n3xu5-rs. If its row says another session has taken this,
+stop. WC-14d1 and WC-14d2 were each built twice.
+
+**May change:**
+- `crates/import/`:
+  - `template.rs`: the Nunjucks and Liquid dialects, in the existing scanner;
+  - `project.rs`: the two site kinds, their pages, layouts and includes;
+  - `jsx.rs` and `lib.rs`: only as needed to share what exists.
+- `crates/export/src/targets/eleventy.rs`, for the fix in step 7, and the Eleventy golden files it changes.
+- Tests and fixtures.
+
+Not htmlread, the model, the editor or the CLI: they call `open_folder` already. No new crate: the front
+matter needs a few scalar keys (step 2), not a YAML reader.
+
+**Read first:**
+- `docs/design.md` §12, all of it, with every "As built" paragraph.
+- `crates/import/src/template.rs` and `project.rs` as they are: the Astro layout and shell handling is the
+  model for this brief's layouts.
+- `crates/export/src/targets/eleventy.rs` and `jekyll.rs`, `targets/mod.rs` (`coded`, `content`) and
+  `html.rs` (`Syntax::Nunjucks`, `Syntax::Liquid`: text braces are written `&#123;` and `&#125;`).
+- `crates/export/tests/golden/{eleventy,jekyll}/` and `golden/islands/{eleventy,jekyll}/`: what a round trip
+  must read.
+- The engines' own documentation for tag and block syntax (Nunjucks templating, Liquid tags, Jekyll
+  layouts and includes, Eleventy layouts and template languages).
+
+1. **What a site is.** `open_folder` checks for each kind in this order:
+   1. **Eleventy:** a `package.json` naming `@11ty/eleventy`, after the frameworks that are there now.
+      - Its pages are the template files outside `_includes/`, `_data/`, `_site/`, `node_modules` and
+        dot folders. The kinds are `.njk` (Nunjucks), `.liquid` (Liquid) and `.html`.
+      - An `.html` file is Liquid, Eleventy's default, unless an Eleventy config file
+        (`eleventy.config.{js,mjs,cjs}` or `.eleventy.js`) holds the literal text
+        `htmlTemplateEngine: "njk"` (or `'njk'`). The config is searched as text, never run. WebCraft's
+        own export writes exactly that.
+      - If the config sets `dir` or `layout` aliases, the report says once that they aren't read.
+   2. **Jekyll:** a `_config.yml` or `_config.toml` at the top of the folder.
+      - Its pages are the `.html` files that start with front matter, outside folders whose names start
+        with `_`, `vendor`, `node_modules` and dot folders.
+      - An `.html` file with no front matter is a page Jekyll copies as it is. It is read with no
+        delimiters, so it gets no islands.
+      - `_posts/` and other collections are reported once, not read.
+
+   Then, as now, a framework project, else a folder of HTML.
+
+   Page names follow the file path as the other projects route them: `index` is the home page, and
+   `blog/post.html` is `blog-post`, reported as joined. A file that is `index.html` inside a folder takes
+   the folder's name.
+
+   In every kind:
+   - Markdown, `.11ty.js`, `.webc`, `.pug`, `.hbs`, `.ejs` and other template languages are skipped,
+     reported once per kind.
+   - A page whose name contains `{{` or `{%`, or whose front matter has `pagination`, is a page that stands
+     for many. It is skipped and reported.
+   - The caps, skipped folders and links work as `read_project` does now.
+2. **Front matter:** the text between a first line `---` and the next line `---`.
+   - Only these top-level scalar keys are read: `title`, `layout`, and in Eleventy `permalink`. A value is
+     `"…"` (with `\"` and `\\`), `'…'` (with `''`), or bare text to the end of the line.
+   - `title` is the page's title, and `layout` names its layout (step 4).
+   - A `permalink` of `/<the page's file name>` is WebCraft's own and is dropped. Any other permalink is
+     reported, since export writes its own.
+   - Every other key, and any value that isn't a scalar on one line, is reported as not kept, with its
+     key. Export writes its own front matter, so these can't live in the page's code. A front matter that
+     never closes means the file is skipped and reported.
+3. **The dialects.** The existing scanner gains Nunjucks and Liquid: one markup reader, not a second.
+   - **Delimited regions** are `{{ … }}`, `{% … %}`, and in Nunjucks `{# … #}`. Each has whitespace-control
+     forms (`{{-`, `-}}`, `{%-`, `-%}`). A region ends at its closing delimiter outside a string literal
+     (`"…"`, `'…'`), so `{% if a > b %}` holds a `>` and `{{ "}}" }}` holds a `}}`. A region is a unit: in
+     text, a `<` inside it starts no tag, and inside a start tag, a `>` inside it doesn't end the tag. A
+     region that never closes means the file is skipped and reported.
+   - `{{ … }}` is an expression island, except one whose whole expression is a single string literal,
+     which is that text. A filter on it (`{{ "a" | upcase }}`) makes it an island.
+   - **Comments** (`{# #}`, Liquid's `{% comment %}…{% endcomment %}`) are dropped, as HTML comments are.
+   - **Raw blocks** are `{% raw %}…{% endraw %}`, and `{% verbatim %}` in Nunjucks. Their inside is read as
+     markup with no delimiters, and the raw tags are dropped. Text in it comes back with braces as
+     references, which every engine shows as written.
+   - **Blocks:** a tag that opens a block runs, with its middle tags, to its matching end tag. Middle tags
+     are `else`, `elif`/`elsif`/`elseif`, `when`, `empty`.
+     - The openers are a fixed list per dialect:
+       - Nunjucks: `if`, `for`, `asyncEach`, `asyncAll`, `macro`, `call`, `filter`, `block`, and `set`
+         with no `=`;
+       - Liquid: `if`, `unless`, `case`, `for`, `tablerow`, `capture`, and Jekyll's `highlight`.
+     - Any other tag `{% name … %}` opens a block when an `{% endname %}` closes it, which covers plugins.
+       Find which tags close by matching on a stack, from an index of end tags built in one pass. Nothing
+       may search the rest of the file once per tag.
+     - A block is one expression island, from its opening tag to the end of its end tag.
+     - If the elements inside a block don't balance, the block alone can't be a piece of the tree. A common
+       example is `{% if a %}<div class="x">{% else %}<div class="y">{% endif %}…</div>`. Then the
+       smallest element holding the block and the tags it leaves open or closes is an island as a whole.
+       If that would be the page's whole markup, the markup is one island, and the report says so.
+   - **Any other tag** (`{% include %}`, `{% set x = 1 %}`, `{% assign %}`, `{% liquid … %}`) is an
+     expression island of its own.
+   - An element with a delimited region anywhere in its start tag (`class="{{ c }}"`,
+     `<p {% if a %}hidden{% endif %}>`) is an island as a whole.
+   - Blocks and elements share the nesting cap (`MAX_NESTING`). A deeper file is skipped and reported. An
+     end tag with no opener means the file is skipped and reported with the tag. Each island's syntax is
+     `Nunjucks` or `Liquid`, from the file's dialect.
+4. **Layouts and includes.** They are the shell and the parts, as an Astro layout is now.
+   - **Finding a layout:** a page's `layout` resolves inside `_includes/` (Eleventy; `.njk`, `.liquid` or
+     `.html` added when the name has no extension) or `_layouts/` (Jekyll).
+   - **When it is followed:** a layout is followed when its markup is a whole document holding:
+     - exactly one content slot, `{{ content | safe }}` or `{{ content }}`;
+     - a title that is `{{ title }}` or `{{ page.title }}`, bare or with `| escape`;
+     - includes of parts that can themselves be followed;
+     - nothing else that is code.
+
+     Its head (language, stylesheet links) is read as a shell is now. A stylesheet link resolves from the
+     top of the folder.
+   - **Layout chains:** a layout with front matter of its own (`layout: base`) is followed through that
+     chain, bounded as components are (16 deep, cycles refused).
+   - **Includes:** an include of a file in `_includes/` with no arguments is followed when the file holds
+     no code: `{% include "parts/x.njk" %}` in Nunjucks, `{% include x.html %}` in Jekyll's Liquid. Its
+     markup stands where the tag stood. Any other include is an island.
+   - **When a layout can't be followed:** the page is its own markup, and the report names the layout and
+     why. Export will write WebCraft's own layout for it.
+5. **Page code.**
+   - A page with no code of its own gets none. Its own code would be a tag outside its markup, or a block
+     the markup doesn't hold. A page WebCraft wrote is front matter plus markup, and opens with no page
+     code and no islands.
+   - Otherwise the page code is the file after its front matter, with the markup replaced by the marker,
+     indented as the markup was.
+   - **Where the markup is:** for a Nunjucks page that `{% extends %}` a layout and fills
+     `{% block content %}`, it is what that block holds, and the layout named in `extends` is followed as
+     in step 4. A lone `div` with no attribute stays in the code, and the marker replaces what it holds, as
+     in the other projects.
+   - This is what export writes back: Eleventy writes `title` and `permalink` and then the code, and Jekyll
+     writes `title` and then the code. So the code of a page in the islands golden set opens as the same
+     code.
+6. **Styles:** the CSS the shell links, each file once, in order, as now. A Tailwind input is read as
+   WC-12d reads it.
+7. **The export fix this needs.** The Eleventy target writes a page with code as
+   `{% extends "layouts/base.njk" %}` plus `{% block content %}`. But `base.njk` has no such block, only
+   `{{ content | safe }}`, so Eleventy builds that page with an empty body. Checked on 11-27: the islands
+   golden site's `index.html` builds with only the header.
+   - `base.njk` puts the content as `{% block content %}{{ content | safe }}{% endblock %}`, so both kinds
+     of page work.
+   - The Eleventy goldens change by that line only. Read the diff.
+8. **Tests:**
+   - **Round trip, the bar:** every site in the export golden set and the islands golden set, written as
+     Eleventy and as Jekyll, opens and exports again byte for byte the same. The exception is the earlier
+     one: page code with markup of its own settles after one round.
+   - **Hand-written fixtures** (clean room, ours) under `crates/import/tests/projects/`. Each asserts the
+     elements, the islands' exact sources, the page code and the report.
+     - **Eleventy:** `.njk` pages, with a `for`, an `if` with unbalanced `<div>`s, a filter, an include,
+       a layout chain, a `.liquid` page, a Markdown page and a paginated one.
+     - **Jekyll:** a `default` layout over a `base` one, `{% include %}`, `{% assign %}`,
+       `{% capture %}`, `{% raw %}` holding `{{`, a `highlight` block, `_posts/`, and a static `.html`
+       file.
+   - **Refusals and caps:**
+     - a region that never closes, including one whose closing delimiter sits only inside a string;
+     - an end tag with no opener;
+     - nesting 20,000 deep, in blocks and in elements;
+     - a front matter that never closes;
+     - a layout cycle;
+     - a file over the cap.
+   - **Speed:** each of these files, 120 KiB, opens or is refused in under a second in release (time them;
+     the reviewer will):
+     - 40,000 `{{ a }}`;
+     - 10,000 distinct tags `{% xN %}` that never close;
+     - 10,000 `{% if %}` with one `{% endif %}`;
+     - thousands of unclosed elements.
+   - **A proptest** feeding arbitrary text as a page of each dialect: never panics.
+   - **Real checks:**
+     - The Eleventy fixture and the Jekyll fixture each build with their engine (`eleventy` and `jekyll`
+       are in `~/.cache/webcraft-tools/bin`). Each then opens, exports to its own target and builds again.
+       Each page's text must match the original build's.
+     - The islands golden site exported to Eleventy builds, and its `index.html` shows "Island site": the
+       step-7 fix.
+
+**Don't:**
+- run or evaluate templates;
+- read a config file as code;
+- re-print code from a tree: slice spans;
+- parse templates with htmlread;
+- add a second markup reader;
+- change any golden file but the Eleventy ones, and those only by step 7.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- The round trips pass.
+- The earlier real checks and the new ones pass.
+- The reviewer has read every line outside tests, timed the hostile files, and opened the Eleventy fixture
+  in the editor.
+
+### WC-14e2: opening Hugo sites and askama templates (Go templates and Jinja) · Sonnet (every line outside tests reviewed by the strongest model)
+
+The rest of §12.1 item 3's third bullet, on WC-14e1's dialects. It starts after WC-14e1 is merged. Before
+you start, re-read the queue row.
+
+**May change:**
+- `crates/import/`: `template.rs` (two more dialects) and `project.rs`;
+- `crates/export/src/targets/hugo.rs`, for step 5 only, and the Hugo golden files it changes;
+- tests and fixtures.
+
+**Read first:**
+- WC-14e1 as built;
+- `crates/export/src/targets/hugo.rs` and `askama.rs`;
+- `golden/{hugo,askama}/` and `golden/islands/{hugo,askama}/`;
+- Hugo's documentation on base templates, blocks, partials and its lookup order;
+- askama's documentation on template syntax (inheritance, `match`, whitespace control).
+
+1. **What a site is.** The checks follow WC-14e1's.
+   - **Hugo:** a `hugo.toml`, `hugo.yaml`, `hugo.json`, or a `config.toml` beside a `content/` or
+     `layouts/` folder.
+     - Its pages are the `.html` files under `content/`. `_index.html` is its folder's page; the top one
+       is `index`.
+     - Markdown content is reported once.
+     - Front matter is `+++` (TOML) or `---`, with the scalar keys `title` and `layout` read as in WC-14e1
+       (TOML: `key = "…"`), and every other key reported.
+   - **askama:** a `Cargo.toml` whose `[dependencies]` names `askama` (read as lines of text, never run),
+     with a `templates/` folder (or the folder an `askama.toml` names as `dirs`, read the same way).
+     - Its pages are the templates that `{% extends %}` another and that no template extends or includes.
+       The rest are layouts and parts.
+     - A page's name is its file's name.
+2. **The dialects.**
+   - **Go templates:** the actions are `{{ … }}`, with `{{-` and `-}}`. Strings are `"…"` with escapes,
+     raw `` `…` ``, and `'c'`. Comments are `{{/* … */}}`, with trim markers, and are dropped.
+     - The block openers are `if`, `range`, `with`, `define`, `block`; middle tags are `else` and
+       `else if`/`else with`; `{{ end }}` closes any opener.
+     - `{{ .Content }}`, `{{ partial "x.html" . }}` and `{{ template … }}` are islands outside a layout.
+     - A string literal alone is text, as in WC-14e1.
+   - **Jinja (askama):** WC-14e1's Nunjucks rules, plus:
+     - whitespace forms `{%+`, `{%~`, `~%}` and the same on `{{` and `}}`;
+     - `{% match %}`…`{% endmatch %}` with `{% when %}`;
+     - `{% let %}` as a single tag;
+     - `{% macro %}` and `{% call %}`.
+     - Islands take `GoTemplate` or `Jinja`.
+3. **Layouts.**
+   - **Hugo** chooses a page's template: the page's own `layout` in `layouts/_default/<layout>.html`, else
+     `layouts/index.html` for the home page and `layouts/_default/single.html` for the rest. That
+     template's `{{ define "main" }}` is read:
+     - `{{ .Content }}` alone means the page's markup is its content file;
+     - anything else is the page's code (step 4).
+     - The base is `layouts/_default/baseof.html`. It is followed when it is a whole document with one
+       `{{ block "main" . }}{{ end }}`, a `{{ .Title }}` title and `{{ partial "x.html" . }}` parts that
+       hold no code, read from `layouts/partials/`.
+     - `hugo.toml`'s `languageCode` or `locale` is the language when the base has no `lang`.
+     - Stylesheet links resolve into `static/`.
+   - **askama:** the template a page extends is followed when it is a whole document with
+     `{% block title %}{% endblock %}`, one `{% block content %}{% endblock %}`, and includes of parts
+     that hold no code. The page's `{% block title %}` text is its title and `{% block content %}` holds
+     its markup. Links resolve into `static/`.
+4. **Page code.** The rule is WC-14e1's, shaped by what export writes back:
+   - **Hugo:** a page whose template is its own (a `layout` in its front matter, or a home page whose
+     `layouts/index.html` isn't WebCraft's one line) has that template as its page code. The markup is
+     what `{{ define "main" }}` holds, and the content file's body must then be empty. A content file
+     with a body as well as such a template keeps the template as an island-only page and is reported.
+   - **askama:** a page that is more than `extends`, a title block and a content block is page code: the
+     whole template with the content block's inside replaced by the marker.
+5. **The export fix:** Hugo 0.158 and later deprecate `languageCode` in favour of `locale` (a real build,
+   11-27). The Hugo target writes `locale`. Check the current Hugo first, and if `locale` isn't what it
+   documents, say so instead. The Hugo goldens change by that line.
+6. **Tests:**
+   - The round trip of both golden sets as Hugo and as askama, with WC-14e1's exception.
+   - Fixtures:
+     - a Hugo site with `baseof`, partials, a `range`, a `with`, a page with its own `layout`, and
+       Markdown content;
+     - an askama crate with a base, parts, a `match`, `{% let %}` and a template that is only a part.
+   - The refusals, caps, speed files and proptest of WC-14e1, for both dialects.
+   - **Real checks:**
+     - The Hugo fixture builds with `hugo` (in `~/.cache/webcraft-tools/bin`), opens, exports to Hugo,
+       builds again, and shows the same text, with no deprecation warning from the export.
+     - The askama fixture opens, exports to askama, and `cargo check` passes on a scratch crate with the
+       README's structs, like the existing askama real check.
+
+**Don't:** as WC-14e1.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- Only the Hugo goldens changed, by step 5.
+- The round trips and the real checks pass.
+- The reviewer has read every line outside tests, timed the hostile files, and opened the Hugo fixture in
+  the editor.
+
+### WC-14f to WC-14g
+
+Props and slots, then guides: briefed in turn (`docs/design.md` §12.3).
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

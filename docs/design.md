@@ -434,6 +434,10 @@ to use other frameworks." Two journeys, both first-class:
      importer's own that keeps names' case, `<X />` and every offset (an island is the file's own text),
      into the tree the JSX reader makes, so components, islands and page code stay one way.
    - **Template languages** (Nunjucks, Liquid, Go templates, Jinja/askama) by their delimiters.
+     **Decided (11-27, WC-14e):** through the same reader as Vue, Svelte and Astro, with a dialect per
+     language: a delimited region is a unit, a block is one island, and a block whose elements don't balance
+     makes the smallest element around it an island. Front matter gives `title`, `layout` and `permalink`
+     only; any other key is reported, since export writes its own front matter.
    - Static markup and its classes become elements and styles, as the HTML importer does.
 4. **Code islands for what can't be drawn.** A loop, a condition, a prop, an event handler, an
    import: rather than drop them, the model gains an island, an element holding verbatim source in
