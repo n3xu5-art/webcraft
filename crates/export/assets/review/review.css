@@ -1,0 +1,251 @@
+/* WebCraft review layer: the styles of review.js, written into a review draft as review/review.css.
+   Every class starts with wcr-. The page's own stylesheet is never touched; the layer sits on top of it.
+   Colours are tokens on :root, with a dark set for prefers-color-scheme (and for a page that
+   switches itself with data-theme on the root element). Text is at least 4.5:1 and controls and
+   focus at least 3:1 in both. */
+
+:root {
+  --wcr-ink: #1d2433;
+  --wcr-muted: #4a5365;
+  --wcr-paper: #ffffff;
+  --wcr-line: #6b7385;
+  --wcr-hi: #fff1a8;
+  --wcr-hi-ink: #4d3b00;
+  --wcr-hi-line: #7a5c00;
+  --wcr-done: #dcf5e4;
+  --wcr-done-ink: #14532d;
+  --wcr-done-line: #2f7d4d;
+  --wcr-q: #e8f0ff;
+  --wcr-q-ink: #1b3a7a;
+  --wcr-q-line: #3f66c4;
+  --wcr-accent: #1d4ed8;
+  --wcr-accent-ink: #ffffff;
+  --wcr-focus: #1d4ed8;
+  --wcr-halo: #ffffff;
+  --wcr-bad: #a4170f;
+  --wcr-dock: #1d2433;
+  --wcr-dock-ink: #ffffff;
+  --wcr-dock-btn: #3a4458;
+  --wcr-scrim: rgba(10, 15, 25, 0.6);
+  --wcr-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --wcr-ink: #e8ecf4;
+    --wcr-muted: #b4bccc;
+    --wcr-paper: #171c28;
+    --wcr-line: #8a93a8;
+    --wcr-hi: #4a3a00;
+    --wcr-hi-ink: #fff1a8;
+    --wcr-hi-line: #d9b84a;
+    --wcr-done: #12402a;
+    --wcr-done-ink: #c9f0d6;
+    --wcr-done-line: #5cc287;
+    --wcr-q: #1c2d57;
+    --wcr-q-ink: #cfdcff;
+    --wcr-q-line: #8fb0ff;
+    --wcr-accent: #8fb0ff;
+    --wcr-accent-ink: #0b1220;
+    --wcr-focus: #8fb0ff;
+    --wcr-halo: #0b1220;
+    --wcr-bad: #ff9a90;
+    --wcr-dock: #0e121b;
+    --wcr-dock-ink: #e8ecf4;
+    --wcr-dock-btn: #2a3347;
+    --wcr-scrim: rgba(0, 0, 0, 0.7);
+  }
+}
+
+:root[data-theme="dark"] {
+  --wcr-ink: #e8ecf4;
+  --wcr-muted: #b4bccc;
+  --wcr-paper: #171c28;
+  --wcr-line: #8a93a8;
+  --wcr-hi: #4a3a00;
+  --wcr-hi-ink: #fff1a8;
+  --wcr-hi-line: #d9b84a;
+  --wcr-done: #12402a;
+  --wcr-done-ink: #c9f0d6;
+  --wcr-done-line: #5cc287;
+  --wcr-q: #1c2d57;
+  --wcr-q-ink: #cfdcff;
+  --wcr-q-line: #8fb0ff;
+  --wcr-accent: #8fb0ff;
+  --wcr-accent-ink: #0b1220;
+  --wcr-focus: #8fb0ff;
+  --wcr-halo: #0b1220;
+  --wcr-bad: #ff9a90;
+  --wcr-dock: #0e121b;
+  --wcr-dock-ink: #e8ecf4;
+  --wcr-dock-btn: #2a3347;
+  --wcr-scrim: rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- text only a screen reader reads, and the room under the page for the dock ---------- */
+.wcr-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.wcr-dock-space { height: 6rem; }
+
+/* ---------- focus: two rings, so it shows on any background, in both themes ---------- */
+.wcr-blank:focus-visible,
+.wcr-ask textarea:focus-visible,
+.wcr-note-btn:focus-visible,
+.wcr-slot-btn:focus-visible,
+.wcr-dock button:focus-visible,
+.wcr-dialog :focus-visible,
+.wcr-gate :focus-visible {
+  outline: 3px solid var(--wcr-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--wcr-halo);
+}
+
+/* ---------- blanks: words to confirm or replace ---------- */
+.wcr-blank {
+  background: var(--wcr-hi); color: var(--wcr-hi-ink);
+  border-bottom: 2px dashed var(--wcr-hi-line); border-radius: 3px;
+  padding: 0 3px; cursor: text;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+.wcr-blank::after { content: " \270E"; content: " \270E" / ""; font-size: 0.75em; }
+.wcr-blank.wcr-filled { background: var(--wcr-done); color: var(--wcr-done-ink); border-bottom: 2px solid var(--wcr-done-line); }
+.wcr-blank.wcr-filled::after { content: " \2713"; content: " \2713" / ""; }
+.wcr-blank:focus::after { content: ""; }
+
+/* ---------- questions ---------- */
+.wcr-ask {
+  box-sizing: border-box; font-family: var(--wcr-font); font-size: 1rem; line-height: 1.45; text-align: left;
+  color: var(--wcr-q-ink); background: var(--wcr-q);
+  border: 1px solid var(--wcr-q-line); border-left-width: 6px; border-radius: 8px;
+  padding: 14px 16px; margin: 18px 0;
+}
+.wcr-ask.wcr-answered { color: var(--wcr-done-ink); background: var(--wcr-done); border-color: var(--wcr-done-line); }
+.wcr-tag {
+  display: block; margin-bottom: 4px; font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.wcr-q { display: block; white-space: pre-line; }
+.wcr-ask textarea,
+.wcr-dialog textarea,
+.wcr-dialog input[type="text"],
+.wcr-gate input {
+  box-sizing: border-box; display: block; width: 100%; margin-top: 8px; min-height: 5rem;
+  font: inherit; font-family: var(--wcr-font); font-size: 1rem; color: var(--wcr-ink);
+  padding: 10px 12px; border: 1px solid var(--wcr-line); border-radius: 6px; background: var(--wcr-paper);
+  resize: vertical;
+}
+.wcr-dialog input[type="text"], .wcr-gate input { min-height: 0; }
+
+/* ---------- comment buttons ---------- */
+.wcr-rel { position: relative; }
+.wcr-note-btn {
+  position: absolute; top: 8px; right: 8px; z-index: 5;
+  font-family: var(--wcr-font); font-size: 0.875rem; font-weight: 600; line-height: 1.2;
+  color: var(--wcr-ink); background: var(--wcr-paper);
+  border: 2px solid var(--wcr-line); border-radius: 999px; padding: 6px 14px; cursor: pointer;
+}
+.wcr-note-btn.wcr-has { color: var(--wcr-done-ink); background: var(--wcr-done); border-color: var(--wcr-done-line); }
+
+/* ---------- slots for a photo or video ---------- */
+.wcr-slot-box {
+  box-sizing: border-box; position: relative; display: grid; place-items: center; text-align: center;
+  aspect-ratio: var(--wcr-ratio, 4 / 3); min-height: 7.5rem; padding: 14px; overflow: hidden;
+  border: 2px dashed var(--wcr-line); border-radius: 10px;
+  color: var(--wcr-ink); background: var(--wcr-paper); font-family: var(--wcr-font);
+}
+.wcr-slot-box img, .wcr-slot-box video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wcr-slot-img { outline: 2px dashed var(--wcr-line); outline-offset: 2px; }
+.wcr-slot-bar {
+  position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  box-sizing: border-box; max-width: 100%; padding: 8px 10px; border-radius: 8px;
+  font-family: var(--wcr-font); font-size: 0.875rem; line-height: 1.3; text-align: left;
+  color: var(--wcr-ink); background: var(--wcr-paper); border: 1px solid var(--wcr-line);
+}
+.wcr-slot-btn {
+  font: inherit; font-weight: 600; color: var(--wcr-accent-ink); background: var(--wcr-accent);
+  border: 2px solid var(--wcr-accent); border-radius: 8px; padding: 8px 14px; cursor: pointer;
+}
+.wcr-slot-label { font-weight: 600; }
+.wcr-slot-status { color: var(--wcr-muted); }
+.wcr-slot-bar progress { width: 8rem; height: 0.75rem; accent-color: var(--wcr-accent); }
+
+/* ---------- the dock ---------- */
+.wcr-dock {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 900;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
+  padding: 8px 8px 8px 18px; border-radius: 999px;
+  font-family: var(--wcr-font); font-size: 1rem; color: var(--wcr-dock-ink); background: var(--wcr-dock);
+  border: 1px solid var(--wcr-line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+.wcr-count { white-space: nowrap; }
+.wcr-dock button {
+  font: inherit; font-weight: 600; color: var(--wcr-dock-ink); background: var(--wcr-dock-btn);
+  border: 1px solid var(--wcr-dock-ink); border-radius: 999px; padding: 9px 16px; cursor: pointer; white-space: nowrap;
+}
+.wcr-dock button[aria-pressed="true"] { color: var(--wcr-accent-ink); background: var(--wcr-accent); border-color: var(--wcr-accent); text-decoration: underline; }
+.wcr-dock button.wcr-primary { color: var(--wcr-accent-ink); background: var(--wcr-accent); border-color: var(--wcr-accent); }
+
+/* ---------- dialogs, and the gate ---------- */
+.wcr-backdrop, .wcr-gate {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px;
+  background: var(--wcr-scrim); font-family: var(--wcr-font);
+}
+.wcr-gate { z-index: 1100; background: var(--wcr-paper); }
+.wcr-dialog, .wcr-gate-card {
+  box-sizing: border-box; width: 100%; max-width: 40rem; max-height: calc(100vh - 32px); overflow: auto;
+  padding: 24px; border-radius: 14px; border: 1px solid var(--wcr-line);
+  font-family: var(--wcr-font); font-size: 1rem; line-height: 1.5; text-align: left;
+  color: var(--wcr-ink); background: var(--wcr-paper);
+}
+.wcr-gate-card { max-width: 25rem; }
+.wcr-dialog h2, .wcr-gate-card h1 { margin: 0 0 8px; font-family: var(--wcr-font); font-size: 1.5rem; line-height: 1.25; color: var(--wcr-ink); }
+.wcr-dialog label { display: block; margin-top: 18px; font-weight: 600; }
+.wcr-dialog p, .wcr-dialog li, .wcr-gate-card p { color: var(--wcr-muted); margin: 8px 0; }
+.wcr-dialog ol, .wcr-dialog ul { padding-left: 1.4rem; }
+.wcr-dialog strong { color: var(--wcr-ink); }
+.wcr-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.wcr-btn {
+  font: inherit; font-weight: 600; color: var(--wcr-ink); background: var(--wcr-paper);
+  border: 2px solid var(--wcr-line); border-radius: 8px; padding: 10px 18px; cursor: pointer;
+}
+.wcr-btn.wcr-primary { color: var(--wcr-accent-ink); background: var(--wcr-accent); border-color: var(--wcr-accent); }
+.wcr-btn:disabled { opacity: 0.6; cursor: default; }
+.wcr-files { list-style: none; padding: 0 !important; margin: 10px 0 0; }
+.wcr-files li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--wcr-line); color: var(--wcr-ink); }
+.wcr-summary { padding: 10px 14px; border-radius: 8px; color: var(--wcr-ink) !important; background: var(--wcr-q); border: 1px solid var(--wcr-q-line); }
+.wcr-msg { margin-top: 12px; font-weight: 600; color: var(--wcr-ink); }
+.wcr-msg.wcr-ok { color: var(--wcr-done-ink); }
+.wcr-msg.wcr-bad, .wcr-gate-err { color: var(--wcr-bad); font-weight: 600; }
+.wcr-gate-err { min-height: 1.5rem; margin: 8px 0 0; }
+.wcr-gate-card button { margin-top: 12px; width: 100%; }
+.wcr-gate-card label { display: block; font-weight: 600; margin-top: 16px; }
+
+/* ---------- preview: the page without the layer ---------- */
+body.wcr-preview .wcr-ask,
+body.wcr-preview .wcr-note-btn,
+body.wcr-preview .wcr-slot-bar { display: none; }
+body.wcr-preview .wcr-blank { background: none; color: inherit; border: 0; padding: 0; cursor: inherit; }
+body.wcr-preview .wcr-blank::after { content: ""; }
+body.wcr-preview .wcr-slot-box { border: 0; background: none; }
+body.wcr-preview .wcr-slot-img { outline: 0; }
+
+@media (max-width: 40rem) {
+  .wcr-dock { border-radius: 16px; padding: 8px; }
+  .wcr-count { width: 100%; text-align: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wcr-dock, .wcr-dock *, .wcr-dialog, .wcr-dialog *, .wcr-gate, .wcr-gate * { animation: none !important; transition: none !important; }
+}
+
+@media (forced-colors: active) {
+  .wcr-blank { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .wcr-blank.wcr-filled { border-bottom: 3px double CanvasText; }
+  .wcr-ask, .wcr-slot-bar, .wcr-note-btn, .wcr-dock, .wcr-dock button, .wcr-dialog, .wcr-btn { border: 2px solid CanvasText; }
+  .wcr-dock button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .wcr-blank:focus-visible, .wcr-note-btn:focus-visible, .wcr-slot-btn:focus-visible, .wcr-dock button:focus-visible,
+  .wcr-ask textarea:focus-visible, .wcr-dialog :focus-visible, .wcr-gate :focus-visible { outline: 3px solid Highlight; box-shadow: none; }
+}
