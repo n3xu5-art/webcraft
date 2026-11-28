@@ -3183,7 +3183,7 @@ WebCraft) as non-technical people. Drafts come first and the client approves; ho
 n3xu5 and grows to as many hosts as possible. §14.7 has the order. Each brief is written when the one before
 lands.
 
-### WC-16a: review marks and edit roles in the core crates · Sonnet (the model and `Document::apply` changes reviewed by the strongest model)
+### WC-16a: review marks and edit roles in the core crates · Sonnet (the model and `Document::apply` changes reviewed by the strongest model) · **done** (`5c0a335`)
 
 `docs/design.md` §14.3 and §14.6, "Who may change what": the data everything else in WC-16 stands on. Nothing
 here touches the editor beyond compiling, writes a review build, or publishes.
