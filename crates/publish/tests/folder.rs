@@ -49,7 +49,7 @@ fn draft_promote_versions_restore_and_notes() {
     let two = host.draft(&build("two")).expect("draft 2");
     assert_eq!(two.label, "2");
     let list = host.versions().expect("versions");
-    assert_eq!(list.iter().map(|v| (v.id.as_str(), v.live, v.promoted)).collect::<Vec<_>>(), vec![("2", false, false), ("1", true, true)]);
+    assert_eq!(list.iter().map(|v| (v.id.as_str(), v.live, v.was_live)).collect::<Vec<_>>(), vec![("2", false, false), ("1", true, true)]);
 
     host.promote(&two.id).expect("promote 2");
     assert_eq!(read(&root.join("live/index.html")), "<h1>two</h1>");

@@ -37,7 +37,7 @@ struct Entry {
     /// When the draft was made.
     when: String,
     /// When it went live first, if it has.
-    promoted: Option<String>,
+    was_live: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -264,7 +264,7 @@ impl Host for Folder {
         self.write_tree(&staged_dir, &build.live)?;
         self.write_tree(&draft_dir, &build.review)?;
         index.next = n + 1;
-        index.entries.push(Entry { id: n, when: now_rfc3339(), promoted: None });
+        index.entries.push(Entry { id: n, when: now_rfc3339(), was_live: None });
         self.write_index(&index)?;
         Ok(Draft { id: n.to_string(), label: n.to_string(), url: draft_dir.join("index.html").display().to_string() })
     }
@@ -277,9 +277,9 @@ impl Host for Folder {
             .map(|e| Version {
                 id: e.id.to_string(),
                 label: e.id.to_string(),
-                when: e.promoted.clone().unwrap_or_else(|| e.when.clone()),
+                when: e.was_live.clone().unwrap_or_else(|| e.when.clone()),
                 live: index.live == Some(e.id),
-                promoted: e.promoted.is_some(),
+                was_live: e.was_live.is_some(),
             })
             .collect();
         out.sort_by_key(|v| std::cmp::Reverse(v.id.parse::<u64>().unwrap_or(0)));
@@ -356,9 +356,9 @@ impl Approve for Folder {
         self.replace_live(&files)?;
         index.live = Some(n);
         if let Some(entry) = index.entries.iter_mut().find(|e| e.id == n)
-            && entry.promoted.is_none()
+            && entry.was_live.is_none()
         {
-            entry.promoted = Some(now_rfc3339());
+            entry.was_live = Some(now_rfc3339());
         }
         self.write_index(&index)
     }
@@ -366,7 +366,7 @@ impl Approve for Folder {
     fn restore(&mut self, version_id: &str) -> Result<(), PublishError> {
         let n = Folder::number(version_id)?;
         let mut index = self.read_index()?;
-        if !index.entries.iter().any(|e| e.id == n && e.promoted.is_some()) {
+        if !index.entries.iter().any(|e| e.id == n && e.was_live.is_some()) {
             return Err(PublishError::new(format!("Version {n} was never live, so there is nothing to put back. Make the draft live instead.")));
         }
         let kept = self.root.join("versions").join(n.to_string());

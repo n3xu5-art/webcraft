@@ -1,5 +1,5 @@
 //! Publishing a WebCraft site (`docs/design.md` §14.5): a **draft** (a private link with the review layer), a person
-//! **promotes** it to live, every promoted version is kept, and any can be **restored**.
+//! **promotes** it to live, every was_live version is kept, and any can be **restored**.
 //!
 //! A host is a provider behind two small traits:
 //!
@@ -26,7 +26,7 @@ use std::fmt;
 pub use craft_suite_account::{Keychain, Memory, Secret, TokenStore};
 pub use webcraft_export::OutFile;
 pub use webcraft_model::HostRef;
-pub use work::{Reply, Request, open, open_for_reading, perform};
+pub use work::{Reply, Request, make_draft, open, open_for_reading, perform};
 
 /// What a provider can do. The editor offers only these.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,7 +75,7 @@ pub struct Version {
     /// It is the live site now.
     pub live: bool,
     /// It has been live. A version that has not is a draft that is waiting for approval.
-    pub promoted: bool,
+    pub was_live: bool,
 }
 
 /// Where a draft's review layer sends notes and files, or `None` for a host that doesn't take them (the layer then

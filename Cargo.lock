@@ -5042,6 +5042,7 @@ dependencies = [
  "webcraft-import",
  "webcraft-mcp",
  "webcraft-model",
+ "webcraft-publish",
  "webcraft-ui",
 ]
 

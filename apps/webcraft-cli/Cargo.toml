@@ -17,6 +17,7 @@ webcraft-export = { workspace = true }
 webcraft-edit = { workspace = true }
 webcraft-import = { workspace = true }
 webcraft-mcp = { workspace = true }
+webcraft-publish = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

@@ -143,7 +143,7 @@ fn promote_and_restore_deploy_a_version_at_one_hundred_percent() {
     let (_store, _host, mut cf) = connected(&server);
     let one = cf.draft(&build("one")).expect("one");
     let two = cf.draft(&build("two")).expect("two");
-    assert!(cf.versions().expect("versions").iter().all(|v| !v.live && !v.promoted));
+    assert!(cf.versions().expect("versions").iter().all(|v| !v.live && !v.was_live));
     server.clear();
     cf.promote(&one.id).expect("promote");
     let all = server.requests();
@@ -158,7 +158,7 @@ fn promote_and_restore_deploy_a_version_at_one_hundred_percent() {
     cf.promote(&two.id).expect("promote two");
     cf.restore(&one.id).expect("restore one");
     let list = cf.versions().expect("versions");
-    assert_eq!(list.iter().map(|v| (v.label.as_str(), v.live, v.promoted)).collect::<Vec<_>>(), vec![("2", false, true), ("1", true, true)]);
+    assert_eq!(list.iter().map(|v| (v.label.as_str(), v.live, v.was_live)).collect::<Vec<_>>(), vec![("2", false, true), ("1", true, true)]);
     assert!(cf.promote("not-a-version").is_err());
     assert!(cf.restore("").is_err());
 }

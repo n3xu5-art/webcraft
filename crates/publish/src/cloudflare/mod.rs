@@ -331,7 +331,7 @@ impl Cloudflare {
                 .unwrap_or_default()
         };
         let live_ids: Vec<String> = list.first().map(ids_of).unwrap_or_default();
-        let promoted: std::collections::BTreeSet<String> = list.iter().flat_map(ids_of).collect();
+        let was_live: std::collections::BTreeSet<String> = list.iter().flat_map(ids_of).collect();
         let mut out = Vec::new();
         for item in versions.get("items").and_then(Value::as_array).into_iter().flatten() {
             let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| version_id_ok(id)) else { continue };
@@ -344,7 +344,7 @@ impl Cloudflare {
                     label: if number > 0 { number.to_string() } else { id.chars().take(8).collect() },
                     when,
                     live: live_ids.len() == 1 && live_ids.first().map(String::as_str) == Some(id),
-                    promoted: promoted.contains(id),
+                    was_live: was_live.contains(id),
                 },
                 number,
             ));

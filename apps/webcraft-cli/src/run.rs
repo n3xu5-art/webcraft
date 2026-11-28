@@ -12,8 +12,8 @@ use webcraft_export::targets::{Report, Target};
 use webcraft_export::{Problem, ReviewOptions, Styles, check as site_problems, write_review_to, write_styled_to};
 use webcraft_model::file::from_json;
 
-use crate::Which;
 use crate::folder::{open_site_folder, read_limited};
+use crate::{PublishAction, Which};
 
 type Outcome = Result<ExitCode, String>;
 
@@ -240,5 +240,67 @@ pub fn schema(which: Which) -> Outcome {
         Which::Notes => webcraft_mcp::review_notes_schema(),
     };
     say(&serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `publish draft|versions|notes`: what anyone may do with the host the site names. The host is opened through
+/// `open_for_reading`, whose result has no way to go live or put a version back, and the keychain is the system's: a machine with
+/// none is told so, and nothing is read from the command line or the environment.
+pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Option<&Path>) -> Outcome {
+    let document = open(site)?;
+    let site = document.site();
+    let Some(host_ref) = site.host.clone() else {
+        return Err("this site has no host. Connect one in the editor (Publish, Connect a host) and save the site".to_owned());
+    };
+    let store = webcraft_publish::Keychain;
+    let mut host = webcraft_publish::open_for_reading(&host_ref, &store, None).map_err(|e| e.to_string())?;
+    match action {
+        PublishAction::Draft => {
+            let draft = webcraft_publish::make_draft(&mut *host, &store, &host_ref, site).map_err(|e| e.to_string())?;
+            say(&format!("Draft {}: {}", draft.label, draft.url))?;
+        }
+        PublishAction::Versions => {
+            let versions = host.versions().map_err(|e| e.to_string())?;
+            if versions.is_empty() {
+                say("No versions yet.")?;
+            }
+            for v in versions {
+                let state = if v.live {
+                    "live"
+                } else if v.was_live {
+                    "was live"
+                } else {
+                    "draft"
+                };
+                say(&format!("{}\t{}\t{}", v.label, state, v.when))?;
+            }
+        }
+        PublishAction::Notes => {
+            let (files, said) = webcraft_publish::notes::fetch(&mut *host, since).map_err(|e| e.to_string())?;
+            for sentence in &said {
+                eprintln!("warning: {sentence}");
+            }
+            match out {
+                Some(dir) => {
+                    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                    for file in &files {
+                        let path = dir.join(format!("{}.json", file.id));
+                        let mut f =
+                            std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                        f.write_all(file.json.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
+                        say(&path.display().to_string())?;
+                    }
+                }
+                None => {
+                    for file in &files {
+                        say(&file.id)?;
+                    }
+                }
+            }
+            if files.is_empty() {
+                say("No notes.")?;
+            }
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }

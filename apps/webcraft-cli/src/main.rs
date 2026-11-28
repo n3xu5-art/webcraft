@@ -7,6 +7,7 @@
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
 //! - `schema command|file|notes` prints the JSON Schema of a command, of a site file or of a review draft's notes.
+//! - `publish draft|versions|notes <SITE.webcraft>` uses the host the site names (`host` in the file) and the keychain: `draft` makes a private draft and prints its link, `versions` lists what the host keeps, `notes [--since TIME] [--out DIR]` reads the notes that came back. Going live and putting a version back are not here: only the editor window's confirmed button does those.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
 //! Everything that comes from a file is hostile: sizes are limited, nothing is trusted because it
@@ -53,6 +54,16 @@ pub enum Which {
     /// The schema of a .webcraft file
     File,
     /// The schema of the notes a review draft sends back or saves
+    Notes,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum PublishAction {
+    /// Make a private draft with the review layer and print its link
+    Draft,
+    /// List the versions the host keeps, the live one marked
+    Versions,
+    /// Read the notes readers sent back
     Notes,
 }
 
@@ -131,6 +142,19 @@ enum Command {
         /// Which one
         which: Which,
     },
+    /// Make drafts, list versions and read notes on the host a site names. Going live is the editor window's: it asks first
+    Publish {
+        /// What to do
+        action: PublishAction,
+        /// The .webcraft file whose host to use
+        site: PathBuf,
+        /// With notes: only snapshots stored after this time (RFC 3339)
+        #[arg(long, value_name = "TIME")]
+        since: Option<String>,
+        /// With notes: write each snapshot into this folder as <id>.json, never over a file that is there
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
+    },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
         /// Don't look for the window: answer every call with a sentence saying it is needed
@@ -152,6 +176,7 @@ fn main() -> ExitCode {
         Command::Apply { site, commands, out, page } => run::apply(&site, &commands, out.as_deref(), page.as_deref()),
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),
+        Command::Publish { action, site, since, out } => run::publish(action, &site, since.as_deref(), out.as_deref()),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {
