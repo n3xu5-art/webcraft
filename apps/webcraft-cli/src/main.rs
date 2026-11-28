@@ -1,11 +1,12 @@
 //! The `webcraft-cli` command line, for scripts, CI and agents: what the editor does, from a shell.
 //!
 //! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
+//! - `export --review [--notes <url>] [--uploads <url>] [--gate <word>] <SITE.webcraft> <OUT_DIR>` writes a review draft: plain pages that carry the site's review marks, with a feedback layer (`review/review.css` and `review/review.js`) that sends a reader's notes to `--notes` or saves them as a file, and puts their files at `--uploads`.
 //! - `export … --into <PROJECT> [--dry-run] <SITE.webcraft>` writes into an existing project instead, owning only what WebCraft wrote before (`.webcraft/manifest.json`): a file you changed is left alone with the new version beside it as `<name>.webcraft-new`, nothing is deleted, and `--dry-run` prints what would happen and writes nothing.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
-//! - `schema command|file` prints the JSON Schema of a command or of a site file.
+//! - `schema command|file|notes` prints the JSON Schema of a command, of a site file or of a review draft's notes.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
 //! Everything that comes from a file is hostile: sizes are limited, nothing is trusted because it
@@ -19,8 +20,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use webcraft_export::Styles;
 use webcraft_export::targets::Target;
+use webcraft_export::{ReviewOptions, Styles};
 
 /// The `--target` value: one of the ids `Target` names.
 fn parse_target(text: &str) -> Result<Target, String> {
@@ -51,6 +52,8 @@ pub enum Which {
     Command,
     /// The schema of a .webcraft file
     File,
+    /// The schema of the notes a review draft sends back or saves
+    Notes,
 }
 
 #[derive(Subcommand)]
@@ -69,6 +72,20 @@ enum Command {
         /// With --into: print what would be written and written beside, and write nothing
         #[arg(long, conflicts_with = "out_dir")]
         dry_run: bool,
+        /// Write a review draft instead: plain pages that carry the site's review marks, with a feedback layer for
+        /// a client to fill blanks, answer questions, comment and add photos, and send the notes back (or save them
+        /// as a file). Questions for the client are kept in the draft
+        #[arg(long, conflicts_with_all = ["into", "dry_run", "target", "styles"])]
+        review: bool,
+        /// With --review: where the draft posts the notes (an https address, an http address on localhost or 127.0.0.1, or a path on the draft's own site like /_n3xu5/notes). Left out, the draft saves the notes as a file to email
+        #[arg(long, requires = "review", value_name = "URL")]
+        notes: Option<String>,
+        /// With --review and --notes: where the draft puts a file the reader adds (same kinds of address)
+        #[arg(long, requires = "notes", value_name = "URL")]
+        uploads: Option<String>,
+        /// With --review: a shared word the draft asks for before it shows. A door, not a lock: the word is in the page
+        #[arg(long, requires = "review", value_name = "WORD")]
+        gate: Option<String>,
         /// The .webcraft file to read
         site: PathBuf,
         /// The folder to write into; it is created if it does not exist
@@ -125,8 +142,9 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Export { target, styles, into, dry_run, site, out_dir } => match (into, out_dir) {
+        Command::Export { target, styles, into, dry_run, review, notes, uploads, gate, site, out_dir } => match (into, out_dir) {
             (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run),
+            (None, Some(out_dir)) if review => run::export_review(&site, &out_dir, ReviewOptions { gate, notes, uploads }),
             (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles),
             (None, None) => Err("give a folder to write into, or --into a project".to_owned()),
         },

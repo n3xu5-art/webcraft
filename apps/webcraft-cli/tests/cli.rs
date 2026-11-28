@@ -183,3 +183,87 @@ fn export_into_a_project_keeps_a_developers_edit_and_dry_run_writes_nothing() {
     assert_eq!(files_under(&project), before);
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+// ---- the review draft (WC-16b) ----
+
+use webcraft_model::ReviewMark;
+
+/// The slice site with a blank, a comment button and a question.
+fn marked() -> Site {
+    let mut s = site();
+    s.pages[0].body[0].review = Some(ReviewMark::Note { label: "Comment on the header".into() });
+    s.pages[0].body[1].children[0].review = Some(ReviewMark::Fill { id: "headline".into(), label: "Your headline".into() });
+    let mut question = Element::new(Tag::Div, "Question");
+    question.review = Some(ReviewMark::Ask { id: "opening-time".into(), question: "What is your opening time?".into() });
+    s.pages[0].body.push(question);
+    s
+}
+
+fn webcraft(args: &[&str]) -> std::process::Output {
+    common::run(&args.iter().map(std::ffi::OsStr::new).collect::<Vec<_>>())
+}
+
+#[test]
+fn export_review_writes_a_draft_with_its_layer() {
+    let folder = fresh_folder("review");
+    let input = folder.join("slice.webcraft");
+    std::fs::write(&input, to_json(&marked()).expect("saves")).expect("writes the site file");
+    let (input_path, out) = (input.to_str().expect("a path"), folder.join("draft"));
+    let out_path = out.to_str().expect("a path");
+    let run =
+        webcraft(&["export", "--review", "--notes", "/_n3xu5/notes", "--uploads", "/_n3xu5/uploads", "--gate", "open sesame", input_path, out_path]);
+    assert!(run.status.success(), "stderr: {}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "index.html\nabout.html\nstyle.css\nreview/review.css\nreview/review.js\n");
+    let home = std::fs::read_to_string(out.join("index.html")).expect("the home page");
+    assert!(home.contains("data-review-notes=\"/_n3xu5/notes\" data-review-uploads=\"/_n3xu5/uploads\" data-review-gate=\"open sesame\""), "{home}");
+    assert!(home.contains("<div data-review=\"ask\" data-review-id=\"opening-time\">What is your opening time?</div>"), "{home}");
+    assert_eq!(std::fs::read_to_string(out.join("review/review.js")).expect("the script"), webcraft_export::LAYER_JS);
+    assert!(out.join("review/review.css").is_file());
+
+    // Without addresses the draft saves a file; the same command, no flags.
+    let bare = folder.join("bare");
+    let run = webcraft(&["export", "--review", input_path, bare.to_str().expect("a path")]);
+    assert!(run.status.success(), "stderr: {}", String::from_utf8_lossy(&run.stderr));
+    let home = std::fs::read_to_string(bare.join("index.html")).expect("the home page");
+    assert!(home.contains("<body data-review-site=\"slice\" data-review-page=\"index\">"), "{home}");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}
+
+#[test]
+fn export_review_refuses_what_a_draft_may_not_send_to_and_flags_that_need_review() {
+    let folder = fresh_folder("review-refused");
+    let input = folder.join("slice.webcraft");
+    std::fs::write(&input, to_json(&marked()).expect("saves")).expect("writes the site file");
+    let (input_path, out) = (input.to_str().expect("a path"), folder.join("draft"));
+    let out_path = out.to_str().expect("a path");
+    let run = webcraft(&["export", "--review", "--notes", "http://example.com/n", input_path, out_path]);
+    assert_eq!(run.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(stderr.starts_with("webcraft-cli: the notes address"), "{stderr}");
+    assert!(!out.exists(), "nothing is written when the options are refused");
+    for args in [
+        vec!["export", "--notes", "/n", input_path, out_path],
+        vec!["export", "--gate", "x", input_path, out_path],
+        vec!["export", "--review", "--uploads", "/u", input_path, out_path],
+        vec!["export", "--review", "--target", "react", input_path, out_path],
+    ] {
+        assert_eq!(webcraft(&args).status.code(), Some(2), "{args:?} is a usage error");
+    }
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}
+
+#[test]
+fn export_review_warns_about_two_comment_buttons_with_one_name() {
+    let folder = fresh_folder("review-warning");
+    let input = folder.join("slice.webcraft");
+    let mut twice = marked();
+    twice.pages[0].body[2].review = Some(ReviewMark::Note { label: "Comment on the header".into() });
+    std::fs::write(&input, to_json(&twice).expect("saves")).expect("writes the site file");
+    let out = folder.join("draft");
+    let run = webcraft(&["export", "--review", input.to_str().expect("a path"), out.to_str().expect("a path")]);
+    assert!(run.status.success());
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("two sections on this page ask for comments with the same name"), "{stderr}");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}

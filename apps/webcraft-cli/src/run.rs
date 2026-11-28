@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use webcraft_edit::{Command, Document};
 use webcraft_export::into;
 use webcraft_export::targets::{Report, Target};
-use webcraft_export::{Problem, Styles, check as site_problems, write_styled_to};
+use webcraft_export::{Problem, ReviewOptions, Styles, check as site_problems, write_review_to, write_styled_to};
 use webcraft_model::file::from_json;
 
 use crate::Which;
@@ -78,6 +78,24 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
     Ok(ExitCode::SUCCESS)
 }
 
+/// Reads the site, writes it as a review draft, prints the path of each file written, then warns about each
+/// problem `check` finds (on stderr).
+pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions) -> Outcome {
+    let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
+    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let files = write_review_to(&site, out_dir, &options).map_err(|e| e.to_string())?;
+    let mut stdout = std::io::stdout().lock();
+    for file in &files {
+        writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;
+    }
+    stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))?;
+    let mut stderr = std::io::stderr().lock();
+    for problem in site_problems(&site) {
+        let _ = writeln!(stderr, "warning: {problem}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// Reads the site, plans writing it as `target` into the existing `project` (`webcraft_export::into`), prints
 /// the plan one line a path, and writes it unless `dry_run`. Warnings go to stderr as for `export`.
 pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool) -> Outcome {
@@ -120,6 +138,7 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::NotLaidOut { page, path }
         | Problem::Island { page, path, .. }
         | Problem::MarkMisplaced { page, path, .. }
+        | Problem::NoteLabelRepeated { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::CodeRuns { .. } => ("", None),
     }
@@ -218,6 +237,7 @@ pub fn schema(which: Which) -> Outcome {
     let schema = match which {
         Which::Command => webcraft_mcp::command_schema(),
         Which::File => webcraft_mcp::file_schema(),
+        Which::Notes => webcraft_mcp::review_notes_schema(),
     };
     say(&serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?)?;
     Ok(ExitCode::SUCCESS)
