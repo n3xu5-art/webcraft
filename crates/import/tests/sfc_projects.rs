@@ -477,7 +477,7 @@ fn svelte_tags_and_attributes_become_islands_or_stay_elements_as_the_brief_says(
 
 #[test]
 fn vue_directives_and_special_tags_become_islands_and_v_pre_makes_everything_inside_static() {
-    let dir = Scratch::vue("kinds");
+    let dir = Scratch::vue("vue-kinds");
     dir.file(
         "src/pages/index.vue",
         concat!(
