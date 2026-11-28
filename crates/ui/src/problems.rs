@@ -108,6 +108,9 @@ fn sentence(title: &str, problem: &Problem) -> String {
                 MarkKind::Note => tr("a comment button is on something that isn't a section."),
             }
         ),
+        Problem::NoteLabelRepeated { .. } => {
+            format!("{title}: {}", tr("two sections ask for comments with the same name; clients' answers would be mixed up."))
+        }
         Problem::LowContrast { mode, ratio, .. } => {
             let mode = match mode {
                 Mode::Light => tr("light mode"),
@@ -131,6 +134,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::LowContrast { page, path, .. }
         | Problem::Island { page, path, .. }
         | Problem::MarkMisplaced { page, path, .. }
+        | Problem::NoteLabelRepeated { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::CodeRuns { .. } => ("", None),
     }

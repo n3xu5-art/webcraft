@@ -24,9 +24,11 @@ pub mod check;
 pub mod html;
 pub mod into;
 pub mod ir;
+mod review;
 pub mod tailwind;
 pub mod targets;
 pub use check::{MarkKind, Problem, check};
+pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review};
 pub use tailwind::Styles;
 
 /// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).
@@ -72,6 +74,9 @@ pub enum ExportError {
     Code(webcraft_model::CodeError),
     /// A font, text property or light/dark switch breaks the model's rule (`type_ok`).
     Type(webcraft_model::TypeError),
+    /// The options of a review draft are refused: an address that isn't one a draft may talk to, an
+    /// uploads address with no notes address, a shared word that can't be typed. The sentence says which.
+    Review(String),
 }
 
 impl std::fmt::Display for ExportError {
@@ -90,6 +95,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Content(err) => write!(f, "{err}"),
             ExportError::Code(err) => write!(f, "{err}"),
             ExportError::Type(err) => write!(f, "{err}"),
+            ExportError::Review(why) => write!(f, "{why}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -165,6 +171,13 @@ pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportErr
 /// share. Every check and refusal export makes is made here, while the model is walked once; a target
 /// ([`html::render`]) only renders what this returns.
 pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
+    site_ir_for(site, false)
+}
+
+/// [`site_ir`], for a live site (`review` false) or for a review draft (`review` true): a draft keeps
+/// each question for the client where its mark holds it, and writes every mark as `data-review` attributes
+/// (`docs/design.md` §14.4). A live site writes no mark at all.
+pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     check_tokens(site)?;
@@ -184,7 +197,7 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
     }
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0 };
+        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, review };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
             body.extend(build.node(el, None, 1, index)?);
@@ -198,6 +211,7 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
             body,
             content,
             code: page.code.clone(),
+            body_attrs: Vec::new(),
         });
     }
     let (stylesheet, css_map, rules, theming) = css.finish(site, &bps, &theme);
@@ -264,15 +278,28 @@ pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Resu
 /// write ([`targets::KeptCode`]), as the export's [`targets::Report`].
 pub fn write_styled_to(site: &Site, dir: &Path, target: targets::Target, styles: Styles) -> Result<(Vec<OutFile>, targets::Report), WriteError> {
     let (files, report) = targets::export_report(site, target, styles).map_err(WriteError::Export)?;
+    write_files(dir, &files)?;
+    Ok((files, report))
+}
+
+/// Exports the site as a review draft ([`review`]) into `dir`, creating it and the folders of the files
+/// if needed, and returns the files written.
+pub fn write_review_to(site: &Site, dir: &Path, options: &ReviewOptions) -> Result<Vec<OutFile>, WriteError> {
+    let files = review(site, options).map_err(WriteError::Export)?;
+    write_files(dir, &files)?;
+    Ok(files)
+}
+
+fn write_files(dir: &Path, files: &[OutFile]) -> Result<(), WriteError> {
     std::fs::create_dir_all(dir).map_err(WriteError::Io)?;
-    for f in &files {
+    for f in files {
         let path = dir.join(&f.path);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(WriteError::Io)?;
         }
         std::fs::write(path, &f.contents).map_err(WriteError::Io)?;
     }
-    Ok((files, report))
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -348,6 +375,8 @@ struct PageBuild<'a> {
     /// The path of the element being built.
     path: Vec<usize>,
     mains: usize,
+    /// Building a review draft: questions stay and every mark is written (`docs/design.md` §14.4).
+    review: bool,
 }
 
 impl PageBuild<'_> {
@@ -356,11 +385,14 @@ impl PageBuild<'_> {
     /// (a review mark of the kind `Ask`) is no node at all: it is not published, nor is what is inside it,
     /// and it has no rules (`docs/design.md` §14.3).
     fn node(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<Option<ir::Node>, ExportError> {
-        if matches!(el.review, Some(ReviewMark::Ask { .. })) {
+        let ask = matches!(el.review, Some(ReviewMark::Ask { .. }));
+        if ask && !self.review {
             return Ok(None);
         }
         self.path.push(index);
         let done = match &el.tag {
+            // A question in a review draft is an element of its own, whatever it was drawn as.
+            _ if ask => self.build(el, parent, depth).map(ir::Node::Element),
             Tag::Island { .. } if depth > MAX_DEPTH => Err(ExportError::TooDeep(self.page.slug.clone())),
             Tag::Island { syntax, source } => Ok(ir::Node::Island { syntax: *syntax, source: source.clone(), path: self.path.clone() }),
             _ => self.build(el, parent, depth).map(ir::Node::Element),
@@ -384,14 +416,31 @@ impl PageBuild<'_> {
                 return Err(ExportError::BadBreakpoint(id.clone()));
             }
         }
-        let (tag, own) = self.tag(el)?;
+        // A question for the client (written only in a review draft) is an element that holds the question's
+        // words and nothing else, as the mark says.
+        let question = match (&el.review, self.review) {
+            (Some(ReviewMark::Ask { question, .. }), true) => Some(question),
+            _ => None,
+        };
+        let (tag, own) = match question {
+            Some(_) => (question_tag(&el.tag), Vec::new()),
+            None => self.tag(el)?,
+        };
         let class = self.css.rules_for(self.site, el, parent, self.bps)?;
         let mut attrs = Vec::with_capacity(own.len().saturating_add(1));
         if let Some(c) = class {
             attrs.push(("class".to_owned(), c));
         }
         attrs.extend(own);
+        if self.review
+            && let Some(mark) = &el.review
+        {
+            attrs.extend(review::mark_attrs(mark));
+        }
         let path = self.path.clone();
+        if let Some(question) = question {
+            return Ok(ir::ElementIr { tag, attrs, children: vec![ir::Node::Text(question.clone())], path, void: false });
+        }
         if tag == "img" {
             // An image has no content: its text and children are not part of the page.
             return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true });
@@ -492,6 +541,26 @@ impl PageBuild<'_> {
                 }
             }
         }
+    }
+}
+
+/// The element a question for the client is written as in a review draft: the tag it was drawn with
+/// when that holds words (a paragraph, a heading, a section), and a `div` for anything else (an image,
+/// a link, a table part, code).
+fn question_tag(tag: &Tag) -> &'static str {
+    match tag {
+        Tag::Header => "header",
+        Tag::Nav => "nav",
+        Tag::Section => "section",
+        Tag::Article => "article",
+        Tag::Aside => "aside",
+        Tag::Footer => "footer",
+        Tag::Heading(level) => heading_name(*level),
+        Tag::P => "p",
+        Tag::Li => "li",
+        Tag::Blockquote => "blockquote",
+        Tag::Figcaption => "figcaption",
+        _ => "div",
     }
 }
 

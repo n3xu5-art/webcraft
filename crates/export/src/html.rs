@@ -16,7 +16,16 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut files = Vec::with_capacity(ir.pages.len().saturating_add(1));
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
-        let head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &ir.head);
+        let mut head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &ir.head);
+        if !page.body_attrs.is_empty() {
+            // The head ends with the line `<body>`; the attributes go in its tag, so no line is added.
+            head.truncate(head.len().saturating_sub("<body>\n".len()));
+            head.push_str("<body");
+            for (name, value) in &page.body_attrs {
+                let _ = write!(head, " {name}=\"{}\"", Syntax::Html.escape(value));
+            }
+            head.push_str(">\n");
+        }
         let mut out =
             Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0, pre: false };
         for node in &page.body {

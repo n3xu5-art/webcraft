@@ -5,6 +5,8 @@
 //! elements deeper than [`MAX_DEPTH`] the same way export does. Per page, `NoMain` comes first,
 //! then `NoH1` or `SeveralH1`, then the rest in document order.
 
+use std::collections::BTreeSet;
+
 use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Mode, Page, ReviewMark, Site, Tag, Theme, contrast};
 use webcraft_style::{default_font_size, default_weight};
 
@@ -44,6 +46,10 @@ pub enum Problem {
     /// to start from, a picture slot on an element with text, a question with things inside it, a
     /// comment button on something that isn't a section. One per element; `path` is the element.
     MarkMisplaced { page: String, path: Vec<usize>, mark: MarkKind },
+    /// A section that asks for comments under a name another section on the page already uses
+    /// (`docs/design.md` §14.4): the layer keeps comments by that name, so the reader's answers
+    /// would be mixed up. One per section after the first; `path` is that section.
+    NoteLabelRepeated { page: String, path: Vec<usize>, label: String },
 }
 
 /// Which kind of review mark a [`Problem::MarkMisplaced`] is about.
@@ -90,6 +96,9 @@ impl std::fmt::Display for Problem {
                     "page {page:?} has a comment button on something that isn't a section; put it on a section, header, footer, main, article, aside, nav or box"
                 ),
             },
+            Problem::NoteLabelRepeated { page, .. } => {
+                write!(f, "page {page:?}: two sections on this page ask for comments with the same name; clients' answers would be mixed up")
+            }
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
                     Mode::Light => "light",
@@ -126,7 +135,7 @@ pub fn check(site: &Site) -> Vec<Problem> {
 }
 
 fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
-    let mut walk = Walk { site, page: &page.slug, mains: 0, h1s: 0, second_h1: None, previous: None, found: Vec::new() };
+    let mut walk = Walk { site, page: &page.slug, mains: 0, h1s: 0, second_h1: None, previous: None, labels: BTreeSet::new(), found: Vec::new() };
     // Light mode always; dark mode when the site has it. Each starts from the theme.
     let modes: &[Mode] = if site.has_dark_mode() { &[Mode::Light, Mode::Dark] } else { &[Mode::Light] };
     let root = Inherited {
@@ -176,12 +185,14 @@ struct Walk<'a> {
     second_h1: Option<Vec<usize>>,
     /// The level of the last heading seen, clamped to 1–6.
     previous: Option<u8>,
+    /// The labels of the comment buttons seen so far on the page.
+    labels: BTreeSet<&'a str>,
     found: Vec<Problem>,
 }
 
-impl Walk<'_> {
+impl<'a> Walk<'a> {
     /// Visits `el` (at `path`) at `depth` (body children are at depth 1), then its children.
-    fn element(&mut self, el: &Element, depth: usize, path: &mut Vec<usize>, from: &Inherited) {
+    fn element(&mut self, el: &'a Element, depth: usize, path: &mut Vec<usize>, from: &Inherited) {
         if depth > MAX_DEPTH {
             return;
         }
@@ -194,6 +205,11 @@ impl Walk<'_> {
             && let Some(kind) = misplaced(el, mark)
         {
             self.found.push(Problem::MarkMisplaced { page: self.page.to_owned(), path: path.clone(), mark: kind });
+        }
+        if let Some(ReviewMark::Note { label }) = &el.review
+            && !self.labels.insert(label.as_str())
+        {
+            self.found.push(Problem::NoteLabelRepeated { page: self.page.to_owned(), path: path.clone(), label: label.clone() });
         }
         if matches!(el.review, Some(ReviewMark::Ask { .. })) {
             // A question for the client is never published: no landmark, heading or contrast of it counts.

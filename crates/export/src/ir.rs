@@ -95,6 +95,8 @@ pub struct PageIr {
     /// The page's code, when it has any (`Page::code`): what a target of its syntax writes around
     /// the page's markup. Raw, never parsed.
     pub code: Option<PageCode>,
+    /// Attributes the page's `<body>` carries, raw: none, except in a review draft.
+    pub body_attrs: Vec<(String, String)>,
 }
 
 /// A node of a page's tree.
