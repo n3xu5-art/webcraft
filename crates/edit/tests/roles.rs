@@ -131,7 +131,6 @@ fn a_locked_element_is_changed_in_no_way() {
         Command::SetHeight { path: box_.clone(), length: Length::Fill },
         set_style(&LOCKED_BOX),
         Command::SetOverride { path: box_.clone(), breakpoint: "wide".into(), overrides: None },
-        Command::SetReviewMark { path: box_.clone(), mark: Some(ReviewMark::Note { label: "Comment".into() }) },
         Command::Delete { path: box_.clone() },
         Command::Duplicate { path: box_.clone() },
         Command::Move { path: box_.clone(), parent: vec![], index: 0 },
@@ -179,7 +178,6 @@ fn a_content_element_changes_its_words_pictures_and_links_and_nothing_else() {
         Command::SetWidth { path: path(&INTRO), length: Length::Fill },
         Command::SetHeight { path: path(&INTRO), length: Length::Fill },
         Command::SetOverride { path: path(&INTRO), breakpoint: "wide".into(), overrides: None },
-        Command::SetReviewMark { path: path(&INTRO), mark: None },
         Command::Delete { path: path(&INTRO) },
         Command::Duplicate { path: path(&INTRO) },
         Command::Move { path: path(&INTRO), parent: path(&FREE_BOX), index: 0 },
@@ -202,8 +200,49 @@ fn what_nobody_protected_is_free_to_change() {
     applied(&mut doc, Command::Add { parent: vec![], index: 2, element: Element::new(Tag::Section, "New section") });
     applied(&mut doc, Command::Delete { path: vec![2] });
     applied(&mut doc, Command::SetReviewMark { path: path(&FREE_TEXT), mark: Some(ReviewMark::Fill { id: "a".into(), label: "Confirm".into() }) });
-    // Site-wide settings with no role are not judged here.
-    applied(&mut doc, Command::SetTheme { theme: Theme::default() });
+    applied(&mut doc, Command::EditSite { name: "Renamed".into(), lang: "fr".into() });
+    applied(&mut doc, Command::MovePage { from: 0, to: 1 });
+    // Marks are review, not design: even a locked element may carry one.
+    applied(&mut doc, Command::SetReviewMark { path: path(&LOCKED_BOX), mark: Some(ReviewMark::Note { label: "Comment".into() }) });
+}
+
+fn island() -> Element {
+    Element::new(Tag::Island { syntax: webcraft_model::IslandSyntax::Jsx, source: "<A/>".into() }, "Code")
+}
+
+#[test]
+fn the_sites_colours_type_breakpoints_and_code_are_the_designers_while_handed_over() {
+    let wide = Breakpoint { id: "huge".into(), min_width: 1200.0 };
+    let code = webcraft_model::PageCode { syntax: webcraft_model::IslandSyntax::Jsx, source: "{/* webcraft:content */}".into() };
+    let commands = vec![
+        Command::SetTheme { theme: Theme::default() },
+        Command::AddFont { font: Font { id: "new".into(), name: "New".into(), families: Vec::new(), generic: Generic::Serif, files: Vec::new() } },
+        Command::RemoveFont { id: "head".into() },
+        Command::AddBreakpoint { breakpoint: wide },
+        Command::EditBreakpoint { id: "wide".into(), min_width: 900.0 },
+        Command::RemoveBreakpoint { id: "wide".into() },
+        Command::SetPageCode { page: 0, code: Some(code), group: None },
+        Command::Add { parent: path(&FREE_BOX), index: 0, element: island() },
+        Command::Add { parent: path(&FREE_BOX), index: 0, element: Element::new(Tag::Div, "Wrap").with_children(vec![island()]) },
+    ];
+    let mut handed = handed_over();
+    for command in &commands {
+        let sentence = refused(&mut handed, command.clone());
+        assert!(sentence.contains("part of the design") || sentence.starts_with("Code"), "{sentence}");
+    }
+    // A piece of code that is already there can't have its source changed either.
+    let mut with_code = site(true);
+    with_code.pages[0].body[1].children[4].children.push(island());
+    let mut doc = Document::new(with_code);
+    refused(&mut doc, Command::SetIsland { path: vec![1, 4, 1], source: "<B/>".into(), group: None });
+    // Not handed over, every one is allowed.
+    for command in commands {
+        let mut open = Document::new(site(false));
+        applied(&mut open, command);
+    }
+    let mut open = Document::new(site(false));
+    open.apply(Command::Add { parent: path(&FREE_BOX), index: 0, element: island() }).unwrap();
+    applied(&mut open, Command::SetIsland { path: vec![1, 4, 0], source: "<B/>".into(), group: None });
 }
 
 #[test]
@@ -429,6 +468,7 @@ fn protected(site: &Site) -> Vec<String> {
             if !el.role.is_free() {
                 let mut own = el.clone();
                 own.children = Vec::new();
+                own.review = None; // marks are review, not design
                 if el.role == Role::Content {
                     own.text = None;
                     own.tag = match &el.tag {

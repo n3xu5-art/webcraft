@@ -899,9 +899,13 @@ command against the roles of what it changes before changing anything (`crates/e
   becomes, handed over empties the undo history, so nobody can undo the designer's say-so.
 - **Refusals are sentences for the client,** such as "“Hero” is part of the design and is locked; ask the
   designer to change it." (`EditError::Protected`).
-- **Not judged:** commands about the whole site, which have no role: the page theme, fonts (other than renaming one a
-  protected element uses), breakpoints, the site's name and language, and a page's code. Whether they should be is
-  for the reviewer of this brief to say.
+- **Site-wide commands have no role, so while handed over they are the designer's outright** (no flag is needed
+  to refuse them): `SetTheme`, `AddFont` and `RemoveFont`, every breakpoint command, `SetPageCode`, `SetIsland`,
+  and an `Add` whose tree holds code. Sentences: "The site's colours and type are part of the design; ask the
+  designer to change them." and "Code can only be added or changed by the designer; ask the designer." Colours
+  stay governed by their own roles. Still allowed: the site's name and language (`EditSite`), moving, adding, renaming
+  and removing pages (the protected-link and protected-element rules still apply), and `SetReviewMark`, since
+  marks are review, not design.
 
 ### 14.7 Order
 

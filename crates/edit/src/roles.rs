@@ -14,8 +14,10 @@
 //!   own say-so ([`Command::SetRole`] has the rule); no command may carry a new role in with it.
 //!
 //! Every refusal is a sentence for someone who has never seen a web page's source: it says what is
-//! protected and that the designer is the one to ask. Site-wide settings that have no role (the page
-//! theme, the fonts, breakpoints, the site's name, a page's code) are not judged here.
+//! protected and that the designer is the one to ask. Site-wide settings that have no role are the
+//! designer's outright while handed over: the page theme, adding or removing fonts, every breakpoint
+//! command, a page's code, an island's source and adding an island. The site's name and language, page
+//! order and review marks stay open.
 
 use webcraft_model::{Element, Href, Paint, Role, Site, Tag};
 
@@ -32,6 +34,9 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
     let el = |path: &[usize]| at(body, path);
     match command {
         Command::Add { parent, element, .. } => {
+            if holds_island(element) {
+                return Err(code_is_the_designers());
+            }
             list_free(body, parent)?;
             no_new_roles(holds_role(element))
         }
@@ -59,9 +64,17 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetHeight { path, .. }
         | Command::SetStyle { path, .. }
         | Command::SetOverride { path, .. }
-        | Command::SetDrawn { path, .. }
-        | Command::SetIsland { path, .. }
-        | Command::SetReviewMark { path, .. } => el(path).map_or(Ok(()), own_free),
+        | Command::SetDrawn { path, .. } => el(path).map_or(Ok(()), own_free),
+        // Marks are review, not design: anyone may set one.
+        Command::SetReviewMark { .. } => Ok(()),
+        // Code, and the site's colours, type and breakpoints, have no role: while handed over they are the designer's.
+        Command::SetIsland { .. } | Command::SetPageCode { .. } => Err(code_is_the_designers()),
+        Command::SetTheme { .. } | Command::AddFont { .. } | Command::RemoveFont { .. } => {
+            Err(protected("The site's colours and type are part of the design; ask the designer to change them.".to_owned()))
+        }
+        Command::AddBreakpoint { .. } | Command::EditBreakpoint { .. } | Command::RemoveBreakpoint { .. } => {
+            Err(protected("How the site changes with the width of the screen is part of the design; ask the designer to change it.".to_owned()))
+        }
         Command::SetLayout { path, .. } => match el(path) {
             Some(e) => {
                 own_free(e)?;
@@ -77,15 +90,7 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
             }
             None => Ok(()),
         },
-        Command::SetPageCode { .. }
-        | Command::AddBreakpoint { .. }
-        | Command::EditBreakpoint { .. }
-        | Command::RemoveBreakpoint { .. }
-        | Command::AddFont { .. }
-        | Command::RemoveFont { .. }
-        | Command::SetTheme { .. }
-        | Command::EditSite { .. }
-        | Command::MovePage { .. } => Ok(()),
+        Command::EditSite { .. } | Command::MovePage { .. } => Ok(()),
         Command::AddPage { page, .. } => no_new_roles(page.body.iter().any(holds_role)),
         Command::EditPage { index, slug, .. } => match doc.site.pages.get(*index) {
             Some(page) if page.slug != *slug && locked_link_to(&doc.site, &page.slug) => Err(protected(
@@ -138,6 +143,22 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
             }
         }
     }
+}
+
+fn code_is_the_designers() -> EditError {
+    protected("Code can only be added or changed by the designer; ask the designer.".to_owned())
+}
+
+/// Whether `el` or anything inside it is a piece of code.
+fn holds_island(el: &Element) -> bool {
+    let mut stack = vec![el];
+    while let Some(e) = stack.pop() {
+        if matches!(e.tag, Tag::Island { .. }) {
+            return true;
+        }
+        stack.extend(e.children.iter());
+    }
+    false
 }
 
 fn protected(sentence: String) -> EditError {
