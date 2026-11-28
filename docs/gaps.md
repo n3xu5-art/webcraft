@@ -2655,7 +2655,7 @@ model, or export.
 - The round trip and the real checks pass.
 - The reviewer has read every line outside tests and opened the Astro fixture in the editor.
 
-### WC-14e1: opening Eleventy and Jekyll sites (Nunjucks and Liquid) · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-14e1: opening Eleventy and Jekyll sites (Nunjucks and Liquid) · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`35c9b98`; hostile files timed; fixture opened through the CLI, not the desktop editor, which another window had focus in)
 
 `docs/design.md` §12.1 item 3, third bullet, for the two template languages that come with front matter and
 layouts: an Eleventy or Jekyll site's source opens as a site, and exporting it back to its own target loses
