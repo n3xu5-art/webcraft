@@ -13,7 +13,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{camel, coded, content, file, framing, layout, lines, part_stems, parts, stylesheet, unique};
+use super::{AtMarker, camel, coded, content, extends, file, framing, layout, lines, part_stems, parts, stylesheet, unique};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -50,8 +50,10 @@ Put the folders `templates` and `static` where askama looks for them (`templates
     );
     for page in &ir.pages {
         // A page with Jinja code is that code with the page's markup at its marker: it extends and fills
-        // blocks as it likes.
-        let text = match coded(page, syntax)? {
+        // blocks as it likes. When it extends, the base draws the shared parts and the marker holds the page's
+        // own content; with no `extends` there is no layout, so the marker holds the whole body.
+        let at = if page.code.as_ref().is_some_and(|c| extends(&c.source)) { AtMarker::Own } else { AtMarker::Body };
+        let text = match coded(page, syntax, at)? {
             Some(code) => code,
             None => {
                 let mut text =

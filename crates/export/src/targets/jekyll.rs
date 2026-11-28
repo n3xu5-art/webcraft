@@ -3,13 +3,13 @@
 //! - `_config.yml`: the site's title;
 //! - `_layouts/default.html`: the head, the parts before the content, `{{ content }}`, the parts after;
 //! - `_includes/<part>.html`: one per shared part;
-//! - `<slug>.html` per page: front matter (`layout: default`, `title`) and the page's own content (a
-//!   page keeps its own path, so `about.html` builds to `about.html`);
+//! - `<slug>.html` per page: front matter (`layout: default`, `title`) and the page's own content, or the page's code with that
+//!   content at its marker (a page keeps its own path, so `about.html` builds to `about.html`);
 //! - `style.css`, which has no front matter and so is copied as it is.
 //!
 //! Delimiters in the designer's text are neutralised by [`Syntax::Liquid`].
 
-use super::{coded, content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
+use super::{AtMarker, coded, content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -31,9 +31,9 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["_includes/", &stem, ".html"].concat(), text));
     }
     for page in &ir.pages {
-        if let Some(code) = coded(page, syntax)? {
-            // The page's code says its own layout; the front matter only makes Jekyll read the file.
-            let mut text = String::from("---\n");
+        if let Some(code) = coded(page, syntax, AtMarker::Own)? {
+            // The layout draws the shared parts; the code holds the page's own content at its marker.
+            let mut text = String::from("---\nlayout: default\n");
             text.push_str(&["title: ", &quoted(&page.title), "\n---\n"].concat());
             text.push_str(&code);
             out.push(file(page.file.clone(), text));

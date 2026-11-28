@@ -365,19 +365,41 @@ pub(crate) fn content_in(page: &PageIr, syntax: Syntax, levels: usize) -> Result
     html::fragment(nodes, syntax, &page.slug, levels)
 }
 
+/// What a page's code holds at its marker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AtMarker {
+    /// The page's whole body: the page is mounted alone (the Vite targets), or the code has no layout.
+    Body,
+    /// The page's own content, the body without the shared parts: a layout around the page draws them
+    /// (`docs/design.md` §12.5).
+    Own,
+}
+
 /// A page's code written around its markup, when it is code of `syntax`'s own: the code's text with
-/// the one marker line replaced by the page's whole body written in `syntax`, each line of it indented as
+/// the one marker line replaced by the page's markup written in `syntax` (`at`), each line of it indented as
 /// the marker was. Every other line is the code's, as it is. `None` when the page has no code or has
 /// another syntax's (the target writes its usual page; [`kept_code`] reports it). The code is text and
 /// is never read beyond finding its marker line.
-pub(crate) fn coded(page: &PageIr, syntax: Syntax) -> Result<Option<String>, ExportError> {
+pub(crate) fn coded(page: &PageIr, syntax: Syntax, at: AtMarker) -> Result<Option<String>, ExportError> {
     let Some(code) = page.code.as_ref().filter(|code| syntax.writes(code.syntax)) else {
         return Ok(None);
     };
-    let marker = code.syntax.marker();
-    let markup = html::fragment(&page.body, syntax, &page.slug, 0)?;
-    let mut out = String::with_capacity(code.source.len().saturating_add(markup.len()));
-    for line in code.source.lines() {
+    let markup = at_marker(page, syntax, at)?;
+    Ok(Some(splice(&code.source, code.syntax.marker(), &markup)))
+}
+
+/// The markup a page's code holds at its marker.
+fn at_marker(page: &PageIr, syntax: Syntax, at: AtMarker) -> Result<String, ExportError> {
+    match at {
+        AtMarker::Body => html::fragment(&page.body, syntax, &page.slug, 0),
+        AtMarker::Own => content_in(page, syntax, 0),
+    }
+}
+
+/// `source` with its marker line replaced by `markup`, each line indented as the marker was.
+fn splice(source: &str, marker: &str, markup: &str) -> String {
+    let mut out = String::with_capacity(source.len().saturating_add(markup.len()));
+    for line in source.lines() {
         if line.trim() == marker {
             let lead = line.get(..line.len().saturating_sub(line.trim_start().len())).unwrap_or("");
             for markup_line in markup.lines() {
@@ -394,7 +416,79 @@ pub(crate) fn coded(page: &PageIr, syntax: Syntax) -> Result<Option<String>, Exp
             out.push('\n');
         }
     }
-    Ok(Some(out))
+    out
+}
+
+/// Whether `code` holds an `{% extends %}` tag: `{%`, then any of `-`, `+`, `~` and spaces, then the
+/// word `extends`. Only that is looked for; the code is never read further.
+pub(crate) fn extends(code: &str) -> bool {
+    let mut rest = code;
+    while let Some(at) = rest.find("{%") {
+        let after = rest.get(at.saturating_add(2)..).unwrap_or("");
+        let tag = after.trim_start_matches(|c: char| matches!(c, '-' | '+' | '~') || c.is_whitespace());
+        if let Some(word) = tag.strip_prefix("extends")
+            && !word.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
+/// An Astro page's code split at its front matter: the lines between the `---` fences (`None` when
+/// the code has none) and the rest, the page's markup. `None` altogether when a fence is opened and
+/// never closed: the text can't be told apart then.
+pub(crate) fn astro_parts(source: &str) -> Option<(Option<&str>, &str)> {
+    let mut lines = source.split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end() != "---" {
+        return Some((None, source));
+    }
+    let mut at = first.len();
+    for line in lines {
+        let next = at.saturating_add(line.len());
+        if line.trim_end() == "---" {
+            return Some((Some(source.get(first.len()..at)?), source.get(next..)?));
+        }
+        at = next;
+    }
+    None
+}
+
+/// Whether Astro markup holds an `<html` element's start tag: the page is a document of its own.
+pub(crate) fn has_html_element(markup: &str) -> bool {
+    let lower = markup.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(at) = rest.find("<html") {
+        let after = rest.get(at.saturating_add(5)..).unwrap_or("");
+        if after.is_empty() || after.starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/') {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
+/// An Astro page with code, written inside the `Base` layout; `None` when the page is a document of its
+/// own (its markup holds `<html>`) or has no usable code, and is written as before.
+pub(crate) fn astro_coded(page: &PageIr, syntax: Syntax) -> Result<Option<String>, ExportError> {
+    let Some(code) = page.code.as_ref().filter(|code| syntax.writes(code.syntax)) else {
+        return Ok(None);
+    };
+    let Some((front, markup)) = astro_parts(&code.source) else {
+        return Ok(None);
+    };
+    if has_html_element(markup) {
+        return Ok(None);
+    }
+    let mut text = String::from("---\nimport Base from '../layouts/Base.astro';\n");
+    text.push_str(front.unwrap_or(""));
+    text.push_str("---\n");
+    text.push_str(&["<Base title=\"", &syntax.escape(&page.title), "\">\n"].concat());
+    text.push_str(&splice(markup, code.syntax.marker(), &content_in(page, syntax, 0)?));
+    text.push_str("</Base>\n");
+    Ok(Some(text))
 }
 
 /// Each part of the site written in `syntax`, as its own file's text, with the file stem it is

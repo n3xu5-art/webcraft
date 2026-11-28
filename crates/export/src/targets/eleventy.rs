@@ -10,7 +10,7 @@
 //!
 //! Delimiters in the designer's text are neutralised by [`Syntax::Nunjucks`].
 
-use super::{coded, content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
+use super::{AtMarker, coded, content, extends, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -32,9 +32,11 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["_includes/parts/", &stem, ".njk"].concat(), text));
     }
     for page in &ir.pages {
-        if let Some(code) = coded(page, syntax)? {
-            // The page's code says its own layout (`extends`); only what Eleventy needs to name the file is added.
-            let mut text = String::from("---\n");
+        if let Some(code) = coded(page, syntax, AtMarker::Own)? {
+            // The layout draws the shared parts, and the code holds the page's own content at its marker.
+            // Code that `extends` names its own layout; Eleventy would apply a front-matter one as well.
+            let own = page.code.as_ref().is_some_and(|c| extends(&c.source));
+            let mut text = String::from(if own { "---\n" } else { "---\nlayout: layouts/base.njk\n" });
             text.push_str(&["title: ", &quoted(&page.title), "\n"].concat());
             text.push_str(&["permalink: /", &page.file, "\n---\n"].concat());
             text.push_str(&code);

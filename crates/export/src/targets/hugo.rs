@@ -15,7 +15,7 @@
 //! Delimiters in the designer's text are neutralised by [`Syntax::Hugo`]. A site with no page called
 //! `index` still gets the home page Hugo always builds, with the shared parts and nothing between.
 
-use super::{coded, content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
+use super::{AtMarker, coded, content, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -52,9 +52,10 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     }
     for page in &ir.pages {
         let mut text = ["+++\ntitle = ", &quoted(&page.title), "\n"].concat();
-        if let Some(code) = coded(page, syntax)? {
+        if let Some(code) = coded(page, syntax, AtMarker::Own)? {
             // Hugo renders templates from `layouts/`, not from content: the page's code is its own
-            // template, chosen by the front matter's `layout` (the home page's is `layouts/index.html`).
+            // template, chosen by the front matter's `layout` (the home page's is `layouts/index.html`). The
+            // base wraps it, so the page's own content stands at its marker.
             let layout = ["page-", &page.slug].concat();
             if page.slug == "index" {
                 out.retain(|f| f.path != "layouts/index.html");

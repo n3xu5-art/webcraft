@@ -6,7 +6,10 @@
 //!   after;
 //! - `src/components/<Part>.astro`: one per shared part;
 //! - `src/pages/<slug>.astro` per page: the layout around the page's own content, with the title passed
-//!   as a quoted string constant of the page's front matter;
+//!   as a quoted string constant of the page's front matter. A page with code of its own is its code's
+//!   front matter (with the layout's import first) and its markup inside `<Base title="…">`, the page's own
+//!   content at the marker; a code that holds an `<html>` element is a document of its own and is written
+//!   with the whole body, as the code says;
 //! - `public/style.css`.
 //!
 //! Astro reads `{` and `}` as an expression, so [`Syntax::Astro`] writes both as character
@@ -14,7 +17,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{camel, coded, content, file, framing, layout, part_stems, parts, quoted, stylesheet, unique};
+use super::{AtMarker, astro_coded, camel, coded, content, file, framing, layout, part_stems, parts, quoted, stylesheet, unique};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile, stem_of};
@@ -52,7 +55,13 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["src/components/", name, ".astro"].concat(), text));
     }
     for page in &ir.pages {
-        if let Some(text) = coded(page, syntax)? {
+        // A page with code and a layout: the layout wraps the code's markup, which holds the page's own content.
+        // A page whose markup is a document of its own is written as the code says, with its whole body.
+        if let Some(text) = astro_coded(page, syntax)? {
+            out.push(file(["src/pages/", &page.slug, ".astro"].concat(), text));
+            continue;
+        }
+        if let Some(text) = coded(page, syntax, AtMarker::Body)? {
             out.push(file(["src/pages/", &page.slug, ".astro"].concat(), text));
             continue;
         }

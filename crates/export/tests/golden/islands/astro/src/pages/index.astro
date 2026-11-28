@@ -1,11 +1,10 @@
 ---
+import Base from '../layouts/Base.astro';
 const count = 5;
 ---
+<Base title="Home">
 <div>
   <p>Count {count}</p>
-  <header>
-    <p>Shared header</p>
-  </header>
   <main>
     <h1>Island site</h1>
     <ul>
@@ -21,3 +20,4 @@ const count = 5;
     </ul>
   </main>
 </div>
+</Base>

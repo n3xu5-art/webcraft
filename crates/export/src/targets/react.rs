@@ -18,7 +18,7 @@
 //! are character references, which JSX decodes in text and in attribute strings.
 
 use super::vite::{self, Stack, TypeScript, component_path};
-use super::{Target, coded, component_names, content_in, file, framing, parts_in, typescript};
+use super::{AtMarker, Target, coded, component_names, content_in, file, framing, parts_in, typescript};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -78,7 +78,7 @@ pub(super) fn jsx_files(ir: &SiteIr, syntax: Syntax, stack: &Stack, children: &s
         out.push(file(component_path("src/components/", name, ext), body));
     }
     for (page, name) in ir.pages.iter().zip(&page_names) {
-        if let Some(text) = coded(page, syntax)? {
+        if let Some(text) = coded(page, syntax, AtMarker::Body)? {
             // The page's own code is the whole component; it brings its own layout, if any.
             out.push(file(component_path("src/pages/", name, ext), text));
             continue;

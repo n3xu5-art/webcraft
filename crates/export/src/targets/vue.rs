@@ -15,7 +15,7 @@
 //! plain export.
 
 use super::vite::{self, Stack, component_path};
-use super::{coded, component_names, content_in, file, framing, parts_in};
+use super::{AtMarker, coded, component_names, content_in, file, framing, parts_in};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -57,7 +57,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(component_path("src/components/", name, "vue"), ["<template>\n", &text, "</template>\n"].concat()));
     }
     for (page, name) in ir.pages.iter().zip(&page_names) {
-        if let Some(text) = coded(page, syntax)? {
+        if let Some(text) = coded(page, syntax, AtMarker::Body)? {
             out.push(file(component_path("src/pages/", name, "vue"), text));
             continue;
         }
