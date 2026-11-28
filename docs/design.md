@@ -618,6 +618,18 @@ among the elements, and **page code** around them.
   front matter, unless the markup is an `<html>` document of its own. The Vite targets mount each page alone and
   write the whole body, as before. The importer follows a layout's body wherever export puts one, so round trips
   hold.
+  *As built (WC-14e3, 2026-11-28):* `coded` takes what stands at the marker (`AtMarker::Own` for the five template
+  targets, `Body` for the Vite ones). The `extends` tag is found by scanning for `{%`, optional `-+~` and spaces, then
+  the word. Astro's page is the code's front matter with the layout's import on its first line, then
+  `<Base title="…">` (the title as attribute text), the code's markup with the own content at the marker, and
+  `</Base>`; a code whose markup holds an `<html` start tag, or whose front-matter fence is never closed, is written
+  as before. On import, an Eleventy or askama page that extends, and a Hugo page that is its own template, are read
+  through their layout's body (`baseof.html` for Hugo) as every other page is, and an Astro page with code whose
+  markup is its layout's tag has the front matter (less the layout's import and the `const`s only the layout takes)
+  as its code, with the marker where the tag's children are (inside a lone `div` among them, as the rule is
+  elsewhere); the tag itself is not in the code. The code is the developer's own and is
+  never read further: an askama page's code with no `{% block title %}` has no title, and a Hugo template with no
+  `{{ define "main" }}` is not wrapped by the base (Hugo wraps only templates that define blocks).
 - **Content rules:** an island may stand wherever an element may, except in an image; what it holds
   can't be checked, so the check treats it as opaque, and Problems lists each island once ("code
   WebCraft can't check").
