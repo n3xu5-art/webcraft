@@ -3247,7 +3247,7 @@ schema; add a crate.
 **Done when:** `cargo xtask ci` passes with every golden unchanged, and the reviewer has read every line of the
 model and `Document::apply` changes.
 
-### WC-16b: the review build and the feedback layer · Sonnet (every line outside tests reviewed by the strongest model; the reviewer drives the draft in a browser)
+### WC-16b: the review build and the feedback layer · Sonnet (every line outside tests reviewed by the strongest model; the reviewer drives the draft in a browser) · **done** (`487ebe8`; driven in the browser: gate, blank, answer, comment, upload, send and save, by keyboard; snapshots validate). **Follow-up:** the prototype's blanks are inline `span`s, which the model can't hold until it has inline content (§7), so they don't come back as marks
 
 `docs/design.md` §14.3–§14.4: a site with review marks (WC-16a) exported as a **review draft**. The draft is
 plain pages with the marks as hooks, a gate, and a feedback layer that sends notes to a host or saves them as a
