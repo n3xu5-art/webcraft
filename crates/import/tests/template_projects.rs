@@ -630,6 +630,11 @@ fn hostile_files_of_the_largest_size_open_or_are_refused_quickly() {
         ("a string that never closes", format!("{{{{ \"{}", "a".repeat(120_000))),
         ("many blocks, each balanced", "{% if a %}<b>x</b>{% endif %}".repeat(4_000)),
         ("many elements with regions in their tags", "<a href=\"{{x}}\">y</a>".repeat(5_000)),
+        ("one start tag holding 24,000 regions", format!("<a {}>x</a>", "{{a}}".repeat(24_000))),
+        ("many comments that hold regions", "<!-- {{a}} -->".repeat(8_000)),
+        ("200 open blocks around many small elements", format!("{}{}{}", "{%if%}".repeat(200), "<i>x</i>".repeat(10_000), "{%endif%}".repeat(200))),
+        ("200 open blocks around closing tags", format!("<b>{}{}{}</b>", "{%if%}".repeat(200), "</i>".repeat(10_000), "{%endif%}".repeat(200))),
+        ("many else tags in one block", format!("{{%if a%}}{}{{%endif%}}", "{%else%}".repeat(12_000))),
         ("a long text with one tag per line", "<p>text</p>\n".repeat(10_000)),
     ];
     for (what, text) in cases {

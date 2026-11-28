@@ -161,7 +161,7 @@ fn a_footer_shared_by_every_page_goes_after_the_content() {
     let eleventy = export_target(&s, Target::Eleventy).expect("exports");
     let layout = contents(&eleventy, "_includes/layouts/base.njk");
     assert!(
-        layout.contains("<body>\n{% include \"parts/top.njk\" %}\n{{ content | safe }}\n{% include \"parts/footer.njk\" %}\n</body>"),
+        layout.contains("<body>\n{% include \"parts/top.njk\" %}\n{% block content %}{{ content | safe }}{% endblock %}\n{% include \"parts/footer.njk\" %}\n</body>"),
         "{layout}"
     );
     assert_eq!(contents(&eleventy, "two.html").lines().last(), Some("<main>two</main>"));
@@ -186,7 +186,7 @@ fn a_site_with_nothing_shared_still_gets_a_layout_holding_the_whole_body() {
         );
     }
     let eleventy = export_target(&s, Target::Eleventy).expect("exports");
-    assert!(contents(&eleventy, "_includes/layouts/base.njk").contains("<body>\n{{ content | safe }}\n</body>"));
+    assert!(contents(&eleventy, "_includes/layouts/base.njk").contains("<body>\n{% block content %}{{ content | safe }}{% endblock %}\n</body>"));
 }
 
 #[test]
