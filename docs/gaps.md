@@ -3247,6 +3247,132 @@ schema; add a crate.
 **Done when:** `cargo xtask ci` passes with every golden unchanged, and the reviewer has read every line of the
 model and `Document::apply` changes.
 
+### WC-16b: the review build and the feedback layer · Sonnet (every line outside tests reviewed by the strongest model; the reviewer drives the draft in a browser)
+
+`docs/design.md` §14.3–§14.4: a site with review marks (WC-16a) exported as a **review draft**. The draft is
+plain pages with the marks as hooks, a gate, and a feedback layer that sends notes to a host or saves them as a
+file. Opening the prototype's drafts reads their hooks back as marks. Reading notes back into the document is
+WC-16c, and publishing is WC-16d.
+
+**Before you start:** re-read the queue row, and claim it if no one has.
+
+**Decided here:**
+- **The draft is plain HTML** whatever the site's final target: it is for reading and answering, not for building.
+- **Marks are written as `data-` attributes,** never classes, so the designer's classes and rules stay as they are:
+  - `data-review="fill" data-review-id data-review-label`;
+  - `data-review="ask" data-review-id` on the element that holds the question;
+  - `data-review-note="<label>"`;
+  - `data-review="slot" data-review-id data-review-label data-review-ratio="4/5"`.
+- **The layer:** `review/review.js` and `review/review.css`, linked from every page of the draft. All its classes
+  are prefixed `wcr-`.
+  - It is the prototype's `WebDev/p0rkch0p/public/shared/draft.js` and `draft.css`, rewritten to read these
+    attributes. Nova wrote them and directed this move (11-28), so they take WebCraft's licence.
+  - They are output files kept in `crates/export/assets/review/`, written as they are: they are output, not the
+    app (§14.4).
+  - No library, no build step, no network beyond the notes and uploads addresses.
+- **The notes contract** is the prototype's, with two addresses the draft is built with, so each host chooses
+  its own paths:
+  - `PUT <uploads>?name=<file>&note=<text>` with the file as the body, answered with `{ "key": "…" }`;
+  - `POST <notes>` with the snapshot as JSON, answered with `{ "ok": true }`;
+  - both carry the header `X-Review-Key: <gate word>` when there is one.
+
+  Hosts implement it: the Cloudflare provider in WC-16d, and n3xu5 in RS-118 to RS-124. n3xu5-rs
+  `docs/design/MEMBER-SITES.md` §8 uses `/_n3xu5/notes` and `/_n3xu5/uploads`, which fits this. Its upload answer,
+  `{"upload": u}`, was asked on 11-28 to become `{"key": …}`.
+- **The snapshot** is published as `docs/schema/review-notes.schema.json`:
+
+  ```
+  {
+    "format": "webcraft-review-notes",
+    "version": 1,
+    "site": <slug>,
+    "page": <slug>,
+    "sentAt": <RFC 3339>,
+    "name": <text>,
+    "general": <text>,
+    "fills": { <id>: <text> },
+    "answers": { <id>: <text> },
+    "notes": { <label>: <text> },
+    "uploads": [ { "slot": <id>?, "name": <file name>, "note": <text>, "key": <text>? or "data": <data URL>? } ]
+  }
+  ```
+
+  It carries every limit: text 20,000 characters each, 200 entries per map, 50 uploads. Notes are keyed by their
+  label, so the check (step 5) warns when two notes on a page share one.
+- **With no `notes` address,** the dock's button is "Save my notes". It downloads the snapshot as a file (uploads as
+  data URLs, at most 25 MB together; anything beyond is listed by name, with "please email these too"), and the
+  help text says to email the file to the designer.
+
+1. **Export:** `export::review(site, &ReviewOptions { gate: Option<String>, notes: Option<String>, uploads: Option<String> })`
+   returns the draft's files.
+   - It is the plain HTML export plus the marks' attributes, an `Ask`'s element written in the place its mark
+     holds (live export leaves it out), the two layer files, a `<link>` and a `<script defer>` on every page, and
+     `data-review-site`, `data-review-notes`, `data-review-uploads` and `data-review-gate` on `<body>`.
+   - Each address must be an `https:` URL, an `http://localhost` or `127.0.0.1` URL, or a path on the draft's
+     own site (`/…`). Anything else is an `ExportError` with a sentence. `uploads` without `notes` is refused.
+   - Label and question text goes through the writer's attribute escaping.
+   - Live export is unchanged: every golden stays as it is.
+2. **The layer.** As the prototype does, it gives:
+   - a yellow click-to-type blank where the guess stays if untouched;
+   - a question box with an answer field;
+   - a comment button on each noted section;
+   - a photo or video slot, with an upload progress bar;
+   - a dock with Help, Preview (hides the layer), a count of notes and Send/Save;
+   - the gate: a shared word, theatre and not security, and the help says so to the designer, not the client;
+   - autosave in the browser, each send a full snapshot.
+
+   **Accessibility** (house rules, WCAG 2.2 AA, as for the apps):
+   - every control reachable and usable by keyboard, in reading order;
+   - each blank, answer and comment field named by its label;
+   - the dock a labelled landmark;
+   - dialogs (help, send, comment) with `role="dialog"`, `aria-modal`, focus moved in, kept in, and returned on
+     close, and Esc closing;
+   - saving and sending announced through a polite live region;
+   - contrast at least 4.5:1 for text and 3:1 for controls and focus, in light and dark (`prefers-color-scheme`);
+   - no animation under `prefers-reduced-motion`;
+   - slots that can be filled without dragging.
+
+   Strings are in one object at the top of the script, in plain English, ready for translation.
+3. **CLI:** `webcraft-cli export --review [--notes <url>] [--uploads <url>] [--gate <word>] <site> <dir>`. Draft folders are
+   written as other exports are.
+4. **Editor:** the Export dialog's target list gains "Review draft", with optional fields for the notes address, the uploads address and the shared word, through the same function. It gets a kittest by keyboard: roles, names, focus.
+5. **Check:** two notes on one page with the same label is a warning ("Two sections on this page ask for
+   comments with the same name; clients' answers would be mixed up.").
+6. **Import:** the HTML importer reads hooks back as marks, in `page::read`'s element mapping (one way):
+   - the prototype's hooks: `class="fill"`, `"ask"` and `"slot"` with `data-id`, `data-label` and
+     `data-ratio`, and `data-note`;
+   - this draft's `data-review*` attributes.
+
+   The layer's own `<link>`, `<script>` and gate are dropped, the hooks' classes are not kept as classes, and a
+   hook that breaks WC-16a's rules (a bad id, a duplicate) is reported and left out. A review draft opened again
+   gives back the same site.
+7. **Tests:**
+   - a golden folder `crates/export/tests/golden/review/`: a marked copy of the slice site, with and without addresses;
+   - export refusals: a bad address, uploads without notes, a label holding quotes and `<` escaped;
+   - live export of the marked site equal to the unmarked one's, apart from the Ask;
+   - the snapshot schema blessed, and a sample snapshot validated against it;
+   - import round trip: the review draft opened gives back the marked site;
+   - a clean-room fixture page under `crates/import/tests/` written with the prototype's hooks (ours, not copied
+     from p0rkch0p's pages, which hold the family's own text) opens with its marks;
+   - a proptest: any text as a label or question exports and imports back the same.
+
+   **Real check** (ignored, `WEBCRAFT_BUILD_TARGETS=1`):
+   - a test-only server (`std::net`, in the test file) serves the draft of the fixture and records `send` and
+     `upload`;
+   - the test checks the files it serves, and the reviewer opens it in a browser and fills a blank, answers a
+     question, comments, uploads a photo and sends;
+   - the test then validates the recorded snapshot against the schema;
+   - the same with no addresses: "Save my notes" gives a file that validates.
+
+**Don't:** read notes back into the document (WC-16c); publish (WC-16d); add a crate; add a JavaScript library
+or build step; change live export or any existing golden; copy the family's page text into the repo.
+
+**Done when:**
+- `cargo xtask ci` passes, with only the new `golden/review/` added.
+- The import round trip holds.
+- The reviewer has read every line outside tests (the layer's JavaScript and CSS included), driven the draft in a
+  browser by keyboard and by pointer, and the recorded and saved snapshots validate.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
