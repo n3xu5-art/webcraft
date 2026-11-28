@@ -3169,6 +3169,78 @@ numbers, stamps, buttons and the logo. Bless the demo (`WEBCRAFT_BLESS=1 cargo t
 webcraft-export --test presets`), read the diff, and move those lines of the README from "needs"
 to "holds".
 
+### WC-16: review, handoff and keeping a site · designed (`docs/design.md` §14)
+
+Nova's direction (11-28): the feedback layer of her parents' draft sites (`WebDev/p0rkch0p`) belongs in WebCraft.
+WebCraft and the sites it hands over must also be workable by the clients' own Claude (Claude Desktop beside
+WebCraft) as non-technical people. Drafts come first and the client approves; hosting starts with Cloudflare and
+n3xu5 and grows to as many hosts as possible. §14.7 has the order. Each brief is written when the one before
+lands.
+
+### WC-16a: review marks and edit roles in the core crates · Sonnet (the model and `Document::apply` changes reviewed by the strongest model)
+
+`docs/design.md` §14.3 and §14.6, "Who may change what": the data everything else in WC-16 stands on. Nothing
+here touches the editor beyond compiling, writes a review build, or publishes.
+
+**May change:** `crates/model/` (marks and roles), `crates/edit/` (commands and their checks), `crates/export/`
+(the check rules, and keeping marks out of live output), `crates/mcp/` and `docs/schema/` (re-blessed),
+`crates/ui/` only to compile, and tests. Not the golden files: no site there has a mark, so no output changes.
+
+**Read first:** `docs/design.md` §2, §11.2, §14; `crates/model/src/` (`Element`, `Page`, how `Tag::Island` was
+added in WC-14b1, the model's version and migration); `crates/edit/src/command.rs` and `Document::apply`;
+`crates/export/src/check.rs`; `crates/mcp/` (how the schemas are built and blessed).
+
+1. **Marks:** `Element.review: Option<ReviewMark>`, where `ReviewMark` is one of:
+   - `Fill { id, label }`;
+   - `Ask { id, question }`;
+   - `Note { label }`;
+   - `Slot { id, label, ratio: Option<(u16, u16)> }`.
+
+   Serde uses camelCase and the tag `kind`. An `id` is 1–64 characters of `a-z`, `0-9` and `-`. A `label` and a
+   `question` are 1–500 characters of plain text. Rules, each a check error with a sentence:
+   - an `id` is unique within its page;
+   - a `Fill` sits on an element with text;
+   - a `Slot` sits on an image or an element with no text;
+   - an `Ask` element has no children (its question is its content);
+   - a `Note` sits on a section-like element (`section`, `header`, `footer`, `main`, `article`, `aside`, `nav`,
+     or a `div`).
+
+   Invalid states stay unrepresentable where the types can do it; the rest are checked.
+2. **Edit roles:** `Element.role: Role` and `Token.role: Role`, where `Role` is `Free` (the default, omitted in
+   the file), `Content` or `Locked`. A site-level `handover: bool` (default false) turns them on.
+   - With `handover` off, roles change nothing.
+   - With `handover` on, `Document::apply` refuses a command that changes:
+     - a `Locked` element or token in any way;
+     - a `Content` element's anything but its text, an image's source and alt text, and a link's target.
+
+     A refusal is an `ApplyError` carrying the reason in a plain sentence, such as "The layout of this section is
+     part of the design; ask the designer to change it." The sentence names no technical term.
+   - A command that sets roles or `handover` is refused while `handover` is on, unless it comes with the
+     designer's flag. That flag is an argument of the command that the MCP server never sets: agents can't
+     unlock a design.
+3. **Commands:** `SetReviewMark { path, mark: Option<ReviewMark> }`, `SetRole { path, role }`,
+   `SetTokenRole { name, role }` and `SetHandover { on, designer: bool }`. All are in the published schema with
+   their limits.
+4. **Export:** live output writes no mark and no role. An `Ask` element is left out of live output and listed in
+   the export report ("a question for the client, not published"). Nothing else changes. Every golden is
+   untouched.
+5. **The file:** the format's version goes up one if adding the optional fields needs it (follow how WC-14b1
+   did). An older file opens unchanged, and a file with marks or roles opens in this build.
+6. **Tests:**
+   - the round trip of every mark and role through the file;
+   - each check rule;
+   - with `handover` on, each command refused or allowed by role, including `SetHandover` without the designer
+     flag;
+   - live export of a site full of marks equal to the same site without them, apart from the Ask element;
+   - the schema blessed and read back;
+   - a proptest that a document with `handover` on never changes a `Locked` element whatever commands are applied.
+
+**Don't:** write the review build, the feedback layer, notes, publishing, the editor UI or MCP tools beyond the
+schema; add a crate.
+
+**Done when:** `cargo xtask ci` passes with every golden unchanged, and the reviewer has read every line of the
+model and `Document::apply` changes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

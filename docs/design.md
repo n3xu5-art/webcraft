@@ -694,3 +694,149 @@ condensed headings, spaced mono labels) could only be described, not made.
 
 Briefs: WC-15a (model, edit, export, check), WC-15b (preview and the editor), WC-15c (Tailwind
 and the importer), WC-15d (the Blueprint preset uses them), in `docs/gaps.md`.
+
+## 14. Review, handoff and keeping a site (WC-16, decided 2026-11-28)
+
+**Nova's direction (11-28):** "work the review system we're using for my parents' sites into WebCraft, and
+WebCraft and their sites should be workable by their Claude sessions, as deeply non-technical people who'll
+need and want to make changes and manage hosting." Her answers:
+- offer Cloudflare and n3xu5 hosting first, and always seek the widest range of hosts;
+- carry as much of the designer-to-client pipeline as possible inside WebCraft: building, handing over and
+  maintaining;
+- the people a site is for use the Claude desktop app;
+- every change is a draft first, and they approve it themselves.
+
+### 14.1 Where it comes from
+
+`WebDev/p0rkch0p` (a client's consultancy draft and a travel site) is the working prototype. Plain HTML
+pages carry hooks that a small script turns into a feedback layer:
+- **a blank to fill** (`class="fill"`): yellow, click to type, and the guess stays if untouched;
+- **a question** (`class="ask"`): a blue box with an answer field;
+- **a section to comment on** (`data-note`): a "Comment" button;
+- **a slot for a photo or video** (`class="slot"`): click to upload;
+- **a dock:** Help, Preview (hides the layer), and Send my notes (name, general comments, files).
+
+Notes autosave in the browser. Each send posts a full snapshot, which is stored, emailed to the designer, and
+browsable on an admin page. It works because it asks nothing technical of the reviewer. WebCraft keeps that bar.
+
+### 14.2 The people and the loop
+
+- **The designer** draws the site, marks what the client should fill, answer or supply, and decides what the
+  client may change.
+- **The client** (and their Claude) answer in the page, change words and pictures, and approve what goes live.
+- **The loop:** design → review draft → notes come back → applied (by the designer, or by the client's Claude) →
+  new draft → the client approves → live → later changes go round the same loop. Nothing reaches the public site
+  without the client's approval, and every live version can be put back with one click.
+
+### 14.3 Review marks, in the model
+
+- **An element may carry one review mark,** plain data beside its tag:
+  - `Fill { id, label }` on an element whose text is a guess to confirm or replace;
+  - `Ask { id, question }` on an element that stands for a question to the client (it holds the question's text
+    and is never exported to the live site);
+  - `Note { label }` on a section, which gets a comment button;
+  - `Slot { id, label, ratio }` on an image or a box, which asks for a picture or video.
+
+  `id`s are unique within a page, checked like any other rule.
+- **Live export writes no review marks:** no class, no attribute, no Ask element. The output is still the product.
+  A **review build** writes them as the prototype's hooks, plus the feedback layer.
+- **Opening the prototype's pages** reads those hooks back as marks, so two client drafts open
+  in WebCraft with their questions intact.
+
+### 14.4 The review build, and notes coming back
+
+- **The review build** is the site exported with the marks, a gate page (a shared word, which is theater, not
+  security, as in the prototype), and the feedback layer.
+  - The layer's script and stylesheet are files WebCraft writes, like the Web Components target's script. They
+    are output, not the app, so the Rust-only rule holds for WebCraft itself.
+  - They come from p0rkch0p's `draft.js` and `draft.css`, rewritten to read the marks and to send to whatever
+    endpoint the host gives (§14.5).
+- **Where notes go** depends on the host:
+  - a host that runs code (Cloudflare, n3xu5) stores each snapshot and tells the designer;
+  - a host that only serves files gets a "Save my notes" file the reviewer can email instead.
+
+  The snapshot format is a published JSON Schema (`docs/schema/review-notes.schema.json`), so any host or script
+  can produce it.
+- **Reading notes back:** "Open notes…" in the editor, and the MCP tool `review_notes`, read snapshots into a
+  **Notes** list beside Problems.
+  - Each fill becomes a proposed `SetText` command.
+  - Each answer and comment is a note on its element.
+  - Each upload is an asset waiting to be placed in its slot.
+  - The designer (or Claude) accepts each proposal, which applies it as an ordinary command, with undo, or
+    dismisses it. Nothing in a note is applied on its own.
+
+### 14.5 Publishing: drafts, approval, versions, many hosts
+
+- **A host is a provider behind one interface:** `Host::draft(files) -> DraftUrl`, `Host::promote(draft)`,
+  `Host::versions()`, `Host::restore(version)`, and `Host::notes()` where the host keeps review notes. A provider
+  says what it can do; WebCraft offers only what it can.
+- **First, as Nova asked:**
+  - **Cloudflare:** Workers static assets, with a small Worker for notes and drafts, as p0rkch0p's is. It uses an
+    API token the client or designer creates, scoped to that site.
+  - **n3xu5 member sites:** through an n3xu5 publishing API, which is n3xu5's to build (a request goes to
+    n3xu5-rs; until it lands, this provider waits).
+- **Then as many as can be added,** each a small provider:
+  - a folder;
+  - SFTP;
+  - any S3-compatible bucket (R2, B2, AWS);
+  - GitHub Pages and Codeberg Pages (via git);
+  - Netlify and similar (via their deploy APIs);
+  - a plain web server over WebDAV.
+
+  Providers that can't hold drafts publish drafts to a second path or bucket. Names in the interface follow
+  `standards/naming.md`: factual statements of what WebCraft publishes to, no branding.
+- **Draft first, the client approves:** `draft` gives a private link with the review layer. Going live is a
+  separate `promote` that **only a person can trigger**: a button in the WebCraft window, or on the draft page
+  for the site's owner. An agent can make drafts and ask for approval; it can't approve. Every promote keeps the
+  version it replaced, and Restore puts any version back.
+- **Credentials** (API tokens, SFTP keys) live in the operating system's keychain (through craft-libs if it
+  offers a keychain crate by then; otherwise the `keyring` crate, MIT or Apache-2.0, its reason written in the
+  commit, per rule 16), never in the `.webcraft` file, a log or an agent's view. An
+  agent sees "connected to Cloudflare, site chair-co-owner" and nothing more.
+
+### 14.6 Handing over, and the client's Claude
+
+- **Who may change what:** the designer sets it per element and per token:
+  - **free:** anyone changes it;
+  - **content:** the words, pictures and links change, the layout and styles don't;
+  - **locked.**
+
+  A site handed over in **content mode** keeps its design however it is edited: the editor greys out what is
+  locked, and `Document::apply` refuses a command that touches it, for people and agents alike, with a plain
+  sentence ("The colours are part of the design Nova made; ask her to change them.").
+- **The handover bundle:**
+  - the `.webcraft` file;
+  - the connected host, whose credentials stay in the designer's keychain until the client connects their own;
+  - a **site guide**: a short plain-language file (`SITE-GUIDE.md`) written from the site. It says what the site
+    is, what may be changed, the brand's words and colours, who to ask, and how to publish. The client's Claude
+    reads it first, and WebCraft's MCP server offers it as a resource.
+- **The client's Claude** (Claude Desktop with WebCraft beside it, using `webcraft-cli mcp` to the open window,
+  WC-11b):
+  - **tools that speak in the client's terms:**
+    - `pages`;
+    - `find` (by visible text);
+    - `change_text`;
+    - `replace_picture`;
+    - `add_section_from` (a section like an existing one);
+    - `review_notes`;
+    - `make_draft`;
+    - `ask_to_publish` (the person approves in the window);
+    - `versions` and `restore`.
+  - **The person watches every change** happen in the WebCraft window, and undo is there.
+  - **Answers in plain words:** tool results carry a sentence for the person.
+- **Simple mode** in the editor, for the client: pages, the canvas, the text and picture properties, Notes, and a
+  Publish panel (draft link, approve, versions). Nothing else shows unless asked for.
+
+### 14.7 Order
+
+- **WC-16a:** review marks and edit roles in the core crates (model, edit, check, export, schema).
+- **WC-16b:** the review build and the feedback layer, plus reading the prototype's hooks back.
+- **WC-16c:** notes in: the schema, "Open notes…", the Notes list, proposals as commands.
+- **WC-16d:** publishing, with the `Host` interface, versions, keychain credentials, and folder and Cloudflare
+  providers.
+- **WC-16e:** the client's side: simple mode, the site guide, and the client-facing MCP tools.
+- **WC-16f:** more hosts (SFTP, S3-compatible, git pages, WebDAV, deploy APIs), one provider each.
+- **WC-16g:** n3xu5 member sites, once n3xu5's publishing API exists.
+- **Then:** two client sites move into WebCraft (open, mark, hand over).
+
+16a first, since everything stands on the marks and the roles. Each brief is written when the one before lands.
