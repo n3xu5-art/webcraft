@@ -33,6 +33,7 @@ fn header() -> Element {
         background: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::rgb(0x1d, 0x2a, 0x3a))),
         color: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::WHITE)),
         font_size: None,
+        ..Default::default()
     };
     bar.at.insert(
         "wide".into(),
@@ -96,6 +97,7 @@ fn site() -> Site {
         code: None,
     };
     Site {
+        fonts: Vec::new(),
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -222,6 +224,7 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
     // The canvas sits in a column stack with 20 padding, so it starts at (20, 20).
     let wrap = Element::new(Tag::Div, "Wrap").with_layout(stack(Direction::Column, 0.0, 20.0)).with_children(vec![canvas]);
     let s = Site {
+        fonts: Vec::new(),
         name: "Drawn".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap], code: None }],
@@ -244,6 +247,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
     let mut canvas = Element::new(Tag::Section, "Canvas").with_layout(Layout::Free).with_children(vec![drawn_box("A", 0.0, 0.0, 50.0, 200.0)]);
     canvas.height = Length::Px(80.0);
     let s = Site {
+        fonts: Vec::new(),
         name: "Drawn".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas], code: None }],
@@ -258,6 +262,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 fn one_page(body: Vec<Element>) -> Site {
     let page = Page { slug: "index".into(), title: "Home".into(), body, code: None };
     Site {
+        fonts: Vec::new(),
         name: "Sizes".into(),
         lang: "en".into(),
         pages: vec![page],

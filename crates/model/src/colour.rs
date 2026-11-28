@@ -163,11 +163,22 @@ pub struct Token {
 }
 
 /// The page's own paints: what is behind everything and the text colour everything inherits.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Theme {
     pub page: Paint,
     pub text: Paint,
+    /// The body's font, by id; without one the base rules' `system-ui` stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    /// The body's line height; without one the base rules' 1.2 stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
+    /// Where a light/dark switch saves the reader's choice (a `localStorage` key, like
+    /// `site:theme`), so it holds on every page and the next visit. Without one the choice lasts
+    /// until the page is left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remember: Option<String>,
 }
 
 impl Theme {
@@ -179,7 +190,7 @@ impl Theme {
 
 impl Default for Theme {
     fn default() -> Theme {
-        Theme { page: Paint::Colour(Theme::PAGE), text: Paint::Colour(Theme::TEXT) }
+        Theme { page: Paint::Colour(Theme::PAGE), text: Paint::Colour(Theme::TEXT), font: None, line_height: None, remember: None }
     }
 }
 

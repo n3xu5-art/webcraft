@@ -50,6 +50,6 @@ fn low_contrast_text_is_listed_with_its_ratio_and_selects_the_element() {
     pale.style.color = Some(Paint::Colour(Colour::WHITE));
     harness.state_mut().document_mut().apply(Command::Add { parent: vec![0], index: 1, element: pale }).unwrap();
     harness.run();
-    let sentence = "Home: text has 1.6:1 contrast in light mode; it needs 4.5:1, or 3:1 for text of 24 px and up.";
+    let sentence = "Home: text has 1.6:1 contrast in light mode; it needs 4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold.";
     harness.get_by_role_and_label(Role::ListItem, sentence);
 }

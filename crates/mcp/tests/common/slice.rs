@@ -32,6 +32,7 @@ fn header() -> Element {
         background: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::rgb(0x1d, 0x2a, 0x3a))),
         color: Some(webcraft_model::Paint::Colour(webcraft_model::Colour::WHITE)),
         font_size: None,
+        ..Default::default()
     };
     bar.at.insert(
         "wide".into(),
@@ -95,6 +96,7 @@ pub fn slice_site() -> Site {
         code: None,
     };
     Site {
+        fonts: Vec::new(),
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],

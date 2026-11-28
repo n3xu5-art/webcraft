@@ -26,6 +26,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     let base_html = layout(
         &syntax.escape(&ir.lang),
         "{% block title %}{% endblock %}",
+        &ir.head,
         &lines(before, &stems, include),
         "{% block content %}{% endblock %}",
         &lines(after, &stems, include),

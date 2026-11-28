@@ -16,6 +16,7 @@ fn tokened(tag: Tag, name: &str, background: Option<&str>, color: Option<&str>) 
 
 fn site(tokens: Vec<Token>, theme: Theme, body: Vec<Element>) -> Site {
     Site {
+        fonts: Vec::new(),
         name: "Colours".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
@@ -94,7 +95,7 @@ fn a_dark_value_gives_light_dark_and_the_media_block() {
 
 #[test]
 fn the_theme_may_be_tokens_and_they_are_written_too() {
-    let theme = Theme { page: Paint::Token("page".into()), text: Paint::Token("text".into()) };
+    let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Token("page".into()), text: Paint::Token("text".into()) };
     let tokens = vec![
         token("page", Colour::WHITE, Some(Colour::rgb(0x12, 0x12, 0x12))),
         token("text", Colour::rgb(0x1a, 0x1a, 0x1a), Some(Colour::rgb(0xe8, 0xe8, 0xe8))),
@@ -116,7 +117,7 @@ fn a_colour_with_alpha_is_written_with_it() {
 fn a_paint_naming_a_token_the_site_does_not_have_is_refused() {
     let body = vec![tokened(Tag::Div, "Card", Some("gone"), None)];
     assert_eq!(export(&site(vec![], Theme::default(), body)), Err(ExportError::MissingToken("gone".into())));
-    let theme = Theme { page: Paint::Colour(Colour::WHITE), text: Paint::Token("gone".into()) };
+    let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Colour(Colour::WHITE), text: Paint::Token("gone".into()) };
     assert_eq!(export(&site(vec![], theme, vec![])), Err(ExportError::MissingToken("gone".into())));
     assert_eq!(ExportError::MissingToken("gone".into()).to_string(), "a colour is used that the site doesn't have: \"gone\"");
 }

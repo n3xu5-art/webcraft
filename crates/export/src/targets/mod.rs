@@ -535,9 +535,9 @@ pub(crate) fn component_names(ir: &SiteIr, reserved: &[&str]) -> (Vec<String>, V
 }
 
 /// The document head and tail of a layout: `head` up to `<body>` with the engine's own tag for the
-/// title, each `before` line, then `middle`, then each `after` line, then the closing tags.
-pub(crate) fn layout(lang: &str, title: &str, before: &[String], middle: &str, after: &[String]) -> String {
-    let mut s = html::document_head(lang, title);
+/// title and `head` (the site's head markup), each `before` line, then `middle`, then each `after` line, then the closing tags.
+pub(crate) fn layout(lang: &str, title: &str, head: &str, before: &[String], middle: &str, after: &[String]) -> String {
+    let mut s = html::document_head(lang, title, head);
     for line in before {
         s.push_str(line);
         s.push('\n');

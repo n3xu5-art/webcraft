@@ -2,8 +2,8 @@
 
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
-    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, code_ok, content_ok, drawing_ok, island_source_error,
-    page_code_error, paints, rect_ok, tokens_ok, valid_slug as model_slug,
+    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, code_ok, content_ok, drawing_ok, font_ok,
+    island_source_error, page_code_error, paints, rect_ok, tokens_ok, type_ok, valid_slug as model_slug,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -50,7 +50,10 @@ impl Document {
             // And the same for what each element may hold: no command can leave a `div` in a `p`.
             .and_then(|()| content_ok(&self.site).map_err(EditError::Content))
             // And for code: no command can leave an island holding children, or source over the cap.
-            .and_then(|()| code_ok(&self.site).map_err(EditError::Code));
+            .and_then(|()| code_ok(&self.site).map_err(EditError::Code))
+            // And for fonts and text: no command can leave an element naming a font the site
+            // doesn't have, a weight out of range, or a font with a colour's id.
+            .and_then(|()| type_ok(&self.site).map_err(EditError::from));
         if let Err(err) = done {
             // Checks run first, so a failure in `perform` should not happen; the one above can, for
             // an element that brings its own drawing. Either way nothing is left half changed.
@@ -226,7 +229,24 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
                 None => Ok(()),
             }
         }
-        // Paints naming a colour the site doesn't have are refused after the change, for every command.
+        Command::AddFont { font } => {
+            font_ok(font)?;
+            id_free(&doc.site, &font.id, None)
+        }
+        Command::EditFont { id, font } => {
+            font_exists(&doc.site, id)?;
+            font_ok(font)?;
+            id_free(&doc.site, &font.id, Some(id))
+        }
+        Command::RemoveFont { id } => {
+            font_exists(&doc.site, id)?;
+            match first_font_user(&doc.site, id) {
+                Some((element, page)) => Err(EditError::FontUsed { font: id.clone(), element, page }),
+                None => Ok(()),
+            }
+        }
+        // Paints naming a colour the site doesn't have, and a font, a value or a key that breaks the
+        // rule, are refused after the change, for every command.
         Command::SetTheme { .. } => Ok(()),
         Command::RemoveBreakpoint { id } => {
             breakpoint_exists(&doc.site, id)?;
@@ -428,6 +448,22 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             let index = doc.site.tokens.iter().position(|t| t.id == id).ok_or_else(|| EditError::NoToken(id.clone()))?;
             doc.site.tokens.remove(index);
         }
+        Command::AddFont { font } => {
+            doc.site.fonts.push(font);
+        }
+        Command::EditFont { id, font } => {
+            let slot = doc.site.fonts.iter_mut().find(|f| f.id == id).ok_or_else(|| EditError::NoFont(id.clone()))?;
+            let new_id = font.id.clone();
+            *slot = font;
+            // Everything that used the font follows it to its new id, in the same undo step.
+            if new_id != id {
+                reference_font(&mut doc.site, &id, &new_id);
+            }
+        }
+        Command::RemoveFont { id } => {
+            let index = doc.site.fonts.iter().position(|f| f.id == id).ok_or_else(|| EditError::NoFont(id.clone()))?;
+            doc.site.fonts.remove(index);
+        }
         Command::SetTheme { theme } => {
             doc.site.theme = theme;
         }
@@ -610,6 +646,52 @@ fn token_ok(token: &Token) -> Result<(), EditError> {
         return Err(EditError::BadTokenId(token.id.clone()));
     }
     if token.name.trim().is_empty() { Err(EditError::EmptyTokenName) } else { Ok(()) }
+}
+
+fn font_exists(site: &Site, id: &str) -> Result<(), EditError> {
+    if site.fonts.iter().any(|f| f.id == id) { Ok(()) } else { Err(EditError::NoFont(id.to_owned())) }
+}
+
+/// Whether `id` is free for a colour or font: no other colour or font has it. `keeping` is the id of
+/// the font being edited, which may keep its own id.
+fn id_free(site: &Site, id: &str, keeping: Option<&str>) -> Result<(), EditError> {
+    let taken = site.tokens.iter().any(|t| t.id == id) || site.fonts.iter().any(|f| f.id == id && Some(f.id.as_str()) != keeping);
+    if taken { Err(EditError::TokenExists(id.to_owned())) } else { Ok(()) }
+}
+
+/// The first place that uses font `id`: "the page theme", or an element's name and its page's slug,
+/// in document order.
+fn first_font_user(site: &Site, id: &str) -> Option<(String, String)> {
+    if site.theme.font.as_deref() == Some(id) {
+        return Some(("the page theme".to_owned(), String::new()));
+    }
+    for page in &site.pages {
+        let mut stack: Vec<&Element> = page.body.iter().rev().collect();
+        while let Some(el) = stack.pop() {
+            if el.style.font.as_deref() == Some(id) {
+                return Some((el.name.clone(), page.slug.clone()));
+            }
+            stack.extend(el.children.iter().rev());
+        }
+    }
+    None
+}
+
+/// Points the theme and every element that use font `old` at font `new`.
+fn reference_font(site: &mut Site, old: &str, new: &str) {
+    let mut points = |font: &mut Option<String>| {
+        if font.as_deref() == Some(old) {
+            *font = Some(new.to_owned());
+        }
+    };
+    points(&mut site.theme.font);
+    for page in &mut site.pages {
+        let mut stack: Vec<&mut Element> = page.body.iter_mut().collect();
+        while let Some(el) = stack.pop() {
+            points(&mut el.style.font);
+            stack.extend(el.children.iter_mut());
+        }
+    }
 }
 
 fn token_exists(site: &Site, id: &str) -> Result<(), EditError> {

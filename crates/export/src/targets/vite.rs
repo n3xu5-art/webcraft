@@ -75,7 +75,7 @@ pub(super) fn files(ir: &SiteIr, stack: &Stack, names: &[String], ts: bool) -> V
 
 /// The HTML file of a page: the head, an empty element to mount into, and the script that mounts it.
 fn shell(ir: &SiteIr, stack: &Stack, title: &str, name: &str, ts: bool) -> String {
-    let mut text = document_head_with(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(title), "/src/style.css", "");
+    let mut text = document_head_with(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(title), "/src/style.css", &ir.head);
     text.push_str("<div id=\"root\"></div>\n<script type=\"module\">\n");
     let page = ["/src/pages/", name, ".", stack.extension(ts)].concat();
     text.push_str(&stack.mount.replace("{page}", &page));

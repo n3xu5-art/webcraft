@@ -178,7 +178,7 @@ fn the_colours_table_adds_renames_and_removes_with_the_refusals_under_the_field(
     type_and_enter(&mut harness, "New colour id", "brand");
     type_and_enter(&mut harness, "New colour light value", "#000000");
     assert_eq!(harness.state().document().site().tokens.len(), 3);
-    assert!(says(&harness, "a colour with the id \"brand\" already exists"));
+    assert!(says(&harness, "a colour or font with the id \"brand\" already exists"));
 
     // A dark value is a command of its own, on Enter.
     type_and_enter(&mut harness, "Dark (brand)", "#ffffff");

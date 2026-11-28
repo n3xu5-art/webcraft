@@ -19,6 +19,7 @@ fn site() -> Site {
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
+        fonts: Vec::new(),
         name: "Test".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -138,6 +139,7 @@ fn a_page_index_that_does_not_exist_is_refused() {
 fn the_last_page_cannot_be_removed() {
     let only = Page { slug: "only".into(), title: String::new(), body: vec![], code: None };
     let mut doc = Document::new(Site {
+        fonts: Vec::new(),
         name: "One".into(),
         lang: "en".into(),
         pages: vec![only],
@@ -417,13 +419,16 @@ fn token(id: &str, name: &str) -> Token {
 fn with_brand() -> Document {
     let mut doc = Document::new(site());
     doc.apply(Command::AddToken { token: token("brand", "Brand") }).unwrap();
-    doc.apply(Command::SetTheme { theme: Theme { page: Paint::Token("brand".into()), text: Paint::Colour(Colour::WHITE) } }).unwrap();
+    doc.apply(Command::SetTheme {
+        theme: Theme { font: None, line_height: None, remember: None, page: Paint::Token("brand".into()), text: Paint::Colour(Colour::WHITE) },
+    })
+    .unwrap();
     doc.mark_saved();
     doc
 }
 
 fn using(id: &str) -> Style {
-    Style { background: None, color: Some(Paint::Token(id.into())), font_size: None }
+    Style { background: None, color: Some(Paint::Token(id.into())), font_size: None, ..Default::default() }
 }
 
 #[test]
@@ -434,7 +439,7 @@ fn a_bad_or_repeated_token_id_or_an_empty_name_is_refused() {
     }
     assert_eq!(refused(&mut doc, Command::AddToken { token: token("brand", "Again") }), EditError::TokenExists("brand".into()));
     assert_eq!(refused(&mut doc, Command::AddToken { token: token("ink", "  ") }), EditError::EmptyTokenName);
-    assert_eq!(EditError::TokenExists("brand".into()).to_string(), "a colour with the id \"brand\" already exists");
+    assert_eq!(EditError::TokenExists("brand".into()).to_string(), "a colour or font with the id \"brand\" already exists");
 }
 
 #[test]
@@ -478,7 +483,7 @@ fn a_token_an_element_uses_cannot_be_removed_and_the_first_user_is_named() {
 fn a_paint_naming_a_missing_token_is_refused() {
     let mut doc = Document::new(site());
     assert_eq!(refused(&mut doc, Command::SetStyle { path: vec![0, 0], style: using("gone") }), EditError::NoToken("gone".into()));
-    let theme = Theme { page: Paint::Token("gone".into()), text: Paint::Colour(Colour::WHITE) };
+    let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Token("gone".into()), text: Paint::Colour(Colour::WHITE) };
     assert_eq!(refused(&mut doc, Command::SetTheme { theme }), EditError::NoToken("gone".into()));
     // An element that arrives carrying such a paint is refused too, whichever command brings it.
     let mut element = Element::new(Tag::P, "New");

@@ -19,6 +19,7 @@ use crate::tr;
 pub fn blank_site() -> Site {
     let home = Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")], code: None };
     Site {
+        fonts: Vec::new(),
         name: tr("Untitled").into(),
         lang: "en".into(),
         pages: vec![home],
@@ -28,7 +29,7 @@ pub fn blank_site() -> Site {
             Token { id: "page".into(), name: tr("Page").into(), light: Colour::rgb(0xff, 0xff, 0xff), dark: Some(Colour::rgb(0x12, 0x12, 0x12)) },
             Token { id: "text".into(), name: tr("Text").into(), light: Colour::rgb(0x1a, 0x1a, 0x1a), dark: Some(Colour::rgb(0xe8, 0xe8, 0xe8)) },
         ],
-        theme: Theme { page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
+        theme: Theme { font: None, line_height: None, remember: None, page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
     }
 }
 
@@ -303,12 +304,12 @@ impl App {
             let page = Picker { key: "theme-page", label: tr("Page background"), site, mode, current: Some(&theme.page), none: false };
             let picked = paint_picker(ui, &mut dialog.pickers, &page);
             if let Some(Some(paint)) = picked.change {
-                commits.push(Commit::Theme(Theme { page: paint, text: theme.text.clone() }));
+                commits.push(Commit::Theme(Theme { page: paint, ..theme.clone() }));
             }
             let text = Picker { key: "theme-text", label: tr("Page text"), site, mode, current: Some(&theme.text), none: false };
             let picked = paint_picker(ui, &mut dialog.pickers, &text);
             if let Some(Some(paint)) = picked.change {
-                commits.push(Commit::Theme(Theme { page: theme.page.clone(), text: paint }));
+                commits.push(Commit::Theme(Theme { text: paint, ..theme.clone() }));
             }
             under(ui, &dialog.error, &Field::Theme);
 

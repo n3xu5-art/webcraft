@@ -135,7 +135,7 @@ pub fn themed_site() -> Site {
                 Element::new(Tag::A { href: Href::Url("https://example.com/".into()) }, "").with_text("Out"),
             ]),
         ]);
-    banner.style = Style { background: token_paint("brand"), color: token_paint("page"), font_size: None };
+    banner.style = Style { background: token_paint("brand"), color: token_paint("page"), font_size: None, ..Default::default() };
     banner.at.insert(
         "wide".into(),
         Overrides { layout: Some(stack(Direction::Column, 0.0, false, [0.0, 16.0, 0.0, 16.0], Align::Start, Align::End)), width: None },
@@ -147,7 +147,7 @@ pub fn themed_site() -> Site {
             Element::new(Tag::P, "").with_text("Text on the colour named lg."),
             Element::new(Tag::Button, "").with_text("A button"),
         ]);
-    accent.style = Style { background: token_paint("lg"), color: token_paint("page"), font_size: Some(18.0) };
+    accent.style = Style { background: token_paint("lg"), color: token_paint("page"), font_size: Some(18.0), ..Default::default() };
     accent.width = Length::Max(480.0);
     accent.at.insert("hover".into(), Overrides { layout: None, width: Some(Length::Fill) });
     let grid = Element::new(Tag::Div, "Grid")
@@ -189,6 +189,7 @@ pub fn themed_site() -> Site {
     let two = Element::new(Tag::Main, "")
         .with_children(vec![Element::new(Tag::Heading(1), "").with_text("Two"), Element::new(Tag::P, "").with_text("Second page.")]);
     Site {
+        fonts: Vec::new(),
         name: "Themed".into(),
         lang: "en".into(),
         pages: vec![page("index", "Themed", vec![banner.clone(), main]), page("two", "Two", vec![banner, two])],
@@ -198,7 +199,7 @@ pub fn themed_site() -> Site {
             Breakpoint { id: "huge".into(), min_width: 1280.0 },
         ],
         tokens,
-        theme: Theme { page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
+        theme: Theme { font: None, line_height: None, remember: None, page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
     }
 }
 

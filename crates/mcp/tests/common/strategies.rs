@@ -76,6 +76,7 @@ pub fn style() -> impl Strategy<Value = Style> {
         background,
         color,
         font_size,
+        ..Default::default()
     })
 }
 
@@ -168,13 +169,13 @@ fn token() -> impl Strategy<Value = Token> {
 }
 
 fn theme() -> impl Strategy<Value = Theme> {
-    (paint(), paint()).prop_map(|(page, text)| Theme { page, text })
+    (paint(), paint()).prop_map(|(page, text)| Theme { font: None, line_height: None, remember: None, page, text })
 }
 
 /// Any site that serialises: not necessarily one a file would open.
 pub fn site() -> impl Strategy<Value = Site> {
     (text(), text(), prop::collection::vec(page(), 0..3), prop::collection::vec(breakpoint(), 0..3), prop::collection::vec(token(), 0..3), theme())
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme)| Site { name, lang, pages, breakpoints, tokens, theme })
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme)| Site { fonts: Vec::new(), name, lang, pages, breakpoints, tokens, theme })
 }
 
 fn proposal() -> impl Strategy<Value = Proposal> {

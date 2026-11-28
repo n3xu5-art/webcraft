@@ -62,6 +62,16 @@
       ],
       "type": "object"
     },
+    "case": {
+      "description": "How text is cased when shown; the text stays as typed.",
+      "enum": [
+        "asWritten",
+        "upper",
+        "lower",
+        "capitalize"
+      ],
+      "type": "string"
+    },
     "colour": {
       "description": "A colour as #rrggbb, or #rrggbbaa when it is not opaque.",
       "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
@@ -143,6 +153,93 @@
         "children"
       ],
       "type": "object"
+    },
+    "font": {
+      "additionalProperties": false,
+      "description": "A font chosen once and used by id.",
+      "properties": {
+        "families": {
+          "description": "Up to 8 families to try in order.",
+          "items": {
+            "description": "1 to 64 characters, none of \" ' \\ ; , { } < >, not a CSS keyword.",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files": {
+          "description": "Up to 32 faces from the site's own folder.",
+          "items": {
+            "$ref": "#/$defs/fontFile"
+          },
+          "type": "array"
+        },
+        "generic": {
+          "$ref": "#/$defs/generic"
+        },
+        "id": {
+          "description": "a-z, 0-9 and -, as a page name; not a colour's id.",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the editor shows.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "generic"
+      ],
+      "type": "object"
+    },
+    "fontFile": {
+      "additionalProperties": false,
+      "description": "One face of a family, written as @font-face.",
+      "properties": {
+        "family": {
+          "description": "Which of the font's families this face is of.",
+          "type": "string"
+        },
+        "italic": {
+          "description": "An italic face.",
+          "type": "boolean"
+        },
+        "src": {
+          "description": "A file in the site's own folder, like fonts/Barlow-600.woff2: no scheme, no leading /, no ..; a .woff2, .woff, .ttf or .otf file.",
+          "type": "string"
+        },
+        "weight": {
+          "description": "The face's weight.",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "family",
+        "src",
+        "weight"
+      ],
+      "type": "object"
+    },
+    "generic": {
+      "description": "The CSS generic family that ends a font's stack.",
+      "enum": [
+        "serif",
+        "sans-serif",
+        "monospace",
+        "cursive",
+        "fantasy",
+        "system-ui",
+        "ui-serif",
+        "ui-sans-serif",
+        "ui-monospace",
+        "ui-rounded",
+        "math",
+        "emoji",
+        "fangsong"
+      ],
+      "type": "string"
     },
     "grid": {
       "additionalProperties": false,
@@ -502,6 +599,12 @@
           },
           "type": "array"
         },
+        "fonts": {
+          "items": {
+            "$ref": "#/$defs/font"
+          },
+          "type": "array"
+        },
         "lang": {
           "description": "A BCP 47 language tag.",
           "type": "string"
@@ -587,10 +690,31 @@
             }
           ]
         },
+        "case": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/case"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "color": {
           "anyOf": [
             {
               "$ref": "#/$defs/paint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "font": {
+          "anyOf": [
+            {
+              "description": "A font of the site, by id.",
+              "type": "string"
             },
             {
               "type": "null"
@@ -602,6 +726,41 @@
             {
               "description": "Font size in CSS pixels.",
               "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "letterSpacing": {
+          "anyOf": [
+            {
+              "description": "In em, -1 to 1.",
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineHeight": {
+          "anyOf": [
+            {
+              "description": "A multiple of the font size, above 0 and at most 10.",
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "description": "Font weight; 700 is bold.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -752,6 +911,38 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "modeSwitch"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A button that switches the page between light and dark mode; it holds no text and no children. Labels are 1 to 80 characters on one line.",
+              "properties": {
+                "toDark": {
+                  "description": "The label shown in light mode.",
+                  "type": "string"
+                },
+                "toLight": {
+                  "description": "The label shown in dark mode.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "toDark",
+                "toLight"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "island"
             },
             "value": {
@@ -783,10 +974,43 @@
     },
     "theme": {
       "additionalProperties": false,
-      "description": "The page's own background and text paints.",
+      "description": "The page's own paints, font and line height, and where a light/dark switch saves its choice.",
       "properties": {
+        "font": {
+          "anyOf": [
+            {
+              "description": "The body's font, by id.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineHeight": {
+          "anyOf": [
+            {
+              "description": "The body's line height, a multiple of the font size above 0 and at most 10.",
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "page": {
           "$ref": "#/$defs/paint"
+        },
+        "remember": {
+          "anyOf": [
+            {
+              "description": "The localStorage key a light/dark switch saves the reader's choice under: 1 to 64 of A-Z, a-z, 0-9, -, _, . and :. Without one the choice lasts until the page is left.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "text": {
           "$ref": "#/$defs/paint"

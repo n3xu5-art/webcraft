@@ -249,6 +249,15 @@ pub const ISLAND_LAYOUT: Layout = Layout::Flow;
 /// The line height as a multiple of the font size, in the exported stylesheet and the preview.
 pub const LINE_HEIGHT: f64 = 1.2;
 
+/// The font weight an element has when it sets none and inherits none: 700 for headings and
+/// header cells (browsers draw them bold), 400 for everything else.
+pub fn default_weight(tag: &Tag) -> u16 {
+    match tag {
+        Tag::Heading(_) | Tag::Th { .. } => 700,
+        _ => 400,
+    }
+}
+
 /// The font size an element has when it sets none, in CSS pixels: the headings' sizes (`h1` to `h6`,
 /// a level outside 1 to 6 is the nearest one) and 16 for everything else.
 pub fn default_font_size(tag: &Tag) -> f64 {

@@ -16,7 +16,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut files = Vec::with_capacity(ir.pages.len().saturating_add(1));
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
-        let head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title));
+        let head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &ir.head);
         let mut out =
             Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0, pre: false };
         for node in &page.body {
@@ -31,9 +31,10 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
 }
 
 /// The document up to and including `<body>`. `lang` and `title` are markup already: escaped text, or
-/// for a template layout the engine's own tag that prints the title.
-pub(crate) fn document_head(lang: &str, title: &str) -> String {
-    document_head_with(lang, title, STYLESHEET, "")
+/// for a template layout the engine's own tag that prints the title; `head` is whole lines of markup
+/// the head ends with ([`crate::ir::SiteIr::head`]).
+pub(crate) fn document_head(lang: &str, title: &str, head: &str) -> String {
+    document_head_with(lang, title, STYLESHEET, head)
 }
 
 /// [`document_head`] linking the stylesheet at `href` (a markup-safe address) and with `extra`, whole

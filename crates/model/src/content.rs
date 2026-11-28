@@ -81,7 +81,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Ol => K::Ol,
         Tag::Li => K::Li,
         Tag::A { .. } => K::A,
-        Tag::Button => K::Button,
+        Tag::Button | Tag::ModeSwitch { .. } => K::Button,
         Tag::Img { .. } => K::Img,
         Tag::Figure => K::Figure,
         Tag::Figcaption => K::Figcaption,

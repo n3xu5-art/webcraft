@@ -19,11 +19,17 @@ mod colour;
 mod content;
 mod drawing;
 pub mod file;
+mod font;
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
 pub use code::{
     CodeError, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, PageCode, code_ok, island_source_error, page_code_error, page_code_ok,
+};
+
+pub use font::{
+    Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS, MAX_SWITCH_LABEL_CHARS, TypeError, family_ok,
+    font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok, remember_ok, switch_labels_ok, type_ok, weight_ok,
 };
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
@@ -43,6 +49,10 @@ pub struct Site {
     /// Colours chosen once and used by id ([`Paint::Token`]), in the order the editor lists them.
     #[serde(default)]
     pub tokens: Vec<Token>,
+    /// Fonts chosen once and used by id ([`Style::font`], [`Theme::font`]), in the order the editor
+    /// lists them (`docs/design.md` §13).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<Font>,
     /// The page's own background and text colour.
     #[serde(default)]
     pub theme: Theme,
@@ -169,6 +179,14 @@ pub enum Tag {
     },
     /// A `<button type="button">`.
     Button,
+    /// A button that switches the page between light and dark mode, showing `to_dark` in light mode
+    /// and `to_light` in dark mode. It holds nothing else. Export writes the switch's script and
+    /// rules once for the site (`docs/design.md` §13).
+    #[serde(rename_all = "camelCase")]
+    ModeSwitch {
+        to_dark: String,
+        to_light: String,
+    },
     Img {
         src: String,
         alt: Alt,
@@ -329,6 +347,21 @@ pub struct Style {
     pub color: Option<Paint>,
     /// Font size in CSS pixels; written in `rem` (16 px each) so it follows the reader's setting.
     pub font_size: Option<f64>,
+    /// A font of the site, by id. Inherited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    /// 1–1000; 700 is bold. Inherited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u16>,
+    /// A multiple of the font size, above 0 and at most 10. Inherited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
+    /// In `em`, −1 to 1. Inherited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<f64>,
+    /// How the text is cased when shown; the text itself stays as typed. Inherited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<Case>,
 }
 
 /// What a breakpoint changes. `None` keeps the value from below.

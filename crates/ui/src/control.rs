@@ -273,6 +273,7 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::AddToken { .. } | Command::EditToken { .. } | Command::RemoveToken { .. } | Command::SetTheme { .. } => {
             tr("Changed the colours.").to_owned()
         }
+        Command::AddFont { .. } | Command::EditFont { .. } | Command::RemoveFont { .. } => tr("Changed the fonts.").to_owned(),
         Command::EditSite { .. } => tr("Changed the site's name or language.").to_owned(),
     }
 }

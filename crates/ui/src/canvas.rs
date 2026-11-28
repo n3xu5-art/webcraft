@@ -982,6 +982,7 @@ mod tests {
     fn paints_are_resolved_by_the_site() {
         use webcraft_model::Token;
         let mut site = Site {
+            fonts: Vec::new(),
             name: String::new(),
             lang: "en".into(),
             pages: vec![],

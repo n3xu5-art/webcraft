@@ -76,7 +76,7 @@ function part(name, markup) {\n\
             &Syntax::Html.escape(&ir.lang),
             &Syntax::Html.escape(&page.title),
             "style.css",
-            "<script type=\"module\" src=\"components.js\"></script>\n",
+            &[ir.head.as_str(), "<script type=\"module\" src=\"components.js\"></script>\n"].concat(),
         );
         let own = content_in(page, Syntax::Html, 1)?;
         out.push(file(page.file.clone(), [&head, "<", &layout, ">\n", &own, "</", &layout, ">\n", DOCUMENT_END].concat()));

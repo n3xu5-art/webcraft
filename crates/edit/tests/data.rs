@@ -80,7 +80,12 @@ fn every_command() -> Vec<Command> {
         Command::SetHeight { path: vec![0], length: Length::Px(10.5) },
         Command::SetStyle {
             path: vec![0],
-            style: Style { background: Some(Paint::Token("ink".into())), color: Some(Paint::Colour(Colour::WHITE)), font_size: Some(16.0) },
+            style: Style {
+                background: Some(Paint::Token("ink".into())),
+                color: Some(Paint::Colour(Colour::WHITE)),
+                font_size: Some(16.0),
+                ..Default::default()
+            },
         },
         Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: Some(Overrides { layout: None, width: Some(Length::Auto) }) },
         Command::SetOverride { path: vec![0], breakpoint: "wide".into(), overrides: None },
@@ -97,7 +102,9 @@ fn every_command() -> Vec<Command> {
         Command::AddToken { token: token() },
         Command::EditToken { id: "ink".into(), token: token() },
         Command::RemoveToken { id: "ink".into() },
-        Command::SetTheme { theme: Theme { page: Paint::Colour(Colour::WHITE), text: Paint::Token("ink".into()) } },
+        Command::SetTheme {
+            theme: Theme { font: None, line_height: None, remember: None, page: Paint::Colour(Colour::WHITE), text: Paint::Token("ink".into()) },
+        },
         Command::EditSite { name: "Site".into(), lang: "en-GB".into() },
         Command::Unlayout { path: vec![0], rects: vec![rect(), rect()] },
         Command::SetDrawn { path: vec![0, 1], rect: rect(), group: Some(3) },

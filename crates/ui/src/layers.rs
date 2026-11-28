@@ -277,7 +277,7 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Ol => "ol",
         Tag::Li => "li",
         Tag::A { .. } => "a",
-        Tag::Button => "button",
+        Tag::Button | Tag::ModeSwitch { .. } => "button",
         Tag::Img { .. } => "img",
         Tag::Figure => "figure",
         Tag::Figcaption => "figcaption",

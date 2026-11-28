@@ -68,6 +68,8 @@ pub enum ExportError {
     /// An island or a page's code breaks a rule of the model (too long, with children or text, page
     /// code without its one marker line).
     Code(webcraft_model::CodeError),
+    /// A font, text property or light/dark switch breaks the model's rule (`type_ok`).
+    Type(webcraft_model::TypeError),
 }
 
 impl std::fmt::Display for ExportError {
@@ -85,6 +87,7 @@ impl std::fmt::Display for ExportError {
             ExportError::BadToken(id) => write!(f, "colour id {id:?} is repeated, empty or uses characters other than a-z, 0-9 and -"),
             ExportError::Content(err) => write!(f, "{err}"),
             ExportError::Code(err) => write!(f, "{err}"),
+            ExportError::Type(err) => write!(f, "{err}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -168,9 +171,15 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
     webcraft_model::content_ok(site).map_err(ExportError::Content)?;
     // Island and page-code source is only ever copied; the rules for it are the model's too.
     webcraft_model::code_ok(site).map_err(ExportError::Code)?;
+    // Fonts, text properties and the light/dark switch: the model's rule, so every value written is
+    // one CSS reads as meant and every font named exists.
+    webcraft_model::type_ok(site).map_err(ExportError::Type)?;
     let mut css = Css::default();
-    // The theme first: the tokens it uses are written whether or not an element uses them.
+    // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
+    if let Some(id) = &site.theme.font {
+        css.font(site, id)?;
+    }
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
         let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0 };
@@ -203,7 +212,38 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
         rules,
         theming,
         styles: Styles::Plain,
+        head: mode_script(site),
     })
+}
+
+/// The script every page's `<head>` ends with when a page of the site has a light/dark switch
+/// (`docs/design.md` §13): before the first paint it applies the reader's saved choice, if the theme
+/// says where to keep it, and marks the page as scripted so the switch shows; then a click on any
+/// switch flips `data-theme` on the root element and saves it. One listener on the document, so
+/// it works for switches a framework draws after the page loads. Its text has no `{{`, `{%`, `{#`
+/// or the closing ones, so no template engine reads it as its own syntax.
+fn mode_script(site: &Site) -> String {
+    if !webcraft_model::has_mode_switch(site) {
+        return String::new();
+    }
+    let key = site.theme.remember.as_deref().filter(|k| webcraft_model::remember_ok(k).is_ok());
+    let mut s = String::from("<script>\n(function () {\n  var root = document.documentElement;\n");
+    if let Some(key) = key {
+        let _ = writeln!(s, "  var key = \"{key}\";");
+        s.push_str("  try {\n    var saved = localStorage.getItem(key);\n    if (saved === \"light\" || saved === \"dark\") { root.setAttribute(\"data-theme\", saved); }\n  } catch (e) { }\n");
+    }
+    s.push_str("  root.setAttribute(\"data-mode-js\", \"\");\n");
+    s.push_str("  document.addEventListener(\"click\", function (event) {\n");
+    s.push_str("    var target = event.target;\n    var button = target && target.closest ? target.closest(\"[data-mode-switch]\") : null;\n    if (!button) { return; }\n");
+    s.push_str(
+        "    var now = root.getAttribute(\"data-theme\") || (window.matchMedia(\"(prefers-color-scheme: dark)\").matches ? \"dark\" : \"light\");\n",
+    );
+    s.push_str("    var next = now === \"dark\" ? \"light\" : \"dark\";\n    root.setAttribute(\"data-theme\", next);\n");
+    if key.is_some() {
+        s.push_str("    try { localStorage.setItem(key, next); } catch (e) { }\n");
+    }
+    s.push_str("  });\n})();\n</script>\n");
+    s
 }
 
 /// Exports the site into `dir`, creating it if needed, and returns the files written.
@@ -352,6 +392,19 @@ impl PageBuild<'_> {
         if let Some(t) = &el.text {
             children.push(ir::Node::Text(t.clone()));
         }
+        if let Tag::ModeSwitch { to_dark, to_light } = &el.tag {
+            // Both labels are written; the switch's rules show the one for the mode the page is in,
+            // so its name is always the visible label, whatever draws the page.
+            for (to, label) in [("dark", to_dark), ("light", to_light)] {
+                children.push(ir::Node::Element(ir::ElementIr {
+                    tag: "span",
+                    attrs: vec![("data-to".to_owned(), to.to_owned())],
+                    children: vec![ir::Node::Text(label.clone())],
+                    path: path.clone(),
+                    void: false,
+                }));
+            }
+        }
         for (index, child) in el.children.iter().enumerate() {
             children.push(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
@@ -382,6 +435,9 @@ impl PageBuild<'_> {
             Tag::Li => "li",
             Tag::A { href } => return Ok(("a", vec![("href".to_owned(), self.href(href)?)])),
             Tag::Button => return Ok(("button", vec![("type".to_owned(), "button".to_owned())])),
+            Tag::ModeSwitch { .. } => {
+                return Ok(("button", vec![("type".to_owned(), "button".to_owned()), ("data-mode-switch".to_owned(), String::new())]));
+            }
             Tag::Img { src, alt } => {
                 let alt = match alt {
                     Alt::Text(t) => t.clone(),
@@ -460,6 +516,8 @@ struct Css {
     at_lines: BTreeMap<String, Vec<(String, Lines)>>,
     /// The ids of the tokens the theme or an element uses.
     used: BTreeSet<String>,
+    /// The ids of the fonts the theme or an element uses.
+    fonts: BTreeSet<String>,
     /// What each class declares.
     declared: BTreeMap<String, ir::ClassRules>,
 }
@@ -526,6 +584,16 @@ impl Css {
         }
     }
 
+    /// What a font is in CSS: `var(--id)`, its stack then written in `:root`. A font the site
+    /// doesn't have is refused.
+    fn font(&mut self, site: &Site, id: &str) -> Result<String, ExportError> {
+        if !site.fonts.iter().any(|f| f.id == id) {
+            return Err(ExportError::MissingToken(id.to_owned()));
+        }
+        self.fonts.insert(id.to_owned());
+        Ok(format!("var(--{id})"))
+    }
+
     fn style_decls(&mut self, site: &Site, el: &Element) -> Result<Decls, ExportError> {
         let mut d: Decls = Vec::new();
         if let Some(p) = &el.style.background {
@@ -537,6 +605,24 @@ impl Css {
         if let Some(f) = el.style.font_size {
             number(f, "a font size")?;
             d.push(("font-size", format!("{}rem", fmt_num((f / 16.0 * 10_000.0).round() / 10_000.0))));
+        }
+        let st = &el.style;
+        if let Some(id) = &st.font {
+            d.push(("font-family", self.font(site, id)?));
+        }
+        if let Some(w) = st.weight {
+            d.push(("font-weight", w.to_string()));
+        }
+        if let Some(v) = st.line_height {
+            number(v, "a line height")?;
+            d.push(("line-height", fmt_num(round_to(v, 1_000.0))));
+        }
+        if let Some(v) = st.letter_spacing {
+            number(v, "letter spacing")?;
+            d.push(("letter-spacing", format!("{}em", fmt_num(round_to(v, 1_000.0)))));
+        }
+        if let Some(c) = st.case {
+            d.push(("text-transform", c.keyword().to_owned()));
         }
         Ok(d)
     }
@@ -564,6 +650,24 @@ impl Css {
     ) -> (String, BTreeMap<String, Vec<Lines>>, BTreeMap<String, ir::ClassRules>, ir::Theming) {
         let mut rules: BTreeMap<String, Vec<Lines>> = BTreeMap::new();
         let mut s = base_rules();
+        let fonts: Vec<_> = site.fonts.iter().filter(|f| self.fonts.contains(&f.id)).collect();
+        // The faces of the fonts in use, from the site's own folder, each written once.
+        let mut faces = BTreeSet::new();
+        for font in &fonts {
+            for file in &font.files {
+                if !faces.insert((&file.family, &file.src, file.weight, file.italic)) {
+                    continue;
+                }
+                let format = webcraft_model::font_format(&file.src).unwrap_or("woff2");
+                let style = if file.italic { "italic" } else { "normal" };
+                let _ = write!(
+                    s,
+                    "\n@font-face {{\n  font-family: \"{}\";\n  src: url(\"{}\") format(\"{format}\");\n  font-weight: {};\n  font-style: {style};\n  font-display: swap;\n}}\n",
+                    file.family, file.src, file.weight
+                );
+            }
+        }
+        let switch = webcraft_model::has_mode_switch(site);
         // The site's colours: what the browser draws the page with, then the page itself.
         // `light dark` only when a colour the page uses changes in dark mode: a dark value on an
         // unused colour would tell the browser the page is dark-ready while its colours stay light.
@@ -574,17 +678,43 @@ impl Css {
         for t in &used {
             let _ = writeln!(s, "  --{}: {};", t.id, t.light.hex());
         }
+        for f in &fonts {
+            let _ = writeln!(s, "  --{}: {};", f.id, f.css());
+        }
         s.push_str("}\n");
-        if dark {
-            s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root {\n");
+        let dark_values = |s: &mut String, indent: &str| {
             for t in &used {
                 if let Some(dark) = &t.dark {
-                    let _ = writeln!(s, "    --{}: {};", t.id, dark.hex());
+                    let _ = writeln!(s, "{indent}--{}: {};", t.id, dark.hex());
                 }
             }
+        };
+        if switch {
+            // With a light/dark switch the reader's choice, `data-theme` on the root element, wins
+            // over the system's; without one, the system's choice stands.
+            if dark {
+                s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n");
+                dark_values(&mut s, "    ");
+                s.push_str("  }\n}\n");
+            }
+            s.push_str("\n:root[data-theme=\"light\"] {\n  color-scheme: light;\n}\n");
+            s.push_str("\n:root[data-theme=\"dark\"] {\n  color-scheme: dark;\n");
+            dark_values(&mut s, "  ");
+            s.push_str("}\n");
+            s.push_str(MODE_SWITCH_RULES);
+        } else if dark {
+            s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root {\n");
+            dark_values(&mut s, "    ");
             s.push_str("  }\n}\n");
         }
-        let _ = write!(s, "\nbody {{\n  background-color: {};\n  color: {};\n}}\n", theme.0, theme.1);
+        let _ = write!(s, "\nbody {{\n  background-color: {};\n  color: {};\n", theme.0, theme.1);
+        if let Some(id) = &site.theme.font {
+            let _ = writeln!(s, "  font-family: var(--{id});");
+        }
+        if let Some(v) = site.theme.line_height {
+            let _ = writeln!(s, "  line-height: {};", fmt_num(round_to(v, 1_000.0)));
+        }
+        s.push_str("}\n");
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();
@@ -614,6 +744,41 @@ impl Css {
         };
         (s, rules, self.declared, theming)
     }
+}
+
+/// The rules of the light/dark switch: it is hidden until the page's script runs (without script it
+/// would do nothing), and it shows the label for the other mode.
+const MODE_SWITCH_RULES: &str = "
+:root:not([data-mode-js]) [data-mode-switch] {
+  display: none;
+}
+
+[data-mode-switch] [data-to=\"light\"] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=\"light\"]) [data-mode-switch] [data-to=\"dark\"] {
+    display: none;
+  }
+
+  :root:not([data-theme=\"light\"]) [data-mode-switch] [data-to=\"light\"] {
+    display: inline;
+  }
+}
+
+:root[data-theme=\"dark\"] [data-mode-switch] [data-to=\"dark\"] {
+  display: none;
+}
+
+:root[data-theme=\"dark\"] [data-mode-switch] [data-to=\"light\"] {
+  display: inline;
+}
+";
+
+/// `v` rounded to `1 / scale`.
+fn round_to(v: f64, scale: f64) -> f64 {
+    (v * scale).round() / scale
 }
 
 /// The rules every stylesheet starts with, before `:root`: the reset and the type sizes. The importer
@@ -680,6 +845,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Li => "item",
         Tag::A { .. } => "link",
         Tag::Button => "button",
+        Tag::ModeSwitch { .. } => "mode-switch",
         Tag::Img { .. } => "image",
         Tag::Figure => "figure",
         Tag::Figcaption => "caption",

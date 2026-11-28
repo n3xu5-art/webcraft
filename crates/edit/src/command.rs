@@ -2,7 +2,7 @@
 //! act on the open page.
 
 use serde::{Deserialize, Serialize};
-use webcraft_model::{Breakpoint, Element, Layout, Length, Overrides, Page, PageCode, Rect, Style, Tag, Theme, Token};
+use webcraft_model::{Breakpoint, Element, Font, Layout, Length, Overrides, Page, PageCode, Rect, Style, Tag, Theme, Token};
 use webcraft_reflow::Proposal;
 
 use crate::ElementPath;
@@ -123,7 +123,22 @@ pub enum Command {
     RemoveToken {
         id: String,
     },
-    /// Sets the page's background and text paints.
+    /// Adds a font to the end of the site's list (`docs/design.md` §13).
+    AddFont {
+        font: Font,
+    },
+    /// Replaces the font `id` (its name, families and files, and its id too). A new id is written
+    /// into every element and the theme that used the old one, in the same undo step.
+    EditFont {
+        id: String,
+        font: Font,
+    },
+    /// Removes a font, refused while the theme or an element uses it.
+    RemoveFont {
+        id: String,
+    },
+    /// Sets the page's background and text paints, its font and line height, and where a light/dark
+    /// switch saves the reader's choice.
     SetTheme {
         theme: Theme,
     },

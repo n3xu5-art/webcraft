@@ -105,7 +105,7 @@ fn sentence(title: &str, problem: &Problem) -> String {
                 Mode::Dark => tr("dark mode"),
             };
             // Under 3:1 is short whatever the size; the sentence then names both limits.
-            let needs = if *ratio < 300 { tr("4.5:1, or 3:1 for text of 24 px and up") } else { tr("4.5:1") };
+            let needs = if *ratio < 300 { tr("4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold") } else { tr("4.5:1") };
             format!("{title}: {} {}.{}:1 {} {mode}; {} {needs}.", tr("text has"), ratio / 100, ratio % 100 / 10, tr("contrast in"), tr("it needs"))
         }
     }

@@ -40,6 +40,8 @@ pub struct SiteIr {
     pub theming: Theming,
     /// How the classes and the stylesheet are written.
     pub styles: Styles,
+    /// Markup every page's `<head>` ends with: the light/dark switch's script, or nothing.
+    pub head: String,
 }
 
 /// One class's declarations: a property and a value each, in the order the stylesheet writes them.

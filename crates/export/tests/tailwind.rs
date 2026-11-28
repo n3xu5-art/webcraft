@@ -257,7 +257,7 @@ fn decorated() -> impl Strategy<Value = Element> {
         select(vec!["brand", "lg", "center"]).prop_map(|id| Some(Paint::Token(id.to_owned()))),
     ];
     let style = (paint.clone(), paint, prop::option::of(select(vec![12.0, 16.0, 18.0, 24.0, 40.0])))
-        .prop_map(|(background, color, font_size)| Style { background, color, font_size });
+        .prop_map(|(background, color, font_size)| Style { background, color, font_size, ..Default::default() });
     (stack_layout(), length(), length(), style, prop::option::of((prop::option::of(stack_layout()), prop::option::of(length())))).prop_map(
         |(layout, width, height, style, over)| {
             let mut el = Element::new(Tag::Div, "");

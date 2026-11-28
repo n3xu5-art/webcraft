@@ -53,7 +53,7 @@ fn layout() -> impl Strategy<Value = Layout> {
 fn decorated(tag: Tag, text: Option<String>, tokens: Vec<String>, bps: Vec<String>) -> impl Strategy<Value = Element> {
     let p = || paint(tokens.clone());
     let style = (prop::option::of(p()), prop::option::of(p()), prop::option::of((8u32..=64).prop_map(f64::from)))
-        .prop_map(|(background, color, font_size)| Style { background, color, font_size });
+        .prop_map(|(background, color, font_size)| Style { background, color, font_size, ..Default::default() });
     let overrides = bps
         .into_iter()
         .map(|id| (Just(id), prop::option::weighted(0.4, (prop::option::of(layout()), prop::option::of(length())))))
@@ -246,12 +246,13 @@ pub fn site() -> impl Strategy<Value = Site> {
                 .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark })
                 .collect();
             let mut site = Site {
+                fonts: Vec::new(),
                 name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
                 lang: lang.to_owned(),
                 pages,
                 breakpoints: bps.clone(),
                 tokens,
-                theme: Theme { page, text },
+                theme: Theme { font: None, line_height: None, remember: None, page, text },
             };
             // Export writes only the colours in use.
             let used: std::collections::BTreeSet<String> =
@@ -274,11 +275,12 @@ pub fn site_with_colours() -> Site {
     a.style.color = Some(Paint::Token("lg".into()));
     a.text = Some("Hello".into());
     Site {
+        fonts: Vec::new(),
         name: String::new(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![a], code: None }],
         breakpoints: Vec::new(),
         tokens,
-        theme: Theme { page: Paint::Token("brand".into()), text: Paint::Token("lg".into()) },
+        theme: Theme { font: None, line_height: None, remember: None, page: Paint::Token("brand".into()), text: Paint::Token("lg".into()) },
     }
 }

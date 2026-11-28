@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, TokenError};
+use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, TokenError, TypeError};
 
 use crate::ElementPath;
 
@@ -42,14 +42,23 @@ pub enum EditError {
     Overridden { breakpoint: String, element: String, page: String },
     /// A page still has links to it: the first one found, by the linking element's name and its page.
     Linked { page: String, element: String, from: String },
-    /// A colour id that is empty or uses anything but `a-z`, `0-9` and `-`.
+    /// A colour or font id that is empty or uses anything but `a-z`, `0-9` and `-`.
     BadTokenId(String),
-    /// A colour with this id already exists.
+    /// A colour or font with this id already exists.
     TokenExists(String),
     /// There is no colour with this id (also: a paint names one the site doesn't have).
     NoToken(String),
-    /// A colour's name is empty once trimmed.
+    /// A colour's or font's name is empty once trimmed.
     EmptyTokenName,
+    /// There is no font with this id (also: an element or the theme names one the site doesn't have).
+    NoFont(String),
+    /// A font's families or files break the rule; holds the sentence.
+    BadFont(String),
+    /// The font can't be removed: this element, on this page, still uses it; for the page theme
+    /// `element` is "the page theme" and `page` is empty.
+    FontUsed { font: String, element: String, page: String },
+    /// A text property or a light/dark switch breaks the rule; holds the sentence.
+    BadType(String),
     /// The colour can't be removed: this element, on this page, still uses it. For the page theme
     /// `element` is "the page theme" and `page` is empty (a page's name is never empty).
     TokenUsed { token: String, element: String, page: String },
@@ -105,10 +114,16 @@ impl fmt::Display for EditError {
             EditError::Linked { page, element, from } => {
                 write!(f, "page {page:?} can't be removed while {element:?} on page {from:?} links to it")
             }
-            EditError::BadTokenId(id) => write!(f, "colour id {id:?} is empty or uses characters other than a-z, 0-9 and -"),
-            EditError::TokenExists(id) => write!(f, "a colour with the id {id:?} already exists"),
+            EditError::BadTokenId(id) => write!(f, "the id {id:?} is empty or uses characters other than a-z, 0-9 and -"),
+            EditError::TokenExists(id) => write!(f, "a colour or font with the id {id:?} already exists"),
             EditError::NoToken(id) => write!(f, "there is no colour with the id {id:?}"),
-            EditError::EmptyTokenName => write!(f, "a colour needs a name"),
+            EditError::EmptyTokenName => write!(f, "a colour or font needs a name"),
+            EditError::NoFont(id) => write!(f, "there is no font with the id {id:?}"),
+            EditError::BadFont(why) | EditError::BadType(why) => f.write_str(why),
+            EditError::FontUsed { font, element, page } if page.is_empty() => write!(f, "the font {font:?} can't be removed: {element} uses it"),
+            EditError::FontUsed { font, element, page } => {
+                write!(f, "the font {font:?} can't be removed: {element:?} on page {page:?} uses it")
+            }
             EditError::TokenUsed { token, element, page } if page.is_empty() => {
                 write!(f, "colour {token:?} can't be removed: {element} still uses it")
             }
@@ -140,6 +155,19 @@ impl From<TokenError> for EditError {
             TokenError::BadId(id) => EditError::BadTokenId(id),
             TokenError::Duplicate(id) => EditError::TokenExists(id),
             TokenError::Missing(id) => EditError::NoToken(id),
+        }
+    }
+}
+
+impl From<TypeError> for EditError {
+    fn from(err: TypeError) -> Self {
+        match err {
+            TypeError::BadId(id) => EditError::BadTokenId(id),
+            TypeError::Duplicate(id) => EditError::TokenExists(id),
+            TypeError::EmptyName(_) => EditError::EmptyTokenName,
+            TypeError::Missing(id) => EditError::NoFont(id),
+            e @ TypeError::BadFont { .. } => EditError::BadFont(e.to_string()),
+            TypeError::BadValue(why) | TypeError::BadSwitch(why) => EditError::BadType(why),
         }
     }
 }

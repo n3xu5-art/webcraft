@@ -26,6 +26,7 @@ fn site_with_islands() -> Site {
         }),
     };
     Site {
+        fonts: Vec::new(),
         name: "Islands".into(),
         lang: "en".into(),
         pages: vec![home],

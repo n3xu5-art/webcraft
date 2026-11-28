@@ -121,7 +121,20 @@ pub fn command_schema() -> Value {
             "Replaces a colour; a new id is written into everything that used the old one.",
         ),
         command("removeToken", json!({"id": string("The colour.")}), &["id"], "Removes a colour; refused while the theme or an element uses it."),
-        command("setTheme", json!({"theme": def("theme")}), &["theme"], "Sets the page's background and text paints."),
+        command("addFont", json!({"font": def("font")}), &["font"], "Adds a font to the end of the site's list."),
+        command(
+            "editFont",
+            json!({"id": string("The font."), "font": def("font")}),
+            &["id", "font"],
+            "Replaces a font; a new id is written into everything that used the old one.",
+        ),
+        command("removeFont", json!({"id": string("The font.")}), &["id"], "Removes a font; refused while the theme or an element uses it."),
+        command(
+            "setTheme",
+            json!({"theme": def("theme")}),
+            &["theme"],
+            "Sets the page's background and text paints, its font and line height, and where a light/dark switch saves its choice.",
+        ),
         command(
             "editSite",
             json!({"name": string("Not empty."), "lang": string("A BCP 47 language tag.")}),

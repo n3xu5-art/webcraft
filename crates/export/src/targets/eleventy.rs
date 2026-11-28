@@ -23,6 +23,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     let base = layout(
         &syntax.escape(&ir.lang),
         "{{ title | escape }}",
+        &ir.head,
         &lines(before, &stems, include),
         "{% block content %}{{ content | safe }}{% endblock %}",
         &lines(after, &stems, include),

@@ -25,7 +25,15 @@ fn page(slug: &str, body: Vec<Element>) -> Page {
 }
 
 fn site(pages: Vec<Page>) -> Site {
-    Site { name: "Check".into(), lang: "en".into(), pages, breakpoints: vec![], tokens: Vec::new(), theme: webcraft_model::Theme::default() }
+    Site {
+        fonts: Vec::new(),
+        name: "Check".into(),
+        lang: "en".into(),
+        pages,
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: webcraft_model::Theme::default(),
+    }
 }
 
 fn checked(body: Vec<Element>) -> Vec<Problem> {
@@ -225,7 +233,10 @@ fn white_text_on_light_grey_is_reported_with_its_ratio() {
     let problems = checked(body);
     assert_eq!(low_contrast(&problems), vec![(vec![0, 1], Mode::Light, 160)]);
     let sentence = problems.iter().find(|p| matches!(p, Problem::LowContrast { .. })).map(ToString::to_string);
-    assert_eq!(sentence.as_deref(), Some("page \"about\" has text at 1.6:1 contrast in light mode; it needs 4.5:1, or 3:1 for text of 24 px and up"));
+    assert_eq!(
+        sentence.as_deref(),
+        Some("page \"about\" has text at 1.6:1 contrast in light mode; it needs 4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold")
+    );
 }
 
 #[test]
@@ -253,12 +264,45 @@ fn a_heading_is_large_by_its_default_size_and_children_inherit_colour_and_size()
     h2.style.color = grey.clone();
     let mut h3 = heading(3, "Smaller");
     h3.style.color = grey.clone();
+    // An h3 is bold by default, and 18.72 px bold is large; at weight 400 it isn't.
+    h3.style.weight = Some(400);
     // The box sets the colour and size; its text inherits both.
     let mut wrap = Element::new(Tag::Div, "Wrap").with_children(vec![paragraph("Inherits")]);
     wrap.style.color = grey;
     wrap.style.font_size = Some(30.0);
     let problems = checked(vec![main_with(vec![heading(1, "T"), h2, h3, wrap])]);
-    assert_eq!(low_contrast(&problems), vec![(vec![0, 2], Mode::Light, 369)], "an h2 is 24 px; an h3 is 18.72; the wrapped text is 30 px");
+    assert_eq!(low_contrast(&problems), vec![(vec![0, 2], Mode::Light, 369)], "an h2 is 24 px; an h3 at 400 is 18.72; the wrapped text is 30 px");
+}
+
+#[test]
+fn bold_text_from_18_66_px_is_large() {
+    // #858585 on white is 3.69:1: enough for large text only.
+    let grey = Some(rgb(0x85, 0x85, 0x85));
+    let mut bold = painted("Bold", None, grey.clone(), Some(20.0));
+    bold.style.weight = Some(700);
+    let mut regular = painted("Regular", None, grey.clone(), Some(20.0));
+    regular.style.weight = Some(400);
+    let mut small_bold = painted("Small bold", None, grey, Some(18.0));
+    small_bold.style.weight = Some(800);
+    let problems = checked(vec![main_with(vec![heading(1, "T"), bold, regular, small_bold])]);
+    assert_eq!(low_contrast(&problems), vec![(vec![0, 2], Mode::Light, 369), (vec![0, 3], Mode::Light, 369)]);
+    // An h3 (18.72 px) is bold by default, and its children inherit the weight.
+    let mut h3 = heading(3, "Bold by default");
+    h3.style.color = Some(rgb(0x85, 0x85, 0x85));
+    let mut wrap = Element::new(Tag::Div, "Wrap").with_children(vec![paragraph("Inherits bold")]);
+    wrap.style.color = Some(rgb(0x85, 0x85, 0x85));
+    wrap.style.font_size = Some(19.0);
+    wrap.style.weight = Some(700);
+    let problems = checked(vec![main_with(vec![heading(1, "T"), h3, wrap])]);
+    assert_eq!(low_contrast(&problems), vec![]);
+}
+
+#[test]
+fn a_mode_switch_label_is_checked_for_contrast() {
+    let mut switch = Element::new(Tag::ModeSwitch { to_dark: "Dark".into(), to_light: "Light".into() }, "Switch");
+    switch.style.color = Some(rgb(0xcc, 0xcc, 0xcc));
+    let problems = checked(vec![main_with(vec![heading(1, "T"), switch])]);
+    assert_eq!(low_contrast(&problems).len(), 1);
 }
 
 #[test]
@@ -301,7 +345,7 @@ fn a_dark_token_that_fails_only_in_dark_mode_is_reported_once_for_dark() {
     // Dark text #333333 on the dark page #121212 is 1.48:1.
     let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: Some(Colour::rgb(0x33, 0x33, 0x33)) };
     let page_colour = Token { id: "page".into(), name: "Page".into(), light: Colour::WHITE, dark: Some(Colour::rgb(0x12, 0x12, 0x12)) };
-    let theme = Theme { page: Paint::Token("page".into()), text: Paint::Token("ink".into()) };
+    let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Token("page".into()), text: Paint::Token("ink".into()) };
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![ink, page_colour], theme);
     let found = low_contrast(&check(&site));
     assert_eq!(found, vec![(vec![0, 0], Mode::Dark, 148)]);
@@ -311,7 +355,7 @@ fn a_dark_token_that_fails_only_in_dark_mode_is_reported_once_for_dark() {
 fn dark_mode_is_only_checked_when_the_site_has_it() {
     // The same dark-only colours, but no token has a dark value: only light mode is checked.
     let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None };
-    let theme = Theme { page: Paint::Colour(Colour::WHITE), text: Paint::Token("ink".into()) };
+    let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Colour(Colour::WHITE), text: Paint::Token("ink".into()) };
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![ink], theme);
     assert_eq!(low_contrast(&check(&site)), vec![]);
 }
@@ -319,7 +363,7 @@ fn dark_mode_is_only_checked_when_the_site_has_it() {
 #[test]
 fn a_token_that_fails_in_both_modes_is_reported_in_each() {
     let pale = Token { id: "pale".into(), name: "Pale".into(), light: Colour::rgb(0xee, 0xee, 0xee), dark: Some(Colour::rgb(0xdd, 0xdd, 0xdd)) };
-    let theme = Theme { page: Paint::Colour(Colour::WHITE), text: Paint::Token("pale".into()) };
+    let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Colour(Colour::WHITE), text: Paint::Token("pale".into()) };
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![pale], theme);
     let found = low_contrast(&check(&site));
     assert_eq!(found.iter().map(|(_, mode, _)| *mode).collect::<Vec<_>>(), [Mode::Light, Mode::Dark]);
@@ -347,6 +391,7 @@ fn each_island_is_one_problem_and_the_site_says_once_that_code_runs() {
 fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing() {
     use webcraft_model::{IslandSyntax, PageCode};
     let mut site = Site {
+        fonts: Vec::new(),
         name: "Code".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main_with(vec![heading(1, "Title")])], code: None }],

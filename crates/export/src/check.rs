@@ -6,7 +6,7 @@
 //! then `NoH1` or `SeveralH1`, then the rest in document order.
 
 use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Mode, Page, Site, Tag, Theme, contrast};
-use webcraft_style::default_font_size;
+use webcraft_style::{default_font_size, default_weight};
 
 use crate::MAX_DEPTH;
 
@@ -68,17 +68,20 @@ impl std::fmt::Display for Problem {
                     Mode::Dark => "dark",
                 };
                 // Under 3:1 is short for text of any size; the sentence says both only then.
-                let needs = if *ratio < LARGE_RATIO { "4.5:1, or 3:1 for text of 24 px and up" } else { "4.5:1" };
+                let needs = if *ratio < LARGE_RATIO { "4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold" } else { "4.5:1" };
                 write!(f, "page {page:?} has text at {}.{}:1 contrast in {mode} mode; it needs {needs}", ratio / 100, ratio % 100 / 10)
             }
         }
     }
 }
 
-/// The contrast text needs: 4.5:1, or 3:1 at 24 px and up (WCAG 2.2 AA).
+/// The contrast text needs: 4.5:1, or 3:1 for large text, 24 px and up or 18.66 px (14 pt) and up
+/// at weight 700 or more (WCAG 2.2 AA).
 const TEXT_RATIO: f64 = 4.5;
 const LARGE_RATIO: u32 = 300;
 const LARGE_TEXT_PX: f64 = 24.0;
+const LARGE_BOLD_TEXT_PX: f64 = 18.66;
+const BOLD: u16 = 700;
 
 /// Every problem in the site, page by page.
 pub fn check(site: &Site) -> Vec<Problem> {
@@ -100,6 +103,7 @@ fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
     let modes: &[Mode] = if site.has_dark_mode() { &[Mode::Light, Mode::Dark] } else { &[Mode::Light] };
     let root = Inherited {
         size: default_font_size(&Tag::P),
+        weight: default_weight(&Tag::P),
         modes: modes
             .iter()
             .map(|mode| {
@@ -125,10 +129,12 @@ fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
     out.append(&mut walk.found);
 }
 
-/// What an element inherits: the font size, and per mode the text colour and the opaque colour
+/// What an element inherits: the font size and weight, and per mode the text colour and the opaque colour
 /// behind it.
 struct Inherited {
     size: f64,
+    /// The font weight, as CSS inherits it.
+    weight: u16,
     modes: Vec<(Mode, Colour, Colour)>,
 }
 
@@ -202,8 +208,15 @@ impl Walk<'_> {
             (None, Tag::Heading(_)) => default_font_size(&el.tag),
             (None, _) => from.size,
         };
-        let has_text = el.text.as_deref().is_some_and(|t| !t.trim().is_empty());
-        let needs = if size >= LARGE_TEXT_PX { 3.0 } else { TEXT_RATIO };
+        let weight = match (el.style.weight, &el.tag) {
+            (Some(w), _) => w,
+            (None, Tag::Heading(_) | Tag::Th { .. }) => default_weight(&el.tag),
+            (None, _) => from.weight,
+        };
+        // A light/dark switch shows one of its labels.
+        let has_text = el.text.as_deref().is_some_and(|t| !t.trim().is_empty()) || matches!(el.tag, Tag::ModeSwitch { .. });
+        let large = size >= LARGE_TEXT_PX || (size >= LARGE_BOLD_TEXT_PX && weight >= BOLD);
+        let needs = if large { 3.0 } else { TEXT_RATIO };
         let mut modes = Vec::with_capacity(from.modes.len());
         for (mode, text, behind) in &from.modes {
             let text = el.style.color.as_ref().and_then(|p| self.site.paint(p, *mode)).unwrap_or(*text);
@@ -219,7 +232,7 @@ impl Walk<'_> {
                 }
             }
         }
-        Inherited { size, modes }
+        Inherited { size, weight, modes }
     }
 }
 

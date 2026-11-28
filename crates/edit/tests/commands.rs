@@ -18,6 +18,7 @@ fn site() -> Site {
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
+        fonts: Vec::new(),
         name: "Test".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -85,6 +86,7 @@ fn delete_of_a_top_level_element_selects_nothing() {
 fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
     let only = Page { slug: "only".into(), title: "Only".into(), body: vec![Element::new(Tag::P, "Lonely").with_text("Alone")], code: None };
     let mut doc = Document::new(Site {
+        fonts: Vec::new(),
         name: "One".into(),
         lang: "en".into(),
         pages: vec![only],
@@ -166,7 +168,12 @@ fn set_name_and_set_text_change_the_element() {
 fn set_layout_width_height_and_style_change_the_element() {
     let mut doc = Document::new(site());
     let layout = Layout::Stack(Stack { direction: Direction::Row, gap: 8.0, wrap: true, padding: [1.0; 4], main: Align::Center, cross: Align::End });
-    let style = Style { background: Some(Paint::Colour(Colour::WHITE)), color: Some(Paint::Colour(Colour::rgb(0, 0, 0))), font_size: Some(18.0) };
+    let style = Style {
+        background: Some(Paint::Colour(Colour::WHITE)),
+        color: Some(Paint::Colour(Colour::rgb(0, 0, 0))),
+        font_size: Some(18.0),
+        ..Default::default()
+    };
     doc.apply(Command::SetLayout { path: vec![0], layout: layout.clone() }).unwrap();
     doc.apply(Command::SetWidth { path: vec![0], length: Length::Max(640.0) }).unwrap();
     doc.apply(Command::SetHeight { path: vec![0], length: Length::Px(120.0) }).unwrap();
@@ -253,6 +260,7 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
     };
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![link("about")], code: None };
     let site = Site {
+        fonts: Vec::new(),
         name: "S".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -321,6 +329,7 @@ mod drawing {
         let page =
             Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Section, "Canvas").with_children(kids)], code: None };
         Document::new(Site {
+            fonts: Vec::new(),
             name: "Test".into(),
             lang: "en".into(),
             pages: vec![page],
@@ -408,6 +417,7 @@ mod drawing {
         assert_eq!(drawn(&doc)[1], Some(rect(0.0, 136.0, 160.0, 48.0)), "the largest y + h is 120, plus 16");
         // With no siblings the element is drawn at the top.
         let mut empty = Document::new(Site {
+            fonts: Vec::new(),
             name: "T".into(),
             lang: "en".into(),
             pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")], code: None }],
@@ -441,6 +451,7 @@ mod drawing {
         body.push(Element::new(Tag::Footer, "Foot"));
         let page = Page { slug: "index".into(), title: "T".into(), body, code: None };
         let mut doc2 = Document::new(Site {
+            fonts: Vec::new(),
             name: "Test".into(),
             lang: "en".into(),
             pages: vec![page],
@@ -543,7 +554,7 @@ fn token(id: &str, name: &str, light: Colour, dark: Option<Colour>) -> webcraft_
 }
 
 fn painted(id: &str) -> Style {
-    Style { background: Some(Paint::Token(id.into())), color: Some(Paint::Token(id.into())), font_size: None }
+    Style { background: Some(Paint::Token(id.into())), color: Some(Paint::Token(id.into())), font_size: None, ..Default::default() }
 }
 
 /// The test site with a `brand` colour, used as the theme's page paint and by the Title and Para.
@@ -552,7 +563,16 @@ fn coloured() -> Document {
     doc.apply(Command::AddToken { token: token("brand", "Brand", Colour::rgb(1, 2, 3), None) }).unwrap();
     doc.apply(Command::SetStyle { path: vec![0, 0], style: painted("brand") }).unwrap();
     doc.apply(Command::SetStyle { path: vec![0, 1, 0], style: painted("brand") }).unwrap();
-    doc.apply(Command::SetTheme { theme: webcraft_model::Theme { page: Paint::Token("brand".into()), text: Paint::Colour(Colour::WHITE) } }).unwrap();
+    doc.apply(Command::SetTheme {
+        theme: webcraft_model::Theme {
+            font: None,
+            line_height: None,
+            remember: None,
+            page: Paint::Token("brand".into()),
+            text: Paint::Colour(Colour::WHITE),
+        },
+    })
+    .unwrap();
     doc
 }
 
@@ -609,7 +629,13 @@ fn remove_token_takes_an_unused_one() {
 #[test]
 fn set_theme_sets_both_paints() {
     let mut doc = Document::new(site());
-    let theme = webcraft_model::Theme { page: Paint::Colour(Colour::rgb(0x12, 0x12, 0x12)), text: Paint::Colour(Colour::rgb(0xe8, 0xe8, 0xe8)) };
+    let theme = webcraft_model::Theme {
+        font: None,
+        line_height: None,
+        remember: None,
+        page: Paint::Colour(Colour::rgb(0x12, 0x12, 0x12)),
+        text: Paint::Colour(Colour::rgb(0xe8, 0xe8, 0xe8)),
+    };
     doc.apply(Command::SetTheme { theme: theme.clone() }).unwrap();
     assert_eq!(doc.site().theme, theme);
     assert!(doc.undo());

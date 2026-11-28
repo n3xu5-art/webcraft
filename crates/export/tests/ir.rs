@@ -275,6 +275,7 @@ fn old_tag(el: &Element) -> (String, String) {
             return ("a".to_owned(), format!(" href=\"{}\"", escape_dq(&to)));
         }
         Tag::Button => return ("button".to_owned(), " type=\"button\"".to_owned()),
+        Tag::ModeSwitch { .. } => return ("button".to_owned(), " type=\"button\" data-mode-switch=\"\"".to_owned()),
         Tag::Img { src, alt } => {
             let alt = match alt {
                 Alt::Text(t) => escape_dq(t),

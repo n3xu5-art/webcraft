@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Site, code_ok, content_ok, drawing_ok, tokens_ok};
+use crate::{Site, code_ok, content_ok, drawing_ok, tokens_ok, type_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
@@ -48,6 +48,9 @@ pub enum FileError {
     /// The site has code that breaks its rules ([`code_ok`]): too long, with children or text, or
     /// page code without exactly one marker line; holds the sentence.
     BadCode(String),
+    /// The site breaks the rules for fonts, text properties or the light/dark switch ([`type_ok`]);
+    /// holds the sentence.
+    BadType(String),
 }
 
 impl fmt::Display for FileError {
@@ -61,6 +64,7 @@ impl fmt::Display for FileError {
             FileError::BadColours(why) => write!(f, "the file has colours that don't make sense: {why}"),
             FileError::BadContent(why) => write!(f, "the file has elements in places HTML doesn't allow: {why}"),
             FileError::BadCode(why) => write!(f, "the file has code that doesn't follow the rules for code: {why}"),
+            FileError::BadType(why) => write!(f, "the file has fonts or text settings that don't make sense: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -104,5 +108,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     tokens_ok(&file.site).map_err(|e| FileError::BadColours(e.to_string()))?;
     content_ok(&file.site).map_err(|e| FileError::BadContent(e.to_string()))?;
     code_ok(&file.site).map_err(|e| FileError::BadCode(e.to_string()))?;
+    type_ok(&file.site).map_err(|e| FileError::BadType(e.to_string()))?;
     Ok(file.site)
 }
