@@ -259,3 +259,10 @@ proptest! {
         prop_assert_eq!(marks(&back), marks(&site));
     }
 }
+
+#[test]
+fn a_sites_own_draft_css_is_not_taken_for_the_feedback_layer() {
+    let page = "<!doctype html><html><head><link rel=\"stylesheet\" href=\"css/draft.css\"></head><body><main><p>Hi</p></main></body></html>";
+    let (_, report) = webcraft_import::import(&[("index.html".to_owned(), page.to_owned())], "");
+    assert!(report.items.iter().any(|i| i.what.contains("another stylesheet")), "{:#?}", report.items);
+}

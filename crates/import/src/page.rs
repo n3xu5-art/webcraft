@@ -359,7 +359,9 @@ fn written_attrs(tag: &Tag) -> &'static [&'static str] {
 /// without a word, as the layer is output and not part of the site.
 fn is_layer_sheet(href: &str) -> bool {
     let path = href.split(['?', '#']).next().unwrap_or("");
-    path == "review/review.css" || path.ends_with("/review/review.css") || path == "draft.css" || path.ends_with("/draft.css")
+    // The prototype's sheet is `/shared/draft.css`; a site's own `draft.css` elsewhere is its own, and is reported
+    // as any other stylesheet is.
+    path == "review/review.css" || path.ends_with("/review/review.css") || path == "shared/draft.css" || path.ends_with("/shared/draft.css")
 }
 
 fn strip_style(tree: &mut Tree) {

@@ -852,7 +852,7 @@ Export dialog's Review draft choice (its fields are on the second step; a draft 
   `span`s), is reported and left out. The layer's own link, script and body attributes are dropped without a word.
 - **Checked by.** `crates/export/tests/draft.rs` (goldens `tests/golden/review/{saved,hosted}`, refusals, escaping, and a real
   check that serves the draft over `std::net` and records what the layer sends: set `WEBCRAFT_BUILD_TARGETS=1`, and
-  `WEBCRAFT_REVIEW_HOLD=1` to keep it serving for a browser); `crates/import/tests/review.rs`; `crates/ui/tests/export_dialog.rs`.
+  `WEBCRAFT_REVIEW_HOLD=1` to keep it serving for a browser); `crates/import/tests/review.rs`; `crates/ui/tests/export_dialog.rs`. An upload's `note` (sent in the address) is at most 300 characters, the most n3xu5's member sites take; the layer cuts a slot's "For: <label>" to that.
 
 ### 14.5 Publishing: drafts, approval, versions, many hosts
 

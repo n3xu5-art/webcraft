@@ -99,6 +99,7 @@
   const MAX_UPLOADS = 50;
   const MAX_DATA = 25 * 1024 * 1024;
   const MAX_UPLOAD = 95 * 1024 * 1024;
+  const MAX_UPLOAD_NOTE = 300;
 
   const body = document.body;
   if (!body) return;
@@ -367,7 +368,8 @@
     const others = (u) => !slot || u.slot !== slot;
     const room = state.uploads.filter(others).length + inMemory.filter(others).length;
     if (room >= MAX_UPLOADS) throw new Error(T.tooMany);
-    const note = slot ? "For: " + label : "";
+    // An upload's note travels in the address; hosts take 300 characters of it (n3xu5's member sites, docs/design.md §14.4).
+    const note = slot ? ("For: " + label).slice(0, MAX_UPLOAD_NOTE) : "";
     const name = file.name.slice(-255) || "file";
     if (cfg.uploads) {
       const key = await upload(file, name, note, onProgress);
