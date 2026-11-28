@@ -154,7 +154,7 @@ fn a_framework_project_is_opened_from_its_source_with_its_code_kept() {
     let none = run(&["import".as_ref(), bare.as_ref(), folder.join("bare.webcraft").as_ref()]);
     assert_eq!(none.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&none.stderr).contains("there are no pages in src/pages, pages or app in"),
+        String::from_utf8_lossy(&none.stderr).contains("it is a project, but no page of it could be found or read in"),
         "{}",
         String::from_utf8_lossy(&none.stderr)
     );

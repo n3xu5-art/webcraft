@@ -77,7 +77,9 @@ pub enum FolderError {
     NoPages,
     /// It has `.html` files, and none could be read.
     NoneReadable,
-    /// It is a React, Preact or Solid project, and it has no page files (`src/pages`, `pages`, `app`).
+    /// It is a project (a framework's, or a template system's site), and no page of it could be found or read: no
+    /// page files where that kind of project keeps them, or only files that couldn't be read (the report of an
+    /// opened site would say why; this error has no site to report on).
     NoProjectPages,
 }
 

@@ -49,7 +49,7 @@ pub fn open_site_folder(dir: &Path) -> Result<OpenedFolder, String> {
         FolderError::Unlisted(why) => format!("{}: {why}", dir.display()),
         FolderError::NoPages => format!("there are no .html files in {}", dir.display()),
         FolderError::NoneReadable => format!("none of the .html files could be read in {}", dir.display()),
-        FolderError::NoProjectPages => format!("there are no pages in src/pages, pages or app in {}", dir.display()),
+        FolderError::NoProjectPages => format!("it is a project, but no page of it could be found or read in {}", dir.display()),
     })?;
     Ok(OpenedFolder { site, report, skipped: skipped.iter().map(sentence).collect() })
 }

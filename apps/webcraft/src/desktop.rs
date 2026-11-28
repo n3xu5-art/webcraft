@@ -157,7 +157,9 @@ fn folder_error(error: &webcraft_import::FolderError, dir: &Path) -> String {
         webcraft_import::FolderError::Unlisted(why) => why.clone(),
         webcraft_import::FolderError::NoPages => format!("{} {}", tr("there are no .html files in"), dir.display()),
         webcraft_import::FolderError::NoneReadable => format!("{} {}", tr("none of the .html files could be read in"), dir.display()),
-        webcraft_import::FolderError::NoProjectPages => format!("{} {}", tr("there are no pages in src/pages, pages or app in"), dir.display()),
+        webcraft_import::FolderError::NoProjectPages => {
+            format!("{} {}", tr("it is a project, but no page of it could be found or read in"), dir.display())
+        }
     }
 }
 
