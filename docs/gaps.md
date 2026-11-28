@@ -3033,7 +3033,7 @@ Not the Vite targets or their goldens.
 
 Props and slots, then guides: briefed in turn (`docs/design.md` §12.3).
 
-### WC-15: presets, and what Blueprint needs · design (the strongest model; the theme override needs Nova's call)
+### WC-15: presets, and what Blueprint needs · design (the strongest model)
 
 A preset is a `.webcraft` file under `presets/<name>/` with its exported `demo/`; the test
 `crates/export/tests/presets.rs` opens each one, checks it (contrast in both modes) and keeps the
@@ -3048,14 +3048,20 @@ design, in this order, each as a decided section in `docs/design.md` and briefs 
    blueprint panels, the paper grid and the hazard stripe are data, not hand-written gradients.
 4. **Decoration:** a small rotation, and marks drawn by the element itself (corner marks, rivets,
    a leading rule, a counter like "STEP 01") without wrapper elements or `position: absolute`.
-5. **The light/dark override:** a site setting that writes the `data-theme` rules, the button and
-   its script into the export (`presets/blueprint/README.md` has the behaviour). Plain-HTML export
-   writes no script today and refuses script links (`docs/design.md` §1), so adding one is a design
-   call; ask Nova.
+5. **The light/dark override:** **done** with WC-15a (Nova's go, 11-28; `docs/design.md` §13).
 6. **New from preset** in the editor and the CLI (`webcraft-cli new --preset blueprint`), the
    presets embedded in the binaries.
 
-### WC-15a: fonts and text properties in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-15a: fonts and text properties in the core crates · done by the strongest model on Nova's go (11-28), with the font files and the light/dark switch · **done** (see the commits after `ebd453b`)
+
+**Follow-ups found doing it:** the browser's own `button` background isn't reset by the base rules,
+so a switch or button with no background of its own shows the browser's (light grey) behind the
+text colour it inherits, and the contrast check, which assumes the parent's background, can't see
+it; the Blueprint preset gives its switch one. Decide in WC-15b whether the base rules reset
+`button` (background, border, font, colour) and the preview follows. The importer doesn't yet read a
+switch back (`<button data-mode-switch>` with its two spans): WC-15c.
+
+The brief as written:
 
 **May change:** `crates/model/`; `crates/edit/`; `crates/style/` (only `default_weight`);
 `crates/export/` including `tests/golden/` (blessed, and the diff read); `crates/mcp/` and
@@ -3159,7 +3165,7 @@ its tests. Needs WC-15a.
 **Done when:** `cargo xtask ci` passes; the round trip holds; Tailwind's real build of the test
 site with type has equal computed styles in headless Chromium, as WC-12d checked.
 
-### WC-15d: the Blueprint preset uses type · any · after WC-15a
+### WC-15d: the Blueprint preset uses type · any · after WC-15a · **done** with WC-15a (fonts with their files, type, the switch saving under `blueprint:theme`; `just preset-fonts` fetches the font files)
 
 Add the four fonts of `presets/blueprint/README.md` to `blueprint.webcraft` (`head`: Barlow
 Condensed, Arial Narrow, sans-serif; `body`: Barlow, system-ui; `mono`: IBM Plex Mono,

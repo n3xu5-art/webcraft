@@ -691,10 +691,32 @@ condensed headings, spaced mono labels) could only be described, not made.
   (14 pt) and up at weight 700 or more, as WCAG says. Weight is inherited; headings and `th`
   count as 700 when nothing sets one (the browser's default; `crates/style` says so once,
   `default_weight`).
-- **Font files are not fetched from anyone.** WebCraft never links a font service (the privacy
-  bar). Until assets exist, a font shows where it is installed and the stack falls back
-  elsewhere; the editor says so beside the fonts. With assets, a font gets files from the site's
-  own folder, written as `@font-face`, and the editor offers the OFL families in craft-fonts.
+- **Font files come from the site's own folder, never a service** (Nova's go, 11-28). A font
+  lists its faces, `files: [{ family, src, weight, italic }]`, and export writes one `@font-face`
+  per face (`font-display: swap`), deduplicated. `src` is a path inside the site's folder
+  (`fonts/Barlow-600.woff2`): no scheme, no `//`, no leading `/`, no `..`, and a `.woff2`,
+  `.woff`, `.ttf` or `.otf` file; WebCraft never links a font service (the privacy bar), so this
+  is the one way, and SLIM.md needs no entry. WebCraft doesn't copy the files, as it doesn't copy
+  images: the designer puts them there. A face of a family the font doesn't list is refused.
+  The editor will offer the OFL families in craft-fonts once assets exist.
+- **The light/dark switch** (Nova's go, 11-28). `Tag::ModeSwitch { toDark, toLight }` is a
+  `<button type="button" data-mode-switch>` holding both labels as `<span data-to="dark">` and
+  `<span data-to="light">`; the stylesheet shows the one for the other mode, so the button's
+  name is always its visible label and no script rewrites the markup (a framework that redraws
+  it keeps working). It holds nothing else. `Theme.remember: Option<String>` is the
+  `localStorage` key the choice is saved under (1–64 of `A-Z a-z 0-9 - _ . :`, safe inside a
+  script string); without one the choice lasts until the page is left. When any page has a
+  switch, export writes:
+  - the dark values twice: under `@media (prefers-color-scheme: dark)` for
+    `:root:not([data-theme="light"])`, and for `:root[data-theme="dark"]` with
+    `color-scheme: dark`; and `:root[data-theme="light"] { color-scheme: light; }`;
+  - the switch's rules: hidden until the script has run (`data-mode-js` on the root), and which
+    label shows in which mode;
+  - one script at the end of every page's `<head>`, in every target (Astro's as `is:inline`):
+    before the first paint it applies a saved choice (inside `try`, as storage may be blocked)
+    and sets `data-mode-js`; one click listener on the document flips `data-theme` and saves it.
+    Its text has no `{{`, `{%`, `{#` or their closings, so no template engine reads it.
+  This is the only script plain export writes; it is fixed text, never the designer's.
 - **Preview.** `MeasureText` measures with a `TextStyle { size, line_height, letter_spacing,
   case, monospace }` inherited down the tree as font size is: the line height replaces the fixed
   1.2, letter spacing adds its width per character, and the case is applied to the text before it
@@ -704,8 +726,9 @@ condensed headings, spaced mono labels) could only be described, not made.
 - **Text styles wait.** A named set of these properties (DTCG `typography`) is the next step;
   until then identical rules already share one class.
 
-Briefs: WC-15a (model, edit, export, check), WC-15b (preview and the editor), WC-15c (Tailwind
-and the importer), WC-15d (the Blueprint preset uses them), in `docs/gaps.md`.
+Briefs: WC-15a (model, edit, export, check, with the font files and the switch), WC-15b (preview
+and the editor), WC-15c (Tailwind and the importer), WC-15d (the Blueprint preset uses them), in
+`docs/gaps.md`.
 
 ## 14. Review, handoff and keeping a site (WC-16, decided 2026-11-28)
 
