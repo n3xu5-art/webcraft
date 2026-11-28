@@ -56,8 +56,7 @@ fn only_own(mut site: Site, own: &[IslandSyntax]) -> Site {
     site
 }
 
-const TARGETS: [Target; 7] =
-    [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro, Target::Eleventy, Target::Jekyll];
+const TARGETS: [Target; 7] = [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro, Target::Eleventy, Target::Jekyll];
 
 #[test]
 fn the_test_sites_open_and_export_again_the_same() {
@@ -78,6 +77,8 @@ fn the_islands_site_without_page_code_opens_and_exports_again_the_same() {
         (Target::Vue, IslandSyntax::Vue),
         (Target::Svelte, IslandSyntax::Svelte),
         (Target::Astro, IslandSyntax::Astro),
+        (Target::Eleventy, IslandSyntax::Nunjucks),
+        (Target::Jekyll, IslandSyntax::Liquid),
     ] {
         let mut site = only_own(island_site(own), &[own]);
         for page in &mut site.pages {
@@ -134,13 +135,15 @@ fn a_page_whose_code_holds_markup_of_its_own_settles_after_one_round_and_keeps_i
         (Target::Vue, IslandSyntax::Vue, "vue"),
         (Target::Svelte, IslandSyntax::Svelte, "svelte"),
         (Target::Astro, IslandSyntax::Astro, "astro"),
+        (Target::Eleventy, IslandSyntax::Nunjucks, ""),
+        (Target::Jekyll, IslandSyntax::Liquid, ""),
     ] {
         let site = only_own(island_site(own), &[own]);
         let first = export_target(&site, target).expect("exports");
         let once = reopen(&first, target, &format!("settle-1-{}", target.id()));
         let twice = reopen(&once, target, &format!("settle-2-{}", target.id()));
         same(&once, &twice, &format!("{} again", target.id()));
-        let page = format!("src/pages/Index.{ext}");
+        let page = if ext.is_empty() { "index.html".to_owned() } else { format!("src/pages/Index.{ext}") };
         let (a, b) = (first.iter().find(|f| f.path == page), once.iter().find(|f| f.path == page));
         assert_eq!(a.map(|f| &f.contents), b.map(|f| &f.contents), "{} page file", target.id());
     }

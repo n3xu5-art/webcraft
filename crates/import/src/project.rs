@@ -1502,12 +1502,7 @@ impl Project<'_> {
             self.report.add(rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
         }
         if let Some(permalink) = front.permalink.as_ref().filter(|p| **p != format!("/{slug}.html")) {
-            self.report.add(
-                rel,
-                &[],
-                format!("the permalink {permalink:?}"),
-                "export writes its own permalink; it is not kept".to_owned(),
-            );
+            self.report.add(rel, &[], format!("the permalink {permalink:?}"), "export writes its own permalink; it is not kept".to_owned());
         }
         let syntax = self.syntax_of(id);
         let page_ctx = Rc::new(Ctx { file: id, slot: None });
@@ -1523,7 +1518,12 @@ impl Project<'_> {
                     shell = Some((doc.title, doc.lang, doc.links));
                 }
                 Err(why) => {
-                    self.report.add(rel, &[], format!("the file {rel:?}"), format!("it is a whole document that can't be read ({why}); it was skipped"));
+                    self.report.add(
+                        rel,
+                        &[],
+                        format!("the file {rel:?}"),
+                        format!("it is a whole document that can't be read ({why}); it was skipped"),
+                    );
                     return None;
                 }
             }

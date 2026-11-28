@@ -963,8 +963,12 @@ impl Scanner<'_> {
         let mut code = false;
         for r in self.regions.get(first..last).unwrap_or(&[]) {
             match r.role {
-                Role::Open(close) if close >= last => return Err(format!("a block starts at byte {} and ends outside the tag or comment it starts in", r.start)),
-                Role::Close(open) if open < first => return Err(format!("a block ends at byte {} and starts outside the tag or comment it ends in", r.start)),
+                Role::Open(close) if close >= last => {
+                    return Err(format!("a block starts at byte {} and ends outside the tag or comment it starts in", r.start));
+                }
+                Role::Close(open) if open < first => {
+                    return Err(format!("a block ends at byte {} and starts outside the tag or comment it ends in", r.start));
+                }
                 Role::Comment | Role::RawOpen | Role::RawClose => {}
                 _ => code = true,
             }
@@ -1332,7 +1336,8 @@ impl Scanner<'_> {
                         continue;
                     }
                     let name = slice(self.text, (start, i)).to_owned();
-                    let mut dynamic = in_name || (svelte && SVELTE_DIRECTIVES.iter().any(|p| name.starts_with(p))) || (astro && astro_directive(&name));
+                    let mut dynamic =
+                        in_name || (svelte && SVELTE_DIRECTIVES.iter().any(|p| name.starts_with(p))) || (astro && astro_directive(&name));
                     let mut ident = None;
                     let after = self.skip_ws(i);
                     if self.at(after) != b'=' {
@@ -1726,7 +1731,7 @@ impl Scanner<'_> {
     }
 
     /// Reads the region `r` (number `index`) that starts where the scan is; where it goes on.
-    fn template_region(&mut self, stack: &mut Vec<Frame>, index: usize, r: Region) -> Result<usize, String> {
+    fn template_region(&mut self, stack: &mut [Frame], index: usize, r: Region) -> Result<usize, String> {
         let span = (r.start, r.end);
         match r.role {
             Role::Comment | Role::RawOpen | Role::RawClose | Role::Middle => {}
@@ -1752,7 +1757,7 @@ impl Scanner<'_> {
 
     /// A block opens. Its end is found already; whether its elements balance is known when it closes. The one
     /// block that is no code is a layout's `{% block content %}{{ content | safe }}{% endblock %}`: the slot.
-    fn open_block(&mut self, stack: &mut Vec<Frame>, index: usize, r: Region, close: usize) -> Result<usize, String> {
+    fn open_block(&mut self, stack: &mut [Frame], index: usize, r: Region, close: usize) -> Result<usize, String> {
         if self.open_blocks.len().saturating_add(stack.len()) > MAX_NESTING {
             return Err(format!("blocks and elements nest more than {MAX_NESTING} deep"));
         }
@@ -1780,7 +1785,7 @@ impl Scanner<'_> {
 
     /// A block closes: one expression island from its opening tag to the end of this one, when the elements
     /// inside balance; otherwise the element that holds it is code as a whole.
-    fn close_block(&mut self, stack: &mut Vec<Frame>, open: usize, r: Region) -> Result<(), String> {
+    fn close_block(&mut self, stack: &mut [Frame], open: usize, r: Region) -> Result<(), String> {
         let Some(block) = self.open_blocks.pop() else { return Err(format!("a block ends at byte {} and none is open", r.start)) };
         if block.index != open {
             return Err(format!("a block ends at byte {} where another is open", r.start));
@@ -1878,7 +1883,7 @@ impl Scanner<'_> {
             } else if next == b'!' || next == b'?' {
                 self.flush(&mut stack, pending, i);
                 let end = self.find_outside(i, ">").map_or(n, |e| e.saturating_add(1));
-                if self.dialect == Dialect::Astro && stack.len() == 1 && next == b'!' {
+                if (self.dialect == Dialect::Astro || self.dialect.is_template()) && stack.len() == 1 && next == b'!' {
                     // `<!doctype html>` is part of the markup: a layout holds no code beyond it.
                     self.first.get_or_insert(i);
                     self.last = self.last.max(end);
@@ -2217,7 +2222,7 @@ const MIDDLE_TAGS: [&str; 6] = ["else", "elif", "elsif", "elseif", "when", "empt
 /// What the end tag of the block `name` opens is called after `end`, when `name` opens a block of its own
 /// dialect: Nunjucks' `if`, `for`, `asyncEach`, `asyncAll`, `macro`, `call`, `filter`, `block`, and `set` with no
 /// `=`; Liquid's `if`, `unless`, `case`, `for`, `tablerow`, `capture`, `highlight`.
-fn opener_key<'t>(dialect: Dialect, name: &'t str, has_equals: bool) -> Option<&'t str> {
+fn opener_key(dialect: Dialect, name: &str, has_equals: bool) -> Option<&str> {
     match dialect {
         Dialect::Nunjucks => match name {
             "if" | "for" | "macro" | "call" | "filter" | "block" => Some(name),
