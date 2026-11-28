@@ -304,8 +304,9 @@ struct File {
     /// TypeScript with JSX (`.tsx`), or JavaScript with JSX.
     tsx: bool,
     parsed: Option<Parsed>,
-    /// A `.vue` or `.svelte` file, read.
-    sfc: Option<Sfc>,
+    /// A `.vue`, `.svelte`, `.astro` or template file, read (shared, so that what many pages are shown with isn't
+    /// copied for each).
+    sfc: Option<Rc<Sfc>>,
     /// Why it couldn't be parsed.
     error: Option<String>,
 }
@@ -830,7 +831,7 @@ impl Project<'_> {
         let (mut parsed, mut sfc, mut error) = (None, None, None);
         match dialect {
             Some(dialect) => match template::read(&text, dialect) {
-                Ok(read) => sfc = Some(read),
+                Ok(read) => sfc = Some(Rc::new(read)),
                 Err(why) => error = Some(why),
             },
             None => match jsx::parse(&text, tsx) {
@@ -1952,7 +1953,7 @@ impl Project<'_> {
             this.report.add(rel, &[], format!("the template of {rel:?}"), format!("{why}; the page is read as its own content"));
         };
         // The page's own template, read: its file, and what it holds.
-        let mut tpl: Option<(usize, String, Sfc)> = None;
+        let mut tpl: Option<(usize, String, Rc<Sfc>)> = None;
         match tpl_rel {
             None => followed_template(self, format!("the layout {:?} isn't a file of `layouts/`", layout_key.clone().unwrap_or_default())),
             Some(tpl_rel) => match self.stat(&tpl_rel) {
@@ -1984,10 +1985,9 @@ impl Project<'_> {
                 );
             }
         }
-        let content_only = tpl.as_ref().is_none_or(|(_, _, t)| {
-            let plan = t.plan(&|_| false, &|_| false, false, &|_| false);
-            !plan.code && matches!(t.nodes.as_slice(), [Jx::Slot { .. }])
-        });
+        let tpl_plan = tpl.as_ref().map(|(_, _, t)| t.plan(&|_| false, &|_| false, false, &|_| false));
+        let tpl_code = tpl_plan.as_ref().is_some_and(|p| p.code);
+        let content_only = tpl.as_ref().is_none_or(|(_, _, t)| !tpl_code && matches!(t.nodes.as_slice(), [Jx::Slot { .. }]));
         enum Mode {
             Content,
             Template,
@@ -1997,9 +1997,7 @@ impl Project<'_> {
         let mode = match &tpl {
             _ if content_only => Mode::Content,
             Some(_) if sfc.nodes.is_empty() && !page_plan.code => Mode::Template,
-            Some((_, _, t)) if count_slots(&t.nodes) == 1 && !t.plan(&|_| false, &|_| false, false, &|_| false).code && !holds_code(&t.nodes) => {
-                Mode::Wrap
-            }
+            Some((_, _, t)) if count_slots(&t.nodes) == 1 && !tpl_code && !holds_code(&t.nodes) => Mode::Wrap,
             _ => Mode::Island,
         };
         let base = match self.site_layout("baseof") {
@@ -2022,8 +2020,8 @@ impl Project<'_> {
         let (ctx_file, items, source, plan, region, mut chain): (usize, Vec<Jx>, &Sfc, Plan, jsx::Span, Vec<String>) = match (&mode, &tpl) {
             (Mode::Template, Some((tid, _, t))) => {
                 // The template is the page's code, whatever it holds: export writes it back as the page's own.
-                let Plan { dropped, .. } = t.plan(&|_| false, &|_| false, false, &|_| false);
-                (*tid, t.nodes.clone(), t, Plan { dropped, code: true }, t.region, Vec::new())
+                let dropped = tpl_plan.map(|p| p.dropped).unwrap_or_default();
+                (*tid, t.nodes.clone(), &**t, Plan { dropped, code: true }, t.region, Vec::new())
             }
             (Mode::Island, Some((tid, _, t))) => {
                 self.report.add(
@@ -2035,7 +2033,7 @@ impl Project<'_> {
                     ),
                 );
                 let plan = Plan { dropped: Vec::new(), code: false };
-                (*tid, vec![Jx::Island { span: t.region, expr: false }], t, plan, t.region, Vec::new())
+                (*tid, vec![Jx::Island { span: t.region, expr: false }], &**t, plan, t.region, Vec::new())
             }
             (Mode::Wrap, Some((_, r, _))) => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, vec![r.clone()]),
             _ => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, Vec::new()),

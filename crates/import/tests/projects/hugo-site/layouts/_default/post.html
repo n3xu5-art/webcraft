@@ -1,0 +1,8 @@
+{{ define "main" }}
+<article>
+  <h1>A post</h1>
+  {{ with "Noted" }}<p>{{ . }}</p>{{ end }}
+  {{ partial "note.html" . }}
+  <p>The end.</p>
+</article>
+{{ end }}

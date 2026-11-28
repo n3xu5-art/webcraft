@@ -241,15 +241,18 @@ fn copy_missing(from: &Path, to: &Path) {
     }
 }
 
-/// Builds the project in `dir` with `engine` (`eleventy` or `jekyll build`) into `_site`, and gives the text of each
-/// of `pages` (paths under `_site`), with the braces the export writes as references decoded and style rules dropped.
-fn site_text(dir: &Path, engine: &[&str], pages: &[&str]) -> Vec<(String, Vec<String>)> {
-    let Some((program, args)) = engine.split_first() else { return Vec::new() };
-    run(dir, program, args);
-    pages
+/// Builds the project in `dir` with `engine` (`eleventy`, `jekyll build` or `hugo`) into `out` (`_site`, `public`), and
+/// gives the text of each of `pages` (paths under it), with the braces the export writes as references decoded and
+/// style rules dropped. Hugo's warnings, which a deprecated setting would be, are in the second part.
+fn site_text(dir: &Path, engine: &[&str], out: &str, pages: &[&str]) -> (Vec<(String, Vec<String>)>, String) {
+    let Some((program, args)) = engine.split_first() else { return (Vec::new(), String::new()) };
+    let built = std::process::Command::new(program).args(args).current_dir(dir).output().unwrap_or_else(|e| panic!("{program}: {e}"));
+    assert!(built.status.success(), "{program} {args:?} failed in {}: {}", dir.display(), String::from_utf8_lossy(&built.stderr));
+    let said = String::from_utf8_lossy(&built.stderr).into_owned();
+    let texts = pages
         .iter()
         .map(|page| {
-            let html = std::fs::read_to_string(dir.join("_site").join(page)).unwrap_or_else(|e| panic!("the build wrote no {page}: {e}"));
+            let html = std::fs::read_to_string(dir.join(out).join(page)).unwrap_or_else(|e| panic!("the build wrote no {page}: {e}"));
             let mut plain = String::new();
             let mut rest = html.as_str();
             while let Some(start) = rest.find("<style") {
@@ -259,21 +262,35 @@ fn site_text(dir: &Path, engine: &[&str], pages: &[&str]) -> Vec<(String, Vec<St
             plain.push_str(rest);
             ((*page).to_owned(), text_of(&plain.replace("&#123;", "{").replace("&#125;", "}")))
         })
-        .collect()
+        .collect();
+    (texts, said)
+}
+
+/// What an engine is run with, and where it builds to.
+struct Engine<'a> {
+    /// The program and its arguments.
+    command: &'a [&'a str],
+    /// The folder it builds into.
+    out: &'a str,
+    /// The folders of the original that hold what the export doesn't write (an include that is code, a partial a
+    /// template calls), copied into the export where the export has no such file.
+    shared: &'a [&'a str],
 }
 
 /// Opens `fixture`, builds the original and the export to `target` with the engine, and compares the text of each
-/// page: `pages` is each page's file in the original's build, then in the export's.
-fn engine_same_text(fixture: &str, engine: &[&str], program: &str, target: Target, pages: &[(&str, &str)], must_show: &[&str]) {
+/// page: `pages` is each page's file in the original's build, then in the export's. What the export built said of
+/// itself is returned, for a check of its own.
+fn engine_same_text(fixture: &str, engine: &Engine<'_>, target: Target, pages: &[(&str, &str)], must_show: &[&str]) -> String {
+    let (command, program) = (engine.command, engine.command.first().copied().unwrap_or(""));
     if !wanted() || !have(program) {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `{program}` on the PATH are needed");
-        return;
+        return String::new();
     }
     let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("project-real-{fixture}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     let original = work.join("original");
     copy_folder(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects").join(fixture), &original);
-    let want = site_text(&original, engine, &pages.iter().map(|(a, _)| *a).collect::<Vec<_>>());
+    let (want, _) = site_text(&original, command, engine.out, &pages.iter().map(|(a, _)| *a).collect::<Vec<_>>());
     for text in must_show {
         assert!(want.iter().any(|(_, t)| t.iter().any(|l| l.contains(text))), "{text:?} in {want:?}");
     }
@@ -281,14 +298,17 @@ fn engine_same_text(fixture: &str, engine: &[&str], program: &str, target: Targe
     assert!(skipped.is_empty(), "{skipped:?}");
     let exported = work.join("exported");
     webcraft_export::write_target_to(&site, &exported, target).expect("writes the project");
-    if original.join("_includes").is_dir() {
-        copy_missing(&original.join("_includes"), &exported.join("_includes"));
+    for folder in engine.shared {
+        if original.join(folder).is_dir() {
+            copy_missing(&original.join(folder), &exported.join(folder));
+        }
     }
-    let got = site_text(&exported, engine, &pages.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+    let (got, said) = site_text(&exported, command, engine.out, &pages.iter().map(|(_, b)| *b).collect::<Vec<_>>());
     for (((page, _), (_, want)), (_, got)) in pages.iter().zip(&want).zip(&got) {
         assert_eq!(got, want, "{page:?}: the exported project builds other text than the original");
     }
     let _ = std::fs::remove_dir_all(&work);
+    said
 }
 
 #[test]
@@ -296,8 +316,7 @@ fn engine_same_text(fixture: &str, engine: &[&str], program: &str, target: Targe
 fn the_eleventy_fixture_opens_exports_to_eleventy_builds_and_gives_the_same_text_in_each_page() {
     engine_same_text(
         "eleventy-site",
-        &["eleventy"],
-        "eleventy",
+        &Engine { command: &["eleventy"], out: "_site", shared: &["_includes"] },
         Target::Eleventy,
         &[
             ("index.html", "index.html"),
@@ -315,10 +334,74 @@ fn the_eleventy_fixture_opens_exports_to_eleventy_builds_and_gives_the_same_text
 fn the_jekyll_fixture_opens_exports_to_jekyll_builds_and_gives_the_same_text_in_each_page() {
     engine_same_text(
         "jekyll-site",
-        &["jekyll", "build"],
-        "jekyll",
+        &Engine { command: &["jekyll", "build"], out: "_site", shared: &["_includes"] },
         Target::Jekyll,
         &[("index.html", "index.html"), ("about.html", "about.html"), ("docs/index.html", "docs.html")],
         &["Jekyll fixture", "Count 3", "Noted", "{{ not code }}", "puts"],
     );
+}
+
+#[test]
+#[ignore = "opens the Hugo fixture, exports it to Hugo and builds both with `hugo`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_hugo_fixture_opens_exports_to_hugo_builds_and_gives_the_same_text_in_each_page() {
+    let said = engine_same_text(
+        "hugo-site",
+        &Engine { command: &["hugo"], out: "public", shared: &["layouts/partials"] },
+        Target::Hugo,
+        &[("index.html", "index.html"), ("about.html", "about.html"), ("blog/post.html", "blog-post.html"), ("docs.html", "docs.html")],
+        &["Hugo fixture", "Three", "Noted", "A note from a partial.", "{{ braces }}", "The index of a folder."],
+    );
+    // The export's own config says nothing is deprecated.
+    assert!(!said.contains("deprecated") && !said.contains("WARN"), "hugo said of the export: {said}");
+}
+
+/// Runs `cargo check` on a scratch crate in `work` (a folder with the `templates` and `static` of a site) that derives
+/// one template per `structs` (the Rust of the README the export writes, or the same lines for a hand-written site).
+fn askama_check(work: &Path, structs: &str, target_dir: &Path) {
+    std::fs::write(
+        work.join("Cargo.toml"),
+        "[package]\nname = \"askama-check\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\naskama = \"0.14\"\n\n[workspace]\n",
+    )
+    .expect("writes Cargo.toml");
+    std::fs::create_dir_all(work.join("src")).expect("makes src");
+    std::fs::write(work.join("src/main.rs"), format!("#![allow(dead_code)]\n{structs}\nfn main() {{}}\n")).expect("writes main.rs");
+    let status = std::process::Command::new("cargo")
+        .args(["check", "--quiet"])
+        .current_dir(work)
+        .env("CARGO_TARGET_DIR", target_dir)
+        .status()
+        .unwrap_or_else(|e| panic!("cargo: {e}"));
+    assert!(status.success(), "cargo check failed in {}", work.display());
+}
+
+#[test]
+#[ignore = "opens the askama fixture, exports it to askama and runs `cargo check` on a scratch crate with askama from crates.io, which needs cargo and the network; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_askama_fixture_opens_exports_to_askama_and_the_templates_check_in_a_crate() {
+    if !wanted() || !have("cargo") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `cargo` on the PATH are needed");
+        return;
+    }
+    let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("project-real-askama-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let original = work.join("original");
+    copy_folder(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects/askama-site"), &original);
+    let target_dir = work.join("target");
+    // The fixture is valid askama to begin with: a unit struct for each of its pages.
+    let structs: String = [("Index", "index.html"), ("About", "about.html"), ("Post", "blog/post.html")]
+        .iter()
+        .map(|(name, path)| format!("#[derive(askama::Template)]\n#[template(path = \"{path}\")]\nstruct {name};\n"))
+        .collect();
+    askama_check(&original, &structs, &target_dir);
+    let (site, _, skipped) = open_folder(&original, |p| std::fs::read_to_string(p).map_err(|e| e.to_string())).expect("opens");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let exported = work.join("exported");
+    webcraft_export::write_target_to(&site, &exported, Target::Askama).expect("writes the project");
+    // What the page's code imports is the developer's own file, which the export doesn't write.
+    copy_missing(&original.join("templates"), &exported.join("templates"));
+    // The README's Rust, as it is.
+    let readme = std::fs::read_to_string(exported.join("README.md")).expect("the export writes a README");
+    let rust = readme.split("```rust\n").nth(1).and_then(|r| r.split("```").next()).expect("the README holds the structs");
+    assert!(rust.contains("#[template(path = \"about.html\")]"), "{rust}");
+    askama_check(&exported, rust, &target_dir);
+    let _ = std::fs::remove_dir_all(&work);
 }

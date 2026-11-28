@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}About{% endblock %}
+{% block content %}
+{% let year = 2026 %}
+<main>
+  <h1>About</h1>
+  {% match year %}
+    {% when 2026 %}<p>This year.</p>
+    {% when _ %}<p>Another year.</p>
+  {% endmatch %}
+  <p>{% call m::badge("New") %}</p>
+</main>
+{% endblock %}

@@ -1861,7 +1861,10 @@ impl Scanner<'_> {
     /// Nunjucks' `{% block content %}{{ content | safe }}{% endblock %}`, askama's `{% block content %}{% endblock %}`,
     /// Hugo's `{{ block "main" . }}{{ end }}`.
     fn slot_block(&self, index: usize, r: Region, close: usize) -> Option<usize> {
-        let name = slice(self.text, r.name);
+        if slice(self.text, r.name) != "block" {
+            return None;
+        }
+        let name = "block";
         let arg: String = block_argument(self.text, &r).split_whitespace().collect();
         let end = self.regions.get(close)?;
         match self.dialect {

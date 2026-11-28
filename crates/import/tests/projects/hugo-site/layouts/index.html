@@ -1,0 +1,9 @@
+{{ define "main" }}
+<main>
+  <h1>Hugo fixture</h1>
+  <p>Welcome to the fixture.</p>
+  <ul>
+    {{ range slice "One" "Two" "Three" }}<li>{{ . }}</li>{{ end }}
+  </ul>
+</main>
+{{ end }}
