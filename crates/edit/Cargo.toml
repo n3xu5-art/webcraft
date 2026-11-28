@@ -12,9 +12,13 @@ webcraft-export = { workspace = true }
 # Its `Proposal` is what ApplyProposal carries.
 webcraft-reflow = { workspace = true }
 serde = { workspace = true }
+# Reading a reader's notes (WC-16c): their files are base64 data URLs, their time is RFC 3339, their ids are hashed.
+serde_json = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

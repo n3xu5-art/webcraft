@@ -10,12 +10,13 @@ rust-version.workspace = true
 craft-mcp-server = { workspace = true }
 craft-control = { workspace = true }
 craft-settings = { workspace = true }
+# The limits of a reader's notes live in `webcraft_edit::notes`; the schema is built from them.
+webcraft-edit = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 webcraft-model = { workspace = true }
-webcraft-edit = { workspace = true }
 webcraft-reflow = { workspace = true }
 proptest = { workspace = true }
 

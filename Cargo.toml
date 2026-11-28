@@ -54,6 +54,16 @@ oxc_ast = "0.160"
 oxc_allocator = "0.160"
 oxc_span = "0.160"
 
+# Reading the files a reader's review notes carry (WC-16c): their data URLs are base64. craft-libs has no base64 decoder in a
+# crate this one could depend on (craft-mime's and craft-ai-core's are inside crates that pull in far more; the crates that
+# decode for themselves, `proto` and `docx`, use this one), so this is the crate they use, at the major they pin
+# (0.23, the current one). Its `simd-unsafe` default feature is off. MIT OR Apache-2.0.
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+
+# The time a snapshot of notes was sent (WC-16c): RFC 3339 read and compared, so the newest wins. The house rules send
+# all time through chrono; no clock feature, since nothing here asks what time it is. MIT OR Apache-2.0.
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+
 # Typed colours (WC-05a): `parse_hex` and `to_hex` read and write `#rrggbb[aa]`, `srgb_to_linear` is the
 # one linearisation the contrast formula uses. Default features; it depends on serde only.
 craft-color = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38" }
