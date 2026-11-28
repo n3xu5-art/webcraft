@@ -1,15 +1,18 @@
 ---
+import Base from '../layouts/Base.astro';
 const items = ["One", "Two"];
 const x = 5;
 ---
-<main class="home">
-  <h1>Astro app</h1>
-  <ul>
-    {items.map(i => <li>{i}</li>)}
-  </ul>
-  <p>it's {x}</p>
-  <p is:raw>{not} code</p>
-</main>
+<Base title="Home">
+  <main class="home">
+    <h1>Astro app</h1>
+    <ul>
+      {items.map(i => <li>{i}</li>)}
+    </ul>
+    <p>it's {x}</p>
+    <p is:raw>{not} code</p>
+  </main>
+</Base>
 
 <style>
   .home { padding: 8px; }
