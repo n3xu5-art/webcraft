@@ -817,6 +817,43 @@ tag `kind`, camelCase), left out of the file when empty.
   - The designer (or Claude) accepts each proposal, which applies it as an ordinary command, with undo, or
     dismisses it. Nothing in a note is applied on its own.
 
+**As built (WC-16b).** `webcraft_export::review(site, &ReviewOptions { gate, notes, uploads })` writes a review draft:
+the plain pages and `style.css`, then `review/review.css` and `review/review.js`, which are the files of
+`crates/export/assets/review/` exactly as they are. `webcraft-cli export --review [--notes] [--uploads] [--gate]` and the
+Export dialog's Review draft choice (its fields are on the second step; a draft always goes into a folder of its own) call it.
+- **The pages.** Each mark is written as `data-review` attributes (a blank, a slot and a question have `data-review`
+  and `data-review-id`; a blank and a slot `data-review-label`; a slot `data-review-ratio="4/5"`; a comment button
+  `data-review-note="<label>"`), never as classes, so the designer's classes and stylesheet are the live site's. A question
+  for the client is written where its mark holds it, as the element it was drawn as (or a `div` when that holds no words)
+  holding the question's words and nothing else. `<body>` carries `data-review-site` (a slug of the site's name),
+  `data-review-page` (the page's slug, which the snapshot needs), `data-review-notes`, `data-review-uploads` and
+  `data-review-gate`, the last three only when given. Live export is unchanged; every older golden is as it was.
+- **What it refuses.** An address is `https:`, `http:` on `localhost` or `127.0.0.1`, or a path on the draft's own site;
+  `uploads` needs `notes`; the shared word is 1 to 64 printable ASCII characters with no space at either end (it is typed into
+  a box and sent in a header). Each is an `ExportError::Review` with a sentence. The layer checks the addresses again
+  before it uses them.
+- **The layer.** Vanilla script and style, every class `wcr-`, no network but the two addresses. A blank is the element's own
+  first text, wrapped at run time so anything inside the element stays, and is a text box named by its label; a question is a
+  group named by its words with an answer box named by the same words; a comment button is "Comment on <label>" and opens a
+  dialog; a slot has a real button, so no dragging is ever needed; the dock is a labelled region with Help, Preview (a toggle
+  button) and Send or Save. Dialogs and the gate have `role="dialog"`, `aria-modal`, put everything else out of reach, move
+  focus in, keep it in, close on Esc and give it back. Saving, sending and uploads are announced through one polite live
+  region, and a button that is busy says `aria-disabled` rather than losing the keyboard. Colours are tokens with a dark set
+  for `prefers-color-scheme` (and for a page's own `data-theme`), at least 4.5:1 for text and 3:1 for controls and focus;
+  forced colours and reduced motion are followed.
+- **Notes.** The notes are kept in the browser per site and page; each send is a whole snapshot
+  (`docs/schema/review-notes.schema.json`, `webcraft-cli schema notes`). With no notes address the dock says Save my notes and
+  downloads the snapshot; files travel inside it as data URLs, up to 25 MB, and anything beyond is listed by name with a
+  request to email it too. The gate is theatre, and the Export dialog tells the designer so, in those words.
+- **The check** warns when two sections on a page ask for comments under one name (`Problem::NoteLabelRepeated`).
+- **Reading drafts back.** `import` reads `data-review` attributes, and the prototype's `class="fill|ask|slot"` with `data-id`,
+  `data-label`, `data-ratio` and `data-note`, as marks. A class alone is not a hook (`slot` is as likely to mean a time slot), and
+  a hook that breaks a rule of marks, or sits on an inline element the model doesn't have yet (the prototype's blanks are
+  `span`s), is reported and left out. The layer's own link, script and body attributes are dropped without a word.
+- **Checked by.** `crates/export/tests/draft.rs` (goldens `tests/golden/review/{saved,hosted}`, refusals, escaping, and a real
+  check that serves the draft over `std::net` and records what the layer sends: set `WEBCRAFT_BUILD_TARGETS=1`, and
+  `WEBCRAFT_REVIEW_HOLD=1` to keep it serving for a browser); `crates/import/tests/review.rs`; `crates/ui/tests/export_dialog.rs`.
+
 ### 14.5 Publishing: drafts, approval, versions, many hosts
 
 - **A host is a provider behind one interface:** `Host::draft(files) -> DraftUrl`, `Host::promote(draft)`,
