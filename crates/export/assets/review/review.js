@@ -538,7 +538,9 @@
       if (isImg) { host.classList.add("wcr-slot-img"); host.after(wrap); }
       else { host.classList.add("wcr-slot-box"); host.append(wrap); }
       paint();
-      btn.addEventListener("click", () => input.click());
+      // While a file goes up the button says it is not available but keeps the keyboard, which a disabled one would lose.
+      let busy = false;
+      btn.addEventListener("click", () => { if (!busy) input.click(); });
       input.addEventListener("change", async () => {
         const file = input.files && input.files[0];
         input.value = "";
@@ -552,14 +554,14 @@
         }
         status.textContent = T.slotStarted(file.name);
         announce(status.textContent);
-        bar.hidden = false; bar.value = 0; btn.disabled = true;
+        bar.hidden = false; bar.value = 0; busy = true; btn.setAttribute("aria-disabled", "true");
         try {
           await takeFile(file, id, label, (p) => { bar.value = Math.round(p * 100); });
           status.textContent = file.name + ". " + (cfg.uploads ? T.slotSent : T.slotReady);
         } catch (e) {
           status.textContent = e.message || T.slotFailed;
         }
-        bar.hidden = true; btn.disabled = false;
+        bar.hidden = true; busy = false; btn.removeAttribute("aria-disabled");
         paint();
         announce(status.textContent);
       });
@@ -618,10 +620,12 @@
       };
       const msg = h("p", { class: "wcr-msg" });
       const go = h("button", { class: "wcr-btn wcr-primary", type: "button" }, cfg.notes ? T.send : T.save);
+      let sending = false;
       go.addEventListener("click", async () => {
+        if (sending) return;
         if (!noteCount()) { msg.className = "wcr-msg wcr-bad"; msg.textContent = cfg.notes ? T.nothing : T.nothingSave; announce(msg.textContent); return; }
-        go.disabled = true;
-        go.setAttribute("aria-busy", "true");
+        sending = true;
+        go.setAttribute("aria-disabled", "true");
         msg.className = "wcr-msg";
         try {
           const { snap, skipped } = await snapshot();
@@ -647,8 +651,8 @@
           msg.textContent = T.sentFail;
         }
         announce(msg.textContent);
-        go.disabled = false;
-        go.removeAttribute("aria-busy");
+        sending = false;
+        go.removeAttribute("aria-disabled");
       });
 
       paintFiles(); paintSummary();
