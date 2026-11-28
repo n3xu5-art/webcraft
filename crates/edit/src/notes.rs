@@ -226,7 +226,14 @@ pub fn read_snapshot(text: &str) -> Result<Snapshot, String> {
     if text.len() > MAX_FILE_BYTES {
         return Err(format!("The file is over {} MB, which is more than a reader's notes are.", MAX_FILE_BYTES / 1_000_000));
     }
-    let head: Head = serde_json::from_str(text).map_err(|_| "The file isn't JSON, so it isn't a reader's notes.".to_owned())?;
+    let head: Head = match serde_json::from_str(text) {
+        Ok(head) => head,
+        // JSON that isn't an object (a number, a list) is a file of another kind; only a syntax error is "not JSON".
+        Err(_) if serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok() => {
+            return Err("The file isn't a WebCraft review notes file (its format isn't \"webcraft-review-notes\").".to_owned());
+        }
+        Err(_) => return Err("The file isn't JSON, so it isn't a reader's notes.".to_owned()),
+    };
     if head.format.as_ref().and_then(serde_json::Value::as_str) != Some("webcraft-review-notes") {
         return Err("The file isn't a WebCraft review notes file (its format isn't \"webcraft-review-notes\").".to_owned());
     }

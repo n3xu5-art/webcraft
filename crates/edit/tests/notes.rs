@@ -508,3 +508,23 @@ proptest! {
         let _ = read_snapshot(&text);
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// The sample a reviewer tries in the editor (docs/examples/wc16c)
+
+#[test]
+fn the_sample_notes_open_on_the_sample_site() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/wc16c");
+    let doc = Document::open_json(&std::fs::read_to_string(dir.join("chair-co.webcraft")).expect("the sample site")).expect("opens");
+    assert!(doc.problems().is_empty(), "{:?}", doc.problems());
+    let mut open = OpenNotes::new();
+    // The newest of Doug's two snapshots wins, whichever is opened first.
+    for file in ["doug-2026-11-28.json", "doug-2026-11-27.json"] {
+        let text = std::fs::read_to_string(dir.join("notes").join(file)).expect("a sample snapshot");
+        open.add(read_snapshot(&text).expect("reads")).expect("room");
+    }
+    assert_eq!(open.len(), 1);
+    let kinds: Vec<Kind> = open.items(doc.site()).iter().map(|i| i.kind).collect();
+    assert_eq!(kinds, [Kind::Blank, Kind::Blank, Kind::Answer, Kind::Comment, Kind::Photo, Kind::Photo, Kind::General]);
+    assert!(open.items(doc.site()).iter().filter(|i| i.kind == Kind::Photo).all(|i| i.proposal.is_some()));
+}

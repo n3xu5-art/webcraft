@@ -318,6 +318,53 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_is_saved_under_images_with_a_name_nothing_has_and_never_over_a_file() {
+        let dir = scratch("images");
+        let mut files = desktop();
+        assert_eq!(files.write_image(&dir, "cover-0a1b2c3d", "png", b"one"), Ok("images/cover-0a1b2c3d.png".to_owned()));
+        assert_eq!(files.write_image(&dir, "cover-0a1b2c3d", "png", b"two"), Ok("images/cover-0a1b2c3d-2.png".to_owned()));
+        assert_eq!(files.write_image(&dir, "cover-0a1b2c3d", "png", b"three"), Ok("images/cover-0a1b2c3d-3.png".to_owned()));
+        assert_eq!(fs::read(dir.join("images/cover-0a1b2c3d.png")).unwrap(), b"one", "the first file was not written over");
+        assert_eq!(fs::read(dir.join("images/cover-0a1b2c3d-2.png")).unwrap(), b"two");
+        // A hostile name is refused before anything is written.
+        for (stem, extension) in [("../x", "png"), ("a/b", "png"), ("", "png"), ("A", "png"), ("a", "html"), ("a", "png/../x"), ("a b", "png")] {
+            assert!(files.write_image(&dir, stem, extension, b"x").is_err(), "{stem:?}.{extension:?}");
+        }
+        assert_eq!(fs::read_dir(dir.join("images")).unwrap().count(), 3);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "only images/ was made");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_images_folder_or_a_file_called_images_is_not_written_through() {
+        let dir = scratch("images-link");
+        let elsewhere = scratch("images-link-target");
+        std::os::unix::fs::symlink(&elsewhere, dir.join("images")).unwrap();
+        let mut files = desktop();
+        assert!(files.write_image(&dir, "a", "png", b"x").is_err());
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+        let file = scratch("images-file");
+        fs::write(file.join("images"), "a file").unwrap();
+        assert!(files.write_image(&file, "a", "png", b"x").is_err());
+        assert_eq!(fs::read_to_string(file.join("images")).unwrap(), "a file");
+    }
+
+    #[test]
+    fn a_folder_of_notes_lists_the_json_files_by_name_and_says_what_it_left_alone() {
+        let dir = scratch("notes-folder");
+        for name in ["b.json", "a.JSON", "readme.txt"] {
+            fs::write(dir.join(name), "{}").unwrap();
+        }
+        fs::create_dir(dir.join("sub.json")).unwrap();
+        let mut files = desktop();
+        let folder = files.read_notes_folder(&dir).unwrap();
+        assert_eq!(folder.files, [dir.join("a.JSON"), dir.join("b.json")]);
+        assert_eq!(folder.skipped.len(), 2, "{:?}", folder.skipped);
+        assert!(folder.skipped.iter().any(|s| s.starts_with("readme.txt:")) && folder.skipped.iter().any(|s| s.starts_with("sub.json:")));
+        assert!(files.read_notes_folder(&scratch("notes-empty")).is_err(), "a folder with no notes says so");
+    }
+
+    #[test]
     fn a_missing_folder_or_file_is_an_error_sentence() {
         let dir = scratch("missing");
         let mut files = desktop();

@@ -1,0 +1,227 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Chair Co.",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Home",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Headline",
+                "text": "A headline for Chair Co.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [],
+                "review": {
+                  "kind": "fill",
+                  "id": "headline",
+                  "label": "Headline"
+                }
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Intro",
+                "text": "Two sentences about the chairs we make.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [],
+                "review": {
+                  "kind": "fill",
+                  "id": "intro",
+                  "label": "Introduction"
+                }
+              },
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Question: workshop",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [],
+                "review": {
+                  "kind": "ask",
+                  "id": "workshop",
+                  "question": "Where is the workshop, and when can people visit?"
+                }
+              },
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Hero",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "img",
+                      "value": {
+                        "src": "placeholder.png",
+                        "alt": {
+                          "type": "text",
+                          "value": "Placeholder"
+                        }
+                      }
+                    },
+                    "name": "Cover",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [],
+                    "review": {
+                      "kind": "slot",
+                      "id": "cover",
+                      "label": "Cover picture of the chair",
+                      "ratio": [
+                        4,
+                        3
+                      ]
+                    }
+                  }
+                ],
+                "review": {
+                  "kind": "note",
+                  "label": "Hero section"
+                }
+              },
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Gallery",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [],
+                "review": {
+                  "kind": "slot",
+                  "id": "gallery",
+                  "label": "A picture of the workshop",
+                  "ratio": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    }
+  }
+}

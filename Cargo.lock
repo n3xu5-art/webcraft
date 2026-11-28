@@ -4634,6 +4634,7 @@ dependencies = [
 name = "webcraft-ui"
 version = "0.0.1"
 dependencies = [
+ "base64",
  "craft-control",
  "craft-keymap",
  "craft-menu",

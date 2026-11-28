@@ -854,6 +854,48 @@ Export dialog's Review draft choice (its fields are on the second step; a draft 
   check that serves the draft over `std::net` and records what the layer sends: set `WEBCRAFT_BUILD_TARGETS=1`, and
   `WEBCRAFT_REVIEW_HOLD=1` to keep it serving for a browser); `crates/import/tests/review.rs`; `crates/ui/tests/export_dialog.rs`. An upload's `note` (sent in the address) is at most 300 characters, the most n3xu5's member sites take; the layer cuts a slot's "For: <label>" to that.
 
+**As built (WC-16c).** Notes come back as proposals a person (or the client's Claude, in the window the person watches) accepts or
+dismisses. Nothing is applied on its own and nothing is saved in the site file.
+- **Reading.** `webcraft_edit::notes` owns the snapshot format's limits (`MAX_TEXT`, `MAX_ENTRIES`, `MAX_UPLOADS`, `MAX_DATA` and the
+  rest); `webcraft-mcp` builds `docs/schema/review-notes.schema.json` from them, so there is one place and the published schema is
+  unchanged. `read_snapshot(text)` refuses a file over 40 MB, one that isn't JSON or isn't `webcraft-review-notes` version 1, and one
+  that breaks a limit, each with a sentence. A file the snapshot lists whose data URL can't be decoded is listed, not a refusal.
+  A file's kind is read from its first bytes (PNG, JPEG, GIF, WebP, AVIF; MP4 and WebM are video; anything else is not placed).
+  Base64 is the `base64` crate at 0.23 (craft-libs has no decoder in a crate WebCraft could depend on; its `proto` and `docx` use this
+  one), and `sentAt` goes through `chrono`. `OpenNotes` keeps the snapshots a person opened (at most 200 MB of files together):
+  for each page and reader's name the newest `sentAt` wins.
+- **What is still open** is worked out from the site each time: a blank is done when its element holds the words, a photo when its
+  slot's image (or the box's first image) is a file named `<slot>-<first eight hex digits of the file's SHA-256>` (the name the file is
+  saved under, with a number after it when the name was taken), and dismissed notes are remembered for the session by id and by
+  what they said. A video, which the model can't place, is put away when it is saved.
+- **`note_id`** is `kind:page:key:reader`, all of it a-z, 0-9, `-`, `:` and `.`: the kind (`blank`, `answer`, `comment`, `photo`, `file`,
+  `general`), the page's slug, the mark's id (for a comment the first eight digits of the label's hash, since labels are free text;
+  for a photo the slot's id and the file's hash), and the first eight digits of the hash of the reader's name. It depends on nothing
+  that changes between listings or between openings of the same notes.
+- **Matching.** A blank matches the `Fill` with its id, an answer the `Ask`, a comment the first `Note` with its label (and says when
+  several share it), a photo the `Slot`. What is no longer on the page, or on a page that is not in the site, is listed as such with its
+  words; a file with no slot is listed as a file; the reader's general comments are one item for the page.
+- **Accepting** is one command, so one undo step: `SetText`; for a photo on an image `SetTag` with the file as its source and the slot's
+  label as alt text unless the image already has alt text; for a photo on any other element `Add` of an image as its first child. The
+  command is tried on a copy of the document first, so a handed-over site's refusal (with its sentence) leaves no file behind. The
+  picture is written by `Files::write_image(dir, stem, extension, bytes)`, which saves into `images/` beside the saved site file, never
+  over an existing file (the desktop uses `craft_atomic::write_new` and numbers the name when it is taken; the default says it isn't
+  available). An unsaved site has no folder, and the note says to save it first.
+- **The editor.** File → Open Notes… (one or more `.json` files) and Open Notes Folder… read through `Files::open_notes` and
+  `read_notes_folder`; a file that isn't notes is skipped and said in the status line. View → Notes shows the Notes area (a seventh
+  area, after Problems in F6's order, with its count in its heading): one list box, whose rows are named
+  `<page>: <kind>: <layer>: <words> (<state>)`, with Accept and Dismiss buttons for the active note and its full words below. Arrow
+  keys, Home and End move (and select the note's element, opening its page); Enter accepts a proposal; Delete dismisses; after either the
+  status line (a polite live region) says what happened and what is next, a refusal stays on the note, and the keyboard stays in the list
+  on the next note, or goes to the area's heading when none is left.
+- **Agents.** `review_notes` (read only), `accept_note { note_id }` and `dismiss_note { note_id }` join `App::control`'s `TOOLS` and
+  the agent-facing list; no tool opens a file by path. Results carry a sentence for the person ("An agent: Changed Headline to “Pages
+  you keep”.").
+- **Checked by.** `crates/edit/tests/notes.rs` (every refusal, newest wins, file kinds, matching, proposals as commands with one undo,
+  a property test, and the sample below), `crates/ui/tests/notes.rs` (the area by keyboard, the files saved, refusals, the tools) and
+  `apps/webcraft/src/desktop.rs`'s tests (the real disk). To try it: open `docs/examples/wc16c/chair-co.webcraft`, then File → Open
+  Notes Folder… on `docs/examples/wc16c/notes/`.
+
 ### 14.5 Publishing: drafts, approval, versions, many hosts
 
 - **A host is a provider behind one interface:** `Host::draft(files) -> DraftUrl`, `Host::promote(draft)`,

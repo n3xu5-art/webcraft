@@ -101,7 +101,7 @@ would put the element, at the width you're looking at.
 
 ## 4. The window
 
-From left to right, with the code view below the canvas:
+From left to right, with the code view below the canvas (the Notes area, when shown, is below it too, after Problems):
 
 | Area | Pattern (WAI-ARIA APG) | Holds |
 |---|---|---|
@@ -111,6 +111,7 @@ From left to right, with the code view below the canvas:
 | Properties | form groups | Element (tag, name, text, alt, link), Layout, Size, Style, each a labelled group |
 | Code | two read-only text areas, HTML and CSS | The page's output; the selected element's lines highlighted and scrolled into view |
 | Problems | list | `check`'s warnings for the site; Enter selects the element |
+| Notes | list box, with Accept and Dismiss buttons | A reader's notes a person opened (File → Open Notes…), shown by View → Notes; its heading says how many wait (WC-16c, `docs/design.md` §14.4) |
 
 Menus come from `craft-menu` and shortcuts from `craft-keymap`: File (New, Open, Save, Save As,
 Export…), Edit (Undo, Redo, Delete, Duplicate), Insert (each tag, as a child of the selection or

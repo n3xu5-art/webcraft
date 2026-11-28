@@ -246,8 +246,7 @@ impl App {
             });
             return;
         }
-        let site = self.doc.site().clone();
-        let rows: Vec<String> = items.iter().map(|item| row_text(&site, item, self.notes_state.refused.get(&item.id))).collect();
+        let rows: Vec<String> = items.iter().map(|item| row_text(self.doc.site(), item, self.notes_state.refused.get(&item.id))).collect();
         let active = self.notes_state.active.min(rows.len().saturating_sub(1));
         self.notes_state.active = active;
         let listening = self.lists_listening(&ctx);
@@ -366,8 +365,7 @@ impl App {
         self.notes_state.active = active;
         let next = match items.get(active) {
             Some(item) => {
-                let site = self.doc.site().clone();
-                format!("{} {}", tr("Next:"), row_text(&site, item, self.notes_state.refused.get(&item.id)))
+                format!("{} {}", tr("Next:"), row_text(self.doc.site(), item, self.notes_state.refused.get(&item.id)))
             }
             None => tr("No notes are left.").to_owned(),
         };
@@ -480,8 +478,8 @@ impl App {
     /// `review_notes`: what is open, as a person opened it.
     pub(crate) fn tool_review_notes(&mut self) -> Result<serde_json::Value, String> {
         let items = self.note_items();
-        let site = self.doc.site().clone();
-        let mut notes: Vec<NoteOut> = items
+        let site = self.doc.site();
+        let notes: Vec<NoteOut> = items
             .iter()
             .take(MAX_LISTED)
             .map(|item| {
@@ -497,7 +495,7 @@ impl App {
                     kind: item.kind.word(),
                     page: item.page.clone(),
                     path: item.path.clone(),
-                    layer: layer_of(&site, item),
+                    layer: layer_of(site, item),
                     words,
                     cut,
                     sender: item.sender.clone(),
@@ -505,12 +503,11 @@ impl App {
                     state,
                     why: why.or_else(|| item.warning.clone()),
                     has_proposal: item.proposal.is_some() && matches!(item.state, State::Open),
-                    proposal: item.proposal.as_ref().map(|_| change_sentence(&site, item)),
+                    proposal: item.proposal.as_ref().map(|_| change_sentence(site, item)),
                     refused: self.notes_state.refused.get(&item.id).cloned(),
                 }
             })
             .collect();
-        notes.shrink_to_fit();
         let said = if self.notes.is_empty() {
             tr("No notes are open. A person opens them in the window with File, Open Notes.").to_owned()
         } else {
