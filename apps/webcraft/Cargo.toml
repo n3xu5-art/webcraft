@@ -22,6 +22,8 @@ craft-menu = { workspace = true }
 craft-quit = { workspace = true }
 craft-window = { workspace = true, features = ["egui"] }
 craft-dialogs = { workspace = true }
+# Saving a reader's picture beside the site, never over a file (`write_new`; WC-16c).
+craft-atomic = { workspace = true }
 craft-settings = { workspace = true }
 craft-control = { workspace = true }
 webcraft-mcp = { workspace = true }

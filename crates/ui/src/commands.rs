@@ -15,6 +15,8 @@ use crate::tr;
 pub const FILE_NEW: &str = "file.new";
 pub const FILE_OPEN: &str = "file.open";
 pub const FILE_OPEN_FOLDER: &str = "file.open_folder";
+pub const FILE_OPEN_NOTES: &str = "file.open_notes";
+pub const FILE_OPEN_NOTES_FOLDER: &str = "file.open_notes_folder";
 pub const FILE_SAVE: &str = "file.save";
 pub const FILE_SAVE_AS: &str = "file.save_as";
 pub const FILE_EXPORT: &str = "file.export";
@@ -24,6 +26,7 @@ pub const EDIT_LAY_OUT: &str = "edit.lay_out";
 pub const EDIT_PREFERENCES: &str = "edit.preferences";
 pub const VIEW_CODE: &str = "view.code";
 pub const VIEW_PROBLEMS: &str = "view.problems";
+pub const VIEW_NOTES: &str = "view.notes";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
 pub const VIEW_PREVIOUS_AREA: &str = "view.previous_area";
 pub const SITE_ADD_PAGE: &str = "site.add_page";
@@ -74,6 +77,7 @@ pub struct MenuState<'a> {
     pub free_selected: bool,
     pub show_code: bool,
     pub show_problems: bool,
+    pub show_notes: bool,
     /// The index of the open page and how many pages there are, for the Site menu.
     pub page: usize,
     pub pages: usize,
@@ -100,6 +104,8 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(FILE_NEW, tr("New"), tr("File"), false, &["Cmd+N"]);
     add(FILE_OPEN, tr("Open…"), tr("File"), false, &["Cmd+O"]);
     add(FILE_OPEN_FOLDER, tr("Open Site Folder…"), tr("File"), false, &[]);
+    add(FILE_OPEN_NOTES, tr("Open Notes…"), tr("File"), false, &[]);
+    add(FILE_OPEN_NOTES_FOLDER, tr("Open Notes Folder…"), tr("File"), false, &[]);
     add(FILE_SAVE, tr("Save"), tr("File"), false, &["Cmd+S"]);
     add(FILE_SAVE_AS, tr("Save As…"), tr("File"), false, &["Cmd+Shift+S"]);
     add(FILE_EXPORT, tr("Export…"), tr("File"), false, &["Cmd+E"]);
@@ -117,6 +123,7 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(EDIT_PREFERENCES, tr("Preferences…"), tr("Edit"), false, &[]);
     add(VIEW_CODE, tr("Code"), tr("View"), true, &["Cmd+Shift+K"]);
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
+    add(VIEW_NOTES, tr("Notes"), tr("View"), true, &[]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
     add(VIEW_PREVIOUS_AREA, tr("Previous Area"), tr("View"), false, &["Shift+F6"]);
     add(HELP_ABOUT, tr("About WebCraft"), tr("Help"), false, &[]);
@@ -176,6 +183,8 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(FILE_OPEN, tr("Open…")),
             Node::submenu(tr("Open Recent"), recent),
             item(FILE_OPEN_FOLDER, tr("Open Site Folder…")),
+            item(FILE_OPEN_NOTES, tr("Open Notes…")),
+            item(FILE_OPEN_NOTES_FOLDER, tr("Open Notes Folder…")),
             Node::Separator,
             item(FILE_SAVE, tr("Save")),
             item(FILE_SAVE_AS, tr("Save As…")),
@@ -230,6 +239,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
         vec![
             item(VIEW_CODE, tr("Code")),
             item(VIEW_PROBLEMS, tr("Problems")),
+            item(VIEW_NOTES, tr("Notes")),
             Node::Separator,
             item(VIEW_NEXT_AREA, tr("Next Area")),
             item(VIEW_PREVIOUS_AREA, tr("Previous Area")),
@@ -266,6 +276,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             SITE_MOVE_PAGE_DOWN => s.enabled = state.page.saturating_add(1) < state.pages,
             VIEW_CODE => s.checked = Some(state.show_code),
             VIEW_PROBLEMS => s.checked = Some(state.show_problems),
+            VIEW_NOTES => s.checked = Some(state.show_notes),
             _ => {}
         }
         s

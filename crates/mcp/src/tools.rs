@@ -18,15 +18,16 @@ use crate::parts::{integer, path};
 pub const MAX_COMMANDS: usize = 500;
 
 /// The tools, in the order the README lists them.
-pub const TOOL_NAMES: [&str; 9] = ["outline", "get_element", "apply", "undo", "redo", "select", "check", "fits", "page_html"];
+pub const TOOL_NAMES: [&str; 12] =
+    ["outline", "get_element", "apply", "undo", "redo", "select", "check", "fits", "page_html", "review_notes", "accept_note", "dismiss_note"];
 
 /// What a tool does to the open site, for the client's approval prompts and for the window's wait
 /// on a request that outlasts its time. `None` for a name that is not a tool.
 pub fn effect(name: &str) -> Option<Effect> {
     match name {
-        "outline" | "get_element" | "check" | "fits" | "page_html" => Some(Effect::ReadOnly),
+        "outline" | "get_element" | "check" | "fits" | "page_html" | "review_notes" => Some(Effect::ReadOnly),
         // Select moves the person's selection and open page, which the site does not hold.
-        "apply" | "undo" | "redo" | "select" => Some(Effect::Edits),
+        "apply" | "undo" | "redo" | "select" | "accept_note" | "dismiss_note" => Some(Effect::Edits),
         _ => None,
     }
 }
@@ -135,6 +136,35 @@ pub fn tool_list() -> Vec<Value> {
              no file and changes nothing.",
             object(json!({"page": page("A page by its number; the open page when left out.")}), &[]),
             Effect::ReadOnly,
+        ),
+        tool(
+            "review_notes",
+            "The reader's notes",
+            "Lists the notes a reader of a review draft sent or saved, which the person opened in their WebCraft window (File, Open Notes). \
+             Each has a stable note_id, its kind (blank, answer, comment, photo, file or general), its page, the element's path and layer \
+             name, the reader's words, and whether accepting it would apply something (has_proposal, with a sentence saying what). Answers \
+             and comments are read, not applied. Notes the person hasn't opened are not here, and no tool opens a file by path. Changes \
+             nothing.",
+            object(json!({}), &[]),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "accept_note",
+            "Accept a reader's note",
+            "Changes the site open in the person's WebCraft window by accepting one proposal from review_notes: a blank's words go into its \
+             element, or a picture is saved into the site's folder under images/ (never over a file) and shown in its slot. One undo step \
+             in the window. The document judges it as it does any change, so a handed-over site refuses what its designer protected, with a \
+             sentence. A video is saved and not placed. A note with has_proposal false has nothing to accept.",
+            object(json!({"note_id": {"type": "string", "minLength": 1, "description": "The note_id from review_notes."}}), &["note_id"]),
+            Effect::Edits,
+        ),
+        tool(
+            "dismiss_note",
+            "Dismiss a reader's note",
+            "Puts one note from review_notes away for this session, after it has been read or handled. Changes nothing in the site; it is \
+             not saved, so opening the same notes again lists it again if it is still open.",
+            object(json!({"note_id": {"type": "string", "minLength": 1, "description": "The note_id from review_notes."}}), &["note_id"]),
+            Effect::Edits,
         ),
     ]
 }

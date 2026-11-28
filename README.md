@@ -62,7 +62,7 @@ folder in its configuration:
 {"mcpServers": {"webcraft": {"command": "webcraft-cli", "args": ["mcp"]}}}
 ```
 
-The tools (each says in its description what it changes; none takes a file):
+The tools (each says in its description what it changes; none takes a file path):
 
 | Tool | What it does |
 |---|---|
@@ -75,6 +75,9 @@ The tools (each says in its description what it changes; none takes a file):
 | `check` | The problems `check` finds, with pages and paths. Reads only. |
 | `fits` | What the editor offers for the selection (or an element): where Insert would put each item, which moves work, which tags it can become, and why not. Reads only. |
 | `page_html` | A page's HTML and the stylesheet as export writes them, from memory. Reads only; writes no file. |
+| `review_notes` | The reader's notes you opened in the window (File, Open Notes…), each with a stable `note_id`, and what accepting it would do. Reads only; it opens no file. |
+| `accept_note` | Accepts one proposal from `review_notes` (a blank's words, or a picture saved under `images/` and shown in its slot); one undo step. Changes the site. |
+| `dismiss_note` | Puts one note away for the session. Changes nothing in the site. |
 
 Agents get in only while you allow it. Edit → Preferences… has *Let agents use this window*, off
 until you turn it on, and what to do when WebCraft is closed: open it, or say that it is closed.

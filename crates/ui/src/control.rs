@@ -29,7 +29,8 @@ pub const MAX_COMMANDS: usize = 500;
 const MAX_ELEMENTS: usize = 5000;
 
 /// The tools the window answers, in the order the README lists them.
-pub const TOOLS: [&str; 9] = ["outline", "get_element", "apply", "undo", "redo", "select", "check", "fits", "page_html"];
+pub const TOOLS: [&str; 12] =
+    ["outline", "get_element", "apply", "undo", "redo", "select", "check", "fits", "page_html", "review_notes", "accept_note", "dismiss_note"];
 
 /// The arguments of a tool that takes none.
 #[derive(Deserialize)]
@@ -188,7 +189,7 @@ struct PageHtml {
 }
 
 /// The arguments of a call, or the sentence saying what is wrong with them.
-fn arguments<T: DeserializeOwned>(params: &Value) -> Result<T, String> {
+pub(crate) fn arguments<T: DeserializeOwned>(params: &Value) -> Result<T, String> {
     let params = if params.is_null() { Value::Object(serde_json::Map::new()) } else { params.clone() };
     serde_json::from_value(params).map_err(|why| format!("{}: {why}", tr("The arguments aren't right")))
 }
@@ -308,18 +309,24 @@ impl App {
             "check" => self.tool_check(params),
             "fits" => self.tool_fits(params),
             "page_html" => self.tool_page_html(params),
+            "review_notes" => {
+                let NoArgs {} = arguments(params)?;
+                self.tool_review_notes()
+            }
+            "accept_note" => self.tool_accept_note(params),
+            "dismiss_note" => self.tool_dismiss_note(params),
             other => Err(format!("{} {other}", tr("WebCraft has no tool called"))),
         }
     }
 
     /// The tools that change the document or what is open wait while the person has a question
     /// open, so a dialog never changes under them.
-    fn refuse_while_asking(&self) -> Result<(), String> {
+    pub(crate) fn refuse_while_asking(&self) -> Result<(), String> {
         if self.dialog_open() { Err(tr("The person has a dialog open in WebCraft. Try again when it is closed.").to_owned()) } else { Ok(()) }
     }
 
     /// Says what an agent did, in the status line.
-    fn agent_status(&mut self, sentence: String) {
+    pub(crate) fn agent_status(&mut self, sentence: String) {
         self.status = sentence;
         // The selection's own announcement would say it again, without who did it.
         self.announced = (self.generation, self.doc.selection().cloned());

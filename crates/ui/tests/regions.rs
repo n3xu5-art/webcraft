@@ -8,10 +8,11 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 
 #[test]
-fn f6_visits_the_six_regions_in_order_and_shift_f6_goes_back() {
+fn f6_visits_the_regions_in_order_and_shift_f6_goes_back() {
     let (mut harness, _log) = editor();
-    let names = region_names();
-    assert_eq!(names, ["Pages", "Layers", "Canvas", "Properties", "Code", "Problems"]);
+    assert_eq!(region_names(), ["Pages", "Layers", "Canvas", "Properties", "Code", "Problems", "Notes"]);
+    // The Notes area is shown once a person opens notes (or chooses View, Notes), so F6 skips it until then.
+    let names: Vec<&str> = region_names().into_iter().filter(|n| *n != "Notes").collect();
     for name in &names {
         assert!(has(&harness, Role::Region, name), "region {name} is in the tree");
         assert!(has(&harness, Role::Heading, name), "heading {name} is in the tree");

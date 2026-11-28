@@ -15,7 +15,7 @@ use egui_kittest::{Harness, kittest::NodeT};
 use webcraft_model::Site;
 
 pub mod slice;
-use webcraft_ui::{Answer, App, Ask, Files, Region, SiteFiles};
+use webcraft_ui::{Answer, App, Ask, Files, NotesFolder, Region, SiteFiles};
 
 /// What the fake was asked, and what it was told to answer.
 #[derive(Default)]
@@ -46,6 +46,14 @@ pub struct Log {
     pub into_writes: Vec<usize>,
     /// The folder and options of each review draft written, in order.
     pub reviews: Vec<(PathBuf, webcraft_export::ReviewOptions)>,
+    /// What `read_notes_folder` gives for a folder.
+    pub notes_folders: HashMap<PathBuf, Result<NotesFolder, String>>,
+    /// The pictures saved, in order: the folder, the name each got and the number of bytes.
+    pub images: Vec<(PathBuf, String, usize)>,
+    /// Names (`images/x.png`) that already exist in the site's folder, so a new one has to be numbered.
+    pub taken: std::collections::HashSet<String>,
+    /// Make `write_image` fail with this.
+    pub image_fails: Option<String>,
     /// Messages told.
     pub told: Vec<String>,
     /// Make `write` fail with this.
@@ -141,6 +149,25 @@ impl Files for Fake {
         let written = webcraft_export::into::apply(plan).map(|w| w.files.len()).map_err(|e| e.to_string())?;
         self.0.borrow_mut().into_writes.push(written);
         Ok(written)
+    }
+    fn open_notes(&mut self, folder: bool) -> Option<Ask> {
+        Some(self.ask(if folder { "open_notes_folder" } else { "open_notes" }, ""))
+    }
+    fn read_notes_folder(&mut self, dir: &Path) -> Result<NotesFolder, String> {
+        self.0.borrow().notes_folders.get(dir).cloned().unwrap_or_else(|| Err("no such folder".to_owned()))
+    }
+    fn write_image(&mut self, dir: &Path, stem: &str, extension: &str, bytes: &[u8]) -> Result<String, String> {
+        let mut log = self.0.borrow_mut();
+        if let Some(why) = log.image_fails.clone() {
+            return Err(why);
+        }
+        let name = (1..)
+            .map(|n| if n == 1 { format!("images/{stem}.{extension}") } else { format!("images/{stem}-{n}.{extension}") })
+            .find(|name| !log.taken.contains(name))
+            .unwrap_or_default();
+        log.taken.insert(name.clone());
+        log.images.push((dir.to_owned(), name.clone(), bytes.len()));
+        Ok(name)
     }
     fn tell(&mut self, message: &str) {
         self.0.borrow_mut().told.push(message.to_owned());

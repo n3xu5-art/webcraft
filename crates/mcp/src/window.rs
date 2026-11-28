@@ -18,7 +18,7 @@ use crate::tools::{TOOL_NAMES, effect};
 const MAX_LINE: usize = 4 << 20;
 
 /// WebCraft's requests, as the control server needs to know them: each tool is a request named
-/// after it, and only `apply`, `undo`, `redo` and `select` do more than read.
+/// after it, and only `apply`, `undo`, `redo`, `select`, `accept_note` and `dismiss_note` do more than read.
 pub struct WindowProtocol;
 
 impl Protocol for WindowProtocol {

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
-use webcraft_ui::{Answer, Ask, Choice, Files, OpenedSite, SiteFiles, tr};
+use webcraft_ui::{Answer, Ask, Choice, Files, NotesFolder, OpenedSite, SiteFiles, tr};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
@@ -143,6 +143,74 @@ impl Files for Desktop {
         webcraft_export::into::apply(plan).map(|written| written.files.len()).map_err(|e| e.to_string())
     }
 
+    fn open_notes(&mut self, folder: bool) -> Option<Ask> {
+        let ask = self.next();
+        let dialog = if folder {
+            FileDialog::folder().title(tr("Open a folder of notes"))
+        } else {
+            FileDialog::open_many().title(tr("Open notes")).filter(tr("A reader's notes"), &["json"])
+        };
+        self.dialogs.borrow_mut().ask(dialog, ask);
+        Some(ask)
+    }
+
+    fn read_notes_folder(&mut self, dir: &Path) -> Result<NotesFolder, String> {
+        let entries = fs::read_dir(dir).map_err(|e| e.to_string())?;
+        let mut folder = NotesFolder::default();
+        let mut names: Vec<(String, PathBuf, Option<fs::FileType>)> = Vec::new();
+        for entry in entries.flatten() {
+            names.push((entry.file_name().to_string_lossy().into_owned(), entry.path(), entry.file_type().ok()));
+        }
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, path, kind) in names {
+            let is_json = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
+            match kind {
+                Some(kind) if kind.is_file() && is_json => {
+                    if folder.files.len() >= webcraft_edit::notes::MAX_FOLDER_FILES {
+                        folder.skipped.push(format!("{name}: {}", tr("over the number of files read from one folder")));
+                    } else {
+                        folder.files.push(path);
+                    }
+                }
+                Some(kind) if kind.is_file() => folder.skipped.push(format!("{name}: {}", tr("isn't a .json file"))),
+                Some(kind) if kind.is_symlink() => folder.skipped.push(format!("{name}: {}", tr("is a link, which isn't followed"))),
+                _ => folder.skipped.push(format!("{name}: {}", tr("isn't a file"))),
+            }
+        }
+        if folder.files.is_empty() {
+            return Err(tr("The folder has no .json files of notes in it.").to_owned());
+        }
+        Ok(folder)
+    }
+
+    /// Saves beside the site, in `images/`, under a name nothing has: `craft_atomic::write_new` creates a file
+    /// exclusively, so a file that is there, or that appears meanwhile, is never written over.
+    fn write_image(&mut self, dir: &Path, stem: &str, extension: &str, bytes: &[u8]) -> Result<String, String> {
+        const EXTENSIONS: [&str; 7] = ["png", "jpg", "gif", "webp", "avif", "mp4", "webm"];
+        let plain = !stem.is_empty()
+            && stem.len() <= 128
+            && stem.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && EXTENSIONS.contains(&extension);
+        if !plain {
+            return Err(tr("That isn't a name WebCraft saves a picture under.").to_owned());
+        }
+        let images = dir.join("images");
+        match fs::symlink_metadata(&images) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(tr("“images” in the site's folder isn't a folder, so nothing is saved there.").to_owned()),
+            Err(_) => fs::create_dir(&images).map_err(|e| e.to_string())?,
+        }
+        for n in 1..=1000u32 {
+            let name = if n == 1 { format!("{stem}.{extension}") } else { format!("{stem}-{n}.{extension}") };
+            match craft_atomic::write_new(&images.join(&name), bytes) {
+                Ok(()) => return Ok(format!("images/{name}")),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Err(tr("The folder already has too many files with that name.").to_owned())
+    }
+
     fn tell(&mut self, message: &str) {
         let message =
             Message { level: MessageLevel::Info, title: tr("WebCraft").to_owned(), description: message.to_owned(), buttons: MessageButtons::Ok };
@@ -185,6 +253,7 @@ fn sentences(skipped: &[webcraft_import::Skipped]) -> Vec<String> {
 /// What a dialog's reply means to the editor.
 fn answer_of(reply: Reply) -> Answer {
     match reply {
+        Reply::Paths(mut paths) if paths.len() > 1 => Answer::Paths(std::mem::take(&mut paths)),
         Reply::Paths(paths) => paths.into_iter().next().map_or(Answer::Cancelled, Answer::Path),
         Reply::Message(result) => Answer::Choice(choice_of(&result)),
         Reply::Cancelled => Answer::Cancelled,

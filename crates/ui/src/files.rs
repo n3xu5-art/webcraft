@@ -30,6 +30,8 @@ pub enum Choice {
 pub enum Answer {
     /// A file or folder was chosen (for `open`, `save_as`, `open_site_folder` and `export_folder`).
     Path(PathBuf),
+    /// One or more files were chosen (for `open_notes`).
+    Paths(Vec<PathBuf>),
     /// The answer to `confirm_discard`.
     Choice(Choice),
     /// The person closed the picker without choosing.
@@ -47,6 +49,15 @@ pub struct SiteFiles {
     pub css: String,
     /// What in the folder was not read, as sentences (a symbolic link, a subfolder, a file over a
     /// limit, no `style.css`).
+    pub skipped: Vec<String>,
+}
+
+/// The files of a folder of a reader's notes: the ones to read, and what was left alone, as sentences.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NotesFolder {
+    /// The `.json` files directly in the folder, by name, at most `webcraft_edit::notes::MAX_FOLDER_FILES`.
+    pub files: Vec<PathBuf>,
+    /// What in the folder was not read (another kind of file, a subfolder, a link, too many files).
     pub skipped: Vec<String>,
 }
 
@@ -107,6 +118,24 @@ pub trait Files {
     /// Writes a plan `plan_into` made (`webcraft_export::into::apply`); the number of files written.
     fn write_into(&mut self, _plan: &Plan) -> Result<usize, String> {
         Err(tr("Writing into a project isn't available here.").to_owned())
+    }
+    /// Asks which `.json` files of a reader's notes to open (`folder` false, one or more answered with
+    /// [`Answer::Paths`]), or which folder of them (`folder` true, answered with [`Answer::Path`]). `None` when
+    /// the person can't be asked here. This is the person's own action in the window: no agent tool calls it.
+    fn open_notes(&mut self, _folder: bool) -> Option<Ask> {
+        None
+    }
+    /// The notes files directly in `dir`, or why they can't be listed. The default says it can't be done here.
+    fn read_notes_folder(&mut self, _dir: &Path) -> Result<NotesFolder, String> {
+        Err(tr("Opening a folder of notes isn't available here.").to_owned())
+    }
+    /// Saves a reader's picture or video into the site's folder `dir`, under `images/`, as `<stem>.<extension>`,
+    /// and never over a file that is there: when the name is taken it tries `<stem>-2.<extension>`, `-3` and so on.
+    /// The answer is the name the file got, relative to `dir` (`images/hero-1a2b3c4d.png`). `stem` is a-z, 0-9 and
+    /// `-` and `extension` is one of `png jpg gif webp avif mp4 webm`; the implementation checks that again. The
+    /// default says it can't be done here.
+    fn write_image(&mut self, _dir: &Path, _stem: &str, _extension: &str, _bytes: &[u8]) -> Result<String, String> {
+        Err(tr("Saving a picture isn't available here.").to_owned())
     }
     /// Tells the person something in a message of its own (an error, or what an export did).
     fn tell(&mut self, message: &str);

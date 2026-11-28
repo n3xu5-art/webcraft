@@ -10,6 +10,7 @@ use craft_keymap::{Active, CommandRef, Keymap, Platform};
 use craft_menu::{BarStyle, Gate, LayoutOptions, MenuBar, MenuBarUi, Target};
 use egui::accesskit::{Live, Role};
 use egui::{Context, Key, Modifiers, RichText, Sense, StrokeKind, Ui, ViewportCommand};
+use webcraft_edit::notes::OpenNotes;
 use webcraft_edit::{Document, ElementPath};
 
 use crate::areas::{self, Area, AreaSizes};
@@ -23,6 +24,7 @@ use crate::fits::FitsCache;
 use crate::island::{IslandDialog, RemoveCodeDialog};
 use crate::layers::{ImageDialog, LayersState, element_at};
 use crate::layout_dialog::{Back, LayoutDialog};
+use crate::notes::NotesState;
 use crate::pages::PagesState;
 use crate::preferences::{AgentsState, PrefsDialog};
 use crate::problems::ProblemsState;
@@ -37,7 +39,7 @@ use webcraft_export::targets::Target as Format;
 
 /// What to do once unsaved changes have been dealt with.
 #[derive(Clone, Debug, PartialEq)]
-enum After {
+pub(crate) enum After {
     Nothing,
     New,
     /// Open this file, or ask which when `None`.
@@ -49,9 +51,11 @@ enum After {
 
 /// A question that has been asked through [`Files`] and not yet answered.
 #[derive(Clone, Debug, PartialEq)]
-enum Pending {
+pub(crate) enum Pending {
     Open,
     OpenFolder,
+    /// The files (`false`) or the folder (`true`) of a reader's notes to open.
+    OpenNotes(bool),
     SaveAs(After),
     Export(Format, Styles),
     /// The folder of an existing project, to write the site into (`docs/design.md` §12.2).
@@ -78,24 +82,29 @@ pub struct App {
     pub(crate) doc: Document,
     /// Counts the documents opened, so caches know a document was replaced.
     pub(crate) generation: u64,
-    path: Option<PathBuf>,
+    pub(crate) path: Option<PathBuf>,
     /// The name of the folder the document was imported from, until it is saved or replaced: Save
     /// suggests it as the file's name.
     folder: Option<String>,
     /// The last save wrote nothing: the document counts as edited although `Document` says it is
     /// clean (it clears that before the file is written).
-    files: Box<dyn Files>,
-    pending: Vec<(Ask, Pending)>,
+    pub(crate) files: Box<dyn Files>,
+    pub(crate) pending: Vec<(Ask, Pending)>,
     pub(crate) focus: Option<Region>,
     pub(crate) pending_focus: Option<Region>,
-    rects: [egui::Rect; 6],
+    rects: [egui::Rect; 7],
     show_code: bool,
     show_problems: bool,
+    pub(crate) show_notes: bool,
     pub(crate) status: String,
     recent: Vec<String>,
     history: Option<History>,
     /// The Problems area's own state: the list as last built, and its active row.
     pub(crate) problem_state: ProblemsState,
+    /// The reader's notes a person opened, and what they dismissed: never part of the site (WC-16c).
+    pub(crate) notes: OpenNotes,
+    /// The Notes area's own state: its active row, refusals, and what it lists.
+    pub(crate) notes_state: NotesState,
     keymap: Option<Keymap>,
     dispatcher: Dispatcher,
     title: String,
@@ -151,13 +160,16 @@ impl App {
             pending: Vec::new(),
             focus: None,
             pending_focus: None,
-            rects: [egui::Rect::NOTHING; 6],
+            rects: [egui::Rect::NOTHING; 7],
             show_code: true,
             show_problems: true,
+            show_notes: false,
             status: tr("Ready.").to_owned(),
             recent: Vec::new(),
             history: None,
             problem_state: ProblemsState::default(),
+            notes: OpenNotes::new(),
+            notes_state: NotesState::default(),
             keymap: None,
             dispatcher: Dispatcher::new(),
             title: String::new(),
@@ -254,7 +266,8 @@ impl App {
     /// A number that changes whenever the menus would look different, for syncing a native menu.
     pub fn menu_state_hash(&self) -> u64 {
         let mut h = DefaultHasher::new();
-        (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.dialog_open()).hash(&mut h);
+        (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.show_notes, self.dialog_open())
+            .hash(&mut h);
         self.doc.page().hash(&mut h);
         self.doc.selection().hash(&mut h);
         (self.drawing_of().is_some(), self.free_selected()).hash(&mut h);
@@ -275,6 +288,7 @@ impl App {
             free_selected: self.free_selected(),
             show_code: self.show_code,
             show_problems: self.show_problems,
+            show_notes: self.show_notes,
             page: self.doc.page(),
             pages: self.doc.site().pages.len(),
             recent: &self.recent,
@@ -286,6 +300,7 @@ impl App {
         match region {
             Region::Code => self.show_code,
             Region::Problems => self.show_problems,
+            Region::Notes => self.show_notes,
             _ => true,
         }
     }
@@ -302,6 +317,8 @@ impl App {
             commands::FILE_NEW => self.guard(ctx, After::New),
             commands::FILE_OPEN => self.guard(ctx, After::Open(None)),
             commands::FILE_OPEN_FOLDER => self.guard(ctx, After::OpenFolder),
+            commands::FILE_OPEN_NOTES => self.ask_open_notes(false),
+            commands::FILE_OPEN_NOTES_FOLDER => self.ask_open_notes(true),
             commands::FILE_SAVE => self.save(ctx, After::Nothing),
             commands::FILE_SAVE_AS => self.save_as(),
             commands::FILE_EXPORT => self.open_export_dialog(),
@@ -309,6 +326,7 @@ impl App {
             commands::EDIT_REDO => self.redo(),
             commands::VIEW_CODE => self.show_code = self.toggled(Region::Code, self.show_code),
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
+            commands::VIEW_NOTES => self.show_notes = self.toggled(Region::Notes, self.show_notes),
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
@@ -485,6 +503,8 @@ impl App {
         self.remove_code_dialog = None;
         self.export_dialog = None;
         self.problem_state = ProblemsState::default();
+        self.notes = OpenNotes::new();
+        self.notes_state = NotesState::default();
         self.props = PropertiesState::default();
         // The mode the page is shown in is the person's, for the session, not the document's.
         let mode = self.canvas.mode;
@@ -713,6 +733,9 @@ impl App {
             (_, Answer::Failed(why)) => self.fail(tr("Couldn't ask"), why),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
             (Pending::OpenFolder, Answer::Path(dir)) => self.open_folder(&dir),
+            (Pending::OpenNotes(false), Answer::Paths(files)) => self.open_notes_files(&files),
+            (Pending::OpenNotes(false), Answer::Path(file)) => self.open_notes_files(&[file]),
+            (Pending::OpenNotes(true), Answer::Path(dir)) => self.open_notes_folder(&dir),
             (Pending::SaveAs(after), Answer::Path(path)) => {
                 if self.write_to(&path) {
                     self.finish(ctx, after);
@@ -756,7 +779,7 @@ impl App {
             egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui));
         }
         egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
-        if self.show_code || self.show_problems {
+        if self.show_code || self.show_problems || self.show_notes {
             egui::Panel::bottom("webcraft-bottom")
                 .resizable(true)
                 .default_size(self.areas.bottom)
@@ -917,18 +940,20 @@ impl App {
     }
 
     fn bottom(&mut self, ui: &mut Ui) {
-        match (self.show_code, self.show_problems) {
-            (true, true) => {
-                ui.columns(2, |columns| {
-                    if let [code, problems] = columns {
-                        self.region(code, Region::Code);
-                        self.region(problems, Region::Problems);
+        let shown: Vec<Region> = [(Region::Code, self.show_code), (Region::Problems, self.show_problems), (Region::Notes, self.show_notes)]
+            .into_iter()
+            .filter_map(|(region, on)| on.then_some(region))
+            .collect();
+        match shown.as_slice() {
+            [] => {}
+            [only] => self.region(ui, *only),
+            _ => {
+                ui.columns(shown.len(), |columns| {
+                    for (column, region) in columns.iter_mut().zip(&shown) {
+                        self.region(column, *region);
                     }
                 });
             }
-            (true, false) => self.region(ui, Region::Code),
-            (false, true) => self.region(ui, Region::Problems),
-            (false, false) => {}
         }
     }
 
@@ -943,11 +968,13 @@ impl App {
         self.rects[region.index()] = ui.max_rect();
         // An area is as wide as its panel was asked to be, not as wide as its contents happen to be.
         ui.set_min_width(ui.available_width());
-        let heading = ui.add(egui::Label::new(RichText::new(name).heading()).sense(Sense::focusable_noninteractive()));
+        // The Notes area says how many notes wait in its heading, as a tab would.
+        let title = if region == Region::Notes { self.notes_title() } else { name.to_owned() };
+        let heading = ui.add(egui::Label::new(RichText::new(title.as_str()).heading()).sense(Sense::focusable_noninteractive()));
         ui.ctx().accesskit_node_builder(heading.id, |node| {
             node.set_role(Role::Heading);
             node.set_level(2);
-            node.set_label(name);
+            node.set_label(title);
         });
         if self.pending_focus == Some(region) {
             heading.request_focus();
@@ -960,6 +987,7 @@ impl App {
             Region::Pages => self.pages(ui),
             Region::Layers => self.layers(ui),
             Region::Problems => self.problems(ui),
+            Region::Notes => self.notes_panel(ui),
             Region::Properties => self.properties(ui),
             Region::Canvas => self.canvas(ui),
             Region::Code => self.code(ui),

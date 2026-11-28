@@ -4493,6 +4493,7 @@ dependencies = [
 name = "webcraft"
 version = "0.0.1"
 dependencies = [
+ "craft-atomic",
  "craft-control",
  "craft-dialogs",
  "craft-menu",

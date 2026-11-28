@@ -252,12 +252,12 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     assert_eq!(webcraft_mcp::MAX_COMMANDS, webcraft_ui::MAX_COMMANDS);
     for tool in tools {
         let name = tool["name"].as_str().expect("a name");
-        let changes = ["apply", "undo", "redo", "select"].contains(&name);
+        let changes = ["apply", "undo", "redo", "select", "accept_note", "dismiss_note"].contains(&name);
         assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{name}");
         assert!(tool["description"].as_str().is_some_and(|d| d.to_lowercase().contains("changes")), "{name} says what it changes");
         // No argument names a file, a folder or an address; a `path` is an element's child indices.
         for (argument, schema) in tool["inputSchema"]["properties"].as_object().expect("properties") {
-            assert!(["commands", "page", "path"].contains(&argument.as_str()), "{name} takes `{argument}`");
+            assert!(["commands", "page", "path", "note_id"].contains(&argument.as_str()), "{name} takes `{argument}`");
             if argument == "path" {
                 assert!(schema["description"].as_str().is_some_and(|d| d.contains("Child indices")), "{name}: {schema}");
                 assert_eq!(schema["items"]["type"], "integer");
@@ -375,6 +375,7 @@ fn headless_answers_every_call_with_the_one_sentence() {
         let args = match tool {
             "get_element" => json!({"path": [0]}),
             "apply" => json!({"commands": [add_box()]}),
+            "accept_note" | "dismiss_note" => json!({"note_id": "blank:index:headline:0a1b2c3d"}),
             _ => json!({}),
         };
         let (is_error, text) = client.call(tool, args);
