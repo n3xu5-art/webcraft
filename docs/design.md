@@ -637,3 +637,60 @@ WC-14b islands (the model and every crate that reads it: designed by the stronge
 WC-14c1 TSX as a code syntax, then WC-14c2 JSX and TSX import with `oxc`; WC-14d Vue, Svelte and Astro import; WC-14e template-language
 import; WC-14f props and slots; WC-14g the guides. Each briefed when the one before lands, but 14a,
 which can go now.
+
+## 13. Type (WC-15, decided 2026-11-28)
+
+Until now text had one property, its size. Every page was set in `system-ui` at line height 1.2,
+so a look like the Blueprint preset (`presets/blueprint/README.md`: four font roles, all-caps
+condensed headings, spaced mono labels) could only be described, not made.
+
+- **Fonts are chosen once, like colours.** `Site.fonts: Vec<Font>` (`#[serde(default)]`),
+  `Font { id, name, families: Vec<String>, generic: Generic }`. `families` is what to try in
+  order (at most 8, may be empty); `generic` is the CSS generic family that always ends the stack,
+  so a stack that ends nowhere can't be represented. `Generic` is one of `serif`, `sans-serif`,
+  `monospace`, `cursive`, `fantasy`, `system-ui`, `ui-serif`, `ui-sans-serif`, `ui-monospace`,
+  `ui-rounded`, `math`, `emoji`, `fangsong`, serialised as that keyword. A family name is 1–64
+  characters with no control characters and none of `" ' \ ; , { } < >`, and isn't a generic or
+  CSS-wide keyword (`inherit`, `initial`, `unset`, `revert`, `revert-layer`, `default`), compared
+  without case; anything else is refused with a sentence. Names are always written quoted.
+- **One id space for tokens.** A font's `id` follows the page-name rule and becomes `--id` in CSS,
+  as a colour's does, so a font and a colour can't share an id. The rule lives in one function
+  beside `tokens_ok`, applied where it is.
+- **Text properties.** `Style` gains five, each `Option`, inherited as CSS inherits them, and
+  skipped when `None` so files without them read and write byte for byte as before
+  (`file::VERSION` stays 1):
+  - `font`: a font's id. Only fonts of the site: a family is chosen once, never typed on an
+    element (one way, and the same shape as DTCG `fontFamily` tokens for WC-12e).
+  - `weight`: 1–1000, as CSS numbers it (`700` is bold).
+  - `lineHeight`: a multiple of the font size, above 0 and at most 10, written unitless.
+  - `letterSpacing`: in `em`, from −1 to 1, written `0.12em`.
+  - `case`: `asWritten`, `upper`, `lower` or `capitalize` (`text-transform`: `none`,
+    `uppercase`, `lowercase`, `capitalize`). The text in the model stays as typed, so screen
+    readers and search read words, not shouted letters.
+  Breakpoints still change only layout and width.
+- **The theme sets the body.** `Theme` gains `font: Option<String>` and
+  `lineHeight: Option<f64>`. Without them the base rules stand (`system-ui, sans-serif`, 1.2).
+- **Export.** In `:root`, after the colours, one `--id: "Family", "Other", generic;` per font the
+  theme or an element uses, in site order (fonts have no dark value). The theme's `body` rule
+  gains `font-family: var(--id)` and `line-height`. An element's rule writes, after `font-size`,
+  `font-family: var(--id)`, `font-weight`, `line-height`, `letter-spacing` and `text-transform`.
+  A font id the site doesn't have is refused (`ExportError::MissingToken`, as for colours).
+- **Large text knows bold.** The contrast check's large text becomes 24 px and up, or 18.66 px
+  (14 pt) and up at weight 700 or more, as WCAG says. Weight is inherited; headings and `th`
+  count as 700 when nothing sets one (the browser's default; `crates/style` says so once,
+  `default_weight`).
+- **Font files are not fetched from anyone.** WebCraft never links a font service (the privacy
+  bar). Until assets exist, a font shows where it is installed and the stack falls back
+  elsewhere; the editor says so beside the fonts. With assets, a font gets files from the site's
+  own folder, written as `@font-face`, and the editor offers the OFL families in craft-fonts.
+- **Preview.** `MeasureText` measures with a `TextStyle { size, line_height, letter_spacing,
+  case, monospace }` inherited down the tree as font size is: the line height replaces the fixed
+  1.2, letter spacing adds its width per character, and the case is applied to the text before it
+  is measured and drawn. The canvas draws in egui's monospace font when the stack's generic is
+  `monospace` or `ui-monospace`, else its proportional one, and ignores weight and family; the
+  status bar's "text widths are approximate" covers it.
+- **Text styles wait.** A named set of these properties (DTCG `typography`) is the next step;
+  until then identical rules already share one class.
+
+Briefs: WC-15a (model, edit, export, check), WC-15b (preview and the editor), WC-15c (Tailwind
+and the importer), WC-15d (the Blueprint preset uses them), in `docs/gaps.md`.

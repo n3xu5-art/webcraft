@@ -3041,9 +3041,7 @@ demo equal to what export writes. The first, Blueprint (2026-11-27), holds its c
 and type sizes. Its README specifies the rest of the look, which the model can't hold yet. To
 design, in this order, each as a decided section in `docs/design.md` and briefs here:
 
-1. **Type:** font families as tokens (a role, a family, fallbacks), with weight, letter-spacing,
-   line height and all caps on `Style`. Font files come from craft-fonts (house rule 3); the four
-   Blueprint families are OFL.
+1. **Type:** **designed** (`docs/design.md` §13, 2026-11-28); briefs WC-15a to WC-15d below.
 2. **Edges:** border (width, style, paint per side), radius, and a hard shadow (offset, paint, no
    blur first).
 3. **Patterns:** a background that is a grid of lines or diagonal stripes in token paints, so the
@@ -3056,6 +3054,120 @@ design, in this order, each as a decided section in `docs/design.md` and briefs 
    call; ask Nova.
 6. **New from preset** in the editor and the CLI (`webcraft-cli new --preset blueprint`), the
    presets embedded in the binaries.
+
+### WC-15a: fonts and text properties in the core crates · Sonnet (every line outside tests reviewed by the strongest model)
+
+**May change:** `crates/model/`; `crates/edit/`; `crates/style/` (only `default_weight`);
+`crates/export/` including `tests/golden/` (blessed, and the diff read); `crates/mcp/` and
+`docs/schema/` (blessed); `crates/ui/` and the apps only where changed types must compile. Not
+preview, reflow, import or the Tailwind table (WC-15b, WC-15c).
+
+**Read first:** `docs/design.md` §13 (the whole decision) and §9; WC-05a above and its commit
+`888168e` (fonts follow the colour tokens' pattern at every step); `crates/model/src/colour.rs`
+(`Token`, `Theme`, `tokens_ok`, `paints`); `crates/edit/src/error.rs` and `src/apply.rs` (the
+token commands); `crates/export/src/lib.rs` (`style_decls`, the `:root` block) and `src/check.rs`.
+
+1. **Model.** A new `crates/model/src/font.rs`: `Font`, `Generic` (serialised as its CSS keyword),
+   `Case`, and `family_ok(&str) -> Result<(), String>` with the sentences of §13. `Site.fonts`,
+   the five `Style` fields and the two `Theme` fields, each `#[serde(default,
+   skip_serializing_if = "Option::is_none")]` (`fonts`: skip when empty). `type_ok(site)` checks
+   font ids (page-name rule, unique across colours and fonts), families, a font reference naming a
+   missing font, and every value's range (weight 1–1000, line height above 0 to 10, letter
+   spacing −1 to 1, all finite); `file` applies it to every site it reads, as `tokens_ok`. A
+   `Font::css(&self) -> String` writes the stack (`"Barlow Condensed", "Arial Narrow",
+   sans-serif`), the one place that quotes.
+2. **Edit.** `AddFont { font }`, `EditFont { id, font }` (a new id rewrites every reference in
+   elements and the theme, one undo step), `RemoveFont { id }` (refused while used, naming the
+   first user, as `TokenUsed`). `SetStyle` and `SetTheme` refuse a missing font and out-of-range
+   values. Refusals reuse `BadTokenId`, `TokenExists`, `EmptyTokenName`; add `NoFont(id)` and
+   `BadFamily(sentence)`; the shared messages say "a colour or font" where the id space is shared.
+   Tests in `tests/commands.rs` and `tests/refusals.rs` as for colours.
+3. **Export.** As §13 says: used fonts in `:root` after the colours, the theme's body
+   declarations, the five element declarations after `font-size`. Numbers through the existing
+   number writer (no trailing zeros). Bless the golden files: they don't change (nothing in the
+   test site uses type). New tests: a used font is written once and referenced; an unused one
+   isn't; family names are quoted and the generic isn't; each property's CSS; a missing font is
+   refused; a site with fonts round-trips through `file` byte for byte.
+4. **Check.** `webcraft_style::default_weight(&Tag) -> u16` (700 for headings and `th`, else
+   400), inherited weight in the contrast walk, and large text at 24 px, or 18.66 px at weight
+   700 and up. The refusal sentence says "3:1 for text of 24 px and up, or 18.66 px bold". Tests:
+   20 px bold text at 3.5:1 isn't reported, 20 px at weight 400 is; an `h3` at 20 px with no
+   weight counts as bold.
+5. **Schema.** Bless `docs/schema/` (`WEBCRAFT_BLESS=1 cargo test -p webcraft-mcp`) and read the
+   diff: the new commands, `Font`, the new optional fields.
+
+**Don't:** let an element name a family directly; write `@font-face` or any font service link;
+put text properties in breakpoint overrides; bump `file::VERSION`.
+
+**Done when:** `cargo xtask ci` passes; the golden diff is empty; the schema diff is only the
+additions; the reviewer has read every line outside tests and exported a site with a font, a
+weight and upper case, and looked at it in a browser.
+
+### WC-15b: type in the preview and the editor · Sonnet (reviewed by the strongest model)
+
+**May change:** `crates/style/`, `crates/preview/`, `crates/ui/` (a fonts table beside the
+colours, text fields in Properties, the canvas's text drawing), `apps/webcraft` only to compile.
+
+**Read first:** `docs/design.md` §13 (Preview) and §9; WC-05b above (the colours table and paint
+pickers are the pattern); `crates/preview/src/lib.rs` (`MeasureText`, `FixedMeasure`, how font
+size is inherited); `crates/ui/src/colours.rs`, `site.rs`, `properties.rs`, `canvas.rs`.
+
+1. **Preview.** `TextStyle` in `crates/style`, `MeasureText::measure(&self, text, &TextStyle,
+   max_width)`, inherited down the tree as font size is; `Case::apply` once, in `style`, used
+   to measure and to draw. `FixedMeasure`: characters `0.5 × size + letter_spacing × size` wide,
+   lines `line_height × size` high. Tests: a 1.6 line height makes a two-line paragraph 3.2 × size
+   high; upper case is measured upper; letter spacing widens a line by its count.
+2. **Fonts in Site settings.** A Fonts table under Colours: Name, Id, Families (one field,
+   comma-separated, each checked with `family_ok`), Generic (a combo box) and Remove; "Add font".
+   One sentence under the table: "WebCraft doesn't copy font files yet: a font shows where it's
+   installed, otherwise the next one in its list." Then Page font and Page line height beside
+   Page background and Page text.
+3. **Text in Properties.** Under Font size: Font (None, each font by name), Weight (a combo box
+   of 100–900 by name, "Thin 100" … "Black 900", plus "Other…" with a number field), Line height
+   and Letter spacing (number fields, refusals under them), Case (a combo box). Each change is one
+   `SetStyle`.
+4. **Canvas.** Draw text with the case applied, the line height and spacing from the preview,
+   and egui's monospace font when the generic is monospace.
+5. All strings through `tr()`.
+
+**Tests** (`crates/ui/tests/type.rs`, harness, accessibility check on): adding a font in Site
+settings and choosing it on a heading sends `AddFont` and `SetStyle`; a family with a `;` shows
+the refusal under the field; removing a used font is refused with the sentence; Case "Upper" on a
+paragraph draws it upper case while the model keeps it as typed; keyboard reaches every new field
+in order.
+
+**Done when:** `cargo xtask ci` passes; the reviewer, in the real editor, sets a heading in a
+condensed font, bold, upper case, spaced 0.08 em, exports, and compares it in a browser.
+
+### WC-15c: type in the Tailwind output and the importer · Sonnet (the importer's side reviewed by the strongest model)
+
+**May change:** `crates/export/src/tailwind.rs` and its tests and goldens; `crates/import/` and
+its tests. Needs WC-15a.
+
+1. **Tailwind out:** fonts in `@theme` as `--font-<id>` and used as `font-<id>`; weights 100–900
+   by Tailwind's names (`font-thin` … `font-black`), others `font-[650]`; `leading-[1.6]`,
+   `tracking-[0.12em]`, `uppercase`, `lowercase`, `capitalize`, `normal-case`. Check each against
+   Tailwind 4's own build in the existing real check, not from memory.
+2. **Importer in:** `font-family` as `var(--x)` naming a `:root` font stack, or a literal stack
+   (made a font, named after its first family, reused when identical; a stack not ending in a
+   generic gets `sans-serif` and is reported); `font-weight` (numbers, `normal`, `bold`);
+   `line-height` unitless (others reported); `letter-spacing` in `em` (`px` converted by the
+   element's font size, others reported); `text-transform`. `:root` properties holding a font
+   stack become fonts. The round-trip property test generates the new fields.
+3. **Tailwind in:** the classes of item 1 read back.
+
+**Done when:** `cargo xtask ci` passes; the round trip holds; Tailwind's real build of the test
+site with type has equal computed styles in headless Chromium, as WC-12d checked.
+
+### WC-15d: the Blueprint preset uses type · any · after WC-15a
+
+Add the four fonts of `presets/blueprint/README.md` to `blueprint.webcraft` (`head`: Barlow
+Condensed, Arial Narrow, sans-serif; `body`: Barlow, system-ui; `mono`: IBM Plex Mono,
+ui-monospace; `stencil`: Saira Stencil One, then Barlow Condensed, sans-serif), the theme's body
+font and 1.6 line height, and the README's weights, spacing and case on headings, eyebrows, plate
+numbers, stamps, buttons and the logo. Bless the demo (`WEBCRAFT_BLESS=1 cargo test -p
+webcraft-export --test presets`), read the diff, and move those lines of the README from "needs"
+to "holds".
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
