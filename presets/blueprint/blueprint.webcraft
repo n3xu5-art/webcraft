@@ -1,0 +1,4708 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Blueprint",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Blueprint",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Top bar",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "row",
+                "gap": 20,
+                "wrap": true,
+                "padding": [
+                  14,
+                  20,
+                  14,
+                  20
+                ],
+                "main": "spaceBetween",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "panel-2"
+              },
+              "color": {
+                "token": "panel-ink"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Logo",
+                "text": "Blueprint",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 23
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "nav"
+                },
+                "name": "Site links",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "ul"
+                    },
+                    "name": "Link list",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 24,
+                        "wrap": true,
+                        "padding": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "#plates"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": "Plates",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "#steps"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": "Steps",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "li"
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "#panel"
+                                }
+                              }
+                            },
+                            "name": "",
+                            "text": "Panel",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Hazard bar",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "px",
+              "value": 10
+            },
+            "style": {
+              "background": {
+                "token": "accent"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": []
+          },
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Hero",
+                "text": null,
+                "layout": {
+                  "type": "grid",
+                  "value": {
+                    "columns": [
+                      {
+                        "type": "fr",
+                        "value": 1
+                      }
+                    ],
+                    "gap": 56,
+                    "padding": [
+                      90,
+                      20,
+                      100,
+                      20
+                    ]
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": {
+                    "token": "panel"
+                  },
+                  "color": {
+                    "token": "panel-ink"
+                  },
+                  "fontSize": null
+                },
+                "at": {
+                  "wide": {
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1.15
+                          },
+                          {
+                            "type": "fr",
+                            "value": 0.85
+                          }
+                        ],
+                        "gap": 56,
+                        "padding": [
+                          90,
+                          20,
+                          100,
+                          20
+                        ]
+                      }
+                    }
+                  }
+                },
+                "children": [
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Hero text",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 18,
+                        "wrap": false,
+                        "padding": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Eyebrow",
+                        "text": "Spec 01 · A workshop look",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": {
+                            "token": "accent"
+                          },
+                          "fontSize": 13
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 1
+                        },
+                        "name": "",
+                        "text": "Drawn to spec, built to last.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 64
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Lede",
+                        "text": "Cyanotype panels on blue-grid vellum in light mode, a charcoal shop floor in dark mode, and one hazard-yellow accent in both.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": {
+                            "token": "panel-muted"
+                          },
+                          "fontSize": 19
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "div"
+                        },
+                        "name": "Actions",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "row",
+                            "gap": 14,
+                            "wrap": true,
+                            "padding": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "main": "start",
+                            "cross": "center"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "#plates"
+                                }
+                              }
+                            },
+                            "name": "Primary button",
+                            "text": "Primary action",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "accent"
+                              },
+                              "color": {
+                                "token": "accent-ink"
+                              },
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "#steps"
+                                }
+                              }
+                            },
+                            "name": "Ghost button",
+                            "text": "Secondary action",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "figure"
+                    },
+                    "name": "Drawing",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 10,
+                        "wrap": false,
+                        "padding": [
+                          14,
+                          14,
+                          14,
+                          14
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "div"
+                        },
+                        "name": "Drawing area",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "px",
+                          "value": 260
+                        },
+                        "style": {
+                          "background": {
+                            "token": "panel-2"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "figcaption"
+                        },
+                        "name": "Drawing caption",
+                        "text": "Fig. 01 — General arrangement",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": {
+                            "token": "panel-muted"
+                          },
+                          "fontSize": 12
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Plates",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 18,
+                    "wrap": false,
+                    "padding": [
+                      84,
+                      20,
+                      84,
+                      20
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Eyebrow",
+                    "text": "Components",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "mark"
+                      },
+                      "fontSize": 13
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 2
+                    },
+                    "name": "",
+                    "text": "Spec plates",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 48
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Lede",
+                    "text": "Cards read like data plates: a number in mono type, a condensed title, and muted body text.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "muted"
+                      },
+                      "fontSize": 19
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Plate grid",
+                    "text": null,
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1
+                          }
+                        ],
+                        "gap": 22,
+                        "padding": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1
+                              }
+                            ],
+                            "gap": 22,
+                            "padding": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spec plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 10,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate number",
+                            "text": "Plate 01",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "mark"
+                              },
+                              "fontSize": 12
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "Oversight",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "A plate for a service, a feature or a fact worth a heading of its own.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spec plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 10,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate number",
+                            "text": "Plate 02",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "mark"
+                              },
+                              "fontSize": 12
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "Inspection",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "Plates sit on the paper colour and keep their own card colour in both modes.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spec plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 10,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate number",
+                            "text": "Plate 03",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "mark"
+                              },
+                              "fontSize": 12
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "Records",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "The number above the title takes the mark colour: blue in light, yellow in dark.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Steps",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 18,
+                    "wrap": false,
+                    "padding": [
+                      84,
+                      20,
+                      84,
+                      20
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Eyebrow",
+                    "text": "Process",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "mark"
+                      },
+                      "fontSize": 13
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 2
+                    },
+                    "name": "",
+                    "text": "Three steps",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 48
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Step grid",
+                    "text": null,
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1
+                          }
+                        ],
+                        "gap": 22,
+                        "padding": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1
+                              }
+                            ],
+                            "gap": 22,
+                            "padding": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Step plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Step stamp",
+                            "text": "Step 01",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "accent"
+                              },
+                              "color": {
+                                "token": "accent-ink"
+                              },
+                              "fontSize": 15
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "A quick call",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "Say what you need. The first conversation is free.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Step plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Step stamp",
+                            "text": "Step 02",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "accent"
+                              },
+                              "color": {
+                                "token": "accent-ink"
+                              },
+                              "fontSize": 15
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "A clear scope",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "A written scope and a quote for the job.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Step plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 12,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Step stamp",
+                            "text": "Step 03",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "accent"
+                              },
+                              "color": {
+                                "token": "accent-ink"
+                              },
+                              "fontSize": 15
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "On site",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "Work where it matters, remote where it doesn't.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Quote",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 18,
+                    "wrap": false,
+                    "padding": [
+                      0,
+                      20,
+                      84,
+                      20
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "blockquote"
+                    },
+                    "name": "Pull quote",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0,
+                        "wrap": false,
+                        "padding": [
+                          18,
+                          22,
+                          18,
+                          22
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "card"
+                      },
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "",
+                        "text": "“Measure twice, sign off once.”",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": 24
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Token table",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 18,
+                    "wrap": false,
+                    "padding": [
+                      84,
+                      20,
+                      84,
+                      20
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Eyebrow",
+                    "text": "Tokens",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "mark"
+                      },
+                      "fontSize": 13
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 2
+                    },
+                    "name": "",
+                    "text": "The colours",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 48
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "table"
+                    },
+                    "name": "Colour table",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "card"
+                      },
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "caption"
+                        },
+                        "name": "",
+                        "text": "Colour tokens of the Blueprint preset",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": {
+                            "token": "muted"
+                          },
+                          "fontSize": 14
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "thead"
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "col"
+                                  }
+                                },
+                                "name": "",
+                                "text": "Token",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "col"
+                                  }
+                                },
+                                "name": "",
+                                "text": "Light",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "col"
+                                  }
+                                },
+                                "name": "",
+                                "text": "Dark",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "tbody"
+                        },
+                        "name": "",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "paper",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#edf2f8",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#24272b",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "ink",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#0c1a2e",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#e6e8ea",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "card",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#2d3136",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "muted",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#475a74",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#a4abb3",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "line",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#c3d1e2",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#3b4047",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "mark",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#0d3f8f",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#f5b700",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#0d3f8f",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#17191c",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel-2",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#0a3274",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#1f2226",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel-ink",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#eceef0",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel-muted",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#c4d6f2",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#a2a9b1",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel-line",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff52",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff2e",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel-grid",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff21",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff0f",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "panel-grid-fine",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff0e",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff06",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "paper-grid",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#0d3f8f13",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#ffffff09",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "accent",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#f5b700",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#f5b700",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "accent-ink",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#111111",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#111111",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "stripe-a",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#f5b700",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#f5b700",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          },
+                          {
+                            "tag": {
+                              "type": "tr"
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "th",
+                                  "value": {
+                                    "scope": "row"
+                                  }
+                                },
+                                "name": "",
+                                "text": "stripe-b",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#111111",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "td"
+                                },
+                                "name": "",
+                                "text": "#17191c",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": {
+                                    "token": "muted"
+                                  },
+                                  "fontSize": 14
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "section"
+                },
+                "name": "Panel band",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 18,
+                    "wrap": false,
+                    "padding": [
+                      84,
+                      20,
+                      84,
+                      20
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": {
+                    "token": "panel"
+                  },
+                  "color": {
+                    "token": "panel-ink"
+                  },
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Eyebrow",
+                    "text": "Panel",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "accent"
+                      },
+                      "fontSize": 13
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 2
+                    },
+                    "name": "",
+                    "text": "A blueprint band",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 48
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Lede",
+                    "text": "Panels hold the top bar, the hero, a band like this one and the footer.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "panel-muted"
+                      },
+                      "fontSize": 19
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Panel grid",
+                    "text": null,
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1
+                          }
+                        ],
+                        "gap": 22,
+                        "padding": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1
+                              }
+                            ],
+                            "gap": 22,
+                            "padding": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Panel plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 10,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "panel-2"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate number",
+                            "text": "Band 01",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "accent"
+                              },
+                              "fontSize": 12
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "Volunteering",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "Plates on a panel take the deeper panel colour.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "panel-muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Panel plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 10,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "panel-2"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate number",
+                            "text": "Band 02",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "accent"
+                              },
+                              "fontSize": 12
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "Teaching",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "Their numbers take the hazard yellow in both modes.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "panel-muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Panel plate",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 10,
+                            "wrap": false,
+                            "padding": [
+                              28,
+                              26,
+                              26,
+                              26
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "panel-2"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate number",
+                            "text": "Band 03",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "accent"
+                              },
+                              "fontSize": 12
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 3
+                            },
+                            "name": "",
+                            "text": "Outreach",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 23
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Plate text",
+                            "text": "Body text is the panel's muted colour.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "panel-muted"
+                              },
+                              "fontSize": 16
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Hazard bar",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "px",
+              "value": 10
+            },
+            "style": {
+              "background": {
+                "token": "accent"
+              },
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": []
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "row",
+                "gap": 24,
+                "wrap": true,
+                "padding": [
+                  36,
+                  20,
+                  40,
+                  20
+                ],
+                "main": "spaceBetween",
+                "cross": "stretch"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "panel"
+              },
+              "color": {
+                "token": "panel-muted"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "",
+                "text": "Blueprint, a WebCraft preset. Colours only for now: see the preset's README.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": 14
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "a",
+                      "value": {
+                        "href": {
+                          "type": "url",
+                          "value": "#"
+                        }
+                      }
+                    },
+                    "name": "",
+                    "text": "Back to top",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "id": "wide",
+        "minWidth": 900
+      }
+    ],
+    "tokens": [
+      {
+        "id": "paper",
+        "name": "Paper",
+        "light": "#edf2f8",
+        "dark": "#24272b"
+      },
+      {
+        "id": "ink",
+        "name": "Ink",
+        "light": "#0c1a2e",
+        "dark": "#e6e8ea"
+      },
+      {
+        "id": "card",
+        "name": "Card",
+        "light": "#ffffff",
+        "dark": "#2d3136"
+      },
+      {
+        "id": "muted",
+        "name": "Muted text",
+        "light": "#475a74",
+        "dark": "#a4abb3"
+      },
+      {
+        "id": "line",
+        "name": "Line",
+        "light": "#c3d1e2",
+        "dark": "#3b4047"
+      },
+      {
+        "id": "mark",
+        "name": "Mark",
+        "light": "#0d3f8f",
+        "dark": "#f5b700"
+      },
+      {
+        "id": "panel",
+        "name": "Panel",
+        "light": "#0d3f8f",
+        "dark": "#17191c"
+      },
+      {
+        "id": "panel-2",
+        "name": "Panel, deeper",
+        "light": "#0a3274",
+        "dark": "#1f2226"
+      },
+      {
+        "id": "panel-ink",
+        "name": "Panel text",
+        "light": "#ffffff",
+        "dark": "#eceef0"
+      },
+      {
+        "id": "panel-muted",
+        "name": "Panel muted text",
+        "light": "#c4d6f2",
+        "dark": "#a2a9b1"
+      },
+      {
+        "id": "panel-line",
+        "name": "Panel line",
+        "light": "#ffffff52",
+        "dark": "#ffffff2e"
+      },
+      {
+        "id": "panel-grid",
+        "name": "Panel grid",
+        "light": "#ffffff21",
+        "dark": "#ffffff0f"
+      },
+      {
+        "id": "panel-grid-fine",
+        "name": "Panel grid, fine",
+        "light": "#ffffff0e",
+        "dark": "#ffffff06"
+      },
+      {
+        "id": "paper-grid",
+        "name": "Paper grid",
+        "light": "#0d3f8f13",
+        "dark": "#ffffff09"
+      },
+      {
+        "id": "accent",
+        "name": "Hazard yellow",
+        "light": "#f5b700",
+        "dark": null
+      },
+      {
+        "id": "accent-ink",
+        "name": "Text on hazard yellow",
+        "light": "#111111",
+        "dark": null
+      },
+      {
+        "id": "stripe-a",
+        "name": "Stripe, light band",
+        "light": "#f5b700",
+        "dark": null
+      },
+      {
+        "id": "stripe-b",
+        "name": "Stripe, dark band",
+        "light": "#111111",
+        "dark": "#17191c"
+      }
+    ],
+    "theme": {
+      "page": {
+        "token": "paper"
+      },
+      "text": {
+        "token": "ink"
+      }
+    }
+  }
+}
