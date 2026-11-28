@@ -169,6 +169,8 @@ pub(crate) struct Sfc {
     pub notes: Vec<(String, String)>,
     /// Astro: when the markup is one component's tag, the attributes it was given.
     pub root_props: Option<Vec<Prop>>,
+    /// Astro: when the markup is one component's tag with a closing tag, its opening tag and its closing tag.
+    pub root_tag: Option<(Span, Span)>,
     /// The template languages: the front matter.
     pub front: Option<Front>,
     /// Nunjucks and Jinja: the layout a page `{% extends %}`, when it names one as a string.
@@ -197,7 +199,7 @@ impl Sfc {
     }
 
     /// `at`, moved back over the spaces and tabs before it when only they stand before it on its line.
-    fn line_start(&self, at: usize) -> usize {
+    pub(crate) fn line_start(&self, at: usize) -> usize {
         let before = self.text.get(..at).unwrap_or("");
         let line = before.rfind('\n').map_or(0, |i| i.saturating_add(1));
         if before.get(line..).is_some_and(|lead| lead.bytes().all(|b| b == b' ' || b == b'\t')) { line } else { at }
@@ -456,6 +458,7 @@ fn build_template(text: &str, dialect: Dialect) -> Result<Sfc, String> {
         lone: read.lone,
         notes: read.notes,
         root_props: None,
+        root_tag: None,
         front,
         extends,
         includes,
@@ -539,6 +542,7 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
         lone: read.lone,
         notes: read.notes,
         root_props: read.root_props,
+        root_tag: read.root_tag,
         front: None,
         extends: None,
         includes: Vec::new(),
@@ -765,6 +769,7 @@ struct Scanned {
     blocks: Vec<RawBlock>,
     notes: Vec<(String, String)>,
     root_props: Option<Vec<Prop>>,
+    root_tag: Option<(Span, Span)>,
 }
 
 /// What an element is, from its tag and attributes.
@@ -919,6 +924,7 @@ struct Scanner<'t> {
     start: usize,
     /// Astro: what the last top-level component's tag was given.
     root_props: Option<Vec<Prop>>,
+    root_tag: Option<(Span, Span)>,
     /// The template languages: the delimited regions of the file, in order, and where the scan stops.
     regions: Vec<Region>,
     limit: usize,
@@ -958,6 +964,7 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usiz
         root_inner: None,
         start,
         root_props: None,
+        root_tag: None,
         regions,
         limit,
         open_blocks: Vec::new(),
@@ -993,7 +1000,8 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usiz
     };
     // Only a file that is one component's tag, and nothing else, has props for the project to look at.
     let root_props = s.root_props.take().filter(|_| matches!(s.nodes.as_slice(), [Jx::Use { .. }]));
-    Ok(Scanned { nodes: s.nodes, region, markup, lone, blocks: s.blocks, notes: s.notes, root_props })
+    let root_tag = s.root_tag.take().filter(|_| matches!(s.nodes.as_slice(), [Jx::Use { .. }]));
+    Ok(Scanned { nodes: s.nodes, region, markup, lone, blocks: s.blocks, notes: s.notes, root_props, root_tag })
 }
 
 /// `span` without the white space at its ends.
@@ -1760,6 +1768,7 @@ impl Scanner<'_> {
             Kind::Use { local, plain } => {
                 if stack.len() == 1 {
                     self.root_props = Some(f.props);
+                    self.root_tag = close.map(|c| ((f.start, f.open_end), (c, span.1)));
                 }
                 Jx::Use { local, plain, kids: f.kids, span, expr: false }
             }
@@ -2959,6 +2968,7 @@ mod tests {
             root_inner: None,
             start: 0,
             root_props: None,
+            root_tag: None,
             regions: Vec::new(),
             limit: text.len(),
             open_blocks: Vec::new(),

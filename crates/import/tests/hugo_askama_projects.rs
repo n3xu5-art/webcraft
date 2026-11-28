@@ -140,7 +140,8 @@ fn an_askama_site_opens_with_its_pages_found_by_what_extends_and_what_is_used() 
     assert_eq!(outline(home)[0], "Nav [Nav]");
     assert_eq!(outline(home).last().map(String::as_str), Some("  P \"Made by hand\""));
     // A page with a `let`, an `import`, a `match` and a `call` is code: the whole template, the marker where the
-    // content block holds the markup; the base is read for its shell only, so nothing it draws is written twice.
+    // content block holds the markup; the base is followed around it, so what it draws is read once and not written
+    // twice.
     let about = page(&site, "about");
     assert_eq!(
         about.code.as_ref().map(|c| c.source.as_str()),
@@ -152,11 +153,16 @@ fn an_askama_site_opens_with_its_pages_found_by_what_extends_and_what_is_used() 
     assert_eq!(
         outline(about),
         [
+            "Nav [Nav]",
+            "  A { href: Page(\"index\") } \"Home\"",
+            "  A { href: Page(\"about\") } \"About\"",
             "Main",
             "  Heading(1) \"About\"",
             "  island Jinja \"{% match year %}\\n  {% when 2026 %}<p>This year.</p>\\n  {% when _ %}<p>Another year.</p>\\n{% endmatch %}\"",
             "  P",
-            "    island Jinja \"{% call m::badge(\\\"New\\\") %}\""
+            "    island Jinja \"{% call m::badge(\\\"New\\\") %}\"",
+            "Footer [Footer]",
+            "  P \"Made by hand\""
         ]
     );
 }
@@ -681,13 +687,22 @@ fn a_page_with_a_layout_of_its_own_has_that_template_as_its_code_and_the_base_is
     ]);
     let p = page(&site, "p");
     assert_eq!(p.title, "The P");
-    // The whole template, the marker where `main` holds the markup; the shared parts are not in the page, since the page's
-    // code is written whole.
+    // The whole template, the marker where `main` holds the markup; the base is followed around the template, as it is
+    // around every page, so the shared parts are read once and export draws them from the base.
     assert_eq!(
         p.code.as_ref().map(|c| c.source.as_str()),
         Some("{{/* the page */}}\n{{ define \"main\" }}\n  {{/* webcraft:content */}}\n{{ end }}\n{{ define \"extra\" }}x{{ end }}\n")
     );
-    assert_eq!(outline(p), ["island Go template \"{{ $n := 3 }}\"", "island Go template \"<p>Count {{ $n }}</p>\"", "Heading(1) \"Big\""]);
+    assert_eq!(
+        outline(p),
+        [
+            "Nav [Nav] \"Nav\"",
+            "island Go template \"{{ $n := 3 }}\"",
+            "island Go template \"<p>Count {{ $n }}</p>\"",
+            "Heading(1) \"Big\"",
+            "Footer [Foot] \"Feet\""
+        ]
+    );
     assert!(notes(&report).iter().all(|n| !n.contains("template")), "{:?}", notes(&report));
 }
 

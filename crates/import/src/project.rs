@@ -1054,6 +1054,37 @@ impl Project<'_> {
                 plan = plan_of(&followed, islands.get(before..).unwrap_or(&[]));
             }
         }
+        // An Astro page with code that is one layout's tag: the code is the front matter and the tag's children,
+        // the marker where the page's markup is. The tag itself is no code; export writes it (`docs/design.md` §12.5).
+        let mut tag_spans: Vec<jsx::Span> = Vec::new();
+        if plan.code
+            && let Some(l) = &layout
+            && let Some((open, close)) = sfc.root_tag
+            && let [Jx::Use { local, kids, span, .. }] = l.items.as_slice()
+        {
+            let mut inner = template::trimmed(&sfc.text, (open.1, close.0));
+            let mut kids = kids.clone();
+            // The lone `div` rule, inside the tag's children.
+            if let [Jx::El { name, attrs, kids: inside, span: div }] = kids.as_slice()
+                && name == "div"
+                && attrs.is_empty()
+                && let Some(within) = Self::plain_div_inner(&sfc.text, *div)
+            {
+                let within = template::trimmed(&sfc.text, within);
+                if within.0 < within.1 {
+                    inner = within;
+                    kids = inside.clone();
+                }
+            }
+            islands.truncate(before);
+            let items = vec![Jx::Use { local: local.clone(), plain: true, kids, span: *span, expr: false }];
+            self.active_layout = Some((id, l.file));
+            (nodes, notes, truncated, followed) = self.expand_page(items, islands, &page_ctx);
+            self.active_layout = None;
+            region = inner;
+            plan = plan_of(&followed, islands.get(before..).unwrap_or(&[]));
+            tag_spans = vec![(sfc.line_start(open.0), open.1), (sfc.line_start(close.0), close.1)];
+        }
         if let Some(l) = &layout {
             // The layout's own name is no name of what it drew around the page's content.
             if let [Node::Element(only)] = nodes.as_mut_slice() {
@@ -1071,11 +1102,23 @@ impl Project<'_> {
             self.report.add(rel, &[], what, why);
         }
         self.take_styles(rel, sfc);
-        let Plan { dropped, code } = plan;
+        let Plan { mut dropped, code } = plan;
+        dropped.extend(tag_spans);
+        dropped.sort_unstable();
         let code = code.then(|| PageCode { syntax, source: with_marker(&sfc.text, region, syntax.marker(), &dropped) });
         let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
         let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
         Some((Tree { children: vec![Node::Element(html)], truncated }, code))
+    }
+
+    /// What a `div` with no attribute holds, given where it is in `text`: between its opening tag's `>` and the
+    /// start of its closing tag. `None` when the text doesn't end with a closing `</div>`.
+    fn plain_div_inner(text: &str, div: jsx::Span) -> Option<jsx::Span> {
+        let whole = text.get(div.0..div.1)?;
+        let open_end = div.0.checked_add(whole.find('>')?)?.checked_add(1)?;
+        let close = div.1.checked_sub("</div>".len())?;
+        let tail = text.get(close..div.1)?;
+        (tail.eq_ignore_ascii_case("</div>") && open_end <= close).then_some((open_end, close))
     }
 
     /// The component file `local` names in the file `from`, when it is imported from a relative path inside
@@ -1225,11 +1268,13 @@ fn imports_are_followed(parsed: &Parsed, followed: &BTreeSet<String>) -> bool {
 fn with_marker(text: &str, region: jsx::Span, marker: &str, dropped: &[jsx::Span]) -> String {
     let (start, end) = region;
     let line_start = text.get(..start).and_then(|t| t.rfind('\n')).map_or(0, |i| i.saturating_add(1));
-    let before = text.get(line_start..start).unwrap_or("");
-    let rest_of_line = text.get(end..).unwrap_or("").split('\n').next().unwrap_or("");
     let lead: String = text.get(line_start..).unwrap_or("").chars().take_while(|c| *c == ' ' || *c == '\t').collect();
     let mut dropped: Vec<jsx::Span> = dropped.iter().copied().filter(|d| d.1 <= start || d.0 >= end).collect();
     dropped.sort_unstable();
+    // What stands on the marker's line besides the markup, once what is dropped is gone.
+    let line_end = text.get(end..).and_then(|t| t.find('\n')).map_or(text.len(), |i| end.saturating_add(i));
+    let before = without(text, line_start, start, &dropped);
+    let rest_of_line = without(text, end, line_end, &dropped);
     let mut out = without(text, 0, start, &dropped);
     if !before.trim().is_empty() {
         // The markup started after other code on its line: the marker goes on a line of its own.
@@ -1841,13 +1886,10 @@ impl Project<'_> {
             match self.site_layout(&layout) {
                 Ok(found) => {
                     shell = Some((found.title, found.lang, found.links));
-                    // A page that extends its layout names it in its own code, which is kept: the layout is read
-                    // for its shell only, so what it draws isn't put into the page a second time. An askama page
-                    // that is nothing but its blocks has no code to name it, and export writes the `extends`: its
-                    // layout is followed.
-                    if sfc.extends.is_none() || (sfc.dialect == Dialect::Jinja && !plan.code) {
-                        chain = found.chain;
-                    }
+                    // A page that extends its layout names it in its own code, which is kept, and export writes
+                    // the page's own content at the marker: the layout is followed around it, as a front-matter
+                    // layout is, so what it draws is read once.
+                    chain = found.chain;
                 }
                 Err(why) => self.report.add(
                     rel,
@@ -2040,9 +2082,9 @@ impl Project<'_> {
             _ => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, Vec::new()),
         };
         let page_ctx = Rc::new(Ctx { file: ctx_file, slot: None });
-        // A page that is code of its own is written whole, with everything it draws, into its own template: what the
-        // base draws would be written a second time, so the base is read for the page's shell only.
-        if let Some(found) = base.as_ref().filter(|_| !matches!(mode, Mode::Template)) {
+        // The base wraps every page, a page that is its own template included: export writes the page's own content
+        // in that template, and the base draws the rest.
+        if let Some(found) = base.as_ref() {
             chain.extend(found.chain.clone());
         }
         let wrap = |items: Vec<Jx>, chain: &[String]| -> Vec<Jx> {

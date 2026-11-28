@@ -135,13 +135,13 @@ fn an_astro_app_opens_with_its_layout_followed_and_its_code_kept() {
             "  island Astro \"<Counter client:load />\"",
         ]
     );
-    // The layout's import and the `const` that was only a prop are gone; what the islands use stays; the markup is
-    // the marker.
+    // The layout's import and the `const` that was only a prop are gone; what the islands use stays; the layout's
+    // tag is no code (export writes it), and the tag's children are the marker.
     let code = home.code.as_ref().expect("page code");
     assert_eq!(code.syntax, IslandSyntax::Astro);
     assert_eq!(
         code.source,
-        "---\nimport Counter from '../components/Counter.jsx';\nconst items = [\"One\", \"Two\"];\nconst x = 5;\n---\n<!-- webcraft:content -->\n\n"
+        "---\nimport Counter from '../components/Counter.jsx';\nconst items = [\"One\", \"Two\"];\nconst x = 5;\n---\n  <!-- webcraft:content -->\n\n"
     );
     assert_eq!(outline(&site.pages[1]), ["Header [Site header]", "  A { href: Url(\"/\") } \"Home\"", "P \"About us.\""]);
     assert_eq!(site.pages[1].title, "About");
@@ -432,7 +432,7 @@ fn a_prop_that_is_not_text_keeps_the_layout_an_island_and_a_const_used_elsewhere
     assert_eq!(page.title, "Hello");
     assert_eq!(outline(&page), ["Heading(1)", "  island Astro \"{title}\""]);
     let code = page.code.expect("page code");
-    assert_eq!(code.source, "---\nconst title = \"Hello\";\n---\n<!-- webcraft:content -->\n");
+    assert_eq!(code.source, "---\nconst title = \"Hello\";\n---\n<!-- webcraft:content -->");
 }
 
 #[test]
