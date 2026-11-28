@@ -23,11 +23,21 @@ fn read_file(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
+/// The crate an askama site belongs to: WebCraft writes the templates, and the Rust is the developer's own, which
+/// is what tells a folder of templates from any other.
+fn crate_of(dir: &Path, target: Target) {
+    if target == Target::Askama {
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"site\"\nversion = \"0.0.0\"\n\n[dependencies]\naskama = \"0.14\"\n")
+            .expect("writes Cargo.toml");
+    }
+}
+
 /// The files `site` is exported as for `target`, written to a folder, opened, and exported again.
 fn again(site: &Site, target: Target, name: &str) -> (Vec<OutFile>, Vec<OutFile>, Site, webcraft_import::ImportReport) {
     let first = export_target(site, target).expect("exports");
     let dir = scratch(name);
     webcraft_export::write_target_to(site, &dir, target).expect("writes the project");
+    crate_of(&dir, target);
     let (back, report, skipped) = open_folder(&dir, read_file).expect("opens as a project");
     assert!(skipped.is_empty(), "{skipped:?}");
     let second = export_target(&back, target).expect("exports again");
@@ -56,7 +66,8 @@ fn only_own(mut site: Site, own: &[IslandSyntax]) -> Site {
     site
 }
 
-const TARGETS: [Target; 7] = [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro, Target::Eleventy, Target::Jekyll];
+const TARGETS: [Target; 9] =
+    [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro, Target::Eleventy, Target::Jekyll, Target::Hugo, Target::Askama];
 
 #[test]
 fn the_test_sites_open_and_export_again_the_same() {
@@ -79,6 +90,8 @@ fn the_islands_site_without_page_code_opens_and_exports_again_the_same() {
         (Target::Astro, IslandSyntax::Astro),
         (Target::Eleventy, IslandSyntax::Nunjucks),
         (Target::Jekyll, IslandSyntax::Liquid),
+        (Target::Hugo, IslandSyntax::GoTemplate),
+        (Target::Askama, IslandSyntax::Jinja),
     ] {
         let mut site = only_own(island_site(own), &[own]);
         for page in &mut site.pages {
@@ -118,6 +131,7 @@ fn reopen(files: &[OutFile], target: Target, name: &str) -> Vec<OutFile> {
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("makes the folders");
         std::fs::write(path, &f.contents).expect("writes the file");
     }
+    crate_of(&dir, target);
     let (back, _, skipped) = open_folder(&dir, read_file).expect("opens as a project");
     assert!(skipped.is_empty(), "{skipped:?}");
     let out = export_target(&back, target).expect("exports again");
@@ -137,6 +151,8 @@ fn a_page_whose_code_holds_markup_of_its_own_settles_after_one_round_and_keeps_i
         (Target::Astro, IslandSyntax::Astro, "astro"),
         (Target::Eleventy, IslandSyntax::Nunjucks, ""),
         (Target::Jekyll, IslandSyntax::Liquid, ""),
+        (Target::Hugo, IslandSyntax::GoTemplate, ""),
+        (Target::Askama, IslandSyntax::Jinja, ""),
     ] {
         let site = only_own(island_site(own), &[own]);
         let first = export_target(&site, target).expect("exports");

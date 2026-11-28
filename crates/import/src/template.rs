@@ -45,17 +45,26 @@ pub(crate) enum Dialect {
     Liquid,
     /// Markup with no delimiters at all: a Jekyll page with no front matter, which Jekyll copies as it is.
     Static,
+    /// Hugo's Go templates (WC-14e2): `{{ … }}` with `{{-` and `-}}`, strings `"…"`, `` `…` `` and `'c'`.
+    GoTemplate,
+    /// Jinja, as askama reads it (WC-14e2): Nunjucks' rules, and `match`, `let`, the whitespace marks `+` and `~`.
+    Jinja,
 }
 
 impl Dialect {
     /// The languages of the template systems, whose files are layouts and pages with front matter.
     pub(crate) fn is_template(self) -> bool {
-        matches!(self, Dialect::Nunjucks | Dialect::Liquid | Dialect::Static)
+        matches!(self, Dialect::Nunjucks | Dialect::Liquid | Dialect::Static | Dialect::GoTemplate | Dialect::Jinja)
     }
 
-    /// Whether `{{`, `{%` (and Nunjucks' `{#`) mean something.
+    /// Whether `{{`, `{%` (and `{#`) mean something.
     fn delimited(self) -> bool {
-        matches!(self, Dialect::Nunjucks | Dialect::Liquid)
+        matches!(self, Dialect::Nunjucks | Dialect::Liquid | Dialect::GoTemplate | Dialect::Jinja)
+    }
+
+    /// Nunjucks and Jinja: `{% extends %}` and `{% block %}`, `{# #}` comments, strings that take a backslash.
+    fn jinja_like(self) -> bool {
+        matches!(self, Dialect::Nunjucks | Dialect::Jinja)
     }
 }
 
@@ -162,8 +171,16 @@ pub(crate) struct Sfc {
     pub root_props: Option<Vec<Prop>>,
     /// The template languages: the front matter.
     pub front: Option<Front>,
-    /// Nunjucks: the layout a page `{% extends %}`, when it names one as a string.
+    /// Nunjucks and Jinja: the layout a page `{% extends %}`, when it names one as a string.
     pub extends: Option<String>,
+    /// Jinja: the files its `{% include %}` tags name as strings.
+    pub includes: Vec<String>,
+    /// Jinja and Go: the tags that frame the markup and are no code (`{% extends %}`, the title block, the tags of
+    /// the content block; `{{ define "main" }}` and its `{{ end }}`), whole.
+    pub skeleton: Vec<Span>,
+    /// The markup is what the file's content container holds (Jinja's `{% block content %}` of a page that
+    /// extends, Go's `{{ define "main" }}`), not the whole file.
+    pub container: bool,
 }
 
 /// What a file's text is, once what the page doesn't need is taken out.
@@ -200,7 +217,7 @@ impl Sfc {
         drops_const: &dyn Fn(&str) -> bool,
     ) -> Plan {
         let mut dropped: Vec<Span> = Vec::new();
-        if let Some(front) = &self.front {
+        if let Some(front) = self.front.as_ref().filter(|f| f.whole.0 < f.whole.1) {
             dropped.push(front.whole);
         }
         for script in &self.scripts {
@@ -230,6 +247,7 @@ impl Sfc {
         }
         dropped.sort_unstable();
         let mut cuts = dropped.clone();
+        cuts.extend(self.skeleton.iter().copied());
         cuts.push(self.markup);
         cuts.sort_unstable();
         let rest = crate::project::without(&self.text, 0, self.text.len(), &cuts);
@@ -306,7 +324,7 @@ impl Sfc {
         match parts.as_slice() {
             [] => Some(Title::None),
             [Jx::Island { span, expr: true }] if self.dialect.is_template() => {
-                title_expr(slice(&self.text, *span)).then(|| Title::Prop("title".to_owned()))
+                title_expr(self.dialect, slice(&self.text, *span)).then(|| Title::Prop("title".to_owned()))
             }
             [Jx::Island { span, expr: true }] => {
                 let name = slice(&self.text, *span).strip_prefix('{')?.strip_suffix('}')?.trim();
@@ -336,31 +354,89 @@ pub(crate) fn read(text: &str, dialect: Dialect) -> Result<Sfc, String> {
 /// A Nunjucks, Liquid or static markup file: its front matter, its delimited regions (all found and paired in
 /// one pass), then the markup.
 fn build_template(text: &str, dialect: Dialect) -> Result<Sfc, String> {
-    let front = if dialect.delimited() { read_front(text, dialect == Dialect::Nunjucks)? } else { None };
+    let front = match dialect {
+        Dialect::Nunjucks | Dialect::Liquid => read_front(text, dialect == Dialect::Nunjucks)?,
+        Dialect::GoTemplate => read_hugo_front(text)?,
+        _ => None,
+    };
     let start = front.as_ref().map_or(0, |f| f.whole.1);
     let mut regions = if dialect.delimited() { lex(text, dialect, start)? } else { Vec::new() };
     if dialect.delimited() {
         match_blocks(text, dialect, &mut regions)?;
     }
-    // A Nunjucks page that extends a layout shows only its blocks: its markup is what `{% block content %}` holds.
+    // A page that extends a layout shows only its blocks: its markup is what `{% block content %}` holds. A Go
+    // template's is what `{{ define "main" }}` holds.
     let mut limit = text.len();
     let mut from = start;
     let mut extends = None;
-    if dialect == Dialect::Nunjucks
+    let mut skeleton: Vec<Span> = Vec::new();
+    let mut container = false;
+    let mut front = front;
+    let block_named = |r: &Region, word: &str, arg: &str| r.depth == 0 && slice(text, r.name) == word && block_argument(text, r) == arg;
+    if dialect.jinja_like()
         && let Some(tag) = regions.iter().find(|r| r.role == Role::Setup && r.depth == 0 && slice(text, r.name) == "extends")
     {
         extends = quoted_argument(slice(text, (tag.name.1, tag.end.saturating_sub(2))));
         let content = regions.iter().find_map(|r| match r.role {
-            Role::Open(close) if r.depth == 0 && slice(text, r.name) == "block" && block_argument(text, r) == "content" => {
-                regions.get(close).map(|c| (r.end, c.start))
+            Role::Open(close) if block_named(r, "block", "content") => regions.get(close).map(|c| (*r, *c)),
+            _ => None,
+        });
+        if let Some((open, close)) = content {
+            (from, limit) = (open.end, close.start);
+            container = true;
+        }
+        if dialect == Dialect::Jinja && extends.is_some() {
+            skeleton.push((tag.start, tag.end));
+            if let Some((open, close)) = content {
+                skeleton.push((open.start, open.end));
+                skeleton.push((close.start, close.end));
+            }
+            // The title block, when it holds only text, is the page's title.
+            let title = regions.iter().find_map(|r| match r.role {
+                Role::Open(close) if block_named(r, "block", "title") => regions.get(close).map(|c| (*r, *c)),
+                _ => None,
+            });
+            if let Some((open, close)) = title {
+                let plain = !regions.iter().any(|r| r.start >= open.end && r.end <= close.start);
+                let inside = slice(text, (open.end, close.start));
+                if plain && !inside.contains('<') {
+                    skeleton.push((open.start, close.end));
+                    let value = craft_html::unescape(inside.trim());
+                    front = Some(Front { title: Some(value).filter(|t| !t.is_empty()), ..Front::default() });
+                }
+            }
+            skeleton.sort_unstable();
+        }
+    }
+    if dialect == Dialect::GoTemplate {
+        let main = regions.iter().find_map(|r| match r.role {
+            Role::Open(close)
+                if r.depth == 0 && slice(text, r.name) == "define" && block_argument(text, r).replace(char::is_whitespace, "") == "\"main\"" =>
+            {
+                regions.get(close).map(|c| (*r, *c))
             }
             _ => None,
         });
-        if let Some((open_end, close_start)) = content {
-            (from, limit) = (open_end, close_start);
+        if let Some((open, close)) = main {
+            (from, limit) = (open.end, close.start);
+            container = true;
+            skeleton = vec![(open.start, open.end), (close.start, close.end)];
         }
     }
-    let read = scan(text, dialect, &[], from, regions, limit)?;
+    let includes: Vec<String> = if dialect == Dialect::Jinja {
+        regions
+            .iter()
+            .filter(|r| r.role == Role::Single && slice(text, r.name) == "include")
+            .filter_map(|r| quoted_argument(block_argument(text, r)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut read = scan(text, dialect, &[], from, regions, limit)?;
+    if container && read.region.0 >= read.region.1 {
+        // A container with no markup holds the marker where it is empty, not at the end of the file.
+        (read.region, read.markup) = ((from, from), (from, from));
+    }
     Ok(Sfc {
         text: text.to_owned(),
         dialect,
@@ -374,6 +450,9 @@ fn build_template(text: &str, dialect: Dialect) -> Result<Sfc, String> {
         root_props: None,
         front,
         extends,
+        includes,
+        skeleton,
+        container,
     })
 }
 
@@ -436,7 +515,7 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
                 Dialect::Vue => raw.attr("scoped").is_some(),
                 Dialect::Svelte => true,
                 Dialect::Astro => raw.attr("is:global").is_none(),
-                Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => false,
+                Dialect::Nunjucks | Dialect::Liquid | Dialect::Static | Dialect::GoTemplate | Dialect::Jinja => false,
             };
             Style { whole: raw.whole, content: raw.content, readable: why_not.is_none(), why_not, scoped }
         })
@@ -454,6 +533,9 @@ fn build(text: &str, dialect: Dialect) -> Result<Sfc, String> {
         root_props: read.root_props,
         front: None,
         extends: None,
+        includes: Vec::new(),
+        skeleton: Vec::new(),
+        container: false,
     })
 }
 
@@ -472,8 +554,13 @@ fn shifted(imports: Vec<Import>, shift: usize) -> Vec<Import> {
 /// one) and what lies between them. `None` when the file doesn't open with a line `---`; an error when the
 /// fence is never closed.
 fn front_matter(text: &str) -> Result<Option<(Span, Span)>, String> {
+    fenced(text, "---")
+}
+
+/// [`front_matter`] for any fence (`+++` for Hugo's TOML).
+fn fenced(text: &str, fence: &str) -> Result<Option<(Span, Span)>, String> {
     let first_end = text.find('\n').unwrap_or(text.len());
-    if text.get(..first_end).map(str::trim_end) != Some("---") {
+    if text.get(..first_end).map(str::trim_end) != Some(fence) {
         return Ok(None);
     }
     let content_start = first_end.saturating_add(1).min(text.len());
@@ -481,11 +568,11 @@ fn front_matter(text: &str) -> Result<Option<(Span, Span)>, String> {
     loop {
         let end = text.get(line..).and_then(|t| t.find('\n')).map_or(text.len(), |e| line.saturating_add(e));
         let this = text.get(line..end).unwrap_or("").trim_end();
-        if this == "---" {
-            return Ok(Some(((0, line.saturating_add(3)), (content_start, line))));
+        if this == fence {
+            return Ok(Some(((0, line.saturating_add(fence.len())), (content_start, line))));
         }
         if end >= text.len() {
-            return Err("its front matter has no closing `---`".to_owned());
+            return Err(format!("its front matter has no closing `{fence}`"));
         }
         line = end.saturating_add(1);
     }
@@ -875,7 +962,7 @@ fn scan(text: &str, dialect: Dialect, bindings: &[(String, String)], start: usiz
             Some((whole, content)) => (whole, trimmed(text, content)),
             None => return Err("it has no <template>".to_owned()),
         },
-        Dialect::Svelte | Dialect::Astro | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => {
+        Dialect::Svelte | Dialect::Astro | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static | Dialect::GoTemplate | Dialect::Jinja => {
             let region = match s.first {
                 Some(first) => (first, s.last.max(first)),
                 None => (text.len(), text.len()),
@@ -1517,14 +1604,16 @@ impl Scanner<'_> {
             Dialect::Vue => attrs.iter().any(|a| a.name == "v-pre"),
             // `is:raw`: what the element holds is text.
             Dialect::Astro => attrs.iter().any(|a| a.name == "is:raw") && !capital && !name.contains('-'),
-            Dialect::Svelte | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => false,
+            Dialect::Svelte | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static | Dialect::GoTemplate | Dialect::Jinja => false,
         };
         if inherited_pre || own_pre {
             return (Kind::El, true);
         }
         let dynamic = match self.dialect {
             Dialect::Vue => attrs.iter().any(|a| a.name.starts_with("v-") || a.name.starts_with([':', '@', '#'])),
-            Dialect::Svelte | Dialect::Astro | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => attrs.iter().any(|a| a.dynamic),
+            Dialect::Svelte | Dialect::Astro | Dialect::Nunjucks | Dialect::Liquid | Dialect::Static | Dialect::GoTemplate | Dialect::Jinja => {
+                attrs.iter().any(|a| a.dynamic)
+            }
         };
         // An Astro component whose attributes are text and plain names stays a component, so that a layout's
         // tag can be looked at; the project follows it only when it has none (`Jx::Use::plain`).
@@ -1696,16 +1785,23 @@ impl Scanner<'_> {
         self.regions.get(k).is_some_and(|r| r.start < to)
     }
 
-    /// The node a `{{ … }}` is: the page's content (a layout's slot), a string literal that is plain text, or an
-    /// expression island.
+    /// The node a `{{ … }}` is: the page's content (a layout's slot), a part a Go layout draws, a string literal that
+    /// is plain text, or an expression island.
     fn expr_node(&self, r: Region) -> Option<Jx> {
         let span = (r.start, r.end);
         let source = slice(self.text, span);
-        if content_expr(source) {
+        if content_expr(self.dialect, source) {
             return Some(Jx::Slot { span });
         }
         let inner = expr_inner(source);
-        if let Some(quote) = inner.chars().next().filter(|c| matches!(c, '"' | '\''))
+        if self.dialect == Dialect::GoTemplate
+            && let Some(spec) = partial_spec(inner)
+        {
+            return Some(Jx::Use { local: format!("partial:{spec}"), plain: true, kids: Vec::new(), span, expr: true });
+        }
+        // Go's `'c'` is a number, not text.
+        let quotes: &[char] = if self.dialect == Dialect::GoTemplate { &['"', '`'] } else { &['"', '\''] };
+        if let Some(quote) = inner.chars().next().filter(|c| quotes.contains(c))
             && inner.len() > 1
             && inner.ends_with(quote)
         {
@@ -1761,25 +1857,42 @@ impl Scanner<'_> {
         Ok(r.end)
     }
 
+    /// Where the block that opens at region `index` ends, when it is the place a layout puts a page's content:
+    /// Nunjucks' `{% block content %}{{ content | safe }}{% endblock %}`, askama's `{% block content %}{% endblock %}`,
+    /// Hugo's `{{ block "main" . }}{{ end }}`.
+    fn slot_block(&self, index: usize, r: Region, close: usize) -> Option<usize> {
+        let name = slice(self.text, r.name);
+        let arg: String = block_argument(self.text, &r).split_whitespace().collect();
+        let end = self.regions.get(close)?;
+        match self.dialect {
+            Dialect::Nunjucks if name == "block" && arg == "content" && close == index.saturating_add(2) => {
+                let mid = self.regions.get(index.saturating_add(1))?;
+                (mid.role == Role::Expr
+                    && mid.start == r.end
+                    && end.start == mid.end
+                    && content_expr(self.dialect, slice(self.text, (mid.start, mid.end))))
+                .then_some(end.end)
+            }
+            Dialect::Jinja if name == "block" && arg == "content" && close == index.saturating_add(1) => {
+                slice(self.text, (r.end, end.start)).trim().is_empty().then_some(end.end)
+            }
+            Dialect::GoTemplate if name == "block" && arg == "\"main\"." && close == index.saturating_add(1) => {
+                slice(self.text, (r.end, end.start)).trim().is_empty().then_some(end.end)
+            }
+            _ => None,
+        }
+    }
+
     /// A block opens. Its end is found already; whether its elements balance is known when it closes. The one
     /// block that is no code is a layout's `{% block content %}{{ content | safe }}{% endblock %}`: the slot.
     fn open_block(&mut self, stack: &mut [Frame], index: usize, r: Region, close: usize) -> Result<usize, String> {
         if self.open_blocks.len().saturating_add(stack.len()) > MAX_NESTING {
             return Err(format!("blocks and elements nest more than {MAX_NESTING} deep"));
         }
-        if self.dialect == Dialect::Nunjucks
-            && slice(self.text, r.name) == "block"
-            && block_argument(self.text, &r) == "content"
-            && close == index.saturating_add(2)
-            && let (Some(&mid), Some(&end)) = (self.regions.get(index.saturating_add(1)), self.regions.get(close))
-            && mid.role == Role::Expr
-            && mid.start == r.end
-            && end.start == mid.end
-            && content_expr(slice(self.text, (mid.start, mid.end)))
-        {
-            let span = (r.start, end.end);
+        if let Some(end) = self.slot_block(index, r, close) {
+            let span = (r.start, end);
             self.emit(stack, Jx::Slot { span }, span);
-            return Ok(end.end);
+            return Ok(end);
         }
         if stack.len() == 1 && self.open_blocks.is_empty() {
             self.first.get_or_insert(r.start);
@@ -1966,7 +2079,7 @@ impl Scanner<'_> {
                 Dialect::Vue => lower != "template",
                 Dialect::Svelte => raw_text,
                 Dialect::Astro => lower == "style",
-                Dialect::Nunjucks | Dialect::Liquid | Dialect::Static => false,
+                Dialect::Nunjucks | Dialect::Liquid | Dialect::Static | Dialect::GoTemplate | Dialect::Jinja => false,
             };
         if block || raw_text {
             // A block, or a raw-text element: read to its closing tag.
@@ -2095,7 +2208,8 @@ pub(crate) struct Region {
 }
 
 /// Where the closing delimiter of the region that opens at `start` (`{{` or `{%`) ends: the first `}}` (`%}`)
-/// outside a string literal. Nunjucks' strings take a backslash; Liquid's don't.
+/// outside a string literal. Nunjucks' and Jinja's strings take a backslash; Liquid's don't. (Go's own rules are
+/// [`go_end`]'s.)
 fn code_end(text: &str, dialect: Dialect, start: usize, close: u8) -> Result<usize, String> {
     let bytes = text.as_bytes();
     let mut i = start.saturating_add(2);
@@ -2107,7 +2221,7 @@ fn code_end(text: &str, dialect: Dialect, start: usize, close: u8) -> Result<usi
                 match bytes.get(k) {
                     None => return Err(never_closed(start, close)),
                     Some(&b) if b == c => break,
-                    Some(b'\\') if dialect == Dialect::Nunjucks => k = k.saturating_add(2),
+                    Some(b'\\') if dialect.jinja_like() => k = k.saturating_add(2),
                     Some(_) => k = k.saturating_add(1),
                 }
             }
@@ -2119,6 +2233,62 @@ fn code_end(text: &str, dialect: Dialect, start: usize, close: u8) -> Result<usi
         }
     }
     Err(never_closed(start, close))
+}
+
+/// Where the action that opens at `start` (`{{`) ends in a Go template, and whether it is a comment: after the
+/// trim marker `- ` and white space, a comment is `/* … */` and nothing else but a trim marker before `}}`;
+/// anything else ends at the first `}}` outside a string literal. Go's strings: `"…"` and `'c'` take a backslash
+/// and end before a line break, `` `…` `` is raw and may span lines.
+fn go_end(text: &str, start: usize) -> Result<(usize, bool), String> {
+    let bytes = text.as_bytes();
+    let at = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    let unfinished = |i: usize| format!("a string literal at byte {i} in a `{{{{` action (at byte {start}) never ends on its line");
+    let mut i = start.saturating_add(2);
+    if at(i) == b'-' && is_ws(at(i.saturating_add(1))) {
+        i = i.saturating_add(1);
+    }
+    while is_ws(at(i)) {
+        i = i.saturating_add(1);
+    }
+    if at(i) == b'/' && at(i.saturating_add(1)) == b'*' {
+        let from = i.saturating_add(2);
+        let found = text.get(from..).and_then(|t| t.find("*/")).ok_or_else(|| format!("a `{{{{/*` comment (at byte {start}) is never closed"))?;
+        let mut k = from.saturating_add(found).saturating_add(2);
+        while is_ws(at(k)) {
+            k = k.saturating_add(1);
+        }
+        if at(k) == b'-' {
+            k = k.saturating_add(1);
+        }
+        if at(k) == b'}' && at(k.saturating_add(1)) == b'}' {
+            return Ok((k.saturating_add(2), true));
+        }
+        return Err(format!("a comment (at byte {start}) is followed by more than `}}}}`"));
+    }
+    while i < bytes.len() {
+        match at(i) {
+            c @ (b'"' | b'\'') => {
+                let mut k = i.saturating_add(1);
+                loop {
+                    match bytes.get(k) {
+                        None | Some(b'\n') => return Err(unfinished(i)),
+                        Some(&b) if b == c => break,
+                        Some(b'\\') if bytes.get(k.saturating_add(1)) == Some(&b'\n') => return Err(unfinished(i)),
+                        Some(b'\\') => k = k.saturating_add(2),
+                        Some(_) => k = k.saturating_add(1),
+                    }
+                }
+                i = k.saturating_add(1);
+            }
+            b'`' => {
+                let found = text.get(i.saturating_add(1)..).and_then(|t| t.find('`')).ok_or_else(|| unfinished(i))?;
+                i = i.saturating_add(1).saturating_add(found).saturating_add(1);
+            }
+            b'}' if at(i.saturating_add(1)) == b'}' => return Ok((i.saturating_add(2), false)),
+            _ => i = i.saturating_add(1),
+        }
+    }
+    Err(never_closed(start, b'}'))
 }
 
 fn never_closed(start: usize, close: u8) -> String {
@@ -2188,47 +2358,73 @@ fn lex(text: &str, dialect: Dialect, from: usize) -> Result<Vec<Region>, String>
     while i < bytes.len() {
         let Some(rel) = bytes.get(i..).and_then(|s| s.iter().position(|&b| b == b'{')) else { break };
         let start = i.saturating_add(rel);
-        i = match bytes.get(start.saturating_add(1)).copied().unwrap_or(0) {
-            b'{' => {
-                let end = code_end(text, dialect, start, b'}')?;
-                out.push(region(start, end, Role::Expr, (0, 0)));
+        let next = bytes.get(start.saturating_add(1)).copied().unwrap_or(0);
+        i = if dialect == Dialect::GoTemplate {
+            if next != b'{' {
+                start.saturating_add(1)
+            } else {
+                let (end, comment) = go_end(text, start)?;
+                if comment {
+                    out.push(region(start, end, Role::Comment, (0, 0)));
+                } else {
+                    // The actions that open, middle and close blocks are tags; the rest are expressions.
+                    let name = tag_name(text, start.saturating_add(2), end);
+                    if GO_TAGS.contains(&slice(text, name)) {
+                        out.push(region(start, end, Role::Single, name));
+                    } else {
+                        out.push(region(start, end, Role::Expr, (0, 0)));
+                    }
+                }
                 end
             }
-            b'%' => {
-                let end = code_end(text, dialect, start, b'%')?;
-                let name = tag_name(text, start.saturating_add(2), end);
-                let word = slice(text, name);
-                if let Some(closer) = raw_closer(dialect, word) {
-                    let (close_start, close_end) = find_end_tag(text, end, closer).ok_or_else(|| format!("a {{% {word} %}} is never closed"))?;
-                    if word == "comment" {
-                        out.push(region(start, close_end, Role::Comment, (0, 0)));
-                    } else {
-                        out.push(region(start, end, Role::RawOpen, name));
-                        out.push(region(close_start, close_end, Role::RawClose, (0, 0)));
-                    }
-                    close_end
-                } else {
-                    out.push(region(start, end, Role::Single, name));
+        } else {
+            match next {
+                b'{' => {
+                    let end = code_end(text, dialect, start, b'}')?;
+                    out.push(region(start, end, Role::Expr, (0, 0)));
                     end
                 }
+                b'%' => {
+                    let end = code_end(text, dialect, start, b'%')?;
+                    let name = tag_name(text, start.saturating_add(2), end);
+                    let word = slice(text, name);
+                    if let Some(closer) = raw_closer(dialect, word) {
+                        let (close_start, close_end) = find_end_tag(text, end, closer).ok_or_else(|| format!("a {{% {word} %}} is never closed"))?;
+                        if word == "comment" {
+                            out.push(region(start, close_end, Role::Comment, (0, 0)));
+                        } else {
+                            out.push(region(start, end, Role::RawOpen, name));
+                            out.push(region(close_start, close_end, Role::RawClose, (0, 0)));
+                        }
+                        close_end
+                    } else {
+                        out.push(region(start, end, Role::Single, name));
+                        end
+                    }
+                }
+                b'#' if dialect.jinja_like() => {
+                    let found = text.get(start.saturating_add(2)..).and_then(|t| t.find("#}")).ok_or("a `{#` comment is never closed")?;
+                    let end = start.saturating_add(2).saturating_add(found).saturating_add(2);
+                    out.push(region(start, end, Role::Comment, (0, 0)));
+                    end
+                }
+                _ => start.saturating_add(1),
             }
-            b'#' if dialect == Dialect::Nunjucks => {
-                let found = text.get(start.saturating_add(2)..).and_then(|t| t.find("#}")).ok_or("a `{#` comment is never closed")?;
-                let end = start.saturating_add(2).saturating_add(found).saturating_add(2);
-                out.push(region(start, end, Role::Comment, (0, 0)));
-                end
-            }
-            _ => start.saturating_add(1),
         };
     }
     Ok(out)
 }
 
+/// The actions of a Go template that open a block (`if`, `range`, `with`, `define`, `block`), continue one
+/// (`else`), close one (`end`) or leave a loop (`break`, `continue`).
+const GO_TAGS: [&str; 9] = ["if", "range", "with", "define", "block", "else", "end", "break", "continue"];
+
 const MIDDLE_TAGS: [&str; 6] = ["else", "elif", "elsif", "elseif", "when", "empty"];
 
 /// What the end tag of the block `name` opens is called after `end`, when `name` opens a block of its own
 /// dialect: Nunjucks' `if`, `for`, `asyncEach`, `asyncAll`, `macro`, `call`, `filter`, `block`, and `set` with no
-/// `=`; Liquid's `if`, `unless`, `case`, `for`, `tablerow`, `capture`, `highlight`.
+/// `=`; Liquid's `if`, `unless`, `case`, `for`, `tablerow`, `capture`, `highlight`; Jinja's (askama's) `if`, `for`,
+/// `macro`, `filter`, `block`, `match`, and `set` with no `=`.
 fn opener_key(dialect: Dialect, name: &str, has_equals: bool) -> Option<&str> {
     match dialect {
         Dialect::Nunjucks => match name {
@@ -2239,6 +2435,12 @@ fn opener_key(dialect: Dialect, name: &str, has_equals: bool) -> Option<&str> {
             _ => None,
         },
         Dialect::Liquid => matches!(name, "if" | "unless" | "case" | "for" | "tablerow" | "capture" | "highlight").then_some(name),
+        // `call` is a block in Jinja and a single tag in askama: it is one when an `endcall` is still to come.
+        Dialect::Jinja => match name {
+            "if" | "for" | "macro" | "filter" | "block" | "match" => Some(name),
+            "set" if !has_equals => Some(name),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -2248,6 +2450,7 @@ fn is_setup(dialect: Dialect, name: &str, has_equals: bool) -> bool {
     match dialect {
         Dialect::Nunjucks => matches!(name, "extends" | "import" | "from") || (name == "set" && has_equals),
         Dialect::Liquid => name == "assign",
+        Dialect::Jinja => matches!(name, "extends" | "import" | "from" | "let") || (name == "set" && has_equals),
         _ => false,
     }
 }
@@ -2256,6 +2459,9 @@ fn is_setup(dialect: Dialect, name: &str, has_equals: bool) -> bool {
 /// that no end tag closes is a tag of its own, and nothing is searched for). An end tag with no opener, a
 /// middle tag outside a block, or a block that never closes is an error.
 fn match_blocks(text: &str, dialect: Dialect, regions: &mut [Region]) -> Result<(), String> {
+    if dialect == Dialect::GoTemplate {
+        return match_go(text, regions);
+    }
     let mut remaining: HashMap<&str, usize> = HashMap::new();
     for r in regions.iter().filter(|r| r.role == Role::Single) {
         if let Some(rest) = slice(text, r.name).strip_prefix("end").filter(|rest| !rest.is_empty()) {
@@ -2337,6 +2543,58 @@ fn match_blocks(text: &str, dialect: Dialect, regions: &mut [Region]) -> Result<
     }
     match stack.pop() {
         Some((open, _)) => Err(format!("a {{% {} %}} is never closed", regions.get(open).map_or("", |o| slice(text, o.name)))),
+        None => Ok(()),
+    }
+}
+
+/// Pairs the actions of a Go template: `if`, `range`, `with`, `define` and `block` open a block, and one `{{ end }}`
+/// closes the innermost; `else` stands in a block. The same stack as [`match_blocks`], and the same errors.
+fn match_go(text: &str, regions: &mut [Region]) -> Result<(), String> {
+    let mut stack: Vec<usize> = Vec::new();
+    for index in 0..regions.len() {
+        let Some(r) = regions.get(index).copied() else { break };
+        if r.role != Role::Single {
+            continue;
+        }
+        let name = slice(text, r.name);
+        match name {
+            "end" => {
+                let Some(open) = stack.pop() else { return Err("an `{{ end }}` has no block to close".to_owned()) };
+                if let Some(o) = regions.get_mut(open) {
+                    o.role = Role::Open(index);
+                }
+                if let Some(c) = regions.get_mut(index) {
+                    c.role = Role::Close(open);
+                    c.depth = stack.len();
+                }
+            }
+            "else" => {
+                if stack.is_empty() {
+                    return Err("an `{{ else }}` stands outside a block".to_owned());
+                }
+                if let Some(c) = regions.get_mut(index) {
+                    c.role = Role::Middle;
+                    c.depth = stack.len();
+                }
+            }
+            "break" | "continue" => {
+                if let Some(c) = regions.get_mut(index) {
+                    c.depth = stack.len();
+                }
+            }
+            _ => {
+                if stack.len() >= MAX_NESTING {
+                    return Err(format!("blocks nest more than {MAX_NESTING} deep"));
+                }
+                if let Some(c) = regions.get_mut(index) {
+                    c.depth = stack.len();
+                }
+                stack.push(index);
+            }
+        }
+    }
+    match stack.pop() {
+        Some(open) => Err(format!("an `{{{{ {} }}}}` is never closed", regions.get(open).map_or("", |o| slice(text, o.name)))),
         None => Ok(()),
     }
 }
@@ -2482,11 +2740,161 @@ pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, S
     Ok(Some(front))
 }
 
-/// Whether `{{ … }}` is exactly the page's title: `title` or `page.title`, bare or with `| escape`.
-fn title_expr(source: &str) -> bool {
-    let inner = expr_inner(source);
-    let squashed: String = inner.split_whitespace().collect();
-    matches!(squashed.as_str(), "title" | "page.title" | "title|escape" | "page.title|escape")
+/// The front matter of a Hugo content file: TOML between two lines `+++`, or YAML between two lines `---` (read as
+/// Eleventy's and Jekyll's is). `Ok(None)` when it has none, an error when it never closes. `title` and `layout` are
+/// read, and every other key is said.
+pub(crate) fn read_hugo_front(text: &str) -> Result<Option<Front>, String> {
+    let Some((whole, content)) = fenced(text, "+++")? else { return read_front(text, false) };
+    let mut front = Front { whole, ..Front::default() };
+    let mut lines = slice(text, content).split('\n');
+    let mut in_table = false;
+    let note = |front: &mut Front, key: &str, why: &str| {
+        if front.unread.len() < MAX_NOTES {
+            front.unread.push((key.to_owned(), why.to_owned()));
+        }
+    };
+    while let Some(line) = lines.next() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with('[') && !in_table {
+            // A table: the keys after it belong to it.
+            in_table = true;
+            note(&mut front, &excerpt(trimmed), "export writes its own front matter");
+            continue;
+        }
+        if in_table {
+            continue;
+        }
+        let key_ok = |k: &str| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+        let Some((key, rest)) = trimmed.split_once('=').map(|(k, r)| (k.trim(), r.trim())).filter(|(k, _)| key_ok(k)) else {
+            note(&mut front, &excerpt(trimmed), "it isn't `key = value`");
+            continue;
+        };
+        // A value that goes on over more lines: a multi-line string, an array or an inline table.
+        let mut value = rest.to_owned();
+        let triple = ["\"\"\"", "'''"].into_iter().find(|t| rest.starts_with(t));
+        if let Some(t) = triple {
+            let mut closed = rest.get(3..).is_some_and(|r| r.contains(t));
+            while !closed {
+                let Some(more) = lines.next() else { break };
+                closed = more.contains(t);
+            }
+            value.clear();
+        } else if rest.starts_with(['[', '{']) {
+            let mut depth = bracket_depth(rest);
+            while depth > 0 {
+                let Some(more) = lines.next() else { break };
+                depth = depth.saturating_add(bracket_depth(more));
+            }
+            value.clear();
+        }
+        if !matches!(key, "title" | "layout") {
+            note(&mut front, key, "export writes its own front matter");
+            continue;
+        }
+        let result = if value.starts_with(['"', '\'']) { toml_string(&value) } else { Err("it isn't a quoted string on one line") };
+        match result {
+            Ok(v) => {
+                let slot = if key == "title" { &mut front.title } else { &mut front.layout };
+                if slot.is_some() {
+                    note(&mut front, key, "it is given twice");
+                } else {
+                    *slot = Some(v);
+                }
+            }
+            Err(why) => note(&mut front, key, why),
+        }
+    }
+    front.title = front.title.filter(|t| !t.is_empty());
+    Ok(Some(front))
+}
+
+/// How many brackets (`[`, `{`) `line` opens more than it closes outside its strings.
+fn bracket_depth(line: &str) -> i64 {
+    let mut depth = 0i64;
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('"'), '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '#') => break,
+            (None, '[' | '{') => depth = depth.saturating_add(1),
+            (None, ']' | '}') => depth = depth.saturating_sub(1),
+            (None, _) => {}
+        }
+    }
+    depth
+}
+
+/// A TOML string on one line: `"…"` (with the escapes `scalar` reads) or `'…'` (no escapes), and perhaps a
+/// comment after it.
+fn toml_string(rest: &str) -> Result<String, &'static str> {
+    let quote = rest.chars().next().ok_or("it isn't a value on one line")?;
+    let mut end = None;
+    let mut chars = rest.char_indices().skip(1);
+    while let Some((i, c)) = chars.next() {
+        if c == quote {
+            end = Some(i);
+            break;
+        }
+        if c == '\\' && quote == '"' {
+            chars.next();
+        }
+    }
+    let end = end.ok_or("its quote never closes on the line")?;
+    let after = rest.get(end.saturating_add(1)..).unwrap_or("").trim();
+    if !after.is_empty() && !after.starts_with('#') {
+        return Err("something follows its closing quote");
+    }
+    let literal = rest.get(..=end).unwrap_or("");
+    if quote == '\'' {
+        // A literal string holds a backslash as it is, and no quote.
+        return Ok(literal.get(1..end).unwrap_or("").to_owned());
+    }
+    scalar(literal)
+}
+
+/// Whether the island `source` is exactly the page's title: `{{ title }}` or `{{ page.title }}`, bare or with
+/// `| escape` (Nunjucks, Liquid), `{{ .Title }}` (Go), or an empty `{% block title %}{% endblock %}` (Jinja).
+fn title_expr(dialect: Dialect, source: &str) -> bool {
+    match dialect {
+        Dialect::Jinja => empty_block(source, "title"),
+        Dialect::GoTemplate => {
+            let squashed: String = expr_inner(source).split_whitespace().collect();
+            squashed == ".Title"
+        }
+        _ => {
+            let inner = expr_inner(source);
+            let squashed: String = inner.split_whitespace().collect();
+            matches!(squashed.as_str(), "title" | "page.title" | "title|escape" | "page.title|escape")
+        }
+    }
+}
+
+/// Whether `source` is `{% block name %}{% endblock %}` and nothing else (white-space marks and space allowed).
+fn empty_block(source: &str, name: &str) -> bool {
+    let words = |tag: &str| -> Vec<String> {
+        tag.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '+' | '~')).split_whitespace().map(str::to_owned).collect()
+    };
+    let Some(rest) = source.trim().strip_prefix("{%") else { return false };
+    let Some((first, rest)) = rest.split_once("%}") else { return false };
+    let Some(rest) = rest.trim_start().strip_prefix("{%") else { return false };
+    let Some((second, rest)) = rest.split_once("%}") else { return false };
+    let (a, b) = (words(first), words(second));
+    rest.trim().is_empty()
+        && a.len() == 2
+        && a.first().is_some_and(|w| w == "block")
+        && a.get(1).is_some_and(|w| w == name)
+        && (b.len() == 1 || (b.len() == 2 && b.get(1).is_some_and(|w| w == name)))
+        && b.first().is_some_and(|w| w == "endblock")
 }
 
 /// The text between the delimiters of `{{ … }}`, without the white-space marks.
@@ -2496,10 +2904,25 @@ fn expr_inner(source: &str) -> &str {
     inner.strip_suffix(['-', '+', '~']).unwrap_or(inner).trim()
 }
 
-/// Whether `{{ … }}` is the place a layout puts a page's content: `content` or `content | safe`.
-fn content_expr(source: &str) -> bool {
+/// Whether `{{ … }}` is the place a layout puts a page's content: `content` or `content | safe` (Nunjucks, Liquid),
+/// `.Content` (Go). Jinja has none: a name there is the page's own.
+fn content_expr(dialect: Dialect, source: &str) -> bool {
     let squashed: String = expr_inner(source).split_whitespace().collect();
-    matches!(squashed.as_str(), "content" | "content|safe")
+    match dialect {
+        Dialect::GoTemplate => squashed == ".Content",
+        Dialect::Jinja => false,
+        _ => matches!(squashed.as_str(), "content" | "content|safe"),
+    }
+}
+
+/// `x.html` in `partial "x.html" .`, the one way a Go layout draws a part: a name in quotes and the context.
+fn partial_spec(inner: &str) -> Option<String> {
+    let rest = inner.strip_prefix("partial").filter(|r| r.starts_with(|c: char| c.is_ascii_whitespace()))?.trim_start();
+    let quote = rest.chars().next().filter(|c| matches!(c, '"' | '`'))?;
+    let after = rest.strip_prefix(quote)?;
+    let end = after.find(quote)?;
+    let (spec, tail) = (after.get(..end)?, after.get(end.saturating_add(1)..)?);
+    (tail.trim() == "." && !spec.is_empty() && !spec.contains(['\\', '\n'])).then(|| spec.to_owned())
 }
 
 #[cfg(test)]

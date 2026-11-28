@@ -64,12 +64,14 @@ enum Flavour {
     Astro,
     Eleventy,
     Jekyll,
+    Hugo,
+    Askama,
 }
 
 impl Flavour {
-    /// Eleventy and Jekyll: sites of template files, which are found by walking the folder.
+    /// Eleventy, Jekyll, Hugo and askama: sites of template files, which are found by walking a folder.
     fn is_site(self) -> bool {
-        matches!(self, Flavour::Eleventy | Flavour::Jekyll)
+        matches!(self, Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama)
     }
 
     /// The folders pages are read from, in this order.
@@ -79,7 +81,7 @@ impl Flavour {
             Flavour::Vue => &[("src/pages", Style::Files), ("pages", Style::Files)],
             Flavour::Svelte => &[("src/pages", Style::Files), ("pages", Style::Files), ("src/routes", Style::Kit)],
             Flavour::Astro => &[("src/pages", Style::Astro)],
-            Flavour::Eleventy | Flavour::Jekyll => &[],
+            Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama => &[],
         }
     }
 
@@ -92,6 +94,8 @@ impl Flavour {
             Flavour::Astro => "Astro",
             Flavour::Eleventy => "Eleventy",
             Flavour::Jekyll => "Jekyll",
+            Flavour::Hugo => "Hugo",
+            Flavour::Askama => "askama",
         }
     }
 
@@ -101,7 +105,7 @@ impl Flavour {
             Flavour::Vue => Some(Dialect::Vue),
             Flavour::Svelte => Some(Dialect::Svelte),
             Flavour::Astro => Some(Dialect::Astro),
-            Flavour::React | Flavour::Solid | Flavour::Eleventy | Flavour::Jekyll => None,
+            Flavour::React | Flavour::Solid | Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama => None,
         }
     }
 
@@ -113,6 +117,7 @@ impl Flavour {
             Flavour::Svelte => &[".svelte"],
             Flavour::Astro => &[".astro"],
             Flavour::Eleventy | Flavour::Jekyll => &[".njk", ".liquid", ".html"],
+            Flavour::Hugo | Flavour::Askama => &[".html"],
         }
     }
 }
@@ -151,7 +156,12 @@ fn manifest(text: &str) -> Manifest {
 
 /// Reads `package.json` of `dir`, if it is an ordinary file of a fair size.
 fn read_manifest(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<String> {
-    let path = dir.join("package.json");
+    read_small(dir, "package.json", read_file)
+}
+
+/// A file at the top of `dir` (`package.json`, `Cargo.toml`, `askama.toml`), if it is an ordinary file of a fair size.
+fn read_small(dir: &Path, name: &str, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<String> {
+    let path = dir.join(name);
     let meta = fs::symlink_metadata(&path).ok()?;
     if !meta.is_file() || meta.len() > MAX_PROJECT_FILE_BYTES {
         return None;
@@ -188,19 +198,100 @@ fn is_plain_file(dir: &Path, rel: &str) -> bool {
     fs::symlink_metadata(dir.join(rel)).is_ok_and(|m| m.is_file())
 }
 
+/// The Hugo config files, the first of which found is read.
+const HUGO_CONFIGS: [&str; 4] = ["hugo.toml", "hugo.yaml", "hugo.json", "config.toml"];
+
+/// Whether `rel` under `dir` is a folder (not a link).
+fn is_plain_dir(dir: &Path, rel: &str) -> bool {
+    fs::symlink_metadata(dir.join(rel)).is_ok_and(|m| m.is_dir())
+}
+
+/// What `Cargo.toml` says, read as lines of text and never run: whether `[dependencies]` names `askama`, and the
+/// package's name.
+fn cargo_askama(text: &str) -> (bool, Option<String>) {
+    let (mut section, mut names, mut name) = (String::new(), false, None);
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(header) = line.strip_prefix('[') {
+            section = header.trim_end().trim_end_matches(']').trim().to_owned();
+            names |= section == "dependencies.askama";
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else { continue };
+        let key = key.trim();
+        match section.as_str() {
+            "dependencies" => names |= key == "askama" || key.strip_prefix("askama.").is_some(),
+            "package" if key == "name" && name.is_none() => name = template::scalar(value).ok().filter(|n| !n.is_empty()),
+            _ => {}
+        }
+    }
+    (names, name)
+}
+
+/// Where askama looks for templates: the first of `dirs` in `askama.toml` (read as lines of text), else `templates`.
+/// The count of the folders named beyond the first, and why a name wasn't taken.
+struct AskamaDirs {
+    dir: String,
+    more: usize,
+    bad: Option<String>,
+}
+
+fn askama_dirs(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> AskamaDirs {
+    let mut found = AskamaDirs { dir: "templates".to_owned(), more: 0, bad: None };
+    let Some(text) = read_small(dir, "askama.toml", read_file) else { return found };
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.trim().strip_prefix("dirs").map(str::trim_start).and_then(|r| r.strip_prefix('=')) else { continue };
+        // The array may run over several lines, up to its `]`.
+        let mut array = rest.to_owned();
+        let mut more_lines = 0usize;
+        while !array.contains(']') && more_lines < 64 {
+            let Some(next) = lines.next() else { break };
+            array.push('\n');
+            array.push_str(next);
+            more_lines = more_lines.saturating_add(1);
+        }
+        let mut names: Vec<String> = Vec::new();
+        let mut rest = array.as_str();
+        while let Some(open) = rest.find('"') {
+            let after = rest.get(open.saturating_add(1)..).unwrap_or("");
+            let Some(close) = after.find('"') else { break };
+            names.push(after.get(..close).unwrap_or("").to_owned());
+            rest = after.get(close.saturating_add(1)..).unwrap_or("");
+        }
+        found.more = names.len().saturating_sub(1);
+        if let Some(first) = names.into_iter().next() {
+            match join_rel("", &first).filter(|j| !first.starts_with('/') && !first.contains(':') && !j.contains("//")) {
+                Some(path) => found.dir = path,
+                None => found.bad = Some(first),
+            }
+        }
+        break;
+    }
+    found
+}
+
 /// What kind of project `dir` is: what `package.json` names (the frameworks of source files, then Eleventy); else
 /// an Eleventy config file (a project WebCraft writes for Eleventy has no `package.json`), else a Jekyll
-/// `_config.yml` or `_config.toml` at the top.
+/// `_config.yml` or `_config.toml` at the top, else a Hugo config beside a `content/` or `layouts/` folder, else a
+/// `Cargo.toml` that names askama beside its templates folder.
 fn detect(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<Manifest> {
     let found = read_manifest(dir, read_file).map(|text| manifest(&text));
     if let Some(m) = found.as_ref().filter(|m| m.flavour.is_some()) {
         return Some(Manifest { flavour: m.flavour, others: m.others.clone(), name: m.name.clone() });
     }
-    let name = found.and_then(|m| m.name);
+    let mut name = found.and_then(|m| m.name);
     let site = if ELEVENTY_CONFIGS.iter().any(|c| is_plain_file(dir, c)) {
         Flavour::Eleventy
     } else if ["_config.yml", "_config.toml"].iter().any(|c| is_plain_file(dir, c)) {
         Flavour::Jekyll
+    } else if HUGO_CONFIGS.iter().any(|c| is_plain_file(dir, c)) && (is_plain_dir(dir, "content") || is_plain_dir(dir, "layouts")) {
+        Flavour::Hugo
+    } else if let Some((true, package)) = read_small(dir, "Cargo.toml", read_file).map(|t| cargo_askama(&t))
+        && is_plain_dir(dir, &askama_dirs(dir, read_file).dir)
+    {
+        name = name.or(package);
+        Flavour::Askama
     } else {
         return None;
     };
@@ -247,6 +338,13 @@ struct Project<'f> {
     html_dialect: Dialect,
     /// Eleventy and Jekyll: the files found to be pages.
     site_pages: BTreeSet<String>,
+    /// Hugo: the files read as layouts (the base template and the partials it draws), where a partial is followed.
+    layout_files: BTreeSet<usize>,
+    /// The folder pages are found in (Hugo's `content`, askama's templates folder; Eleventy's and Jekyll's is the
+    /// top), and the one includes are named from (askama).
+    root: String,
+    /// Hugo: the language its config names.
+    lang: Option<String>,
     /// The title and language an Astro page's layout gave it, by the page's file.
     page_shell: HashMap<String, (Option<String>, Option<String>)>,
     /// While an Astro page is expanded: the page's file and the layout its tag names, which is followed.
@@ -270,6 +368,11 @@ fn read_project(
     name: Option<String>,
 ) -> Result<Opened, FolderError> {
     fs::read_dir(dir).map_err(|e| FolderError::Unlisted(e.to_string()))?;
+    let root = match flavour {
+        Flavour::Hugo => "content".to_owned(),
+        Flavour::Askama => askama_dirs(dir, read_file).dir,
+        _ => String::new(),
+    };
     let mut project = Project {
         dir: dir.to_owned(),
         read: read_file,
@@ -284,6 +387,9 @@ fn read_project(
         holds_code: HashMap::new(),
         html_dialect: Dialect::Liquid,
         site_pages: BTreeSet::new(),
+        layout_files: BTreeSet::new(),
+        root,
+        lang: None,
         page_shell: HashMap::new(),
         active_layout: None,
         report: Report::default(),
@@ -788,7 +894,16 @@ impl Project<'_> {
     fn syntax_of(&self, file: usize) -> IslandSyntax {
         if self.flavour.is_site() {
             let dialect = self.files.get(file).and_then(|f| f.sfc.as_ref()).map(|s| s.dialect);
-            return if dialect == Some(Dialect::Nunjucks) { IslandSyntax::Nunjucks } else { IslandSyntax::Liquid };
+            return match dialect {
+                Some(Dialect::Nunjucks) => IslandSyntax::Nunjucks,
+                Some(Dialect::GoTemplate) => IslandSyntax::GoTemplate,
+                Some(Dialect::Jinja) => IslandSyntax::Jinja,
+                _ => match self.flavour {
+                    Flavour::Hugo => IslandSyntax::GoTemplate,
+                    Flavour::Askama => IslandSyntax::Jinja,
+                    _ => IslandSyntax::Liquid,
+                },
+            };
         }
         let tsx = self.files.get(file).is_some_and(|f| f.tsx);
         match (self.flavour, tsx) {
@@ -796,6 +911,8 @@ impl Project<'_> {
             (Flavour::Svelte, _) => IslandSyntax::Svelte,
             (Flavour::Astro, _) => IslandSyntax::Astro,
             (Flavour::Eleventy | Flavour::Jekyll, _) => IslandSyntax::Liquid,
+            (Flavour::Hugo, _) => IslandSyntax::GoTemplate,
+            (Flavour::Askama, _) => IslandSyntax::Jinja,
             (Flavour::React, false) => IslandSyntax::Jsx,
             (Flavour::React, true) => IslandSyntax::Tsx,
             (Flavour::Solid, false) => IslandSyntax::SolidJsx,
@@ -1157,28 +1274,53 @@ const JEKYLL_SPECIAL: [&str; 6] = ["_includes", "_layouts", "_data", "_sass", "_
 fn other_template(flavour: Flavour, name: &str) -> Option<&'static str> {
     let lower = name.to_ascii_lowercase();
     let ends = |exts: &[&str]| exts.iter().any(|e| lower.ends_with(e));
+    if flavour == Flavour::Askama {
+        // askama picks the language of a template from its extension; only `.html` is read.
+        return if ends(&[".jinja", ".jinja2", ".j2"]) {
+            Some("Jinja (`.jinja`)")
+        } else if ends(&[".txt", ".xml", ".svg", ".md", ".json", ".js", ".css"]) {
+            Some("templates that aren't HTML")
+        } else {
+            None
+        };
+    }
     if ends(&[".md", ".markdown"]) {
         return Some("Markdown");
     }
-    if flavour == Flavour::Jekyll {
-        return None;
-    }
-    if ends(&[".11ty.js", ".11ty.cjs", ".11ty.mjs"]) {
-        Some("JavaScript (`.11ty.js`)")
-    } else if ends(&[".webc"]) {
-        Some("WebC")
-    } else if ends(&[".pug"]) {
-        Some("Pug")
-    } else if ends(&[".hbs", ".handlebars"]) {
-        Some("Handlebars")
-    } else if ends(&[".ejs"]) {
-        Some("EJS")
-    } else if ends(&[".haml"]) {
-        Some("Haml")
-    } else if ends(&[".mustache"]) {
-        Some("Mustache")
-    } else {
-        None
+    match flavour {
+        Flavour::Jekyll | Flavour::Askama => None,
+        Flavour::Hugo => {
+            if ends(&[".adoc", ".asciidoc"]) {
+                Some("AsciiDoc")
+            } else if ends(&[".org"]) {
+                Some("Org mode")
+            } else if ends(&[".rst"]) {
+                Some("reStructuredText")
+            } else if ends(&[".pdc", ".pandoc"]) {
+                Some("Pandoc")
+            } else {
+                None
+            }
+        }
+        _ => {
+            if ends(&[".11ty.js", ".11ty.cjs", ".11ty.mjs"]) {
+                Some("JavaScript (`.11ty.js`)")
+            } else if ends(&[".webc"]) {
+                Some("WebC")
+            } else if ends(&[".pug"]) {
+                Some("Pug")
+            } else if ends(&[".hbs", ".handlebars"]) {
+                Some("Handlebars")
+            } else if ends(&[".ejs"]) {
+                Some("EJS")
+            } else if ends(&[".haml"]) {
+                Some("Haml")
+            } else if ends(&[".mustache"]) {
+                Some("Mustache")
+            } else {
+                None
+            }
+        }
     }
 }
 
@@ -1187,12 +1329,32 @@ fn has_front(text: &str) -> bool {
     text.lines().next().is_some_and(|l| l.trim_end() == "---")
 }
 
-/// The site's title in a Jekyll `_config.yml` (`title: "…"`) or `_config.toml` (`title = "…"`).
+/// The value of the top-level key `key` in a config file (`key: "…"` or `key = "…"`), read as lines of text. A TOML
+/// table ends the top level: what follows it belongs to the table.
+fn config_scalar(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        if line.starts_with('[') {
+            return None;
+        }
+        let Some(rest) = line.strip_prefix(key).map(str::trim_start) else { continue };
+        if let Some(value) = rest.strip_prefix([':', '=']) {
+            return template::scalar(value).ok().filter(|t| !t.is_empty());
+        }
+    }
+    None
+}
+
+/// The site's title in a Jekyll `_config.yml` (`title: "…"`) or `_config.toml` (`title = "…"`), or a Hugo config.
 fn config_title(text: &str) -> Option<String> {
-    text.lines().find_map(|line| {
-        let rest = line.strip_prefix("title")?.trim_start();
-        let value = rest.strip_prefix([':', '='])?;
-        template::scalar(value).ok().filter(|t| !t.is_empty())
+    config_scalar(text, "title")
+}
+
+/// The settings of a Hugo config that move where its files are, which aren't read.
+fn hugo_moves_things(text: &str) -> bool {
+    ["contentDir", "layoutDir", "staticDir", "theme", "themesDir"].iter().any(|key| {
+        text.lines()
+            .take_while(|l| !l.starts_with('['))
+            .any(|l| l.strip_prefix(key).map(str::trim_start).is_some_and(|rest| rest.starts_with([':', '='])))
     })
 }
 
@@ -1220,6 +1382,20 @@ fn count_slots(nodes: &[Jx]) -> usize {
         }
     }
     count
+}
+
+/// Whether `nodes` hold anything that isn't plain markup around the page's content: a piece of code, or a part that
+/// is drawn by a call.
+fn holds_code(nodes: &[Jx]) -> bool {
+    let mut todo: Vec<&Jx> = nodes.iter().collect();
+    while let Some(node) = todo.pop() {
+        match node {
+            Jx::Island { .. } | Jx::Use { .. } => return true,
+            Jx::El { kids, .. } | Jx::Frag(kids) => todo.extend(kids.iter()),
+            Jx::Text(_) | Jx::Slot { .. } => {}
+        }
+    }
+    false
 }
 
 /// The layouts a page is wrapped in, and what its shell says.
@@ -1254,12 +1430,19 @@ fn read_site(mut project: Project<'_>, others: &[Flavour], name: Option<String>)
             }
         }
     }
-    let name = if flavour == Flavour::Jekyll {
-        ["_config.yml", "_config.toml"].iter().find_map(|c| project.read_text(c).and_then(|t| config_title(&t))).or(name)
-    } else {
-        name
+    let name = match flavour {
+        Flavour::Jekyll => ["_config.yml", "_config.toml"].iter().find_map(|c| project.read_text(c).and_then(|t| config_title(&t))).or(name),
+        Flavour::Hugo => project.hugo_config().or(name),
+        Flavour::Askama => {
+            project.askama_notes();
+            name
+        }
+        _ => name,
     };
-    let pages = project.site_files();
+    let mut pages = project.site_files();
+    if flavour == Flavour::Askama {
+        pages = project.askama_pages(pages);
+    }
     if pages.is_empty() {
         return Err(FolderError::NoProjectPages);
     }
@@ -1280,7 +1463,8 @@ fn read_site(mut project: Project<'_>, others: &[Flavour], name: Option<String>)
             project.report.add(&rel, &[], format!("the file {rel:?}"), format!("another file is already the page {slug:?}"));
             continue;
         }
-        if let Some((tree, code)) = project.page_site(&rel, &slug, &mut islands) {
+        let page = if flavour == Flavour::Hugo { project.page_hugo(&rel, &slug, &mut islands) } else { project.page_site(&rel, &slug, &mut islands) };
+        if let Some((tree, code)) = page {
             inputs.push((slug, rel, tree, code));
         }
     }
@@ -1304,17 +1488,20 @@ impl Project<'_> {
             (Flavour::Eleventy, "html") => Some(self.html_dialect),
             (Flavour::Jekyll, "html") if self.site_pages.contains(rel) && !has_front(text) => Some(Dialect::Static),
             (Flavour::Jekyll, "html" | "liquid") => Some(Dialect::Liquid),
+            (Flavour::Hugo, "html") => Some(Dialect::GoTemplate),
+            (Flavour::Askama, "html") => Some(Dialect::Jinja),
             _ => None,
         }
     }
 
-    /// The pages of an Eleventy or Jekyll site, with their page names, in the order of their paths. The folder is
+    /// The pages of an Eleventy, Jekyll or Hugo site (and the templates of an askama one, which `askama_pages` sorts
+    /// into pages and the rest), with their page names, in the order of their paths. The folder is
     /// walked as `page_files` walks a pages folder: the same caps, no link followed. What is left out for being a
     /// template language WebCraft doesn't read, a collection, or a page that stands for many is said.
     fn site_files(&mut self) -> Vec<(String, String)> {
         let jekyll = self.flavour == Flavour::Jekyll;
         let mut found: Vec<(String, String)> = Vec::new();
-        let mut folders = vec![String::new()];
+        let mut folders = vec![self.root.clone()];
         let (mut looked, mut count) = (0usize, 0usize);
         let mut kinds: BTreeSet<&'static str> = BTreeSet::new();
         let mut collections: BTreeSet<String> = BTreeSet::new();
@@ -1363,7 +1550,10 @@ impl Project<'_> {
                             continue;
                         }
                         let lower = name.to_ascii_lowercase();
-                        let is_page = if jekyll { lower.ends_with(".html") } else { [".njk", ".liquid", ".html"].iter().any(|e| lower.ends_with(e)) };
+                        let is_page = match self.flavour {
+                            Flavour::Jekyll | Flavour::Hugo | Flavour::Askama => lower.ends_with(".html"),
+                            _ => [".njk", ".liquid", ".html"].iter().any(|e| lower.ends_with(e)),
+                        };
                         if !is_page {
                             continue;
                         }
@@ -1376,37 +1566,14 @@ impl Project<'_> {
                             );
                             continue;
                         }
-                        match route(&rel, Style::Site) {
-                            Route::Dynamic => self.report.add(
-                                &rel,
-                                &[],
-                                format!("the file {rel:?}"),
-                                "a dynamic route stands for many pages, so it is not a page; it was skipped".to_owned(),
-                            ),
-                            Route::Page { slug, .. } if !valid_slug(&slug) => self.report.add(
-                                &rel,
-                                &[],
-                                format!("the file {rel:?}"),
-                                format!("{slug:?} isn't a page name (a-z, 0-9 and -); it was skipped"),
-                            ),
-                            Route::Page { slug, joined } => {
-                                count = count.saturating_add(1);
-                                if count > MAX_FOLDER_PAGES {
-                                    self.skip(&rel, Skip::TooManyPages);
-                                    continue;
-                                }
-                                if joined {
-                                    self.report.add(
-                                        &rel,
-                                        &[],
-                                        format!("the route of {rel:?}"),
-                                        format!("a page name has no parts, so the route was flattened to {slug:?}"),
-                                    );
-                                }
-                                self.site_pages.insert(rel.clone());
-                                found.push((rel, slug));
-                            }
-                            Route::NotAPage | Route::Layout => {}
+                        if self.flavour == Flavour::Askama {
+                            // Which templates are pages is known once they are read.
+                            found.push((rel, String::new()));
+                            continue;
+                        }
+                        if let Some(slug) = self.site_route(&rel, &mut count) {
+                            self.site_pages.insert(rel.clone());
+                            found.push((rel, slug));
                         }
                     }
                     _ => {}
@@ -1426,9 +1593,145 @@ impl Project<'_> {
         found
     }
 
+    /// The page name of the file `rel` of the site's pages folder, when it is a page: a route that stands for many
+    /// pages, a name that isn't one, and one past the cap are said, and a route of several parts is flattened.
+    fn site_route(&mut self, rel: &str, count: &mut usize) -> Option<String> {
+        let inside = rel.strip_prefix(&format!("{}/", self.root)).unwrap_or(rel);
+        // Hugo's `_index.html` is its folder's page.
+        let routed = match (self.flavour, inside.strip_suffix("_index.html")) {
+            (Flavour::Hugo, Some(folder)) if folder.is_empty() || folder.ends_with('/') => format!("{folder}index.html"),
+            _ => inside.to_owned(),
+        };
+        match route(&routed, Style::Site) {
+            Route::Dynamic => {
+                self.report.add(
+                    rel,
+                    &[],
+                    format!("the file {rel:?}"),
+                    "a dynamic route stands for many pages, so it is not a page; it was skipped".to_owned(),
+                );
+                None
+            }
+            Route::Page { slug, .. } if !valid_slug(&slug) => {
+                self.report.add(rel, &[], format!("the file {rel:?}"), format!("{slug:?} isn't a page name (a-z, 0-9 and -); it was skipped"));
+                None
+            }
+            Route::Page { slug, joined } => {
+                *count = count.saturating_add(1);
+                if *count > MAX_FOLDER_PAGES {
+                    self.skip(rel, Skip::TooManyPages);
+                    return None;
+                }
+                if joined {
+                    self.report.add(
+                        rel,
+                        &[],
+                        format!("the route of {rel:?}"),
+                        format!("a page name has no parts, so the route was flattened to {slug:?}"),
+                    );
+                }
+                Some(slug)
+            }
+            Route::NotAPage | Route::Layout => None,
+        }
+    }
+
+    /// Hugo: reads the config for the site's title and language, and says what it holds that moves files.
+    fn hugo_config(&mut self) -> Option<String> {
+        let mut title = None;
+        for config in HUGO_CONFIGS {
+            if !is_plain_file(&self.dir, config) {
+                continue;
+            }
+            let Some(text) = self.read_text(config) else { continue };
+            if config.ends_with(".json") {
+                self.report.add(
+                    config,
+                    &[],
+                    format!("the config {config:?}"),
+                    "JSON config isn't read, so the site's name and language aren't kept".to_owned(),
+                );
+            } else {
+                title = config_title(&text);
+                self.lang = config_scalar(&text, "languageCode").or_else(|| config_scalar(&text, "locale"));
+                if hugo_moves_things(&text) {
+                    self.report.add_once(
+                        config,
+                        "dirs".to_owned(),
+                        &[],
+                        format!("the settings of {config:?} that name other folders (`contentDir`, `layoutDir`, `staticDir`, `theme`)"),
+                        "the config is not read as code, so other folders and themes are not followed".to_owned(),
+                    );
+                }
+            }
+            break;
+        }
+        title
+    }
+
+    /// askama: says what `askama.toml` names that isn't read.
+    fn askama_notes(&mut self) {
+        let dirs = askama_dirs(&self.dir, &mut *self.read);
+        if let Some(bad) = dirs.bad {
+            self.report.add(
+                "askama.toml",
+                &[],
+                format!("the folder {bad:?} of `dirs`"),
+                "it isn't a folder inside the project, so `templates` is read instead".to_owned(),
+            );
+        }
+        if dirs.more > 0 {
+            self.report.add(
+                "askama.toml",
+                &[],
+                format!("the {} folders of `dirs` after the first", dirs.more),
+                format!("only the first folder, {:?}, is read", self.root),
+            );
+        }
+    }
+
+    /// askama: of the templates found, the pages. A template that extends another, and that no template extends or
+    /// includes. The rest are layouts and parts; a template that can't be read is said.
+    fn askama_pages(&mut self, found: Vec<(String, String)>) -> Vec<(String, String)> {
+        let mut used: BTreeSet<String> = BTreeSet::new();
+        let mut extending: Vec<String> = Vec::new();
+        let named = |root: &str, spec: &str| join_rel(root, spec).filter(|r| r.starts_with(&format!("{root}/")));
+        for (rel, _) in &found {
+            let Some(id) = self.load(rel) else { continue };
+            let read = self.files.get(id).map(|f| (f.sfc.as_ref().map(|s| (s.extends.clone(), s.includes.clone())), f.error.clone()));
+            let Some((Some((extends, includes)), _)) = read else {
+                let why = read.and_then(|(_, e)| e).unwrap_or_default();
+                self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as a template ({why}); it was skipped"));
+                continue;
+            };
+            if let Some(base) = extends.as_deref().and_then(|e| named(&self.root, e)) {
+                used.insert(base);
+                extending.push(rel.clone());
+            }
+            used.extend(includes.iter().filter_map(|i| named(&self.root, i)));
+        }
+        let mut count = 0usize;
+        let mut pages = Vec::new();
+        for rel in extending.into_iter().filter(|r| !used.contains(r)) {
+            if let Some(slug) = self.site_route(&rel, &mut count) {
+                self.site_pages.insert(rel.clone());
+                pages.push((rel, slug));
+            }
+        }
+        pages.sort();
+        pages
+    }
+
     /// The file a layout name stands for: in `_includes/` (Eleventy; `.njk`, `.liquid` or `.html` added when the
-    /// name has no extension) or `_layouts/` (Jekyll; `.html`).
+    /// name has no extension) or `_layouts/` (Jekyll; `.html`); Hugo's is always `layouts/_default/baseof.html`, and
+    /// askama's is a file of the templates folder.
     fn find_layout(&self, name: &str) -> Option<String> {
+        let plain = |rel: String| matches!(self.stat(&rel), Some(Stat::File(_))).then_some(rel);
+        match self.flavour {
+            Flavour::Hugo => return plain("layouts/_default/baseof.html".to_owned()),
+            Flavour::Askama => return join_rel(&self.root, name).filter(|r| r.starts_with(&format!("{}/", self.root))).and_then(plain),
+            _ => {}
+        }
         let dir = if self.flavour == Flavour::Jekyll { "_layouts" } else { "_includes" };
         let base = join_rel(dir, name).filter(|r| r.starts_with(&format!("{dir}/")))?;
         let has_ext = base.rsplit('/').next().is_some_and(|f| f.contains('.'));
@@ -1457,6 +1760,7 @@ impl Project<'_> {
                 return Err(format!("{rel:?} can't be read as a template ({})", file.error.clone().unwrap_or_default()));
             };
             chain.push(rel.clone());
+            self.layout_files.insert(id);
             if sfc.plan(&|_| false, &|_| false, false, &|_| false).code {
                 return Err(format!("{rel:?} holds code besides its markup"));
             }
@@ -1471,6 +1775,8 @@ impl Project<'_> {
                 }
                 let layout = sfc.layout_why().map_err(|why| format!("{rel:?}: {why}"))?;
                 (title, lang, links) = (layout.title, layout.lang, layout.links);
+            } else if matches!(sfc.dialect, Dialect::Jinja | Dialect::GoTemplate) {
+                return Err(format!("{rel:?} isn't a whole document (a template that extends another isn't followed)"));
             } else {
                 next = next_layout;
             }
@@ -1507,6 +1813,8 @@ impl Project<'_> {
         let syntax = self.syntax_of(id);
         let page_ctx = Rc::new(Ctx { file: id, slot: None });
         let before = islands.len();
+        let plan_of = |sfc: &Sfc| sfc.plan(&|_| false, &|_| false, false, &|_| false);
+        let plan = plan_of(&sfc);
         // A page that is a whole document is its own shell; otherwise its layouts are.
         let mut shell: Option<(Title, Option<String>, Vec<String>)> = None;
         let mut items = sfc.nodes.clone();
@@ -1532,8 +1840,10 @@ impl Project<'_> {
                 Ok(found) => {
                     shell = Some((found.title, found.lang, found.links));
                     // A page that extends its layout names it in its own code, which is kept: the layout is read
-                    // for its shell only, so what it draws isn't put into the page a second time.
-                    if sfc.extends.is_none() {
+                    // for its shell only, so what it draws isn't put into the page a second time. An askama page
+                    // that is nothing but its blocks has no code to name it, and export writes the `extends`: its
+                    // layout is followed.
+                    if sfc.extends.is_none() || (sfc.dialect == Dialect::Jinja && !plan.code) {
                         chain = found.chain;
                     }
                 }
@@ -1545,8 +1855,6 @@ impl Project<'_> {
                 ),
             }
         }
-        let plan_of = |sfc: &Sfc| sfc.plan(&|_| false, &|_| false, false, &|_| false);
-        let plan = plan_of(&sfc);
         let mut region = sfc.region;
         // A wrapper (a `div` with no attribute) stays in the code when there is code; the markup is what it holds.
         if plan.code
@@ -1588,11 +1896,7 @@ impl Project<'_> {
             Some((_, lang, links)) => (front.title.clone(), lang, links),
             None => (front.title.clone(), None, Vec::new()),
         };
-        for href in &links {
-            if let Some(css) = join_rel("", href.trim_start_matches('/')).filter(|_| !href.contains(':') && !href.starts_with("//")) {
-                self.add_css(css);
-            }
-        }
+        self.add_links(&links);
         self.page_shell.insert(rel.to_owned(), (title, lang));
         let Plan { dropped, code } = plan;
         let code = code.then(|| PageCode { syntax, source: with_marker(&sfc.text, region, syntax.marker(), &dropped) });
@@ -1601,17 +1905,208 @@ impl Project<'_> {
         Some((Tree { children: vec![Node::Element(html)], truncated }, code))
     }
 
-    /// What `layout:<file>` (a layout, around a page) or `include:<name>` (an `{% include %}` of a file in
-    /// `_includes/`) stands for: its markup, when it holds no code. A layout's slot takes what the tag holds.
-    fn site_component(&mut self, local: &str) -> Option<(usize, Jx)> {
+    /// The stylesheets a layout links, into the site's stylesheet: from the top of the folder, or (Hugo, askama) from
+    /// `static/`.
+    fn add_links(&mut self, links: &[String]) {
+        let base = if matches!(self.flavour, Flavour::Hugo | Flavour::Askama) { "static" } else { "" };
+        for href in links {
+            if href.contains(':') || href.starts_with("//") {
+                continue;
+            }
+            if let Some(css) = join_rel(base, href.trim_start_matches('/')) {
+                self.add_css(css);
+            }
+        }
+    }
+
+    /// A Hugo content file as a tree and the code around its markup; `None` (and a line in the report) when it is no
+    /// page. The template it is shown with is looked for as Hugo looks (its `layout`, else `layouts/index.html` for the
+    /// home page and `layouts/_default/single.html`), and its `{{ define "main" }}` is read: that holds nothing but
+    /// `{{ .Content }}`, and the page is its content file; or it holds more, and with an empty content file the
+    /// template is the page's code (export writes it back as `layouts/_default/page-<name>.html`); a plain template
+    /// that wraps `{{ .Content }}` once is followed around a content file that has a body, and a template that holds
+    /// code is kept as one piece of code and the body is said to be left out. `baseof.html` is followed around all.
+    fn page_hugo(&mut self, rel: &str, slug: &str, islands: &mut Vec<Island>) -> Option<(Tree, Option<PageCode>)> {
+        let id = self.load(rel)?;
+        let file = self.files.get(id)?;
+        let Some(sfc) = file.sfc.clone() else {
+            let why = file.error.clone().unwrap_or_default();
+            self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as a template ({why}); it was skipped"));
+            return None;
+        };
+        let front = sfc.front.clone().unwrap_or_default();
+        for (key, why) in &front.unread {
+            self.report.add(rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
+        }
+        let page_plan = sfc.plan(&|_| false, &|_| false, false, &|_| false);
+        let layout_key = front.layout.clone().filter(|l| !is_no_layout(l));
+        let tpl_rel = match &layout_key {
+            Some(name) => {
+                let file_name = if name.ends_with(".html") { name.clone() } else { format!("{name}.html") };
+                join_rel("layouts/_default", &file_name).filter(|r| r.starts_with("layouts/"))
+            }
+            None if slug == "index" => Some("layouts/index.html".to_owned()),
+            None => Some("layouts/_default/single.html".to_owned()),
+        };
+        let followed_template = |this: &mut Self, why: String| {
+            this.report.add(rel, &[], format!("the template of {rel:?}"), format!("{why}; the page is read as its own content"));
+        };
+        // The page's own template, read: its file, and what it holds.
+        let mut tpl: Option<(usize, String, Sfc)> = None;
+        match tpl_rel {
+            None => followed_template(self, format!("the layout {:?} isn't a file of `layouts/`", layout_key.clone().unwrap_or_default())),
+            Some(tpl_rel) => match self.stat(&tpl_rel) {
+                Some(Stat::File(_)) => match self.load(&tpl_rel) {
+                    Some(tid) => match self.files.get(tid).map(|f| (f.sfc.clone(), f.error.clone())) {
+                        Some((Some(t), _)) if t.container => tpl = Some((tid, tpl_rel, t)),
+                        Some((Some(_), _)) => followed_template(self, format!("{tpl_rel:?} has no `{{{{ define \"main\" }}}}`")),
+                        Some((None, why)) => {
+                            followed_template(self, format!("{tpl_rel:?} can't be read as a template ({})", why.unwrap_or_default()));
+                        }
+                        None => {}
+                    },
+                    None => followed_template(self, format!("{tpl_rel:?} can't be read")),
+                },
+                _ => followed_template(self, format!("there is no file {tpl_rel:?}")),
+            },
+        }
+        // A page in a folder may have a template for its section, which is not looked for.
+        if layout_key.is_none()
+            && let Some(section) = rel.strip_prefix("content/").and_then(|r| r.split_once('/')).map(|(s, _)| s)
+        {
+            let own = ["single.html", "list.html"].iter().any(|n| matches!(self.stat(&format!("layouts/{section}/{n}")), Some(Stat::File(_))));
+            if own {
+                self.report.add(
+                    rel,
+                    &[],
+                    format!("the templates in `layouts/{section}/`"),
+                    "templates of a section aren't looked for, so the page is shown with the default template".to_owned(),
+                );
+            }
+        }
+        let content_only = tpl.as_ref().is_none_or(|(_, _, t)| {
+            let plan = t.plan(&|_| false, &|_| false, false, &|_| false);
+            !plan.code && matches!(t.nodes.as_slice(), [Jx::Slot { .. }])
+        });
+        enum Mode {
+            Content,
+            Template,
+            Wrap,
+            Island,
+        }
+        let mode = match &tpl {
+            _ if content_only => Mode::Content,
+            Some(_) if sfc.nodes.is_empty() && !page_plan.code => Mode::Template,
+            Some((_, _, t)) if count_slots(&t.nodes) == 1 && !t.plan(&|_| false, &|_| false, false, &|_| false).code && !holds_code(&t.nodes) => {
+                Mode::Wrap
+            }
+            _ => Mode::Island,
+        };
+        let base = match self.site_layout("baseof") {
+            Ok(found) => Some(found),
+            Err(why) => {
+                self.report.add(
+                    rel,
+                    &[],
+                    "the layout \"baseof\"".to_owned(),
+                    format!("it can't be followed ({why}); the page is read as its own markup"),
+                );
+                None
+            }
+        };
+        let syntax = IslandSyntax::GoTemplate;
+        let before = islands.len();
+        // What the page is: the file its code is read in, the items, the region of the file the markup is, and the
+        // layouts (innermost first) around it.
+        let tpl_rel_text = tpl.as_ref().map(|(_, r, _)| r.clone()).unwrap_or_default();
+        let (ctx_file, items, source, plan, region, mut chain): (usize, Vec<Jx>, &Sfc, Plan, jsx::Span, Vec<String>) = match (&mode, &tpl) {
+            (Mode::Template, Some((tid, _, t))) => {
+                // The template is the page's code, whatever it holds: export writes it back as the page's own.
+                let Plan { dropped, .. } = t.plan(&|_| false, &|_| false, false, &|_| false);
+                (*tid, t.nodes.clone(), t, Plan { dropped, code: true }, t.region, Vec::new())
+            }
+            (Mode::Island, Some((tid, _, t))) => {
+                self.report.add(
+                    rel,
+                    &[],
+                    format!("the content of {rel:?}"),
+                    format!(
+                        "it has a body and a template of its own that holds code ({tpl_rel_text:?}); the template is kept as one piece of code and the body is not kept"
+                    ),
+                );
+                let plan = Plan { dropped: Vec::new(), code: false };
+                (*tid, vec![Jx::Island { span: t.region, expr: false }], t, plan, t.region, Vec::new())
+            }
+            (Mode::Wrap, Some((_, r, _))) => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, vec![r.clone()]),
+            _ => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, Vec::new()),
+        };
+        let page_ctx = Rc::new(Ctx { file: ctx_file, slot: None });
+        // A page that is code of its own is written whole, with everything it draws, into its own template: what the
+        // base draws would be written a second time, so the base is read for the page's shell only.
+        if let Some(found) = base.as_ref().filter(|_| !matches!(mode, Mode::Template)) {
+            chain.extend(found.chain.clone());
+        }
+        let wrap = |items: Vec<Jx>, chain: &[String]| -> Vec<Jx> {
+            chain.iter().fold(items, |kids, rel| vec![Jx::Use { local: format!("layout:{rel}"), plain: true, kids, span: region, expr: false }])
+        };
+        let outer = chain.last().map(|rel| format!("layout:{rel}"));
+        let (mut nodes, mut notes, mut truncated, followed) = self.expand_page(wrap(items.clone(), &chain), islands, &page_ctx);
+        if outer.is_some_and(|o| !followed.contains(&o)) {
+            islands.truncate(before);
+            self.report.add(
+                rel,
+                &[],
+                format!("the layouts of {rel:?}"),
+                "they can't be followed (something they hold is code: an expression, a block or a partial that is no plain markup); the page is read as its own markup".to_owned(),
+            );
+            chain.clear();
+            (nodes, notes, truncated, _) = self.expand_page(items.clone(), islands, &page_ctx);
+        }
+        if let [Node::Element(only)] = nodes.as_mut_slice() {
+            only.attrs.retain(|(k, v)| !(k == NAME_ATTR && v.is_empty()));
+        }
+        for (what, why) in notes {
+            self.report.add(rel, &[], what, why);
+        }
+        let fallback_lang = self.lang.clone();
+        let (title, lang, links) = match base {
+            Some(found) => {
+                let lang = found.lang.or(fallback_lang);
+                match found.title {
+                    Title::Text(text) => (Some(text), lang, found.links),
+                    _ => (front.title.clone(), lang, found.links),
+                }
+            }
+            None => (front.title.clone(), fallback_lang, Vec::new()),
+        };
+        self.add_links(&links);
+        self.page_shell.insert(rel.to_owned(), (title, lang));
+        let Plan { dropped, code } = plan;
+        let code = code.then(|| PageCode { syntax, source: with_marker(&source.text, region, syntax.marker(), &dropped) });
+        let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
+        let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
+        Some((Tree { children: vec![Node::Element(html)], truncated }, code))
+    }
+
+    /// What `layout:<file>` (a layout, around a page), `include:<name>` (an `{% include %}` of a file in `_includes/`,
+    /// or of askama's templates folder) or `partial:<name>` (Hugo's `{{ partial "name" . }}`, drawn only by a layout
+    /// and the partials it draws) stands for: its markup, when it holds no code. A layout's slot takes what the tag
+    /// holds.
+    fn site_component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)> {
         if let Some(rel) = local.strip_prefix("layout:") {
             let id = self.load(rel)?;
             let sfc = self.files.get(id)?.sfc.as_ref()?;
             let nodes = if sfc.is_document() { sfc.layout()?.body } else { sfc.nodes.clone() };
             return Some((id, Jx::Frag(nodes)));
         }
-        let spec = local.strip_prefix("include:")?;
-        let rel = join_rel("_includes", spec).filter(|r| r.starts_with("_includes/"))?;
+        let rel = if let Some(spec) = local.strip_prefix("include:") {
+            let dir = if self.flavour == Flavour::Askama { self.root.clone() } else { "_includes".to_owned() };
+            join_rel(&dir, spec).filter(|r| r.starts_with(&format!("{dir}/")))?
+        } else {
+            // Elsewhere a partial is code, as it is in the template of a page.
+            let spec = local.strip_prefix("partial:").filter(|_| self.layout_files.contains(&from))?;
+            join_rel("layouts/partials", spec).filter(|r| r.starts_with("layouts/partials/"))?
+        };
         let id = self.load(&rel)?;
         let sfc = self.files.get(id)?.sfc.as_ref()?;
         if sfc.is_document() {
@@ -1626,7 +2121,11 @@ impl Project<'_> {
             return None;
         }
         let sfc = self.files.get(id)?.sfc.as_ref()?;
-        Some((id, Jx::Frag(sfc.nodes.clone())))
+        let nodes = Jx::Frag(sfc.nodes.clone());
+        if local.starts_with("partial:") {
+            self.layout_files.insert(id);
+        }
+        Some((id, nodes))
     }
 }
 
@@ -1646,7 +2145,7 @@ impl Loader for Project<'_> {
     }
 
     fn name(&self, local: &str) -> String {
-        if let Some(spec) = local.strip_prefix("include:") {
+        if let Some(spec) = local.strip_prefix("include:").or_else(|| local.strip_prefix("partial:")) {
             let file = spec.rsplit('/').next().unwrap_or(spec);
             return kebab(file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         }
@@ -1658,7 +2157,7 @@ impl Loader for Project<'_> {
 
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)> {
         if self.flavour.is_site() {
-            return self.site_component(local);
+            return self.site_component(from, local);
         }
         let (id, imported) = self.component_file(from, local)?;
         if self.flavour.dialect().is_some() {
