@@ -679,7 +679,7 @@ fn first_font_user(site: &Site, id: &str) -> Option<(String, String)> {
 
 /// Points the theme and every element that use font `old` at font `new`.
 fn reference_font(site: &mut Site, old: &str, new: &str) {
-    let mut points = |font: &mut Option<String>| {
+    let points = |font: &mut Option<String>| {
         if font.as_deref() == Some(old) {
             *font = Some(new.to_owned());
         }
