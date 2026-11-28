@@ -3475,6 +3475,137 @@ element. Nothing is applied on its own. Notes from a host are WC-16d's.
   photo, dismissed a comment, and undone a step.
 - The reviewer has also asked an agent through MCP to list and accept a note.
 
+### WC-16d: publishing (drafts, approval, versions), with a folder and a Cloudflare provider · Sonnet (the `Host` interface, the credential handling and the Cloudflare provider reviewed by the strongest model)
+
+`docs/design.md` §14.5: a site goes out as a **draft** (a private link with the review layer, WC-16b), a person
+**promotes** it, every promoted version is kept, and any can be **restored**. Notes the draft collects come
+back through the host (closing WC-16c's "waiting for the host"). The first two providers are a folder (any
+host that syncs a folder) and Cloudflare. n3xu5 is WC-16g; the client's simple mode and MCP tools are WC-16e.
+
+**Before you start:** re-read the queue row, and claim it if no one has.
+
+**Decided here:**
+- **A new crate,** `crates/publish` (`webcraft-publish`), because publishing does network and keychain work that
+  `export` and `edit` must never do.
+  - It holds the `Host` trait, the providers, and the Cloudflare notes Worker (a JavaScript file written as an
+    output asset, as the review layer is).
+  - **HTTP is `ureq` 3,** with the features craft-libs' `update` crate uses: rustls, no other TLS, no async
+    runtime.
+  - **Secrets go through `craft-suite-account`'s `TokenStore`:** `Keychain` in the app and `Memory` in tests, with
+    `Secret`, which is zeroized. Each is under the handle `webcraft-host:<site id>:<provider>:<what>`, so it lands
+    in the suite's one keychain service, one place to revoke.
+  - Each crate's reason goes in the commit (rule 16: shared libraries first; craft-libs has no HTTP client crate
+    of its own).
+- **The trait** (names as you like, the shape as here):
+  - `Host::capabilities() -> Can { draft, promote, versions, restore, notes }`;
+  - `draft(files) -> Draft { id, url }`;
+  - `promote(draft_id)`;
+  - `versions() -> Vec<Version { id, when, live }>`;
+  - `restore(version_id)`;
+  - `notes(since) -> Vec<(note_id, snapshot JSON)>` and `upload(key) -> bytes`;
+  - every call returns a plain-sentence error.
+
+  A provider says what it can do, and the editor offers only that.
+- **Only a person promotes or restores.** `promote` and `restore` are reached from a button in the editor window,
+  after a confirmation that names what goes live ("Make draft 4 of Chair Co. the live site?"), and from nowhere
+  else.
+  - No CLI command and no MCP tool calls them. In WC-16e an agent may *ask*, which shows that same confirmation
+    to the person.
+  - `draft`, `versions` and `notes` are open to the CLI (and to agents in WC-16e).
+- **What goes out:**
+  - A live version is the plain HTML export (other targets need their own build: not here).
+  - A draft is the review build (WC-16b) with `notes = /_webcraft/notes` and `uploads = /_webcraft/uploads`, the
+    draft's own origin. The provider serves those addresses. The gate word is the site's draft word, kept in
+    the keychain beside the provider's credentials.
+- **Production rule:** a real deploy to a real Cloudflare account is a production change on Nova's machine
+  (`AGENTS.md` rule 3).
+  - Tests use a stand-in HTTP server (`std::net`, test-only) that speaks the Cloudflare API calls the provider
+    makes and records them.
+  - The one real check against Cloudflare is `#[ignore]`d. It needs `WEBCRAFT_CF_ACCOUNT` and a token given by
+    Nova for a throwaway Worker name. Nobody runs it without her go.
+
+1. **The folder provider:** a folder chosen once.
+   - A draft goes to `drafts/<n>/` and promoting copies it to `live/`.
+   - Each promote keeps `versions/<n>/` and a `versions.json` (id, time, which is live). Restore copies a version
+     to `live/`.
+   - Notes are snapshot files dropped into `notes/`, by the designer, or by whatever the folder's host does.
+   - Every write is a temporary file renamed into place (`craft-atomic`). Nothing outside the folder is
+     touched; links are refused.
+   - With no `notes` address, the draft's layer saves a notes file (WC-16b), and the help says to email it.
+2. **The Cloudflare provider,** one Worker per site, on the account the token can reach.
+   - **Calls:** check Cloudflare's current documentation before writing each call; don't recall it.
+     - the static-assets upload session (a manifest of hashes, then only the missing files);
+     - uploading a Worker **version** without deploying it (its preview URL is the draft link);
+     - **deployments** to promote a version and to restore an earlier one;
+     - the **versions** list;
+     - one **R2** bucket per site for notes and uploads, created when first needed;
+     - a Worker **secret** holding a random read key WebCraft makes and keeps in the keychain.
+   - **The Worker** (`crates/publish/assets/cloudflare/worker.js`) serves the assets and implements the WC-16b
+     contract:
+     - `PUT /_webcraft/uploads?name&note` answers `{"key"}`;
+     - `POST /_webcraft/notes` answers `{"ok": true}`, with the schema's limits checked;
+     - with the read key: `GET /_webcraft/notes?since=` lists snapshots, and `GET /_webcraft/uploads/<key>` gives
+       a file.
+
+     No email (the prototype's was Nova's own address), and no admin page: WebCraft is the admin. It is
+     reviewed like the review layer.
+   - **The token:** the person makes it in Cloudflare with the permissions listed in a help text WebCraft shows
+     (Workers Scripts edit, R2 edit, Account read). Its value is typed into a password field and goes straight to
+     the keychain. It is never shown again, logged, put in the site file, an error, a report or an agent's view.
+     An error that might quote a request redacts the `Authorization` header and any secret.
+   - **Addresses:** the live site is on the account's workers.dev address, or on a custom domain the person
+     already set up in Cloudflare (WebCraft shows how, and touches no DNS).
+3. **The editor:**
+   - **A Publish area** with:
+     - "Connect a host…" (a dialog: folder or Cloudflare, with the fields each needs and a "test the
+       connection" button);
+     - "Make a draft" (shows the link, with Copy);
+     - the versions list, the live one marked, with "Make live" on a draft and "Put back" on an older version,
+       both behind the confirmation;
+     - "Get notes" (reads the host's snapshots into WC-16c's Notes and fetches the uploads its items were
+       waiting for);
+     - "Disconnect" (removes the keychain entries, after a confirmation).
+   - **Where the connection lives:** the site file holds which provider and its non-secret settings (account
+     id, Worker name, folder path) under `Site.host: Option<HostRef>`. That is model data, in the schema, with a
+     migration if needed, as WC-16a did. Never a secret.
+   - **Accessibility:** every control keyboard-reachable and named; the dialogs take and return focus; progress
+     and results announced; kittests by keyboard.
+4. **CLI:** `webcraft-cli publish draft|versions|notes <site>`, using the site's `host` and the keychain. With no
+   keychain (a headless machine) it says so and stops; it never takes a token on the command line or from the
+   environment, except the ignored real check's.
+5. **Tests:**
+   - **The folder provider end to end:** draft, promote, versions, restore, notes. Writes are atomic, links are
+     refused, and nothing is written outside the folder.
+   - **The Cloudflare provider against the stand-in server:**
+     - the calls and bodies it sends;
+     - only missing files uploaded on a second draft;
+     - errors from the API become sentences;
+     - a recorded request never holds the token in anything but `Authorization`;
+     - an error message never holds it at all.
+   - **The Worker,** run with Node against a fake R2 in a test, if Node is there (it is on this machine). If not,
+     the test is ignored: the contract's requests and answers, the schema's limits enforced, and the read
+     endpoints refused without the key.
+   - **Keychain use through `Memory`:** connect, use, disconnect removes the entries, and a missing keychain is
+     said plainly.
+   - **The editor:** kittests of the Publish area and its dialogs by keyboard, including the promote
+     confirmation, and a test that no MCP tool or CLI command reaches `promote` or `restore`.
+   - The `.webcraft` round trip with `host`, and an older file opening.
+
+**Don't:**
+- deploy to a real Cloudflare account, or run the ignored real check, without Nova's go;
+- touch DNS;
+- let any path but the window's confirmed button promote or restore;
+- print, log or store a secret anywhere but the keychain;
+- build targets other than plain HTML;
+- add an async runtime.
+
+**Done when:**
+- `cargo xtask ci` passes, with every golden unchanged.
+- The reviewer has read every line of `crates/publish`, the Worker and the credential paths.
+- In the real editor, the reviewer has published a site through the folder provider: draft, make live, put an
+  older version back, and get notes.
+- The stand-in Cloudflare tests pass. The real Cloudflare check waits for Nova's go and a token she gives.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
