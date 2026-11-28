@@ -2843,7 +2843,7 @@ matter needs a few scalar keys (step 2), not a YAML reader.
 - The reviewer has read every line outside tests, timed the hostile files, and opened the Eleventy fixture
   in the editor.
 
-### WC-14e2: opening Hugo sites and askama templates (Go templates and Jinja) · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-14e2: opening Hugo sites and askama templates (Go templates and Jinja) · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`ea67405`; hostile files timed; fixture opened through the CLI, not the desktop editor). **Follow-up:** a coded Hugo page is written whole into its own template while the base still draws the shared parts, so they show twice (an export behaviour that predates this; the same layout-plus-code design call as WC-14d2's and Jekyll's)
 
 The rest of §12.1 item 3's third bullet, on WC-14e1's dialects. It starts after WC-14e1 is merged. Before
 you start, re-read the queue row.
