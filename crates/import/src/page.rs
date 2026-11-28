@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use webcraft_export::{LAYOUT_PROPERTIES, read_decls, read_font_size, runs_code};
 use webcraft_htmlread::css::{At, Decl, Declared, Sheet};
 use webcraft_htmlread::{Element as HtmlEl, Node as HtmlNode, Tree};
-use webcraft_model::{Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, Scope, Style, Tag, Theme};
+use webcraft_model::{Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, ReviewMark, Scope, Style, Tag, Theme};
 use webcraft_style::{Display, Resolved, Size, unresolve};
 
 use crate::report::Report;
@@ -59,6 +59,8 @@ struct Kept<'a> {
     text: String,
     kids: usize,
     name: String,
+    /// The review mark its hooks make (`hook`).
+    mark: Option<ReviewMark>,
 }
 
 struct Frame<'a> {
@@ -91,8 +93,122 @@ fn first_class(el: &HtmlEl) -> Option<&str> {
 }
 
 /// The first class that names the element, not styles it: the first that isn't one of Tailwind's.
-fn naming_class<'e>(el: &'e HtmlEl, utilities: &Utilities) -> Option<&'e str> {
-    el.attr("class").and_then(|c| crate::tailwind::classes(c).find(|class| !utilities.is_utility(class)))
+fn naming_class<'e>(el: &'e HtmlEl, utilities: &Utilities, hook_class: Option<&str>) -> Option<&'e str> {
+    el.attr("class").and_then(|c| crate::tailwind::classes(c).find(|class| !utilities.is_utility(class) && Some(*class) != hook_class))
+}
+
+/// The attributes that carry a review hook: this program's `data-review…` ones, and the prototype's (`data-id`,
+/// `data-label`, `data-ratio`, `data-note`).
+const HOOK_ATTRS: &[&str] = &[
+    "data-review",
+    "data-review-id",
+    "data-review-label",
+    "data-review-ratio",
+    "data-review-note",
+    "data-id",
+    "data-label",
+    "data-ratio",
+    "data-note",
+];
+
+/// What the review hooks on an element say (`docs/design.md` §14.4): a mark, or why they are left out.
+enum Hook {
+    /// The element has no hook.
+    None,
+    /// A mark, the class that made the hook, if one did (it is not kept as a class), and what else the element
+    /// asked for that was left out: an element has one mark.
+    Mark(ReviewMark, Option<&'static str>, Option<&'static str>),
+    /// A hook that breaks a rule of marks: the sentence.
+    Refused(String),
+}
+
+/// The text of the element and everything in it, in document order, as written.
+fn all_text(el: &HtmlEl) -> String {
+    let mut out = String::new();
+    let mut todo: Vec<&HtmlNode> = el.children.iter().rev().collect();
+    while let Some(node) = todo.pop() {
+        match node {
+            HtmlNode::Text(t) => out.push_str(t),
+            HtmlNode::Element(e) => todo.extend(e.children.iter().rev()),
+        }
+    }
+    out
+}
+
+/// Whether the element carries a review hook of either kind: one of this program's attributes, or one of the
+/// prototype's classes with its `data-id`. Only that pair counts as a hook, since a class `slot` or `fill`
+/// alone is just as likely to mean something else.
+fn hooked(el: &HtmlEl) -> bool {
+    el.attr("data-review").is_some() || el.attr("data-review-note").is_some() || el.attr("data-note").is_some() || hook_class(el).is_some()
+}
+
+/// The prototype's class that makes an element a hook (`fill`, `ask` or `slot`), when it also has a `data-id`.
+fn hook_class(el: &HtmlEl) -> Option<&'static str> {
+    el.attr("data-id")?;
+    let classes = el.attr("class")?;
+    ["fill", "ask", "slot"].into_iter().find(|name| classes.split_ascii_whitespace().any(|c| c == *name))
+}
+
+/// Reads the review hooks of `el`. `ids` holds the ids the page has used; a mark that is read adds its own.
+fn hook(el: &HtmlEl, ids: &mut BTreeSet<String>) -> Hook {
+    let ours = el.attr("data-review");
+    let by_class = if ours.is_none() { hook_class(el) } else { None };
+    let kind = match (ours.map(str::trim), by_class) {
+        (Some(k @ ("fill" | "ask" | "slot")), _) => Some(k),
+        (Some(other), _) => return Hook::Refused(format!("the review hook {other:?} is not one of fill, ask and slot")),
+        (None, Some(k)) => Some(k),
+        (None, None) => None,
+    };
+    let note = el.attr("data-review-note").or_else(|| el.attr("data-note"));
+    // Either kind of attribute: this program's first.
+    let pick = |own: &str, proto: &str| el.attr(own).or_else(|| el.attr(proto));
+    let mut extra = None;
+    let mark = match kind {
+        None => match note {
+            Some(label) => ReviewMark::Note { label: label.to_owned() },
+            None => return Hook::None,
+        },
+        Some(kind) => {
+            let id = pick("data-review-id", "data-id").unwrap_or("").to_owned();
+            let text = all_text(el);
+            let words = |own: bool| if own { text.clone() } else { text.split_ascii_whitespace().collect::<Vec<_>>().join(" ") };
+            let mark = match kind {
+                "fill" => {
+                    let label = pick("data-review-label", "data-label").map_or_else(|| words(false), str::to_owned);
+                    ReviewMark::Fill { id, label }
+                }
+                "ask" => {
+                    // This program writes the question as the element's text, exactly; another page's is
+                    // read as words.
+                    let question = if ours.is_some() { text } else { words(false) };
+                    let question = if question.trim().is_empty() { el.attr("data-label").unwrap_or("").to_owned() } else { question };
+                    ReviewMark::Ask { id, question }
+                }
+                _ => {
+                    let label = pick("data-review-label", "data-label").unwrap_or("").to_owned();
+                    let ratio = match pick("data-review-ratio", "data-ratio") {
+                        None => None,
+                        Some(r) => match r.split_once('/').map(|(w, h)| (w.parse::<u16>(), h.parse::<u16>())) {
+                            Some((Ok(w), Ok(h))) => Some((w, h)),
+                            _ => return Hook::Refused(format!("the picture shape {r:?} is not two whole numbers like 4/5")),
+                        },
+                    };
+                    ReviewMark::Slot { id, label, ratio }
+                }
+            };
+            extra = note.map(|_| "an element has one review mark, so its comment button was left out");
+            mark
+        }
+    };
+    if let Some(why) = mark.error() {
+        return Hook::Refused(why);
+    }
+    if let Some(id) = mark.id()
+        && !ids.insert(id.to_owned())
+    {
+        return Hook::Refused(format!("another review mark on this page already has the id {id:?}"));
+    }
+    Hook::Mark(mark, by_class, extra)
 }
 
 fn collapse(text: &str) -> Option<String> {
@@ -239,6 +355,13 @@ fn written_attrs(tag: &Tag) -> &'static [&'static str] {
     }
 }
 
+/// Whether `href` is the stylesheet of a feedback layer: a review draft's own, or the prototype's. It is dropped
+/// without a word, as the layer is output and not part of the site.
+fn is_layer_sheet(href: &str) -> bool {
+    let path = href.split(['?', '#']).next().unwrap_or("");
+    path == "review/review.css" || path.ends_with("/review/review.css") || path == "draft.css" || path.ends_with("/draft.css")
+}
+
 fn strip_style(tree: &mut Tree) {
     let mut stack: Vec<&mut Vec<HtmlNode>> = vec![&mut tree.children];
     while let Some(list) = stack.pop() {
@@ -344,6 +467,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     let (mut title, mut lang, mut body_pre) = (None::<String>, None::<String>, None::<usize>);
     let mut html_pre = None;
     let (mut main_seen, mut root_kids) = (false, 0usize);
+    let mut ids: BTreeSet<String> = BTreeSet::new();
     let mut stack = vec![Frame { iter: tree.children.iter(), parent: None, skip: false }];
     while let Some(frame) = stack.last_mut() {
         let Some(node) = frame.iter.next() else {
@@ -422,7 +546,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             }
             "link" => {
                 let sheet = el.attr("rel").is_some_and(|r| r.split_ascii_whitespace().any(|t| t.eq_ignore_ascii_case("stylesheet")));
-                if sheet && el.attr("href").is_some_and(|h| h != webcraft_export::STYLESHEET) {
+                if sheet && el.attr("href").is_some_and(|h| h != webcraft_export::STYLESHEET && !is_layer_sheet(h)) {
                     report.add(
                         file,
                         &parent_path,
@@ -449,6 +573,14 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                     Some(p) => format!("the `{}` inside {}", el.name, describe(p)),
                     None => format!("the `{}` in the page body", el.name),
                 };
+                if hooked(el) {
+                    report.add(
+                        file,
+                        &parent_path,
+                        format!("the review hook on the `{}`", el.name),
+                        "an element that isn't in the model has no mark; its words stay with the element around it".to_owned(),
+                    );
+                }
                 report.add(file, &parent_path, what, why);
                 stack.push(Frame { iter: el.children.iter(), parent, skip: false });
             }
@@ -467,15 +599,31 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 };
                 let mut path = parent_path;
                 path.push(index);
-                let name = naming_class(el, cx.utilities).or_else(|| el.attr(NAME_ATTR)).map(layer_name).unwrap_or_default();
-                let kept = Kept { el, tag, parent, path, pre, text: String::new(), kids: 0, name };
+                let (mark, hook_class, hooks) = match (&tag, hook(el, &mut ids)) {
+                    (Tag::Island { .. }, _) | (_, Hook::None) => (None, None, false),
+                    (_, Hook::Mark(mark, class, extra)) => {
+                        if let Some(extra) = extra {
+                            report.add(file, &path, "a comment button".to_owned(), extra.to_owned());
+                        }
+                        (Some(mark), class, true)
+                    }
+                    (_, Hook::Refused(why)) => {
+                        report.add(file, &path, "a review hook".to_owned(), format!("{why}; it was left out"));
+                        (None, None, true)
+                    }
+                };
+                let name = naming_class(el, cx.utilities, hook_class).or_else(|| el.attr(NAME_ATTR)).map(layer_name).unwrap_or_default();
+                let kept = Kept { el, tag, parent, path, pre, text: String::new(), kids: 0, name, mark };
                 for (what, why) in notes.items {
                     report.add(file, &kept.path, what, why);
                 }
                 let allowed = written_attrs(&kept.tag);
                 let held = if matches!(kept.tag, Tag::Island { .. }) { &[][..] } else { el.attrs.as_slice() };
                 for (n, v) in held {
-                    let fine = n == "class" || n == NAME_ATTR || allowed.contains(&n.as_str()) && !(n == "type" && v != "button");
+                    let fine = n == "class"
+                        || n == NAME_ATTR
+                        || allowed.contains(&n.as_str()) && !(n == "type" && v != "button")
+                        || hooks && HOOK_ATTRS.contains(&n.as_str());
                     if n == "style" {
                         report.add(
                             file,
@@ -492,9 +640,11 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                         );
                     }
                 }
+                // A question holds its words and nothing else: what is inside it is not read.
+                let question = matches!(kept.mark, Some(ReviewMark::Ask { .. }));
                 nodes.push(kept);
                 let id = nodes.len().saturating_sub(1);
-                stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: false });
+                stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: question });
             }
         }
     }
@@ -655,7 +805,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             at,
             children: Vec::new(),
             drawn: None,
-            review: None,
+            review: k.mark.clone(),
             role: Default::default(),
         }));
     }
