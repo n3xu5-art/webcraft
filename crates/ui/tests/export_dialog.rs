@@ -331,3 +331,147 @@ fn a_new_folder_is_still_one_step_after_the_choice_of_place() {
     assert!(log.borrow().plans.is_empty(), "a new folder is not planned");
     assert!(!harness.state().dialog_open());
 }
+
+// ---- the review draft (WC-16b), by keyboard ----
+
+/// Presses Space on the control that has the keyboard.
+fn space(harness: &mut egui_kittest::Harness<'_, webcraft_ui::App>) {
+    press(harness, Key::Space);
+}
+
+/// Types `text` into the field named `label`.
+fn type_in(harness: &mut egui_kittest::Harness<'_, webcraft_ui::App>, label: &str, text: &str) {
+    harness.get_by_role_and_label(Role::TextInput, label).type_text(text);
+    harness.run();
+}
+
+const NOTES: &str = "Where notes are sent (optional)";
+const FILES: &str = "Where files are put (optional)";
+const WORD: &str = "Shared word (optional)";
+
+/// Goes to the second step with the review draft chosen, by keyboard.
+fn draft_second_step(harness: &mut egui_kittest::Harness<'_, webcraft_ui::App>) {
+    tab_to(harness, Role::RadioButton, "Review draft");
+    space(harness);
+    tab_to(harness, Role::Button, "Next");
+    press(harness, Key::Enter);
+}
+
+#[test]
+fn a_review_draft_is_a_choice_among_the_formats_with_a_sentence_and_no_choice_of_classes() {
+    let (mut harness, _log) = editor();
+    press_with(&mut harness, Modifiers::CTRL, Key::E);
+    let draft = harness.get_by_role_and_label(Role::RadioButton, "Review draft");
+    assert_eq!(draft.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False), "not the default");
+    assert!(harness.query_by_label_contains("for a client to read and answer").is_some(), "it says what it writes");
+    // By keyboard: Tab to the choice and press Space.
+    tab_to(&mut harness, Role::RadioButton, "Review draft");
+    space(&mut harness);
+    let draft = harness.get_by_role_and_label(Role::RadioButton, "Review draft");
+    assert_eq!(draft.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    let plain = harness.get_by_role_and_label(Role::RadioButton, "Plain HTML and CSS");
+    assert_eq!(plain.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False), "choosing one format unchooses the others");
+    assert!(harness.query_by_role_and_label(Role::RadioGroup, "Write the classes as:").is_none(), "a draft is plain pages: no choice of classes");
+    // Choosing a format again takes it back.
+    harness.get_by_role_and_label(Role::RadioButton, "Vue single-file components (.vue)").click();
+    harness.run();
+    let draft = harness.get_by_role_and_label(Role::RadioButton, "Review draft");
+    assert_eq!(draft.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    harness.get_by_role_and_label(Role::RadioGroup, "Write the classes as:");
+}
+
+#[test]
+fn the_second_step_of_a_draft_has_three_named_fields_and_no_choice_of_place_and_back_returns_to_the_choice() {
+    let (mut harness, log) = editor();
+    press_with(&mut harness, Modifiers::CTRL, Key::E);
+    draft_second_step(&mut harness);
+    harness.get_by_role_and_label(Role::Dialog, "Export");
+    assert!(harness.query_by_label_contains("Writing: Review draft").is_some());
+    assert!(harness.query_by_role_and_label(Role::RadioGroup, "Write it into:").is_none(), "a draft has a folder of its own");
+    assert!(harness.query_by_role_and_label(Role::RadioButton, "Into an existing project").is_none());
+    // The keyboard is on the first control; the fields are reached in reading order, each named by its visible label.
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Choose folder…".to_owned())));
+    press_with(&mut harness, Modifiers::SHIFT, Key::Tab);
+    assert_eq!(focused_role(&harness), Some((Role::TextInput, WORD.to_owned())), "Shift+Tab goes back through the fields");
+    for field in [NOTES, FILES, WORD] {
+        tab_to(&mut harness, Role::TextInput, field);
+    }
+    assert!(harness.query_by_label_contains("a door, not a lock").is_some(), "the designer is told what the word is");
+    // Back returns to the choice, which is still the draft and has the keyboard.
+    tab_to(&mut harness, Role::Button, "Back");
+    press(&mut harness, Key::Enter);
+    harness.get_by_role_and_label(Role::RadioGroup, "Write the site as:");
+    assert_eq!(focused_role(&harness), Some((Role::RadioButton, "Review draft".to_owned())));
+    assert!(log.borrow().asks.is_empty());
+}
+
+#[test]
+fn a_review_draft_is_written_into_the_chosen_folder_with_the_typed_fields_all_by_keyboard() {
+    let (mut harness, log) = export_open(PathBuf::from("/out/draft"));
+    draft_second_step(&mut harness);
+    tab_to(&mut harness, Role::TextInput, NOTES);
+    type_in(&mut harness, NOTES, "/_n3xu5/notes");
+    tab_to(&mut harness, Role::TextInput, FILES);
+    type_in(&mut harness, FILES, " https://files.example.com/put ");
+    tab_to(&mut harness, Role::TextInput, WORD);
+    type_in(&mut harness, WORD, "open sesame");
+    tab_to(&mut harness, Role::Button, "Choose folder…");
+    press(&mut harness, Key::Enter);
+    harness.run_steps(3);
+    assert_eq!(log.borrow().asks, ["export_folder"]);
+    assert_eq!(log.borrow().exports, Vec::<PathBuf>::new(), "a draft is not one of the formats");
+    let options = webcraft_export::ReviewOptions {
+        gate: Some("open sesame".into()),
+        notes: Some("/_n3xu5/notes".into()),
+        uploads: Some("https://files.example.com/put".into()),
+    };
+    assert_eq!(log.borrow().reviews, [(PathBuf::from("/out/draft"), options)]);
+    assert!(!harness.state().dialog_open());
+    assert!(log.borrow().told[0].starts_with("5 files written"), "{:?}", log.borrow().told);
+    assert_eq!(harness.state().status(), "5 files written");
+}
+
+#[test]
+fn a_draft_with_every_field_empty_is_written_to_save_notes_as_a_file() {
+    let (mut harness, log) = export_open(PathBuf::from("/out/bare"));
+    draft_second_step(&mut harness);
+    press(&mut harness, Key::Enter);
+    harness.run_steps(3);
+    assert_eq!(log.borrow().reviews, [(PathBuf::from("/out/bare"), webcraft_export::ReviewOptions::default())]);
+}
+
+#[test]
+fn a_refused_address_is_said_under_the_fields_and_in_the_status_line_and_no_folder_is_asked_for() {
+    let (mut harness, log) = export_open(PathBuf::from("/out/draft"));
+    draft_second_step(&mut harness);
+    // Files with no place for notes are refused, with a sentence.
+    tab_to(&mut harness, Role::TextInput, FILES);
+    type_in(&mut harness, FILES, "/_n3xu5/uploads");
+    tab_to(&mut harness, Role::Button, "Choose folder…");
+    press(&mut harness, Key::Enter);
+    assert!(harness.state().dialog_open(), "the dialog stays where it is");
+    assert!(harness.query_all_by_label_contains("needs a notes address").count() >= 1, "the sentence is under the fields");
+    assert!(harness.state().status().contains("needs a notes address"), "and in the status line, which is read out: {}", harness.state().status());
+    assert!(log.borrow().asks.is_empty(), "no folder is asked for");
+    // So is an address a draft may not send to.
+    tab_to(&mut harness, Role::TextInput, NOTES);
+    type_in(&mut harness, NOTES, "http://example.com/notes");
+    tab_to(&mut harness, Role::Button, "Choose folder…");
+    press(&mut harness, Key::Enter);
+    assert!(harness.query_all_by_label_contains("the notes address \"http://example.com/notes\"").count() >= 1);
+    assert!(harness.state().status().starts_with("the notes address"), "{}", harness.state().status());
+    harness.get_by_role_and_label(Role::TextInput, NOTES);
+    assert!(log.borrow().asks.is_empty());
+}
+
+#[test]
+fn escape_closes_the_dialog_from_a_field_and_writes_nothing() {
+    let (mut harness, log) = editor();
+    press_with(&mut harness, Modifiers::CTRL, Key::E);
+    draft_second_step(&mut harness);
+    tab_to(&mut harness, Role::TextInput, WORD);
+    press(&mut harness, Key::Escape);
+    assert!(!harness.state().dialog_open());
+    assert_eq!(harness.state().status(), "Cancelled.");
+    assert!(log.borrow().asks.is_empty() && log.borrow().reviews.is_empty());
+}

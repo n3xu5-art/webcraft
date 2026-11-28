@@ -44,6 +44,8 @@ pub struct Log {
     pub plans: Vec<PathBuf>,
     /// The number of files each `write_into` wrote.
     pub into_writes: Vec<usize>,
+    /// The folder and options of each review draft written, in order.
+    pub reviews: Vec<(PathBuf, webcraft_export::ReviewOptions)>,
     /// Messages told.
     pub told: Vec<String>,
     /// Make `write` fail with this.
@@ -118,6 +120,10 @@ impl Files for Fake {
         let (files, mut report) = webcraft_export::targets::export_report(site, target, styles).map_err(|e| e.to_string())?;
         report.unmapped.extend(self.0.borrow().unmapped.clone());
         Ok((files.len(), report))
+    }
+    fn write_review(&mut self, dir: &Path, site: &Site, options: &webcraft_export::ReviewOptions) -> Result<usize, String> {
+        self.0.borrow_mut().reviews.push((dir.to_owned(), options.clone()));
+        webcraft_export::review(site, options).map(|files| files.len()).map_err(|e| e.to_string())
     }
     fn plan_into(
         &mut self,

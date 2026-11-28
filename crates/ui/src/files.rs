@@ -4,9 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use webcraft_export::Styles;
 use webcraft_export::into::Plan;
 use webcraft_export::targets::{Report, Target};
+use webcraft_export::{ReviewOptions, Styles};
 use webcraft_model::Site;
 
 use crate::tr;
@@ -93,6 +93,11 @@ pub trait Files {
     /// `dir`; the number of files written, and the export's report of what stayed behind (code kept
     /// in the site file, declarations with no utility class).
     fn write_site(&mut self, dir: &Path, site: &Site, target: Target, styles: Styles) -> Result<(usize, Report), String>;
+    /// Writes the site as a review draft (`webcraft_export::write_review_to`) into `dir`; the number of files
+    /// written. The default says it can't be done here.
+    fn write_review(&mut self, _dir: &Path, _site: &Site, _options: &ReviewOptions) -> Result<usize, String> {
+        Err(tr("Writing a review draft isn't available here.").to_owned())
+    }
     /// Works out what writing the site as `target` into the existing project folder `dir` would do
     /// (`webcraft_export::into::plan_site`), writing nothing; with the export's report. The default says
     /// it can't be done here.

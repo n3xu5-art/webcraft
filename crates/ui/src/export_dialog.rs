@@ -8,10 +8,10 @@
 //! and writes nothing.
 
 use egui::accesskit::Role;
-use egui::{Context, Id, Key, Modifiers, ScrollArea, Ui};
-use webcraft_export::Styles;
+use egui::{Context, Id, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
 use webcraft_export::into::{Action, Beside, Entry, Plan};
 use webcraft_export::targets::{KeptCode, Report, Target};
+use webcraft_export::{ReviewOptions, Styles};
 use webcraft_model::{Element, Site};
 
 use crate::layers::element_at;
@@ -30,6 +30,20 @@ pub struct ExportDialog {
     place: Place,
     /// What the export keeps back, as sentences (`report_sentences`); shown on the review step.
     report: Vec<String>,
+    /// A review draft is chosen instead of one of the formats (`docs/design.md` §14.4).
+    draft: bool,
+    /// The optional fields of a review draft, on the second step.
+    fields: DraftFields,
+    /// Why the review draft can't be written with these fields, under them.
+    error: Option<String>,
+}
+
+/// What a person types for a review draft: where notes and files go, and a shared word. Empty means none.
+#[derive(Default)]
+struct DraftFields {
+    notes: String,
+    uploads: String,
+    gate: String,
 }
 
 /// Where the dialog is.
@@ -203,10 +217,56 @@ fn sentence_of(target: Target) -> &'static str {
     }
 }
 
+/// The name of the review draft among the formats.
+fn draft_name() -> &'static str {
+    tr("Review draft")
+}
+
+/// What a review draft is, in a sentence.
+fn draft_sentence() -> &'static str {
+    tr(
+        "A copy of the site for a client to read and answer, with a feedback layer. Their notes go where you say, or they save them as a file to email.",
+    )
+}
+
 impl ExportDialog {
     /// The third step, with the plan for the project a person chose.
     pub(crate) fn review(target: Target, styles: Styles, plan: Plan, report: Vec<String>) -> ExportDialog {
-        ExportDialog { fresh: true, target, styles, step: Step::Review(Box::new(plan)), place: Place::Project, report }
+        ExportDialog {
+            fresh: true,
+            target,
+            styles,
+            step: Step::Review(Box::new(plan)),
+            place: Place::Project,
+            report,
+            draft: false,
+            fields: DraftFields::default(),
+            error: None,
+        }
+    }
+
+    /// What the fields say, with the spaces at their ends taken off and an empty field as none.
+    fn options(&self) -> ReviewOptions {
+        let field = |text: &str| Some(text.trim().to_owned()).filter(|t| !t.is_empty());
+        ReviewOptions { gate: field(&self.fields.gate), notes: field(&self.fields.notes), uploads: field(&self.fields.uploads) }
+    }
+
+    /// The three fields of a review draft, each named by its label, with a sentence under it; a refusal under them all.
+    fn draft_fields(&mut self, ui: &mut Ui) {
+        ui.indent("webcraft-review-draft", |ui| {
+            let label = ui.label(tr("Where notes are sent (optional)"));
+            ui.add(TextEdit::singleline(&mut self.fields.notes).desired_width(360.0)).labelled_by(label.id);
+            ui.label(tr("An https address, an address on this machine (localhost or 127.0.0.1), or a path on this site starting with /. Left empty, the draft saves the notes as a file to email."));
+            let label = ui.label(tr("Where files are put (optional)"));
+            ui.add(TextEdit::singleline(&mut self.fields.uploads).desired_width(360.0)).labelled_by(label.id);
+            ui.label(tr("The same kinds of address. It needs a place for notes. Left empty, a file goes inside the notes."));
+            let label = ui.label(tr("Shared word (optional)"));
+            ui.add(TextEdit::singleline(&mut self.fields.gate).desired_width(200.0)).labelled_by(label.id);
+            ui.label(tr("The draft asks for this word before it shows. It is a door, not a lock: the word is written in the page, so it keeps a draft out of the way and does not keep it private."));
+            if let Some(why) = &self.error {
+                ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
+            }
+        });
     }
 
     /// The format and classes: what the first step shows.
@@ -215,40 +275,55 @@ impl ExportDialog {
         let group = tr("Write the site as:");
         ui.label(group);
         ui.scope(|ui| {
+            // Close together, so the list and the buttons under it fit a window of ordinary height.
+            ui.spacing_mut().item_spacing.y = 1.0;
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::RadioGroup);
                 node.set_label(group);
             });
             for target in Target::ALL {
-                let radio = ui.radio(self.target == target, name_of(target));
+                let radio = ui.radio(self.target == target && !self.draft, name_of(target));
                 if radio.clicked() {
                     self.target = target;
+                    self.draft = false;
                 }
-                if target == self.target && std::mem::take(&mut self.fresh) {
+                if target == self.target && !self.draft && std::mem::take(&mut self.fresh) {
                     radio.request_focus();
                 }
                 ui.label(sentence_of(target));
                 ui.add_space(2.0);
             }
+            // The review draft is a choice among the formats; its fields are on the next step.
+            let radio = ui.radio(self.draft, draft_name());
+            if radio.clicked() {
+                self.draft = true;
+            }
+            if self.draft && std::mem::take(&mut self.fresh) {
+                radio.request_focus();
+            }
+            ui.label(draft_sentence());
+            ui.add_space(2.0);
         });
         ui.add_space(6.0);
-        let styles_group = tr("Write the classes as:");
-        ui.horizontal(|ui| {
-            ui.label(styles_group);
-            ui.scope(|ui| {
-                ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
-                    node.set_role(Role::RadioGroup);
-                    node.set_label(styles_group);
-                });
-                for styles in Styles::ALL {
-                    if ui.radio(self.styles == styles, styles_name(styles)).clicked() {
-                        self.styles = styles;
+        if !self.draft {
+            let styles_group = tr("Write the classes as:");
+            ui.horizontal(|ui| {
+                ui.label(styles_group);
+                ui.scope(|ui| {
+                    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                        node.set_role(Role::RadioGroup);
+                        node.set_label(styles_group);
+                    });
+                    for styles in Styles::ALL {
+                        if ui.radio(self.styles == styles, styles_name(styles)).clicked() {
+                            self.styles = styles;
+                        }
                     }
-                }
+                });
             });
-        });
-        ui.label(styles_sentence(self.styles));
-        ui.add_space(6.0);
+            ui.label(styles_sentence(self.styles));
+            ui.add_space(6.0);
+        }
         ui.horizontal(|ui| {
             if ui.button(tr("Next")).clicked() {
                 mv = Move::Next;
@@ -263,29 +338,41 @@ impl ExportDialog {
     /// A new folder, or an existing project.
     fn place_step(&mut self, ui: &mut Ui) -> Move {
         let mut mv = Move::Stay;
-        ui.label(format!("{}: {}", tr("Writing"), name_of(self.target)));
-        let group = tr("Write it into:");
-        ui.label(group);
-        ui.scope(|ui| {
-            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
-                node.set_role(Role::RadioGroup);
-                node.set_label(group);
+        let writing = if self.draft { draft_name() } else { name_of(self.target) };
+        ui.label(format!("{}: {}", tr("Writing"), writing));
+        if self.draft {
+            // A review draft is for reading, so it goes into a folder of its own, never into a project.
+            ui.label(place_sentence(Place::NewFolder));
+            ui.add_space(4.0);
+            self.draft_fields(ui);
+        } else {
+            let group = tr("Write it into:");
+            ui.label(group);
+            ui.scope(|ui| {
+                ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                    node.set_role(Role::RadioGroup);
+                    node.set_label(group);
+                });
+                for place in [Place::NewFolder, Place::Project] {
+                    let radio = ui.radio(self.place == place, place_name(place));
+                    if radio.clicked() {
+                        self.place = place;
+                    }
+                    if place == self.place && std::mem::take(&mut self.fresh) {
+                        radio.request_focus();
+                    }
+                    ui.label(place_sentence(place));
+                    ui.add_space(2.0);
+                }
             });
-            for place in [Place::NewFolder, Place::Project] {
-                let radio = ui.radio(self.place == place, place_name(place));
-                if radio.clicked() {
-                    self.place = place;
-                }
-                if place == self.place && std::mem::take(&mut self.fresh) {
-                    radio.request_focus();
-                }
-                ui.label(place_sentence(place));
-                ui.add_space(2.0);
-            }
-        });
+        }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui.button(tr("Choose folder…")).clicked() {
+            let choose = ui.button(tr("Choose folder…"));
+            if self.draft && std::mem::take(&mut self.fresh) {
+                choose.request_focus();
+            }
+            if choose.clicked() {
                 mv = Move::Choose;
             }
             if ui.button(tr("Back")).clicked() {
@@ -403,6 +490,9 @@ impl App {
             step: Step::Format,
             place: Place::NewFolder,
             report: Vec::new(),
+            draft: false,
+            fields: DraftFields::default(),
+            error: None,
         });
     }
 
@@ -446,6 +536,20 @@ impl App {
                 dialog.step = Step::Format;
                 dialog.fresh = true;
                 self.export_dialog = Some(dialog);
+            }
+            (Move::Choose, Step::Place) if dialog.draft => {
+                // The fields are judged before a folder is asked for, so a refusal is read where it was typed.
+                match webcraft_export::review(self.doc.site(), &dialog.options()) {
+                    Err(why) => {
+                        self.status = why.to_string();
+                        dialog.error = Some(why.to_string());
+                        self.export_dialog = Some(dialog);
+                    }
+                    Ok(_) => {
+                        self.ask_export_review(dialog.options());
+                        self.focus_pages();
+                    }
+                }
             }
             (Move::Choose, Step::Place) => {
                 match dialog.place {

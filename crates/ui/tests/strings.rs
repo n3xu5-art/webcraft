@@ -125,6 +125,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-layout-dialog", "egui id"),
     ("webcraft-preferences-dialog", "egui id"),
     ("webcraft-export-dialog", "egui id"),
+    ("webcraft-review-draft", "egui id"),
     ("webcraft-island-dialog", "egui id"),
     ("webcraft-remove-code-dialog", "egui id"),
     ("webcraft-code-scroll", "egui id"),

@@ -125,6 +125,10 @@ impl Files for Desktop {
         webcraft_export::write_styled_to(site, dir, target, styles).map(|(files, report)| (files.len(), report)).map_err(|e| e.to_string())
     }
 
+    fn write_review(&mut self, dir: &Path, site: &Site, options: &webcraft_export::ReviewOptions) -> Result<usize, String> {
+        webcraft_export::write_review_to(site, dir, options).map(|files| files.len()).map_err(|e| e.to_string())
+    }
+
     fn plan_into(
         &mut self,
         dir: &Path,

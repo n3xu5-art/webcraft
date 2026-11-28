@@ -30,6 +30,7 @@ use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::{SiteDialog, blank_site};
 use crate::tr;
+use webcraft_export::ReviewOptions;
 use webcraft_export::Styles;
 use webcraft_export::into::Plan;
 use webcraft_export::targets::Target as Format;
@@ -55,6 +56,8 @@ enum Pending {
     Export(Format, Styles),
     /// The folder of an existing project, to write the site into (`docs/design.md` §12.2).
     ExportInto(Format, Styles),
+    /// The folder to write a review draft into, with what the draft is built with.
+    ExportReview(ReviewOptions),
     Discard(After),
 }
 
@@ -598,6 +601,12 @@ impl App {
         self.pending.push((ask, Pending::Export(target, styles)));
     }
 
+    /// Asks for the folder to write a review draft in; it is written when it is answered.
+    pub(crate) fn ask_export_review(&mut self, options: ReviewOptions) {
+        let ask = self.files.export_folder();
+        self.pending.push((ask, Pending::ExportReview(options)));
+    }
+
     /// Asks for the folder of an existing project; the plan is made, and shown, when it is answered.
     pub(crate) fn ask_export_project(&mut self, target: Format, styles: Styles) {
         let ask = self.files.export_folder();
@@ -645,21 +654,39 @@ impl App {
         }
     }
 
+    fn export_review_to(&mut self, dir: &Path, options: &ReviewOptions) {
+        match self.files.write_review(dir, self.doc.site(), options) {
+            Ok(count) => {
+                let written = written(count);
+                let mut message = written.clone();
+                self.push_problems(&mut message);
+                self.files.tell(&message);
+                self.status = written;
+            }
+            Err(why) => self.fail(tr("Couldn't export the site"), why),
+        }
+    }
+
+    /// Adds the site's problems to `message`, one a line, as the warnings an export comes with.
+    fn push_problems(&self, message: &mut String) {
+        let problems = self.doc.problems();
+        if !problems.is_empty() {
+            message.push_str(". ");
+            message.push_str(tr("Warnings:"));
+            for problem in problems {
+                message.push_str("\n- ");
+                message.push_str(&problem.to_string());
+            }
+        }
+    }
+
     fn export_to(&mut self, dir: &Path, target: Format, styles: Styles) {
         match self.files.write_site(dir, self.doc.site(), target, styles) {
             Ok((count, report)) => {
                 let written = written(count);
                 let mut message = written.clone();
                 push_stays(&mut message, &crate::export_dialog::report_sentences(self.doc.site(), &report));
-                let problems = self.doc.problems();
-                if !problems.is_empty() {
-                    message.push_str(". ");
-                    message.push_str(tr("Warnings:"));
-                    for problem in problems {
-                        message.push_str("\n- ");
-                        message.push_str(&problem.to_string());
-                    }
-                }
+                self.push_problems(&mut message);
                 self.files.tell(&message);
                 self.status = written;
             }
@@ -693,6 +720,7 @@ impl App {
             }
             (Pending::Export(target, styles), Answer::Path(dir)) => self.export_to(&dir, target, styles),
             (Pending::ExportInto(target, styles), Answer::Path(dir)) => self.plan_export_into(&dir, target, styles),
+            (Pending::ExportReview(options), Answer::Path(dir)) => self.export_review_to(&dir, &options),
             (Pending::Discard(after), Answer::Choice(Choice::Save)) => self.save(ctx, after),
             (Pending::Discard(after), Answer::Choice(Choice::DontSave)) => self.finish(ctx, after),
             _ => self.status = tr("Cancelled.").to_owned(),
