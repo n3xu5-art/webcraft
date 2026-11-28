@@ -275,6 +275,10 @@ fn says(doc: &Document, command: &Command) -> String {
         }
         Command::AddFont { .. } | Command::EditFont { .. } | Command::RemoveFont { .. } => tr("Changed the fonts.").to_owned(),
         Command::EditSite { .. } => tr("Changed the site's name or language.").to_owned(),
+        // Review marks and who may change what have no panel in the editor yet (WC-16); until they do,
+        // an agent's change to one is only named.
+        Command::SetReviewMark { path, .. } => format!("{} {}", tr("Changed the review mark of"), of(path)),
+        Command::SetRole { .. } | Command::SetTokenRole { .. } | Command::SetHandover { .. } => tr("Changed who may change what.").to_owned(),
     }
 }
 

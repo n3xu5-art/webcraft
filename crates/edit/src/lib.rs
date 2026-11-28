@@ -11,6 +11,7 @@ mod command;
 mod document;
 mod error;
 mod path;
+mod roles;
 
 pub use apply::{next_drawn_rect, valid_language, valid_slug};
 pub use command::Command;

@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, TokenError, TypeError};
+use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, ReviewError, TokenError, TypeError};
 
 use crate::ElementPath;
 
@@ -87,6 +87,12 @@ pub enum EditError {
     Code(CodeError),
     /// `SetIsland` was given an element that is not a code island.
     NotAnIsland(ElementPath),
+    /// The command would leave a review mark that breaks its rule (a bad id, words or shape, or an id used
+    /// twice on a page).
+    Review(ReviewError),
+    /// The site has been handed over and the command would change something the designer keeps: holds
+    /// the sentence, in plain words, naming what is protected and who to ask.
+    Protected(String),
     /// The file could not be read or written.
     File(FileError),
 }
@@ -144,6 +150,8 @@ impl fmt::Display for EditError {
             EditError::Content(err) => write!(f, "{err}"),
             EditError::Code(err) => write!(f, "{err}"),
             EditError::NotAnIsland(path) => write!(f, "the element at {path:?} is not a piece of code, so it has no source to set"),
+            EditError::Review(err) => write!(f, "{err}"),
+            EditError::Protected(why) => f.write_str(why),
             EditError::File(err) => write!(f, "{err}"),
         }
     }

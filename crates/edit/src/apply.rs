@@ -2,8 +2,8 @@
 
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
-    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, Site, Tag, Token, code_ok, content_ok, drawing_ok, font_ok,
-    island_source_error, page_code_error, paints, rect_ok, tokens_ok, type_ok, valid_slug as model_slug,
+    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, code_ok, content_ok, drawing_ok, font_ok,
+    island_source_error, page_code_error, paints, rect_ok, review_ok, tokens_ok, type_ok, valid_slug as model_slug,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -38,7 +38,13 @@ impl Document {
     /// the site is kept first, so one undo step takes back one command.
     pub fn apply(&mut self, command: Command) -> Result<(), EditError> {
         validate(self, &command)?;
+        // Who may change what, once the site is handed over; with it off, nothing here refuses.
+        crate::roles::allowed(self, &command)?;
         let typing = typing_of(&command);
+        // A change of roles or of the handover while the site is, or becomes, handed over is a
+        // barrier: undo and redo can't cross it, so nobody can undo the designer's say-so.
+        let barrier = matches!(command, Command::SetRole { .. } | Command::SetTokenRole { .. } | Command::SetHandover { .. });
+        let was_handed_over = self.site.handover;
         let merge = typing.is_some() && typing == self.typed;
         let before = self.snapshot();
         // The rule for drawn elements has one function, in the model. It runs on what the command
@@ -53,14 +59,18 @@ impl Document {
             .and_then(|()| code_ok(&self.site).map_err(EditError::Code))
             // And for fonts and text: no command can leave an element naming a font the site
             // doesn't have, a weight out of range, or a font with a colour's id.
-            .and_then(|()| type_ok(&self.site).map_err(EditError::from));
+            .and_then(|()| type_ok(&self.site).map_err(EditError::from))
+            // And for review marks: no command can leave a mark with a bad id or an id used twice on a page.
+            .and_then(|()| review_ok(&self.site).map_err(EditError::Review));
         if let Err(err) = done {
             // Checks run first, so a failure in `perform` should not happen; the one above can, for
             // an element that brings its own drawing. Either way nothing is left half changed.
             self.put(before);
             return Err(err);
         }
-        if !merge {
+        if barrier && (was_handed_over || self.site.handover) {
+            self.undo.clear();
+        } else if !merge {
             self.push_undo(before);
         }
         self.redo.clear();
@@ -248,6 +258,20 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         // Paints naming a colour the site doesn't have, and a font, a value or a key that breaks the
         // rule, are refused after the change, for every command.
         Command::SetTheme { .. } => Ok(()),
+        Command::SetReviewMark { path, mark } => {
+            let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
+            match mark.as_ref().and_then(webcraft_model::ReviewMark::error) {
+                Some(why) => Err(EditError::Review(ReviewError {
+                    page: doc.site.pages.get(doc.page).map(|p| p.slug.clone()).unwrap_or_default(),
+                    element: el.name.clone(),
+                    why,
+                })),
+                None => Ok(()),
+            }
+        }
+        Command::SetRole { path, .. } => element_exists(doc, path),
+        Command::SetTokenRole { id, .. } => token_exists(&doc.site, id),
+        Command::SetHandover { .. } => Ok(()),
         Command::RemoveBreakpoint { id } => {
             breakpoint_exists(&doc.site, id)?;
             match first_override(&doc.site, id) {
@@ -466,6 +490,18 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetTheme { theme } => {
             doc.site.theme = theme;
+        }
+        Command::SetReviewMark { path, mark } => {
+            doc.element_mut(&path)?.review = mark;
+        }
+        Command::SetRole { path, role, .. } => {
+            doc.element_mut(&path)?.role = role;
+        }
+        Command::SetTokenRole { id, role, .. } => {
+            doc.site.tokens.iter_mut().find(|t| t.id == id).ok_or_else(|| EditError::NoToken(id.clone()))?.role = role;
+        }
+        Command::SetHandover { on, .. } => {
+            doc.site.handover = on;
         }
         Command::RemoveBreakpoint { id } => {
             let index = doc.site.breakpoints.iter().position(|b| b.id == id).ok_or_else(|| EditError::NoBreakpoint(id.clone()))?;

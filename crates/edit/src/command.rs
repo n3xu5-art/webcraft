@@ -2,7 +2,7 @@
 //! act on the open page.
 
 use serde::{Deserialize, Serialize};
-use webcraft_model::{Breakpoint, Element, Font, Layout, Length, Overrides, Page, PageCode, Rect, Style, Tag, Theme, Token};
+use webcraft_model::{Breakpoint, Element, Font, Layout, Length, Overrides, Page, PageCode, Rect, ReviewMark, Role, Style, Tag, Theme, Token};
 use webcraft_reflow::Proposal;
 
 use crate::ElementPath;
@@ -190,5 +190,39 @@ pub enum Command {
     ApplyProposal {
         path: ElementPath,
         proposal: Proposal,
+    },
+    /// Sets the review mark of the element at `path`, or clears it with `None` (`docs/design.md` §14.3).
+    /// A mark's id, words and shape are bounded and its id is unique on its page; where it sits is the
+    /// check's business.
+    SetReviewMark {
+        path: ElementPath,
+        mark: Option<ReviewMark>,
+    },
+    /// Sets who may change the element at `path` once the site is handed over (`docs/design.md` §14.6).
+    ///
+    /// `designer` is the designer's own say-so. While the site is handed over, a command that sets a
+    /// role is refused without it. It is never written to or read from JSON: only code that builds the
+    /// command itself, as the editor does for the person at the window, can set it, so an agent,
+    /// whether it speaks through MCP, the command line or a file, can't unlock a design.
+    SetRole {
+        path: ElementPath,
+        role: Role,
+        #[serde(skip)]
+        designer: bool,
+    },
+    /// Sets who may change the colour `id` once the site is handed over. `designer` as for
+    /// [`Command::SetRole`].
+    SetTokenRole {
+        id: String,
+        role: Role,
+        #[serde(skip)]
+        designer: bool,
+    },
+    /// Hands the site over (`on`) or takes it back. While it is handed over, turning it off is refused
+    /// without `designer`, as for [`Command::SetRole`].
+    SetHandover {
+        on: bool,
+        #[serde(skip)]
+        designer: bool,
     },
 }
