@@ -518,8 +518,8 @@ fn the_sample_notes_open_on_the_sample_site() {
     let doc = Document::open_json(&std::fs::read_to_string(dir.join("chair-co.webcraft")).expect("the sample site")).expect("opens");
     assert!(doc.problems().is_empty(), "{:?}", doc.problems());
     let mut open = OpenNotes::new();
-    // The newest of Doug's two snapshots wins, whichever is opened first.
-    for file in ["doug-2026-11-28.json", "doug-2026-11-27.json"] {
+    // The newest of Sam's two snapshots wins, whichever is opened first.
+    for file in ["sam-2026-11-28.json", "sam-2026-11-27.json"] {
         let text = std::fs::read_to_string(dir.join("notes").join(file)).expect("a sample snapshot");
         open.add(read_snapshot(&text).expect("reads")).expect("room");
     }
