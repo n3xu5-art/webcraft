@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>{{ title }}</title>
+<title>{{ title | escape }}</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-{% include "parts/nav.njk" %}
-{{ content | safe }}
+{% block content %}{{ content | safe }}{% endblock %}
 </body>
 </html>

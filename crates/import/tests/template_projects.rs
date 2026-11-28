@@ -95,7 +95,7 @@ fn an_eleventy_site_opens_with_its_layouts_followed_and_its_code_kept() {
     assert_eq!(code.syntax, IslandSyntax::Nunjucks);
     assert_eq!(
         code.source,
-        "{% extends \"layouts/plain.njk\" %}\n{% block head %}{% endblock %}\n{% block content %}\n{# webcraft:content #}\n{% endblock %}\n"
+        "{% extends \"layouts/base.njk\" %}\n{% block head %}{% endblock %}\n{% block content %}\n{# webcraft:content #}\n{% endblock %}\n"
     );
     assert_eq!(
         outline(home),
@@ -133,7 +133,7 @@ fn an_eleventy_site_opens_with_its_layouts_followed_and_its_code_kept() {
     );
     // A Liquid page, and `blog/index.njk` is `blog`.
     assert_eq!(page(&site, "legacy").title, "Legacy");
-    assert!(outline(page(&site, "legacy")).contains(&"P \"A Liquid page\"".to_owned()));
+    assert!(outline(page(&site, "legacy")).contains(&"  P \"A Liquid page\"".to_owned()));
     assert_eq!(page(&site, "blog").title, "Blog");
 }
 

@@ -2010,7 +2010,8 @@ impl Scanner<'_> {
             (kind, pre || parent_pre, out)
         };
         if stack.len().saturating_add(self.open_blocks.len()) > MAX_NESTING {
-            return Err(format!("it nests more than {MAX_NESTING} elements and blocks deep"));
+            let what = if self.dialect.delimited() { "elements and blocks" } else { "elements" };
+            return Err(format!("it nests more than {MAX_NESTING} {what} deep"));
         }
         let void = matches!(kind, Kind::El | Kind::Whole) && VOID.contains(&name.as_str());
         let drop = parent_drop || matches!(kind, Kind::Whole);
