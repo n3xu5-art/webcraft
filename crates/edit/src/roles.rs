@@ -16,7 +16,8 @@
 //! Every refusal is a sentence for someone who has never seen a web page's source: it says what is
 //! protected and that the designer is the one to ask. Site-wide settings that have no role are the
 //! designer's outright while handed over: the page theme, adding or removing fonts, every breakpoint
-//! command, a page's code, an island's source and adding an island. The site's name and language, page
+//! command, a page's code, an island's source, and adding an island (by itself, inside an element,
+//! by copying one, or on a new page with its own code or islands). The site's name and language, page
 //! order and review marks stay open.
 
 use webcraft_model::{Element, Href, Paint, Role, Site, Tag};
@@ -41,9 +42,18 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
             no_new_roles(holds_role(element))
         }
         Command::Draw { parent, .. } => list_free(body, parent),
-        Command::Delete { path } | Command::Duplicate { path } => {
+        Command::Delete { path } => {
             list_free(body, parent_path(path))?;
             el(path).map_or(Ok(()), whole_free)
+        }
+        Command::Duplicate { path } => {
+            list_free(body, parent_path(path))?;
+            match el(path) {
+                // A copy of a piece of code is more code.
+                Some(e) if holds_island(e) => Err(code_is_the_designers()),
+                Some(e) => whole_free(e),
+                None => Ok(()),
+            }
         }
         Command::Move { path, parent, .. } => {
             list_free(body, parent_path(path))?;
@@ -91,6 +101,8 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
             None => Ok(()),
         },
         Command::EditSite { .. } | Command::MovePage { .. } => Ok(()),
+        // A new page may not bring code with it, around its markup or among it.
+        Command::AddPage { page, .. } if page.code.is_some() || page.body.iter().any(holds_island) => Err(code_is_the_designers()),
         Command::AddPage { page, .. } => no_new_roles(page.body.iter().any(holds_role)),
         Command::EditPage { index, slug, .. } => match doc.site.pages.get(*index) {
             Some(page) if page.slug != *slug && locked_link_to(&doc.site, &page.slug) => Err(protected(

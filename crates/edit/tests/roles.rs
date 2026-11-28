@@ -246,6 +246,36 @@ fn the_sites_colours_type_breakpoints_and_code_are_the_designers_while_handed_ov
 }
 
 #[test]
+fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
+    let code = webcraft_model::PageCode { syntax: webcraft_model::IslandSyntax::Jsx, source: "{/* webcraft:content */}".into() };
+    let with_code = Page { slug: "coded".into(), title: "Coded".into(), body: vec![Element::new(Tag::Main, "Coded main")], code: Some(code) };
+    let with_island = Page {
+        slug: "island".into(),
+        title: "Island".into(),
+        body: vec![Element::new(Tag::Main, "Island main").with_children(vec![island()])],
+        code: None,
+    };
+    let plain =
+        Page { slug: "plain".into(), title: "Plain".into(), body: vec![Element::new(Tag::Main, "Plain main").with_text("Hello")], code: None };
+    let mut handed = handed_over();
+    for page in [with_code.clone(), with_island.clone()] {
+        let sentence = refused(&mut handed, Command::AddPage { index: 0, page });
+        assert!(sentence.starts_with("Code"), "{sentence}");
+    }
+    applied(&mut handed, Command::AddPage { index: 0, page: plain });
+    // Copying a piece of code that is already there makes more code.
+    let mut with_code_site = site(true);
+    with_code_site.pages[0].body[1].children[4].children.push(island());
+    let mut doc = Document::new(with_code_site);
+    let sentence = refused(&mut doc, Command::Duplicate { path: vec![1, 4, 1] });
+    assert!(sentence.starts_with("Code"), "{sentence}");
+    // Not handed over, each is allowed.
+    let mut open = Document::new(site(false));
+    applied(&mut open, Command::AddPage { index: 0, page: with_code });
+    applied(&mut open, Command::AddPage { index: 0, page: with_island });
+}
+
+#[test]
 fn removing_moving_or_copying_what_holds_a_protected_part_is_refused() {
     let mut doc = handed_over();
     for command in [
