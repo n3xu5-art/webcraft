@@ -1,0 +1,18 @@
+---
+layout: default
+title: Home
+---
+<h1>Jekyll fixture</h1>
+{% assign count = 3 %}
+<p>Count {{ count }}</p>
+{% capture shout %}loud{% endcapture %}
+<ul class="list">
+  {% for item in "One,Two" | split: "," %}<li>{{ item }}</li>{% endfor %}
+</ul>
+{% include note.html text="Noted" %}
+{% raw %}<p>{{ not code }}</p>{% endraw %}
+{% highlight ruby %}
+puts "hi"
+{% endhighlight %}
+{% comment %}dropped, with an apostrophe: it's{% endcomment %}
+<p class="{{ "shout" | upcase }}">Class from code</p>

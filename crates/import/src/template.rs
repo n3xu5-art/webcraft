@@ -1733,6 +1733,12 @@ impl Scanner<'_> {
     /// Reads the region `r` (number `index`) that starts where the scan is; where it goes on.
     fn template_region(&mut self, stack: &mut [Frame], index: usize, r: Region) -> Result<usize, String> {
         let span = (r.start, r.end);
+        // What is dropped (a comment, the tags of a raw block) belongs to the markup it stands in or next to, so
+        // that it is not left behind as code.
+        if stack.len() == 1 && self.open_blocks.is_empty() && matches!(r.role, Role::Comment | Role::RawOpen | Role::RawClose) {
+            self.first.get_or_insert(r.start);
+            self.last = self.last.max(r.end);
+        }
         match r.role {
             Role::Comment | Role::RawOpen | Role::RawClose | Role::Middle => {}
             Role::Expr => {

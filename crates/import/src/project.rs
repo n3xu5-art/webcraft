@@ -1572,7 +1572,7 @@ impl Project<'_> {
                 rel,
                 &[],
                 format!("the layouts of {rel:?}"),
-                "they can't be followed (something they include holds code); the page is read as its own markup".to_owned(),
+                "they can't be followed (something they hold is code: an expression, a block or an include that is no plain markup); the page is read as its own markup".to_owned(),
             );
             chain.clear();
             (nodes, notes, truncated, _) = self.expand_page(items.clone(), islands, &page_ctx);

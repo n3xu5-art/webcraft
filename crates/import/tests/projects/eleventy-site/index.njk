@@ -1,0 +1,23 @@
+---
+title: Home
+---
+{% extends "layouts/plain.njk" %}
+{% block head %}{% endblock %}
+{% block content %}
+<main class="home">
+  <h1>Eleventy fixture</h1>
+  {% include "parts/nav.njk" %}
+  <p>{{ "Plain text" }}</p>
+  <ul class="list">
+    {% for item in ["One", "Two"] %}<li>{{ item }}</li>{% endfor %}
+  </ul>
+  <section class="pair">
+    {% if true %}<div class="a">{% else %}<div class="b">{% endif %}
+      <p>Inside the pair</p>
+    </div>
+  </section>
+  {# a comment with an apostrophe: it's dropped #}
+  <p class="{{ "shout" | upper }}">Class from code</p>
+  <p>{{ "loud" | upper }}</p>
+</main>
+{% endblock %}

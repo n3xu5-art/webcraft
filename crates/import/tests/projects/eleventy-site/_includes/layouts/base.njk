@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+{% include "parts/nav.njk" %}
+{{ content | safe }}
+</body>
+</html>
