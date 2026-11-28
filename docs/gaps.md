@@ -2933,7 +2933,7 @@ you start, re-read the queue row.
 - The reviewer has read every line outside tests, timed the hostile files, and opened the Hugo fixture in
   the editor.
 
-### WC-14e3: pages with both a layout and code, in every template target · Sonnet (every line outside tests reviewed by the strongest model)
+### WC-14e3: pages with both a layout and code, in every template target · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`f1ec9e4`; built pages read: one header, title, stylesheet in Astro, Eleventy, Hugo and Jekyll)
 
 **Why.** A page with code is exported as its code with the page's *whole* body at the marker, including the
 shared parts, and with no layout around it. In the template targets that breaks pages that have both a
