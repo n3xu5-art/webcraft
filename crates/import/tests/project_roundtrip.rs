@@ -164,3 +164,78 @@ fn a_page_whose_code_holds_markup_of_its_own_settles_after_one_round_and_keeps_i
         assert_eq!(a.map(|f| &f.contents), b.map(|f| &f.contents), "{} page file", target.id());
     }
 }
+
+/// Page code with no markup of its own, only what a developer writes around the marker (WC-14e3).
+fn bare_code(syntax: IslandSyntax) -> webcraft_model::PageCode {
+    let source = match syntax {
+        IslandSyntax::Astro => "---\nconst count = 5;\n---\n<!-- webcraft:content -->\n",
+        IslandSyntax::Nunjucks => {
+            "{% extends \"layouts/base.njk\" %}\n{% set count = 5 %}\n{% block content %}\n{# webcraft:content #}\n{% endblock %}\n"
+        }
+        IslandSyntax::Liquid => "{% assign count = 5 %}\n{% comment %}webcraft:content{% endcomment %}\n",
+        IslandSyntax::GoTemplate => "{{/* a page of its own */}}\n{{ define \"main\" }}\n{{/* webcraft:content */}}\n{{ end }}\n",
+        _ => "{% extends \"base.html\" %}\n{% import \"macros.html\" as m %}\n{% block content %}\n{# webcraft:content #}\n{% endblock %}\n",
+    };
+    webcraft_model::PageCode { syntax, source: source.to_owned() }
+}
+
+#[test]
+fn a_page_with_shared_parts_and_code_opens_and_exports_again_the_same_in_the_five_template_targets() {
+    for (target, own) in [
+        (Target::Astro, IslandSyntax::Astro),
+        (Target::Eleventy, IslandSyntax::Nunjucks),
+        (Target::Jekyll, IslandSyntax::Liquid),
+        (Target::Hugo, IslandSyntax::GoTemplate),
+        (Target::Askama, IslandSyntax::Jinja),
+    ] {
+        let mut site = only_own(island_site(own), &[own]);
+        // No islands: the page is its shared header and its own content, with code around the marker.
+        for page in &mut site.pages {
+            for el in &mut page.body {
+                el.children.retain(|k| !matches!(k.tag, Tag::Ul));
+                for kid in &mut el.children {
+                    kid.children.retain(|k| !matches!(k.tag, Tag::Island { .. }));
+                }
+            }
+        }
+        site.pages[0].code = Some(bare_code(own));
+        let (first, second, back, _) = again(&site, target, &format!("coded-{}", target.id()));
+        same(&first, &second, &format!("{} with shared parts and page code", target.id()));
+        assert!(back.pages[0].code.is_some(), "{}: the page keeps its code", target.id());
+        // The shared header is drawn once, by the layout.
+        let header = first.iter().filter(|f| !f.path.ends_with(".css")).map(|f| f.contents.matches("Shared header").count()).sum::<usize>();
+        assert_eq!(header, 1, "{}: the header's text is in the part once and nowhere else", target.id());
+    }
+}
+
+#[test]
+fn the_islands_golden_site_exports_again_the_same_in_the_five_template_targets_after_one_round() {
+    // The page's own markup beside the marker (`<p>Count</p>`) comes back as an element, so the file settles after one
+    // round; every file but the page's own is the same at once.
+    for (target, own, page) in [
+        (Target::Astro, IslandSyntax::Astro, "src/pages/index.astro"),
+        (Target::Eleventy, IslandSyntax::Nunjucks, "index.html"),
+        (Target::Jekyll, IslandSyntax::Liquid, "index.html"),
+        (Target::Hugo, IslandSyntax::GoTemplate, "layouts/index.html"),
+        (Target::Askama, IslandSyntax::Jinja, "templates/index.html"),
+    ] {
+        let site = only_own(island_site(own), &[own]);
+        let first = export_target(&site, target).expect("exports");
+        let once = reopen(&first, target, &format!("golden-{}", target.id()));
+        for (a, b) in first.iter().zip(&once) {
+            assert_eq!(a.path, b.path, "{}", target.id());
+            if a.path != page {
+                assert_eq!(a.contents, b.contents, "{}: {} differs after opening", target.id(), a.path);
+            }
+        }
+        let text = |files: &[OutFile]| files.iter().find(|f| f.path == page).map(|f| f.contents.clone()).unwrap_or_default();
+        if target == Target::Askama {
+            // The fixture's code has no `{% block title %}`, so the page's title has nowhere to be read from and the
+            // file gains one: it settles after one round.
+            let twice = reopen(&once, target, "golden-askama-2");
+            assert_eq!(text(&once), text(&twice), "askama: the page's own file settles");
+        } else {
+            assert_eq!(text(&first), text(&once), "{}: the page's own file", target.id());
+        }
+    }
+}

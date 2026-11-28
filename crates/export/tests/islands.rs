@@ -11,10 +11,10 @@ use std::path::PathBuf;
 use webcraft_export::html::Syntax;
 use webcraft_export::targets::{KeptCode, Target, export_report, export_target, kept_code};
 use webcraft_export::{ExportError, OutFile, Styles, export, export_with_map, site_ir, write_target_to};
-use webcraft_model::{Element, IslandSyntax, PageCode, Tag};
+use webcraft_model::{Element, IslandSyntax, PageCode, Site, Tag};
 
 mod common;
-use common::{FIRST_SYNTAXES, have, holds_verbatim, island_site, island_source, page, page_code, paths, run, site, wanted};
+use common::{FIRST_SYNTAXES, banner, have, holds_verbatim, island_site, island_source, page, page_code, paths, run, site, wanted};
 
 /// The syntax of the islands and code a target writes as they are, among the ones [`island_site`] holds.
 fn own(target: Target) -> Option<IslandSyntax> {
@@ -408,6 +408,186 @@ fn vue_writes_braces_of_text_outside_every_v_pre_element_as_references() {
     assert!(!text.contains("v-pre"), "{text}");
     assert!(text.contains("<div>\n        &#123;&#123; x &#125;&#125; &#125; &#123;\n        <b v-if=\"on\">on</b>"), "{text}");
     assert!(!text.contains("{{"), "{text}");
+}
+
+// ---- a page with both a layout and code (WC-14e3) ----
+
+/// Two pages that share a header, the first with `source` as its code (of `syntax`) and an own heading.
+fn coded_site(syntax: IslandSyntax, source: &str) -> Site {
+    let header = || banner(Tag::Header, "Top", "Shared header");
+    let main = || Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::Heading(1), "").with_text("Own heading")]);
+    let mut index = page("index", "Home", vec![header(), main()]);
+    index.code = Some(PageCode { syntax, source: source.into() });
+    let about = page("about", "About", vec![header(), Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::P, "").with_text("Plain.")])]);
+    site(vec![index, about])
+}
+
+/// The count of `needle` in every file but the stylesheet.
+fn count(files: &[OutFile], needle: &str) -> usize {
+    files.iter().filter(|f| !f.path.ends_with(".css")).map(|f| f.contents.matches(needle).count()).sum()
+}
+
+const NJK_EXTENDS: &str = "{% extends \"layouts/base.njk\" %}\n{% block content %}\n  {# webcraft:content #}\n{% endblock %}\n";
+const NJK_PLAIN: &str = "{% set n = 1 %}\n<div>\n  {# webcraft:content #}\n</div>\n";
+const LIQUID: &str = "{% assign n = 1 %}\n<div>\n  {% comment %}webcraft:content{% endcomment %}\n</div>\n";
+const GO: &str = "{{ define \"main\" }}\n  {{/* webcraft:content */}}\n{{ end }}\n";
+const JINJA_EXTENDS: &str = "{% extends \"base.html\" %}\n{% block content %}\n  {# webcraft:content #}\n{% endblock %}\n";
+const JINJA_PLAIN: &str = "{% set n = 1 %}\n<div>\n  {# webcraft:content #}\n</div>\n";
+const ASTRO: &str = "---\nconst n = 1;\n---\n<div>\n  <!-- webcraft:content -->\n</div>\n";
+
+#[test]
+fn a_page_with_code_and_shared_parts_writes_the_parts_once_and_its_own_content_at_the_marker() {
+    for (target, syntax, source, page_file) in [
+        (Target::Astro, IslandSyntax::Astro, ASTRO, "src/pages/index.astro"),
+        (Target::Jekyll, IslandSyntax::Liquid, LIQUID, "index.html"),
+        (Target::Eleventy, IslandSyntax::Nunjucks, NJK_EXTENDS, "index.html"),
+        (Target::Hugo, IslandSyntax::GoTemplate, GO, "layouts/index.html"),
+        (Target::Askama, IslandSyntax::Jinja, JINJA_EXTENDS, "templates/index.html"),
+    ] {
+        let files = export_target(&coded_site(syntax, source), target).expect("exports");
+        let text = text_of(&files, page_file);
+        assert_eq!(count(&files, "Shared header"), 1, "{}: the part, once\n{}", target.id(), everything(&files));
+        assert!(!text.contains("Shared header"), "{}: not in the page\n{text}", target.id());
+        assert_eq!(text.matches("Own heading").count(), 1, "{}: the own content at the marker\n{text}", target.id());
+        assert!(!text.contains("webcraft:content") && !text.contains("webcraft: content"), "{}: the marker is replaced\n{text}", target.id());
+    }
+}
+
+#[test]
+fn a_site_with_no_shared_parts_writes_a_page_with_code_as_before() {
+    for (target, syntax, source, page_file) in [
+        (Target::Astro, IslandSyntax::Astro, "---\nconst n = 1;\n---\n<!-- webcraft:content -->\n", "src/pages/index.astro"),
+        (Target::Jekyll, IslandSyntax::Liquid, LIQUID, "index.html"),
+        (Target::Eleventy, IslandSyntax::Nunjucks, NJK_EXTENDS, "index.html"),
+        (Target::Hugo, IslandSyntax::GoTemplate, GO, "layouts/index.html"),
+        (Target::Askama, IslandSyntax::Jinja, JINJA_EXTENDS, "templates/index.html"),
+    ] {
+        let mut site = coded_site(syntax, source);
+        // Nothing is shared: the first page alone has its header, so the whole body is its own content.
+        site.pages.truncate(1);
+        let files = export_target(&site, target).expect("exports");
+        let text = text_of(&files, page_file);
+        assert_eq!(text.matches("Shared header").count(), 1, "{}\n{text}", target.id());
+        assert_eq!(text.matches("Own heading").count(), 1, "{}\n{text}", target.id());
+        assert!(text.find("Shared header") < text.find("Own heading"), "{}: the body is in order\n{text}", target.id());
+    }
+}
+
+#[test]
+fn jekyll_adds_its_layout_and_the_title_to_the_front_matter_of_a_page_with_code() {
+    let files = export_target(&coded_site(IslandSyntax::Liquid, LIQUID), Target::Jekyll).expect("exports");
+    let text = text_of(&files, "index.html");
+    assert!(text.starts_with("---\nlayout: default\ntitle: \"Home\"\n---\n{% assign n = 1 %}\n<div>\n"), "{text}");
+}
+
+#[test]
+fn hugo_writes_the_own_content_in_the_template_and_the_base_wraps_it() {
+    let files = export_target(&coded_site(IslandSyntax::GoTemplate, GO), Target::Hugo).expect("exports");
+    let text = text_of(&files, "layouts/index.html");
+    assert!(text.starts_with("{{ define \"main\" }}\n  <main>\n    <h1>Own heading</h1>\n  </main>\n{{ end }}"), "{text}");
+    assert!(text_of(&files, "layouts/_default/baseof.html").contains("{{ partial \"top.html\" . }}"));
+}
+
+#[test]
+fn eleventy_adds_the_layout_unless_the_code_extends() {
+    let with = export_target(&coded_site(IslandSyntax::Nunjucks, NJK_EXTENDS), Target::Eleventy).expect("exports");
+    let text = text_of(&with, "index.html");
+    assert!(text.starts_with("---\ntitle: \"Home\"\npermalink: /index.html\n---\n{% extends"), "{text}");
+    assert!(!text.contains("layout:"), "{text}");
+    let without = export_target(&coded_site(IslandSyntax::Nunjucks, NJK_PLAIN), Target::Eleventy).expect("exports");
+    let text = text_of(&without, "index.html");
+    assert!(text.starts_with("---\nlayout: layouts/base.njk\ntitle: \"Home\"\npermalink: /index.html\n---\n{% set n = 1 %}"), "{text}");
+    assert_eq!(count(&without, "Shared header"), 1, "{}", everything(&without));
+}
+
+#[test]
+fn the_extends_tag_is_found_by_its_word_and_not_by_its_neighbours() {
+    for (code, extends) in [
+        ("{% extends \"a\" %}", true),
+        ("{%extends 'a'%}", true),
+        ("{%- extends \"a\" -%}", true),
+        ("{%+  extends \"a\" %}", true),
+        ("{# a note #}\n{% set x = 1 %}\n{% extends \"a\" %}", true),
+        ("{% extendsfoo %}", false),
+        ("{% set extends = 1 %}", false),
+        ("{{ extends }}", false),
+        ("extends", false),
+        ("{%", false),
+        ("", false),
+    ] {
+        let site = coded_site(IslandSyntax::Nunjucks, &format!("{code}\n{{# webcraft:content #}}\n"));
+        let files = export_target(&site, Target::Eleventy).expect("exports");
+        let has_layout = text_of(&files, "index.html").starts_with("---\nlayout: layouts/base.njk\n");
+        assert_eq!(has_layout, !extends, "{code:?}");
+    }
+}
+
+#[test]
+fn askama_writes_the_own_content_when_the_code_extends_and_the_whole_body_when_it_does_not() {
+    let with = export_target(&coded_site(IslandSyntax::Jinja, JINJA_EXTENDS), Target::Askama).expect("exports");
+    assert_eq!(count(&with, "Shared header"), 1, "{}", everything(&with));
+    assert!(text_of(&with, "templates/base.html").contains("{% include \"parts/top.html\" %}"));
+    let without = export_target(&coded_site(IslandSyntax::Jinja, JINJA_PLAIN), Target::Askama).expect("exports");
+    // No `extends` means no layout, so the page draws the header itself, as it did.
+    let text = text_of(&without, "templates/index.html");
+    assert_eq!(text.matches("Shared header").count(), 1, "{text}");
+    assert!(text.contains("<div>\n  <header>"), "{text}");
+}
+
+#[test]
+fn astro_wraps_the_markup_of_a_page_with_code_in_the_layout_and_adds_its_import() {
+    // Front matter in the code: the import is its first line, the rest is the developer's own.
+    let files = export_target(&coded_site(IslandSyntax::Astro, ASTRO), Target::Astro).expect("exports");
+    assert_eq!(
+        text_of(&files, "src/pages/index.astro"),
+        "---\nimport Base from '../layouts/Base.astro';\nconst n = 1;\n---\n<Base title=\"Home\">\n<div>\n  <main>\n    <h1>Own heading</h1>\n  </main>\n</div>\n</Base>\n"
+    );
+    // No front matter in the code: some is added.
+    let files = export_target(&coded_site(IslandSyntax::Astro, "<div>\n  <!-- webcraft:content -->\n</div>\n"), Target::Astro).expect("exports");
+    assert_eq!(
+        text_of(&files, "src/pages/index.astro"),
+        "---\nimport Base from '../layouts/Base.astro';\n---\n<Base title=\"Home\">\n<div>\n  <main>\n    <h1>Own heading</h1>\n  </main>\n</div>\n</Base>\n"
+    );
+    // The title is attribute text: quotes and braces can't end it.
+    let mut site = coded_site(IslandSyntax::Astro, ASTRO);
+    site.pages[0].title = "A \"quoted\" {title}".into();
+    let files = export_target(&site, Target::Astro).expect("exports");
+    let text = text_of(&files, "src/pages/index.astro");
+    assert!(text.contains("<Base title=\"A &quot;quoted&quot; &#123;title&#125;\">"), "{text}");
+}
+
+#[test]
+fn an_astro_page_whose_markup_is_a_document_of_its_own_is_written_as_before() {
+    let doc = "---\nconst n = 1;\n---\n<!doctype html>\n<HTML lang=\"en\">\n<body>\n  <!-- webcraft:content -->\n</body>\n</HTML>\n";
+    let files = export_target(&coded_site(IslandSyntax::Astro, doc), Target::Astro).expect("exports");
+    let text = text_of(&files, "src/pages/index.astro");
+    assert!(!text.contains("Base"), "{text}");
+    // The whole body, shared header included, as the code said it.
+    assert!(text.contains("<header>") && text.contains("Own heading"), "{text}");
+    // `<htmlish>` is no `<html>`.
+    let files =
+        export_target(&coded_site(IslandSyntax::Astro, "<htmlish>\n  <!-- webcraft:content -->\n</htmlish>\n"), Target::Astro).expect("exports");
+    assert!(text_of(&files, "src/pages/index.astro").contains("<Base title=\"Home\">"));
+    // A front-matter fence that is never closed can't be told apart from markup: written as before.
+    let files = export_target(&coded_site(IslandSyntax::Astro, "---\nconst n = 1;\n<!-- webcraft:content -->\n"), Target::Astro).expect("exports");
+    assert!(!text_of(&files, "src/pages/index.astro").contains("Base"));
+}
+
+#[test]
+fn the_vite_targets_still_write_the_whole_body_at_the_marker() {
+    for (target, syntax) in [(Target::React, IslandSyntax::Jsx), (Target::Vue, IslandSyntax::Vue), (Target::Svelte, IslandSyntax::Svelte)] {
+        let source = page_code(syntax).source;
+        let files = export_target(&coded_site(syntax, &source), target).expect("exports");
+        let text = files.iter().find(|f| f.path.contains("pages/Index")).map(|f| f.contents.as_str()).unwrap_or_default();
+        assert!(text.contains("Shared header") && text.contains("Own heading"), "{}\n{text}", target.id());
+    }
+}
+
+#[test]
+fn a_page_of_another_syntaxs_code_is_still_written_as_usual() {
+    let files = export_target(&coded_site(IslandSyntax::Jsx, "x\n{/* webcraft:content */}\n"), Target::Astro).expect("exports");
+    let text = text_of(&files, "src/pages/index.astro");
+    assert!(text.contains("<Base title={title}>") && !text.starts_with("x"), "{text}");
 }
 
 #[test]
