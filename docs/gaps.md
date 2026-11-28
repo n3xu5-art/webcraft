@@ -3373,7 +3373,7 @@ or build step; change live export or any existing golden; copy the family's page
 - The reviewer has read every line outside tests (the layer's JavaScript and CSS included), driven the draft in a
   browser by keyboard and by pointer, and the recorded and saved snapshots validate.
 
-### WC-16c: notes coming back, as proposals · Sonnet (every line outside tests reviewed by the strongest model; the reviewer accepts notes in the real editor)
+### WC-16c: notes coming back, as proposals · Sonnet (every line outside tests reviewed by the strongest model; the reviewer accepts notes in the real editor) · **done** (`4006c4b`; in the real editor: opened a notes folder, accepted two blanks and two photos, dismissed the rest by keyboard, undid; an agent listed and accepted a photo through `webcraft-cli mcp`). **Follow-ups:** `accept_note` answers `noteId` where `review_notes` says `note_id`; the editor's menus don't take Home and End; an undone photo's file stays in `images/`
 
 `docs/design.md` §14.4, "Reading notes back": the snapshots a review draft sends or saves (WC-16b's
 `docs/schema/review-notes.schema.json`) open in the editor as a **Notes** list. Each blank and each photo is a
