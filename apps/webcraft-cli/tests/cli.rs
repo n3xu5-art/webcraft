@@ -49,6 +49,7 @@ fn a_page_without_main_exports_with_a_warning() {
     let lonely = Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Lonely".into(),
         lang: "en".into(),
         pages: vec![Page {

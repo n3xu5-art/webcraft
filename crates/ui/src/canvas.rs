@@ -984,6 +984,7 @@ mod tests {
         let mut site = Site {
             fonts: Vec::new(),
             handover: false,
+            host: None,
             name: String::new(),
             lang: "en".into(),
             pages: vec![],

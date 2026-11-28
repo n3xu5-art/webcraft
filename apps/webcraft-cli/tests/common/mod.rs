@@ -100,6 +100,7 @@ pub fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],

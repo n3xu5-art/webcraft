@@ -19,6 +19,7 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Test".into(),
         lang: "en".into(),
         pages: vec![home, about],

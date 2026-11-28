@@ -20,6 +20,7 @@ mod content;
 mod drawing;
 pub mod file;
 mod font;
+mod host;
 mod review;
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
@@ -32,6 +33,8 @@ pub use font::{
     Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS, MAX_SWITCH_LABEL_CHARS, TypeError, family_ok,
     font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok, remember_ok, switch_labels_ok, type_ok, weight_ok,
 };
+
+pub use host::{HostError, HostRef, MAX_ACCOUNT_CHARS, MAX_HOST_ID_CHARS, MAX_HOST_PATH_CHARS, MAX_WORKER_CHARS, host_ref_ok, site_host_ok};
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
 
@@ -63,6 +66,10 @@ pub struct Site {
     /// decide who may change what (`docs/design.md` §14.6); with it off they change nothing.
     #[serde(default, skip_serializing_if = "is_false")]
     pub handover: bool,
+    /// Where the site is published: which provider and its settings that are not secret (`docs/design.md` §14.5).
+    /// Never a credential: those live in the keychain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<HostRef>,
 }
 
 fn is_false(value: &bool) -> bool {

@@ -32,6 +32,7 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -116,6 +117,7 @@ fn drawing() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Drawn".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card], code: None }],

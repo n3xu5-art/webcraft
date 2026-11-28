@@ -14,6 +14,7 @@ fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Code".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code }],

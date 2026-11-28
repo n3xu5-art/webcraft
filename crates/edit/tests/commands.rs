@@ -20,6 +20,7 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Test".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -89,6 +90,7 @@ fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
     let mut doc = Document::new(Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "One".into(),
         lang: "en".into(),
         pages: vec![only],
@@ -264,6 +266,7 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
     let site = Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -334,6 +337,7 @@ mod drawing {
         Document::new(Site {
             fonts: Vec::new(),
             handover: false,
+            host: None,
             name: "Test".into(),
             lang: "en".into(),
             pages: vec![page],
@@ -423,6 +427,7 @@ mod drawing {
         let mut empty = Document::new(Site {
             fonts: Vec::new(),
             handover: false,
+            host: None,
             name: "T".into(),
             lang: "en".into(),
             pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")], code: None }],
@@ -458,6 +463,7 @@ mod drawing {
         let mut doc2 = Document::new(Site {
             fonts: Vec::new(),
             handover: false,
+            host: None,
             name: "Test".into(),
             lang: "en".into(),
             pages: vec![page],

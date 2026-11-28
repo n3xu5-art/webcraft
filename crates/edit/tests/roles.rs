@@ -47,6 +47,7 @@ fn site(handover: bool) -> Site {
     Site {
         fonts: vec![Font { id: "head".into(), name: "Head".into(), families: vec!["Barlow".into()], generic: Generic::SansSerif, files: Vec::new() }],
         handover,
+        host: None,
         name: "Chairs".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![banner, main], code: None }, about],

@@ -10,6 +10,7 @@ fn site(body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Home".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],

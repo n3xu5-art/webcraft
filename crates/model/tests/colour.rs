@@ -12,6 +12,7 @@ fn site(tokens: Vec<Token>, body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Colours".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],

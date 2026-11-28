@@ -98,6 +98,18 @@ impl Document {
         webcraft_export::check(&self.site)
     }
 
+    /// Connects the site to a host, or disconnects it (`None`). Not a command: not undoable, and no tool of an agent
+    /// reaches it; the window's Publish area does, after the person said so. The settings are judged first
+    /// ([`webcraft_model::host_ref_ok`]). It marks the document as changed, since the site file holds the host.
+    pub fn set_host(&mut self, host: Option<webcraft_model::HostRef>) -> Result<(), EditError> {
+        if let Some(host) = &host {
+            webcraft_model::host_ref_ok(host).map_err(|e| EditError::File(webcraft_model::file::FileError::BadHost(e.to_string())))?;
+        }
+        self.site.host = host;
+        self.changed();
+        Ok(())
+    }
+
     /// Opens another page and clears the selection. Not a command: not undoable, and it doesn't
     /// make the document dirty.
     pub fn set_page(&mut self, index: usize) -> Result<(), EditError> {
@@ -163,7 +175,10 @@ impl Document {
 
     /// Puts a snapshot back without marking anything changed.
     pub(crate) fn put(&mut self, snap: Snapshot) {
+        // Where the site is published is not a design edit: undo and redo leave it as it is.
+        let host = self.site.host.take();
         self.site = snap.0;
+        self.site.host = host;
         self.page = snap.1;
         self.selection = snap.2;
     }

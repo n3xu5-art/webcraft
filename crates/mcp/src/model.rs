@@ -278,6 +278,29 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
             ),
         ),
         (
+            "host",
+            json!({
+                "description": "Where the site is published, with the settings that are not secret. Never a credential: those are in the keychain.",
+                "oneOf": [
+                    obj(
+                        json!({"provider": {"const": "folder"}, "id": host_id(), "path": string("The folder, 1 to 4096 characters with no control characters.")}),
+                        &["provider", "id", "path"],
+                        "A folder (any host that syncs a folder).",
+                    ),
+                    obj(
+                        json!({
+                            "provider": {"const": "cloudflare"},
+                            "id": host_id(),
+                            "account": string("The Cloudflare account id: letters and digits, at most 64."),
+                            "worker": string("The Worker's name: 1 to 63 characters of a-z, 0-9 and -, not starting or ending with -.")
+                        }),
+                        &["provider", "id", "account", "worker"],
+                        "One Cloudflare Worker for the site.",
+                    ),
+                ]
+            }),
+        ),
+        (
             "site",
             obj(
                 json!({
@@ -289,12 +312,18 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     "fonts": array(def("font"), ""),
                     "theme": def("theme"),
                     "handover": boolean("Whether the site has been handed over: while it is, each element's and colour's role decides who may change it. Left out or false: roles change nothing."),
+                    "host": def("host"),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
             ),
         ),
     ]
+}
+
+/// The id of a host: names its keychain entries.
+fn host_id() -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]{1,64}$", "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected."})
 }
 
 /// The id of a review mark: unique on its page.

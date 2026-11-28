@@ -192,6 +192,7 @@ pub fn themed_site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Themed".into(),
         lang: "en".into(),
         pages: vec![page("index", "Themed", vec![banner.clone(), main]), page("two", "Two", vec![banner, two])],

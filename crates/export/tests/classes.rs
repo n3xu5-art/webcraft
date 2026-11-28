@@ -14,6 +14,7 @@ fn files(body: Vec<Element>) -> (String, String) {
     let site = Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Classes".into(),
         lang: "en".into(),
         pages: vec![page],

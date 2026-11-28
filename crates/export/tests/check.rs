@@ -28,6 +28,7 @@ fn site(pages: Vec<Page>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Check".into(),
         lang: "en".into(),
         pages,
@@ -407,6 +408,7 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
     let mut site = Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Code".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main_with(vec![heading(1, "Title")])], code: None }],

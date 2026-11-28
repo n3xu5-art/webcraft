@@ -93,6 +93,7 @@ fn page_with(body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        host: None,
         name: "Marks".into(),
         lang: "en".into(),
         pages: vec![Page {

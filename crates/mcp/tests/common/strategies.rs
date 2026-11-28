@@ -192,6 +192,15 @@ fn theme() -> impl Strategy<Value = Theme> {
 }
 
 /// Any site that serialises: not necessarily one a file would open.
+/// A host with settings that pass `host_ref_ok`.
+fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
+    prop_oneof![
+        ("[a-z0-9-]{1,64}", "[a-zA-Z0-9/._ -]{1,80}").prop_map(|(id, path)| webcraft_model::HostRef::Folder { id, path }),
+        ("[a-z0-9-]{1,64}", "[a-f0-9]{32}", "[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?")
+            .prop_map(|(id, account, worker)| webcraft_model::HostRef::Cloudflare { id, account, worker }),
+    ]
+}
+
 pub fn site() -> impl Strategy<Value = Site> {
     (
         text(),
@@ -201,10 +210,12 @@ pub fn site() -> impl Strategy<Value = Site> {
         prop::collection::vec(token(), 0..3),
         theme(),
         any::<bool>(),
+        prop::option::of(host()),
     )
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover)| Site {
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host)| Site {
             fonts: Vec::new(),
             handover,
+            host,
             name,
             lang,
             pages,

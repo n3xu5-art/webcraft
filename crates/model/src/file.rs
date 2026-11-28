@@ -5,13 +5,13 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Site, code_ok, content_ok, drawing_ok, review_ok, tokens_ok, type_ok};
+use crate::{Site, code_ok, content_ok, drawing_ok, review_ok, site_host_ok, tokens_ok, type_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
 /// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free`,
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
-/// `Site::handover` were added: no WebCraft file exists outside this repository yet, every one of
+/// `Site::handover` and (WC-16d) `Site::host` were added: no WebCraft file exists outside this repository yet, every one of
 /// these is optional and left out when empty, so a file without them is byte for byte what it was and
 /// an older file opens unchanged.
 pub const VERSION: u32 = 1;
@@ -55,6 +55,8 @@ pub enum FileError {
     BadType(String),
     /// The site breaks the rules for review marks ([`review_ok`]); holds the sentence.
     BadReview(String),
+    /// The site's host has settings that can't be used ([`site_host_ok`]); holds the sentence.
+    BadHost(String),
 }
 
 impl fmt::Display for FileError {
@@ -70,6 +72,7 @@ impl fmt::Display for FileError {
             FileError::BadCode(why) => write!(f, "the file has code that doesn't follow the rules for code: {why}"),
             FileError::BadType(why) => write!(f, "the file has fonts or text settings that don't make sense: {why}"),
             FileError::BadReview(why) => write!(f, "the file has review marks that don't make sense: {why}"),
+            FileError::BadHost(why) => write!(f, "the file names a host that can't be used: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -115,5 +118,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     code_ok(&file.site).map_err(|e| FileError::BadCode(e.to_string()))?;
     type_ok(&file.site).map_err(|e| FileError::BadType(e.to_string()))?;
     review_ok(&file.site).map_err(|e| FileError::BadReview(e.to_string()))?;
+    site_host_ok(&file.site).map_err(|e| FileError::BadHost(e.to_string()))?;
     Ok(file.site)
 }
