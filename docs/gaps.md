@@ -3277,8 +3277,8 @@ WC-16c, and publishing is WC-16d.
   - both carry the header `X-Review-Key: <gate word>` when there is one.
 
   Hosts implement it: the Cloudflare provider in WC-16d, and n3xu5 in RS-118 to RS-124. n3xu5-rs
-  `docs/design/MEMBER-SITES.md` §8 uses `/_n3xu5/notes` and `/_n3xu5/uploads`, which fits this. Its upload answer,
-  `{"upload": u}`, was asked on 11-28 to become `{"key": …}`.
+  `docs/design/MEMBER-SITES.md` §5.2 and §8 use `/_n3xu5/notes` and `/_n3xu5/uploads` and this contract
+  exactly (aligned 11-28, n3xu5-rs `c87f8d1`).
 - **The snapshot** is published as `docs/schema/review-notes.schema.json`:
 
   ```
