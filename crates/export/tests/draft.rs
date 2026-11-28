@@ -397,8 +397,11 @@ mod served {
         /// Each `POST` to the notes address: its gate header and its body.
         pub notes: Vec<(Option<String>, String)>,
         /// Each `PUT` to the uploads address: the name and note it asked, its gate header, its content type and its body.
-        pub uploads: Vec<(String, String, Option<String>, Option<String>, Vec<u8>)>,
+        pub uploads: Vec<Upload>,
     }
+
+    /// One recorded upload: its name, its note, its gate header, its content type and its body.
+    pub type Upload = (String, String, Option<String>, Option<String>, Vec<u8>);
 
     pub struct Draft {
         /// The path prefix the draft is served under (`/` or `/saved/`) and its files by path.
