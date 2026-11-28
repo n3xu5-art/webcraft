@@ -465,6 +465,37 @@ to use other frameworks." Two journeys, both first-class:
    read as WC-12d reads it. A project WebCraft wrote for React or Solid opens and exports again byte for byte the
    same, except that a layer name that is in no class survives only through the file of the component that
    held it (`Top.jsx` names its element "Top").
+   **As built for Eleventy and Jekyll (WC-14e1):** `open_folder` opens a folder as an Eleventy project when its
+   `package.json` names `@11ty/eleventy` (after the frameworks above) or, when it names none, when an Eleventy config
+   file is at the top (a project WebCraft writes has no `package.json`), and as a Jekyll project when a `_config.yml`
+   or `_config.toml` is at the top. The folder is walked, not a pages folder: Eleventy's pages are the `.njk`,
+   `.liquid` and `.html` files outside `_includes`, `_data`, `_site`, `node_modules` and dot folders (an `.html` file is
+   Liquid unless the config, read as text, holds `htmlTemplateEngine: "njk"`); Jekyll's are the `.html` files outside
+   folders that start with `_`, `vendor`, `node_modules` and dot folders. A Jekyll `.html` file with no front matter is
+   read with no delimiters. Markdown and the other template languages are said once per kind, collections once, and a
+   page that stands for many (`pagination`, or `{{` in its name) is skipped. Each file is read by the same markup reader
+   as Vue, Svelte and Astro, with a `Nunjucks`, `Liquid` or static dialect (`template.rs`). One pass finds every
+   delimited region (`{{ }}`, `{% %}`, Nunjucks' `{# #}`) outside string literals, a second pairs the block tags with a
+   stack and a count of the end tags still to come, so a tag that no end tag closes is a tag of its own and nothing is
+   searched for again; a region, a raw block or a block that never closes, an end tag with no opener, and nesting past
+   256 (blocks and elements together) skip the file with the reason. A region is a unit: the reader's searches (the end
+   of a comment, a tag, a `<script>`) skip regions, and a tag, comment or script that holds half a block is refused. A
+   block is one expression island; if its elements don't balance, the smallest element that holds it is an island as a
+   whole (the whole markup, when that is the top), and the report says so. Setup tags (`set`, `assign`, `extends`,
+   `import`, `from`) before or after the markup are the page's code, between pieces of it they are islands; a comment
+   or raw tag at the edges goes with the markup. Front matter gives `title`, `layout` and, for Eleventy, `permalink` (the
+   one WebCraft writes, `/<page>.html`, is dropped); everything else is reported with its key. The layout of a page is
+   followed when it is a document with one title (`{{ title }}` or `{{ page.title }}`), one content slot (`{{ content }}`,
+   or Nunjucks' `{% block content %}{{ content | safe }}{% endblock %}`), includes of parts that hold no code, and nothing
+   else, through the layouts' own front matter (16 deep, no cycle); otherwise the report names the layout and why and the
+   page is its own markup. A plain `{% include %}` of a file in `_includes/` is followed the same way. A Nunjucks page
+   that `{% extends %}` a layout has the content block as its markup and the rest as its code; its layout is read for the
+   shell (language, stylesheets, title) only, since the page's own code names it and a second copy of what it draws would
+   build twice. The stylesheets are the ones the layouts link, from the top of the folder. A project WebCraft wrote for
+   Eleventy or Jekyll opens and exports again byte for byte the same, and the Eleventy layout now holds
+   `{% block content %}{{ content | safe }}{% endblock %}`, so a page with code that extends it builds with its body.
+   Not done: Hugo and askama (WC-14e2).
+
 5. **Design files and tokens:** tokens in and out as W3C Design Tokens (WC-12e: Tokens Studio,
    Penpot, Style Dictionary); FigCraft documents when its maintainers answer (WC-09).
 

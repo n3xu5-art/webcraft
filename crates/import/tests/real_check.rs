@@ -225,3 +225,100 @@ fn the_astro_fixture_opens_exports_to_astro_builds_and_gives_the_same_text_in_ea
     assert_eq!(got, want, "the exported project builds other text than the original");
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// The files of `from` that `to` doesn't have, copied: what a developer's project holds that WebCraft doesn't write
+/// (an include that takes arguments stays code, and names a file of the project's own).
+fn copy_missing(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("makes the folder");
+    for entry in std::fs::read_dir(from).expect("lists the folder") {
+        let entry = entry.expect("an entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("a type").is_dir() {
+            copy_missing(&entry.path(), &target);
+        } else if !target.exists() {
+            std::fs::copy(entry.path(), target).expect("copies a file");
+        }
+    }
+}
+
+/// Builds the project in `dir` with `engine` (`eleventy` or `jekyll build`) into `_site`, and gives the text of each
+/// of `pages` (paths under `_site`), with the braces the export writes as references decoded and style rules dropped.
+fn site_text(dir: &Path, engine: &[&str], pages: &[&str]) -> Vec<(String, Vec<String>)> {
+    let Some((program, args)) = engine.split_first() else { return Vec::new() };
+    run(dir, program, args);
+    pages
+        .iter()
+        .map(|page| {
+            let html = std::fs::read_to_string(dir.join("_site").join(page)).unwrap_or_else(|e| panic!("the build wrote no {page}: {e}"));
+            let mut plain = String::new();
+            let mut rest = html.as_str();
+            while let Some(start) = rest.find("<style") {
+                plain.push_str(rest.get(..start).unwrap_or(""));
+                rest = rest.get(start..).and_then(|r| r.find("</style>").and_then(|end| r.get(end + 8..))).unwrap_or("");
+            }
+            plain.push_str(rest);
+            ((*page).to_owned(), text_of(&plain.replace("&#123;", "{").replace("&#125;", "}")))
+        })
+        .collect()
+}
+
+/// Opens `fixture`, builds the original and the export to `target` with the engine, and compares the text of each
+/// page: `pages` is each page's file in the original's build, then in the export's.
+fn engine_same_text(fixture: &str, engine: &[&str], program: &str, target: Target, pages: &[(&str, &str)], must_show: &[&str]) {
+    if !wanted() || !have(program) {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `{program}` on the PATH are needed");
+        return;
+    }
+    let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("project-real-{fixture}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let original = work.join("original");
+    copy_folder(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects").join(fixture), &original);
+    let want = site_text(&original, engine, &pages.iter().map(|(a, _)| *a).collect::<Vec<_>>());
+    for text in must_show {
+        assert!(want.iter().any(|(_, t)| t.iter().any(|l| l.contains(text))), "{text:?} in {want:?}");
+    }
+    let (site, _, skipped) = open_folder(&original, |p| std::fs::read_to_string(p).map_err(|e| e.to_string())).expect("opens");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let exported = work.join("exported");
+    webcraft_export::write_target_to(&site, &exported, target).expect("writes the project");
+    if original.join("_includes").is_dir() {
+        copy_missing(&original.join("_includes"), &exported.join("_includes"));
+    }
+    let got = site_text(&exported, engine, &pages.iter().map(|(_, b)| *b).collect::<Vec<_>>());
+    for (((page, _), (_, want)), (_, got)) in pages.iter().zip(&want).zip(&got) {
+        assert_eq!(got, want, "{page:?}: the exported project builds other text than the original");
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+#[ignore = "opens the Eleventy fixture, exports it to Eleventy and builds both with `eleventy`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_eleventy_fixture_opens_exports_to_eleventy_builds_and_gives_the_same_text_in_each_page() {
+    engine_same_text(
+        "eleventy-site",
+        &["eleventy"],
+        "eleventy",
+        Target::Eleventy,
+        &[
+            ("index.html", "index.html"),
+            ("somewhere-else/index.html", "about.html"),
+            ("blog/index.html", "blog.html"),
+            ("blog/post/index.html", "blog-post.html"),
+            ("legacy/index.html", "legacy.html"),
+        ],
+        &["Eleventy fixture", "LOUD", "Inside the pair", "{{ not code }}", "A Liquid page"],
+    );
+}
+
+#[test]
+#[ignore = "opens the Jekyll fixture, exports it to Jekyll and builds both with `jekyll`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_jekyll_fixture_opens_exports_to_jekyll_builds_and_gives_the_same_text_in_each_page() {
+    engine_same_text(
+        "jekyll-site",
+        &["jekyll", "build"],
+        "jekyll",
+        Target::Jekyll,
+        &[("index.html", "index.html"), ("about.html", "about.html"), ("docs/index.html", "docs.html")],
+        &["Jekyll fixture", "Count 3", "Noted", "{{ not code }}", "puts"],
+    );
+}

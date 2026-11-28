@@ -14,7 +14,7 @@ use webcraft_export::{ExportError, OutFile, Styles, export, export_with_map, sit
 use webcraft_model::{Element, IslandSyntax, PageCode, Tag};
 
 mod common;
-use common::{FIRST_SYNTAXES, holds_verbatim, island_site, island_source, page, page_code, paths, site};
+use common::{FIRST_SYNTAXES, have, holds_verbatim, island_site, island_source, page, page_code, paths, run, site, wanted};
 
 /// The syntax of the islands and code a target writes as they are, among the ones [`island_site`] holds.
 fn own(target: Target) -> Option<IslandSyntax> {
@@ -408,4 +408,23 @@ fn vue_writes_braces_of_text_outside_every_v_pre_element_as_references() {
     assert!(!text.contains("v-pre"), "{text}");
     assert!(text.contains("<div>\n        &#123;&#123; x &#125;&#125; &#125; &#123;\n        <b v-if=\"on\">on</b>"), "{text}");
     assert!(!text.contains("{{"), "{text}");
+}
+
+#[test]
+#[ignore = "builds with Eleventy, which must be on the PATH; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_islands_site_exported_to_eleventy_builds_and_shows_the_body_of_its_page_with_code() {
+    if !wanted() || !have("eleventy") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `eleventy` on the PATH are needed");
+        return;
+    }
+    let site = island_site(IslandSyntax::Nunjucks);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("islands-eleventy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    write_target_to(&site, &dir, Target::Eleventy).expect("writes the project");
+    run(&dir, "eleventy", &[]);
+    let built = std::fs::read_to_string(dir.join("_site/index.html")).expect("the build wrote index.html");
+    // The page extends the layout and fills its content block: the body shows (it was empty).
+    assert!(built.contains("Island site"), "{built}");
+    assert!(built.contains("Shared header"), "{built}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

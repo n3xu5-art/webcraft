@@ -7,7 +7,7 @@ title: Home
 <p>Count {{ count }}</p>
 {% capture shout %}loud{% endcapture %}
 <ul class="list">
-  {% for item in "One,Two" | split: "," %}<li>{{ item }}</li>{% endfor %}
+  {% assign items = "One,Two" | split: "," %}{% for item in items %}<li>{{ item }}</li>{% endfor %}
 </ul>
 {% include note.html text="Noted" %}
 {% raw %}<p>{{ not code }}</p>{% endraw %}
