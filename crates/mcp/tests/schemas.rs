@@ -85,6 +85,17 @@ fn what_is_not_a_command_or_a_file_is_refused() {
         json!({"command": "delete"}),
         json!({"command": "delete", "path": [-1]}),
         json!({"command": "delete", "path": [0], "extra": 1}),
+        // The designer's say-so is not part of what an agent may send.
+        json!({"command": "setHandover", "on": false, "designer": true}),
+        json!({"command": "setRole", "path": [0], "role": "free", "designer": true}),
+        json!({"command": "setTokenRole", "id": "brand", "role": "free", "designer": true}),
+        json!({"command": "setRole", "path": [0], "role": "secret"}),
+        json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": "Bad Id", "label": "x"}}),
+        json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": "ok", "label": ""}}),
+        json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "ask", "id": "ok", "question": "x"}, "extra": 1}),
+        json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "slot", "id": "ok", "label": "x", "ratio": [0, 3]}}),
+        json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "slot", "id": "ok", "label": "x", "ratio": [1, 2, 3]}}),
+        json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "shout", "label": "x"}}),
         json!({"command": "delete", "path": "0"}),
         json!({"command": "setWidth", "path": [0], "length": {"type": "px"}}),
         json!({"command": "setWidth", "path": [0], "length": {"type": "em", "value": 1}}),
@@ -134,5 +145,66 @@ proptest! {
         let value = serde_json::to_value(&file).expect("serialises");
         let checked = validate(&file_schema(), &value);
         prop_assert!(checked.is_ok(), "{checked:?} for {value}");
+    }
+}
+
+#[test]
+fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
+    let cmd = command_schema();
+    let good = [
+        json!({"command": "setReviewMark", "path": [1, 2], "mark": {"kind": "fill", "id": "phone", "label": "Your phone number"}}),
+        json!({"command": "setReviewMark", "path": [1], "mark": {"kind": "ask", "id": "q-1", "question": "When are you open?"}}),
+        json!({"command": "setReviewMark", "path": [1], "mark": {"kind": "note", "label": "Comment on this"}}),
+        json!({"command": "setReviewMark", "path": [1], "mark": {"kind": "slot", "id": "logo", "label": "Your logo", "ratio": [16, 9]}}),
+        json!({"command": "setReviewMark", "path": [1], "mark": {"kind": "slot", "id": "logo", "label": "Your logo", "ratio": null}}),
+        json!({"command": "setReviewMark", "path": [1], "mark": null}),
+        json!({"command": "setRole", "path": [0], "role": "content"}),
+        json!({"command": "setTokenRole", "id": "brand", "role": "locked"}),
+        json!({"command": "setHandover", "on": true}),
+    ];
+    for value in good {
+        validate(&cmd, &value).unwrap_or_else(|why| panic!("{value}: {why}"));
+        serde_json::from_value::<Command>(value).expect("reads");
+    }
+    let edge = |id: String, label: String| json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": id, "label": label}});
+    assert!(validate(&cmd, &edge("a".repeat(64), "x".repeat(500))).is_ok(), "the limits themselves are allowed");
+    assert!(validate(&cmd, &edge("a".repeat(65), "x".into())).is_err());
+    assert!(validate(&cmd, &edge("a".into(), "x".repeat(501))).is_err());
+}
+
+/// An agent speaks JSON and the schema it is shown has no designer flag; and whatever JSON it sends, a
+/// command that carries one is read without it, so the document refuses it while the design is kept.
+#[test]
+fn an_agents_command_can_never_carry_the_designers_flag() {
+    let cmd = command_schema();
+    let Value::Array(commands) = &cmd["oneOf"] else { panic!("the schema is a list of commands") };
+    for command in commands {
+        let name = command["properties"]["command"]["const"].as_str().unwrap_or_default();
+        assert!(command["properties"].get("designer").is_none(), "{name} offers a designer flag");
+        assert_eq!(command["additionalProperties"], json!(false), "{name} accepts fields it doesn't list");
+    }
+    let text = serde_json::to_string(&cmd).expect("json");
+    assert!(!text.contains("\"designer\":{"), "a property called designer is in the schema");
+
+    let handed_over = |roles: bool| {
+        let mut site = slice_site();
+        site.handover = true;
+        if roles {
+            site.pages[0].body[0].role = webcraft_model::Role::Locked;
+        }
+        webcraft_edit::Document::new(site)
+    };
+    for sent in [
+        json!({"command": "setHandover", "on": false, "designer": true}),
+        json!({"command": "setRole", "path": [0], "role": "free", "designer": true}),
+        json!({"command": "setTokenRole", "id": "ink", "role": "free", "designer": true}),
+    ] {
+        let read: Command = serde_json::from_value(sent.clone()).expect("a command that parses");
+        let mut doc = handed_over(true);
+        let before = doc.site().clone();
+        let err = doc.apply(read).expect_err("an agent unlocked the design");
+        assert!(matches!(err, webcraft_edit::EditError::Protected(_)) || matches!(err, webcraft_edit::EditError::NoToken(_)), "{sent}: {err}");
+        assert_eq!(doc.site(), &before, "{sent} changed the site");
+        assert!(doc.site().handover);
     }
 }

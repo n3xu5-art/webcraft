@@ -379,3 +379,26 @@ fn the_title_says_while_agents_are_connected() {
     harness.state_mut().set_agents_connected(false);
     assert_eq!(harness.state().title(), plain);
 }
+
+/// An agent's `apply` goes to the document like any command, and the designer's say-so is not something it can
+/// send: a handed-over design stays as it was, and the refusal is a sentence for the person watching.
+#[test]
+fn an_agent_cannot_unlock_a_handed_over_design_through_apply() {
+    let (mut harness, _log) = editor();
+    let mut site = slice_site();
+    site.handover = true;
+    site.pages[0].body[0].role = webcraft_model::Role::Locked;
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.run();
+    for sent in [
+        json!({"command": "setHandover", "on": false, "designer": true}),
+        json!({"command": "setRole", "path": [0], "role": "free", "designer": true}),
+        json!({"command": "setStyle", "path": [0], "style": {"fontSize": 40}}),
+    ] {
+        let why = call(&mut harness, "apply", json!({"commands": [sent.clone()]})).unwrap_err();
+        assert!(why.contains("designer") && why.contains("nothing was changed"), "{sent}: {why}");
+        assert!(harness.state().document().site().handover, "{sent} took the handover back");
+        assert_eq!(harness.state().document().site().pages[0].body[0].role, webcraft_model::Role::Locked, "{sent} unlocked the header");
+        assert_eq!(harness.state().document().site().pages[0].body[0].style.font_size, None, "{sent} restyled it");
+    }
+}

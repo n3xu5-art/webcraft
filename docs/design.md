@@ -778,6 +778,23 @@ browsable on an admin page. It works because it asks nothing technical of the re
 - **Opening the prototype's pages** reads those hooks back as marks, so two client drafts open
   in WebCraft with their questions intact.
 
+**As built (WC-16a).** In `webcraft-model`: `Element.review: Option<ReviewMark>` (`Fill`, `Ask`, `Note`, `Slot`, JSON
+tag `kind`, camelCase), left out of the file when empty.
+- **Bounds are refused, placement is checked.** An id (1–64 of `a-z`, `0-9`, `-`), a label or question (1–500
+  characters, plain text, not only spaces; only a question may have line breaks), a slot's shape (both sides
+  above 0) and an id used twice on a page are refused by `review_ok`, so by opening a file, saving one, and
+  `Document::apply`. Where a mark sits is a check problem (`Problem::MarkMisplaced`) rather than a refusal,
+  because it changes as a page is written: a blank needs text, a slot needs an image or an element with no text,
+  a question has nothing inside it, a comment goes on a section, header, footer, main, article, aside, nav or
+  box. A question is not walked by the check, so what is inside it counts for nothing.
+- **Commands:** `SetReviewMark { path, mark }`; the schemas list them with these limits.
+- **Live export:** no class, attribute or rule for any mark or role, in any target. An element with an `Ask` mark,
+  and what is inside it, is not built at all; `targets::Report.left_out` lists each one ("a question for the
+  client, not published"), and `webcraft-cli export` prints them as warnings. Every golden is unchanged.
+- **The file version stays 1,** as for WC-14b1 and WC-15a: every new field is optional and left out when empty, so
+  an older file opens unchanged. An older program that opens a file with roles would ignore them; there is no such
+  file outside this repository yet.
+
 ### 14.4 The review build, and notes coming back
 
 - **The review build** is the site exported with the marks, a gate page (a shared word, which is theater, not
@@ -861,6 +878,30 @@ browsable on an admin page. It works because it asks nothing technical of the re
   - **Answers in plain words:** tool results carry a sentence for the person.
 - **Simple mode** in the editor, for the client: pages, the canvas, the text and picture properties, Notes, and a
   Publish panel (draft link, approve, versions). Nothing else shows unless asked for.
+
+**As built (WC-16a).** `Element.role` and `Token.role` are `Free` (the default, left out of the file), `Content` or
+`Locked`; `Site.handover` turns them on. With it off nothing is judged. With it on, `Document::apply` judges every
+command against the roles of what it changes before changing anything (`crates/edit/src/roles.rs` is the one place):
+- **Roles don't pass down.** A locked element has its own data locked and so does its list of children (nothing is
+  added to it, taken out or moved in it); what is inside has the role it was given. The page itself has no role.
+- **Content** may change its text, an image's source and alt text, and a link's target (`SetText`, and `SetTag` to
+  another image or link); anything else is refused. A content colour has no words, so it is as locked as a locked one.
+- **Removing, moving or copying** an element that is, or holds, anything but free is refused, as is adding anything
+  that carries a role, so a command can't bring a new role in. A page that holds a protected element can't be
+  removed; a page a locked link points to can't be renamed; a colour or font a protected element uses can't be
+  renamed. Redrawing a drawing (`Unlayout`, `ApplyProposal`, `SetLayout` out of a drawing) needs every child free.
+- **Roles and the handover are the designer's to set.** `SetRole`, `SetTokenRole` and `SetHandover` carry
+  `designer: bool`, refused while the site is handed over unless it is true (handing a site over, from off to on,
+  needs nothing). **The flag is `#[serde(skip)]`:** it is never written to or read from JSON, so a command that comes
+  through MCP, `webcraft-cli apply` or a file always has it false, and only code that builds the command itself, as
+  the editor will for the person at the window, can set it. The command schema doesn't list it.
+- **Undo can't reach past it.** A `SetRole`, `SetTokenRole` or `SetHandover` that applies while the site is, or
+  becomes, handed over empties the undo history, so nobody can undo the designer's say-so.
+- **Refusals are sentences for the client,** such as "\u201cHero\u201d is part of the design and is locked; ask the
+  designer to change it." (`EditError::Protected`).
+- **Not judged:** commands about the whole site, which have no role: the page theme, fonts (other than renaming one a
+  protected element uses), breakpoints, the site's name and language, and a page's code. Whether they should be is
+  for the reviewer of this brief to say.
 
 ### 14.7 Order
 
