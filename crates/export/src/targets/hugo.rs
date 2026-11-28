@@ -1,6 +1,6 @@
 //! Hugo (Go templates). Writes:
 //!
-//! - `hugo.toml`: the title, the language, `disableHugoGeneratorInject` (Hugo adds a generator
+//! - `hugo.toml`: the title, the language (`locale`: Hugo 0.158 deprecated `languageCode`), `disableHugoGeneratorInject` (Hugo adds a generator
 //!   `meta` otherwise: found by a real build; every element is the designer's), `uglyURLs = true` (so `content/about.html` builds to
 //!   `about.html`), the page kinds a plain site has none of turned off, and the permission to read
 //!   HTML content, which Hugo denies by default;
@@ -35,7 +35,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     let config = [
         "title = ",
         &quoted(&ir.name),
-        "\nlanguageCode = ",
+        "\nlocale = ",
         &quoted(&ir.lang),
         "\nuglyURLs = true\ndisableHugoGeneratorInject = true\ndisableKinds = [\"404\", \"robotstxt\", \"rss\", \"section\", \"sitemap\", \"taxonomy\", \"term\"]\n\n[security]\n  allowContent = ['! ^text/org$']\n",
     ]
