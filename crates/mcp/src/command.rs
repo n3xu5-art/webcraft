@@ -160,6 +160,30 @@ pub fn command_schema() -> Value {
             &["path", "proposal"],
             "Replaces a drawing with a reflow proposal.",
         ),
+        command(
+            "setReviewMark",
+            json!({"path": p(), "mark": nullable(def("reviewMark"))}),
+            &["path"],
+            "Sets the review mark of an element (a blank to fill, a question, a section to comment on, a slot for a picture), or clears it with null.",
+        ),
+        command(
+            "setRole",
+            json!({"path": p(), "role": def("role")}),
+            &["path", "role"],
+            "Sets who may change an element once the site is handed over. While it is, only the designer at the window can do this: it is refused here.",
+        ),
+        command(
+            "setTokenRole",
+            json!({"id": string("The colour."), "role": def("role")}),
+            &["id", "role"],
+            "Sets who may change a colour once the site is handed over. While it is, only the designer at the window can do this: it is refused here.",
+        ),
+        command(
+            "setHandover",
+            json!({"on": crate::parts::boolean("True hands the site over: roles then decide who may change what. False takes it back.")}),
+            &["on"],
+            "Hands the site over or takes it back. Once handed over, only the designer at the window can take it back: it is refused here.",
+        ),
     ];
     let mut defs_list = model_defs();
     defs_list.extend(proposal_defs());

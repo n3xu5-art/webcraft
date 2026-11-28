@@ -20,7 +20,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
         (
             "token",
             obj(
-                json!({"id": string("a-z, 0-9 and -, as a page name."), "name": string("What the editor shows."), "light": def("colour"), "dark": nullable(def("colour"))}),
+                json!({"id": string("a-z, 0-9 and -, as a page name."), "name": string("What the editor shows."), "light": def("colour"), "dark": nullable(def("colour")), "role": def("role")}),
                 &["id", "name", "light"],
                 "A colour chosen once and used by id.",
             ),
@@ -214,6 +214,8 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     "at": json!({"type": "object", "additionalProperties": def("overrides"), "description": "Overrides from a breakpoint up, by breakpoint id."}),
                     "children": array(def("element"), ""),
                     "drawn": nullable(def("rect")),
+                    "review": nullable(def("reviewMark")),
+                    "role": def("role"),
                 }),
                 &["tag", "name", "layout", "width", "height", "style", "at", "children"],
                 "One element of a page.",
@@ -226,6 +228,46 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 &["slug", "title", "body"],
                 "One HTML file.",
             ),
+        ),
+        (
+            "role",
+            one_of_strings(
+                &["free", "content", "locked"],
+                "Who may change an element or a colour once the site is handed over. free (the default, left out of the file): anyone. content: its words, pictures and links, and nothing else; for a colour, the same as locked. locked: nothing, and nothing added to it, taken out of it or moved in it.",
+            ),
+        ),
+        (
+            "reviewMark",
+            one_of(vec![
+                mark(
+                    "fill",
+                    json!({"id": mark_id(), "label": mark_text("What the client is asked to fill in.")}),
+                    &["id", "label"],
+                    "A blank to fill: the element's text is a guess to confirm or replace. Sits on an element with text.",
+                ),
+                mark(
+                    "ask",
+                    json!({"id": mark_id(), "question": mark_text("The question to the client; line breaks are allowed.")}),
+                    &["id", "question"],
+                    "A question to the client. The element holds it, has no children, and is left out of the live site.",
+                ),
+                mark(
+                    "note",
+                    json!({"label": mark_text("What the comment button says.")}),
+                    &["label"],
+                    "A section the client may comment on. Sits on a header, footer, main, section, article, aside, nav or div.",
+                ),
+                mark(
+                    "slot",
+                    json!({
+                        "id": mark_id(),
+                        "label": mark_text("What the client is asked to supply."),
+                        "ratio": nullable(json!({"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}, "minItems": 2, "maxItems": 2, "description": "The shape asked for: width, then height, each at least 1."})),
+                    }),
+                    &["id", "label"],
+                    "A place for a picture or video. Sits on an image or an element with no text.",
+                ),
+            ]),
         ),
         (
             "breakpoint",
@@ -246,10 +288,33 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     "tokens": array(def("token"), ""),
                     "fonts": array(def("font"), ""),
                     "theme": def("theme"),
+                    "handover": boolean("Whether the site has been handed over: while it is, each element's and colour's role decides who may change it. Left out or false: roles change nothing."),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
             ),
         ),
     ]
+}
+
+/// The id of a review mark: unique on its page.
+fn mark_id() -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]{1,64}$", "description": "1 to 64 characters of a-z, 0-9 and -, unique on its page."})
+}
+
+/// The words of a review mark.
+fn mark_text(desc: &str) -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": 500, "description": format!("1 to 500 characters of plain text, not only spaces. {desc}")})
+}
+
+/// One kind of review mark: `{"kind": name, ...}`.
+fn mark(kind: &str, props: Value, required: &[&str], desc: &str) -> Value {
+    let mut all = serde_json::Map::new();
+    all.insert("kind".to_owned(), crate::parts::constant(kind));
+    if let Value::Object(own) = props {
+        all.extend(own);
+    }
+    let mut required: Vec<&str> = required.to_vec();
+    required.insert(0, "kind");
+    obj(Value::Object(all), &required, desc)
 }

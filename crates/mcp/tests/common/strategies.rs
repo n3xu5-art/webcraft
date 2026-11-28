@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use webcraft_edit::Command;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Colour, Direction, Element, Grid, Href, IslandSyntax, Layout, Length, Overrides, Page, PageCode, Paint, Rect, Scope,
-    Site, Stack, Style, Tag, Theme, Token, Track,
+    Align, Alt, Breakpoint, Colour, Direction, Element, Grid, Href, IslandSyntax, Layout, Length, Overrides, Page, PageCode, Paint, Rect, ReviewMark,
+    Role, Scope, Site, Stack, Style, Tag, Theme, Token, Track,
 };
 use webcraft_reflow::{Item, Note, Proposal};
 
@@ -127,19 +127,38 @@ fn page_code() -> impl Strategy<Value = PageCode> {
     (syntax(), text()).prop_map(|(syntax, source)| PageCode { syntax, source })
 }
 
+pub fn role() -> impl Strategy<Value = Role> {
+    prop::sample::select(vec![Role::Free, Role::Content, Role::Locked])
+}
+
+/// A review mark the schema accepts: ids and words within their limits (whether a mark sits on a
+/// fitting element is the check's business, and ids unique on a page the document's).
+pub fn mark() -> impl Strategy<Value = ReviewMark> {
+    let id = || "[a-z0-9-]{1,12}";
+    let words = || "[a-zA-Z0-9 ?.,]{1,40}";
+    prop_oneof![
+        (id(), words()).prop_map(|(id, label)| ReviewMark::Fill { id, label }),
+        (id(), words()).prop_map(|(id, question)| ReviewMark::Ask { id, question }),
+        words().prop_map(|label| ReviewMark::Note { label }),
+        (id(), words(), prop::option::of((1..=u16::MAX, 1..=u16::MAX))).prop_map(|(id, label, ratio)| ReviewMark::Slot { id, label, ratio }),
+    ]
+}
+
 pub fn element() -> impl Strategy<Value = Element> {
-    let leaf = (tag(), text(), prop::option::of(text()), layout(), length(), length(), style(), prop::option::of(rect())).prop_map(
-        |(tag, name, text, layout, width, height, style, drawn)| {
-            let mut e = Element::new(tag, name);
-            e.text = text;
-            e.layout = layout;
-            e.width = width;
-            e.height = height;
-            e.style = style;
-            e.drawn = drawn;
-            e
-        },
-    );
+    let leaf =
+        (tag(), text(), prop::option::of(text()), layout(), length(), length(), style(), prop::option::of(rect()), prop::option::of(mark()), role())
+            .prop_map(|(tag, name, text, layout, width, height, style, drawn, review, role)| {
+                let mut e = Element::new(tag, name);
+                e.text = text;
+                e.layout = layout;
+                e.width = width;
+                e.height = height;
+                e.style = style;
+                e.drawn = drawn;
+                e.review = review;
+                e.role = role;
+                e
+            });
     leaf.prop_recursive(3, 24, 4, |inner| {
         (inner.clone(), prop::collection::vec(inner, 0..4), prop::collection::btree_map("[a-z]{1,4}", overrides(), 0..2)).prop_map(
             |(mut e, children, at)| {
@@ -165,13 +184,7 @@ fn breakpoint() -> impl Strategy<Value = Breakpoint> {
 }
 
 fn token() -> impl Strategy<Value = Token> {
-    (text(), text(), colour(), prop::option::of(colour())).prop_map(|(id, name, light, dark)| Token {
-        id,
-        name,
-        light,
-        dark,
-        role: Default::default(),
-    })
+    (text(), text(), colour(), prop::option::of(colour()), role()).prop_map(|(id, name, light, dark, role)| Token { id, name, light, dark, role })
 }
 
 fn theme() -> impl Strategy<Value = Theme> {
@@ -180,10 +193,18 @@ fn theme() -> impl Strategy<Value = Theme> {
 
 /// Any site that serialises: not necessarily one a file would open.
 pub fn site() -> impl Strategy<Value = Site> {
-    (text(), text(), prop::collection::vec(page(), 0..3), prop::collection::vec(breakpoint(), 0..3), prop::collection::vec(token(), 0..3), theme())
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme)| Site {
+    (
+        text(),
+        text(),
+        prop::collection::vec(page(), 0..3),
+        prop::collection::vec(breakpoint(), 0..3),
+        prop::collection::vec(token(), 0..3),
+        theme(),
+        any::<bool>(),
+    )
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover)| Site {
             fonts: Vec::new(),
-            handover: false,
+            handover,
             name,
             lang,
             pages,
@@ -254,5 +275,9 @@ pub fn command() -> impl Strategy<Value = Command> {
     all.push((path(), text(), group()).prop_map(|(path, source, group)| Command::SetIsland { path, source, group }).boxed());
     all.push((index(), prop::option::of(page_code()), group()).prop_map(|(page, code, group)| Command::SetPageCode { page, code, group }).boxed());
     all.push((path(), proposal()).prop_map(|(path, proposal)| Command::ApplyProposal { path, proposal }).boxed());
+    all.push((path(), prop::option::of(mark())).prop_map(|(path, mark)| Command::SetReviewMark { path, mark }).boxed());
+    all.push((path(), role()).prop_map(|(path, role)| Command::SetRole { path, role, designer: false }).boxed());
+    all.push((text(), role()).prop_map(|(id, role)| Command::SetTokenRole { id, role, designer: false }).boxed());
+    all.push(any::<bool>().prop_map(|on| Command::SetHandover { on, designer: false }).boxed());
     proptest::strategy::Union::new(all)
 }

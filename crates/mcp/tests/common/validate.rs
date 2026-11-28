@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 const COLOUR_PATTERN: &str = "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$";
+const MARK_ID_PATTERN: &str = "^[a-z0-9-]{1,64}$";
 
 /// Whether `instance` is valid against the schema `root` (a whole schema with its `$defs`).
 pub fn validate(root: &Value, instance: &Value) -> Result<(), String> {
@@ -41,6 +42,14 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                     return Err(format!("{at}: not one of {rule}"));
                 }
             }
+            "pattern" if rule == MARK_ID_PATTERN => {
+                let ok = v
+                    .as_str()
+                    .is_some_and(|s| (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+                if !ok {
+                    return Err(format!("{at}: not a review mark id"));
+                }
+            }
             "pattern" => {
                 if rule != COLOUR_PATTERN {
                     return Err(format!("the validator does not know the pattern {rule}"));
@@ -51,6 +60,15 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                     .is_some_and(|h| matches!(h.len(), 6 | 8) && h.bytes().all(|b| b.is_ascii_hexdigit()));
                 if !ok {
                     return Err(format!("{at}: not a colour"));
+                }
+            }
+            "minLength" | "maxLength" => {
+                if let Some(s) = v.as_str() {
+                    let bound = rule.as_u64().ok_or("bad bound")?;
+                    let len = s.chars().count() as u64;
+                    if (key == "minLength" && len < bound) || (key == "maxLength" && len > bound) {
+                        return Err(format!("{at}: {len} characters against {key} {bound}"));
+                    }
                 }
             }
             "minimum" | "maximum" => {
