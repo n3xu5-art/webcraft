@@ -6,15 +6,19 @@ the logo, mono labels, and cards that read like spec plates.
 
 - `blueprint.webcraft` is the preset: a site to start from. Open it in WebCraft, or run
   `webcraft-cli export presets/blueprint/blueprint.webcraft <folder>`.
-- `demo/` is what export writes for it today. Open `demo/index.html` with the system set to light,
-  then to dark. A test (`crates/export/tests/presets.rs`) keeps the demo equal to what export writes
-  and checks contrast in both modes.
+- `demo/` is what export writes for it today. Run `just preset-fonts` once to fetch its font files
+  into `demo/fonts/` (they stay out of the repository), then open `demo/index.html` with the system
+  set to light, then to dark, and try the switch in the top bar. A test
+  (`crates/export/tests/presets.rs`) keeps the demo equal to what export writes and checks contrast
+  in both modes.
 
 ## What the preset holds now
 
-WebCraft's theme is colour tokens with a light and a dark value, and the page and text paints
-(`docs/design.md` §9). Blueprint uses exactly that: the tokens below, the theme `paper` behind
-`ink`, and one breakpoint (`wide`, 900 px) where the three-up grids and the two-column hero open.
+Colour tokens with a light and a dark value and the page and text paints (`docs/design.md` §9);
+fonts, text properties and the light/dark switch (§13). Blueprint uses: the tokens below, the
+theme `paper` behind `ink` in the body font at line height 1.6, the four fonts and their type
+below, a switch in the top bar that saves the reader's choice under `blueprint:theme`, and one
+breakpoint (`wide`, 900 px) where the three-up grids and the two-column hero open.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
@@ -40,13 +44,14 @@ WebCraft's theme is colour tokens with a light and a dark value, and the page an
 Tokens marked "not drawn yet" are in the file so the look is whole; export writes only the tokens a
 page uses.
 
-## What the look also needs (not in the model yet)
+## The whole look
 
-The rest of the look is specified here so it isn't lost. Each needs a model change first (brief
-WC-15 in `docs/gaps.md`); until then the preset shows the colours, the layout and the type sizes.
+The look is specified here so it isn't lost. The type and the light/dark switch are held; the
+components below need a model change first (brief WC-15 in `docs/gaps.md`: edges, patterns,
+decoration).
 
-**Type.** Four roles, all under the SIL Open Font License, whose files would come from
-craft-fonts:
+**Type** (held). Four fonts, all under the SIL Open Font License; their files are fetched by
+`just preset-fonts` from google/fonts at a pinned commit (they aren't in craft-fonts yet):
 
 | Role | Family | Fallback | Where |
 |---|---|---|---|
@@ -82,7 +87,7 @@ craft-fonts:
   shadow in `mark` behind a photo; bullets as a `mark` "▸"; dashed `line` rules between rows of a
   spec list.
 
-**Light, dark and the override.** With nothing chosen the page follows the system setting. A
+**Light, dark and the override** (held: the switch, `Theme.remember`). With nothing chosen the page follows the system setting. A
 button in the top bar ("Dark mode" / "Blueprint mode") sets `data-theme="light"` or `"dark"` on the
 root element and saves the choice in `localStorage`; a one-line script in `<head>` reads it back
 before the first paint so the page never flashes the other mode. The stylesheet writes the dark

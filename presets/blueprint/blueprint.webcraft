@@ -66,7 +66,11 @@
                 "style": {
                   "background": null,
                   "color": null,
-                  "fontSize": 23
+                  "fontSize": 23,
+                  "font": "stencil",
+                  "weight": 400,
+                  "letterSpacing": 0.04,
+                  "case": "upper"
                 },
                 "at": {},
                 "children": []
@@ -124,7 +128,11 @@
                     "style": {
                       "background": null,
                       "color": null,
-                      "fontSize": null
+                      "fontSize": null,
+                      "font": "head",
+                      "weight": 600,
+                      "letterSpacing": 0.1,
+                      "case": "upper"
                     },
                     "at": {},
                     "children": [
@@ -290,6 +298,41 @@
                     ]
                   }
                 ]
+              },
+              {
+                "tag": {
+                  "type": "modeSwitch",
+                  "value": {
+                    "toDark": "Dark mode",
+                    "toLight": "Blueprint mode"
+                  }
+                },
+                "name": "Mode switch",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": {
+                    "token": "panel-2"
+                  },
+                  "color": {
+                    "token": "panel-ink"
+                  },
+                  "fontSize": null,
+                  "font": "mono",
+                  "weight": 500,
+                  "letterSpacing": 0.1,
+                  "case": "upper"
+                },
+                "at": {},
+                "children": []
               }
             ]
           },
@@ -462,7 +505,11 @@
                           "color": {
                             "token": "accent"
                           },
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "font": "mono",
+                          "weight": 500,
+                          "letterSpacing": 0.12,
+                          "case": "upper"
                         },
                         "at": {},
                         "children": []
@@ -486,7 +533,12 @@
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": 64
+                          "fontSize": 64,
+                          "font": "head",
+                          "weight": 700,
+                          "letterSpacing": 0.01,
+                          "case": "upper",
+                          "lineHeight": 1.05
                         },
                         "at": {},
                         "children": []
@@ -579,7 +631,11 @@
                               "color": {
                                 "token": "accent-ink"
                               },
-                              "fontSize": null
+                              "fontSize": null,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.08,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -608,7 +664,11 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": null
+                              "fontSize": null,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.08,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -698,7 +758,11 @@
                           "color": {
                             "token": "panel-muted"
                           },
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "font": "mono",
+                          "weight": 500,
+                          "letterSpacing": 0.1,
+                          "case": "upper"
                         },
                         "at": {},
                         "children": []
@@ -762,7 +826,11 @@
                       "color": {
                         "token": "mark"
                       },
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "font": "mono",
+                      "weight": 500,
+                      "letterSpacing": 0.12,
+                      "case": "upper"
                     },
                     "at": {},
                     "children": []
@@ -786,7 +854,12 @@
                     "style": {
                       "background": null,
                       "color": null,
-                      "fontSize": 48
+                      "fontSize": 48,
+                      "font": "head",
+                      "weight": 700,
+                      "letterSpacing": 0.01,
+                      "case": "upper",
+                      "lineHeight": 1.05
                     },
                     "at": {},
                     "children": []
@@ -939,7 +1012,11 @@
                               "color": {
                                 "token": "mark"
                               },
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "font": "mono",
+                              "weight": 500,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -963,7 +1040,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -1052,7 +1134,11 @@
                               "color": {
                                 "token": "mark"
                               },
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "font": "mono",
+                              "weight": 500,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -1076,7 +1162,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -1165,7 +1256,11 @@
                               "color": {
                                 "token": "mark"
                               },
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "font": "mono",
+                              "weight": 500,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -1189,7 +1284,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -1280,7 +1380,11 @@
                       "color": {
                         "token": "mark"
                       },
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "font": "mono",
+                      "weight": 500,
+                      "letterSpacing": 0.12,
+                      "case": "upper"
                     },
                     "at": {},
                     "children": []
@@ -1304,7 +1408,12 @@
                     "style": {
                       "background": null,
                       "color": null,
-                      "fontSize": 48
+                      "fontSize": 48,
+                      "font": "head",
+                      "weight": 700,
+                      "letterSpacing": 0.01,
+                      "case": "upper",
+                      "lineHeight": 1.05
                     },
                     "at": {},
                     "children": []
@@ -1434,7 +1543,11 @@
                               "color": {
                                 "token": "accent-ink"
                               },
-                              "fontSize": 15
+                              "fontSize": 15,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -1458,7 +1571,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -1549,7 +1667,11 @@
                               "color": {
                                 "token": "accent-ink"
                               },
-                              "fontSize": 15
+                              "fontSize": 15,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -1573,7 +1695,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -1664,7 +1791,11 @@
                               "color": {
                                 "token": "accent-ink"
                               },
-                              "fontSize": 15
+                              "fontSize": 15,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -1688,7 +1819,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -1800,7 +1936,7 @@
                         "tag": {
                           "type": "p"
                         },
-                        "name": "",
+                        "name": "Quote text",
                         "text": "“Measure twice, sign off once.”",
                         "layout": {
                           "type": "flow"
@@ -1814,7 +1950,11 @@
                         "style": {
                           "background": null,
                           "color": null,
-                          "fontSize": 24
+                          "fontSize": 24,
+                          "font": "head",
+                          "weight": 600,
+                          "letterSpacing": 0.01,
+                          "lineHeight": 1.3
                         },
                         "at": {},
                         "children": []
@@ -1878,7 +2018,11 @@
                       "color": {
                         "token": "mark"
                       },
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "font": "mono",
+                      "weight": 500,
+                      "letterSpacing": 0.12,
+                      "case": "upper"
                     },
                     "at": {},
                     "children": []
@@ -1902,7 +2046,12 @@
                     "style": {
                       "background": null,
                       "color": null,
-                      "fontSize": 48
+                      "fontSize": 48,
+                      "font": "head",
+                      "weight": 700,
+                      "letterSpacing": 0.01,
+                      "case": "upper",
+                      "lineHeight": 1.05
                     },
                     "at": {},
                     "children": []
@@ -1951,7 +2100,10 @@
                           "color": {
                             "token": "muted"
                           },
-                          "fontSize": 14
+                          "fontSize": 14,
+                          "font": "mono",
+                          "weight": 500,
+                          "letterSpacing": 0.08
                         },
                         "at": {},
                         "children": []
@@ -2021,7 +2173,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2047,7 +2202,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2073,7 +2231,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2147,7 +2308,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2247,7 +2411,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2347,7 +2514,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2447,7 +2617,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2547,7 +2720,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2647,7 +2823,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2747,7 +2926,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2847,7 +3029,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -2947,7 +3132,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3047,7 +3235,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3147,7 +3338,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3247,7 +3441,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3347,7 +3544,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3447,7 +3647,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3547,7 +3750,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3647,7 +3853,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3747,7 +3956,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3847,7 +4059,10 @@
                                 "style": {
                                   "background": null,
                                   "color": null,
-                                  "fontSize": null
+                                  "fontSize": null,
+                                  "font": "mono",
+                                  "weight": 500,
+                                  "letterSpacing": 0.08
                                 },
                                 "at": {},
                                 "children": []
@@ -3969,7 +4184,11 @@
                       "color": {
                         "token": "accent"
                       },
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "font": "mono",
+                      "weight": 500,
+                      "letterSpacing": 0.12,
+                      "case": "upper"
                     },
                     "at": {},
                     "children": []
@@ -3993,7 +4212,12 @@
                     "style": {
                       "background": null,
                       "color": null,
-                      "fontSize": 48
+                      "fontSize": 48,
+                      "font": "head",
+                      "weight": 700,
+                      "letterSpacing": 0.01,
+                      "case": "upper",
+                      "lineHeight": 1.05
                     },
                     "at": {},
                     "children": []
@@ -4146,7 +4370,11 @@
                               "color": {
                                 "token": "accent"
                               },
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "font": "mono",
+                              "weight": 500,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -4170,7 +4398,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -4259,7 +4492,11 @@
                               "color": {
                                 "token": "accent"
                               },
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "font": "mono",
+                              "weight": 500,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -4283,7 +4520,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -4372,7 +4614,11 @@
                               "color": {
                                 "token": "accent"
                               },
-                              "fontSize": 12
+                              "fontSize": 12,
+                              "font": "mono",
+                              "weight": 500,
+                              "letterSpacing": 0.14,
+                              "case": "upper"
                             },
                             "at": {},
                             "children": []
@@ -4396,7 +4642,12 @@
                             "style": {
                               "background": null,
                               "color": null,
-                              "fontSize": 23
+                              "fontSize": 23,
+                              "font": "head",
+                              "weight": 700,
+                              "letterSpacing": 0.02,
+                              "case": "upper",
+                              "lineHeight": 1.05
                             },
                             "at": {},
                             "children": []
@@ -4504,7 +4755,7 @@
                   "type": "p"
                 },
                 "name": "",
-                "text": "Blueprint, a WebCraft preset. Colours only for now: see the preset's README.",
+                "text": "Blueprint, a WebCraft preset. The README lists what it doesn't draw yet.",
                 "layout": {
                   "type": "flow"
                 },
@@ -4696,13 +4947,95 @@
         "dark": "#17191c"
       }
     ],
+    "fonts": [
+      {
+        "id": "head",
+        "name": "Headline",
+        "families": [
+          "Barlow Condensed",
+          "Arial Narrow"
+        ],
+        "generic": "sans-serif",
+        "files": [
+          {
+            "family": "Barlow Condensed",
+            "src": "fonts/BarlowCondensed-SemiBold.ttf",
+            "weight": 600
+          },
+          {
+            "family": "Barlow Condensed",
+            "src": "fonts/BarlowCondensed-Bold.ttf",
+            "weight": 700
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "name": "Body",
+        "families": [
+          "Barlow"
+        ],
+        "generic": "system-ui",
+        "files": [
+          {
+            "family": "Barlow",
+            "src": "fonts/Barlow-Regular.ttf",
+            "weight": 400
+          },
+          {
+            "family": "Barlow",
+            "src": "fonts/Barlow-Medium.ttf",
+            "weight": 500
+          },
+          {
+            "family": "Barlow",
+            "src": "fonts/Barlow-SemiBold.ttf",
+            "weight": 600
+          }
+        ]
+      },
+      {
+        "id": "mono",
+        "name": "Label",
+        "families": [
+          "IBM Plex Mono"
+        ],
+        "generic": "ui-monospace",
+        "files": [
+          {
+            "family": "IBM Plex Mono",
+            "src": "fonts/IBMPlexMono-Medium.ttf",
+            "weight": 500
+          }
+        ]
+      },
+      {
+        "id": "stencil",
+        "name": "Logo",
+        "families": [
+          "Saira Stencil One",
+          "Barlow Condensed"
+        ],
+        "generic": "sans-serif",
+        "files": [
+          {
+            "family": "Saira Stencil One",
+            "src": "fonts/SairaStencilOne-Regular.ttf",
+            "weight": 400
+          }
+        ]
+      }
+    ],
     "theme": {
       "page": {
         "token": "paper"
       },
       "text": {
         "token": "ink"
-      }
+      },
+      "font": "body",
+      "lineHeight": 1.6,
+      "remember": "blueprint:theme"
     }
   }
 }

@@ -48,6 +48,62 @@ a {
   color: inherit;
 }
 
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("fonts/BarlowCondensed-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("fonts/BarlowCondensed-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow";
+  src: url("fonts/Barlow-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow";
+  src: url("fonts/Barlow-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow";
+  src: url("fonts/Barlow-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("fonts/IBMPlexMono-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Saira Stencil One";
+  src: url("fonts/SairaStencilOne-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
   --paper: #edf2f8;
@@ -61,10 +117,14 @@ a {
   --panel-muted: #c4d6f2;
   --accent: #f5b700;
   --accent-ink: #111111;
+  --head: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --body: "Barlow", system-ui;
+  --mono: "IBM Plex Mono", ui-monospace;
+  --stencil: "Saira Stencil One", "Barlow Condensed", sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --paper: #24272b;
     --ink: #e6e8ea;
     --card: #2d3136;
@@ -77,9 +137,54 @@ a {
   }
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #24272b;
+  --ink: #e6e8ea;
+  --card: #2d3136;
+  --muted: #a4abb3;
+  --mark: #f5b700;
+  --panel: #17191c;
+  --panel-2: #1f2226;
+  --panel-ink: #eceef0;
+  --panel-muted: #a2a9b1;
+}
+
+:root:not([data-mode-js]) [data-mode-switch] {
+  display: none;
+}
+
+[data-mode-switch] [data-to="light"] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-mode-switch] [data-to="dark"] {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) [data-mode-switch] [data-to="light"] {
+    display: inline;
+  }
+}
+
+:root[data-theme="dark"] [data-mode-switch] [data-to="dark"] {
+  display: none;
+}
+
+:root[data-theme="dark"] [data-mode-switch] [data-to="light"] {
+  display: inline;
+}
+
 body {
   background-color: var(--paper);
   color: var(--ink);
+  font-family: var(--body);
+  line-height: 1.6;
 }
 
 .top-bar {
@@ -95,12 +200,29 @@ body {
 
 .logo {
   font-size: 1.4375rem;
+  font-family: var(--stencil);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .link-list {
   display: flex;
   flex-wrap: wrap;
   gap: 24px;
+  font-family: var(--head);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.mode-switch {
+  background-color: var(--panel-2);
+  color: var(--panel-ink);
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .hazard-bar {
@@ -126,10 +248,19 @@ body {
 .eyebrow {
   color: var(--accent);
   font-size: 0.8125rem;
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .heading {
   font-size: 4rem;
+  font-family: var(--head);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
 }
 
 .lede {
@@ -147,6 +278,17 @@ body {
 .primary-button {
   background-color: var(--accent);
   color: var(--accent-ink);
+  font-family: var(--head);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ghost-button {
+  font-family: var(--head);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .drawing {
@@ -164,6 +306,10 @@ body {
 .drawing-caption {
   color: var(--panel-muted);
   font-size: 0.75rem;
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .plates {
@@ -176,10 +322,19 @@ body {
 .eyebrow-2 {
   color: var(--mark);
   font-size: 0.8125rem;
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .heading-2 {
   font-size: 3rem;
+  font-family: var(--head);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
 }
 
 .lede-2 {
@@ -204,6 +359,19 @@ body {
 .plate-number {
   color: var(--mark);
   font-size: 0.75rem;
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.heading-3 {
+  font-size: 1.4375rem;
+  font-family: var(--head);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .plate-text {
@@ -224,6 +392,10 @@ body {
   background-color: var(--accent);
   color: var(--accent-ink);
   font-size: 0.9375rem;
+  font-family: var(--head);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .quote {
@@ -240,8 +412,12 @@ body {
   background-color: var(--card);
 }
 
-.text {
+.quote-text {
   font-size: 1.5rem;
+  font-family: var(--head);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
 }
 
 .colour-table {
@@ -249,6 +425,20 @@ body {
 }
 
 .caption {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.heading-cell {
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.cell {
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -273,6 +463,10 @@ body {
 .plate-number-2 {
   color: var(--accent);
   font-size: 0.75rem;
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .plate-text-2 {
@@ -290,7 +484,7 @@ body {
   color: var(--panel-muted);
 }
 
-.text-2 {
+.text {
   font-size: 0.875rem;
 }
 

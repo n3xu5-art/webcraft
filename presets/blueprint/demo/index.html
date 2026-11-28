@@ -5,6 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blueprint</title>
 <link rel="stylesheet" href="style.css">
+<script>
+(function () {
+  var root = document.documentElement;
+  var key = "blueprint:theme";
+  try {
+    var saved = localStorage.getItem(key);
+    if (saved === "light" || saved === "dark") { root.setAttribute("data-theme", saved); }
+  } catch (e) { }
+  root.setAttribute("data-mode-js", "");
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    var button = target && target.closest ? target.closest("[data-mode-switch]") : null;
+    if (!button) { return; }
+    var now = root.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    var next = now === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem(key, next); } catch (e) { }
+  });
+})();
+</script>
 </head>
 <body>
 <header class="top-bar">
@@ -22,6 +42,10 @@
       </li>
     </ul>
   </nav>
+  <button class="mode-switch" type="button" data-mode-switch="">
+    <span data-to="dark">Dark mode</span>
+    <span data-to="light">Blueprint mode</span>
+  </button>
 </header>
 <div class="hazard-bar"></div>
 <main>
@@ -32,7 +56,7 @@
       <p class="lede">Cyanotype panels on blue-grid vellum in light mode, a charcoal shop floor in dark mode, and one hazard-yellow accent in both.</p>
       <div class="actions">
         <a class="primary-button" href="#plates">Primary action</a>
-        <a href="#steps">Secondary action</a>
+        <a class="ghost-button" href="#steps">Secondary action</a>
       </div>
     </div>
     <figure class="drawing">
@@ -47,17 +71,17 @@
     <div class="plate-grid">
       <article class="spec-plate">
         <p class="plate-number">Plate 01</p>
-        <h3 class="logo">Oversight</h3>
+        <h3 class="heading-3">Oversight</h3>
         <p class="plate-text">A plate for a service, a feature or a fact worth a heading of its own.</p>
       </article>
       <article class="spec-plate">
         <p class="plate-number">Plate 02</p>
-        <h3 class="logo">Inspection</h3>
+        <h3 class="heading-3">Inspection</h3>
         <p class="plate-text">Plates sit on the paper colour and keep their own card colour in both modes.</p>
       </article>
       <article class="spec-plate">
         <p class="plate-number">Plate 03</p>
-        <h3 class="logo">Records</h3>
+        <h3 class="heading-3">Records</h3>
         <p class="plate-text">The number above the title takes the mark colour: blue in light, yellow in dark.</p>
       </article>
     </div>
@@ -68,24 +92,24 @@
     <div class="plate-grid">
       <article class="step-plate">
         <p class="step-stamp">Step 01</p>
-        <h3 class="logo">A quick call</h3>
+        <h3 class="heading-3">A quick call</h3>
         <p class="plate-text">Say what you need. The first conversation is free.</p>
       </article>
       <article class="step-plate">
         <p class="step-stamp">Step 02</p>
-        <h3 class="logo">A clear scope</h3>
+        <h3 class="heading-3">A clear scope</h3>
         <p class="plate-text">A written scope and a quote for the job.</p>
       </article>
       <article class="step-plate">
         <p class="step-stamp">Step 03</p>
-        <h3 class="logo">On site</h3>
+        <h3 class="heading-3">On site</h3>
         <p class="plate-text">Work where it matters, remote where it doesn't.</p>
       </article>
     </div>
   </section>
   <section class="quote">
     <blockquote class="pull-quote">
-      <p class="text">“Measure twice, sign off once.”</p>
+      <p class="quote-text">“Measure twice, sign off once.”</p>
     </blockquote>
   </section>
   <section class="plates">
@@ -95,101 +119,101 @@
       <caption class="caption">Colour tokens of the Blueprint preset</caption>
       <thead>
         <tr>
-          <th scope="col">Token</th>
-          <th scope="col">Light</th>
-          <th scope="col">Dark</th>
+          <th class="heading-cell" scope="col">Token</th>
+          <th class="heading-cell" scope="col">Light</th>
+          <th class="heading-cell" scope="col">Dark</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <th scope="row">paper</th>
-          <td class="caption">#edf2f8</td>
-          <td class="caption">#24272b</td>
+          <th class="heading-cell" scope="row">paper</th>
+          <td class="cell">#edf2f8</td>
+          <td class="cell">#24272b</td>
         </tr>
         <tr>
-          <th scope="row">ink</th>
-          <td class="caption">#0c1a2e</td>
-          <td class="caption">#e6e8ea</td>
+          <th class="heading-cell" scope="row">ink</th>
+          <td class="cell">#0c1a2e</td>
+          <td class="cell">#e6e8ea</td>
         </tr>
         <tr>
-          <th scope="row">card</th>
-          <td class="caption">#ffffff</td>
-          <td class="caption">#2d3136</td>
+          <th class="heading-cell" scope="row">card</th>
+          <td class="cell">#ffffff</td>
+          <td class="cell">#2d3136</td>
         </tr>
         <tr>
-          <th scope="row">muted</th>
-          <td class="caption">#475a74</td>
-          <td class="caption">#a4abb3</td>
+          <th class="heading-cell" scope="row">muted</th>
+          <td class="cell">#475a74</td>
+          <td class="cell">#a4abb3</td>
         </tr>
         <tr>
-          <th scope="row">line</th>
-          <td class="caption">#c3d1e2</td>
-          <td class="caption">#3b4047</td>
+          <th class="heading-cell" scope="row">line</th>
+          <td class="cell">#c3d1e2</td>
+          <td class="cell">#3b4047</td>
         </tr>
         <tr>
-          <th scope="row">mark</th>
-          <td class="caption">#0d3f8f</td>
-          <td class="caption">#f5b700</td>
+          <th class="heading-cell" scope="row">mark</th>
+          <td class="cell">#0d3f8f</td>
+          <td class="cell">#f5b700</td>
         </tr>
         <tr>
-          <th scope="row">panel</th>
-          <td class="caption">#0d3f8f</td>
-          <td class="caption">#17191c</td>
+          <th class="heading-cell" scope="row">panel</th>
+          <td class="cell">#0d3f8f</td>
+          <td class="cell">#17191c</td>
         </tr>
         <tr>
-          <th scope="row">panel-2</th>
-          <td class="caption">#0a3274</td>
-          <td class="caption">#1f2226</td>
+          <th class="heading-cell" scope="row">panel-2</th>
+          <td class="cell">#0a3274</td>
+          <td class="cell">#1f2226</td>
         </tr>
         <tr>
-          <th scope="row">panel-ink</th>
-          <td class="caption">#ffffff</td>
-          <td class="caption">#eceef0</td>
+          <th class="heading-cell" scope="row">panel-ink</th>
+          <td class="cell">#ffffff</td>
+          <td class="cell">#eceef0</td>
         </tr>
         <tr>
-          <th scope="row">panel-muted</th>
-          <td class="caption">#c4d6f2</td>
-          <td class="caption">#a2a9b1</td>
+          <th class="heading-cell" scope="row">panel-muted</th>
+          <td class="cell">#c4d6f2</td>
+          <td class="cell">#a2a9b1</td>
         </tr>
         <tr>
-          <th scope="row">panel-line</th>
-          <td class="caption">#ffffff52</td>
-          <td class="caption">#ffffff2e</td>
+          <th class="heading-cell" scope="row">panel-line</th>
+          <td class="cell">#ffffff52</td>
+          <td class="cell">#ffffff2e</td>
         </tr>
         <tr>
-          <th scope="row">panel-grid</th>
-          <td class="caption">#ffffff21</td>
-          <td class="caption">#ffffff0f</td>
+          <th class="heading-cell" scope="row">panel-grid</th>
+          <td class="cell">#ffffff21</td>
+          <td class="cell">#ffffff0f</td>
         </tr>
         <tr>
-          <th scope="row">panel-grid-fine</th>
-          <td class="caption">#ffffff0e</td>
-          <td class="caption">#ffffff06</td>
+          <th class="heading-cell" scope="row">panel-grid-fine</th>
+          <td class="cell">#ffffff0e</td>
+          <td class="cell">#ffffff06</td>
         </tr>
         <tr>
-          <th scope="row">paper-grid</th>
-          <td class="caption">#0d3f8f13</td>
-          <td class="caption">#ffffff09</td>
+          <th class="heading-cell" scope="row">paper-grid</th>
+          <td class="cell">#0d3f8f13</td>
+          <td class="cell">#ffffff09</td>
         </tr>
         <tr>
-          <th scope="row">accent</th>
-          <td class="caption">#f5b700</td>
-          <td class="caption">#f5b700</td>
+          <th class="heading-cell" scope="row">accent</th>
+          <td class="cell">#f5b700</td>
+          <td class="cell">#f5b700</td>
         </tr>
         <tr>
-          <th scope="row">accent-ink</th>
-          <td class="caption">#111111</td>
-          <td class="caption">#111111</td>
+          <th class="heading-cell" scope="row">accent-ink</th>
+          <td class="cell">#111111</td>
+          <td class="cell">#111111</td>
         </tr>
         <tr>
-          <th scope="row">stripe-a</th>
-          <td class="caption">#f5b700</td>
-          <td class="caption">#f5b700</td>
+          <th class="heading-cell" scope="row">stripe-a</th>
+          <td class="cell">#f5b700</td>
+          <td class="cell">#f5b700</td>
         </tr>
         <tr>
-          <th scope="row">stripe-b</th>
-          <td class="caption">#111111</td>
-          <td class="caption">#17191c</td>
+          <th class="heading-cell" scope="row">stripe-b</th>
+          <td class="cell">#111111</td>
+          <td class="cell">#17191c</td>
         </tr>
       </tbody>
     </table>
@@ -201,17 +225,17 @@
     <div class="plate-grid">
       <article class="panel-plate">
         <p class="plate-number-2">Band 01</p>
-        <h3 class="logo">Volunteering</h3>
+        <h3 class="heading-3">Volunteering</h3>
         <p class="plate-text-2">Plates on a panel take the deeper panel colour.</p>
       </article>
       <article class="panel-plate">
         <p class="plate-number-2">Band 02</p>
-        <h3 class="logo">Teaching</h3>
+        <h3 class="heading-3">Teaching</h3>
         <p class="plate-text-2">Their numbers take the hazard yellow in both modes.</p>
       </article>
       <article class="panel-plate">
         <p class="plate-number-2">Band 03</p>
-        <h3 class="logo">Outreach</h3>
+        <h3 class="heading-3">Outreach</h3>
         <p class="plate-text-2">Body text is the panel's muted colour.</p>
       </article>
     </div>
@@ -219,8 +243,8 @@
 </main>
 <div class="hazard-bar"></div>
 <footer class="footer">
-  <p class="text-2">Blueprint, a WebCraft preset. Colours only for now: see the preset's README.</p>
-  <p class="text-2">
+  <p class="text">Blueprint, a WebCraft preset. The README lists what it doesn't draw yet.</p>
+  <p class="text">
     <a href="#">Back to top</a>
   </p>
 </footer>

@@ -57,7 +57,11 @@ fn every_preset_exports_to_its_demo() {
         let site = read(&path);
         let demo = dir.join("demo");
         if bless {
-            let _ = std::fs::remove_dir_all(&demo);
+            for f in std::fs::read_dir(&demo).into_iter().flatten().flatten() {
+                if !f.path().is_dir() {
+                    let _ = std::fs::remove_file(f.path());
+                }
+            }
             write_to(&site, &demo).unwrap_or_else(|e| panic!("{}: {e}", demo.display()));
             continue;
         }
@@ -68,9 +72,13 @@ fn every_preset_exports_to_its_demo() {
         }
         let mut written: Vec<_> = files.iter().map(|f| f.path.clone()).collect();
         written.sort();
+        // Folders are left out: `demo/fonts/` holds font files fetched by `just preset-fonts`, which
+        // aren't part of the repository (house rule 3).
         let mut on_disk: Vec<_> = std::fs::read_dir(&demo)
             .unwrap_or_else(|e| panic!("{}: {e}", demo.display()))
-            .map(|e| e.expect("reads demo/").file_name().to_string_lossy().into_owned())
+            .map(|e| e.expect("reads demo/"))
+            .filter(|e| !e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         on_disk.sort();
         assert_eq!(written, on_disk, "{} holds files export doesn't write", demo.display());

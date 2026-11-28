@@ -3,3 +3,4 @@ plan/
 /target/
 /out/
 .DS_Store
+/presets/*/demo/fonts/
