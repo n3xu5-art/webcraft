@@ -3373,6 +3373,108 @@ or build step; change live export or any existing golden; copy the family's page
 - The reviewer has read every line outside tests (the layer's JavaScript and CSS included), driven the draft in a
   browser by keyboard and by pointer, and the recorded and saved snapshots validate.
 
+### WC-16c: notes coming back, as proposals · Sonnet (every line outside tests reviewed by the strongest model; the reviewer accepts notes in the real editor)
+
+`docs/design.md` §14.4, "Reading notes back": the snapshots a review draft sends or saves (WC-16b's
+`docs/schema/review-notes.schema.json`) open in the editor as a **Notes** list. Each blank and each photo is a
+proposal the designer, or the client's Claude, accepts or dismisses. Every answer and comment is a note on its
+element. Nothing is applied on its own. Notes from a host are WC-16d's.
+
+**Before you start:** re-read the queue row, and claim it if no one has.
+
+**Decided here:**
+- **Notes aren't saved in the site file.** A snapshot stays the file it came as. Whether a proposal is done is
+  read from the site itself:
+  - a blank is done when its element already holds that text;
+  - a photo is done when its slot already shows that file;
+  - answers and comments are dismissed for the session.
+
+  Opening the same snapshots again shows only what is still open. This adds no model state, and needs no
+  bookkeeping to keep in step with the host.
+- **Agents see only the notes a person opened.** "Open notes…" is a person's action in the window. The MCP tools
+  list, accept and dismiss what is open, and never open a file by path, which waits for `confine` (WC-11c) as
+  every file tool does. Accepting goes through `Document::apply`, so a handed-over site's roles (WC-16a) hold for
+  notes too.
+- **Placing a photo is the one place WebCraft writes an image file:** the client sent it, and the designer (or
+  Claude, in the window the person watches) accepted it. The file is saved into the site's folder under
+  `images/`, with a safe, unique name, never over an existing file. The site must have been saved, so it has a
+  folder; otherwise the action says so. A video is saved the same way but not placed, since the model has no
+  video element, and its note says so.
+
+1. **Reading snapshots:** `webcraft_edit::notes` (or a new module of `edit`: one place) reads a snapshot.
+   - It is refused when the file is over 40 MB, isn't JSON, isn't `webcraft-review-notes` version 1, or breaks any
+     limit of the schema. Each refusal is a sentence.
+   - Data URLs are decoded with the size cap (35 MB of text), and kept as bytes.
+   - A file's kind comes from its first bytes, never its name or the type it claims: PNG, JPEG, GIF, WebP and
+     AVIF are pictures, MP4 and WebM are video, anything else is a file that isn't placed.
+   - Base64: use craft-libs' decoder if it has one; otherwise the `base64` crate (current major, MIT or
+     Apache-2.0), with its reason in the commit. No hand-written decoder.
+   - Several snapshots, or a folder of them, are read together. For each page and sender name the newest
+     (`sentAt`) wins, since each send is a whole snapshot.
+2. **Matching to the site:** for each snapshot's page (by slug):
+   - a fill matches the element with that `Fill` id; an answer, the `Ask` with that id; a comment, the `Note`
+     with that label (the first, with the duplicate warning WC-16b added); a photo, the `Slot` with that id;
+   - an id or label that is no longer on the page is listed as "no longer on the page", with its text, so
+     nothing is lost;
+   - a file with no slot, and the general comments and the sender's name, are listed on the page as a whole.
+3. **Proposals as commands:**
+   - a fill proposes `SetText` on its element;
+   - a photo on an `img` slot proposes saving the file and then `SetTag` (the image's source, and its alt text
+     set from the slot's label unless the image already has alt text);
+   - a photo on a box slot proposes saving the file and adding an `img` child as its first child, with that alt
+     text;
+   - accepting applies them as one undo group.
+
+   Answers and comments have no proposal: they are read, and dismissed when handled. A photo uploaded to a host
+   (with a `key`, not `data`) is listed with its name and "waiting for the host" until WC-16d can fetch it.
+4. **The editor:**
+   - **File → Open notes…** (a file dialog for one or more `.json` files, or a folder) opens notes.
+   - **A Notes panel** beside Problems, as a list grouped by page. Each item shows:
+     - what it is: a blank, an answer, a comment, a photo, a file, or general;
+     - the element's layer name, which selects the element when chosen;
+     - the client's words, or the file's name and size;
+     - Accept and Dismiss for proposals, Dismiss for the rest.
+   - **The keyboard model** is the house rules' list pattern. The item says its kind and state in its name,
+     Accept and Dismiss are reachable by keyboard, and accepting or dismissing announces through the live
+     region and moves focus to the next item.
+   - **A refusal** (a handed-over site that won't take the change) shows its sentence on the item and is
+     announced.
+   - The panel shows "No notes open" when empty, and a count in its tab.
+5. **MCP tools** (in the window's tool list, WC-11b):
+   - `review_notes` lists what is open, each item with a stable `note_id`, its kind, page, element path and
+     layer name, the client's words, and whether it has a proposal;
+   - `accept_note { note_id }` and `dismiss_note { note_id }`.
+
+   Results carry a sentence for the person ("Changed the headline to 'Pages you keep'."). There is no tool to open
+   notes from a path.
+6. **Tests:**
+   - reading: every refusal; the newest-wins rule; a folder of mixed files (a non-JSON file is skipped and said);
+     a data URL over the cap; a PNG claiming to be a JPEG read as PNG; a `.png` that is really an HTML file not
+     placed;
+   - matching: each kind; ids and labels no longer on the page; the duplicate-label case;
+   - proposals: accept a fill (text changes, one undo restores it); accept a photo on an `img` slot and on a box
+     slot (the file is written under `images/` with a unique name, the source and alt text are set, one undo
+     group; with a test fake `Files`, no real disk); a video saved and not placed; a done proposal not listed
+     again; a handed-over site refusing a fill on a locked element, with its sentence;
+   - a kittest of the Notes panel by keyboard: roles, names, accept, dismiss, focus moving on, announcements;
+   - the MCP tools through the window's control, including a refused accept;
+   - a proptest: any snapshot within the schema's limits reads without panic, and any outside them is refused.
+
+**Don't:**
+- save notes in the site file;
+- let an agent open a file by path;
+- fetch from a host (WC-16d);
+- write any file but the accepted image or video, and never over an existing one;
+- place a video;
+- apply anything without Accept.
+
+**Done when:**
+- `cargo xtask ci` passes, with every golden unchanged.
+- The reviewer has read every line outside tests.
+- In the real editor, the reviewer has opened a saved snapshot of a review draft and accepted a blank and a
+  photo, dismissed a comment, and undone a step.
+- The reviewer has also asked an agent through MCP to list and accept a note.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
