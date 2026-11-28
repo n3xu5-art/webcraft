@@ -432,7 +432,15 @@ fn build_template(text: &str, dialect: Dialect) -> Result<Sfc, String> {
     } else {
         Vec::new()
     };
+    let regions_have_extends =
+        dialect == Dialect::Jinja && regions.iter().any(|r| r.role == Role::Setup && r.depth == 0 && slice(text, r.name) == "extends");
     let mut read = scan(text, dialect, &[], from, regions, limit)?;
+    if dialect == Dialect::Jinja && extends.is_none() && regions_have_extends {
+        read.notes.push((
+            "the `{% extends %}`".to_owned(),
+            "it doesn't name its template in quotes, so the template can't be told from a part and is not read as a page".to_owned(),
+        ));
+    }
     if container && read.region.0 >= read.region.1 {
         // A container with no markup holds the marker where it is empty, not at the end of the file.
         (read.region, read.markup) = ((from, from), (from, from));

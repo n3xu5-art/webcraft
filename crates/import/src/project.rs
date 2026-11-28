@@ -1765,6 +1765,9 @@ impl Project<'_> {
             if sfc.plan(&|_| false, &|_| false, false, &|_| false).code {
                 return Err(format!("{rel:?} holds code besides its markup"));
             }
+            if !sfc.is_document() && matches!(sfc.dialect, Dialect::Jinja | Dialect::GoTemplate) {
+                return Err(format!("{rel:?} isn't a whole document (it extends another template, or its <html> tag holds code)"));
+            }
             let slots = count_slots(&sfc.nodes);
             if slots != 1 {
                 return Err(format!("{rel:?} has {slots} places for the page's content, not one"));
@@ -1776,8 +1779,6 @@ impl Project<'_> {
                 }
                 let layout = sfc.layout_why().map_err(|why| format!("{rel:?}: {why}"))?;
                 (title, lang, links) = (layout.title, layout.lang, layout.links);
-            } else if matches!(sfc.dialect, Dialect::Jinja | Dialect::GoTemplate) {
-                return Err(format!("{rel:?} isn't a whole document (a template that extends another isn't followed)"));
             } else {
                 next = next_layout;
             }
