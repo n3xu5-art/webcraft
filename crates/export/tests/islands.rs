@@ -590,21 +590,132 @@ fn a_page_of_another_syntaxs_code_is_still_written_as_usual() {
     assert!(text.contains("<Base title={title}>") && !text.starts_with("x"), "{text}");
 }
 
+// ---- real builds of the island site's page with code ----
+
+/// The islands site as `target` can run it: the code each engine can't run with no data is given content it can, the
+/// way the goldens aren't (`.Items` is no field of a Hugo page, Astro's `items` and askama's `count` are no names).
+fn runnable_site(target: Target) -> Site {
+    let own = code_syntax(target);
+    let mut site = island_site(own);
+    let run_of = |source: &str| match target {
+        Target::Hugo => "{{ range seq 2 }}<li>item {{ . }}</li>{{ end }}".to_owned(),
+        Target::Askama => "{% for item in [1, 2] %}<li>item {{ item }}</li>{% endfor %}".to_owned(),
+        _ => source.to_owned(),
+    };
+    let mut todo: Vec<&mut Element> = site.pages.iter_mut().flat_map(|p| p.body.iter_mut()).collect();
+    while let Some(el) = todo.pop() {
+        if let Tag::Island { syntax, source } = &mut el.tag
+            && *syntax == own
+        {
+            *source = run_of(source);
+        }
+        todo.extend(el.children.iter_mut());
+    }
+    if let Some(code) = site.pages.first_mut().and_then(|p| p.code.as_mut()) {
+        code.source = match target {
+            Target::Astro => code.source.replace("const count = 5;", "const count = 5;\nconst items = [];"),
+            Target::Askama => code.source.replace("<p>Count {{ count }}</p>", "<p>Count 5</p>"),
+            _ => code.source.clone(),
+        };
+    }
+    site
+}
+
+/// Writes the islands site for `target`, builds it with `build`, reads the page `built` (relative to the folder) and
+/// checks what a reader of it sees: one shared header, the page's title, the stylesheet, and the page's own heading.
+fn builds_with_one_header(target: Target, program: &str, args: &[&str], built: &str) {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("islands-real-{}-{}", target.id(), std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    write_target_to(&runnable_site(target), &dir, target).expect("writes the project");
+    if target == Target::Astro {
+        run(&dir, "npm", &["install", "--no-audit", "--no-fund"]);
+    }
+    run(&dir, program, args);
+    let html = std::fs::read_to_string(dir.join(built)).expect("the build wrote the page");
+    assert_eq!(html.matches("<header").count(), 1, "{}: one shared header\n{html}", target.id());
+    assert_eq!(html.matches("Shared header").count(), 1, "{}\n{html}", target.id());
+    assert!(html.contains("<title>Home</title>"), "{}: the title\n{html}", target.id());
+    assert!(html.contains("rel=\"stylesheet\"") && html.contains("style.css"), "{}: the stylesheet\n{html}", target.id());
+    assert!(html.contains("Island site"), "{}: the page's own heading\n{html}", target.id());
+    assert!(html.contains("Count"), "{}: the code's own markup\n{html}", target.id());
+    if std::env::var_os("WEBCRAFT_KEEP_BUILT").is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+    } else {
+        eprintln!("kept: {}", dir.join(built).display());
+    }
+}
+
 #[test]
 #[ignore = "builds with Eleventy, which must be on the PATH; set WEBCRAFT_BUILD_TARGETS=1"]
-fn the_islands_site_exported_to_eleventy_builds_and_shows_the_body_of_its_page_with_code() {
+fn the_islands_site_exported_to_eleventy_builds_with_one_header_and_its_title() {
     if !wanted() || !have("eleventy") {
         eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `eleventy` on the PATH are needed");
         return;
     }
-    let site = island_site(IslandSyntax::Nunjucks);
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("islands-eleventy-{}", std::process::id()));
+    builds_with_one_header(Target::Eleventy, "eleventy", &[], "_site/index.html");
+}
+
+#[test]
+#[ignore = "builds with Jekyll, which must be on the PATH; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_islands_site_exported_to_jekyll_builds_with_one_header_and_its_title() {
+    if !wanted() || !have("jekyll") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `jekyll` on the PATH are needed");
+        return;
+    }
+    builds_with_one_header(Target::Jekyll, "jekyll", &["build"], "_site/index.html");
+}
+
+#[test]
+#[ignore = "builds with Hugo, which must be on the PATH; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_islands_site_exported_to_hugo_builds_with_one_header_and_its_title() {
+    if !wanted() || !have("hugo") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `hugo` on the PATH are needed");
+        return;
+    }
+    builds_with_one_header(Target::Hugo, "hugo", &[], "public/index.html");
+}
+
+#[test]
+#[ignore = "builds with Astro, which npm installs; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_islands_site_exported_to_astro_builds_with_one_header_and_its_title() {
+    if !wanted() || !have("npm") || !have("node") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS, `node` and `npm` on the PATH are needed");
+        return;
+    }
+    builds_with_one_header(Target::Astro, "npm", &["run", "build"], "dist/index.html");
+}
+
+#[test]
+#[ignore = "renders with askama, from crates.io, which needs cargo and the network; set WEBCRAFT_BUILD_TARGETS=1"]
+fn the_islands_site_exported_to_askama_renders_with_one_header_and_its_title() {
+    if !wanted() || !have("cargo") {
+        eprintln!("skipped: WEBCRAFT_BUILD_TARGETS and `cargo` on the PATH are needed");
+        return;
+    }
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("islands-real-askama-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    write_target_to(&site, &dir, Target::Eleventy).expect("writes the project");
-    run(&dir, "eleventy", &[]);
-    let built = std::fs::read_to_string(dir.join("_site/index.html")).expect("the build wrote index.html");
-    // The page extends the layout and fills its content block: the body shows (it was empty).
-    assert!(built.contains("Island site"), "{built}");
-    assert!(built.contains("Shared header"), "{built}");
-    let _ = std::fs::remove_dir_all(&dir);
+    write_target_to(&runnable_site(Target::Askama), &dir, Target::Askama).expect("writes the project");
+    let main = "use askama::Template;\n#[derive(Template)]\n#[template(path = \"index.html\")]\nstruct P0;\n#[derive(Template)]\n#[template(path = \"about.html\")]\nstruct P1;\nfn main() {\n    std::fs::create_dir_all(\"built\").expect(\"folder\");\n    std::fs::write(\"built/index.html\", P0.render().expect(\"renders\")).expect(\"writes\");\n    std::fs::write(\"built/about.html\", P1.render().expect(\"renders\")).expect(\"writes\");\n}\n";
+    std::fs::create_dir_all(dir.join("src")).expect("folder");
+    std::fs::write(dir.join("src/main.rs"), main).expect("writes main");
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"askama-check\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\naskama = \"0.14\"\n\n[workspace]\n",
+    )
+    .expect("writes Cargo.toml");
+    let status = std::process::Command::new("cargo")
+        .args(["run", "--quiet"])
+        .current_dir(&dir)
+        .env("CARGO_TARGET_DIR", dir.join("target"))
+        .status()
+        .unwrap_or_else(|e| panic!("cargo: {e}"));
+    assert!(status.success(), "cargo run failed in {}", dir.display());
+    let html = std::fs::read_to_string(dir.join("built/index.html")).expect("the render wrote the page");
+    assert_eq!(html.matches("<header").count(), 1, "one shared header\n{html}");
+    assert!(html.contains("Island site") && html.contains("Count 5"), "{html}");
+    if std::env::var_os("WEBCRAFT_KEEP_BUILT").is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+    } else {
+        eprintln!("kept: {}", dir.join("built/index.html").display());
+    }
 }
