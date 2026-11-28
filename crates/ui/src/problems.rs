@@ -5,7 +5,7 @@
 use egui::accesskit::Role;
 use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
-use webcraft_export::Problem;
+use webcraft_export::{MarkKind, Problem};
 use webcraft_import::ImportReport;
 use webcraft_model::{Mode, Site};
 
@@ -99,6 +99,15 @@ fn sentence(title: &str, problem: &Problem) -> String {
                 format!("{} {n} {}", tr("This site holds"), tr("pieces of code; they run when an exported project is built."))
             }
         }
+        Problem::MarkMisplaced { mark, .. } => format!(
+            "{title}: {}",
+            match mark {
+                MarkKind::Fill => tr("a blank to fill is on something with no text."),
+                MarkKind::Slot => tr("a slot for a picture is on something with text."),
+                MarkKind::Ask => tr("a question for the client has things inside it."),
+                MarkKind::Note => tr("a comment button is on something that isn't a section."),
+            }
+        ),
         Problem::LowContrast { mode, ratio, .. } => {
             let mode = match mode {
                 Mode::Light => tr("light mode"),
@@ -121,6 +130,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::EmptyButton { page, path }
         | Problem::LowContrast { page, path, .. }
         | Problem::Island { page, path, .. }
+        | Problem::MarkMisplaced { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::CodeRuns { .. } => ("", None),
     }

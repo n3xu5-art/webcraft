@@ -153,6 +153,52 @@ pub fn export_styled(site: &Site, target: Target, styles: Styles) -> Result<(Vec
 pub struct Report {
     pub unmapped: Vec<Unmapped>,
     pub kept_code: Vec<KeptCode>,
+    /// The questions to the client that were left out of the live site, in page order and, on a page,
+    /// document order.
+    pub left_out: Vec<LeftOut>,
+}
+
+/// An element that is a question for the client (a review mark of the kind `Ask`): it stays in the site
+/// file and is not written to the live site, nor is what is inside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The page's slug.
+    pub page: String,
+    /// The element's place on the page, as in `webcraft-edit`.
+    pub path: Vec<usize>,
+    /// The mark's id.
+    pub id: String,
+}
+
+impl std::fmt::Display for LeftOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {:?}: a question for the client ({:?}), not published", self.page, self.id)
+    }
+}
+
+/// The questions of `site` that its live export leaves out. Walks with its own stack, to the depth
+/// export walks, and does not look inside a question.
+pub fn left_out(site: &Site) -> Vec<LeftOut> {
+    let mut out = Vec::new();
+    for page in &site.pages {
+        let mut todo: Vec<(Vec<usize>, &webcraft_model::Element, usize)> =
+            page.body.iter().enumerate().rev().map(|(index, el)| (vec![index], el, 1)).collect();
+        while let Some((path, el, depth)) = todo.pop() {
+            if depth > crate::MAX_DEPTH {
+                continue;
+            }
+            if let Some(webcraft_model::ReviewMark::Ask { id, .. }) = &el.review {
+                out.push(LeftOut { page: page.slug.clone(), path, id: id.clone() });
+                continue;
+            }
+            for (index, child) in el.children.iter().enumerate().rev() {
+                let mut at = path.clone();
+                at.push(index);
+                todo.push((at, child, depth.saturating_add(1)));
+            }
+        }
+    }
+    out
 }
 
 /// Code of the site that the target did not write as it is: an island of another syntax (a comment
@@ -233,8 +279,9 @@ pub(crate) fn typescript(ir: &SiteIr, target: Target) -> bool {
 pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec<OutFile>, Report), ExportError> {
     let ir = site_ir(site)?;
     let kept_code = kept_code(&ir, target);
+    let left_out = left_out(site);
     match styles {
-        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code })),
+        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out })),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -248,7 +295,7 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code }))
+            Ok((files, Report { unmapped, kept_code, left_out }))
         }
     }
 }

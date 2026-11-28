@@ -12,7 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use webcraft_model::{Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Paint, Scope, Site, Tag, Track, valid_slug};
+use webcraft_model::{
+    Align, Alt, Breakpoint, Direction, Element, Href, Layout, Length, Page, Paint, ReviewMark, Scope, Site, Tag, Track, valid_slug,
+};
 use webcraft_style::{
     Display, LINE_HEIGHT, LIST_INDENT, Resolved, Size, cross_align, default_font_size, effective_layout, effective_width, is_replaced, main_align,
     number, resolve,
@@ -24,7 +26,7 @@ pub mod into;
 pub mod ir;
 pub mod tailwind;
 pub mod targets;
-pub use check::{Problem, check};
+pub use check::{MarkKind, Problem, check};
 pub use tailwind::Styles;
 
 /// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).
@@ -185,7 +187,7 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
         let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0 };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
-            body.push(build.node(el, None, 1, index)?);
+            body.extend(build.node(el, None, 1, index)?);
         }
         let title = if page.title.is_empty() { &site.name } else { &page.title };
         let content = 0..body.len();
@@ -350,14 +352,20 @@ struct PageBuild<'a> {
 
 impl PageBuild<'_> {
     /// Builds the node for the element at `index` among its siblings, and its children: an island
-    /// is a node of its own, with nothing built from it but its source.
-    fn node(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<ir::Node, ExportError> {
+    /// is a node of its own, with nothing built from it but its source. A question for the client
+    /// (a review mark of the kind `Ask`) is no node at all: it is not published, nor is what is inside it,
+    /// and it has no rules (`docs/design.md` §14.3).
+    fn node(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<Option<ir::Node>, ExportError> {
+        if matches!(el.review, Some(ReviewMark::Ask { .. })) {
+            return Ok(None);
+        }
         self.path.push(index);
         let done = match &el.tag {
             Tag::Island { .. } if depth > MAX_DEPTH => Err(ExportError::TooDeep(self.page.slug.clone())),
             Tag::Island { syntax, source } => Ok(ir::Node::Island { syntax: *syntax, source: source.clone(), path: self.path.clone() }),
             _ => self.build(el, parent, depth).map(ir::Node::Element),
-        };
+        }
+        .map(Some);
         self.path.pop();
         done
     }
@@ -406,7 +414,7 @@ impl PageBuild<'_> {
             }
         }
         for (index, child) in el.children.iter().enumerate() {
-            children.push(self.node(child, Some(el), depth.saturating_add(1), index)?);
+            children.extend(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
         Ok(ir::ElementIr { tag, attrs, children, path, void: false })
     }

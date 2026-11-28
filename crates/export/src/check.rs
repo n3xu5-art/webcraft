@@ -5,7 +5,7 @@
 //! elements deeper than [`MAX_DEPTH`] the same way export does. Per page, `NoMain` comes first,
 //! then `NoH1` or `SeveralH1`, then the rest in document order.
 
-use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Mode, Page, Site, Tag, Theme, contrast};
+use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Mode, Page, ReviewMark, Site, Tag, Theme, contrast};
 use webcraft_style::{default_font_size, default_weight};
 
 use crate::MAX_DEPTH;
@@ -40,6 +40,19 @@ pub enum Problem {
     /// in WebCraft. Once per site that has any: `islands` counts the islands and `pages` the pages that
     /// have code of their own.
     CodeRuns { islands: usize, pages: usize },
+    /// A review mark on an element it doesn't fit (`docs/design.md` §14.3): a blank to fill with no text
+    /// to start from, a picture slot on an element with text, a question with things inside it, a
+    /// comment button on something that isn't a section. One per element; `path` is the element.
+    MarkMisplaced { page: String, path: Vec<usize>, mark: MarkKind },
+}
+
+/// Which kind of review mark a [`Problem::MarkMisplaced`] is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkKind {
+    Fill,
+    Ask,
+    Note,
+    Slot,
 }
 
 impl std::fmt::Display for Problem {
@@ -62,6 +75,21 @@ impl std::fmt::Display for Problem {
                 let (pieces, run) = if n == 1 { ("piece", "it runs") } else { ("pieces", "they run") };
                 write!(f, "this site holds {n} {pieces} of code; {run} when an exported project is built")
             }
+            Problem::MarkMisplaced { page, mark, .. } => match mark {
+                MarkKind::Fill => write!(
+                    f,
+                    "page {page:?} has a blank to fill on something with no text; a blank is a guess to confirm, so it needs text to start from"
+                ),
+                MarkKind::Slot => write!(f, "page {page:?} has a slot for a picture on something with text; put it on an image or an empty box"),
+                MarkKind::Ask => write!(
+                    f,
+                    "page {page:?} has a question for the client with things inside it; the question is all it holds, and nothing inside is shown or published"
+                ),
+                MarkKind::Note => write!(
+                    f,
+                    "page {page:?} has a comment button on something that isn't a section; put it on a section, header, footer, main, article, aside, nav or box"
+                ),
+            },
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
                     Mode::Light => "light",
@@ -162,6 +190,15 @@ impl Walk<'_> {
             self.found.push(Problem::Island { page: self.page.to_owned(), path: path.clone(), syntax: *syntax });
             return;
         }
+        if let Some(mark) = &el.review
+            && let Some(kind) = misplaced(el, mark)
+        {
+            self.found.push(Problem::MarkMisplaced { page: self.page.to_owned(), path: path.clone(), mark: kind });
+        }
+        if matches!(el.review, Some(ReviewMark::Ask { .. })) {
+            // A question for the client is never published: no landmark, heading or contrast of it counts.
+            return;
+        }
         let here = self.inherit(el, from, path);
         if el.layout == Layout::Free {
             self.found.push(Problem::NotLaidOut { page: self.page.to_owned(), path: path.clone() });
@@ -233,6 +270,23 @@ impl Walk<'_> {
             }
         }
         Inherited { size, weight, modes }
+    }
+}
+
+/// The kind of `mark` when it sits where it doesn't fit `el`: a blank needs text, a slot an image or an
+/// element with none, a question nothing inside it, a comment a section-like element.
+fn misplaced(el: &Element, mark: &ReviewMark) -> Option<MarkKind> {
+    let has_text = el.text.as_deref().is_some_and(|t| !t.trim().is_empty());
+    match mark {
+        ReviewMark::Fill { .. } if !has_text => Some(MarkKind::Fill),
+        ReviewMark::Slot { .. } if has_text && !matches!(el.tag, Tag::Img { .. }) => Some(MarkKind::Slot),
+        ReviewMark::Ask { .. } if !el.children.is_empty() => Some(MarkKind::Ask),
+        ReviewMark::Note { .. }
+            if !matches!(el.tag, Tag::Section | Tag::Header | Tag::Footer | Tag::Main | Tag::Article | Tag::Aside | Tag::Nav | Tag::Div) =>
+        {
+            Some(MarkKind::Note)
+        }
+        _ => None,
     }
 }
 

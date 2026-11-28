@@ -49,6 +49,9 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     for kept in &report.kept_code {
         let _ = writeln!(stderr, "warning: {kept}");
     }
+    for question in &report.left_out {
+        let _ = writeln!(stderr, "warning: {question}");
+    }
     for entry in &report.unmapped {
         let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
         let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
@@ -116,6 +119,7 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::EmptyButton { page, path }
         | Problem::NotLaidOut { page, path }
         | Problem::Island { page, path, .. }
+        | Problem::MarkMisplaced { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::CodeRuns { .. } => ("", None),
     }
