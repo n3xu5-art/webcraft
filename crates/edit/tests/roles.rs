@@ -526,14 +526,14 @@ fn some_command() -> impl Strategy<Value = Command> {
 
 #[derive(Clone, Debug)]
 enum Op {
-    Apply(Command),
+    Apply(Box<Command>),
     Undo,
     Redo,
     Page(usize),
 }
 
 fn some_op() -> impl Strategy<Value = Op> {
-    prop_oneof![8 => some_command().prop_map(Op::Apply), 1 => Just(Op::Undo), 1 => Just(Op::Redo), 1 => (0..3usize).prop_map(Op::Page)]
+    prop_oneof![8 => some_command().prop_map(|c| Op::Apply(Box::new(c))), 1 => Just(Op::Undo), 1 => Just(Op::Redo), 1 => (0..3usize).prop_map(Op::Page)]
 }
 
 proptest! {
@@ -547,7 +547,9 @@ proptest! {
         let held = protected(doc.site());
         for op in ops {
             match op {
-                Op::Apply(command) => { let _ = doc.apply(command); }
+                Op::Apply(command) => {
+                    let _ = doc.apply(*command);
+                }
                 Op::Undo => { doc.undo(); }
                 Op::Redo => { doc.redo(); }
                 Op::Page(index) => { let _ = doc.set_page(index); }

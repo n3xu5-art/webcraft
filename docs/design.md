@@ -897,7 +897,7 @@ command against the roles of what it changes before changing anything (`crates/e
   the editor will for the person at the window, can set it. The command schema doesn't list it.
 - **Undo can't reach past it.** A `SetRole`, `SetTokenRole` or `SetHandover` that applies while the site is, or
   becomes, handed over empties the undo history, so nobody can undo the designer's say-so.
-- **Refusals are sentences for the client,** such as "\u201cHero\u201d is part of the design and is locked; ask the
+- **Refusals are sentences for the client,** such as "“Hero” is part of the design and is locked; ask the
   designer to change it." (`EditError::Protected`).
 - **Not judged:** commands about the whole site, which have no role: the page theme, fonts (other than renaming one a
   protected element uses), breakpoints, the site's name and language, and a page's code. Whether they should be is
