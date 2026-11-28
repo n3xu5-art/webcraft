@@ -2344,7 +2344,7 @@ pub(crate) struct Front {
 
 /// A front matter value that is a scalar on one line: `"…"` (with `\\"`, `\\\\` and the escapes WebCraft's own
 /// quoting writes: `\\n`, `\\t`, `\\uXXXX`), `'…'` (with `''`) or bare text to the end of the line.
-fn scalar(rest: &str) -> Result<String, &'static str> {
+pub(crate) fn scalar(rest: &str) -> Result<String, &'static str> {
     let rest = rest.trim();
     let mut chars = rest.chars();
     match chars.next() {

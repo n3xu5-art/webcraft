@@ -56,7 +56,8 @@ fn only_own(mut site: Site, own: &[IslandSyntax]) -> Site {
     site
 }
 
-const TARGETS: [Target; 5] = [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro];
+const TARGETS: [Target; 7] =
+    [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro, Target::Eleventy, Target::Jekyll];
 
 #[test]
 fn the_test_sites_open_and_export_again_the_same() {

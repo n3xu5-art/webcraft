@@ -50,6 +50,8 @@ enum Style {
     Kit,
     /// Each `.astro` file is a page, named by its path; names that start with `_` are left out.
     Astro,
+    /// Eleventy and Jekyll: any file of the folder, named by its path.
+    Site,
 }
 
 /// The language a project's source is written for.
@@ -60,9 +62,16 @@ enum Flavour {
     Vue,
     Svelte,
     Astro,
+    Eleventy,
+    Jekyll,
 }
 
 impl Flavour {
+    /// Eleventy and Jekyll: sites of template files, which are found by walking the folder.
+    fn is_site(self) -> bool {
+        matches!(self, Flavour::Eleventy | Flavour::Jekyll)
+    }
+
     /// The folders pages are read from, in this order.
     fn roots(self) -> &'static [(&'static str, Style)] {
         match self {
@@ -70,6 +79,7 @@ impl Flavour {
             Flavour::Vue => &[("src/pages", Style::Files), ("pages", Style::Files)],
             Flavour::Svelte => &[("src/pages", Style::Files), ("pages", Style::Files), ("src/routes", Style::Kit)],
             Flavour::Astro => &[("src/pages", Style::Astro)],
+            Flavour::Eleventy | Flavour::Jekyll => &[],
         }
     }
 
@@ -80,6 +90,8 @@ impl Flavour {
             Flavour::Vue => "Vue",
             Flavour::Svelte => "Svelte",
             Flavour::Astro => "Astro",
+            Flavour::Eleventy => "Eleventy",
+            Flavour::Jekyll => "Jekyll",
         }
     }
 
@@ -89,7 +101,7 @@ impl Flavour {
             Flavour::Vue => Some(Dialect::Vue),
             Flavour::Svelte => Some(Dialect::Svelte),
             Flavour::Astro => Some(Dialect::Astro),
-            Flavour::React | Flavour::Solid => None,
+            Flavour::React | Flavour::Solid | Flavour::Eleventy | Flavour::Jekyll => None,
         }
     }
 
@@ -100,6 +112,7 @@ impl Flavour {
             Flavour::Vue => &[".vue"],
             Flavour::Svelte => &[".svelte"],
             Flavour::Astro => &[".astro"],
+            Flavour::Eleventy | Flavour::Jekyll => &[".njk", ".liquid", ".html"],
         }
     }
 }
@@ -124,6 +137,7 @@ fn manifest(text: &str) -> Manifest {
         (Flavour::Vue, has("vue") || has("nuxt")),
         (Flavour::Solid, has("solid-js")),
         (Flavour::React, has("react") || has("preact")),
+        (Flavour::Eleventy, has("@11ty/eleventy")),
     ]
     .into_iter()
     .filter_map(|(flavour, named)| named.then_some(flavour))
@@ -149,9 +163,7 @@ fn read_manifest(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, 
 /// and a stylesheet ([`read_folder`]). The one function the command line and the editor open a folder with;
 /// each passes its own way of reading one file, and says the reasons in its own words.
 pub fn open_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String, String>) -> Result<Opened, FolderError> {
-    if let Some(text) = read_manifest(dir, &mut read_file)
-        && let Manifest { flavour: Some(flavour), others, name } = manifest(&text)
-    {
+    if let Some(Manifest { flavour: Some(flavour), others, name }) = detect(dir, &mut read_file) {
         return read_project(dir, &mut read_file, flavour, &others, name);
     }
     let files = read_folder(dir, read_file)?;
@@ -162,10 +174,37 @@ pub fn open_folder(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String
 /// Reads the project in `dir`. The folder needs a `package.json` that names a framework; without one it is
 /// [`FolderError::NoProjectPages`].
 pub fn read(dir: &Path, mut read_file: impl FnMut(&Path) -> Result<String, String>) -> Result<Opened, FolderError> {
-    match read_manifest(dir, &mut read_file).map(|text| manifest(&text)) {
+    match detect(dir, &mut read_file) {
         Some(Manifest { flavour: Some(flavour), others, name }) => read_project(dir, &mut read_file, flavour, &others, name),
         _ => Err(FolderError::NoProjectPages),
     }
+}
+
+/// The Eleventy config files, any of which may say what `.html` files are.
+const ELEVENTY_CONFIGS: [&str; 4] = ["eleventy.config.js", "eleventy.config.mjs", "eleventy.config.cjs", ".eleventy.js"];
+
+/// Whether `rel` under `dir` is an ordinary file (not a link).
+fn is_plain_file(dir: &Path, rel: &str) -> bool {
+    fs::symlink_metadata(dir.join(rel)).is_ok_and(|m| m.is_file())
+}
+
+/// What kind of project `dir` is: what `package.json` names (the frameworks of source files, then Eleventy); else
+/// an Eleventy config file (a project WebCraft writes for Eleventy has no `package.json`), else a Jekyll
+/// `_config.yml` or `_config.toml` at the top.
+fn detect(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<Manifest> {
+    let found = read_manifest(dir, read_file).map(|text| manifest(&text));
+    if let Some(m) = found.as_ref().filter(|m| m.flavour.is_some()) {
+        return Some(Manifest { flavour: m.flavour, others: m.others.clone(), name: m.name.clone() });
+    }
+    let name = found.and_then(|m| m.name);
+    let site = if ELEVENTY_CONFIGS.iter().any(|c| is_plain_file(dir, c)) {
+        Flavour::Eleventy
+    } else if ["_config.yml", "_config.toml"].iter().any(|c| is_plain_file(dir, c)) {
+        Flavour::Jekyll
+    } else {
+        return None;
+    };
+    Some(Manifest { flavour: Some(site), others: Vec::new(), name })
 }
 
 /// A file of the project that was read.
@@ -204,6 +243,10 @@ struct Project<'f> {
     /// Whether each `.vue` or `.svelte` file holds code of its own, once known (so a component used many times
     /// is looked at once).
     holds_code: HashMap<usize, bool>,
+    /// Eleventy: what `.html` files are written in.
+    html_dialect: Dialect,
+    /// Eleventy and Jekyll: the files found to be pages.
+    site_pages: BTreeSet<String>,
     /// The title and language an Astro page's layout gave it, by the page's file.
     page_shell: HashMap<String, (Option<String>, Option<String>)>,
     /// While an Astro page is expanded: the page's file and the layout its tag names, which is followed.
@@ -239,10 +282,15 @@ fn read_project(
         css: Vec::new(),
         styled: BTreeSet::new(),
         holds_code: HashMap::new(),
+        html_dialect: Dialect::Liquid,
+        site_pages: BTreeSet::new(),
         page_shell: HashMap::new(),
         active_layout: None,
         report: Report::default(),
     };
+    if flavour.is_site() {
+        return read_site(project, others, name);
+    }
     let mut pages = project.page_files();
     if pages.is_empty() {
         // Vite's starter has no pages folder: `src/App` is the home page.
@@ -295,6 +343,18 @@ fn read_project(
             shells.insert(slug.clone(), (title, lang));
         }
     }
+    finish(project, inputs, shells, &islands, name)
+}
+
+/// The site made of the pages read (`slug`, file, tree, code) and the shells (title, language) they were given:
+/// the stylesheets the pages and components import and the shells link, in that order, then the assembly.
+fn finish(
+    mut project: Project<'_>,
+    inputs: Vec<(String, String, Tree, Option<PageCode>)>,
+    shells: HashMap<String, (Option<String>, Option<String>)>,
+    islands: &[Island],
+    name: Option<String>,
+) -> Result<Opened, FolderError> {
     let mut css = String::new();
     let sheets = std::mem::take(&mut project.css);
     for sheet in &sheets {
@@ -318,7 +378,7 @@ fn read_project(
             Input { slug, file, tree, code }
         })
         .collect();
-    let (site, report) = assemble(sheet, report, inputs, &islands, name);
+    let (site, report) = assemble(sheet, report, inputs, islands, name);
     Ok((site, report, skipped))
 }
 
@@ -427,7 +487,7 @@ fn route(rel_in_root: &str, style: Style) -> Route {
     let mut parts: Vec<&str> = rel_in_root.split('/').collect();
     let Some(file) = parts.pop() else { return Route::NotAPage };
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
-    let app_style = !matches!(style, Style::Files | Style::Astro);
+    let app_style = !matches!(style, Style::Files | Style::Astro | Style::Site);
     if app_style {
         if style == Style::Kit && stem == "+layout" {
             return Route::Layout;
@@ -439,7 +499,7 @@ fn route(rel_in_root: &str, style: Style) -> Route {
     } else {
         // Next's own files, and its API routes, are no pages; Astro leaves out what starts with `_`, in any part
         // of the path.
-        if stem.starts_with('_') || (style == Style::Files && parts.first() == Some(&"api")) {
+        if (style != Style::Site && stem.starts_with('_')) || (style == Style::Files && parts.first() == Some(&"api")) {
             return Route::NotAPage;
         }
         if style == Style::Astro && parts.iter().any(|p| p.starts_with('_')) {
@@ -656,7 +716,11 @@ impl Project<'_> {
         }
         let text = self.read_text(rel)?;
         let tsx = rel.ends_with(".tsx");
-        let dialect = self.flavour.dialect().filter(|_| is_source(self.flavour, rel));
+        let dialect = if self.flavour.is_site() {
+            Some(self.site_dialect(rel, &text)?)
+        } else {
+            self.flavour.dialect().filter(|_| is_source(self.flavour, rel))
+        };
         let (mut parsed, mut sfc, mut error) = (None, None, None);
         match dialect {
             Some(dialect) => match template::read(&text, dialect) {
@@ -722,11 +786,16 @@ impl Project<'_> {
     }
 
     fn syntax_of(&self, file: usize) -> IslandSyntax {
+        if self.flavour.is_site() {
+            let dialect = self.files.get(file).and_then(|f| f.sfc.as_ref()).map(|s| s.dialect);
+            return if dialect == Some(Dialect::Nunjucks) { IslandSyntax::Nunjucks } else { IslandSyntax::Liquid };
+        }
         let tsx = self.files.get(file).is_some_and(|f| f.tsx);
         match (self.flavour, tsx) {
             (Flavour::Vue, _) => IslandSyntax::Vue,
             (Flavour::Svelte, _) => IslandSyntax::Svelte,
             (Flavour::Astro, _) => IslandSyntax::Astro,
+            (Flavour::Eleventy | Flavour::Jekyll, _) => IslandSyntax::Liquid,
             (Flavour::React, false) => IslandSyntax::Jsx,
             (Flavour::React, true) => IslandSyntax::Tsx,
             (Flavour::Solid, false) => IslandSyntax::SolidJsx,
@@ -1077,6 +1146,495 @@ pub(crate) fn without(text: &str, from: usize, to: usize, spans: &[jsx::Span]) -
     out
 }
 
+// ---- Eleventy and Jekyll (WC-14e1) ----
+
+/// The Eleventy folders that hold no pages.
+const ELEVENTY_SKIPPED: [&str; 3] = ["_includes", "_data", "_site"];
+/// The Jekyll folders that are not collections.
+const JEKYLL_SPECIAL: [&str; 6] = ["_includes", "_layouts", "_data", "_sass", "_plugins", "_site"];
+
+/// The kind of file a template system has that WebCraft doesn't read, from its name.
+fn other_template(flavour: Flavour, name: &str) -> Option<&'static str> {
+    let lower = name.to_ascii_lowercase();
+    let ends = |exts: &[&str]| exts.iter().any(|e| lower.ends_with(e));
+    if ends(&[".md", ".markdown"]) {
+        return Some("Markdown");
+    }
+    if flavour == Flavour::Jekyll {
+        return None;
+    }
+    if ends(&[".11ty.js", ".11ty.cjs", ".11ty.mjs"]) {
+        Some("JavaScript (`.11ty.js`)")
+    } else if ends(&[".webc"]) {
+        Some("WebC")
+    } else if ends(&[".pug"]) {
+        Some("Pug")
+    } else if ends(&[".hbs", ".handlebars"]) {
+        Some("Handlebars")
+    } else if ends(&[".ejs"]) {
+        Some("EJS")
+    } else if ends(&[".haml"]) {
+        Some("Haml")
+    } else if ends(&[".mustache"]) {
+        Some("Mustache")
+    } else {
+        None
+    }
+}
+
+/// Whether `text` starts with a front matter fence.
+fn has_front(text: &str) -> bool {
+    text.lines().next().is_some_and(|l| l.trim_end() == "---")
+}
+
+/// The site's title in a Jekyll `_config.yml` (`title: "…"`) or `_config.toml` (`title = "…"`).
+fn config_title(text: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let rest = line.strip_prefix("title")?.trim_start();
+        let value = rest.strip_prefix([':', '='])?;
+        template::scalar(value).ok().filter(|t| !t.is_empty())
+    })
+}
+
+/// Whether an Eleventy config sets `dir` (other folders) or layout aliases, which aren't read.
+fn config_moves_things(text: &str) -> bool {
+    if text.contains("addLayoutAlias") {
+        return true;
+    }
+    text.match_indices("dir").any(|(at, _)| {
+        let before = at.checked_sub(1).and_then(|i| text.as_bytes().get(i)).copied().unwrap_or(b' ');
+        let after = text.get(at.saturating_add(3)..).unwrap_or("").trim_start();
+        !(before.is_ascii_alphanumeric() || matches!(before, b'_' | b'$' | b'.')) && after.starts_with(':')
+    })
+}
+
+/// How many places for the page's content (`Jx::Slot`) `nodes` hold.
+fn count_slots(nodes: &[Jx]) -> usize {
+    let mut count = 0usize;
+    let mut todo: Vec<&Jx> = nodes.iter().collect();
+    while let Some(node) = todo.pop() {
+        match node {
+            Jx::Slot { .. } => count = count.saturating_add(1),
+            Jx::El { kids, .. } | Jx::Use { kids, .. } | Jx::Frag(kids) => todo.extend(kids.iter()),
+            Jx::Text(_) | Jx::Island { .. } => {}
+        }
+    }
+    count
+}
+
+/// The layouts a page is wrapped in, and what its shell says.
+struct SiteLayout {
+    /// The files, the page's own layout first.
+    chain: Vec<String>,
+    title: Title,
+    lang: Option<String>,
+    links: Vec<String>,
+}
+
+fn read_site(mut project: Project<'_>, others: &[Flavour], name: Option<String>) -> Result<Opened, FolderError> {
+    let flavour = project.flavour;
+    if flavour == Flavour::Eleventy {
+        // The config is read as text, never run.
+        for config in ELEVENTY_CONFIGS {
+            if !is_plain_file(&project.dir, config) {
+                continue;
+            }
+            let Some(text) = project.read_text(config) else { continue };
+            if text.contains("htmlTemplateEngine: \"njk\"") || text.contains("htmlTemplateEngine: 'njk'") {
+                project.html_dialect = Dialect::Nunjucks;
+            }
+            if config_moves_things(&text) {
+                project.report.add_once(
+                    config,
+                    "dir".to_owned(),
+                    &[],
+                    format!("the settings `dir` or layout aliases in {config:?}"),
+                    "the config is not read as code, so other folders and layout names are not followed".to_owned(),
+                );
+            }
+        }
+    }
+    let name = if flavour == Flavour::Jekyll {
+        ["_config.yml", "_config.toml"].iter().find_map(|c| project.read_text(c).and_then(|t| config_title(&t))).or(name)
+    } else {
+        name
+    };
+    let pages = project.site_files();
+    if pages.is_empty() {
+        return Err(FolderError::NoProjectPages);
+    }
+    if !others.is_empty() {
+        let names: Vec<&str> = others.iter().map(|f| f.name()).collect();
+        project.report.add(
+            "package.json",
+            &[],
+            format!("the other frameworks the project uses ({})", names.join(", ")),
+            format!("only {} source is read", flavour.name()),
+        );
+    }
+    let mut islands: Vec<Island> = Vec::new();
+    let mut inputs: Vec<(String, String, Tree, Option<PageCode>)> = Vec::new();
+    let mut slugs = BTreeSet::new();
+    for (rel, slug) in pages {
+        if !slugs.insert(slug.clone()) {
+            project.report.add(&rel, &[], format!("the file {rel:?}"), format!("another file is already the page {slug:?}"));
+            continue;
+        }
+        if let Some((tree, code)) = project.page_site(&rel, &slug, &mut islands) {
+            inputs.push((slug, rel, tree, code));
+        }
+    }
+    let mut shells: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
+    for (slug, file, ..) in &inputs {
+        if let Some(shell) = project.page_shell.remove(file) {
+            shells.insert(slug.clone(), shell);
+        }
+    }
+    finish(project, inputs, shells, &islands, name)
+}
+
+impl Project<'_> {
+    /// What a file of an Eleventy or Jekyll site is written in, from its name (and, for a Jekyll page, whether it
+    /// has front matter: one without is copied as it is, so it has no delimiters).
+    fn site_dialect(&self, rel: &str, text: &str) -> Option<Dialect> {
+        let ext = rel.rsplit_once('.').map(|(_, e)| e)?;
+        match (self.flavour, ext) {
+            (Flavour::Eleventy, "njk") => Some(Dialect::Nunjucks),
+            (Flavour::Eleventy, "liquid") => Some(Dialect::Liquid),
+            (Flavour::Eleventy, "html") => Some(self.html_dialect),
+            (Flavour::Jekyll, "html") if self.site_pages.contains(rel) && !has_front(text) => Some(Dialect::Static),
+            (Flavour::Jekyll, "html" | "liquid") => Some(Dialect::Liquid),
+            _ => None,
+        }
+    }
+
+    /// The pages of an Eleventy or Jekyll site, with their page names, in the order of their paths. The folder is
+    /// walked as `page_files` walks a pages folder: the same caps, no link followed. What is left out for being a
+    /// template language WebCraft doesn't read, a collection, or a page that stands for many is said.
+    fn site_files(&mut self) -> Vec<(String, String)> {
+        let jekyll = self.flavour == Flavour::Jekyll;
+        let mut found: Vec<(String, String)> = Vec::new();
+        let mut folders = vec![String::new()];
+        let (mut looked, mut count) = (0usize, 0usize);
+        let mut kinds: BTreeSet<&'static str> = BTreeSet::new();
+        let mut collections: BTreeSet<String> = BTreeSet::new();
+        while let Some(folder) = folders.pop() {
+            if looked >= MAX_PROJECT_ENTRIES {
+                self.skip(&folder, Skip::TooManyFiles);
+                continue;
+            }
+            let path = if folder.is_empty() { self.dir.clone() } else { self.dir.join(&folder) };
+            let Ok(entries) = fs::read_dir(&path) else { continue };
+            let room = MAX_PROJECT_FILES.min(MAX_PROJECT_ENTRIES.saturating_sub(looked));
+            let mut names: Vec<String> = entries.flatten().take(room).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            looked = looked.saturating_add(names.len());
+            names.sort();
+            for name in names {
+                if name == "node_modules" || name.starts_with('.') {
+                    continue;
+                }
+                let rel = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
+                match self.stat(&rel) {
+                    Some(Stat::Folder) => {
+                        if jekyll {
+                            if name == "vendor" || JEKYLL_SPECIAL.contains(&name.as_str()) {
+                                continue;
+                            }
+                            if name.starts_with('_') {
+                                collections.insert(name);
+                                continue;
+                            }
+                        } else if ELEVENTY_SKIPPED.contains(&name.as_str()) {
+                            continue;
+                        }
+                        folders.push(rel);
+                    }
+                    Some(Stat::Link) => self.skip(&rel, Skip::SymbolicLink),
+                    Some(Stat::File(_)) => {
+                        if let Some(kind) = other_template(self.flavour, &name) {
+                            if kinds.insert(kind) {
+                                self.report.add(
+                                    &rel,
+                                    &[],
+                                    format!("the {kind} files, the first is {rel:?}"),
+                                    format!("{kind} isn't read as a page of the site; its files were skipped"),
+                                );
+                            }
+                            continue;
+                        }
+                        let lower = name.to_ascii_lowercase();
+                        let is_page = if jekyll { lower.ends_with(".html") } else { [".njk", ".liquid", ".html"].iter().any(|e| lower.ends_with(e)) };
+                        if !is_page {
+                            continue;
+                        }
+                        if name.contains("{{") || name.contains("{%") {
+                            self.report.add(
+                                &rel,
+                                &[],
+                                format!("the file {rel:?}"),
+                                "its name holds template code, so it stands for many pages; it was skipped".to_owned(),
+                            );
+                            continue;
+                        }
+                        match route(&rel, Style::Site) {
+                            Route::Dynamic => self.report.add(
+                                &rel,
+                                &[],
+                                format!("the file {rel:?}"),
+                                "a dynamic route stands for many pages, so it is not a page; it was skipped".to_owned(),
+                            ),
+                            Route::Page { slug, .. } if !valid_slug(&slug) => self.report.add(
+                                &rel,
+                                &[],
+                                format!("the file {rel:?}"),
+                                format!("{slug:?} isn't a page name (a-z, 0-9 and -); it was skipped"),
+                            ),
+                            Route::Page { slug, joined } => {
+                                count = count.saturating_add(1);
+                                if count > MAX_FOLDER_PAGES {
+                                    self.skip(&rel, Skip::TooManyPages);
+                                    continue;
+                                }
+                                if joined {
+                                    self.report.add(
+                                        &rel,
+                                        &[],
+                                        format!("the route of {rel:?}"),
+                                        format!("a page name has no parts, so the route was flattened to {slug:?}"),
+                                    );
+                                }
+                                self.site_pages.insert(rel.clone());
+                                found.push((rel, slug));
+                            }
+                            Route::NotAPage | Route::Layout => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if !collections.is_empty() {
+            let listed: Vec<String> = collections.into_iter().take(8).collect();
+            self.report.add(
+                "",
+                &[],
+                format!("the collections ({})", listed.join(", ")),
+                "collections aren't read; their files were skipped".to_owned(),
+            );
+        }
+        found.sort();
+        found
+    }
+
+    /// The file a layout name stands for: in `_includes/` (Eleventy; `.njk`, `.liquid` or `.html` added when the
+    /// name has no extension) or `_layouts/` (Jekyll; `.html`).
+    fn find_layout(&self, name: &str) -> Option<String> {
+        let dir = if self.flavour == Flavour::Jekyll { "_layouts" } else { "_includes" };
+        let base = join_rel(dir, name).filter(|r| r.starts_with(&format!("{dir}/")))?;
+        let has_ext = base.rsplit('/').next().is_some_and(|f| f.contains('.'));
+        let exts: &[&str] = if self.flavour == Flavour::Jekyll { &["html"] } else { &["njk", "liquid", "html"] };
+        let candidates: Vec<String> = if has_ext { vec![base] } else { exts.iter().map(|e| format!("{base}.{e}")).collect() };
+        candidates.into_iter().find(|c| matches!(self.stat(c), Some(Stat::File(_))))
+    }
+
+    /// The layouts `name` stands for, followed through the layouts' own front matter (at most 16, none twice), and
+    /// what the outermost says about the page's shell; or why they can't be followed.
+    fn site_layout(&mut self, name: &str) -> Result<SiteLayout, String> {
+        let mut chain: Vec<String> = Vec::new();
+        let mut next = Some(name.to_owned());
+        let (mut title, mut lang, mut links) = (Title::None, None, Vec::new());
+        while let Some(wanted) = next.take() {
+            if chain.len() >= jsx::MAX_COMPONENT_DEPTH {
+                return Err(format!("the layouts are chained more than {} deep", jsx::MAX_COMPONENT_DEPTH));
+            }
+            let rel = self.find_layout(&wanted).ok_or_else(|| format!("there is no file for {wanted:?}"))?;
+            if chain.contains(&rel) {
+                return Err("the layouts lead back to one of themselves".to_owned());
+            }
+            let id = self.load(&rel).ok_or_else(|| format!("{rel:?} can't be read"))?;
+            let file = self.files.get(id).ok_or("it can't be read")?;
+            let Some(sfc) = file.sfc.clone() else {
+                return Err(format!("{rel:?} can't be read as a template ({})", file.error.clone().unwrap_or_default()));
+            };
+            chain.push(rel.clone());
+            if sfc.plan(&|_| false, &|_| false, false, &|_| false).code {
+                return Err(format!("{rel:?} holds code besides its markup"));
+            }
+            let slots = count_slots(&sfc.nodes);
+            if slots != 1 {
+                return Err(format!("{rel:?} has {slots} places for the page's content, not one"));
+            }
+            let next_layout = sfc.front.as_ref().and_then(|f| f.layout.clone()).filter(|l| !is_no_layout(l));
+            if sfc.is_document() {
+                if next_layout.is_some() {
+                    return Err(format!("{rel:?} is a whole document and has a layout of its own"));
+                }
+                let layout = sfc.layout_why().map_err(|why| format!("{rel:?}: {why}"))?;
+                (title, lang, links) = (layout.title, layout.lang, layout.links);
+            } else {
+                next = next_layout;
+            }
+        }
+        Ok(SiteLayout { chain, title, lang, links })
+    }
+
+    /// An Eleventy or Jekyll page as a tree and the code around its markup; `None` (and a line in the report)
+    /// when it is no page.
+    fn page_site(&mut self, rel: &str, slug: &str, islands: &mut Vec<Island>) -> Option<(Tree, Option<PageCode>)> {
+        let id = self.load(rel)?;
+        let file = self.files.get(id)?;
+        let Some(sfc) = file.sfc.clone() else {
+            let why = file.error.clone().unwrap_or_default();
+            self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as a template ({why}); it was skipped"));
+            return None;
+        };
+        let front = sfc.front.clone().unwrap_or_default();
+        if front.pagination {
+            self.report.add(
+                rel,
+                &[],
+                format!("the file {rel:?}"),
+                "its front matter has `pagination`, so it stands for many pages; it was skipped".to_owned(),
+            );
+            return None;
+        }
+        for (key, why) in &front.unread {
+            self.report.add(rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
+        }
+        if let Some(permalink) = front.permalink.as_ref().filter(|p| **p != format!("/{slug}.html")) {
+            self.report.add(
+                rel,
+                &[],
+                format!("the permalink {permalink:?}"),
+                "export writes its own permalink; it is not kept".to_owned(),
+            );
+        }
+        let syntax = self.syntax_of(id);
+        let page_ctx = Rc::new(Ctx { file: id, slot: None });
+        let before = islands.len();
+        // A page that is a whole document is its own shell; otherwise its layouts are.
+        let mut shell: Option<(Title, Option<String>, Vec<String>)> = None;
+        let mut items = sfc.nodes.clone();
+        let mut chain: Vec<String> = Vec::new();
+        if sfc.is_document() {
+            match sfc.layout_why() {
+                Ok(doc) => {
+                    items = doc.body.clone();
+                    shell = Some((doc.title, doc.lang, doc.links));
+                }
+                Err(why) => {
+                    self.report.add(rel, &[], format!("the file {rel:?}"), format!("it is a whole document that can't be read ({why}); it was skipped"));
+                    return None;
+                }
+            }
+        } else if let Some(layout) = sfc.extends.clone().or_else(|| front.layout.clone()).filter(|l| !is_no_layout(l)) {
+            match self.site_layout(&layout) {
+                Ok(found) => {
+                    shell = Some((found.title, found.lang, found.links));
+                    // A page that extends its layout names it in its own code, which is kept: the layout is read
+                    // for its shell only, so what it draws isn't put into the page a second time.
+                    if sfc.extends.is_none() {
+                        chain = found.chain;
+                    }
+                }
+                Err(why) => self.report.add(
+                    rel,
+                    &[],
+                    format!("the layout {layout:?}"),
+                    format!("it can't be followed ({why}); the page is read as its own markup"),
+                ),
+            }
+        }
+        let plan_of = |sfc: &Sfc| sfc.plan(&|_| false, &|_| false, false, &|_| false);
+        let plan = plan_of(&sfc);
+        let mut region = sfc.region;
+        // A wrapper (a `div` with no attribute) stays in the code when there is code; the markup is what it holds.
+        if plan.code
+            && !sfc.is_document()
+            && let Some(inner) = sfc.lone
+            && let [Jx::El { kids, .. }] = sfc.nodes.as_slice()
+        {
+            let inner = template::trimmed(&sfc.text, inner);
+            if inner.0 < inner.1 {
+                items = kids.clone();
+                region = inner;
+            }
+        }
+        let wrap = |items: Vec<Jx>, chain: &[String]| -> Vec<Jx> {
+            chain.iter().fold(items, |kids, rel| vec![Jx::Use { local: format!("layout:{rel}"), plain: true, kids, span: region, expr: false }])
+        };
+        let outer = chain.last().map(|rel| format!("layout:{rel}"));
+        let (mut nodes, mut notes, mut truncated, followed) = self.expand_page(wrap(items.clone(), &chain), islands, &page_ctx);
+        if outer.is_some_and(|o| !followed.contains(&o)) {
+            // Something the layouts draw can't be followed (an include that holds code): the page stands alone.
+            islands.truncate(before);
+            self.report.add(
+                rel,
+                &[],
+                format!("the layouts of {rel:?}"),
+                "they can't be followed (something they include holds code); the page is read as its own markup".to_owned(),
+            );
+            chain.clear();
+            (nodes, notes, truncated, _) = self.expand_page(items.clone(), islands, &page_ctx);
+        }
+        if let [Node::Element(only)] = nodes.as_mut_slice() {
+            only.attrs.retain(|(k, v)| !(k == NAME_ATTR && v.is_empty()));
+        }
+        for (what, why) in notes {
+            self.report.add(rel, &[], what, why);
+        }
+        let (title, lang, links) = match shell {
+            Some((Title::Text(text), lang, links)) => (Some(text), lang, links),
+            Some((_, lang, links)) => (front.title.clone(), lang, links),
+            None => (front.title.clone(), None, Vec::new()),
+        };
+        for href in &links {
+            if let Some(css) = join_rel("", href.trim_start_matches('/')).filter(|_| !href.contains(':') && !href.starts_with("//")) {
+                self.add_css(css);
+            }
+        }
+        self.page_shell.insert(rel.to_owned(), (title, lang));
+        let Plan { dropped, code } = plan;
+        let code = code.then(|| PageCode { syntax, source: with_marker(&sfc.text, region, syntax.marker(), &dropped) });
+        let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
+        let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
+        Some((Tree { children: vec![Node::Element(html)], truncated }, code))
+    }
+
+    /// What `layout:<file>` (a layout, around a page) or `include:<name>` (an `{% include %}` of a file in
+    /// `_includes/`) stands for: its markup, when it holds no code. A layout's slot takes what the tag holds.
+    fn site_component(&mut self, local: &str) -> Option<(usize, Jx)> {
+        if let Some(rel) = local.strip_prefix("layout:") {
+            let id = self.load(rel)?;
+            let sfc = self.files.get(id)?.sfc.as_ref()?;
+            let nodes = if sfc.is_document() { sfc.layout()?.body } else { sfc.nodes.clone() };
+            return Some((id, Jx::Frag(nodes)));
+        }
+        let spec = local.strip_prefix("include:")?;
+        let rel = join_rel("_includes", spec).filter(|r| r.starts_with("_includes/"))?;
+        let id = self.load(&rel)?;
+        let sfc = self.files.get(id)?.sfc.as_ref()?;
+        if sfc.is_document() {
+            return None;
+        }
+        let code = match self.holds_code.get(&id) {
+            Some(code) => *code,
+            None => sfc.plan(&|_| false, &|_| false, false, &|_| false).code,
+        };
+        self.holds_code.insert(id, code);
+        if code {
+            return None;
+        }
+        let sfc = self.files.get(id)?.sfc.as_ref()?;
+        Some((id, Jx::Frag(sfc.nodes.clone())))
+    }
+}
+
+/// A layout name that says there is none.
+fn is_no_layout(name: &str) -> bool {
+    matches!(name, "none" | "null" | "false" | "")
+}
+
 impl Loader for Project<'_> {
     fn text(&self, file: usize) -> &str {
         let Some(f) = self.files.get(file) else { return "" };
@@ -1088,10 +1646,20 @@ impl Loader for Project<'_> {
     }
 
     fn name(&self, local: &str) -> String {
+        if let Some(spec) = local.strip_prefix("include:") {
+            let file = spec.rsplit('/').next().unwrap_or(spec);
+            return kebab(file.rsplit_once('.').map_or(file, |(stem, _)| stem));
+        }
+        if local.starts_with("layout:") {
+            return String::new();
+        }
         kebab(local)
     }
 
     fn component(&mut self, from: usize, local: &str) -> Option<(usize, Jx)> {
+        if self.flavour.is_site() {
+            return self.site_component(local);
+        }
         let (id, imported) = self.component_file(from, local)?;
         if self.flavour.dialect().is_some() {
             // A component of a `.vue` or `.svelte` file is its default export, and is followed when it holds no
