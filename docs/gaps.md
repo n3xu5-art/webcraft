@@ -3051,8 +3051,9 @@ design, in this order, each as a decided section in `docs/design.md` and briefs 
 4. **Decoration:** a small rotation, and marks drawn by the element itself (corner marks, rivets,
    a leading rule, a counter like "STEP 01") without wrapper elements or `position: absolute`.
 5. **The light/dark override:** a site setting that writes the `data-theme` rules, the button and
-   its script into the export (`presets/blueprint/README.md` has the behaviour). Script in the
-   output is a design call (`docs/design.md` §12 says what output may run); ask Nova.
+   its script into the export (`presets/blueprint/README.md` has the behaviour). Plain-HTML export
+   writes no script today and refuses script links (`docs/design.md` §1), so adding one is a design
+   call; ask Nova.
 6. **New from preset** in the editor and the CLI (`webcraft-cli new --preset blueprint`), the
    presets embedded in the binaries.
 
