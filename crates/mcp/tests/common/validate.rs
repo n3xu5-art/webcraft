@@ -6,6 +6,8 @@ use serde_json::Value;
 
 const COLOUR_PATTERN: &str = "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$";
 const MARK_ID_PATTERN: &str = "^[a-z0-9-]{1,64}$";
+const SLUG_PATTERN: &str = "^[a-z0-9-]+$";
+const DATA_PATTERN: &str = "^data:";
 
 /// Whether `instance` is valid against the schema `root` (a whole schema with its `$defs`).
 pub fn validate(root: &Value, instance: &Value) -> Result<(), String> {
@@ -48,6 +50,39 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                     .is_some_and(|s| (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
                 if !ok {
                     return Err(format!("{at}: not a review mark id"));
+                }
+            }
+            "pattern" if rule == SLUG_PATTERN => {
+                if !v.as_str().is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')) {
+                    return Err(format!("{at}: not a slug"));
+                }
+            }
+            "pattern" if rule == DATA_PATTERN => {
+                if !v.as_str().is_some_and(|s| s.starts_with("data:")) {
+                    return Err(format!("{at}: not a data URL"));
+                }
+            }
+            "format" => {
+                if rule != "date-time" {
+                    return Err(format!("the validator does not know the format {rule}"));
+                }
+                if !v.as_str().is_some_and(date_time) {
+                    return Err(format!("{at}: not an RFC 3339 date-time"));
+                }
+            }
+            "maxProperties" => {
+                if let Some(o) = v.as_object() {
+                    let bound = rule.as_u64().ok_or("bad bound")?;
+                    if o.len() as u64 > bound {
+                        return Err(format!("{at}: {} properties against maxProperties {bound}", o.len()));
+                    }
+                }
+            }
+            "propertyNames" => {
+                if let Some(o) = v.as_object() {
+                    for name in o.keys() {
+                        check(root, rule, &Value::String(name.clone()), &format!("{at}.{name} (the name)"))?;
+                    }
                 }
             }
             "pattern" => {
@@ -124,6 +159,43 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
         }
     }
     Ok(())
+}
+
+/// An RFC 3339 date-time: `2026-11-28T09:30:00Z`, with optional fractions of a second and an offset instead of `Z`.
+fn date_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = |from: usize, n: usize| b.get(from..from + n).is_some_and(|d| d.iter().all(u8::is_ascii_digit));
+    let at = |i: usize, c: u8| b.get(i) == Some(&c);
+    if !(digits(0, 4)
+        && at(4, b'-')
+        && digits(5, 2)
+        && at(7, b'-')
+        && digits(8, 2)
+        && (at(10, b'T') || at(10, b't'))
+        && digits(11, 2)
+        && at(13, b':')
+        && digits(14, 2)
+        && at(16, b':')
+        && digits(17, 2))
+    {
+        return false;
+    }
+    let mut i = 19;
+    if at(i, b'.') {
+        i += 1;
+        let start = i;
+        while b.get(i).is_some_and(u8::is_ascii_digit) {
+            i += 1;
+        }
+        if i == start {
+            return false;
+        }
+    }
+    match b.get(i) {
+        Some(b'Z' | b'z') => i + 1 == b.len(),
+        Some(b'+' | b'-') => digits(i + 1, 2) && at(i + 3, b':') && digits(i + 4, 2) && i + 6 == b.len(),
+        _ => false,
+    }
 }
 
 fn type_is(name: &str, v: &Value) -> bool {

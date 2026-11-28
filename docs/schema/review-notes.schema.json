@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "text": {
+      "maxLength": 20000,
+      "type": "string"
+    },
+    "upload": {
+      "additionalProperties": false,
+      "description": "A file the reader added: kept by the host (key) or inside the notes (data), one of the two.",
+      "oneOf": [
+        {
+          "required": [
+            "key"
+          ]
+        },
+        {
+          "required": [
+            "data"
+          ]
+        }
+      ],
+      "properties": {
+        "data": {
+          "description": "The file itself, as a data URL, when no uploads address was given.",
+          "maxLength": 35000000,
+          "pattern": "^data:",
+          "type": "string"
+        },
+        "key": {
+          "description": "Where the host kept the file, as the uploads address answered.",
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "description": "The file's name.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "note": {
+          "$ref": "#/$defs/text",
+          "description": "Where it belongs, in words."
+        },
+        "slot": {
+          "description": "The id of the picture slot it was added to; left out for a file attached to the notes in general.",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "note"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The notes a reader of a WebCraft review draft sends back or saves: one page's snapshot, whole each time; the newest wins.",
+  "properties": {
+    "answers": {
+      "additionalProperties": {
+        "$ref": "#/$defs/text"
+      },
+      "description": "The reader's answer to each question, by the mark's id.",
+      "maxProperties": 200,
+      "propertyNames": {
+        "pattern": "^[a-z0-9-]{1,64}$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "fills": {
+      "additionalProperties": {
+        "$ref": "#/$defs/text"
+      },
+      "description": "The words the reader typed over a blank, by the mark's id.",
+      "maxProperties": 200,
+      "propertyNames": {
+        "pattern": "^[a-z0-9-]{1,64}$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "format": {
+      "const": "webcraft-review-notes"
+    },
+    "general": {
+      "$ref": "#/$defs/text",
+      "description": "The reader's general comments, or empty."
+    },
+    "name": {
+      "$ref": "#/$defs/text",
+      "description": "The reader's name, or empty."
+    },
+    "notes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/text"
+      },
+      "description": "The reader's comment on each section, by the section's label. Two sections with one label share a comment.",
+      "maxProperties": 200,
+      "propertyNames": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "page": {
+      "description": "The page's name (its slug) the notes were written on.",
+      "maxLength": 255,
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]+$",
+      "type": "string"
+    },
+    "sentAt": {
+      "description": "When the notes were sent or saved, as RFC 3339.",
+      "format": "date-time",
+      "type": "string"
+    },
+    "site": {
+      "description": "The site's name as a slug, from the draft's body (data-review-site).",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]+$",
+      "type": "string"
+    },
+    "uploads": {
+      "description": "The files the reader added.",
+      "items": {
+        "$ref": "#/$defs/upload"
+      },
+      "maxItems": 50,
+      "type": "array"
+    },
+    "version": {
+      "const": 1,
+      "description": "The format version; this release writes 1."
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "site",
+    "page",
+    "sentAt",
+    "name",
+    "general",
+    "fills",
+    "answers",
+    "notes",
+    "uploads"
+  ],
+  "title": "WebCraft review notes",
+  "type": "object"
+}

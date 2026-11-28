@@ -11,7 +11,7 @@ use common::validate::validate;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use webcraft_edit::Command;
-use webcraft_mcp::{command_schema, file_schema};
+use webcraft_mcp::{command_schema, file_schema, review_notes_schema};
 use webcraft_model::file::{SiteFile, from_json, to_json};
 
 fn docs(name: &str) -> PathBuf {
@@ -50,8 +50,13 @@ fn the_file_schema_is_its_published_file() {
 }
 
 #[test]
+fn the_review_notes_schema_is_its_published_file() {
+    matches_file(&review_notes_schema(), "review-notes.schema.json");
+}
+
+#[test]
 fn both_schemas_declare_their_dialect_and_every_ref_resolves() {
-    for schema in [command_schema(), file_schema()] {
+    for schema in [command_schema(), file_schema(), review_notes_schema()] {
         assert_eq!(schema["$schema"], "https://json-schema.org/draft/2020-12/schema");
         let text = serde_json::to_string(&schema).expect("json");
         for part in text.split("\"$ref\":\"#/$defs/").skip(1) {
@@ -207,4 +212,66 @@ fn an_agents_command_can_never_carry_the_designers_flag() {
         assert_eq!(doc.site(), &before, "{sent} changed the site");
         assert!(doc.site().handover);
     }
+}
+
+/// A snapshot as the feedback layer writes one.
+fn snapshot() -> Value {
+    json!({
+        "format": "webcraft-review-notes", "version": 1, "site": "slice", "page": "index", "sentAt": "2026-11-28T09:30:00.123Z",
+        "name": "A reader", "general": "Lovely.\nMore soon.",
+        "fills": {"headline": "Plain files you keep"}, "answers": {"opening-time": "Nine."}, "notes": {"Comment on the header": "Bigger logo."},
+        "uploads": [
+            {"slot": "hero", "name": "shop.jpg", "note": "For: A better picture", "key": "uploads/1-shop.jpg"},
+            {"name": "menu.pdf", "note": "", "data": "data:application/pdf;base64,AAAA"}
+        ]
+    })
+}
+
+#[test]
+fn a_snapshot_is_accepted_and_what_breaks_a_limit_is_refused() {
+    let schema = review_notes_schema();
+    validate(&schema, &snapshot()).expect("a snapshot matches");
+    let empty = json!({"format": "webcraft-review-notes", "version": 1, "site": "s", "page": "p", "sentAt": "2026-11-28T09:30:00+01:00",
+        "name": "", "general": "", "fills": {}, "answers": {}, "notes": {}, "uploads": []});
+    validate(&schema, &empty).expect("so does an empty one");
+    let with = |key: &str, value: Value| {
+        let mut v = snapshot();
+        v[key] = value;
+        v
+    };
+    let many = |n: usize| Value::Object((0..n).map(|i| (format!("id-{i}"), json!("x"))).collect());
+    let upload = |extra: Value| {
+        let mut u = json!({"name": "a.png", "note": ""});
+        u.as_object_mut().expect("an object").extend(extra.as_object().expect("an object").clone());
+        u
+    };
+    assert!(validate(&schema, &with("general", json!("x".repeat(20_000)))).is_ok(), "the limit itself is allowed");
+    assert!(validate(&schema, &with("fills", many(200))).is_ok());
+    assert!(validate(&schema, &with("uploads", Value::Array((0..50).map(|_| upload(json!({"key": "k"}))).collect()))).is_ok());
+    let bad = [
+        ("a long text", with("general", json!("x".repeat(20_001)))),
+        ("a long name", with("name", json!("x".repeat(20_001)))),
+        ("too many fills", with("fills", many(201))),
+        ("too many answers", with("answers", many(201))),
+        ("too many notes", with("notes", many(201))),
+        ("too many uploads", with("uploads", Value::Array((0..51).map(|_| upload(json!({"key": "k"}))).collect()))),
+        ("a fill id that isn't one", with("fills", json!({"Bad Id": "x"}))),
+        ("a label that is empty", with("notes", json!({"": "x"}))),
+        ("a label over 500 characters", with("notes", json!({"x".repeat(501): "x"}))),
+        ("another format", with("format", json!("other"))),
+        ("another version", with("version", json!(2))),
+        ("a date that isn't one", with("sentAt", json!("yesterday"))),
+        ("a site that isn't a slug", with("site", json!("Not A Slug"))),
+        ("an upload with neither key nor data", with("uploads", json!([upload(json!({}))]))),
+        ("an upload with both", with("uploads", json!([upload(json!({"key": "k", "data": "data:,"}))]))),
+        ("data that isn't a data URL", with("uploads", json!([upload(json!({"data": "https://example.com/x"}))]))),
+        ("an upload with a field of its own", with("uploads", json!([upload(json!({"key": "k", "size": 4}))]))),
+        ("a field of its own", with("extra", json!(1))),
+    ];
+    for (what, value) in bad {
+        assert!(validate(&schema, &value).is_err(), "the schema accepted {what}");
+    }
+    let mut missing = snapshot();
+    missing.as_object_mut().expect("an object").remove("uploads");
+    assert!(validate(&schema, &missing).is_err(), "the schema accepted a snapshot with no uploads");
 }
