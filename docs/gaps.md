@@ -2933,9 +2933,128 @@ you start, re-read the queue row.
 - The reviewer has read every line outside tests, timed the hostile files, and opened the Hugo fixture in
   the editor.
 
+### WC-14e3: pages with both a layout and code, in every template target · Sonnet (every line outside tests reviewed by the strongest model)
+
+**Why.** A page with code is exported as its code with the page's *whole* body at the marker, including the
+shared parts, and with no layout around it. In the template targets that breaks pages that have both a
+layout and code:
+- **Astro** loses the layout and its `<html>` shell: no title, no stylesheet.
+- **Jekyll** loses `layout:`, so the same happens.
+- **Hugo** and **Eleventy** draw the shared parts twice: once from the body at the marker, once from the base
+  template.
+- **askama** draws them twice too when the page's code extends the base.
+
+The importer was shaped around this. It reads an Eleventy or askama page that `{% extends %}`, and a Hugo
+page with its own template, through the layout for the shell only, so that a round trip doesn't grow by a
+header each time.
+
+**Decided (11-28, recorded in `docs/design.md` §12.5):** at the marker, a template target writes what it
+writes for a page without code. That is the page's own content (`content_in`), inside the target's own
+layout, so the layout draws the parts once. Per target:
+
+| Target | A page with code is written as |
+|---|---|
+| **Hugo** | its code (the page's own template) with the page's own content at the marker. The base template always wraps it. |
+| **Jekyll** | front matter `layout: default` and `title`, then its code with the page's own content at the marker. |
+| **Eleventy** | If the code holds an `{% extends %}` tag: front matter `title` and `permalink`, then the code with the page's own content at the marker. Otherwise front matter `layout: layouts/base.njk`, `title` and `permalink`, then the same. Eleventy would apply both a front-matter layout and `extends`. |
+| **askama** | If the code holds an `{% extends %}` tag: the code with the page's own content at the marker. Otherwise as now: the code with the whole body. A template with no `extends` has no other way to have a layout. |
+| **Astro** | The front matter of the code, with `import Base from '../layouts/Base.astro';` as its first line (front matter is added when the code has none). Then `<Base title="…">` (the title as a literal, escaped as attribute text), the code's markup with the page's own content at the marker, and `</Base>`. A layout must be outermost in Astro, so it wraps the code's markup, not the marker. A page whose code's markup holds an `<html>` element is a document of its own and is written as now. |
+| **React, Solid, Vue, Svelte, Web Components, HTML** | Unchanged. The Vite targets mount each page alone, so the whole body is right, and the others write no code. |
+
+- **Finding a tag** in code means scanning the code's text for `{%`, optional `-+~` and spaces, then the word
+  `extends`. It is never parsed further.
+- **The Astro layout** is always `src/layouts/Base.astro`: `Base` is a reserved name, never a page's or a
+  part's. The import line is exactly the one pages without code get. The title is a literal attribute, not a
+  `const`, so nothing new is named in the developer's own code.
+- **A site with no shared parts** has the whole body as each page's own content, so its output doesn't
+  change.
+
+**May change:**
+- `crates/export/src/targets/`: `mod.rs` (`coded` takes the markup to write, or a sibling does), and
+  `astro.rs`, `jekyll.rs`, `eleventy.rs`, `hugo.rs`, `askama.rs`.
+- The `islands` golden folders of those five targets: read the diff.
+- `crates/import/src/project.rs` and `template.rs`, only for the import side below.
+- `docs/design.md` §12.5.
+- Tests.
+
+Not the Vite targets or their goldens.
+
+**Read first:**
+- `docs/design.md` §12.1 (every "As built") and §12.5.
+- `crates/export/src/targets/mod.rs` (`coded`, `content_in`, `framing`) and the five targets.
+- `crates/import/src/project.rs`: `page_site`, `page_hugo`, the Astro layout path (`PageLayout`).
+- `golden/islands/{astro,jekyll,eleventy,hugo,askama}/`.
+
+1. **Export,** as the table says.
+2. **Import, so the round trip holds.** A page with code is read through its layout's body as well as its
+   shell, wherever export now puts the layout around the page's own content:
+   - **Eleventy and askama pages that `{% extends %}`:** the layout's body is followed, as a front-matter
+     layout's is. The marker still stands for what `{% block content %}` holds.
+   - **A Hugo page whose own template is its code:** `baseof.html` is followed around it, as it is for every
+     other page.
+   - **An Astro page whose markup is its layout's tag, with code:**
+     - The page code is the front matter (without the layout's import and the `const`s only the layout
+       takes), then the layout tag's children, with the marker where the page's markup is. The lone `div`
+       rule applies inside those children.
+     - The layout tag itself isn't in the code. Export writes it.
+   - **A Jekyll page with code** already follows its `layout:`. Check that it still does.
+3. **Tests:**
+   - **Round trip, the bar:** the islands golden site, and a site with shared parts and one page of code in
+     each of the five targets' languages, opens and exports again byte for byte the same. The exception is
+     the existing one: page code with markup of its own settles after one round. The Vite targets' round
+     trips are unchanged.
+   - **Export unit tests,** for each target:
+     - a page with code and shared parts writes the parts once (in the layout) and the page's own content
+       at the marker;
+     - a site with no parts writes what it writes today;
+     - Eleventy and askama, with and without `extends` in the code;
+     - Astro, with and without front matter in the code, and with an `<html>` document as its markup.
+   - **Real checks:** the islands golden site exported to Astro, Eleventy, Jekyll and Hugo builds with each
+     engine. Its page with code then has exactly one shared header, a `<title>` holding the page's title,
+     the stylesheet link, and the page's own heading.
+     - Give that site's code islands content each engine can run. Hugo's `.Items` can't. Do that in the
+       real-check test, not in the goldens.
+     - For askama, `cargo check` passes, and a small `main` that renders each template prints the header
+       once.
+
+**Don't:**
+- parse page code beyond finding the marker line and the `extends` tag;
+- change what a page without code exports;
+- change the Vite targets;
+- reorder anything a developer wrote in the code, apart from the one Astro import line.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- Only the five islands goldens changed.
+- The round trips and the real checks pass.
+- The reviewer has read every line outside tests, and has looked at the built HTML of each coded page.
+
 ### WC-14f to WC-14g
 
 Props and slots, then guides: briefed in turn (`docs/design.md` §12.3).
+
+### WC-15: presets, and what Blueprint needs · design (the strongest model; the theme override needs Nova's call)
+
+A preset is a `.webcraft` file under `presets/<name>/` with its exported `demo/`; the test
+`crates/export/tests/presets.rs` opens each one, checks it (contrast in both modes) and keeps the
+demo equal to what export writes. The first, Blueprint (2026-11-27), holds its colours, layout
+and type sizes. Its README specifies the rest of the look, which the model can't hold yet. To
+design, in this order, each as a decided section in `docs/design.md` and briefs here:
+
+1. **Type:** font families as tokens (a role, a family, fallbacks), with weight, letter-spacing,
+   line height and all caps on `Style`. Font files come from craft-fonts (house rule 3); the four
+   Blueprint families are OFL.
+2. **Edges:** border (width, style, paint per side), radius, and a hard shadow (offset, paint, no
+   blur first).
+3. **Patterns:** a background that is a grid of lines or diagonal stripes in token paints, so the
+   blueprint panels, the paper grid and the hazard stripe are data, not hand-written gradients.
+4. **Decoration:** a small rotation, and marks drawn by the element itself (corner marks, rivets,
+   a leading rule, a counter like "STEP 01") without wrapper elements or `position: absolute`.
+5. **The light/dark override:** a site setting that writes the `data-theme` rules, the button and
+   its script into the export (`presets/blueprint/README.md` has the behaviour). Script in the
+   output is a design call (`docs/design.md` §12 says what output may run); ask Nova.
+6. **New from preset** in the editor and the CLI (`webcraft-cli new --preset blueprint`), the
+   presets embedded in the binaries.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

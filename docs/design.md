@@ -610,6 +610,14 @@ among the elements, and **page code** around them.
   Solid targets write a TypeScript project (`.tsx` files, a `tsconfig.json`, `typescript` among the
   dev dependencies) when the site holds code in either, and a JavaScript one otherwise; a
   TypeScript project writes JSX code as it is too, since JSX is valid TSX. Types are never stripped.
+- **A page with both a layout and code (decided 11-28, WC-14e3):** at the marker, a template target writes what it
+  writes for a page without code: the page's own content, inside the target's own layout, so the layout draws the
+  shared parts once. Jekyll adds `layout:` to the front matter it writes. Eleventy adds it unless the code holds
+  `{% extends %}`. askama writes the own content only when the code extends the base, and otherwise the whole body.
+  Hugo's base always wraps the page. Astro wraps the code's markup in `<Base title="…">` and adds its import to the
+  front matter, unless the markup is an `<html>` document of its own. The Vite targets mount each page alone and
+  write the whole body, as before. The importer follows a layout's body wherever export puts one, so round trips
+  hold.
 - **Content rules:** an island may stand wherever an element may, except in an image; what it holds
   can't be checked, so the check treats it as opaque, and Problems lists each island once ("code
   WebCraft can't check").
