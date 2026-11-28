@@ -494,7 +494,49 @@ to use other frameworks." Two journeys, both first-class:
    build twice. The stylesheets are the ones the layouts link, from the top of the folder. A project WebCraft wrote for
    Eleventy or Jekyll opens and exports again byte for byte the same, and the Eleventy layout now holds
    `{% block content %}{{ content | safe }}{% endblock %}`, so a page with code that extends it builds with its body.
-   Not done: Hugo and askama (WC-14e2).
+   **As built for Hugo and askama (WC-14e2):** two more dialects of the same reader, `GoTemplate` and `Jinja`, and two more
+   site kinds beside Eleventy and Jekyll, found after them. A folder is a Hugo site when a `hugo.toml`, `hugo.yaml`,
+   `hugo.json` or `config.toml` is at the top beside a `content/` or `layouts/` folder, and an askama crate when its
+   `Cargo.toml` (read as lines of text, never run) names `askama` under `[dependencies]` (a key, `askama.workspace`, or
+   `[dependencies.askama]`) beside its templates folder, which is `templates` or the first of `dirs` in `askama.toml`
+   (read the same way; the others, and one outside the project, are said). Hugo's pages are the `.html` files under
+   `content/`, `_index.html` being its folder's page and the top one `index`; Markdown, AsciiDoc, Org mode and the other
+   content formats are said once each. A Hugo config gives the site's name (`title`) and the language (`locale`, or the
+   deprecated `languageCode`), and one that moves folders (`contentDir`, `layoutDir`, `staticDir`, `theme`) or is JSON is
+   said. askama's pages are the templates that `{% extends %}` another and that no template extends or includes (every
+   template is read to know), named by their file; a template whose `{% extends %}` doesn't name a file in quotes can't be
+   told from a part and is said. The lexer is the same one pass: Go's actions end at the first `}}` outside a string
+   (`"…"` and `'c'` take a backslash and end before a line break, `` `…` `` is raw and may run over lines, so a string that
+   doesn't end on its line refuses the file), a Go comment is `{{/* … */}}` (with trim markers) and nothing else in its
+   action, and the pairing is a stack where `if`, `range`, `with`, `define` and `block` open and one `{{ end }}` closes the
+   innermost; Jinja is Nunjucks' rules plus `match`/`when`, `let` (a tag that sets something, as `assign` is), `macro`,
+   `call` (a block only when an `endcall` is still to come, since askama's is a single tag) and the white-space marks
+   `+` and `~`. A Go string literal alone is text (not `'c'`, which is a number). A file's markup can be what a container
+   inside it holds: a Hugo template's `{{ define "main" }}`, an askama page's `{% block content %}`; the tags that frame it
+   (`extends`, the title block, the two tags of the content block; `define` and its `end`) are the file's skeleton, not code.
+   Front matter is `+++` TOML or `---` YAML with `title` and `layout` read (a value over several lines, or in a table, is
+   said by its key and nothing inside it is read as a key); an askama page's title is its title block when that holds only
+   text. A Hugo page is shown with the template Hugo would choose (its `layout` in `layouts/_default/`, else
+   `layouts/index.html` for the home page and `layouts/_default/single.html`; the templates of a section are not looked
+   for, and said when one exists) inside `layouts/_default/baseof.html`, which is followed when it is a whole document with
+   one `{{ block "main" . }}{{ end }}`, a `{{ .Title }}` title and `{{ partial "x.html" . }}` parts that hold no code, read
+   from `layouts/partials/`, and a partial is followed only where a layout draws it (elsewhere it is an island). A
+   template whose `main` is `{{ .Content }}` alone makes the page its content file. Any other template with a content file
+   that has no body is the page's code, whole, with the marker where `main`'s inside was (export writes it back as
+   `layouts/_default/page-<name>.html`, or `layouts/index.html`); one that wraps `{{ .Content }}` once in markup that
+   holds no code is followed around a body; one that holds code around a body is kept as one island and the body is
+   said not to be kept. A page that is code of its own reads its base for the shell (title, language, stylesheets) only:
+   export writes such a page's whole body into the template, so what the base draws around it would come out twice, and a
+   page's code can't draw the parts that the plain pages share, which export writes in the base (a limit of the export
+   of code, which the real check avoids by keeping the fixture's base free of shared parts). The stylesheet links of a
+   base resolve into `static/`. An askama page that is more than `extends`, a title block and a content block is code: the
+   whole template with the content block's inside replaced by the marker, its base read for the shell only; a page of
+   those three alone has no code, and its base (a whole document with `{% block title %}{% endblock %}`, one
+   `{% block content %}{% endblock %}` and includes of parts that hold no code) is followed. Content files of a Hugo
+   site are read as Go templates too, so a shortcode (`{{< x >}}`) is an island. The export writes `locale` instead of
+   `languageCode` (Hugo 0.158 deprecated it; checked with Hugo 0.170.1, whose build says nothing of `locale`). The
+   real checks are the Hugo fixture (opens, builds, exports, builds again, same text on every page, no warning) and the
+   askama fixture (`cargo check` of a scratch crate with the README's structs, before and after).
 
 5. **Design files and tokens:** tokens in and out as W3C Design Tokens (WC-12e: Tokens Studio,
    Penpot, Style Dictionary); FigCraft documents when its maintainers answer (WC-09).
