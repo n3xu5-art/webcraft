@@ -11,7 +11,7 @@ use std::fmt;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{Element, Site, valid_slug};
+use crate::{Element, Role, Site, valid_slug};
 
 /// A colour in sRGB with alpha, 8 bits each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,6 +160,9 @@ pub struct Token {
     pub light: Colour,
     /// The value in dark mode; `None` is the same as `light`.
     pub dark: Option<Colour>,
+    /// Who may change this colour once the site is handed over (`docs/design.md` §14.6).
+    #[serde(default, skip_serializing_if = "Role::is_free")]
+    pub role: Role,
 }
 
 /// The page's own paints: what is behind everything and the text colour everything inherits.

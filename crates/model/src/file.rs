@@ -5,13 +5,15 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Site, code_ok, content_ok, drawing_ok, tokens_ok, type_ok};
+use crate::{Site, code_ok, content_ok, drawing_ok, review_ok, tokens_ok, type_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
-/// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free` and
-/// `Element::drawn` were added: no WebCraft file exists outside this repository yet, and a file
-/// with no drawing is byte for byte what it was.
+/// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free`,
+/// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
+/// `Site::handover` were added: no WebCraft file exists outside this repository yet, every one of
+/// these is optional and left out when empty, so a file without them is byte for byte what it was and
+/// an older file opens unchanged.
 pub const VERSION: u32 = 1;
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -51,6 +53,8 @@ pub enum FileError {
     /// The site breaks the rules for fonts, text properties or the light/dark switch ([`type_ok`]);
     /// holds the sentence.
     BadType(String),
+    /// The site breaks the rules for review marks ([`review_ok`]); holds the sentence.
+    BadReview(String),
 }
 
 impl fmt::Display for FileError {
@@ -65,6 +69,7 @@ impl fmt::Display for FileError {
             FileError::BadContent(why) => write!(f, "the file has elements in places HTML doesn't allow: {why}"),
             FileError::BadCode(why) => write!(f, "the file has code that doesn't follow the rules for code: {why}"),
             FileError::BadType(why) => write!(f, "the file has fonts or text settings that don't make sense: {why}"),
+            FileError::BadReview(why) => write!(f, "the file has review marks that don't make sense: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -109,5 +114,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     content_ok(&file.site).map_err(|e| FileError::BadContent(e.to_string()))?;
     code_ok(&file.site).map_err(|e| FileError::BadCode(e.to_string()))?;
     type_ok(&file.site).map_err(|e| FileError::BadType(e.to_string()))?;
+    review_ok(&file.site).map_err(|e| FileError::BadReview(e.to_string()))?;
     Ok(file.site)
 }

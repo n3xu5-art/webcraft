@@ -102,6 +102,7 @@ fn site() -> Site {
     };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -249,6 +250,7 @@ fn figures_and_tables_export_as_written() {
     let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None };
     let site = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Menu".into(),
         lang: "en".into(),
         pages: vec![page],

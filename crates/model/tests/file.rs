@@ -31,6 +31,7 @@ fn site() -> Site {
     };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -114,6 +115,7 @@ fn drawing() -> Site {
     let card = Element::new(Tag::Section, "Card").with_layout(Layout::Free).with_children(vec![a, b]);
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Drawn".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card], code: None }],

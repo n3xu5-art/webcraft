@@ -19,6 +19,7 @@ fn site() -> Site {
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Test".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -87,6 +88,7 @@ fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
     let only = Page { slug: "only".into(), title: "Only".into(), body: vec![Element::new(Tag::P, "Lonely").with_text("Alone")], code: None };
     let mut doc = Document::new(Site {
         fonts: Vec::new(),
+        handover: false,
         name: "One".into(),
         lang: "en".into(),
         pages: vec![only],
@@ -261,6 +263,7 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![link("about")], code: None };
     let site = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -330,6 +333,7 @@ mod drawing {
             Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Section, "Canvas").with_children(kids)], code: None };
         Document::new(Site {
             fonts: Vec::new(),
+            handover: false,
             name: "Test".into(),
             lang: "en".into(),
             pages: vec![page],
@@ -418,6 +422,7 @@ mod drawing {
         // With no siblings the element is drawn at the top.
         let mut empty = Document::new(Site {
             fonts: Vec::new(),
+            handover: false,
             name: "T".into(),
             lang: "en".into(),
             pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(Tag::Div, "Empty")], code: None }],
@@ -452,6 +457,7 @@ mod drawing {
         let page = Page { slug: "index".into(), title: "T".into(), body, code: None };
         let mut doc2 = Document::new(Site {
             fonts: Vec::new(),
+            handover: false,
             name: "Test".into(),
             lang: "en".into(),
             pages: vec![page],
@@ -550,7 +556,7 @@ fn next_drawn_rect_is_16_below_the_lowest_drawn_sibling_or_at_the_top() {
 // ---- colours -------------------------------------------------------------------------------
 
 fn token(id: &str, name: &str, light: Colour, dark: Option<Colour>) -> webcraft_model::Token {
-    webcraft_model::Token { id: id.into(), name: name.into(), light, dark }
+    webcraft_model::Token { id: id.into(), name: name.into(), light, dark, role: Default::default() }
 }
 
 fn painted(id: &str) -> Style {

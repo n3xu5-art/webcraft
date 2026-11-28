@@ -22,6 +22,7 @@ fn untidy() -> Site {
     let lonely = Page { slug: "lonely".into(), title: "Lonely".into(), body: vec![Element::new(Tag::P, "").with_text("Alone")], code: None };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Untidy".into(),
         lang: "en".into(),
         pages: vec![lonely, skipping],

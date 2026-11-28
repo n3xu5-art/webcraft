@@ -20,14 +20,27 @@ pub fn blank_site() -> Site {
     let home = Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")], code: None };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: tr("Untitled").into(),
         lang: "en".into(),
         pages: vec![home],
         breakpoints: Vec::new(),
         // The page and text colours of `docs/design.md` §9, each above 15:1 in both modes.
         tokens: vec![
-            Token { id: "page".into(), name: tr("Page").into(), light: Colour::rgb(0xff, 0xff, 0xff), dark: Some(Colour::rgb(0x12, 0x12, 0x12)) },
-            Token { id: "text".into(), name: tr("Text").into(), light: Colour::rgb(0x1a, 0x1a, 0x1a), dark: Some(Colour::rgb(0xe8, 0xe8, 0xe8)) },
+            Token {
+                id: "page".into(),
+                name: tr("Page").into(),
+                light: Colour::rgb(0xff, 0xff, 0xff),
+                dark: Some(Colour::rgb(0x12, 0x12, 0x12)),
+                role: Default::default(),
+            },
+            Token {
+                id: "text".into(),
+                name: tr("Text").into(),
+                light: Colour::rgb(0x1a, 0x1a, 0x1a),
+                dark: Some(Colour::rgb(0xe8, 0xe8, 0xe8)),
+                role: Default::default(),
+            },
         ],
         theme: Theme { font: None, line_height: None, remember: None, page: Paint::Token("page".into()), text: Paint::Token("text".into()) },
     }
@@ -448,7 +461,7 @@ impl App {
                 }
             }
         };
-        let token = Token { id: id.trim().to_owned(), name: name.trim().to_owned(), light, dark };
+        let token = Token { id: id.trim().to_owned(), name: name.trim().to_owned(), light, dark, role: Default::default() };
         let done = self.site_apply(dialog, Field::NewColour(Col::Id), Command::AddToken { token }, tr("Added a colour."), |why| match why {
             webcraft_edit::EditError::EmptyTokenName => Field::NewColour(Col::Name),
             _ => Field::NewColour(Col::Id),

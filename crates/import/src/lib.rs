@@ -147,6 +147,7 @@ pub(crate) fn assemble(
     let site_name = name.filter(|n| !n.trim().is_empty()).or_else(|| out_pages.first().map(|p| p.title.clone())).unwrap_or_default();
     let site = Site {
         fonts: Vec::new(),
+        handover: false,
         name: site_name,
         lang: lang.flatten().unwrap_or_else(|| "en".to_owned()),
         pages: out_pages,

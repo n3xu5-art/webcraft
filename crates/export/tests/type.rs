@@ -12,11 +12,18 @@ fn font(id: &str, families: &[&str], generic: Generic) -> Font {
 fn site(fonts: Vec<Font>, theme: Theme, body: Vec<Element>) -> Site {
     Site {
         fonts,
+        handover: false,
         name: "Type".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
         breakpoints: vec![],
-        tokens: vec![Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0x11, 0x11, 0x11), dark: Some(Colour::rgb(0xee, 0xee, 0xee)) }],
+        tokens: vec![Token {
+            id: "ink".into(),
+            name: "Ink".into(),
+            light: Colour::rgb(0x11, 0x11, 0x11),
+            dark: Some(Colour::rgb(0xee, 0xee, 0xee)),
+            role: Default::default(),
+        }],
         theme,
     }
 }

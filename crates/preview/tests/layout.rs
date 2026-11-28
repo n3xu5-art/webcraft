@@ -98,6 +98,7 @@ fn site() -> Site {
     };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -225,6 +226,7 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
     let wrap = Element::new(Tag::Div, "Wrap").with_layout(stack(Direction::Column, 0.0, 20.0)).with_children(vec![canvas]);
     let s = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Drawn".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap], code: None }],
@@ -248,6 +250,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
     canvas.height = Length::Px(80.0);
     let s = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Drawn".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas], code: None }],
@@ -263,6 +266,7 @@ fn one_page(body: Vec<Element>) -> Site {
     let page = Page { slug: "index".into(), title: "Home".into(), body, code: None };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Sizes".into(),
         lang: "en".into(),
         pages: vec![page],

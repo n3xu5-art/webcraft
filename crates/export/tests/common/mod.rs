@@ -114,6 +114,7 @@ pub fn themed_site() -> Site {
         name: id.into(),
         light: Colour::rgb(light.0, light.1, light.2),
         dark: dark.map(|d| Colour::rgb(d.0, d.1, d.2)),
+        role: Default::default(),
     };
     let tokens = vec![
         token("page", (255, 255, 255), Some((0x12, 0x12, 0x12))),
@@ -190,6 +191,7 @@ pub fn themed_site() -> Site {
         .with_children(vec![Element::new(Tag::Heading(1), "").with_text("Two"), Element::new(Tag::P, "").with_text("Second page.")]);
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Themed".into(),
         lang: "en".into(),
         pages: vec![page("index", "Themed", vec![banner.clone(), main]), page("two", "Two", vec![banner, two])],

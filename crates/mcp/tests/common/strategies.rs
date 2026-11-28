@@ -165,7 +165,13 @@ fn breakpoint() -> impl Strategy<Value = Breakpoint> {
 }
 
 fn token() -> impl Strategy<Value = Token> {
-    (text(), text(), colour(), prop::option::of(colour())).prop_map(|(id, name, light, dark)| Token { id, name, light, dark })
+    (text(), text(), colour(), prop::option::of(colour())).prop_map(|(id, name, light, dark)| Token {
+        id,
+        name,
+        light,
+        dark,
+        role: Default::default(),
+    })
 }
 
 fn theme() -> impl Strategy<Value = Theme> {
@@ -175,7 +181,16 @@ fn theme() -> impl Strategy<Value = Theme> {
 /// Any site that serialises: not necessarily one a file would open.
 pub fn site() -> impl Strategy<Value = Site> {
     (text(), text(), prop::collection::vec(page(), 0..3), prop::collection::vec(breakpoint(), 0..3), prop::collection::vec(token(), 0..3), theme())
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme)| Site { fonts: Vec::new(), name, lang, pages, breakpoints, tokens, theme })
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme)| Site {
+            fonts: Vec::new(),
+            handover: false,
+            name,
+            lang,
+            pages,
+            breakpoints,
+            tokens,
+            theme,
+        })
 }
 
 fn proposal() -> impl Strategy<Value = Proposal> {

@@ -8,11 +8,12 @@ fn site() -> Site {
     let body = vec![Element::new(Tag::Main, "Content").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Hello")])];
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Fonts".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
         breakpoints: vec![],
-        tokens: vec![Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None }],
+        tokens: vec![Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None, role: Default::default() }],
         theme: Theme::default(),
     }
 }
@@ -62,7 +63,7 @@ fn a_font_shares_the_colours_id_space() {
     let mut doc = Document::new(site());
     assert_eq!(refused(&mut doc, Command::AddFont { font: font("ink") }), EditError::TokenExists("ink".into()));
     doc.apply(Command::AddFont { font: font("head") }).unwrap();
-    let token = Token { id: "head".into(), name: "Head".into(), light: Colour::WHITE, dark: None };
+    let token = Token { id: "head".into(), name: "Head".into(), light: Colour::WHITE, dark: None, role: Default::default() };
     assert_eq!(refused(&mut doc, Command::AddToken { token }), EditError::TokenExists("head".into()));
     assert_eq!(refused(&mut doc, Command::AddFont { font: font("head") }), EditError::TokenExists("head".into()));
 }

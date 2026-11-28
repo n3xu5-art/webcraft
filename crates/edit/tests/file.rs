@@ -30,6 +30,7 @@ fn site() -> Site {
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")], code: None };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Slice".into(),
         lang: "en".into(),
         pages: vec![home, about],

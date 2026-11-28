@@ -13,6 +13,7 @@ fn island(syntax: IslandSyntax, source: &str) -> Element {
 fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Code".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code }],

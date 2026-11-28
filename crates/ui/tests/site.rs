@@ -253,6 +253,7 @@ fn site_with_an_empty_link() -> Site {
     };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Check".into(),
         lang: "en".into(),
         pages: vec![clean, contacts, bare],

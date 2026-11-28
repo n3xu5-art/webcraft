@@ -19,7 +19,7 @@ const MAIN: [usize; 1] = [0];
 /// A site with a brand colour, as Site settings would add it, and a main element.
 fn site_with_brand(dark: Option<Colour>) -> Site {
     let mut site = blank_site();
-    site.tokens.push(Token { id: "brand".into(), name: "Brand".into(), light: BRAND, dark });
+    site.tokens.push(Token { id: "brand".into(), name: "Brand".into(), light: BRAND, dark, role: Default::default() });
     site.pages[0].body = vec![Element::new(Tag::Main, "Main").with_text("Hello")];
     site
 }
@@ -170,7 +170,10 @@ fn the_colours_table_adds_renames_and_removes_with_the_refusals_under_the_field(
     assert_eq!(harness.state().document().site().tokens.len(), 2);
     type_and_enter(&mut harness, "New colour light value", "#1d2a3a");
     assert_eq!(harness.state().document().site().tokens.len(), 3);
-    assert_eq!(harness.state().document().site().tokens[2], Token { id: "brand".into(), name: "Brand".into(), light: BRAND, dark: None });
+    assert_eq!(
+        harness.state().document().site().tokens[2],
+        Token { id: "brand".into(), name: "Brand".into(), light: BRAND, dark: None, role: Default::default() }
+    );
     assert!(!says(&harness, "\"navy\" isn't a colour like #1d2a3a"));
 
     // A taken id is refused too.

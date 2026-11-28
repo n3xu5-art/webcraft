@@ -4,7 +4,7 @@ use webcraft_export::{ExportError, export};
 use webcraft_model::{Colour, Element, Page, Paint, Site, Tag, Theme, Token};
 
 fn token(id: &str, light: Colour, dark: Option<Colour>) -> Token {
-    Token { id: id.into(), name: id.to_uppercase(), light, dark }
+    Token { id: id.into(), name: id.to_uppercase(), light, dark, role: Default::default() }
 }
 
 fn tokened(tag: Tag, name: &str, background: Option<&str>, color: Option<&str>) -> Element {
@@ -17,6 +17,7 @@ fn tokened(tag: Tag, name: &str, background: Option<&str>, color: Option<&str>) 
 fn site(tokens: Vec<Token>, theme: Theme, body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Colours".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],

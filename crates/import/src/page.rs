@@ -655,6 +655,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             at,
             children: Vec::new(),
             drawn: None,
+            review: None,
+            role: Default::default(),
         }));
     }
 

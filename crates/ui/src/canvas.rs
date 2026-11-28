@@ -983,11 +983,18 @@ mod tests {
         use webcraft_model::Token;
         let mut site = Site {
             fonts: Vec::new(),
+            handover: false,
             name: String::new(),
             lang: "en".into(),
             pages: vec![],
             breakpoints: vec![],
-            tokens: vec![Token { id: "brand".into(), name: "Brand".into(), light: Colour::rgb(0x1d, 0x2a, 0x3a), dark: Some(Colour::WHITE) }],
+            tokens: vec![Token {
+                id: "brand".into(),
+                name: "Brand".into(),
+                light: Colour::rgb(0x1d, 0x2a, 0x3a),
+                dark: Some(Colour::WHITE),
+                role: Default::default(),
+            }],
             theme: webcraft_model::Theme::default(),
         };
         assert_eq!(resolve(&site, Some(&Paint::Colour(Colour::rgb(0x1d, 0x2a, 0x3a))), Mode::Light), Some(Color32::from_rgb(0x1d, 0x2a, 0x3a)));

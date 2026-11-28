@@ -5,12 +5,13 @@ use webcraft_model::file::{FileError, from_json, to_json};
 use webcraft_model::{Breakpoint, Colour, Element, Mode, Page, Paint, Site, Tag, Theme, Token, contrast, tokens_ok};
 
 fn token(id: &str, light: Colour, dark: Option<Colour>) -> Token {
-    Token { id: id.into(), name: id.to_uppercase(), light, dark }
+    Token { id: id.into(), name: id.to_uppercase(), light, dark, role: Default::default() }
 }
 
 fn site(tokens: Vec<Token>, body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Colours".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],

@@ -119,7 +119,7 @@ pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
             } else {
                 match tokens.iter_mut().find(|t| t.id == id) {
                     Some(t) => t.light = colour,
-                    None => tokens.push(Token { id: id.to_owned(), name: id.to_owned(), light: colour, dark: None }),
+                    None => tokens.push(Token { id: id.to_owned(), name: id.to_owned(), light: colour, dark: None, role: Default::default() }),
                 }
                 d.value = format!("{TOKEN_MARK}{id})");
             }

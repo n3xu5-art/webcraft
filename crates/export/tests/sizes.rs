@@ -9,6 +9,7 @@ fn css_of(parent: Element) -> String {
         Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content").with_children(vec![parent])], code: None };
     let site = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Sizes".into(),
         lang: "en".into(),
         pages: vec![page],

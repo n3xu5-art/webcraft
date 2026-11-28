@@ -243,10 +243,11 @@ pub fn site() -> impl Strategy<Value = Site> {
             let tokens: Vec<Token> = token_ids
                 .iter()
                 .zip(tokens)
-                .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark })
+                .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark, role: Default::default() })
                 .collect();
             let mut site = Site {
                 fonts: Vec::new(),
+                handover: false,
                 name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
                 lang: lang.to_owned(),
                 pages,
@@ -267,7 +268,7 @@ pub fn site() -> impl Strategy<Value = Site> {
 pub fn site_with_colours() -> Site {
     let tokens: Vec<Token> = [("brand", Colour::rgb(1, 2, 3), Colour::rgb(4, 5, 6)), ("lg", Colour::rgb(7, 8, 9), Colour::rgb(10, 11, 12))]
         .into_iter()
-        .map(|(id, light, dark)| Token { id: id.into(), name: id.into(), light, dark: Some(dark) })
+        .map(|(id, light, dark)| Token { id: id.into(), name: id.into(), light, dark: Some(dark), role: Default::default() })
         .collect();
     let mut a = Element::new(Tag::Div, "");
     a.layout = Layout::Stack(Stack { direction: Direction::Row, gap: 12.0, wrap: true, padding: [8.0; 4], main: Align::Center, cross: Align::Start });
@@ -276,6 +277,7 @@ pub fn site_with_colours() -> Site {
     a.text = Some("Hello".into());
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: String::new(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![a], code: None }],

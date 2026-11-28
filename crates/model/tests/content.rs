@@ -6,6 +6,7 @@ use webcraft_model::{Alt, Element, Href, Page, Place, Scope, Site, Tag, content_
 fn site(body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],

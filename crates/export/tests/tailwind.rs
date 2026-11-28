@@ -278,7 +278,13 @@ fn token_site(children: Vec<Element>) -> Site {
         common::site(vec![common::page("index", "Home", vec![Element::new(Tag::Div, "Holder").with_layout(Layout::Flow).with_children(children)])]);
     site.breakpoints = vec![Breakpoint { id: "wide".into(), min_width: 768.0 }];
     for id in ["brand", "lg", "center"] {
-        site.tokens.push(webcraft_model::Token { id: id.into(), name: id.into(), light: webcraft_model::Colour::rgb(1, 2, 3), dark: None });
+        site.tokens.push(webcraft_model::Token {
+            id: id.into(),
+            name: id.into(),
+            light: webcraft_model::Colour::rgb(1, 2, 3),
+            dark: None,
+            role: Default::default(),
+        });
     }
     site
 }

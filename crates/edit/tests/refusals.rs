@@ -20,6 +20,7 @@ fn site() -> Site {
     let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Test".into(),
         lang: "en".into(),
         pages: vec![home, about],
@@ -140,6 +141,7 @@ fn the_last_page_cannot_be_removed() {
     let only = Page { slug: "only".into(), title: String::new(), body: vec![], code: None };
     let mut doc = Document::new(Site {
         fonts: Vec::new(),
+        handover: false,
         name: "One".into(),
         lang: "en".into(),
         pages: vec![only],
@@ -412,7 +414,7 @@ mod drawing {
 // ---- colours -------------------------------------------------------------------------------
 
 fn token(id: &str, name: &str) -> Token {
-    Token { id: id.into(), name: name.into(), light: Colour::rgb(1, 2, 3), dark: None }
+    Token { id: id.into(), name: name.into(), light: Colour::rgb(1, 2, 3), dark: None, role: Default::default() }
 }
 
 /// The site with a `brand` colour used by the page theme and by `Title` on the first page.

@@ -48,6 +48,7 @@ fn a_page_without_main_exports_with_a_warning() {
     let input = folder.join("lonely.webcraft");
     let lonely = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Lonely".into(),
         lang: "en".into(),
         pages: vec![Page {

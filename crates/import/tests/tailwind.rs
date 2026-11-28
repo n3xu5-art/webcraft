@@ -190,10 +190,17 @@ fn an_exported_site_with_awkward_names_reads_back() {
     );
     let tokens = ["lg", "center"]
         .iter()
-        .map(|id| Token { id: (*id).into(), name: (*id).into(), light: Colour::rgb(1, 2, 3), dark: Some(Colour::rgb(4, 5, 6)) })
+        .map(|id| Token {
+            id: (*id).into(),
+            name: (*id).into(),
+            light: Colour::rgb(1, 2, 3),
+            dark: Some(Colour::rgb(4, 5, 6)),
+            role: Default::default(),
+        })
         .collect();
     let site = Site {
         fonts: Vec::new(),
+        handover: false,
         name: String::new(),
         lang: "en".into(),
         pages: vec![webcraft_model::Page { slug: "index".into(), title: "T".into(), body: vec![a], code: None }],

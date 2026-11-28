@@ -16,7 +16,13 @@ fn rect() -> Rect {
 }
 
 fn token() -> Token {
-    Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: Some(Colour { r: 255, g: 255, b: 255, a: 128 }) }
+    Token {
+        id: "ink".into(),
+        name: "Ink".into(),
+        light: Colour::rgb(0, 0, 0),
+        dark: Some(Colour { r: 255, g: 255, b: 255, a: 128 }),
+        role: Default::default(),
+    }
 }
 
 fn proposal() -> Proposal {

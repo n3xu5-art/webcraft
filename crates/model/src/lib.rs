@@ -20,6 +20,7 @@ mod content;
 mod drawing;
 pub mod file;
 mod font;
+mod review;
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
@@ -31,6 +32,8 @@ pub use font::{
     Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS, MAX_SWITCH_LABEL_CHARS, TypeError, family_ok,
     font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok, remember_ok, switch_labels_ok, type_ok, weight_ok,
 };
+
+pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 
@@ -56,6 +59,14 @@ pub struct Site {
     /// The page's own background and text colour.
     #[serde(default)]
     pub theme: Theme,
+    /// Whether the site has been handed over: while it is on, [`Element::role`] and [`Token::role`]
+    /// decide who may change what (`docs/design.md` §14.6); with it off they change nothing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub handover: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Whether `slug` follows the name rule for pages, breakpoints and tokens: non-empty, and only
@@ -110,6 +121,13 @@ pub struct Element {
     /// everywhere else. See [`drawing_ok`] for the rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<Rect>,
+    /// What the designer asks of the client here (`docs/design.md` §14.3). Live export writes none of
+    /// it, and drops an element that is a question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewMark>,
+    /// Who may change this element once the site is handed over.
+    #[serde(default, skip_serializing_if = "Role::is_free")]
+    pub role: Role,
 }
 
 /// A drawn rectangle in CSS pixels, from the top-left corner of the parent's content box.
@@ -136,6 +154,8 @@ impl Element {
             at: BTreeMap::new(),
             children: Vec::new(),
             drawn: None,
+            review: None,
+            role: Role::Free,
         }
     }
 

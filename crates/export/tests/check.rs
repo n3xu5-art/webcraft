@@ -27,6 +27,7 @@ fn page(slug: &str, body: Vec<Element>) -> Page {
 fn site(pages: Vec<Page>) -> Site {
     Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Check".into(),
         lang: "en".into(),
         pages,
@@ -343,8 +344,15 @@ fn with_tokens(body: Vec<Element>, tokens: Vec<Token>, theme: Theme) -> Site {
 #[test]
 fn a_dark_token_that_fails_only_in_dark_mode_is_reported_once_for_dark() {
     // Dark text #333333 on the dark page #121212 is 1.48:1.
-    let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: Some(Colour::rgb(0x33, 0x33, 0x33)) };
-    let page_colour = Token { id: "page".into(), name: "Page".into(), light: Colour::WHITE, dark: Some(Colour::rgb(0x12, 0x12, 0x12)) };
+    let ink = Token {
+        id: "ink".into(),
+        name: "Ink".into(),
+        light: Colour::rgb(0, 0, 0),
+        dark: Some(Colour::rgb(0x33, 0x33, 0x33)),
+        role: Default::default(),
+    };
+    let page_colour =
+        Token { id: "page".into(), name: "Page".into(), light: Colour::WHITE, dark: Some(Colour::rgb(0x12, 0x12, 0x12)), role: Default::default() };
     let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Token("page".into()), text: Paint::Token("ink".into()) };
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![ink, page_colour], theme);
     let found = low_contrast(&check(&site));
@@ -354,7 +362,7 @@ fn a_dark_token_that_fails_only_in_dark_mode_is_reported_once_for_dark() {
 #[test]
 fn dark_mode_is_only_checked_when_the_site_has_it() {
     // The same dark-only colours, but no token has a dark value: only light mode is checked.
-    let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None };
+    let ink = Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None, role: Default::default() };
     let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Colour(Colour::WHITE), text: Paint::Token("ink".into()) };
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![ink], theme);
     assert_eq!(low_contrast(&check(&site)), vec![]);
@@ -362,7 +370,13 @@ fn dark_mode_is_only_checked_when_the_site_has_it() {
 
 #[test]
 fn a_token_that_fails_in_both_modes_is_reported_in_each() {
-    let pale = Token { id: "pale".into(), name: "Pale".into(), light: Colour::rgb(0xee, 0xee, 0xee), dark: Some(Colour::rgb(0xdd, 0xdd, 0xdd)) };
+    let pale = Token {
+        id: "pale".into(),
+        name: "Pale".into(),
+        light: Colour::rgb(0xee, 0xee, 0xee),
+        dark: Some(Colour::rgb(0xdd, 0xdd, 0xdd)),
+        role: Default::default(),
+    };
     let theme = Theme { font: None, line_height: None, remember: None, page: Paint::Colour(Colour::WHITE), text: Paint::Token("pale".into()) };
     let site = with_tokens(vec![main_with(vec![heading(1, "T")])], vec![pale], theme);
     let found = low_contrast(&check(&site));
@@ -392,6 +406,7 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
     use webcraft_model::{IslandSyntax, PageCode};
     let mut site = Site {
         fonts: Vec::new(),
+        handover: false,
         name: "Code".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main_with(vec![heading(1, "Title")])], code: None }],
