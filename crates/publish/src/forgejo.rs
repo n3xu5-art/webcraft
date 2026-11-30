@@ -192,9 +192,11 @@ impl Forge for Forgejo {
         }
         self.commit_id()?;
         let private = if repo.get("private").and_then(Value::as_bool) == Some(true) { "private" } else { "public" };
-        Ok(format!(
-            "The {private} repository {}/{} on {} and its branch {} can be read and written to.",
-            self.owner, self.repo, self.server, self.branch
-        ))
+        let can = if push == Some(true) {
+            "can be read and written to"
+        } else {
+            "can be read (the token's write permission couldn't be confirmed until a draft is made)"
+        };
+        Ok(format!("The {private} repository {}/{} on {} and its branch {} {can}.", self.owner, self.repo, self.server, self.branch))
     }
 }
