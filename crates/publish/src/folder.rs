@@ -60,9 +60,17 @@ pub struct Folder {
     root: PathBuf,
 }
 
+/// The file that marks a folder as connected to one site's host: it holds the host's id. A site file names its folder
+/// by path, and a site file can come from anyone, so nothing is written to, or removed from, a folder that doesn't
+/// carry the marker of the host that asks: the person chose that folder in Connect a host on this computer.
+pub const MARKER: &str = ".webcraft-host";
+
+/// The most bytes of a marker read.
+const MAX_MARKER: u64 = 256;
+
 impl Folder {
-    /// A folder host at `root`, which must be an existing folder (not a link).
-    pub fn open(root: &Path) -> Result<Folder, PublishError> {
+    /// `root` when it is an existing folder (not a link).
+    fn real_folder(root: &Path) -> Result<(), PublishError> {
         let meta = fs::symlink_metadata(root).map_err(|e| PublishError::clean("The folder can't be used: ", &e.to_string(), &[]))?;
         if meta.file_type().is_symlink() {
             return Err(PublishError::new("The folder is a link. WebCraft doesn't follow links; choose the real folder."));
@@ -70,7 +78,50 @@ impl Folder {
         if !meta.is_dir() {
             return Err(PublishError::new("The path isn't a folder."));
         }
-        Ok(Folder { root: root.to_owned() })
+        Ok(())
+    }
+
+    /// The host id the folder's marker holds, if it has one.
+    fn marker_id(root: &Path) -> Result<Option<String>, PublishError> {
+        let path = root.join(MARKER);
+        match fs::symlink_metadata(&path) {
+            Err(_) => Ok(None),
+            Ok(meta) if !meta.is_file() || meta.len() > MAX_MARKER => {
+                Err(PublishError::new("The folder's .webcraft-host isn't a small file, so WebCraft won't use the folder."))
+            }
+            Ok(_) => {
+                let text =
+                    fs::read_to_string(&path).map_err(|e| PublishError::clean("The folder's .webcraft-host can't be read: ", &e.to_string(), &[]))?;
+                Ok(Some(text.trim().to_owned()))
+            }
+        }
+    }
+
+    /// Makes `root` the folder of the host `id`, as Connect a host does once the person has chosen it: writes the
+    /// marker. A folder that already has a `live/` WebCraft didn't make (no marker) is refused, so connecting never
+    /// adopts files that are someone else's.
+    pub fn claim(root: &Path, id: &str) -> Result<Folder, PublishError> {
+        Folder::real_folder(root)?;
+        if Folder::marker_id(root)?.is_none() && fs::symlink_metadata(root.join("live")).is_ok() {
+            return Err(PublishError::new(
+                "The folder already has a \"live\" folder that WebCraft didn't make. Choose an empty folder, or one WebCraft published to before.",
+            ));
+        }
+        let folder = Folder { root: root.to_owned() };
+        folder.write_file(&root.join(MARKER), format!("{id}\n").as_bytes())?;
+        Ok(folder)
+    }
+
+    /// The folder host `id` at `root`: an existing folder (not a link) whose marker holds `id`. Anything else is refused
+    /// before a file is touched.
+    pub fn open(root: &Path, id: &str) -> Result<Folder, PublishError> {
+        Folder::real_folder(root)?;
+        match Folder::marker_id(root)? {
+            Some(found) if found == id => Ok(Folder { root: root.to_owned() }),
+            _ => Err(PublishError::new(
+                "This folder isn't connected to this site on this computer, so WebCraft won't write to it. Connect the host again and choose the folder.",
+            )),
+        }
     }
 
     fn index_path(&self) -> PathBuf {

@@ -32,7 +32,7 @@ fn read(path: &Path) -> String {
 #[test]
 fn draft_promote_versions_restore_and_notes() {
     let root = tmp("flow");
-    let mut host = Folder::open(&root).expect("open");
+    let mut host = Folder::claim(&root, "test-host").expect("claim");
     assert!(host.capabilities().promote && host.capabilities().notes);
     assert!(host.versions().expect("versions").is_empty());
 
@@ -79,7 +79,7 @@ fn draft_promote_versions_restore_and_notes() {
 #[test]
 fn notes_are_the_snapshot_files_dropped_in_the_notes_folder() {
     let root = tmp("notes");
-    let mut host = Folder::open(&root).expect("open");
+    let mut host = Folder::claim(&root, "test-host").expect("claim");
     assert!(host.notes(None).expect("none yet").is_empty());
     fs::create_dir(root.join("notes")).expect("mkdir");
     fs::write(root.join("notes/ann.json"), "{\"a\":1}").expect("write");
@@ -103,12 +103,12 @@ fn links_are_refused_and_nothing_is_written_outside_the_folder() {
     let link_root = std::env::temp_dir().join(format!("webcraft-publish-linkroot-{}", std::process::id()));
     let _ = fs::remove_file(&link_root);
     symlink(&root, &link_root).expect("symlink");
-    assert!(Folder::open(&link_root).is_err());
+    assert!(Folder::claim(&link_root, "test-host").is_err());
     let _ = fs::remove_file(&link_root);
 
     // A subfolder is a link to somewhere else: a draft is refused and the other place is untouched.
     symlink(&outside, root.join("drafts")).expect("symlink");
-    let mut host = Folder::open(&root).expect("open");
+    let mut host = Folder::claim(&root, "test-host").expect("claim");
     let err = host.draft(&build("x")).expect_err("a linked drafts folder");
     assert!(err.sentence().contains("link"), "{err}");
     assert_eq!(fs::read_dir(&outside).expect("ls").count(), 0, "nothing was written through the link");
@@ -134,7 +134,7 @@ fn links_are_refused_and_nothing_is_written_outside_the_folder() {
 #[test]
 fn hostile_file_names_are_refused() {
     let root = tmp("names");
-    let mut host = Folder::open(&root).expect("open");
+    let mut host = Folder::claim(&root, "test-host").expect("claim");
     for bad in ["../escape.html", "/abs.html", "a/../../b.html", "a\\b.html", "", "a//b.html", "a/./b.html"] {
         let mut b = build("x");
         b.live.push(file(bad, "x"));
@@ -149,7 +149,7 @@ fn hostile_file_names_are_refused() {
 fn a_damaged_list_is_said_and_not_overwritten() {
     let root = tmp("damaged");
     fs::write(root.join("versions.json"), "not json").expect("write");
-    let mut host = Folder::open(&root).expect("open");
+    let mut host = Folder::claim(&root, "test-host").expect("claim");
     assert!(host.versions().is_err());
     assert!(host.draft(&build("x")).is_err());
     assert_eq!(read(&root.join("versions.json")), "not json");
@@ -159,7 +159,7 @@ fn a_damaged_list_is_said_and_not_overwritten() {
 #[test]
 fn writes_leave_no_temporary_files() {
     let root = tmp("atomic");
-    let mut host = Folder::open(&root).expect("open");
+    let mut host = Folder::claim(&root, "test-host").expect("claim");
     let d = host.draft(&build("one")).expect("draft");
     host.promote(&d.id).expect("promote");
     let mut names = Vec::new();
@@ -174,6 +174,27 @@ fn writes_leave_no_temporary_files() {
         }
     }
     walk(&root, &mut names);
-    assert!(names.iter().all(|n| !n.contains(".tmp") && !n.starts_with('.')), "{names:?}");
+    assert!(names.iter().all(|n| !n.contains(".tmp") && (!n.starts_with('.') || n == webcraft_publish::folder::MARKER)), "{names:?}");
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_folder_is_written_only_when_its_marker_names_the_host() {
+    let dir = std::env::temp_dir().join(format!("wc16d-marker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("dir");
+    // A folder no one connected: refused before anything is touched, as a site file from elsewhere might name it.
+    assert!(Folder::open(&dir, "abc").is_err());
+    // Someone's own live/ is never adopted.
+    std::fs::create_dir_all(dir.join("live")).expect("live");
+    std::fs::write(dir.join("live/theirs.txt"), b"keep me").expect("theirs");
+    assert!(Folder::claim(&dir, "abc").is_err());
+    assert_eq!(std::fs::read(dir.join("live/theirs.txt")).expect("still there"), b"keep me");
+    std::fs::remove_dir_all(dir.join("live")).expect("clear");
+    // Claimed: the marker holds the id, and only that id opens it.
+    Folder::claim(&dir, "abc").expect("claim");
+    assert_eq!(std::fs::read_to_string(dir.join(".webcraft-host")).expect("marker").trim(), "abc");
+    assert!(Folder::open(&dir, "abc").is_ok());
+    assert!(Folder::open(&dir, "other").is_err());
+    let _ = std::fs::remove_dir_all(&dir);
 }

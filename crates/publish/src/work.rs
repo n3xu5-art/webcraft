@@ -11,7 +11,7 @@ use craft_suite_account::{Secret, TokenStore};
 /// Opens the host with every power: only the window's confirmed button holds the result.
 pub fn open(host: &HostRef, store: &dyn TokenStore, endpoints: Option<cloudflare::Endpoints>) -> Result<Box<dyn Approve>, PublishError> {
     match host {
-        HostRef::Folder { path, .. } => Ok(Box::new(folder::Folder::open(Path::new(path))?)),
+        HostRef::Folder { id, path } => Ok(Box::new(folder::Folder::open(Path::new(path), id)?)),
         HostRef::Cloudflare { .. } => {
             Ok(Box::new(cloudflare::Cloudflare::open(host, store, endpoints.unwrap_or_else(cloudflare::Endpoints::cloudflare))?))
         }
@@ -113,9 +113,11 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
             let host = match setup {
                 Setup::Folder { path, gate } => {
                     secrets::require(store)?;
-                    folder::Folder::open(Path::new(&path))?;
-                    let host = HostRef::Folder { id: secrets::new_host_id()?, path };
+                    let id = secrets::new_host_id()?;
+                    let host = HostRef::Folder { id: id.clone(), path: path.clone() };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
+                    // The person chose this folder: it is marked as this host's, and only then written to.
+                    folder::Folder::claim(Path::new(&path), &id)?;
                     if let Some(gate) = gate.filter(|g| !g.is_empty()) {
                         secrets::put(store, &host, secrets::GATE, &gate)?;
                     }

@@ -203,6 +203,8 @@ fn a_draft_is_built_with_the_hosts_addresses_and_the_kept_shared_word() {
     // A folder host has no notes address; its draft saves a notes file.
     let store = Memory::new();
     let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string() };
+    // Connect a host marks the folder as this host's; nothing is written to a folder without that.
+    webcraft_publish::folder::Folder::claim(&dir, "chairs").expect("claim");
     secrets::put(&store, &host, secrets::GATE, &Secret::new("blue-door")).expect("put");
     let reply = perform(Request::Draft { host: host.clone(), site: Box::new(site(Some(host.clone()))) }, &store, None);
     let Reply::Drafted(draft) = reply else { panic!("draft") };

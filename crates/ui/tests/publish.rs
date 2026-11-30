@@ -85,7 +85,9 @@ fn type_in(harness: &mut Harness<'_, App>, label: &str, text: &str) {
     harness.run();
 }
 
+/// A folder host as Connect a host leaves it: the folder marked as this host's.
 fn folder_host(dir: &Path) -> HostRef {
+    webcraft_publish::folder::Folder::claim(dir, "chairs").expect("claim the folder");
     HostRef::Folder { id: "chairs".into(), path: dir.display().to_string() }
 }
 
