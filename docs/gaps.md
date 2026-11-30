@@ -3475,7 +3475,7 @@ element. Nothing is applied on its own. Notes from a host are WC-16d's.
   photo, dismissed a comment, and undone a step.
 - The reviewer has also asked an agent through MCP to list and accept a note.
 
-### WC-16d: publishing (drafts, approval, versions), with a folder and a Cloudflare provider · Sonnet (the `Host` interface, the credential handling and the Cloudflare provider reviewed by the strongest model)
+### WC-16d: publishing (drafts, approval, versions), with a folder and a Cloudflare provider · Sonnet (the `Host` interface, the credential handling and the Cloudflare provider reviewed by the strongest model) · **done** (`1906ac2`; review fix: a folder host writes only to a folder Connect marked as its own. Not yet: the real-window folder run (on this machine the keychain didn't answer, see the follow-up) and the real Cloudflare check (Nova's go and token)). **Follow-up, first:** a keychain that doesn't answer (locked, no prompt shown) leaves "Testing the connection…" waiting for ever; keychain calls need a time limit and a plain sentence ("Your keychain didn't answer; it may be locked"), and a folder host with no shared word shouldn't need the keychain at all
 
 `docs/design.md` §14.5: a site goes out as a **draft** (a private link with the review layer, WC-16b), a person
 **promotes** it, every promoted version is kept, and any can be **restored**. Notes the draft collects come
