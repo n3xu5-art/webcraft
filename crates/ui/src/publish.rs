@@ -634,7 +634,7 @@ impl App {
         ui.strong(tr("Versions"));
         let events = ui
             .push_id("webcraft-publish-versions", |ui| {
-                ListBox::new(tr("Versions"), &rows, Some(active)).listening(listening).request_focus(focus).reveal_active(true).show(ui)
+                ListBox::new(tr("Versions"), &rows, Some(active)).click_activates(false).listening(listening).request_focus(focus).reveal_active(true).show(ui)
             })
             .inner;
         let busy = self.publish_busy();

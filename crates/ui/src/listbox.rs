@@ -47,6 +47,7 @@ pub struct ListBox<'a> {
     focus: bool,
     listening: bool,
     alt_arrows: bool,
+    click_activates: bool,
 }
 
 impl<'a> ListBox<'a> {
@@ -62,6 +63,7 @@ impl<'a> ListBox<'a> {
             focus: false,
             listening: true,
             alt_arrows: false,
+            click_activates: true,
         }
     }
 
@@ -94,6 +96,13 @@ impl<'a> ListBox<'a> {
     /// Whether Alt+Up and Alt+Down ask to move the active row ([`Event::Shift`]).
     pub fn shifting(mut self, on: bool) -> Self {
         self.alt_arrows = on;
+        self
+    }
+
+    /// Whether a pointer click or an assistive technology's Click also sends [`Event::Activate`] (default). Turn it off
+    /// where activating asks a question: a click then only chooses the row, and Enter asks.
+    pub fn click_activates(mut self, on: bool) -> Self {
+        self.click_activates = on;
         self
     }
 
@@ -138,7 +147,11 @@ impl<'a> ListBox<'a> {
             let slot = ((pos.y - rect.top()) / row_h).floor();
             if slot >= 0.0 && (slot as usize) < self.rows.len() {
                 events.push(Event::Move(slot as usize));
-                events.push(Event::Activate(slot as usize));
+                if self.click_activates {
+                    events.push(Event::Activate(slot as usize));
+                }
+                // A click leaves the keyboard on the list, so the next key goes to the row just chosen.
+                response.request_focus();
             }
         }
         self.actions(ui, list_id, &mut events);
@@ -159,7 +172,10 @@ impl<'a> ListBox<'a> {
             let id = list_id.with(index);
             if ui.input(|i| i.has_accesskit_action_request(id, accesskit::Action::Click)) {
                 events.push(Event::Move(index));
-                events.push(Event::Activate(index));
+                if self.click_activates {
+                    events.push(Event::Activate(index));
+                }
+                ui.memory_mut(|m| m.request_focus(list_id));
             }
         }
     }
