@@ -190,3 +190,14 @@ fn a_very_deep_or_very_wide_page_gives_a_bounded_guide() {
     assert!(guide.contains("- and 460 more"), "{guide}");
     assert!(guide.len() < 20_000, "{}", guide.len());
 }
+
+#[test]
+fn the_language_is_said_in_words_where_it_can_be() {
+    let mut site = cafe();
+    let said = |site: &Site| site_guide(site).lines().find(|l| l.contains("is a website of")).unwrap_or_default().to_owned();
+    assert!(said(&site).contains("written in English. "), "{}", said(&site));
+    site.lang = "fr-CA".into();
+    assert!(said(&site).contains("written in French (tagged fr-CA). "), "{}", said(&site));
+    site.lang = "xx".into();
+    assert!(said(&site).contains("written in the language tagged xx. "), "{}", said(&site));
+}

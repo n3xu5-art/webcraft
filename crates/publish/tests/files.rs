@@ -228,7 +228,7 @@ fn the_test_writes_and_removes_a_file_of_its_own() {
         store.plant("theirs.txt", b"x", 1);
         let mut host = FilesHost::claim_store(store.clone(), layout, "h1").expect("claim");
         let said = host.test().expect("test");
-        assert!(said.starts_with("The folder can be used. It holds 0 draft or versions."), "{said}");
+        assert!(said.starts_with("The folder can be used. It holds 0 drafts or versions."), "{said}");
         assert!(!store.paths().iter().any(|p| p.contains(".webcraft-test")), "the test file is removed");
         assert_eq!(text(&store, "theirs.txt"), "x");
     }

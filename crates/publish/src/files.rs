@@ -331,7 +331,7 @@ impl<S: Store> Host for FilesHost<S> {
             .delete(&probe)
             .map_err(|e| PublishError::new(format!("The {} can be written to but a test file couldn't be removed: {e}", self.store.noun())))?;
         let n = index.entries.len();
-        Ok(format!("The {} can be used. It holds {n} draft or version{}.", self.store.noun(), if n == 1 { "" } else { "s" }))
+        Ok(format!("The {} can be used. It holds {n} {}.", self.store.noun(), if n == 1 { "draft or version" } else { "drafts or versions" }))
     }
 
     fn draft(&mut self, build: &DraftBuild) -> Result<Draft, PublishError> {

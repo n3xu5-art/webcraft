@@ -6,7 +6,7 @@ WebCraft wrote this from the site itself, so it matches the site as it was when 
 
 ## What this site is
 
-The Daily Bean is a website of 2 pages, written in the language tagged en. The pages are:
+The Daily Bean is a website of 2 pages, written in English. The pages are:
 
 - Home (the file index.html)
 - Menu (the file menu.html)

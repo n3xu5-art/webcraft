@@ -114,24 +114,24 @@ fn labelled(ui: &mut Ui, label: &str, value: &mut String, width: f32, secret: Op
     ui.add(edit).labelled_by(label.id).changed()
 }
 
-/// Which address shows the site and which shows drafts, in words.
-fn where_it_shows(top: bool, noun: &str) -> String {
+/// Which address shows the site and which shows drafts, in words, for the choice made now. `random_drafts` is whether a
+/// draft's folder has a random name in it: a folder kept by WebCraft in its own live folder does not (it is on this computer,
+/// and nobody reaches it by address), every other choice does.
+fn where_it_shows(top: bool, noun: &str, random_drafts: bool) -> String {
+    let drafts = if random_drafts {
+        tr("A draft's link has a random name in it, and anyone you give the link to can see the draft.")
+    } else {
+        tr("A draft's folder is named by its number, with no random name, so anyone who can reach the folder can see the drafts.")
+    };
     if top {
         format!(
-            "{} {noun} {}",
+            "{} {noun} {} {drafts}",
             tr("The address of the"),
-            tr(
-                "itself shows the site. Drafts and earlier versions are kept in its _webcraft folder: a draft's link has a random name in it, and anyone you give the link to can see the draft."
-            ),
+            tr("itself shows the site. Drafts and earlier versions are kept in its _webcraft folder."),
         )
     } else {
-        format!(
-            "{} {noun} {}",
-            tr("The web address of the"),
-            tr(
-                "shows the site at its live folder, and drafts at drafts/<number>-<random name>. A draft is only as private as its link: anyone you give it to can see it."
-            ),
-        )
+        let at = if random_drafts { tr("drafts/<number>-<random name>") } else { tr("drafts/<number>") };
+        format!("{} {noun} {} {at}. {drafts}", tr("The web address of the"), tr("shows the site at its live folder, and drafts at"))
     }
 }
 
@@ -571,7 +571,7 @@ impl App {
     pub(crate) fn publish_panel(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let Some(host) = self.doc.site().host.clone() else {
-            ui.label(tr("No host is connected. A host is where the site is published: a folder, or Cloudflare."));
+            ui.label(tr("No host is connected. A host is where the site is published: a folder, a server over SFTP, a WebDAV folder, an S3-style bucket, or Cloudflare."));
             if ui.add_enabled(!self.publish_busy(), Button::new(tr("Connect a host…"))).clicked() {
                 self.open_connect();
             }
@@ -580,7 +580,10 @@ impl App {
         let can = capabilities_of(&host);
         let busy = self.publish_busy();
         ScrollArea::vertical().id_salt("webcraft-publish-scroll").auto_shrink([false, true]).show(ui, |ui| {
-            ui.label(format!("{} {}", tr("Published to"), describe(&host)));
+            // Left-aligned and not justified: a long path that can't wrap would otherwise be spread out letter by letter.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.add(egui::Label::new(format!("{} {}", tr("Published to"), describe(&host))).wrap_mode(egui::TextWrapMode::Wrap));
+            });
             ui.horizontal_wrapped(|ui| {
                 if can.draft && ui.add_enabled(!busy, Button::new(tr("Make a draft"))).clicked() {
                     self.make_draft();
@@ -634,7 +637,12 @@ impl App {
         ui.strong(tr("Versions"));
         let events = ui
             .push_id("webcraft-publish-versions", |ui| {
-                ListBox::new(tr("Versions"), &rows, Some(active)).click_activates(false).listening(listening).request_focus(focus).reveal_active(true).show(ui)
+                ListBox::new(tr("Versions"), &rows, Some(active))
+                    .click_activates(false)
+                    .listening(listening)
+                    .request_focus(focus)
+                    .reveal_active(true)
+                    .show(ui)
             })
             .inner;
         let busy = self.publish_busy();
@@ -835,7 +843,7 @@ impl App {
                     Kind::S3 => tr("bucket folder"),
                     Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav => tr("folder"),
                 };
-                ui.label(where_it_shows(dialog.live_at_top, noun));
+                ui.label(where_it_shows(dialog.live_at_top, noun, dialog.live_at_top || dialog.kind != Kind::Folder));
             }
             let label = ui.label(tr("Shared word (optional)"));
             edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).changed();
@@ -966,7 +974,8 @@ impl App {
                 self.pending_focus = Some(crate::regions::Region::Publish);
                 self.publish.versions.clear();
                 self.publish.draft = None;
-                self.status = format!("{} {}. {}", tr("Connected to"), describe(&host), tr("Save the site to keep the connection."));
+                self.status =
+                    format!("{} {} {}", tr("Connected to"), crate::i18n::stop(&describe(&host)), tr("Save the site to keep the connection."));
                 self.publish_refresh(false);
             }
             Err(why) => {

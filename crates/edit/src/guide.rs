@@ -196,6 +196,52 @@ fn host_words(host: &HostRef) -> String {
     }
 }
 
+/// The common languages, by the first part of their tag. A tag not in the table is said as a tag.
+const LANGUAGES: &[(&str, &str)] = &[
+    ("ar", "Arabic"),
+    ("bn", "Bengali"),
+    ("cs", "Czech"),
+    ("da", "Danish"),
+    ("de", "German"),
+    ("el", "Greek"),
+    ("en", "English"),
+    ("es", "Spanish"),
+    ("fa", "Persian"),
+    ("fi", "Finnish"),
+    ("fr", "French"),
+    ("he", "Hebrew"),
+    ("hi", "Hindi"),
+    ("hu", "Hungarian"),
+    ("id", "Indonesian"),
+    ("it", "Italian"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("nl", "Dutch"),
+    ("no", "Norwegian"),
+    ("pl", "Polish"),
+    ("pt", "Portuguese"),
+    ("ro", "Romanian"),
+    ("ru", "Russian"),
+    ("sv", "Swedish"),
+    ("th", "Thai"),
+    ("tr", "Turkish"),
+    ("uk", "Ukrainian"),
+    ("vi", "Vietnamese"),
+    ("zh", "Chinese"),
+];
+
+/// The site's language in words: "English" for `en`, "English (tagged en-GB)" for a regional tag, and for one not in the
+/// table, "the language tagged xx".
+fn language_words(tag: &str) -> String {
+    let tag = plain(tag);
+    let first = tag.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    match LANGUAGES.iter().find(|(code, _)| *code == first) {
+        Some((_, name)) if tag.eq_ignore_ascii_case(&first) => (*name).to_owned(),
+        Some((_, name)) => format!("{name} (tagged {tag})"),
+        None => format!("the language tagged {tag}"),
+    }
+}
+
 /// The guide for `site`, as Markdown. It reads the site alone: the same site always gives the same guide.
 pub fn site_guide(site: &Site) -> String {
     let name = plain(&site.name);
@@ -213,9 +259,9 @@ pub fn site_guide(site: &Site) -> String {
     out.push_str("## What this site is\n\n");
     let pages = site.pages.len();
     out.push_str(&format!(
-        "{name} is a website of {pages} {}, written in the language tagged {}. The pages are:\n\n",
+        "{name} is a website of {pages} {}, written in {}. The pages are:\n\n",
         if pages == 1 { "page" } else { "pages" },
-        plain(&site.lang)
+        language_words(&site.lang)
     ));
     for page in &site.pages {
         out.push_str(&format!("- {} (the file {}.html)\n", plain(&page.title), plain(&page.slug)));

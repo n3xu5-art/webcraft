@@ -873,8 +873,12 @@ impl App {
     fn tool_ask_to_publish(&mut self, params: &Value) -> Result<Value, String> {
         let AskPublishArgs { draft } = arguments(params)?;
         let label = self.claude_asks(false, draft.as_deref())?;
-        let said =
-            format!("{} {label}. {}", tr("Claude asks you to make the draft"), tr("The window is showing the question; the decision is yours."));
+        let said = format!(
+            "{} {label} {}. {}",
+            tr("Claude asks you to make draft"),
+            tr("the live site"),
+            tr("The window is showing the question; the decision is yours.")
+        );
         json(AskedOut { asked: true, version: label, said })
     }
 
@@ -915,6 +919,7 @@ impl App {
         let said = match list.len() {
             0 if refreshing => tr("WebCraft is asking the host. Call versions again in a moment.").to_owned(),
             0 => tr("The host has no versions yet.").to_owned(),
+            1 => tr("The host keeps 1 version.").to_owned(),
             n => format!("{} {n} {}", tr("The host keeps"), tr("versions.")),
         };
         let versions = list.into_iter().map(|v| VersionOut { id: v.id, label: v.label, state: v.state, when: v.when }).collect();

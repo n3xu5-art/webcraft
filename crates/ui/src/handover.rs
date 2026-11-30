@@ -233,9 +233,9 @@ impl App {
         }
         let file = written.file_name().map_or_else(|| GUIDE_FILE.to_owned(), |n| n.to_string_lossy().into_owned());
         self.status = format!(
-            "{} {}. {} {file} {}. {}",
+            "{} {} {} {file} {}. {}",
             tr("Handed over"),
-            self.doc.site().name,
+            crate::i18n::stop(&self.doc.site().name),
             tr("Wrote"),
             tr("beside the site file"),
             tr("Save the site to keep the handover.")

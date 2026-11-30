@@ -44,7 +44,7 @@ pub use control::{MAX_COMMANDS, TOOLS};
 pub use craft_keymap::{CommandRef, Platform};
 pub use export_dialog::ExportDialog;
 pub use files::{Answer, Ask, Choice, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
-pub use i18n::tr;
+pub use i18n::{stop, tr};
 pub use preferences::PrefsDialog;
 pub use regions::Region;
 pub use site::blank_site;

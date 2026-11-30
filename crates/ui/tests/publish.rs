@@ -160,7 +160,7 @@ fn the_area_is_hidden_until_chosen_and_with_no_host_it_offers_to_connect_one() {
     view_publish(&mut harness);
     harness.get_by_role_and_label(Role::Region, "Publish");
     harness.get_by_role_and_label(Role::Heading, "Publish");
-    harness.get_by_label("No host is connected. A host is where the site is published: a folder, or Cloudflare.");
+    harness.get_by_label("No host is connected. A host is where the site is published: a folder, a server over SFTP, a WebDAV folder, an S3-style bucket, or Cloudflare.");
     assert!(button(&harness, "Connect a host…"));
     assert!(!button(&harness, "Make a draft"), "nothing to make a draft on");
     // F6 reaches it.
@@ -379,7 +379,7 @@ fn disconnecting_asks_first_then_removes_every_secret_and_the_host() {
     assert!(harness.state().document().site().host.is_none());
     assert_eq!(log.borrow().keychain.count(), 0, "the keychain entries are gone");
     assert!(status(&harness).starts_with("Disconnected."), "{}", status(&harness));
-    harness.get_by_label("No host is connected. A host is where the site is published: a folder, or Cloudflare.");
+    harness.get_by_label("No host is connected. A host is where the site is published: a folder, a server over SFTP, a WebDAV folder, an S3-style bucket, or Cloudflare.");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -712,7 +712,12 @@ fn the_connect_dialog_offers_five_kinds_and_each_says_which_address_shows_the_si
         choose_kind(&mut harness, kind);
         harness.get_by_role_and_label(Role::TextInput, field);
         let text = tree_text(&harness);
-        assert!(text.contains("shows the site at its live folder") && text.contains("anyone you give it to can see it"), "{kind}: {text}");
+        assert!(
+            text.contains("shows the site at its live folder")
+                && text.contains("drafts/<number>-<random name>")
+                && text.contains("anyone you give the link to can see the draft"),
+            "{kind}: {text}"
+        );
         let top = harness.get_by_role_and_label(Role::CheckBox, "Show the site at the top of the folder");
         top.focus();
         harness.run();
@@ -866,4 +871,31 @@ fn a_click_on_a_version_row_only_selects_it_and_leaves_the_keyboard_there_so_ent
     harness.run_steps(4);
     assert_eq!(log.borrow().published.iter().filter(|k| **k == "promote").count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_folders_help_says_what_is_true_of_the_choice_made() {
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    choose_kind(&mut harness, "A folder");
+    let text = tree_text(&harness);
+    assert!(
+        text.contains("drafts/<number>.") && text.contains("with no random name") && !text.contains("drafts/<number>-"),
+        "a folder kept in its own live folder has no random names: {text}"
+    );
+    harness.get_by_role_and_label(Role::CheckBox, "Show the site at the top of the folder").focus();
+    harness.run();
+    press(&mut harness, Key::Space);
+    harness.run();
+    let text = tree_text(&harness);
+    assert!(text.contains("A draft's link has a random name in it") && !text.contains("with no random name"), "{text}");
+}
+
+#[test]
+fn a_name_that_ends_in_a_stop_gets_no_second_one() {
+    assert_eq!(webcraft_ui::stop("Chair Co."), "Chair Co.");
+    assert_eq!(webcraft_ui::stop("Chairs"), "Chairs.");
+    assert_eq!(webcraft_ui::stop("Wow!"), "Wow!");
+    assert_eq!(webcraft_ui::stop("Why?"), "Why?");
 }

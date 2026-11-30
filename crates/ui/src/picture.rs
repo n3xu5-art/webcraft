@@ -129,9 +129,9 @@ impl App {
             }
             ui.heading(name);
             if dialog.by_claude {
-                ui.label(format!("{} {}.", tr("Claude asks you to choose a new picture for"), dialog.label));
+                ui.label(format!("{} {}", tr("Claude asks you to choose a new picture for"), crate::i18n::stop(&dialog.label)));
             } else {
-                ui.label(format!("{} {}.", tr("Choose a new picture for"), dialog.label));
+                ui.label(format!("{} {}", tr("Choose a new picture for"), crate::i18n::stop(&dialog.label)));
             }
             let choose = ui.add_enabled(!waiting, Button::new(tr("Choose a picture…")));
             if std::mem::take(&mut dialog.fresh) {
@@ -219,6 +219,6 @@ impl App {
         self.apply(command(&src)).map_err(|why| why.to_string())?;
         let _ = self.doc.select(Some(dialog.path.clone()));
         self.announced = (self.generation, self.doc.selection().cloned());
-        Ok(format!("{} {}. {} {src}.", tr("Replaced the picture of"), dialog.label, tr("Saved as")))
+        Ok(format!("{} {} {} {}", tr("Replaced the picture of"), crate::i18n::stop(&dialog.label), tr("Saved as"), crate::i18n::stop(&src)))
     }
 }

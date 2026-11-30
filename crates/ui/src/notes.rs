@@ -452,8 +452,12 @@ impl App {
         let name = saved.clone().unwrap_or_default();
         let said = match &proposal {
             Proposal::Text { text, .. } => format!("{} {layer} {} “{}”.", tr("Changed"), tr("to"), excerpt(text)),
-            Proposal::Photo { .. } => format!("{} {layer}. {} {name}.", tr("Showed the picture in"), tr("Saved as")),
-            Proposal::Video { .. } => format!("{} {name}. {}", tr("Saved the video as"), tr("WebCraft has no video element, so it isn't placed.")),
+            Proposal::Photo { .. } => {
+                format!("{} {} {} {}", tr("Showed the picture in"), crate::i18n::stop(&layer), tr("Saved as"), crate::i18n::stop(&name))
+            }
+            Proposal::Video { .. } => {
+                format!("{} {} {}", tr("Saved the video as"), crate::i18n::stop(&name), tr("WebCraft has no video element, so it isn't placed."))
+            }
         };
         match proposal.command(&name) {
             Some(command) => {
