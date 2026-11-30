@@ -85,6 +85,40 @@ pub enum HostRef {
         #[serde(default, skip_serializing_if = "is_false")]
         live_at_top: bool,
     },
+    /// A branch of a GitHub repository that GitHub Pages serves (WC-16f2). The site is at the top of `folder` (empty: the
+    /// repository's top; GitHub Pages serves the top or `docs`). The access token is in the keychain. Always live at the top.
+    #[serde(rename = "github")]
+    GitHub {
+        id: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        #[serde(default)]
+        folder: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        gate: bool,
+    },
+    /// A branch of a repository on a Forgejo or Gitea server (Codeberg, or one's own), which its pages feature serves
+    /// (WC-16f2). `base` is the server's address. The access token is in the keychain. Always live at the top.
+    Forgejo {
+        id: String,
+        base: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        #[serde(default)]
+        folder: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        gate: bool,
+    },
+    /// A Netlify site (WC-16f2). `site` is its id or its name as Netlify accepts it. Netlify's deploys are its versions. The
+    /// personal access token is in the keychain.
+    Netlify {
+        id: String,
+        site: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        gate: bool,
+    },
 }
 
 fn default_ssh_port() -> u16 {
@@ -103,7 +137,10 @@ impl HostRef {
             | HostRef::Cloudflare { id, .. }
             | HostRef::Sftp { id, .. }
             | HostRef::WebDav { id, .. }
-            | HostRef::S3 { id, .. } => id,
+            | HostRef::S3 { id, .. }
+            | HostRef::GitHub { id, .. }
+            | HostRef::Forgejo { id, .. }
+            | HostRef::Netlify { id, .. } => id,
         }
     }
 
@@ -115,14 +152,21 @@ impl HostRef {
             | HostRef::Sftp { live_at_top, .. }
             | HostRef::WebDav { live_at_top, .. }
             | HostRef::S3 { live_at_top, .. } => *live_at_top,
-            HostRef::Cloudflare { .. } => false,
+            HostRef::GitHub { .. } | HostRef::Forgejo { .. } => true,
+            HostRef::Cloudflare { .. } | HostRef::Netlify { .. } => false,
         }
     }
 
     /// Whether a shared word for drafts is kept in the keychain.
     pub fn has_gate(&self) -> bool {
         match self {
-            HostRef::Folder { gate, .. } | HostRef::Sftp { gate, .. } | HostRef::WebDav { gate, .. } | HostRef::S3 { gate, .. } => *gate,
+            HostRef::Folder { gate, .. }
+            | HostRef::Sftp { gate, .. }
+            | HostRef::WebDav { gate, .. }
+            | HostRef::S3 { gate, .. }
+            | HostRef::GitHub { gate, .. }
+            | HostRef::Forgejo { gate, .. }
+            | HostRef::Netlify { gate, .. } => *gate,
             HostRef::Cloudflare { .. } => true,
         }
     }
@@ -135,6 +179,9 @@ impl HostRef {
             HostRef::Sftp { .. } => "sftp",
             HostRef::WebDav { .. } => "webdav",
             HostRef::S3 { .. } => "s3",
+            HostRef::GitHub { .. } => "github",
+            HostRef::Forgejo { .. } => "forgejo",
+            HostRef::Netlify { .. } => "netlify",
         }
     }
 }
@@ -228,8 +275,96 @@ pub fn host_ref_ok(host: &HostRef) -> Result<(), HostError> {
                 ));
             }
         }
+        HostRef::GitHub { owner, repo, branch, folder, .. } => {
+            if !github_owner_ok(owner) {
+                return Err(HostError("the GitHub owner must be 1 to 39 characters of letters, digits and -, not starting or ending with -".to_owned()));
+            }
+            check_repo_branch_folder(repo, branch, folder)?;
+        }
+        HostRef::Forgejo { base, owner, repo, branch, folder, .. } => {
+            if !address_ok(base) {
+                return Err(HostError(
+                    "the server's address must start with https:// (http:// only for this computer), with no user name, spaces, ? or #".to_owned(),
+                ));
+            }
+            if !forge_name_ok(owner) {
+                return Err(HostError("the owner must be 1 to 100 characters of letters, digits, - . and _, not starting with - or .".to_owned()));
+            }
+            check_repo_branch_folder(repo, branch, folder)?;
+        }
+        HostRef::Netlify { site, .. } => {
+            if !netlify_site_ok(site) {
+                return Err(HostError(
+                    "the Netlify site must be its id or name: 1 to 253 characters of letters, digits, - and ., not starting with - or .".to_owned(),
+                ));
+            }
+        }
     }
     Ok(())
+}
+
+fn check_repo_branch_folder(repo: &str, branch: &str, folder: &str) -> Result<(), HostError> {
+    if !repo_name_ok(repo) {
+        return Err(HostError("the repository's name must be 1 to 100 characters of letters, digits, - . and _, and not . or ..".to_owned()));
+    }
+    if !branch_ok(branch) {
+        return Err(HostError(
+            "the branch's name must be a name git accepts: no .., no spaces or control characters, none of ~ ^ : ? * [ \\, not starting with - or ending with .lock or /".to_owned(),
+        ));
+    }
+    if !folder_ok(folder) {
+        return Err(HostError("the folder in the repository must be at most 255 characters with no control characters, no .., no // and not starting with - or /".to_owned()));
+    }
+    Ok(())
+}
+
+/// A GitHub account name: letters, digits and single hyphens inside, at most 39.
+fn github_owner_ok(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 39 && !text.starts_with('-') && !text.ends_with('-') && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// A Forgejo or Gitea user or organisation name.
+fn forge_name_ok(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 100
+        && !text.starts_with(['-', '.'])
+        && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+}
+
+/// A repository's name on any of the services: letters, digits, `-`, `.` and `_`, and not `.` or `..`.
+fn repo_name_ok(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 100 && text != "." && text != ".." && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+}
+
+/// A branch name as git accepts one (`git check-ref-format`), and also not starting with `-`, so it can never be read as an option.
+fn branch_ok(text: &str) -> bool {
+    if text.is_empty() || text.len() > 255 || text == "@" || text.starts_with(['-', '/']) || text.ends_with(['/', '.']) {
+        return false;
+    }
+    if text.contains("..") || text.contains("//") || text.contains("@{") || text.ends_with(".lock") {
+        return false;
+    }
+    if text.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')) {
+        return false;
+    }
+    text.split('/').all(|part| !part.starts_with('.') && !part.ends_with(".lock"))
+}
+
+/// The folder of a repository the site is at the top of: empty, or a relative path.
+fn folder_ok(text: &str) -> bool {
+    text.is_empty()
+        || (text.len() <= 255
+            && !text.starts_with(['-', '/'])
+            && !text.ends_with('/')
+            && !text.contains("//")
+            && !text.contains('\\')
+            && !text.chars().any(char::is_control)
+            && !text.split('/').any(|part| part == ".." || part == "." || part.eq_ignore_ascii_case(".git")))
+}
+
+/// A Netlify site id (a UUID) or name or domain.
+fn netlify_site_ok(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 253 && !text.starts_with(['-', '.']) && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
 }
 
 /// `text` is a plain remote path: no control characters (a newline would end a command), at most `max` characters, and

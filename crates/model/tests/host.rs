@@ -199,3 +199,107 @@ fn the_new_fields_are_in_the_published_schema_text() {
         assert!(text.contains(&format!("\"{name}\"")), "{name} in {text}");
     }
 }
+
+// ---- WC-16f2: git pages and Netlify ----
+
+fn github() -> HostRef {
+    HostRef::GitHub { id: "g-1".into(), owner: "chair-co-owner".into(), repo: "chair-co".into(), branch: "main".into(), folder: "docs".into(), gate: false }
+}
+
+fn forgejo() -> HostRef {
+    HostRef::Forgejo {
+        id: "g-2".into(),
+        base: "https://codeberg.example.test".into(),
+        owner: "doug".into(),
+        repo: "pages".into(),
+        branch: "pages".into(),
+        folder: String::new(),
+        gate: true,
+    }
+}
+
+fn netlify() -> HostRef {
+    HostRef::Netlify { id: "g-3".into(), site: "chair-co.netlify.app".into(), gate: false }
+}
+
+#[test]
+fn the_git_and_netlify_hosts_round_trip_and_leave_out_what_is_false() {
+    for host in [github(), forgejo(), netlify()] {
+        assert!(webcraft_model::host_ref_ok(&host).is_ok(), "{host:?}");
+        let text = to_json(&site(Some(host.clone()))).unwrap();
+        assert_eq!(from_json(&text).unwrap().host, Some(host.clone()), "{text}");
+        assert!(!text.contains("\"gate\": false"), "{text}");
+        for word in ["accesstoken", "secret", "password", "authorization"] {
+            assert!(!text.to_lowercase().contains(word), "{word} in {text}");
+        }
+    }
+    let text = to_json(&site(Some(github()))).unwrap();
+    assert!(text.contains("\"provider\": \"github\"") && text.contains("\"folder\": \"docs\""), "{text}");
+    assert!(github().live_at_top() && forgejo().live_at_top() && !netlify().live_at_top());
+    assert!(forgejo().has_gate() && !github().has_gate());
+    assert_eq!((github().provider(), forgejo().provider(), netlify().provider()), ("github", "forgejo", "netlify"));
+}
+
+#[test]
+fn an_older_file_and_a_git_host_without_a_folder_open() {
+    let mut value: serde_json::Value = serde_json::from_str(&to_json(&site(Some(github()))).unwrap()).unwrap();
+    if let Some(host) = value.get_mut("site").and_then(|s| s.get_mut("host")).and_then(serde_json::Value::as_object_mut) {
+        host.remove("folder");
+    }
+    let Some(HostRef::GitHub { folder, .. }) = from_json(&value.to_string()).unwrap().host else { panic!("a github host") };
+    assert_eq!(folder, "");
+    // A file with none of the new providers is unchanged: the same text as before.
+    assert!(!to_json(&site(Some(folder_host()))).unwrap().contains("github"));
+}
+
+fn folder_host() -> HostRef {
+    HostRef::Folder { id: "a".into(), path: "/x".into(), gate: false, live_at_top: false }
+}
+
+#[test]
+fn hostile_git_and_netlify_settings_are_refused_on_file_open() {
+    let mut bad: Vec<HostRef> = Vec::new();
+    let gh = |f: &dyn Fn(&mut String, &mut String, &mut String, &mut String)| {
+        let mut h = github();
+        if let HostRef::GitHub { owner, repo, branch, folder, .. } = &mut h {
+            f(owner, repo, branch, folder);
+        }
+        h
+    };
+    for owner in ["", "-a", "a-", "a b", "a/b", "a_b", &"a".repeat(40), "a\nb"] {
+        bad.push(gh(&|o, _, _, _| *o = owner.into()));
+    }
+    for repo in ["", ".", "..", "a/b", "a b", "a\nb", &"a".repeat(101), "a?b"] {
+        bad.push(gh(&|_, r, _, _| *r = repo.into()));
+    }
+    for branch in [
+        "", "-x", "a..b", "a b", "a~b", "a^b", "a:b", "a?b", "a*b", "a[b", "a\\b", "/a", "a/", "a//b", "a.lock", "a@{b", "@", "a\nb", ".hidden", "a/.b", "a.", "--upload-pack=x",
+    ] {
+        bad.push(gh(&|_, _, b, _| *b = branch.into()));
+    }
+    for folder in ["/a", "-a", "a/", "a//b", "a/../b", "..", "a\\b", "a\nb", ".git", "a/.GIT/b", &"a".repeat(256)] {
+        bad.push(gh(&|_, _, _, f| *f = folder.into()));
+    }
+    for base in ["", "http://example.test", "ftp://x", "https://u:p@x.test", "https://x.test/?a", "https://x .test"] {
+        let mut h = forgejo();
+        if let HostRef::Forgejo { base: b, .. } = &mut h {
+            *b = base.into();
+        }
+        bad.push(h);
+    }
+    for site in ["", "-x", ".x", "a b", "a/b", "a\nb", "a?b", &"a".repeat(254)] {
+        bad.push(HostRef::Netlify { id: "n".into(), site: site.into(), gate: false });
+    }
+    for host in &bad {
+        assert!(webcraft_model::host_ref_ok(host).is_err(), "{host:?}");
+        let mut value: serde_json::Value = serde_json::from_str(&to_json(&site(Some(github()))).unwrap()).unwrap();
+        value["site"]["host"] = serde_json::to_value(host).unwrap();
+        assert!(from_json(&value.to_string()).is_err(), "{host:?}");
+    }
+    // A local stand-in address is allowed over http for Forgejo, as for WebDAV.
+    let mut local = forgejo();
+    if let HostRef::Forgejo { base, .. } = &mut local {
+        *base = "http://127.0.0.1:3000".into();
+    }
+    assert!(webcraft_model::host_ref_ok(&local).is_ok());
+}

@@ -330,6 +330,43 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     ),
                     obj(
                         json!({
+                            "provider": {"const": "github"},
+                            "id": host_id(),
+                            "owner": string("The account or organisation that owns the repository: letters, digits and -, at most 39, not starting or ending with -."),
+                            "repo": string("The repository's name: 1 to 100 characters of letters, digits, - . and _."),
+                            "branch": string("The branch GitHub Pages serves, as git names it: no .., no spaces or control characters, not starting with -."),
+                            "folder": string("The folder of the repository the site is at the top of (GitHub Pages serves the top or docs). Left out or empty: the top. No .., no //, not starting with - or /."),
+                            "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.")
+                        }),
+                        &["provider", "id", "owner", "repo", "branch"],
+                        "A branch of a GitHub repository served by GitHub Pages. The site is always at the top of the folder and WebCraft's other parts are under _webcraft/. The access token is in the keychain.",
+                    ),
+                    obj(
+                        json!({
+                            "provider": {"const": "forgejo"},
+                            "id": host_id(),
+                            "base": string("The server's address, such as https://codeberg.org: https://, or http:// only to this computer. No user name, spaces, ? or #."),
+                            "owner": string("The user or organisation that owns the repository: letters, digits, - . and _, at most 100."),
+                            "repo": string("The repository's name: 1 to 100 characters of letters, digits, - . and _."),
+                            "branch": string("The branch the server's pages feature serves, as git names it: no .., no spaces or control characters, not starting with -."),
+                            "folder": string("The folder of the repository the site is at the top of. Left out or empty: the top. No .., no //, not starting with - or /."),
+                            "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.")
+                        }),
+                        &["provider", "id", "base", "owner", "repo", "branch"],
+                        "A branch of a repository on a Forgejo or Gitea server (Codeberg, or one's own). The site is always at the top of the folder and WebCraft's other parts are under _webcraft/. The access token is in the keychain.",
+                    ),
+                    obj(
+                        json!({
+                            "provider": {"const": "netlify"},
+                            "id": host_id(),
+                            "site": string("The Netlify site's id or name: letters, digits, - and ., at most 253, not starting with - or .."),
+                            "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.")
+                        }),
+                        &["provider", "id", "site"],
+                        "A Netlify site. Its deploys are the versions. The personal access token is in the keychain.",
+                    ),
+                    obj(
+                        json!({
                             "provider": {"const": "cloudflare"},
                             "id": host_id(),
                             "account": string("The Cloudflare account id: letters and digits, at most 64."),

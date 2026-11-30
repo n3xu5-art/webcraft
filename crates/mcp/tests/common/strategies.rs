@@ -239,6 +239,40 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
             }),
         ("[a-z0-9-]{1,64}", "[a-f0-9]{32}", "[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?")
             .prop_map(|(id, account, worker)| webcraft_model::HostRef::Cloudflare { id, account, worker }),
+        (
+            "[a-z0-9-]{1,64}",
+            "[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?",
+            "[a-z0-9][a-z0-9._-]{0,30}",
+            "[a-z0-9][a-z0-9_-]{0,20}",
+            "([a-z0-9_]{1,10}/){0,2}[a-z0-9_]{0,10}",
+            any::<bool>(),
+        )
+            .prop_map(|(id, owner, repo, branch, folder, gate)| webcraft_model::HostRef::GitHub {
+                id,
+                owner,
+                repo,
+                branch,
+                folder: folder.trim_matches('/').to_owned(),
+                gate,
+            }),
+        (
+            "[a-z0-9-]{1,64}",
+            "https://[a-z0-9.]{1,30}",
+            "[a-z0-9][a-z0-9._-]{0,20}",
+            "[a-z0-9][a-z0-9._-]{0,30}",
+            "[a-z0-9][a-z0-9_-]{0,20}",
+            any::<bool>(),
+        )
+            .prop_map(|(id, base, owner, repo, branch, gate)| webcraft_model::HostRef::Forgejo {
+                id,
+                base,
+                owner,
+                repo,
+                branch,
+                folder: String::new(),
+                gate,
+            }),
+        ("[a-z0-9-]{1,64}", "[a-z0-9][a-z0-9.-]{0,40}", any::<bool>()).prop_map(|(id, site, gate)| webcraft_model::HostRef::Netlify { id, site, gate }),
     ]
 }
 
