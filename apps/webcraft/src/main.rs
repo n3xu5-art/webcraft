@@ -48,6 +48,20 @@ impl Editor {
 }
 
 impl Editor {
+    /// Remembers the person's own choice of simple mode (View, Simple mode). A handed-over site turning it on by itself is not a choice.
+    fn keep_simple(&mut self) {
+        if let Some(chosen) = self.app.simple_choice()
+            && self.prefs.get().simple != chosen
+        {
+            self.prefs.update(|p| p.simple = chosen);
+            if let Err(why) = self.prefs.flush() {
+                eprintln!("{}: {why}", tr("WebCraft couldn't remember simple mode"));
+            }
+        }
+    }
+}
+
+impl Editor {
     /// Agents, once a frame: remembers a change made in Preferences, starts or stops listening to
     /// match what the person and the launcher allow, and answers the requests that came in, on this
     /// thread, through the editor's own `App::control`.
@@ -121,6 +135,7 @@ impl eframe::App for Editor {
         // Shows the next question, if one was asked this frame, as the window's own dialog.
         self.dialogs.borrow_mut().show_pending(Some(&*frame));
         self.keep_recent();
+        self.keep_simple();
         let ctx = ui.ctx().clone();
         self.keep_sizes(&ctx);
         #[cfg(target_os = "macos")]
@@ -182,6 +197,7 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
     let mut app = App::new(files);
     app.set_recent(prefs.recent.clone());
     app.set_area_sizes(prefs.area_sizes());
+    app.set_simple_mode(prefs.simple);
     app.set_agent_settings(prefs.agents.clone());
     if let Some(path) = open {
         app.open_file(path);

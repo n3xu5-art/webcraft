@@ -145,6 +145,8 @@ pub struct App {
     pub(crate) simple: bool,
     /// Simple mode turned Publish on, so turning it off puts it away again.
     simple_showed_publish: bool,
+    /// What the person chose with View, Simple mode, if they have: what the desktop app remembers for this computer.
+    simple_choice: Option<bool>,
     /// The Hand over… dialog and the question before the design is taken back, while they are open.
     pub(crate) hand_over: Option<HandOverDialog>,
     pub(crate) take_back: Option<TakeBackDialog>,
@@ -209,6 +211,7 @@ impl App {
             agents: AgentsState::default(),
             simple: false,
             simple_showed_publish: false,
+            simple_choice: None,
             hand_over: None,
             take_back: None,
             picture: None,
@@ -375,7 +378,11 @@ impl App {
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::VIEW_NOTES => self.show_notes = self.toggled(Region::Notes, self.show_notes),
             commands::VIEW_PUBLISH => self.show_publish = self.toggled(Region::Publish, self.show_publish),
-            commands::VIEW_SIMPLE => self.set_simple(!self.simple),
+            commands::VIEW_SIMPLE => {
+                let on = !self.simple;
+                self.simple_choice = Some(on);
+                self.set_simple(on);
+            }
             commands::SITE_HAND_OVER => self.open_hand_over(),
             commands::SITE_TAKE_BACK => self.open_take_back(),
             commands::INSERT_BOX => self.open_box_dialog(),
@@ -594,6 +601,11 @@ impl App {
             }
             self.status = tr("Simple mode is off.").to_owned();
         }
+    }
+
+    /// What the person last chose with View, Simple mode, or `None` if they haven't this session.
+    pub fn simple_choice(&self) -> Option<bool> {
+        self.simple_choice
     }
 
     /// Whether simple mode is on.

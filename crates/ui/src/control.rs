@@ -894,7 +894,7 @@ impl App {
             Some(a) => (
                 match a.answer {
                     AskAnswer::Waiting => "waiting",
-                    AskAnswer::Approved => "approved",
+                    AskAnswer::Confirmed => "approved",
                     AskAnswer::Declined => "declined",
                 },
                 a.outcome.clone(),

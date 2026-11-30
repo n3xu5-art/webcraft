@@ -12,7 +12,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
 use webcraft_publish::{Keychain, TokenStore};
-use webcraft_ui::{Answer, Ask, Choice, Files, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr};
+use webcraft_ui::{Answer, Ask, Choice, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
@@ -227,6 +227,52 @@ impl Files for Desktop {
         Err(tr("The folder already has too many files with that name.").to_owned())
     }
 
+    fn choose_image(&mut self) -> Option<Ask> {
+        let ask = self.next();
+        let dialog = FileDialog::open().title(tr("Choose a picture")).filter(tr("Pictures"), &["png", "jpg", "jpeg", "gif", "webp", "avif"]);
+        self.dialogs.borrow_mut().ask(dialog, ask);
+        Some(ask)
+    }
+
+    /// Reads the picture the person chose: at most [`MAX_PICTURE_BYTES`], and its kind from what the file starts with, not
+    /// from its name, so a file that only has a picture's name is refused.
+    fn read_image(&mut self, path: &Path) -> Result<(String, Vec<u8>), String> {
+        let file = fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.take((MAX_PICTURE_BYTES as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        if bytes.len() > MAX_PICTURE_BYTES {
+            return Err(tr("That picture is too big (10 MB at most).").to_owned());
+        }
+        match picture_extension(&bytes) {
+            Some(extension) => Ok((extension.to_owned(), bytes)),
+            None => Err(tr("That isn't a picture WebCraft can use (png, jpg, gif, webp or avif).").to_owned()),
+        }
+    }
+
+    /// Writes `SITE-GUIDE.md` beside the site file: that name and no other, over a file of that name only when WebCraft wrote it,
+    /// never through a link, and through a temporary file and a rename.
+    fn write_guide(&mut self, site_file: &Path, text: &str) -> Result<PathBuf, String> {
+        let dir = site_file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let target = dir.join(webcraft_edit::guide::GUIDE_FILE);
+        match fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_file() => {
+                let mut existing = String::new();
+                // A guide is short; a file of that name that is large or isn't text is not ours.
+                let read = fs::File::open(&target).and_then(|f| f.take(1 << 20).read_to_string(&mut existing));
+                if read.is_err() || !webcraft_edit::guide::may_replace(&existing) {
+                    return Err(
+                        tr("A file called SITE-GUIDE.md is already beside the site, and WebCraft didn't write it, so it is left alone.").to_owned()
+                    );
+                }
+            }
+            Ok(_) => return Err(tr("SITE-GUIDE.md beside the site isn't a plain file, so it is left alone.").to_owned()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        craft_atomic::atomic_write(&target, text.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(target)
+    }
+
     fn host_folder(&mut self) -> Option<Ask> {
         let ask = self.next();
         self.dialogs.borrow_mut().ask(FileDialog::folder().title(tr("Choose the folder to publish into")), ask);
@@ -258,6 +304,23 @@ impl Files for Desktop {
     fn answers(&mut self) -> Vec<(Ask, Answer)> {
         let answers = self.dialogs.borrow_mut().take_answers();
         answers.into_iter().filter(|(ask, _)| *ask != TOLD).map(|(ask, reply)| (ask, answer_of(reply))).collect()
+    }
+}
+
+/// What kind of picture `bytes` is, from how it starts: `png`, `jpg`, `gif`, `webp` or `avif`; `None` for anything else.
+fn picture_extension(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        Some("png")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("webp")
+    } else if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" && (&bytes[8..12] == b"avif" || &bytes[8..12] == b"avis") {
+        Some("avif")
+    } else {
+        None
     }
 }
 
@@ -313,6 +376,46 @@ fn choice_of(result: &MessageResult) -> Choice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_known_by_how_it_starts_not_by_its_name() {
+        assert_eq!(picture_extension(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0]), Some("png"));
+        assert_eq!(picture_extension(&[0xff, 0xd8, 0xff, 0xe0]), Some("jpg"));
+        assert_eq!(picture_extension(b"GIF89a.."), Some("gif"));
+        assert_eq!(picture_extension(b"RIFF\0\0\0\0WEBPVP8 "), Some("webp"));
+        assert_eq!(picture_extension(b"\0\0\0\x1cftypavif\0\0"), Some("avif"));
+        assert_eq!(picture_extension(b"<svg onload=alert(1)>"), None, "a picture that can run code is not one");
+        assert_eq!(picture_extension(b"#!/bin/sh\nrm -rf"), None);
+        assert_eq!(picture_extension(b""), None);
+        assert_eq!(picture_extension(b"RIFF"), None, "a short file is not read past its end");
+    }
+
+    #[test]
+    fn the_guide_is_written_beside_the_site_and_only_over_its_own() {
+        let dir = std::env::temp_dir().join(format!("webcraft-guide-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let shared: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {}))));
+        let mut desktop = Desktop::with_store(shared, Arc::new(webcraft_publish::Memory::default()));
+        let site = dir.join("chairs.webcraft");
+        let own = format!("{}\n\n# Chairs\n", webcraft_edit::guide::GUIDE_MARK);
+        let written = desktop.write_guide(&site, &own).unwrap();
+        assert_eq!(written, dir.join("SITE-GUIDE.md"));
+        assert_eq!(fs::read_to_string(&written).unwrap(), own);
+        // Again: its own, so it is replaced.
+        let again = format!("{}\n\n# Chairs, again\n", webcraft_edit::guide::GUIDE_MARK);
+        desktop.write_guide(&site, &again).unwrap();
+        assert_eq!(fs::read_to_string(&written).unwrap(), again);
+        // Someone else's file of that name is left alone.
+        fs::write(&written, "my own notes").unwrap();
+        assert!(desktop.write_guide(&site, &again).is_err());
+        assert_eq!(fs::read_to_string(&written).unwrap(), "my own notes");
+        // So is a folder of that name.
+        fs::remove_file(&written).unwrap();
+        fs::create_dir(&written).unwrap();
+        assert!(desktop.write_guide(&site, &again).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_unsaved_changes_buttons_map_to_choices() {

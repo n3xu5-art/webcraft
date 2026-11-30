@@ -17,17 +17,47 @@ use crate::parts::{integer, path};
 /// The most commands one `apply` takes; the window refuses a longer list.
 pub const MAX_COMMANDS: usize = 500;
 
-/// The tools, in the order the README lists them.
-pub const TOOL_NAMES: [&str; 12] =
-    ["outline", "get_element", "apply", "undo", "redo", "select", "check", "fits", "page_html", "review_notes", "accept_note", "dismiss_note"];
+/// The tools, in the order the README lists them. The last eleven speak in the client's terms (`docs/design.md` §14.6). None
+/// of them, and nothing else here, can set the designer's say-so, hand a site over or take it back, set who may change what,
+/// make a draft the live site, put a version back, or name a file.
+pub const TOOL_NAMES: [&str; 23] = [
+    "outline",
+    "get_element",
+    "apply",
+    "undo",
+    "redo",
+    "select",
+    "check",
+    "fits",
+    "page_html",
+    "review_notes",
+    "accept_note",
+    "dismiss_note",
+    "pages",
+    "find",
+    "change_text",
+    "replace_picture",
+    "add_section_like",
+    "make_draft",
+    "ask_to_publish",
+    "publish_status",
+    "ask_to_put_back",
+    "versions",
+    "site_guide",
+];
 
 /// What a tool does to the open site, for the client's approval prompts and for the window's wait
 /// on a request that outlasts its time. `None` for a name that is not a tool.
 pub fn effect(name: &str) -> Option<Effect> {
     match name {
-        "outline" | "get_element" | "check" | "fits" | "page_html" | "review_notes" => Some(Effect::ReadOnly),
-        // Select moves the person's selection and open page, which the site does not hold.
-        "apply" | "undo" | "redo" | "select" | "accept_note" | "dismiss_note" => Some(Effect::Edits),
+        "outline" | "get_element" | "check" | "fits" | "page_html" | "review_notes" | "pages" | "find" | "publish_status" | "versions"
+        | "site_guide" => Some(Effect::ReadOnly),
+        // Select moves the person's selection and open page, which the site does not hold. The two asks put a question in the
+        // person's window and change nothing themselves; replace_picture opens a picker for the person.
+        "apply" | "undo" | "redo" | "select" | "accept_note" | "dismiss_note" | "change_text" | "replace_picture" | "add_section_like"
+        | "ask_to_publish" | "ask_to_put_back" => Some(Effect::Edits),
+        // Makes a draft on the host the person connected: a private copy, never the live site.
+        "make_draft" => Some(Effect::Files),
         _ => None,
     }
 }
@@ -165,6 +195,109 @@ pub fn tool_list() -> Vec<Value> {
              not saved, so opening the same notes again lists it again if it is still open.",
             object(json!({"note_id": {"type": "string", "minLength": 1, "description": "The note_id from review_notes."}}), &["note_id"]),
             Effect::Edits,
+        ),
+        tool(
+            "pages",
+            "The site's pages and what is on them",
+            "Reads every page of the open site: its sections and their elements, each with its path, layer name, what kind of thing it is \
+             (heading, paragraph, picture, link, button, section), its words, a picture's description, where a link goes, and whether you may \
+             change it (mayChange: anything, words_and_pictures or nothing). Changes nothing. Read the site guide first.",
+            object(json!({}), &[]),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "find",
+            "Find words on the site",
+            "Looks on every page for elements whose visible words contain the text, ignoring case, and says where each is (page, path, name, \
+             kind) and whether you may change it. At most 100 are listed. Changes nothing.",
+            object(json!({"text": {"type": "string", "minLength": 1, "maxLength": 200, "description": "The words to look for."}}), &["text"]),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "change_text",
+            "Change an element's words",
+            "Changes the words of one element (a heading, a paragraph, a button, a link's words), or where a link goes (href: a page of this \
+             site by its name, or an address). The person watches it happen in their window and can undo it. A part the designer locked \
+             refuses with a sentence saying who to ask. Say at least one of text and href.",
+            object(
+                json!({
+                    "path": element_path(),
+                    "page": page("A page by its number; the open page when left out."),
+                    "text": {"type": "string", "maxLength": 20000, "description": "The new words."},
+                    "href": {"type": "string", "maxLength": 2000, "description": "For a link: the name of a page of this site, or a web address."},
+                }),
+                &["path"],
+            ),
+            Effect::Edits,
+        ),
+        tool(
+            "replace_picture",
+            "Ask for a new picture",
+            "Opens a question in the person's WebCraft window asking them to choose a new picture for one picture element; the picture keeps \
+             its description unless they write a new one. You never name a file: the person chooses it in their own file picker. Returns at \
+             once, and changes the picture's file only when the person has chosen one. Use get_element afterwards to see the result.",
+            object(json!({"path": element_path(), "page": page("A page by its number; the open page when left out.")}), &["path"]),
+            Effect::Edits,
+        ),
+        tool(
+            "add_section_like",
+            "Add a section like another",
+            "Changes the site by copying one element and everything in it, right after the original, and selects the copy; then change its \
+             words with change_text. Refused with a sentence for a part the designer locked.",
+            object(json!({"path": element_path(), "page": page("A page by its number; the open page when left out.")}), &["path"]),
+            Effect::Edits,
+        ),
+        tool(
+            "make_draft",
+            "Make a draft",
+            "Makes a private draft of the site on the host the person connected, as the Publish area's Make a draft button does. Changes \
+             nothing in the site and never the live site. Returns at once; call publish_status in a moment for the draft's link.",
+            object(json!({}), &[]),
+            Effect::Files,
+        ),
+        tool(
+            "ask_to_publish",
+            "Ask to make a draft the live site",
+            "Shows the person the question \"Claude asks: make draft N the live site?\" in their WebCraft window and returns at once. It changes \
+             nothing: only the person's own click on the confirm button makes anything live, and Esc or Cancel declines. Call publish_status to \
+             see whether they said waiting, approved or declined. Only one question is open at a time.",
+            object(
+                json!({"draft": {"type": "string", "description": "The draft's label or id from versions; the newest draft when left out."}}),
+                &[],
+            ),
+            Effect::Edits,
+        ),
+        tool(
+            "publish_status",
+            "Where the last question stands",
+            "Says whether the last ask_to_publish or ask_to_put_back is waiting, approved or declined, what came of it once approved, the \
+             latest draft's link and whether WebCraft is still working with the host. Changes nothing.",
+            object(json!({}), &[]),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "ask_to_put_back",
+            "Ask to put an older version back",
+            "Shows the person the question \"Claude asks: put version N back as the live site?\" and returns at once. It changes nothing; only \
+             the person's confirm button does. Call publish_status to see their answer.",
+            object(json!({"version": {"type": "string", "minLength": 1, "description": "The version's label or id from versions."}}), &["version"]),
+            Effect::Edits,
+        ),
+        tool(
+            "versions",
+            "The host's versions",
+            "Lists the versions the host keeps (drafts waiting for approval, the live one and ones that were live), with a state for each. \
+             WebCraft asks the host as it answers, so call it again in a moment if the list is empty. Changes nothing.",
+            object(json!({}), &[]),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "site_guide",
+            "The site guide",
+            "Returns the site guide: what the site is, what may be changed, what is locked, the brand, who to ask and how to publish. Read it \
+             first. The same text is the resource webcraft://site-guide. Changes nothing.",
+            object(json!({}), &[]),
+            Effect::ReadOnly,
         ),
     ]
 }

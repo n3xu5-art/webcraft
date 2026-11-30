@@ -62,7 +62,7 @@ folder in its configuration:
 {"mcpServers": {"webcraft": {"command": "webcraft-cli", "args": ["mcp"]}}}
 ```
 
-The tools (each says in its description what it changes; none takes a file path):
+The tools (each says in its description what it changes; none takes a file path, and none can hand a site over, unlock a part or make anything live):
 
 | Tool | What it does |
 |---|---|
@@ -78,6 +78,17 @@ The tools (each says in its description what it changes; none takes a file path)
 | `review_notes` | The reader's notes you opened in the window (File, Open Notes…), each with a stable `note_id`, and what accepting it would do. Reads only; it opens no file. |
 | `accept_note` | Accepts one proposal from `review_notes` (a blank's words, or a picture saved under `images/` and shown in its slot); one undo step. Changes the site. |
 | `dismiss_note` | Puts one note away for the session. Changes nothing in the site. |
+| `pages` | Every page's sections and elements, each with its path, name, kind, words and whether it may be changed. Reads only. |
+| `find` | Elements whose visible words contain some text, on any page, ignoring case. Reads only. |
+| `change_text` | An element's words, or a link's address. One undo step. Changes the site; a locked part refuses with a sentence. |
+| `replace_picture` | Asks the person, in their window, to choose a new picture; you never name a file. Changes the picture only once they choose. |
+| `add_section_like` | Copies an element right after itself and selects the copy. Changes the site. |
+| `make_draft` | Makes a private draft on the host the person connected; the link comes with `publish_status`. Never the live site. |
+| `ask_to_publish` | Shows the person "Claude asks: make draft N the live site?" and returns at once. Changes nothing itself; only their confirm button does. |
+| `publish_status` | Whether the last question is waiting, approved or declined, what came of it, and the latest draft's link. Reads only. |
+| `ask_to_put_back` | The same question for an older version. Changes nothing itself. |
+| `versions` | The host's versions and their states. Reads only. |
+| `site_guide` | The site guide (`SITE-GUIDE.md`) as text, also served as the resource `webcraft://site-guide`. Reads only. |
 
 Agents get in only while you allow it. Edit → Preferences… has *Let agents use this window*, off
 until you turn it on, and what to do when WebCraft is closed: open it, or say that it is closed.

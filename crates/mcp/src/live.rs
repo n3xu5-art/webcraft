@@ -17,7 +17,7 @@ use craft_control::Effect as Wait;
 use craft_control::agents::{Consent, Live, LiveConfig, Route, Window, agents_allowed, launcher, launcher_allows, mcp_flag};
 use craft_control::auth::App as Channel;
 use craft_control::client::{Connection, Request};
-use craft_mcp_server::{Effect, Info, Options, Server, Tools, text_result};
+use craft_mcp_server::{Contents, Effect, Info, Options, Server, Tools, text_result};
 use serde_json::Value;
 
 use crate::settings::{self, read_agent_settings};
@@ -126,6 +126,23 @@ impl WebTools {
         Self { live: None }
     }
 
+    /// The site guide as the open window writes it, or the sentence for why there is none now.
+    fn guide_text(&mut self) -> Result<String, String> {
+        let Some(live) = &self.live else { return Err(HEADLESS.to_owned()) };
+        let client = match live.resolve() {
+            Ok(Route::Window(client)) => client,
+            Ok(Route::Headless(sentence)) => return Err(sentence),
+            Err(why) => return Err(why),
+        };
+        let answer = Self::send(&client, "site_guide", &Value::Object(serde_json::Map::new()));
+        let text = answer["content"][0]["text"].as_str().unwrap_or_default();
+        if answer["isError"] == true {
+            return Err(text.to_owned());
+        }
+        let parsed: Value = serde_json::from_str(text).map_err(|_| "WebCraft answered with something that isn't the guide".to_owned())?;
+        parsed["guide"].as_str().map(str::to_owned).ok_or_else(|| "WebCraft answered with no guide".to_owned())
+    }
+
     /// Sends the call to the window as a control request and gives its answer.
     fn send(client: &Client, name: &str, args: &Value) -> Value {
         let mut request = Request::new(name, args.clone());
@@ -147,12 +164,30 @@ impl Tools for WebTools {
         "WebCraft is a visual web design app that writes plain HTML and CSS. These tools edit the site open in the person's WebCraft window, \
          so the person sees every change and can undo it. Start with outline, then apply edit commands; fits says what is allowed where and \
          check lists problems. Paths are child indices: [1, 0] is the first child of the second top-level element. Nothing here opens, saves \
-         or exports files."
+         or exports files. For a site that has been handed over to its client, read the resource webcraft://site-guide (or call site_guide) \
+         first: it says what may be changed. Then use pages and find, change_text, replace_picture and add_section_like, make a draft with \
+         make_draft, and ask the person with ask_to_publish; only they can make anything live, and a part the designer locked is not yours \
+         to unlock."
             .to_owned()
     }
 
     fn list(&mut self) -> Vec<Value> {
         tool_list()
+    }
+
+    fn resources(&self) -> Vec<Value> {
+        vec![serde_json::json!({
+            "uri": webcraft_edit::guide::GUIDE_URI,
+            "name": "site-guide",
+            "title": "The site guide",
+            "description": "What the site is, what may be changed, what is locked, the brand, who to ask and how to publish. Read it first.",
+            "mimeType": "text/markdown",
+        })]
+    }
+
+    /// The site guide, from the open window: the same text the tool `site_guide` returns.
+    fn read_resource(&mut self, uri: &str) -> Option<Result<Contents, String>> {
+        (uri == webcraft_edit::guide::GUIDE_URI).then(|| self.guide_text().map(|text| Contents::Text { mime_type: "text/markdown".to_owned(), text }))
     }
 
     fn call(&mut self, name: &str, args: &Value) -> Value {

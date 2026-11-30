@@ -93,7 +93,7 @@ pub(crate) enum AskAnswer {
     /// The question is open in the window.
     Waiting,
     /// The person confirmed it, with the confirm button.
-    Approved,
+    Confirmed,
     /// The person closed it: Cancel or Esc. Nothing was changed.
     Declined,
 }
@@ -364,7 +364,7 @@ impl App {
     /// Records what came of a question an agent asked and the person confirmed.
     fn tell_asker(&mut self, outcome: String) {
         if let Some(asked) = self.publish.asked.as_mut()
-            && asked.answer == AskAnswer::Approved
+            && asked.answer == AskAnswer::Confirmed
         {
             asked.outcome = Some(outcome);
         }
@@ -918,7 +918,7 @@ impl App {
                 if confirm.by_claude
                     && let Some(asked) = self.publish.asked.as_mut()
                 {
-                    asked.answer = AskAnswer::Approved;
+                    asked.answer = AskAnswer::Confirmed;
                 }
                 self.confirmed(confirm.what);
             }

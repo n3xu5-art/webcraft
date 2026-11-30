@@ -92,6 +92,12 @@ impl Window {
     /// Starts one, as the app does when agents may connect: token first, then the server, then the
     /// connection file.
     fn open(dir: &Path) -> Window {
+        Self::open_with(dir, None)
+    }
+
+    /// As `open`, with `site` open in the window's editor.
+    fn open_with(dir: &Path, site: Option<Site>) -> Window {
+        let dir = dir;
         let token = new_token().expect("a token");
         let token_file = dir.join(TOKEN_FILE);
         channel_for_tests().write_token_file(&token_file, &token).expect("writes the token file");
@@ -106,6 +112,9 @@ impl Window {
         std::thread::spawn(move || {
             // The editor is built on the thread that answers, as the window's is.
             let mut app = App::new(Box::new(NoFiles));
+            if let Some(site) = site {
+                app.open_document(webcraft_edit::Document::new(site), None);
+            }
             for request in rx {
                 let method = request.method.clone();
                 webcraft_mcp::handle(request, |method, params| app.control(method, params));
@@ -252,12 +261,29 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     assert_eq!(webcraft_mcp::MAX_COMMANDS, webcraft_ui::MAX_COMMANDS);
     for tool in tools {
         let name = tool["name"].as_str().expect("a name");
-        let changes = ["apply", "undo", "redo", "select", "accept_note", "dismiss_note"].contains(&name);
+        let changes = [
+            "apply",
+            "undo",
+            "redo",
+            "select",
+            "accept_note",
+            "dismiss_note",
+            "change_text",
+            "replace_picture",
+            "add_section_like",
+            "make_draft",
+            "ask_to_publish",
+            "ask_to_put_back",
+        ]
+        .contains(&name);
         assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{name}");
         assert!(tool["description"].as_str().is_some_and(|d| d.to_lowercase().contains("changes")), "{name} says what it changes");
         // No argument names a file, a folder or an address; a `path` is an element's child indices.
         for (argument, schema) in tool["inputSchema"]["properties"].as_object().expect("properties") {
-            assert!(["commands", "page", "path", "note_id"].contains(&argument.as_str()), "{name} takes `{argument}`");
+            assert!(
+                ["commands", "page", "path", "note_id", "text", "href", "draft", "version"].contains(&argument.as_str()),
+                "{name} takes `{argument}`"
+            );
             if argument == "path" {
                 assert!(schema["description"].as_str().is_some_and(|d| d.contains("Child indices")), "{name}: {schema}");
                 assert_eq!(schema["items"]["type"], "integer");
@@ -299,6 +325,72 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
 
     let stderr = client.finish();
     assert!(!stderr.contains(&window.token), "the token is never printed");
+}
+
+/// The cafe of the guide's golden, cut down: handed over, with a locked banner and a words-only paragraph.
+fn handed_over_site() -> Site {
+    use webcraft_model::{Element, Page, Role, Tag};
+    let mut banner = Element::new(Tag::Header, "Banner").with_children(vec![Element::new(Tag::Heading(1), "Shop name").with_text("The Daily Bean")]);
+    banner.role = Role::Locked;
+    let mut hours = Element::new(Tag::P, "Hours").with_text("Open every day, 8 until 5.");
+    hours.role = Role::Content;
+    let mut site = webcraft_ui::blank_site();
+    site.name = "The Daily Bean".into();
+    site.pages = vec![Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![banner, Element::new(Tag::Main, "Main").with_children(vec![hours])],
+        code: None,
+    }];
+    site.handover = true;
+    site.designer = Some("Nova, nova@example.org".into());
+    site
+}
+
+#[test]
+fn the_site_guide_is_a_resource_and_a_tool_and_both_say_the_same() {
+    let dir = fresh_folder("mcp-guide");
+    let site = handed_over_site();
+    let _window = Window::open_with(&dir, Some(site.clone()));
+    let mut client = Client::start(&dir, &[]);
+    let want = webcraft_edit::guide::site_guide(&site);
+
+    let listed = client.request("resources/list", json!({}));
+    let resources = listed["result"]["resources"].as_array().expect("a list");
+    assert_eq!(resources.len(), 1, "{listed}");
+    assert_eq!(resources[0]["uri"], "webcraft://site-guide");
+    assert_eq!(resources[0]["mimeType"], "text/markdown");
+
+    let read = client.request("resources/read", json!({"uri": "webcraft://site-guide"}));
+    let contents = &read["result"]["contents"][0];
+    assert_eq!(contents["uri"], "webcraft://site-guide", "{read}");
+    assert_eq!(contents["mimeType"], "text/markdown");
+    assert_eq!(contents["text"].as_str(), Some(want.as_str()));
+    assert!(want.contains("the Banner header") && want.contains("Nova, nova@example.org"), "{want}");
+
+    // The tool says the same, for a client that reads no resources.
+    let tool = client.call_json("site_guide", json!({}));
+    assert_eq!(tool["guide"].as_str(), Some(want.as_str()));
+    assert_eq!(tool["file"], "SITE-GUIDE.md");
+    assert_eq!(tool["handedOver"], true);
+
+    // Another address is not a resource.
+    let other = client.request("resources/read", json!({"uri": "file:///etc/passwd"}));
+    assert!(other["error"].is_object(), "{other}");
+    let other = client.request("resources/read", json!({"uri": "webcraft://site-guide/../../x"}));
+    assert!(other["error"].is_object(), "{other}");
+}
+
+#[test]
+fn with_no_window_the_guide_resource_says_why() {
+    let dir = fresh_folder("mcp-guide-none");
+    let mut client = Client::start(&dir, &[]);
+    let listed = client.request("resources/list", json!({}));
+    assert_eq!(listed["result"]["resources"][0]["uri"], "webcraft://site-guide", "listed even with no window");
+    let read = client.request("resources/read", json!({"uri": "webcraft://site-guide"}));
+    assert!(read["error"].is_object(), "{read}");
+    let message = read["error"]["message"].as_str().unwrap_or_default();
+    assert!(!message.is_empty() && !message.contains("password"), "{message}");
 }
 
 #[test]
@@ -376,6 +468,10 @@ fn headless_answers_every_call_with_the_one_sentence() {
             "get_element" => json!({"path": [0]}),
             "apply" => json!({"commands": [add_box()]}),
             "accept_note" | "dismiss_note" => json!({"note_id": "blank:index:headline:0a1b2c3d"}),
+            "find" => json!({"text": "hello"}),
+            "change_text" => json!({"path": [0], "text": "Hello"}),
+            "replace_picture" | "add_section_like" => json!({"path": [0]}),
+            "ask_to_put_back" => json!({"version": "1"}),
             _ => json!({}),
         };
         let (is_error, text) = client.call(tool, args);

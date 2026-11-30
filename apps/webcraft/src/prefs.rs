@@ -18,6 +18,9 @@ pub struct Prefs {
     pub right_width: Option<f32>,
     /// The height of the bottom area (Code and Problems), in points.
     pub bottom_height: Option<f32>,
+    /// Simple mode, as the person last chose it on this computer (View, Simple mode); a site that was handed over turns it
+    /// on whatever this says.
+    pub simple: bool,
     /// Whether agents may use the window and what to do when it is closed: the `[agents]` section,
     /// in the camelCase craft-control writes it. `webcraft-cli mcp` reads this one section.
     pub agents: AgentSettings,
@@ -25,7 +28,14 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { recent: Vec::new(), left_width: None, right_width: None, bottom_height: None, agents: webcraft_mcp::webcraft_agent_defaults() }
+        Prefs {
+            recent: Vec::new(),
+            left_width: None,
+            right_width: None,
+            bottom_height: None,
+            simple: false,
+            agents: webcraft_mcp::webcraft_agent_defaults(),
+        }
     }
 }
 

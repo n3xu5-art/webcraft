@@ -46,7 +46,26 @@ fn the_tool_list_is_the_names_in_order_and_each_is_well_formed() {
 fn apply_undo_redo_and_select_are_marked_as_changing_things_and_the_rest_as_reading() {
     for tool in tool_list() {
         let name = tool["name"].as_str().expect("a name");
-        let changes = matches!(name, "apply" | "undo" | "redo" | "select" | "accept_note" | "dismiss_note");
+        let changes = matches!(
+            name,
+            "apply"
+                | "undo"
+                | "redo"
+                | "select"
+                | "accept_note"
+                | "dismiss_note"
+                | "change_text"
+                | "replace_picture"
+                | "add_section_like"
+                | "ask_to_publish"
+                | "ask_to_put_back"
+        );
+        // The one tool that reaches outside the window: a draft on the host the person connected, never the live site.
+        if name == "make_draft" {
+            assert_eq!(effect(name), Some(Effect::Files));
+            assert_eq!(tool["annotations"]["openWorldHint"], true);
+            continue;
+        }
         assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{name}");
         assert_eq!(effect(name), Some(if changes { Effect::Edits } else { Effect::ReadOnly }), "{name}");
         // Never destructive or open-world: nothing is deleted and no file is touched.
@@ -63,7 +82,14 @@ fn no_tool_takes_a_file_a_folder_or_an_address() {
         let name = tool["name"].as_str().expect("a name");
         let props = tool["inputSchema"]["properties"].as_object().expect("properties");
         for (argument, schema) in props {
-            assert!(["commands", "page", "path", "note_id"].contains(&argument.as_str()), "{name} takes `{argument}`");
+            // `text` and `href` are words and a link's address (change_text), `draft` and `version` a version's label: none is a file.
+            assert!(
+                ["commands", "page", "path", "note_id", "text", "href", "draft", "version"].contains(&argument.as_str()),
+                "{name} takes `{argument}`"
+            );
+            if ["text", "href", "draft", "version"].contains(&argument.as_str()) {
+                assert_eq!(schema["type"], "string", "{name}.{argument}");
+            }
             if argument == "note_id" {
                 assert_eq!(schema["type"], "string", "{name}: a note is named, never found by a file path");
             }
@@ -81,7 +107,7 @@ fn no_tool_takes_a_file_a_folder_or_an_address() {
 #[test]
 fn every_tool_checks_good_and_bad_arguments() {
     let tools = tool_list();
-    let good: [(&str, Value); 15] = [
+    let good: [(&str, Value); 28] = [
         ("outline", json!({})),
         ("outline", json!({"page": 1})),
         ("get_element", json!({"path": [1, 0]})),
@@ -97,11 +123,24 @@ fn every_tool_checks_good_and_bad_arguments() {
         ("review_notes", json!({})),
         ("accept_note", json!({"note_id": "blank:index:headline:0a1b2c3d"})),
         ("dismiss_note", json!({"note_id": "answer:index:name:0a1b2c3d"})),
+        ("pages", json!({})),
+        ("find", json!({"text": "opening hours"})),
+        ("change_text", json!({"path": [1, 0], "text": "Hello"})),
+        ("change_text", json!({"path": [1, 0], "page": 1, "href": "about"})),
+        ("replace_picture", json!({"path": [1, 2]})),
+        ("add_section_like", json!({"path": [1], "page": 0})),
+        ("make_draft", json!({})),
+        ("ask_to_publish", json!({})),
+        ("ask_to_publish", json!({"draft": "4"})),
+        ("publish_status", json!({})),
+        ("ask_to_put_back", json!({"version": "3"})),
+        ("versions", json!({})),
+        ("site_guide", json!({})),
     ];
     for (tool, args) in &good {
         check_arguments(&tools, tool, args).unwrap_or_else(|e| panic!("{tool} {args}: {e}"));
     }
-    let bad: [(&str, Value); 18] = [
+    let bad: [(&str, Value); 28] = [
         ("outline", json!({"page": "one"})),
         ("outline", json!({"file": "/etc/passwd"})),
         ("get_element", json!({})),
@@ -117,6 +156,16 @@ fn every_tool_checks_good_and_bad_arguments() {
         ("accept_note", json!({})),
         ("accept_note", json!({"note_id": "x", "path": "/tmp/a.json"})),
         ("dismiss_note", json!({"note_id": 3})),
+        ("find", json!({})),
+        ("find", json!({"text": 4})),
+        ("change_text", json!({"text": "x"})),
+        ("change_text", json!({"path": [0], "text": "x", "designer": true})),
+        ("replace_picture", json!({"path": [0], "file": "/home/me/photo.png"})),
+        ("replace_picture", json!({"path": [0], "src": "photo.png"})),
+        ("ask_to_put_back", json!({})),
+        ("ask_to_publish", json!({"designer": true})),
+        ("make_draft", json!({"path": "/tmp/out"})),
+        ("site_guide", json!({"file": "/tmp/guide.md"})),
         ("open_file", json!({"path": "/tmp/x.webcraft"})),
         ("save", json!({})),
         ("export", json!({"folder": "/tmp"})),
