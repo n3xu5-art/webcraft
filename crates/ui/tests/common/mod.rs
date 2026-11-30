@@ -276,6 +276,21 @@ pub fn harness(app: App) -> Harness<'static, App> {
     harness
 }
 
+/// The text of every node in the accessibility tree: labels, values and descriptions.
+pub fn tree_text(harness: &Harness<'_, App>) -> String {
+    let mut out = String::new();
+    for node in harness.root().children_recursive() {
+        let n = node.accesskit_node();
+        out.push_str(&n.label().unwrap_or_default());
+        out.push('\n');
+        out.push_str(&n.value().unwrap_or_default());
+        out.push('\n');
+        out.push_str(&n.description().unwrap_or_default());
+        out.push('\n');
+    }
+    out
+}
+
 /// The name of the node that has the keyboard, if any.
 pub fn focused(harness: &Harness<'_, App>) -> Option<String> {
     harness.root().children_recursive().find(|n| n.accesskit_node().is_focused()).and_then(|n| n.accesskit_node().label())
