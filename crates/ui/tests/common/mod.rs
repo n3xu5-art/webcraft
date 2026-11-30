@@ -63,6 +63,9 @@ pub struct Log {
     /// by the fake, so no test can reach the real one.
     pub endpoints: Option<webcraft_publish::cloudflare::Endpoints>,
     publish_ready: Vec<(Ask, webcraft_publish::Reply)>,
+    /// While true, a publishing request waits (as if the host or the keychain were slow) until `release_publish`.
+    pub hold_publish: bool,
+    held: Vec<(Ask, webcraft_publish::Request)>,
     /// Make `write` fail with this.
     pub write_fails: Option<String>,
     /// Declarations with no utility class, added to the report of every plan (the table has a
@@ -71,6 +74,14 @@ pub struct Log {
 }
 
 impl Log {
+    /// Lets every held publishing request run now (against the fake's keychain, with no Cloudflare), and answers it.
+    pub fn release_publish(&mut self) {
+        for (ask, request) in std::mem::take(&mut self.held) {
+            let reply = webcraft_publish::perform(request, &self.keychain.clone(), None);
+            self.publish_ready.push((ask, reply));
+        }
+    }
+
     pub fn answer(&mut self, kind: &'static str, answer: Answer) {
         self.script.entry(kind).or_default().push_back(answer);
     }
@@ -196,6 +207,10 @@ impl Files for Fake {
         log.next += 1;
         let ask = Ask(log.next);
         log.published.push(kind);
+        if log.hold_publish {
+            log.held.push((ask, request));
+            return Some(ask);
+        }
         let cloudflare = match &request {
             R::Connect { setup } => matches!(setup, webcraft_publish::Setup::Cloudflare { .. }),
             R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => {

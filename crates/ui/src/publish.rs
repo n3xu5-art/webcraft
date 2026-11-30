@@ -35,7 +35,8 @@ enum Job {
     Restore(String),
     SetUp,
     Disconnect,
-    /// A secret removed that nothing waits for (a test that was left, an old host replaced).
+    /// A secret removed that nothing waits for (a test that was left, an old host replaced), or a Connect test whose
+    /// dialog was cancelled while it waited: if it comes back connected, what it kept is removed again.
     Forget,
 }
 
@@ -152,7 +153,7 @@ impl App {
 
     /// Whether publishing work is in flight.
     pub(crate) fn publish_busy(&self) -> bool {
-        !self.publish.jobs.is_empty() || self.publish.picking.is_some()
+        self.publish.jobs.iter().any(|(_, job)| !matches!(job, Job::Forget)) || self.publish.picking.is_some()
     }
 
     /// Whether a Publish dialog is open.
@@ -200,7 +201,7 @@ impl App {
                 self.publish_answered(job, reply);
             }
         }
-        if self.publish_busy() {
+        if !self.publish.jobs.is_empty() || self.publish.picking.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
@@ -280,7 +281,12 @@ impl App {
                     self.status = tr("Couldn't disconnect.").to_owned();
                 }
             }
-            (Job::Forget, _) => {}
+            (Job::Forget, Reply::Connected { host, .. }) => {
+                // A test that was cancelled while it waited has come back with a host it kept: remove what it kept.
+                if let Some(ask) = self.files.publish(Request::Disconnect { host }) {
+                    self.publish.jobs.push((ask, Job::Forget));
+                }
+            }
             _ => {}
         }
     }
@@ -620,6 +626,13 @@ impl App {
                 self.publish.connect = Some(dialog);
                 self.forget_tested();
                 self.publish.connect = None;
+                // A test still waiting (on the network, or on a keychain that doesn't answer) is let go: Cancel never
+                // waits for it, and Connect a host works again at once. If it comes back kept, it is removed again.
+                for (_, job) in self.publish.jobs.iter_mut() {
+                    if matches!(job, Job::Connect) {
+                        *job = Job::Forget;
+                    }
+                }
                 self.scrub_token_field(ctx, token_id);
                 self.pending_focus = Some(crate::regions::Region::Publish);
                 self.status = tr("Cancelled.").to_owned();

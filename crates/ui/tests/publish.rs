@@ -88,7 +88,7 @@ fn type_in(harness: &mut Harness<'_, App>, label: &str, text: &str) {
 /// A folder host as Connect a host leaves it: the folder marked as this host's.
 fn folder_host(dir: &Path) -> HostRef {
     webcraft_publish::folder::Folder::claim(dir, "chairs").expect("claim the folder");
-    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string() }
+    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false }
 }
 
 /// The text of every node in the accessibility tree: labels, values and descriptions.
@@ -389,6 +389,12 @@ fn a_missing_keychain_is_said_plainly_in_the_dialog() {
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
     type_in(&mut harness, "Folder", &dir.display().to_string());
+    // A folder with no shared word needs no keychain, so a machine with none connects it all the same.
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).starts_with("The folder can be used."), "{}", status(&harness));
+    assert!(enabled(&harness, "Connect"));
+    // A shared word has to be kept somewhere, and that is said.
+    type_in(&mut harness, "Shared word (optional)", "blue-door");
     click(&mut harness, "Test the connection");
     let said = status(&harness);
     assert!(said.contains("no keychain") && said.contains("no Secret Service on this machine"), "{said}");
@@ -625,5 +631,46 @@ fn an_older_site_file_without_a_host_opens_and_one_with_a_host_round_trips() {
     assert!(Document::open_json(&old).is_ok());
     let _ = Secret::new("");
     let _: &dyn TokenStore = &Memory::new();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cancel_works_while_a_request_waits_and_what_a_cancelled_test_kept_is_removed() {
+    let dir = scratch("slow");
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    type_in(&mut harness, "Shared word (optional)", "blue-door");
+    // The keychain (or the host) is slow: the request is held.
+    log.borrow_mut().hold_publish = true;
+    click(&mut harness, "Test the connection");
+    harness.run_steps(5);
+    assert_eq!(status(&harness), "Testing the connection…", "the status line says what it waits on, and keeps saying it");
+    assert!(!enabled(&harness, "Test the connection"), "no second request while one waits");
+    assert!(enabled(&harness, "Cancel"), "Cancel is not held up by the request");
+
+    // Cancel by keyboard: Tab to it, Enter.
+    for _ in 0..16 {
+        if focused_role(&harness) == Some((Role::Button, "Cancel".to_owned())) {
+            break;
+        }
+        press(&mut harness, Key::Tab);
+    }
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())));
+    press(&mut harness, Key::Enter);
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Connect a host").is_none(), "the dialog closed");
+    assert_eq!(status(&harness), "Cancelled.");
+    // The keyboard is back in the Publish area, and Connect a host works again at once.
+    assert_eq!(focused_role(&harness), Some((Role::Heading, "Publish".to_owned())));
+    assert!(enabled(&harness, "Connect a host…"), "a request nobody waits for doesn't hold the area");
+
+    // The slow request finally answers, connected; nobody is waiting, so what it kept is removed again.
+    log.borrow_mut().hold_publish = false;
+    log.borrow_mut().release_publish();
+    harness.run_steps(6);
+    assert!(harness.state().document().site().host.is_none(), "a cancelled test connects nothing");
+    assert_eq!(log.borrow().keychain.count(), 0, "the shared word it kept is gone");
+    assert_eq!(log.borrow().published, ["connect", "disconnect"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
