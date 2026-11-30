@@ -238,10 +238,17 @@ impl Sftp {
             fs::write(scratch.dir.join(name), bytes)
                 .map_err(|e| PublishError::clean("WebCraft couldn't stage a file for sftp: ", &e.to_string(), &[]))?;
         }
-        let mut command = Command::new(&self.program);
+        // Looked up here when a search path was given (tests), so the program is started by its full path; otherwise the
+        // operating system looks `sftp` up in `PATH`.
+        let program: OsString = match &self.search_path {
+            Some(dirs) => std::env::split_paths(dirs).map(|d| d.join(&self.program)).find(|p| p.is_file()).map_or_else(|| self.program.clone(), Into::into),
+            None => self.program.clone(),
+        };
+        let mut command = Command::new(&program);
         command.args(&self.args).current_dir(&scratch.dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        if let Some(dirs) = &self.search_path {
-            command.env("PATH", dirs);
+        if self.search_path.is_some() && program == self.program {
+            // Not found in the given folders: don't fall back to the real one.
+            command.env("PATH", "");
         }
         let mut child = command.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -277,12 +284,13 @@ impl Sftp {
                 Err(e) => return Err(PublishError::clean("sftp couldn't be waited for: ", &e.to_string(), &[])),
             }
         };
+        let Some(status) = status else {
+            // The readers are let go, not joined: a program sftp started (ssh) may still hold the pipes open.
+            return Err(PublishError::new(format!("sftp didn't finish within {} seconds, so WebCraft stopped it.", limit.as_secs())));
+        };
         let _ = writer.join();
         let stdout = read_out.join().unwrap_or_default();
         let stderr = read_err.join().unwrap_or_default();
-        let Some(status) = status else {
-            return Err(PublishError::new(format!("sftp didn't finish within {} seconds, so WebCraft stopped it.", limit.as_secs())));
-        };
         Ok(Run { stdout, stderr, ok: status.success(), scratch })
     }
 
@@ -314,8 +322,8 @@ impl Sftp {
     /// One `ls -la` per folder, all in one run: the entries each listed, in order of the folders.
     fn ls(&mut self, dirs: &[String], ignore_missing_after_first: bool) -> Result<Vec<Option<Vec<Entry>>>, PublishError> {
         let mut script = String::new();
-        for (i, dir) in dirs.iter().enumerate() {
-            let dash = if i > 0 && ignore_missing_after_first { "-" } else { "" };
+        for dir in dirs {
+            let dash = if ignore_missing_after_first { "-" } else { "" };
             script.push_str(&format!("{dash}ls -la {}\n", quote(dir)?));
         }
         let run = self.run(&script, &[], dirs.len())?;
