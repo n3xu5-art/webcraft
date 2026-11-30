@@ -46,7 +46,7 @@ fn encode(text: &str) -> String {
 fn entry(href: &str, folder: bool, size: usize) -> String {
     let kind = if folder { "<d:resourcetype><d:collection/></d:resourcetype>" } else { "<d:resourcetype/>" };
     format!(
-        "<d:response><d:href>{}</d:href><d:propstat><d:prop>{kind}<d:getcontentlength>{size}</d:getcontentlength><d:getlastmodified>Sat, 30 Nov 2026 12:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>",
+        "<d:response><d:href>{}</d:href><d:propstat><d:prop>{kind}<d:getcontentlength>{size}</d:getcontentlength><d:getlastmodified>Mon, 30 Nov 2026 12:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>",
         encode(href)
     )
 }

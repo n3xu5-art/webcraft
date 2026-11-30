@@ -23,6 +23,8 @@ impl Web {
         let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
         let agent = ureq::Agent::config_builder()
             .tls_config(tls)
+            // WebDAV's PROPFIND and MKCOL aren't among the methods ureq knows; the callers send only their own fixed ones.
+            .allow_non_standard_methods(true)
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)

@@ -33,6 +33,8 @@ pub struct WebDav {
     base: String,
     /// Its path part, decoded, without a trailing `/`: what a listing's addresses start with.
     base_path: String,
+    /// Its scheme and host (and port), lowercase: an address in a listing that names another place is not this folder's.
+    origin: String,
     user: String,
     password: Option<Secret>,
     made: BTreeSet<String>,
@@ -54,7 +56,8 @@ impl WebDav {
         let base = url.trim_end_matches('/').to_owned();
         let after_scheme = base.split_once("://").map_or("", |(_, rest)| rest);
         let path = after_scheme.find('/').map_or("", |i| after_scheme.get(i..).unwrap_or(""));
-        Ok(WebDav { web: Web::new(), base_path: decode_path(path), base, user: user.clone(), password, made: BTreeSet::new() })
+        let origin = base.split_once("://").map(|(scheme, rest)| format!("{scheme}://{}", rest.split('/').next().unwrap_or(""))).unwrap_or_default().to_ascii_lowercase();
+        Ok(WebDav { web: Web::new(), base_path: decode_path(path), origin, base, user: user.clone(), password, made: BTreeSet::new() })
     }
 
     fn url(&self, rel: &str) -> String {
@@ -119,7 +122,13 @@ impl WebDav {
             let Some(href) = craft_dav::href(response) else { continue };
             // An address is a full URL or a path, percent-encoded.
             let path_part = match href.split_once("://") {
-                Some((_, rest)) => rest.find('/').map_or("", |i| rest.get(i..).unwrap_or("")),
+                Some((scheme, rest)) => {
+                    let authority = rest.split('/').next().unwrap_or("");
+                    if format!("{scheme}://{authority}").to_ascii_lowercase() != self.origin {
+                        continue;
+                    }
+                    rest.find('/').map_or("", |i| rest.get(i..).unwrap_or(""))
+                }
                 None => href.as_str(),
             };
             let decoded = decode_path(path_part.split(['?', '#']).next().unwrap_or(""));

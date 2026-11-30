@@ -31,6 +31,11 @@ const MAX_PAGE: u64 = 16 * 1024 * 1024;
 /// The most pages of a listing.
 const MAX_PAGES: usize = 200;
 
+/// Bytes read as XML for hostile input: no document type declaration, strict, and craft-xml's limits.
+fn read_xml(bytes: &[u8]) -> Result<craft_xml::El, craft_xml::Error> {
+    craft_xml::Options { doctype: craft_xml::Doctype::Reject, strict: true, ..craft_xml::Options::default() }.parse(bytes)
+}
+
 /// A bucket (or a prefix in one), as a [`Store`].
 pub struct S3 {
     web: Web,
@@ -92,7 +97,7 @@ impl S3 {
 
     /// A failed call as a sentence, using the service's own error code when it gives one.
     fn failed(&self, reply: &crate::web::Reply, doing: &str) -> PublishError {
-        let code = craft_xml::parse(&reply.body).ok().and_then(|root| root.child_text("Code").map(|c| c.trim().to_owned())).unwrap_or_default();
+        let code = read_xml(&reply.body).ok().and_then(|root| root.child_text("Code").map(|c| c.trim().to_owned())).unwrap_or_default();
         let hint = match code.as_str() {
             "SignatureDoesNotMatch" => " The secret key or the region may be wrong.",
             "InvalidAccessKeyId" => " The access key id isn't known to this service.",
@@ -134,7 +139,7 @@ impl S3 {
         if reply.status != 200 {
             return Err(self.failed(&reply, "listing the bucket"));
         }
-        let root = craft_xml::parse(&reply.body)
+        let root = read_xml(&reply.body)
             .map_err(|e| PublishError::clean("The bucket's listing wasn't an answer WebCraft can read: ", &e.to_string(), &[]))?;
         if root.name != "ListBucketResult" {
             return Err(PublishError::new("The bucket's listing wasn't a listing: is the endpoint an S3 service?"));
@@ -237,7 +242,7 @@ impl Store for S3 {
         if reply.status != 200 {
             return Err(self.failed(&reply, "looking for a folder"));
         }
-        let root = craft_xml::parse(&reply.body)
+        let root = read_xml(&reply.body)
             .map_err(|e| PublishError::clean("The bucket's listing wasn't an answer WebCraft can read: ", &e.to_string(), &[]))?;
         Ok(root.children("Contents").next().is_some())
     }
