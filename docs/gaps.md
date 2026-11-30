@@ -3606,7 +3606,7 @@ host that syncs a folder) and Cloudflare. n3xu5 is WC-16g; the client's simple m
   older version back, and get notes.
 - The stand-in Cloudflare tests pass. The real Cloudflare check waits for Nova's go and a token she gives.
 
-### WC-16e: handing over, simple mode, and the client's Claude · Sonnet (the agent tools and anything near `designer` or promote reviewed by the strongest model; the reviewer drives simple mode and an agent in the real editor)
+### WC-16e: handing over, simple mode, and the client's Claude · Sonnet (the agent tools and anything near `designer` or promote reviewed by the strongest model; the reviewer drives simple mode and an agent in the real editor) · **done** (`537a2bc`; in the real editor: locked Hero, handed over, read SITE-GUIDE.md, simple mode; an agent through `webcraft-cli mcp` changed words, was refused on Hero and on every unlock attempt, made a draft and asked to publish, approved by a click). **Small follow-ups:** "1 versions", "make the draft 1" and "Chair Co.." in sayings; the guide's "the language tagged en"
 
 `docs/design.md` §14.6: the designer hands a site over, and the client keeps it up with their own Claude (Claude
 Desktop with WebCraft beside it, `webcraft-cli mcp` to the open window, WC-11b). WC-16a built roles and handover in
