@@ -107,6 +107,6 @@ fn what_each_new_kind_keeps() {
         gate: false,
     };
     assert_eq!(secrets::kept(&fj), ["token"]);
-    assert_eq!(webcraft_publish::capabilities_of(&nl).notes, false);
-    assert_eq!(webcraft_publish::capabilities_of(&fj).notes, true);
+    assert!(!webcraft_publish::capabilities_of(&nl).notes);
+    assert!(webcraft_publish::capabilities_of(&fj).notes);
 }

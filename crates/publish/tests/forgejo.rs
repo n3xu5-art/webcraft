@@ -94,7 +94,7 @@ fn deletes_are_one_commit_and_nothing_to_do_is_no_commit() {
     s.put_many(&[("a.html".into(), b"a".to_vec()), ("b.html".into(), b"b".to_vec())]).expect("put");
     s.note("WebCraft: tidy");
     s.delete_many(&["a.html".into(), "b.html".into(), "gone.html".into()]).expect("delete");
-    let post = server.seen().into_iter().filter(|r| r.method == "POST").last().expect("post");
+    let post = server.seen().into_iter().rfind(|r| r.method == "POST").expect("post");
     let body = post.json();
     assert!(body["files"].as_array().expect("files").iter().all(|f| f["operation"] == "delete" && f["sha"].is_string()));
     assert_eq!(repo.lock().expect("lock").messages(), ["WebCraft: update", "WebCraft: tidy"]);
@@ -188,10 +188,12 @@ fn a_site_in_a_folder_is_confined_to_it() {
     assert!(repo.files().keys().all(|k| k == "README.md" || k == "CNAME" || k.starts_with("public/site/")));
 }
 
+type Case<'a> = (u16, Vec<(&'a str, &'a str)>, &'a str);
+
 #[test]
 fn each_failure_has_a_plain_sentence_and_the_token_is_in_authorization_only() {
     let echo = format!("{{\"message\": \"nope {TOKEN} token {TOKEN}\"}}");
-    let cases: [(u16, Vec<(&str, &str)>, &str); 8] = [
+    let cases: [Case; 8] = [
         (401, vec![], "didn't accept the token"),
         (403, vec![], "may not be allowed"),
         (404, vec![], "can't see it"),

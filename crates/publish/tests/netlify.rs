@@ -203,7 +203,7 @@ fn a_draft_is_two_unpublished_deploys_and_only_what_netlify_asks_for_is_uploaded
     // Each distinct file is uploaded once: style.css and about/index.html are the same in both copies.
     let mut uploaded: Vec<&String> = s.uploaded.iter().map(|(_, sha)| sha).collect();
     uploaded.sort();
-    let mut wanted = vec![sha1(b"<h1>one</h1>"), sha1(b"<h1>one</h1><script>review</script>"), sha1(b"body{}"), sha1(b"<p>about</p>")];
+    let mut wanted = [sha1(b"<h1>one</h1>"), sha1(b"<h1>one</h1><script>review</script>"), sha1(b"body{}"), sha1(b"<p>about</p>")];
     wanted.sort();
     assert_eq!(uploaded, wanted.iter().collect::<Vec<_>>());
     // A second draft of the same site uploads only what changed.
@@ -311,10 +311,12 @@ fn the_token_is_in_authorization_only_and_a_bare_name_gets_netlify_app() {
     }
 }
 
+type Case<'a> = (u16, Vec<(&'a str, &'a str)>, &'a str);
+
 #[test]
 fn each_failure_has_a_plain_sentence_and_no_secret() {
     let echo = format!("{{\"message\": \"nope {TOKEN} Bearer {TOKEN}\"}}");
-    let cases: [(u16, Vec<(&str, &str)>, &str); 8] = [
+    let cases: [Case; 8] = [
         (401, vec![], "didn't accept the token"),
         (403, vec![], "may not be allowed"),
         (404, vec![], "site or deploy may not exist, or the token can't see it"),

@@ -224,6 +224,8 @@ fn a_token_with_no_write_permission_or_an_archived_repository_is_said_plainly() 
     assert!(files_host(&server, "").test().expect_err("archived").sentence().contains("archived"));
 }
 
+type Case<'a> = (u16, Vec<(&'a str, &'a str)>, &'a str);
+
 fn answering(status: u16, headers: Vec<(&'static str, &'static str)>, body: String) -> Server {
     serve(move |_| Resp { status, headers: headers.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(), body: body.clone().into_bytes() })
 }
@@ -231,7 +233,7 @@ fn answering(status: u16, headers: Vec<(&'static str, &'static str)>, body: Stri
 #[test]
 fn each_failure_has_a_plain_sentence_and_no_secret() {
     let echo = format!("{{\"message\": \"nope {TOKEN} Bearer {TOKEN}\"}}");
-    let cases: [(u16, Vec<(&str, &str)>, &str); 10] = [
+    let cases: [Case; 10] = [
         (401, vec![], "didn't accept the token"),
         (403, vec![], "may not be allowed"),
         (404, vec![], "can't see it"),
