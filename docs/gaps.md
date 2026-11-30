@@ -3818,19 +3818,89 @@ files, so they share the folder provider's way of working, under one interface.
 - In the real editor, the reviewer has published through the folder (still working) and one other store against a
   local stand-in (SFTP to `localhost` or a local WebDAV), if one is available on this machine.
 
-### WC-16f2: hosts with their own deploys: git pages and deploy APIs · Sonnet (reviewed by the strongest model)
+### WC-16f2: git pages and deploy APIs · Sonnet (the git stores, the deploy host and the token handling reviewed by the strongest model)
 
-After WC-16f1, the hosts that aren't plain files:
-- **Git pages:** GitHub Pages through GitHub's REST git data API, and Forgejo/Gitea Pages (Codeberg, and Nova's own
-  Gitea) through their API, which takes several file changes in one commit.
-  - A version is a commit on the pages branch, and Put back is a new commit with an older tree.
-  - A draft is a folder of the same branch with a random name, said plainly to be public to anyone with the link.
-  - The token is fine-grained to one repository, in the keychain.
-- **Deploy APIs:** Netlify-style. A draft is a deploy that isn't published (its own preview address), Make live
-  publishes or restores that deploy, and versions are the site's deploys.
+The rest of §14.5's hosts, after WC-16f1:
+- sites served from a git branch: GitHub Pages, and Forgejo or Gitea Pages (Codeberg, or Nova's own Gitea);
+- hosts with their own deploys: Netlify, and others shaped like it.
 
-Each is one `Host`, against stand-in servers in tests, with a real check `#[ignore]`d behind Nova's go and a token
-she gives. It is briefed in full when WC-16f1 lands.
+**Before you start:** re-read the queue row, and claim it if no one has.
+
+**Decided here:**
+- **A git branch is a `Store`** (WC-16f1), so git pages reuse `FilesHost` as they are, with the site at the top
+  (`live_at_top`) and WebCraft's own files under `_webcraft/`.
+  - **Writes:** `put_many` and `delete_many` make **one commit** each, with a message WebCraft writes ("WebCraft:
+    draft 3", "WebCraft: make draft 3 live"). Nothing is pushed file by file.
+  - **Reads:** `get` and `list` read the branch's current tree.
+  - **Concurrency:** a commit that would not fast-forward (someone else pushed meanwhile) is refused with a
+    sentence, and WebCraft reads the branch again before trying anything else. It never force-pushes.
+  - **Owned files only:** `live_at_top` already keeps WebCraft away from files it didn't write. A repository with
+    a README or a `CNAME` keeps them.
+  - **Drafts** sit under `_webcraft/drafts/<n>-<token>/` on the same branch, so they are served by the same pages
+    site. Anyone with the link can see them, and anyone with read access to the repository can find them. The
+    Connect dialog says this in plain words, and suggests a private repository where the host allows private
+    pages.
+- **GitHub:** its REST git data API: create blobs, a tree on top of the branch's tree, a commit, then move the ref,
+  without force. Owner, repository, branch and an optional folder are kept in `HostRef`.
+  - **The token** is a fine-grained personal access token with "Contents: read and write" on that one repository
+    and nothing else. The dialog says exactly that, with the steps to make one. It is kept in the keychain.
+  - **Turning on Pages** for the repository is the person's job, in GitHub's settings. WebCraft shows the steps,
+    and doesn't do it.
+- **Forgejo and Gitea:** their API that changes several files in one commit (`POST /repos/{owner}/{repo}/contents`
+  with a list of files; check the current Forgejo and Gitea API documentation for the exact call and its version,
+  and say which you used).
+  - The base address, owner, repository and branch are in `HostRef`, and the token, scoped to repositories, is in
+    the keychain.
+  - The same `Store` serves Codeberg and any Gitea or Forgejo.
+- **Netlify is a `Host` of its own,** not a store, because its deploys already are versions:
+  - a draft is a deploy made with `draft: true`, which has its own address;
+  - Make live publishes that deploy, by restoring it;
+  - Put back restores an older one;
+  - versions are the site's deploys.
+
+  **Upload:** a file-digest deploy. Send the manifest, then upload only the files Netlify asks for.
+  **The token** is a personal access token in the keychain. Netlify's tokens can't be scoped, so the dialog says
+  so plainly and suggests a separate Netlify account for the site.
+- **Documentation:** read each service's current API documentation before writing each call, and cite the page in a
+  comment above the call. Don't recall it.
+- **Errors and limits:**
+  - Rate limits and errors become sentences, with secrets redacted.
+  - Response caps, timeouts and the 25 MB-a-file and 2,000-files-a-site limits apply as in WC-16f1.
+  - A 404 on a private repository is explained as "not found, or the token can't see it".
+
+1. **The two git stores,** behind one `GitStore` trait or module if they share enough. They are `HostRef::GitHub {
+   id, owner, repo, branch, folder, gate }` and `HostRef::Forgejo { id, base, owner, repo, branch, folder, gate }`,
+   validated on file open (owner and repo as each service allows, branch names as git allows, with no `..`, no
+   leading `-` and no control characters), and in the re-blessed schema.
+2. **The Netlify host:** `HostRef::Netlify { id, site, gate }`, with `site` a site id or name as Netlify accepts it.
+3. **The Connect dialog** gains the three, each with its fields, the steps to make its token and to turn pages on,
+   the plain privacy line about drafts, and "Test the connection". Test reads the branch or site and, for git, makes
+   no commit.
+4. **Tests:**
+   - each against a stand-in server (`std::net`, test-only): the calls and their order; one commit per batch; a
+     refused non-fast-forward; a README and a `CNAME` kept; Netlify uploading only the files asked for, and draft,
+     publish and restore;
+   - redaction: the token appears only in `Authorization`;
+   - plain sentences for 401, 403, 404, 409 and 422 and the rate limits;
+   - kittests of the dialog by keyboard;
+   - the `HostRef` round trip, with older files opening;
+   - **real checks,** `#[ignore]`d. Each needs a token Nova gives and her go: GitHub against a throwaway
+     repository, Forgejo or Gitea against a throwaway repository on her Gitea (`git.n3xu5.art`) or on Codeberg,
+     and Netlify against a throwaway site. None is run without her go.
+
+**Don't:**
+- force-push;
+- touch a file WebCraft didn't write;
+- turn on pages or change any repository setting;
+- run a real check without Nova's go;
+- add a git library or shell out to `git` (the APIs are enough);
+- add an async runtime.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- The reviewer has read every line of the stores, the Netlify host and the token paths.
+- The stand-in tests pass.
+- The real checks are written and wait for Nova's go and tokens.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
