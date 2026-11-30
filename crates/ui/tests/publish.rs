@@ -844,3 +844,26 @@ fn an_sftp_host_with_a_hostile_name_is_refused_and_one_with_no_secret_never_asks
     assert!(!enabled(&harness, "Connect"));
     press(&mut harness, Key::Escape);
 }
+
+#[test]
+fn a_click_on_a_version_row_only_selects_it_and_leaves_the_keyboard_there_so_enter_then_asks() {
+    let dir = scratch("click-then-enter");
+    let (mut harness, log) = open(Some(folder_host(&dir)));
+    view_publish(&mut harness);
+    click(&mut harness, "Make a draft");
+    click_row(&mut harness, "1: draft, waiting for approval");
+    // The pointer chose the row: nothing is asked yet, and the keyboard is on the row.
+    assert!(harness.query_by_role_and_label(Role::AlertDialog, "Make live").is_none(), "a click alone must not open the question");
+    assert_eq!(focused_role(&harness).map(|(role, _)| role), Some(Role::ListBoxOption), "{:?}", focused_role(&harness));
+    // Enter asks, with the keyboard on Cancel; the same key press must not also answer it.
+    press(&mut harness, Key::Enter);
+    harness.get_by_role_and_label(Role::AlertDialog, "Make live");
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())));
+    assert_ne!(status(&harness), "Cancelled.");
+    // Tab, Enter: confirms.
+    press(&mut harness, Key::Tab);
+    press(&mut harness, Key::Enter);
+    harness.run_steps(4);
+    assert_eq!(log.borrow().published.iter().filter(|k| **k == "promote").count(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
