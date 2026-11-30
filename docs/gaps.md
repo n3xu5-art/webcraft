@@ -3723,6 +3723,115 @@ client's words.
   and ask to publish, then approved it with a click.
 - Agent control is turned back off afterwards.
 
+### WC-16f1: more hosts that hold files: SFTP, WebDAV and S3-style buckets, on one shared layout · Sonnet (the `Store` layout, the SFTP command handling and the S3 signing reviewed by the strongest model)
+
+`docs/design.md` §14.5, "then as many as can be added": Nova wants the widest range of hosts. Most hosts just hold
+files, so they share the folder provider's way of working, under one interface.
+
+**Before you start:** re-read the queue row, and claim it if no one has.
+
+**Decided here:**
+- **One layout, many stores.** `crates/publish` gains a `Store` trait: `list(prefix)`, `get(path)`,
+  `put(path, bytes)` (atomic where the store allows), `delete(path)`, `exists(path)`, all on `/`-separated relative
+  paths that are checked as WebCraft checks every path (no `..`, no leading `/`, no control characters).
+  - **One `FilesHost<S: Store>`** implements `Host` (and `Approve`) once, with today's folder rules: the
+    `.webcraft-host` marker, `drafts/`, `staged/`, `versions/`, `versions.json`, `notes/`, and replacing live
+    content without touching anything that isn't WebCraft's.
+  - **The folder provider becomes `FilesHost<LocalDir>`,** with its behaviour and tests unchanged. That is the
+    proof the move is safe.
+- **Where the live site sits:** a host chooses one of two layouts, `live_at_top: bool`, kept in its `HostRef`.
+  - **`live/` under the base (the folder default):** the web server serves `<base>/live`.
+  - **Live at the base itself,** for hosts that serve the top of a bucket or a web root: the other parts go under
+    `<base>/_webcraft/`. Replacing the live site never touches `_webcraft/`, nor any file it didn't write itself
+    (`versions.json` lists them).
+  - The Connect dialog says, in words, which address shows the site and which shows drafts.
+- **Draft privacy:** on these hosts a draft is only as private as its address. Its folder name is a random
+  12-character token (`drafts/<n>-<token>/`), the draft has the shared word, and the help says plainly that
+  anyone given the link can see it.
+- **Notes:** none of these hosts runs code, so drafts save a notes file, as the folder's do (WC-16b). Get notes
+  reads any snapshot files a person or tool put in the host's `notes/`.
+- **SFTP uses the computer's own `sftp` program, in batch mode, with the person's own SSH keys and settings:**
+  - Batch mode is `sftp -b - -o BatchMode=yes`.
+  - The settings are `~/.ssh/config`, the agent and `known_hosts`.
+  - WebCraft holds no SSH secret, adds no SSH library, and needs no async runtime.
+  - Host, user and port are validated (no leading `-`, no spaces or control characters, a port 1–65535) and
+    passed as separate arguments, never through a shell.
+  - Paths inside the batch script are quoted by sftp's own rules (double quotes, with `"` and `\` escaped), and a
+    path that can't be quoted safely is refused.
+  - An unknown host key is refused by `StrictHostKeyChecking`'s own default, with a sentence telling the person
+    to connect once in a terminal (an exact, copyable `ssh user@host` line).
+  - Windows 10 and later, macOS and Linux all ship `sftp`. When it's missing, the dialog says so.
+- **WebDAV over `ureq` 3:** `PROPFIND` (answers read with craft-libs' `craft-dav`, rule 16), `GET`, `PUT`, `DELETE`
+  and `MKCOL`. Basic authentication only over `https`; the user name is in `HostRef` and the password in the
+  keychain.
+- **S3-compatible buckets** (AWS S3, Cloudflare R2, Backblaze B2, MinIO and others) over `ureq` 3 with Signature
+  Version 4:
+  - endpoint, region, bucket, an optional key prefix and path-style or virtual-host addressing in `HostRef`;
+  - the access key id and secret in the keychain;
+  - signing through `rusty-s3` if its licence is on the allowlist (check its Cargo.toml and LICENSE; note it in the
+    commit), otherwise `hmac` (RustCrypto, beside the `sha2` already in use) with a hand-written signer tested
+    against AWS's published SigV4 test vectors. Say which, and why, in the commit.
+- **Credentials** go through WC-16d1's `Timed` keychain, under handles as before. A host that needs no secret (SFTP
+  with keys) never touches the keychain.
+
+1. **`Store` and `FilesHost`:** the trait, the shared host, and the folder rewritten on top. All of WC-16d's and
+   WC-16d1's folder tests pass unchanged; changes to their setup are allowed, their assertions aren't.
+2. **The three stores,** as above, each with its own module, limits (a response cap, timeouts, at most 2,000 files a
+   site, at most 25 MB a file) and plain-sentence errors with secrets redacted (`secrets::redact`).
+3. **`HostRef`:**
+   - `Sftp { id, host, user, port, path, live_at_top }`;
+   - `WebDav { id, url, user, live_at_top }`;
+   - `S3 { id, endpoint, region, bucket, prefix, path_style, live_at_top }`;
+   - `live_at_top` also on `Folder`;
+   - every field validated on file open (`site_host_ok`), every new field in the schema (re-blessed), and older
+     files opening unchanged.
+4. **The editor:** the Connect dialog lists the five kinds, with the fields each needs, a line of plain help, and
+   "Test the connection" (a list, then a write and delete of a small test file under `_webcraft/` or the base).
+   Kittests by keyboard for each kind.
+5. **Tests:**
+   - the shared layout against an in-memory `Store` (draft, promote, restore, versions, notes; never deleting a
+     file that isn't WebCraft's; refusing an unmarked base);
+   - SFTP against a fake `sftp` program on `PATH`, written by the test, that records its batch script and
+     arguments: quoting, the refusals, a missing `sftp`, an unknown host;
+   - WebDAV and S3 against stand-in servers (`std::net`, test-only): the requests and signatures (S3's against the
+     test vectors), redaction, and errors as sentences;
+   - real checks, `#[ignore]`d:
+     - WebDAV against a local server if one can be started in the test without new dependencies (otherwise say
+       so);
+     - S3 against MinIO only if it is installed (otherwise say so);
+     - SFTP against `localhost` only if the machine accepts an SSH key login there.
+
+     None is ever run against a real third-party host without Nova's go.
+
+**Don't:**
+- add an SSH library or an async runtime;
+- run anything through a shell;
+- hold an SSH key or password;
+- send a secret anywhere but the store it belongs to;
+- touch a file on a host that WebCraft didn't write;
+- change WC-16d's tested folder behaviour.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- The folder tests pass unchanged.
+- The reviewer has read every line of the store layout, the SFTP command building and the signer.
+- In the real editor, the reviewer has published through the folder (still working) and one other store against a
+  local stand-in (SFTP to `localhost` or a local WebDAV), if one is available on this machine.
+
+### WC-16f2: hosts with their own deploys: git pages and deploy APIs · Sonnet (reviewed by the strongest model)
+
+After WC-16f1, the hosts that aren't plain files:
+- **Git pages:** GitHub Pages through GitHub's REST git data API, and Forgejo/Gitea Pages (Codeberg, and Nova's own
+  Gitea) through their API, which takes several file changes in one commit.
+  - A version is a commit on the pages branch, and Put back is a new commit with an older tree.
+  - A draft is a folder of the same branch with a random name, said plainly to be public to anyone with the link.
+  - The token is fine-grained to one repository, in the keychain.
+- **Deploy APIs:** Netlify-style. A draft is a deploy that isn't published (its own preview address), Make live
+  publishes or restores that deploy, and versions are the site's deploys.
+
+Each is one `Host`, against stand-in servers in tests, with a real check `#[ignore]`d behind Nova's go and a token
+she gives. It is briefed in full when WC-16f1 lands.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
