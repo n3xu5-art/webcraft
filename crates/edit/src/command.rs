@@ -200,8 +200,8 @@ pub enum Command {
     },
     /// Sets who may change the element at `path` once the site is handed over (`docs/design.md` §14.6).
     ///
-    /// `designer` is the designer's own say-so. While the site is handed over, a command that sets a
-    /// role is refused without it. It is never written to or read from JSON: only code that builds the
+    /// `designer` is the designer's own say-so. A command that sets a role is refused without it, whether or
+    /// not the site is handed over. It is never written to or read from JSON: only code that builds the
     /// command itself, as the editor does for the person at the window, can set it, so an agent,
     /// whether it speaks through MCP, the command line or a file, can't unlock a design.
     SetRole {
@@ -218,10 +218,24 @@ pub enum Command {
         #[serde(skip)]
         designer: bool,
     },
-    /// Hands the site over (`on`) or takes it back. While it is handed over, turning it off is refused
-    /// without `designer`, as for [`Command::SetRole`].
+    /// Hands the site over (`on`) or takes it back. Refused without `designer`, both ways, as for
+    /// [`Command::SetRole`].
     SetHandover {
         on: bool,
+        #[serde(skip)]
+        designer: bool,
+    },
+    /// Sets who the client should ask, or clears it with `None` (`docs/design.md` §14.6). The designer's alone, as for
+    /// [`Command::SetRole`]: refused without `designer`, which is never read from JSON, so no agent can set it.
+    SetDesigner {
+        who: Option<String>,
+        #[serde(skip)]
+        designer: bool,
+    },
+    /// Sets the designer's own words to the client, or clears them with `None`. `designer` as for
+    /// [`Command::SetDesigner`].
+    SetHandoverNote {
+        note: Option<String>,
         #[serde(skip)]
         designer: bool,
     },

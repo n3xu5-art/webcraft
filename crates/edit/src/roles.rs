@@ -10,8 +10,9 @@
 //! - a role doesn't pass down: what is inside a locked section has the role it was given;
 //! - removing, moving or copying an element that is, or holds, anything but a free element is refused,
 //!   because it would change where protected parts sit, or make more of them;
-//! - a command that sets a role, or hands the site over or back, is refused without the designer's
-//!   own say-so ([`Command::SetRole`] has the rule); no command may carry a new role in with it.
+//! - a command that sets a role, hands the site over or back, or writes the designer's line or note is
+//!   refused without the designer's own say-so ([`Command::SetRole`] has the rule), handed over or not; no
+//!   command may carry a new role in with it.
 //!
 //! Every refusal is a sentence for someone who has never seen a web page's source: it says what is
 //! protected and that the designer is the one to ask. Site-wide settings that have no role are the
@@ -28,6 +29,16 @@ use crate::{Document, EditError};
 
 /// `Ok` when `command` may be applied to `doc` as far as roles go.
 pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError> {
+    // What is the designer's own is judged first, handed over or not: no agent, file or script can set a role, hand the
+    // site over or back, or write the designer's line or note, because the flag never comes from JSON.
+    if let Command::SetRole { designer: false, .. }
+    | Command::SetTokenRole { designer: false, .. }
+    | Command::SetHandover { designer: false, .. }
+    | Command::SetDesigner { designer: false, .. }
+    | Command::SetHandoverNote { designer: false, .. } = command
+    {
+        return Err(designers_own());
+    }
     if !doc.site.handover {
         return Ok(());
     }
@@ -137,24 +148,21 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
             ))),
             _ => Ok(()),
         },
-        // Roles and the handover itself are the designer's to decide.
-        Command::SetRole { designer, .. } | Command::SetTokenRole { designer, .. } => {
-            if *designer {
-                Ok(())
-            } else {
-                no_new_roles(true)
-            }
-        }
-        Command::SetHandover { designer, .. } => {
-            if *designer {
-                Ok(())
-            } else {
-                Err(protected(
-                    "This site has been handed over with its design kept as the designer made it; only the designer can change that.".to_owned(),
-                ))
-            }
-        }
+        // Roles, the handover and the designer's line and note are the designer's own; the flag was judged first.
+        Command::SetRole { .. }
+        | Command::SetTokenRole { .. }
+        | Command::SetHandover { .. }
+        | Command::SetDesigner { .. }
+        | Command::SetHandoverNote { .. } => Ok(()),
     }
+}
+
+/// The sentence for a command only the designer, at the window, can give.
+fn designers_own() -> EditError {
+    protected(
+        "Who may change what, handing the site over, and who to ask are the designer's own to set, in WebCraft's window; ask the designer."
+            .to_owned(),
+    )
 }
 
 fn code_is_the_designers() -> EditError {

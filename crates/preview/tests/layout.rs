@@ -99,6 +99,8 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Slice".into(),
         lang: "en".into(),
@@ -228,6 +230,8 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
     let s = Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
@@ -253,6 +257,8 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
     let s = Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
@@ -270,6 +276,8 @@ fn one_page(body: Vec<Element>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Sizes".into(),
         lang: "en".into(),

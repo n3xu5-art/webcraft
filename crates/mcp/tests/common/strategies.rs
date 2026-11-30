@@ -215,6 +215,8 @@ pub fn site() -> impl Strategy<Value = Site> {
         .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host)| Site {
             fonts: Vec::new(),
             handover,
+            designer: None,
+            handover_note: None,
             host,
             name,
             lang,

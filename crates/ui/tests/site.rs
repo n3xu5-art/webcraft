@@ -254,6 +254,8 @@ fn site_with_an_empty_link() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Check".into(),
         lang: "en".into(),

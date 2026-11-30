@@ -93,6 +93,8 @@ pub enum EditError {
     /// The site has been handed over and the command would change something the designer keeps: holds
     /// the sentence, in plain words, naming what is protected and who to ask.
     Protected(String),
+    /// The designer's line or note to the client breaks its rule; holds the sentence.
+    Handover(String),
     /// The file could not be read or written.
     File(FileError),
 }
@@ -151,7 +153,7 @@ impl fmt::Display for EditError {
             EditError::Code(err) => write!(f, "{err}"),
             EditError::NotAnIsland(path) => write!(f, "the element at {path:?} is not a piece of code, so it has no source to set"),
             EditError::Review(err) => write!(f, "{err}"),
-            EditError::Protected(why) => f.write_str(why),
+            EditError::Protected(why) | EditError::Handover(why) => f.write_str(why),
             EditError::File(err) => write!(f, "{err}"),
         }
     }

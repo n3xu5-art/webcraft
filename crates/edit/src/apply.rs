@@ -43,7 +43,14 @@ impl Document {
         let typing = typing_of(&command);
         // A change of roles or of the handover while the site is, or becomes, handed over is a
         // barrier: undo and redo can't cross it, so nobody can undo the designer's say-so.
-        let barrier = matches!(command, Command::SetRole { .. } | Command::SetTokenRole { .. } | Command::SetHandover { .. });
+        let barrier = matches!(
+            command,
+            Command::SetRole { .. }
+                | Command::SetTokenRole { .. }
+                | Command::SetHandover { .. }
+                | Command::SetDesigner { .. }
+                | Command::SetHandoverNote { .. }
+        );
         let was_handed_over = self.site.handover;
         let merge = typing.is_some() && typing == self.typed;
         let before = self.snapshot();
@@ -272,6 +279,9 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         Command::SetRole { path, .. } => element_exists(doc, path),
         Command::SetTokenRole { id, .. } => token_exists(&doc.site, id),
         Command::SetHandover { .. } => Ok(()),
+        Command::SetDesigner { who: Some(who), .. } => webcraft_model::designer_ok(who).map_err(|e| EditError::Handover(e.to_string())),
+        Command::SetHandoverNote { note: Some(note), .. } => webcraft_model::handover_note_ok(note).map_err(|e| EditError::Handover(e.to_string())),
+        Command::SetDesigner { who: None, .. } | Command::SetHandoverNote { note: None, .. } => Ok(()),
         Command::RemoveBreakpoint { id } => {
             breakpoint_exists(&doc.site, id)?;
             match first_override(&doc.site, id) {
@@ -502,6 +512,12 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetHandover { on, .. } => {
             doc.site.handover = on;
+        }
+        Command::SetDesigner { who, .. } => {
+            doc.site.designer = who;
+        }
+        Command::SetHandoverNote { note, .. } => {
+            doc.site.handover_note = note;
         }
         Command::RemoveBreakpoint { id } => {
             let index = doc.site.breakpoints.iter().position(|b| b.id == id).ok_or_else(|| EditError::NoBreakpoint(id.clone()))?;

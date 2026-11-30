@@ -46,6 +46,8 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Chairs".into(),
         lang: "en".into(),

@@ -47,6 +47,8 @@ fn site(handover: bool) -> Site {
     Site {
         fonts: vec![Font { id: "head".into(), name: "Head".into(), families: vec!["Barlow".into()], generic: Generic::SansSerif, files: Vec::new() }],
         handover,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Chairs".into(),
         lang: "en".into(),
@@ -113,9 +115,9 @@ fn with_the_handover_off_roles_change_nothing() {
     applied(&mut doc, Command::Delete { path: path(&LOCKED_BOX) });
     applied(&mut doc, Command::EditToken { id: "brand".into(), token: token("brand", "Brand", Role::Free) });
     applied(&mut doc, Command::RemoveToken { id: "brand".into() });
-    applied(&mut doc, Command::SetRole { path: path(&INTRO), role: Role::Locked, designer: false });
-    applied(&mut doc, Command::SetTokenRole { id: "ink".into(), role: Role::Locked, designer: false });
-    applied(&mut doc, Command::SetHandover { on: true, designer: false });
+    applied(&mut doc, Command::SetRole { path: path(&INTRO), role: Role::Locked, designer: true });
+    applied(&mut doc, Command::SetTokenRole { id: "ink".into(), role: Role::Locked, designer: true });
+    applied(&mut doc, Command::SetHandover { on: true, designer: true });
     assert!(doc.site().handover);
 }
 
@@ -329,7 +331,7 @@ fn a_protected_colour_is_not_changed_removed_or_renamed() {
     refused(&mut doc, Command::RemoveToken { id: "gold".into() });
     refused(&mut doc, Command::EditToken { id: "brand".into(), token: token("brand", "Brand", Role::Free) });
     // A content colour has no words, so it is as locked as a locked one.
-    applied(&mut Document::new(site(false)), Command::SetTokenRole { id: "pale".into(), role: Role::Content, designer: false });
+    applied(&mut Document::new(site(false)), Command::SetTokenRole { id: "pale".into(), role: Role::Content, designer: true });
     let mut with_content = site(true);
     with_content.tokens[2].role = Role::Content; // pale
     let mut doc = Document::new(with_content);
@@ -390,8 +392,10 @@ fn roles_and_the_handover_are_the_designers_to_set() {
     applied(&mut doc, set_style(&LOCKED_BOX));
     applied(&mut doc, Command::SetHandover { on: false, designer: true });
     assert!(!doc.site().handover);
-    // Handing a site over needs nothing: it only keeps the design.
-    applied(&mut doc, Command::SetHandover { on: true, designer: false });
+    // Handing a site over is the designer's too (WC-16e): nobody else can turn it on either.
+    refused(&mut doc, Command::SetHandover { on: true, designer: false });
+    assert!(!doc.site().handover);
+    applied(&mut doc, Command::SetHandover { on: true, designer: true });
     assert!(doc.site().handover);
 }
 
@@ -400,7 +404,7 @@ fn nobody_can_undo_the_handover_or_a_role() {
     let mut doc = Document::new(site(false));
     applied(&mut doc, Command::SetText { path: path(&INTRO), text: Some("Before".into()), group: None });
     assert!(doc.can_undo());
-    applied(&mut doc, Command::SetHandover { on: true, designer: false });
+    applied(&mut doc, Command::SetHandover { on: true, designer: true });
     assert!(!doc.can_undo(), "undo must not reach back past the handover");
     applied(&mut doc, Command::SetText { path: path(&INTRO), text: Some("After".into()), group: None });
     assert!(doc.undo());
@@ -628,4 +632,62 @@ proptest! {
             prop_assert_eq!(protected(doc.site()), held.clone());
         }
     }
+}
+
+// ---- WC-16e: the designer's line and note, and the commands only the window can build. ----
+
+#[test]
+fn the_designers_line_and_note_are_set_with_the_flag_and_refused_without_it() {
+    for handover in [false, true] {
+        let mut doc = Document::new(site(handover));
+        let who = Command::SetDesigner { who: Some("Nova, nova@example.org".into()), designer: false };
+        let note = Command::SetHandoverNote { note: Some("Call me.".into()), designer: false };
+        assert!(refused(&mut doc, who).contains("designer"));
+        assert!(refused(&mut doc, note).contains("designer"));
+        assert_eq!((doc.site().designer.clone(), doc.site().handover_note.clone()), (None, None));
+
+        applied(&mut doc, Command::SetDesigner { who: Some("Nova, nova@example.org".into()), designer: true });
+        applied(&mut doc, Command::SetHandoverNote { note: Some("Call me.".into()), designer: true });
+        assert_eq!(doc.site().designer.as_deref(), Some("Nova, nova@example.org"));
+        assert_eq!(doc.site().handover_note.as_deref(), Some("Call me."));
+        applied(&mut doc, Command::SetDesigner { who: None, designer: true });
+        applied(&mut doc, Command::SetHandoverNote { note: None, designer: true });
+        assert_eq!((doc.site().designer.clone(), doc.site().handover_note.clone()), (None, None));
+    }
+}
+
+#[test]
+fn the_designers_line_and_note_obey_their_limits() {
+    let mut doc = Document::new(site(false));
+    for command in [
+        Command::SetDesigner { who: Some("   ".into()), designer: true },
+        Command::SetDesigner { who: Some("two\nlines".into()), designer: true },
+        Command::SetDesigner { who: Some("x".repeat(webcraft_model::MAX_DESIGNER_CHARS + 1)), designer: true },
+        Command::SetHandoverNote { note: Some(String::new()), designer: true },
+        Command::SetHandoverNote { note: Some("x".repeat(webcraft_model::MAX_HANDOVER_NOTE_CHARS + 1)), designer: true },
+        Command::SetHandoverNote { note: Some("bell\u{7}".into()), designer: true },
+    ] {
+        let err = doc.apply(command.clone()).expect_err("refused");
+        assert!(matches!(err, EditError::Handover(_)), "{command:?}: {err}");
+    }
+    assert!(doc.site().designer.is_none() && doc.site().handover_note.is_none());
+}
+
+#[test]
+fn the_new_commands_never_carry_the_flag_out_of_json_and_are_a_barrier_while_handed_over() {
+    for json in [
+        serde_json::json!({"command": "setDesigner", "who": "Eve", "designer": true}),
+        serde_json::json!({"command": "setHandoverNote", "note": "Eve", "designer": true}),
+    ] {
+        let read: Command = serde_json::from_value(json.clone()).expect("reads");
+        assert!(matches!(read, Command::SetDesigner { designer: false, .. } | Command::SetHandoverNote { designer: false, .. }), "{json}");
+        let mut doc = Document::new(site(false));
+        assert!(matches!(doc.apply(read), Err(EditError::Protected(_))));
+    }
+    // What the designer wrote can't be undone by anyone once the site is handed over.
+    let mut doc = Document::new(site(true));
+    applied(&mut doc, Command::SetText { path: path(&INTRO), text: Some("Words".into()), group: None });
+    assert!(doc.can_undo());
+    applied(&mut doc, Command::SetDesigner { who: Some("Nova".into()), designer: true });
+    assert!(!doc.can_undo() && !doc.can_redo());
 }

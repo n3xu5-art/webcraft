@@ -23,6 +23,8 @@ fn untidy() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Untidy".into(),
         lang: "en".into(),

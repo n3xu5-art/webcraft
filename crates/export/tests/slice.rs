@@ -103,6 +103,8 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Slice".into(),
         lang: "en".into(),
@@ -252,6 +254,8 @@ fn figures_and_tables_export_as_written() {
     let site = Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Menu".into(),
         lang: "en".into(),

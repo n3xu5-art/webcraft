@@ -151,6 +151,8 @@ fn site(host: Option<HostRef>) -> Site {
         fonts: vec![],
         theme: Theme::default(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host,
     }
 }

@@ -28,6 +28,8 @@ fn site(pages: Vec<Page>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Check".into(),
         lang: "en".into(),
@@ -408,6 +410,8 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
     let mut site = Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Code".into(),
         lang: "en".into(),

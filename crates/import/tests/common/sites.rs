@@ -248,6 +248,8 @@ pub fn site() -> impl Strategy<Value = Site> {
             let mut site = Site {
                 fonts: Vec::new(),
                 handover: false,
+                designer: None,
+                handover_note: None,
                 host: None,
                 name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
                 lang: lang.to_owned(),
@@ -279,6 +281,8 @@ pub fn site_with_colours() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: String::new(),
         lang: "en".into(),

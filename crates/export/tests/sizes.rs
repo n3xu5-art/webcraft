@@ -10,6 +10,8 @@ fn css_of(parent: Element) -> String {
     let site = Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Sizes".into(),
         lang: "en".into(),

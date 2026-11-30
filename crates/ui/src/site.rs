@@ -21,6 +21,8 @@ pub fn blank_site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: tr("Untitled").into(),
         lang: "en".into(),

@@ -148,6 +148,8 @@ pub(crate) fn assemble(
     let site = Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: site_name,
         lang: lang.flatten().unwrap_or_else(|| "en".to_owned()),

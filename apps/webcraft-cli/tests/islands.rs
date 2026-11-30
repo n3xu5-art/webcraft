@@ -28,6 +28,8 @@ fn site_with_islands() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Islands".into(),
         lang: "en".into(),

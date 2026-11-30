@@ -21,6 +21,8 @@ fn site() -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Test".into(),
         lang: "en".into(),
@@ -143,6 +145,8 @@ fn the_last_page_cannot_be_removed() {
     let mut doc = Document::new(Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "One".into(),
         lang: "en".into(),

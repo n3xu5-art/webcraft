@@ -14,6 +14,8 @@ fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
     Site {
         fonts: Vec::new(),
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Code".into(),
         lang: "en".into(),

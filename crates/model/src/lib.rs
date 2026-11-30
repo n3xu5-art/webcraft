@@ -20,6 +20,7 @@ mod content;
 mod drawing;
 pub mod file;
 mod font;
+mod handover;
 mod host;
 mod review;
 
@@ -33,6 +34,8 @@ pub use font::{
     Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS, MAX_SWITCH_LABEL_CHARS, TypeError, family_ok,
     font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok, remember_ok, switch_labels_ok, type_ok, weight_ok,
 };
+
+pub use handover::{HandoverError, MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, designer_ok, handover_note_ok, site_handover_ok};
 
 pub use host::{HostError, HostRef, MAX_ACCOUNT_CHARS, MAX_HOST_ID_CHARS, MAX_HOST_PATH_CHARS, MAX_WORKER_CHARS, host_ref_ok, site_host_ok};
 
@@ -66,6 +69,14 @@ pub struct Site {
     /// decide who may change what (`docs/design.md` §14.6); with it off they change nothing.
     #[serde(default, skip_serializing_if = "is_false")]
     pub handover: bool,
+    /// Who the client should ask, as the designer wants it said ("Nova, nova@example.org"), at most
+    /// [`MAX_DESIGNER_CHARS`] characters of one line (`docs/design.md` §14.6). Agents may read it and never write it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designer: Option<String>,
+    /// The designer's own words to the client, at most [`MAX_HANDOVER_NOTE_CHARS`] characters. Agents may read it and
+    /// never write it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handover_note: Option<String>,
     /// Where the site is published: which provider and its settings that are not secret (`docs/design.md` §14.5).
     /// Never a credential: those live in the keychain.
     #[serde(default, skip_serializing_if = "Option::is_none")]

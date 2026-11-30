@@ -13,6 +13,8 @@ fn site(fonts: Vec<Font>, theme: Theme, body: Vec<Element>) -> Site {
     Site {
         fonts,
         handover: false,
+        designer: None,
+        handover_note: None,
         host: None,
         name: "Type".into(),
         lang: "en".into(),
