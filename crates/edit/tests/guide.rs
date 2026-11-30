@@ -152,7 +152,7 @@ fn what_came_from_the_site_cannot_add_structure() {
             );
         }
     }
-    assert!(guide.matches('`').count() % 2 == 0);
+    assert!(guide.matches('`').count().is_multiple_of(2));
     let body = guide.strip_prefix(GUIDE_MARK).unwrap_or(&guide);
     assert!(!body.contains('<') && !body.contains('\u{7}'));
 }

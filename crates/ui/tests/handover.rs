@@ -351,7 +351,7 @@ fn view_simple_mode_is_a_toggle_in_the_menu_by_keyboard_and_it_is_remembered_as_
     assert!(harness.state().simple_mode());
     assert_eq!(harness.state().simple_choice(), Some(true));
     assert_eq!(status(&harness), "Simple mode is on. View, Simple mode turns it off.");
-    assert!(harness.state().document().site().handover == false, "turning it on hands nothing over");
+    assert!(!harness.state().document().site().handover, "turning it on hands nothing over");
     // And off again, from the same menu (the bar has four menus in simple mode, View the third, and Code and Problems are gone).
     menu_choose(&mut harness, 2, Role::MenuItemCheckBox, "Simple mode");
     assert!(!harness.state().simple_mode());

@@ -1033,6 +1033,36 @@ command against the roles of what it changes before changing anything (`crates/e
   and removing pages (the protected-link and protected-element rules still apply), and `SetReviewMark`, since
   marks are review, not design.
 
+**As built (WC-16e).** The designer's side, simple mode, the site guide and the client's tools.
+- **Fields and commands.** `Site.designer` (one line, at most 300 characters) and `Site.handover_note` (at most 4,000), optional, plain text, left out of the
+  file when empty and judged on every read and write (`FileError::BadHandover`). `Command::SetDesigner { who }` and `SetHandoverNote { note }` carry the designer's
+  flag like `SetRole`. **The flag now guards all five designer-only commands whether or not the site is handed over,** and `SetHandover` in both directions
+  (WC-16a let anyone turn the handover on; no agent path may, so that changed, with its tests). The flag is `#[serde(skip)]`, so no JSON reaches it, and each
+  of the five is a barrier in the undo history while the site is, or becomes, handed over. A scan test shows only `crates/ui/src/handover.rs` builds `designer: true`.
+- **The designer's UI.** Properties, "Who may change this" (three radios, and "Include everything inside it", on by default, because a role doesn't pass down and
+  a locked section whose words stay open would be no lock); each colour has the same choice in Site settings. Site, "Hand over…" lists what stays open and what is
+  locked, takes "Who to ask" and a note, writes the guide first (a failed write changes nothing) and then applies the designer's line, note and handover; it
+  needs a saved site. Site, "Take back the design" asks first, starting on Cancel.
+- **The guide** (`webcraft_edit::guide::site_guide`) is Markdown made from the site alone, golden-tested (`crates/edit/tests/golden/site-guide.md`). Names and
+  titles are flattened to one plain line, so nothing in a site can add a heading or a link. The host is named in words with no account or path. `Files::write_guide`
+  writes `SITE-GUIDE.md` beside the site file, that name only, over a file of that name only when its first line is WebCraft's own mark, through a temporary file
+  and a rename.
+- **Simple mode** is View, Simple mode. It is on when a handed-over site opens, and the person's own choice is kept per computer. It shows Pages, the canvas,
+  Properties cut to words (a picture's description and a Replace picture button, a link's words and address), Publish, and Notes when notes are opened; it hides
+  Layers, Code, Problems, Insert, the Site menu, Open Site Folder, Export, the element commands and every layout, size and style property. A line at the top
+  says what can be changed and who made the design. A locked part has a padlock on the canvas, "Locked: part of the design" on its node, and greyed-out fields
+  with the reason.
+- **The tools** (`App::control`, `crates/mcp`): `pages`, `find`, `change_text`, `replace_picture`, `add_section_like`, `make_draft`, `ask_to_publish`,
+  `publish_status`, `ask_to_put_back`, `versions` and `site_guide`, each result with a `said` sentence. Changes go through `Document::apply` with no flag. The guide is
+  also the MCP resource `webcraft://site-guide`, the first resource, read by `webcraft-cli mcp` from the open window.
+- **Asking.** `ask_to_publish` and `ask_to_put_back` open the Publish area's own confirmation with "Claude asks:" in its title and question, the keyboard on Cancel
+  and Esc declining; they send nothing to the host. `publish_status` says `waiting`, `approved` or `declined`, and what came of an approval. A second ask is refused
+  ("The person is still deciding about the last one."). `make_draft` and `versions` return at once, because the window's thread can't wait on the network; the link
+  and the list come with `publish_status` and a second `versions`. `replace_picture` opens a dialog in which the person chooses the file (`Files::choose_image`);
+  its file is read by what it starts with and saved under `images/`, never over a file.
+- **Checked by** `crates/ui/tests/handover.rs` (by keyboard), `crates/ui/tests/client_tools.rs` (each tool, and a sweep of every tool name, guess and argument, and of command
+  ids), `crates/mcp/tests`, `apps/webcraft-cli/tests/mcp.rs` (the resource) and `docs/guides/claude-desktop.md` for people.
+
 ### 14.7 Order
 
 - **WC-16a:** review marks and edit roles in the core crates (model, edit, check, export, schema).

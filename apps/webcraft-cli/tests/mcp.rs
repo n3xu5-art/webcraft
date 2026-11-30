@@ -97,7 +97,6 @@ impl Window {
 
     /// As `open`, with `site` open in the window's editor.
     fn open_with(dir: &Path, site: Option<Site>) -> Window {
-        let dir = dir;
         let token = new_token().expect("a token");
         let token_file = dir.join(TOKEN_FILE);
         channel_for_tests().write_token_file(&token_file, &token).expect("writes the token file");

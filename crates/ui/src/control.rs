@@ -700,7 +700,7 @@ fn parts(site: &webcraft_model::Site, list: &[Element], at: &mut Vec<usize>, lef
 }
 
 /// Every element of `list` with its path, in document order, walked with its own stack.
-fn flat<'a>(list: &'a [Element]) -> Vec<(ElementPath, &'a Element)> {
+fn flat(list: &[Element]) -> Vec<(ElementPath, &Element)> {
     let mut out = Vec::new();
     let mut stack: Vec<(ElementPath, &Element)> = list.iter().enumerate().rev().map(|(i, e)| (vec![i], e)).collect();
     while let Some((path, element)) = stack.pop() {
