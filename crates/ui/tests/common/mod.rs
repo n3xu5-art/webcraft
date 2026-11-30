@@ -231,16 +231,27 @@ impl Files for Fake {
             log.held.push((ask, request));
             return Some(ask);
         }
-        let cloudflare = match &request {
-            R::Connect { setup } => matches!(setup, webcraft_publish::Setup::Cloudflare { .. }),
-            R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => {
-                matches!(host, webcraft_publish::HostRef::Cloudflare { .. })
+        // A service that has a real address of its own: a test reaches it only through a stand-in's `endpoints` (a Forgejo or Gitea
+        // server is wherever its address says, so one that isn't on this computer is refused).
+        let real = |host: &webcraft_publish::HostRef| match host {
+            webcraft_publish::HostRef::Cloudflare { .. } | webcraft_publish::HostRef::GitHub { .. } | webcraft_publish::HostRef::Netlify { .. } => {
+                true
             }
-            R::Restore { host, .. } | R::SetUp { host } => matches!(host, webcraft_publish::HostRef::Cloudflare { .. }),
+            webcraft_publish::HostRef::Forgejo { base, .. } => !base.starts_with("http://127.0.0.1:") && !base.starts_with("http://localhost:"),
+            _ => false,
+        };
+        let cloudflare = match &request {
+            R::Connect { setup } => match setup {
+                webcraft_publish::Setup::Cloudflare { .. } | webcraft_publish::Setup::GitHub { .. } | webcraft_publish::Setup::Netlify { .. } => true,
+                webcraft_publish::Setup::Forgejo { base, .. } => !base.starts_with("http://127.0.0.1:") && !base.starts_with("http://localhost:"),
+                _ => false,
+            },
+            R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => real(host),
+            R::Restore { host, .. } | R::SetUp { host } => real(host),
             R::Disconnect { .. } => false,
         };
         let reply = if cloudflare && log.endpoints.is_none() {
-            webcraft_publish::Reply::Failed(webcraft_publish::PublishError::new("The test refused to reach the real Cloudflare."))
+            webcraft_publish::Reply::Failed(webcraft_publish::PublishError::new("The test refused to reach a real service."))
         } else {
             webcraft_publish::perform(request, &log.keychain.clone(), log.endpoints.clone())
         };

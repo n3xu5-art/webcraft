@@ -779,6 +779,8 @@ impl App {
                     node.set_role(Role::RadioGroup);
                     node.set_label(group);
                 });
+                // Side by side, wrapping: eight choices in a column would push the buttons off a small window.
+                ui.horizontal_wrapped(|ui| {
                 for (kind, label) in [
                     (Kind::Folder, tr("A folder")),
                     (Kind::Sftp, tr("A server over SFTP")),
@@ -798,6 +800,7 @@ impl App {
                         radio.request_focus();
                     }
                 }
+                });
             });
             ui.add_space(4.0);
             match dialog.kind {

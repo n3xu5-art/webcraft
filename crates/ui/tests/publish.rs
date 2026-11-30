@@ -7,6 +7,12 @@ mod common;
 #[path = "../../publish/tests/common/mod.rs"]
 mod stand_in;
 
+// The in-memory git repository and the GitHub and Forgejo APIs of it, and the server they run on (WC-16f2), as the publish crate's own tests use them.
+#[path = "../../publish/tests/gitrepo/mod.rs"]
+mod gitrepo;
+#[path = "../../publish/tests/standin/mod.rs"]
+mod standin;
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -898,4 +904,136 @@ fn a_name_that_ends_in_a_stop_gets_no_second_one() {
     assert_eq!(webcraft_ui::stop("Chairs"), "Chairs.");
     assert_eq!(webcraft_ui::stop("Wow!"), "Wow!");
     assert_eq!(webcraft_ui::stop("Why?"), "Why?");
+}
+
+// ---- WC-16f2: git pages and Netlify ----
+
+fn field_labels(harness: &Harness<'_, App>) -> Vec<String> {
+    harness
+        .root()
+        .children_recursive()
+        .filter(|n| matches!(n.accesskit_node().role(), Role::TextInput | Role::PasswordInput))
+        .filter_map(|n| n.accesskit_node().label().map(|l| l.to_string()))
+        .collect()
+}
+
+#[test]
+fn the_connect_dialog_offers_the_git_hosts_and_netlify_with_their_steps_and_the_plain_privacy_line() {
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    for kind in ["A GitHub Pages branch", "A Forgejo or Gitea Pages branch", "Netlify"] {
+        harness.get_by_role_and_label(Role::RadioButton, kind);
+    }
+    choose_kind(&mut harness, "A GitHub Pages branch");
+    assert_eq!(
+        field_labels(&harness),
+        ["Owner", "Repository", "Branch", "Folder in the repository (empty: the top)", "Access token", "Shared word (optional)"]
+    );
+    let text = tree_text(&harness);
+    for wanted in [
+        "fine-grained personal access token",
+        "this one repository only, with the permission Contents set to Read and write and nothing else",
+        "Turning on Pages is your job",
+        "WebCraft changes no setting of the repository",
+        "never force-pushes and never touches a file it didn't write",
+        "anyone with a draft's link can see it, and anyone who can read the repository can find it",
+        "Choose a private repository if your plan allows private Pages",
+        "Test the connection reads the branch and makes no commit",
+    ] {
+        assert!(text.contains(wanted), "{wanted}: {text}");
+    }
+    assert!(!text.contains("Show the site at the top of the folder"), "a branch always shows the site at its top");
+    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Branch").accesskit_node().value().as_deref(), Some("main"));
+    assert!(harness.get_by_role_and_label(Role::PasswordInput, "Access token").accesskit_node().value().unwrap_or_default().is_empty());
+    choose_kind(&mut harness, "A Forgejo or Gitea Pages branch");
+    assert_eq!(
+        field_labels(&harness),
+        ["Server address", "Owner", "Repository", "Branch", "Folder in the repository (empty: the top)", "Access token", "Shared word (optional)"]
+    );
+    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Server address").accesskit_node().value().as_deref(), Some("https://codeberg.org"));
+    assert!(tree_text(&harness).contains("access token that can read and write repositories"));
+    choose_kind(&mut harness, "Netlify");
+    assert_eq!(field_labels(&harness), ["Site id or name", "Access token", "Shared word (optional)"]);
+    let text = tree_text(&harness);
+    for wanted in [
+        "Netlify's tokens can't be limited to one site",
+        "Make a separate Netlify account for this site",
+        "replaces everything on the site",
+        "anyone with the address can see it",
+    ] {
+        assert!(text.contains(wanted), "{wanted}: {text}");
+    }
+    press(&mut harness, Key::Escape);
+    harness.get_by_label_contains("No host is connected");
+}
+
+#[test]
+fn a_github_branch_is_connected_drafted_and_made_live_by_keyboard_with_the_token_never_shown() {
+    let repo = gitrepo::Repo::with_readme("main");
+    let server = standin::serve(gitrepo::github(repo.clone(), "doug", "chair-co"));
+    let (mut harness, log) = open(None);
+    log.borrow_mut().endpoints = Some(webcraft_publish::cloudflare::Endpoints::stand_in(&server.base).expect("stand-in"));
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    choose_kind(&mut harness, "A GitHub Pages branch");
+    type_in(&mut harness, "Owner", "doug");
+    type_in(&mut harness, "Repository", "chair-co");
+    type_secret(&mut harness, "Access token", gitrepo::TOKEN);
+    assert!(!tree_text(&harness).contains(gitrepo::TOKEN), "a password field is not read out");
+    assert!(!enabled(&harness, "Connect"), "connecting waits for a passing test");
+    click(&mut harness, "Test the connection");
+    let said = status(&harness);
+    assert!(said.contains("doug/chair-co") && said.contains("can be read and written"), "{said}");
+    assert!(server.seen().iter().all(|r| r.method == "GET"), "testing commits nothing");
+    assert_eq!(repo.lock().expect("lock").commits.len(), 1);
+    assert_eq!(log.borrow().keychain.count(), 1, "the token is kept");
+    assert!(!tree_text(&harness).contains(gitrepo::TOKEN) && !said.contains(gitrepo::TOKEN));
+    harness.get_by_label("The token is kept in the keychain.");
+    click(&mut harness, "Connect");
+    let host = harness.state().document().site().host.clone().expect("host");
+    assert!(matches!(&host, HostRef::GitHub { owner, repo, branch, .. } if owner == "doug" && repo == "chair-co" && branch == "main"), "{host:?}");
+    assert!(!harness.state().document().to_json().expect("json").contains(gitrepo::TOKEN), "no token in the site file");
+    harness.get_by_label("Published to GitHub, the repository doug/chair-co, branch main");
+    // A draft: three commits on the branch, every one by WebCraft, the README untouched.
+    click(&mut harness, "Make a draft");
+    assert!(status(&harness).starts_with("Made draft 1. Its link:"), "{}", status(&harness));
+    click(&mut harness, "Make live");
+    harness.get_by_label("Make draft 1 of Chair Co. the live site?");
+    assert!(repo.lock().expect("lock").read("index.html").is_none(), "the question changes nothing");
+    click(&mut harness, "Make draft 1 live");
+    {
+        let repo = repo.lock().expect("lock");
+        assert!(repo.read("index.html").is_some_and(|h| h.contains("Chairs")), "{:?}", repo.files().keys().collect::<Vec<_>>());
+        assert_eq!(repo.read("README.md").as_deref(), Some("# my site\n"));
+        assert!(repo.messages().iter().all(|m| m.starts_with("WebCraft: ")) && repo.forces.iter().all(|f| !f));
+    }
+    assert_eq!(versions(&harness), ["1: live"]);
+    for r in server.seen() {
+        assert!(!r.everything().replace(&format!("Bearer {}", gitrepo::TOKEN), "").contains(gitrepo::TOKEN));
+    }
+    click(&mut harness, "Disconnect");
+    click(&mut harness, "Yes, disconnect");
+    assert_eq!(log.borrow().keychain.count(), 0);
+}
+
+#[test]
+fn a_netlify_site_that_cannot_be_reached_or_a_token_that_is_refused_is_a_sentence_with_no_token() {
+    let (mut harness, log) = open(None);
+    log.borrow_mut().endpoints = Some(webcraft_publish::cloudflare::Endpoints::stand_in("http://127.0.0.1:1").expect("stand-in"));
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    choose_kind(&mut harness, "Netlify");
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).contains("Invalid site") || status(&harness).contains("site must be"), "{}", status(&harness));
+    type_in(&mut harness, "Site id or name", "chair-co");
+    type_secret(&mut harness, "Access token", "nfp-ui-token-SECRET-123");
+    click(&mut harness, "Test the connection");
+    let said = status(&harness);
+    assert!(said.contains("Couldn't reach the server"), "{said}");
+    assert!(!said.contains("nfp-ui-token-SECRET-123") && !tree_text(&harness).contains("nfp-ui-token-SECRET-123"));
+    assert!(!enabled(&harness, "Connect"));
+    assert_eq!(log.borrow().keychain.count(), 0, "a host that fails its test keeps nothing");
+    press(&mut harness, Key::Escape);
+    assert!(harness.state().document().site().host.is_none());
 }
