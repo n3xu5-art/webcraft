@@ -24,6 +24,9 @@ const MAX_DEPTH: usize = 32;
 /// The most bytes of one `PROPFIND` answer read.
 const MAX_ANSWER: u64 = craft_dav::MAX_BYTES as u64;
 
+/// One entry of a listing: path under the base, folder?, size, modified.
+type Found = (String, bool, Option<u64>, Option<i64>);
+
 const PROPFIND_BODY: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>";
 
 /// A WebDAV folder, as a [`Store`].
@@ -56,7 +59,11 @@ impl WebDav {
         let base = url.trim_end_matches('/').to_owned();
         let after_scheme = base.split_once("://").map_or("", |(_, rest)| rest);
         let path = after_scheme.find('/').map_or("", |i| after_scheme.get(i..).unwrap_or(""));
-        let origin = base.split_once("://").map(|(scheme, rest)| format!("{scheme}://{}", rest.split('/').next().unwrap_or(""))).unwrap_or_default().to_ascii_lowercase();
+        let origin = base
+            .split_once("://")
+            .map(|(scheme, rest)| format!("{scheme}://{}", rest.split('/').next().unwrap_or("")))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         Ok(WebDav { web: Web::new(), base_path: decode_path(path), origin, base, user: user.clone(), password, made: BTreeSet::new() })
     }
 
@@ -100,7 +107,7 @@ impl WebDav {
 
     /// `PROPFIND` of one folder, one level deep: its children as (path relative to the base, folder?, size, modified), or
     /// `None` when it isn't there.
-    fn propfind(&self, rel: &str, depth: &str) -> Result<Option<Vec<(String, bool, Option<u64>, Option<i64>)>>, PublishError> {
+    fn propfind(&self, rel: &str, depth: &str) -> Result<Option<Vec<Found>>, PublishError> {
         let reply = self.call(
             "PROPFIND",
             rel,

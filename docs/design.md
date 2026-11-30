@@ -972,6 +972,42 @@ Worker; it is the only crate that does network and keychain work. The Publish ar
   confirmation by keyboard, with the folder provider on a real folder and Cloudflare against the stand-in), `apps/webcraft-cli/tests/publish.rs`, and
   `crates/model/tests/host.rs`. To try it: open `docs/examples/wc16d/chair-co.webcraft`, View, Publish, Connect a host, a folder: `docs/examples/wc16d/published`.
 
+**As built (WC-16f1).** Hosts that just hold files share one layout; the folder is the first of four.
+- **`Store`** (`crates/publish/src/store.rs`): `list(prefix)`, `get(path)`, `put(path, bytes)`, `delete(path)`, `exists(path)`, plus `put_many`, `delete_many`
+  and `get_many`, which default to one call at a time and which SFTP does in one run (each `sftp` run signs in). Every path is checked as WebCraft checks
+  every path (`relative_path_ok`). Limits: 25 MB a file put, 40 MB a file read, 2,000 files a site, 20,000 files in one listing, 250 MB of one site in memory
+  while it goes live. `MemoryStore` is the in-memory store the layout is tested on.
+- **`FilesHost<S: Store>`** (`files.rs`) is `Host` and `Approve` once: the `.webcraft-host` marker (opening refuses a base whose marker isn't the host's id),
+  `drafts/`, `staged/`, `versions/`, `versions.json` and `notes/`. **The folder is `FilesHost<LocalDir>`** (`folder.rs`; `LocalDir` keeps the old atomic writes,
+  link refusals and listing), and every folder test passes with its assertions unchanged (only `Setup::Folder` and `HostRef::Folder` gained `live_at_top`).
+- **Two layouts, `live_at_top` in the `HostRef`.** Default: the live site is `live/`, and it holds exactly the live version. At the top: the live site is the base
+  itself, WebCraft's other parts (marker, drafts, staged, versions, `versions.json`, notes) are under `_webcraft/`, and `versions.json` gains `liveFiles`, the
+  files WebCraft wrote. Going live writes the new files, removes only files that were in `liveFiles`, and refuses, before writing anything, a new file whose
+  name is one WebCraft didn't write. The list is written (with old and new files) before the files, so a failure part-way leaves nothing unowned. A base that
+  has a `live/` (or `_webcraft/`) and no marker isn't adopted. Drafts on a host served over the web (everything but a folder in the default layout) are
+  `drafts/<n>-<12 hex characters>/`, with the same token on `staged/`; the Connect dialog says plainly that anyone given a draft's link can see it.
+- **SFTP** (`sftp.rs`): the system `sftp`, `sftp -b - -o BatchMode=yes -o ConnectTimeout=20 -P <port> -- <user>@<host>`, the batch on standard input, arguments
+  given separately (never a shell), the host, user, port and folder validated in the model and again before running. A path in a batch is double-quoted with
+  `"` escaped, and refused when it has a control character, one of `* ? [ ] { } \` (which `sftp` expands or reads specially), or starts with `-` or `~`. Local
+  files named in `put` and `get` are `f0`, `f1`… in a private (0700) temporary folder `sftp` is started in, so no local path is quoted. A file goes up as
+  `<name>.webcraft-tmp-<hex>` and is renamed over its name (OpenSSH servers rename atomically). A listing is `ls -la`, one run per depth. An unknown host key is
+  refused by `sftp`'s own default and WebCraft says to run `ssh [-p port] user@host` once in a terminal; a missing `sftp` is said. A run is stopped after ten
+  minutes (and a little more per file). WebCraft holds no SSH secret; only an optional shared word is in the keychain.
+- **WebDAV** (`webdav.rs`): `ureq` 3 (non-standard methods allowed for `PROPFIND` and `MKCOL`), answers read with `craft-dav`, `Basic` only over `https` or to this
+  computer (checked in the model), no redirect followed, a folder is never `DELETE`d, addresses in a listing that name another origin or fall outside the folder
+  are ignored. `PUT` is one request (no `MOVE`, so as atomic as the server).
+- **S3** (`s3.rs`): `ureq` 3 and **`rusty-s3` 0.12** for Signature Version 4 (BSD-2-Clause, on the allowlist; its `rustcrypto` signer only). Requests are
+  presigned URLs of five minutes (`host` signed, payload unsigned), checked against AWS's worked example in `tests/s3.rs` and, in the stand-in server, by
+  signing every request again. A listing is `ListObjectsV2` signed with `rusty_s3::signing::sign`, read with `craft-xml` (no doctype). A signed URL, the key id
+  and the secret are blanked from every sentence. Costs: jiff, url and RustCrypto 0.11 beside sha2 0.10 are in the tree.
+- **`HostRef`**: `Folder { id, path, gate, live_at_top }`, `Sftp { id, host, user, port, path, gate, live_at_top }`, `WebDav { id, url, user, gate, live_at_top }`,
+  `S3 { id, endpoint, region, bucket, prefix, path_style, gate, live_at_top }` (tags `folder`, `sftp`, `webdav`, `s3`). `gate` (new on the three) says whether a
+  shared word is kept, as it does for a folder, so a host with no secret makes no keychain call. Secrets are `password` (WebDAV, when it has a user name),
+  `accesskey` and `secretkey` (S3) and `gate`, under `webcraft-host:<id>:<provider>:<what>`. Everything is checked on file open; the schemas are re-blessed.
+- **Checked by** `crates/publish/tests/{files,sftp,webdav,s3,hosts_secrets}.rs` (a fake `sftp` the test writes; stand-in servers on `std::net`), `crates/model/tests/host.rs`,
+  `crates/ui/tests/publish.rs`. Ignored, local-only real checks: `sftp` against a local `sftp-server` (`sftp -D`, no network; run and passing),
+  WebDAV and S3 against a server the person runs on this computer (`WEBCRAFT_TEST_WEBDAV_URL`, `WEBCRAFT_TEST_S3_*`; not run: none installed).
+
 ### 14.6 Handing over, and the client's Claude
 
 - **Who may change what:** the designer sets it per element and per token:

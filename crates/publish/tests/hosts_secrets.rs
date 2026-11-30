@@ -39,7 +39,8 @@ fn sftp(gate: bool) -> HostRef {
 
 #[test]
 fn each_kind_keeps_only_the_secrets_it_has() {
-    let dav = |user: &str| HostRef::WebDav { id: "h2".into(), url: "https://d.example.test/x".into(), user: user.into(), gate: false, live_at_top: false };
+    let dav =
+        |user: &str| HostRef::WebDav { id: "h2".into(), url: "https://d.example.test/x".into(), user: user.into(), gate: false, live_at_top: false };
     let s3 = HostRef::S3 {
         id: "h3".into(),
         endpoint: "https://s3.example.test".into(),
@@ -64,7 +65,9 @@ fn an_sftp_host_with_no_shared_word_never_asks_the_keychain() {
     let store = Counting::default();
     // Nothing listens on this computer's port 1: the connection fails, with a sentence, and the keychain was never touched.
     let reply = perform(
-        Request::Connect { setup: Setup::Sftp { host: "localhost".into(), user: "me".into(), port: 1, path: String::new(), gate: None, live_at_top: false } },
+        Request::Connect {
+            setup: Setup::Sftp { host: "localhost".into(), user: "me".into(), port: 1, path: String::new(), gate: None, live_at_top: false },
+        },
         &store,
         None,
     );

@@ -157,14 +157,30 @@ fn hostile_settings_are_refused_on_file_open() {
         h
     };
     for host in ["-oProxyCommand=x", "a b", "h;x", "h$(x)", "", "a\nb", "h`x`", "ho|st", "h/st"] {
-        bad.push(with(&|h| if let HostRef::Sftp { host: x, .. } = h { *x = host.into() }));
+        bad.push(with(&|h| {
+            if let HostRef::Sftp { host: x, .. } = h {
+                *x = host.into()
+            }
+        }));
     }
     for user in ["-x", "a b", "", "a@b", "a;b", "a\nb"] {
-        bad.push(with(&|h| if let HostRef::Sftp { user: x, .. } = h { *x = user.into() }));
+        bad.push(with(&|h| {
+            if let HostRef::Sftp { user: x, .. } = h {
+                *x = user.into()
+            }
+        }));
     }
-    bad.push(with(&|h| if let HostRef::Sftp { port, .. } = h { *port = 0 }));
+    bad.push(with(&|h| {
+        if let HostRef::Sftp { port, .. } = h {
+            *port = 0
+        }
+    }));
     for path in ["-x", "a\nb", "a/../b", "..", &"x".repeat(1025)] {
-        bad.push(with(&|h| if let HostRef::Sftp { path: x, .. } = h { *x = path.into() }));
+        bad.push(with(&|h| {
+            if let HostRef::Sftp { path: x, .. } = h {
+                *x = path.into()
+            }
+        }));
     }
     for host in &bad {
         assert!(webcraft_model::host_ref_ok(host).is_err(), "{host:?}");

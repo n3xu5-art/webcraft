@@ -687,7 +687,10 @@ fn choose_kind(harness: &mut Harness<'_, App>, label: &str) {
     harness.run();
     press(harness, Key::Space);
     harness.run();
-    assert!(harness.get_by_role_and_label(Role::RadioButton, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True), "{label} is chosen");
+    assert!(
+        harness.get_by_role_and_label(Role::RadioButton, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True),
+        "{label} is chosen"
+    );
 }
 
 fn type_secret(harness: &mut Harness<'_, App>, label: &str, text: &str) {
@@ -705,11 +708,7 @@ fn the_connect_dialog_offers_five_kinds_and_each_says_which_address_shows_the_si
     for kind in ["A folder", "A server over SFTP", "A WebDAV folder", "An S3-style bucket", "Cloudflare"] {
         harness.get_by_role_and_label(Role::RadioButton, kind);
     }
-    for (kind, field) in [
-        ("A server over SFTP", "Server"),
-        ("A WebDAV folder", "Folder address"),
-        ("An S3-style bucket", "Bucket"),
-    ] {
+    for (kind, field) in [("A server over SFTP", "Server"), ("A WebDAV folder", "Folder address"), ("An S3-style bucket", "Bucket")] {
         choose_kind(&mut harness, kind);
         harness.get_by_role_and_label(Role::TextInput, field);
         let text = tree_text(&harness);
@@ -720,7 +719,10 @@ fn the_connect_dialog_offers_five_kinds_and_each_says_which_address_shows_the_si
         press(&mut harness, Key::Space);
         harness.run();
         let text = tree_text(&harness);
-        assert!(text.contains("itself shows the site") && text.contains("_webcraft") && text.contains("anyone you give the link to"), "{kind}: {text}");
+        assert!(
+            text.contains("itself shows the site") && text.contains("_webcraft") && text.contains("anyone you give the link to"),
+            "{kind}: {text}"
+        );
         press(&mut harness, Key::Space);
         harness.run();
     }

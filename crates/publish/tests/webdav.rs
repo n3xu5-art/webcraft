@@ -28,7 +28,10 @@ fn decode(text: &str) -> String {
     let mut out = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() + 0 && let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16) {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(v) = u8::from_str_radix(&text[i + 1..i + 3], 16)
+        {
             out.push(v);
             i += 3;
         } else {
@@ -64,7 +67,9 @@ fn dav_server(root: &str, state: Arc<Mutex<Dav>>) -> Server {
         let mut dav = state.lock().expect("lock");
         let parent = path.rsplit_once('/').map_or("", |(p, _)| p).to_owned();
         let is_folder = dav.folders.contains(&path);
-        let has_children = |dav: &Dav| dav.files.keys().any(|f| f.starts_with(&format!("{path}/"))) || dav.folders.iter().any(|f| f.starts_with(&format!("{path}/")));
+        let has_children = |dav: &Dav| {
+            dav.files.keys().any(|f| f.starts_with(&format!("{path}/"))) || dav.folders.iter().any(|f| f.starts_with(&format!("{path}/")))
+        };
         match req.method.as_str() {
             "PROPFIND" => {
                 if is_folder {
@@ -81,7 +86,10 @@ fn dav_server(root: &str, state: Arc<Mutex<Dav>>) -> Server {
                     body.push_str("</d:multistatus>");
                     Resp::xml(207, &body)
                 } else if let Some(bytes) = dav.files.get(&path) {
-                    Resp::xml(207, &format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">{}</d:multistatus>", entry(&path, false, bytes.len())))
+                    Resp::xml(
+                        207,
+                        &format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">{}</d:multistatus>", entry(&path, false, bytes.len())),
+                    )
                 } else {
                     Resp::new(404, "")
                 }
@@ -172,7 +180,10 @@ fn a_site_is_published_through_propfind_get_put_delete_and_mkcol() {
         assert!(methods.is_subset(&["PROPFIND", "GET", "PUT", "DELETE", "MKCOL"].into_iter().collect()), "{methods:?}");
         for r in seen.iter().filter(|r| r.method == "DELETE") {
             let path = decode(r.path());
-            assert!(state.lock().expect("lock").files.contains_key(&path) || !state.lock().expect("lock").folders.contains(path.trim_end_matches('/')), "{path}");
+            assert!(
+                state.lock().expect("lock").files.contains_key(&path) || !state.lock().expect("lock").folders.contains(path.trim_end_matches('/')),
+                "{path}"
+            );
             assert!(!r.path().ends_with('/'), "{}", r.path());
         }
         // A folder is made before a file goes into it.
@@ -238,8 +249,14 @@ fn answers_are_read_as_hostile_input() {
     }
     // A listing of deeply nested folders stops.
     let server = serve(|req| {
-        let depth = req.path().matches('/').count();
-        Resp::xml(207, &format!("<d:multistatus xmlns:d=\"DAV:\">{}{}</d:multistatus>", entry(req.path(), true, 0), entry(&format!("{}/d/", req.path().trim_end_matches('/')), true, 0 * depth)))
+        Resp::xml(
+            207,
+            &format!(
+                "<d:multistatus xmlns:d=\"DAV:\">{}{}</d:multistatus>",
+                entry(req.path(), true, 0),
+                entry(&format!("{}/d/", req.path().trim_end_matches('/')), true, 0)
+            ),
+        )
     });
     assert!(store(&server, "").list("").is_err());
 }
@@ -253,7 +270,15 @@ fn failures_are_sentences_and_never_hold_the_password() {
     let err = wrong.put("a.html", b"x").expect_err("401");
     assert!(err.sentence().contains("didn't accept the sign-in") && !err.sentence().contains("wrong-pass-9999"), "{err}");
     // Statuses a person can act on.
-    for (status, word) in [(403, "refused"), (404, "isn't there"), (405, "doesn't allow"), (409, "folder above is missing"), (423, "locked"), (507, "full"), (503, "problem of its own")] {
+    for (status, word) in [
+        (403, "refused"),
+        (404, "isn't there"),
+        (405, "doesn't allow"),
+        (409, "folder above is missing"),
+        (423, "locked"),
+        (507, "full"),
+        (503, "problem of its own"),
+    ] {
         let server = serve(move |_| Resp::new(status, format!("the server saw {PASSWORD} and {USER}:{PASSWORD}")));
         let err = store(&server, "/dav").put("a.html", b"x").expect_err("status");
         assert!(err.sentence().contains(word), "{status}: {err}");
@@ -279,7 +304,9 @@ fn failures_are_sentences_and_never_hold_the_password() {
 
 #[test]
 fn only_https_may_carry_a_password() {
-    let ok = |url: &str| webcraft_model::host_ref_ok(&HostRef::WebDav { id: "h1".into(), url: url.into(), user: "u".into(), gate: false, live_at_top: false });
+    let ok = |url: &str| {
+        webcraft_model::host_ref_ok(&HostRef::WebDav { id: "h1".into(), url: url.into(), user: "u".into(), gate: false, live_at_top: false })
+    };
     assert!(ok("https://dav.example.test/site").is_ok());
     assert!(ok("http://127.0.0.1:8080/site").is_ok(), "this computer is fine over http");
     assert!(ok("http://localhost/site").is_ok());

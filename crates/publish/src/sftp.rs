@@ -241,7 +241,9 @@ impl Sftp {
         // Looked up here when a search path was given (tests), so the program is started by its full path; otherwise the
         // operating system looks `sftp` up in `PATH`.
         let program: OsString = match &self.search_path {
-            Some(dirs) => std::env::split_paths(dirs).map(|d| d.join(&self.program)).find(|p| p.is_file()).map_or_else(|| self.program.clone(), Into::into),
+            Some(dirs) => {
+                std::env::split_paths(dirs).map(|d| d.join(&self.program)).find(|p| p.is_file()).map_or_else(|| self.program.clone(), Into::into)
+            }
             None => self.program.clone(),
         };
         let mut command = Command::new(&program);

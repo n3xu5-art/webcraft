@@ -118,11 +118,13 @@ pub fn parents(path: &str) -> Vec<String> {
     out
 }
 
+type Objects = BTreeMap<String, (Vec<u8>, i64)>;
+
 /// A store in memory, for tests and for trying a layout. Clones share the same files, so a test keeps one to look at what
 /// the host wrote while the host owns the other.
 #[derive(Clone, Debug, Default)]
 pub struct MemoryStore {
-    files: Arc<Mutex<BTreeMap<String, (Vec<u8>, i64)>>>,
+    files: Arc<Mutex<Objects>>,
     clock: Arc<Mutex<i64>>,
 }
 
@@ -149,7 +151,7 @@ impl MemoryStore {
         self.files.lock().ok().and_then(|f| f.get(path).map(|(b, _)| b.clone()))
     }
 
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, BTreeMap<String, (Vec<u8>, i64)>>, PublishError> {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Objects>, PublishError> {
         self.files.lock().map_err(|_| PublishError::new("The in-memory store was left broken by another thread."))
     }
 }

@@ -142,7 +142,15 @@ fn the_command_line_is_fixed_and_each_argument_is_separate() {
 fn hostile_settings_never_start_a_program() {
     let fake = Fake::new("hostile");
     let bad: Vec<HostRef> = vec![
-        HostRef::Sftp { id: "h1".into(), host: "-oProxyCommand=touch".into(), user: "me".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "-oProxyCommand=touch".into(),
+            user: "me".into(),
+            port: 22,
+            path: String::new(),
+            gate: false,
+            live_at_top: false,
+        },
         HostRef::Sftp { id: "h1".into(), host: "a b".into(), user: "me".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
         HostRef::Sftp { id: "h1".into(), host: "h;reboot".into(), user: "me".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
         HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "-x".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
@@ -178,7 +186,11 @@ fn putting_files_makes_folders_puts_to_a_temporary_name_and_renames() {
     let rest = &batch[4..];
     assert_eq!(rest.len(), 4, "{rest:?}");
     assert!(rest[0].starts_with("put f0 \"/srv/www/site/index.html.webcraft-tmp-"), "{}", rest[0]);
-    assert!(rest[1].starts_with("rename \"/srv/www/site/index.html.webcraft-tmp-") && rest[1].ends_with("\" \"/srv/www/site/index.html\""), "{}", rest[1]);
+    assert!(
+        rest[1].starts_with("rename \"/srv/www/site/index.html.webcraft-tmp-") && rest[1].ends_with("\" \"/srv/www/site/index.html\""),
+        "{}",
+        rest[1]
+    );
     assert!(rest[2].starts_with("put f1 \"/srv/www/site/css/it's b.css.webcraft-tmp-"), "{}", rest[2]);
     assert!(rest[3].ends_with("\" \"/srv/www/site/css/it's b.css\""), "{}", rest[3]);
     // The files sftp reads are in a private folder of their own, never a path from the site.
@@ -229,7 +241,15 @@ fn an_unknown_host_is_refused_with_the_line_to_run_in_a_terminal() {
     assert!(err.sentence().contains("ssh -p 2222 me@web.example.test"), "{err}");
     assert!(err.sentence().contains("Connect once in a terminal"), "{err}");
     // On the usual port the line has no -p.
-    let mut default_port = HostRef::Sftp { id: "h1".into(), host: "web.example.test".into(), user: "me".into(), port: 22, path: String::new(), gate: false, live_at_top: false };
+    let mut default_port = HostRef::Sftp {
+        id: "h1".into(),
+        host: "web.example.test".into(),
+        user: "me".into(),
+        port: 22,
+        path: String::new(),
+        gate: false,
+        live_at_top: false,
+    };
     let mut sftp = fake.sftp(&default_port);
     let err = sftp.exists("a").expect_err("unknown host");
     assert!(err.sentence().contains("ssh me@web.example.test") && !err.sentence().contains("-p "), "{err}");
@@ -352,7 +372,15 @@ fn the_real_sftp_publishes_a_site_to_a_local_server() {
     fs::write(root.join("theirs.txt"), "not WebCraft's").expect("theirs");
     let remote = root.display().to_string();
     let make = |top: bool| {
-        let h = HostRef::Sftp { id: "h1".into(), host: "localhost".into(), user: "me".into(), port: 22, path: remote.clone(), gate: false, live_at_top: top };
+        let h = HostRef::Sftp {
+            id: "h1".into(),
+            host: "localhost".into(),
+            user: "me".into(),
+            port: 22,
+            path: remote.clone(),
+            gate: false,
+            live_at_top: top,
+        };
         Sftp::new(&h).expect("settings").with_local_server(server.clone().into_os_string())
     };
     for top in [false, true] {

@@ -55,7 +55,10 @@ fn decode(text: &str) -> String {
     let mut out = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() + 1 && let Some(v) = text.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len() + 1
+            && let Some(v) = text.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
             out.push(v);
             i += 3;
         } else if bytes[i] == b'+' {
@@ -111,7 +114,18 @@ fn s3_server(state: Arc<Mutex<Objects>>) -> Server {
             if let Some(t) = token.as_deref() {
                 query.insert(0, ("continuation-token", t));
             }
-            rusty_s3::signing::sign(&at, rusty_s3::Method::Get, bucket.base_url().clone(), KEY_ID, SECRET, None, REGION, 300, query.into_iter(), std::iter::empty())
+            rusty_s3::signing::sign(
+                &at,
+                rusty_s3::Method::Get,
+                bucket.base_url().clone(),
+                KEY_ID,
+                SECRET,
+                None,
+                REGION,
+                300,
+                query.into_iter(),
+                std::iter::empty(),
+            )
         } else {
             match req.method.as_str() {
                 "GET" => bucket.get_object(Some(&credentials), &key).sign_with_time(Duration::from_secs(300), &at),
@@ -129,17 +143,23 @@ fn s3_server(state: Arc<Mutex<Objects>>) -> Server {
         if req.method == "GET" && req.param("list-type").is_some() {
             let prefix = decode(&req.param("prefix").unwrap_or_default());
             let max: usize = req.param("max-keys").and_then(|m| m.parse().ok()).unwrap_or(1000).min(3);
-            let start: usize = req.param("continuation-token").and_then(|t| decode(&t).strip_prefix("page-").and_then(|n| n.parse().ok())).unwrap_or(0);
+            let start: usize =
+                req.param("continuation-token").and_then(|t| decode(&t).strip_prefix("page-").and_then(|n| n.parse().ok())).unwrap_or(0);
             let all: Vec<(&String, &Vec<u8>)> = objects.keys.iter().filter(|(k, _)| k.starts_with(&prefix)).collect();
             let page: Vec<_> = all.iter().skip(start).take(max).collect();
             let more = start + max < all.len();
-            let mut body = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
+            let mut body =
+                String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
             body.push_str(&format!("<Name>{BUCKET}</Name><Prefix>{}</Prefix><IsTruncated>{more}</IsTruncated>", xml_escape(&prefix)));
             if more {
                 body.push_str(&format!("<NextContinuationToken>page-{}</NextContinuationToken>", start + max));
             }
             for (k, v) in page {
-                body.push_str(&format!("<Contents><Key>{}</Key><LastModified>2026-11-30T12:00:00.000Z</LastModified><Size>{}</Size></Contents>", xml_escape(k), v.len()));
+                body.push_str(&format!(
+                    "<Contents><Key>{}</Key><LastModified>2026-11-30T12:00:00.000Z</LastModified><Size>{}</Size></Contents>",
+                    xml_escape(k),
+                    v.len()
+                ));
             }
             body.push_str("</ListBucketResult>");
             return Resp::xml(200, &body);
@@ -200,8 +220,14 @@ fn a_site_is_published_with_signed_requests_and_the_secret_goes_nowhere() {
         {
             let objects = state.lock().expect("lock");
             assert_eq!(objects.keys.get(&format!("{live}index.html")).map(Vec::as_slice), Some(b"<h1>one</h1>".as_slice()));
-            assert!(objects.keys.contains_key(&format!("{live}pages/it's here & there.html")) && objects.keys.contains_key(&format!("{live}über.html")));
-            assert!(objects.keys.keys().all(|k| k.starts_with("sites/doug/")), "every key is under the prefix: {:?}", objects.keys.keys().collect::<Vec<_>>());
+            assert!(
+                objects.keys.contains_key(&format!("{live}pages/it's here & there.html")) && objects.keys.contains_key(&format!("{live}über.html"))
+            );
+            assert!(
+                objects.keys.keys().all(|k| k.starts_with("sites/doug/")),
+                "every key is under the prefix: {:?}",
+                objects.keys.keys().collect::<Vec<_>>()
+            );
         }
         let mut next = build("two");
         next.live.retain(|f| f.path != "über.html");
@@ -368,7 +394,10 @@ fn a_real_local_minio() {
         eprintln!("skipped: WEBCRAFT_TEST_S3_* is not set");
         return;
     };
-    assert!(["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|p| endpoint.starts_with(p)), "this check only talks to this computer");
+    assert!(
+        ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|p| endpoint.starts_with(p)),
+        "this check only talks to this computer"
+    );
     let h = HostRef::S3 {
         id: "h1".into(),
         endpoint,
