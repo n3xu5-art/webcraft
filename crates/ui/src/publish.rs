@@ -47,6 +47,9 @@ enum Kind {
     Sftp,
     WebDav,
     S3,
+    GitHub,
+    Forgejo,
+    Netlify,
     Cloudflare,
 }
 
@@ -76,6 +79,14 @@ pub(crate) struct ConnectDialog {
     s3_path_style: bool,
     s3_key: String,
     s3_secret: String,
+    /// A git host: the server (Forgejo or Gitea only), the owner, the repository, the branch and the folder of the repository the site is at the
+    /// top of. The access token (git and Netlify) is `token`, and Netlify's site is `netlify_site`.
+    git_base: String,
+    git_owner: String,
+    git_repo: String,
+    git_branch: String,
+    git_folder: String,
+    netlify_site: String,
     /// The live site is at the top of the folder (or prefix), with WebCraft's other parts under `_webcraft/`.
     live_at_top: bool,
     /// The first control has not had the keyboard yet.
@@ -217,6 +228,9 @@ fn describe(host: &HostRef) -> String {
         HostRef::Sftp { user, host, .. } => format!("{} {user}@{host}", tr("the SFTP server")),
         HostRef::WebDav { url, .. } => format!("{} {url}", tr("the WebDAV folder")),
         HostRef::S3 { bucket, .. } => format!("{} {bucket}", tr("the bucket")),
+        HostRef::GitHub { owner, repo, branch, .. } => format!("{} {owner}/{repo}, {} {branch}", tr("GitHub, the repository"), tr("branch")),
+        HostRef::Forgejo { base, owner, repo, branch, .. } => format!("{base}, {} {owner}/{repo}, {} {branch}", tr("the repository"), tr("branch")),
+        HostRef::Netlify { site, .. } => format!("{} {site}", tr("Netlify, the site")),
     }
 }
 
@@ -712,6 +726,12 @@ impl App {
             s3_path_style: false,
             s3_key: String::new(),
             s3_secret: String::new(),
+            git_base: "https://codeberg.org".to_owned(),
+            git_owner: String::new(),
+            git_repo: String::new(),
+            git_branch: "main".to_owned(),
+            git_folder: String::new(),
+            netlify_site: String::new(),
             live_at_top: false,
             fresh: true,
             tested: None,
@@ -764,6 +784,9 @@ impl App {
                     (Kind::Sftp, tr("A server over SFTP")),
                     (Kind::WebDav, tr("A WebDAV folder")),
                     (Kind::S3, tr("An S3-style bucket")),
+                    (Kind::GitHub, tr("A GitHub Pages branch")),
+                    (Kind::Forgejo, tr("A Forgejo or Gitea Pages branch")),
+                    (Kind::Netlify, tr("Netlify")),
                     (Kind::Cloudflare, tr("Cloudflare")),
                 ] {
                     let radio = ui.radio(dialog.kind == kind, label);
@@ -821,6 +844,52 @@ impl App {
                         ui.label(tr("The access key is kept in the keychain."));
                     }
                 }
+                Kind::GitHub | Kind::Forgejo => {
+                    if dialog.kind == Kind::GitHub {
+                        ui.label(tr(
+                            "A branch of a GitHub repository that GitHub Pages serves. Make a fine-grained personal access token (GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens) for this one repository only, with the permission Contents set to Read and write and nothing else. WebCraft keeps it in this computer's keychain and never shows it again.",
+                        ));
+                        ui.label(tr(
+                            "Turning on Pages is your job: in the repository's Settings, Pages, choose this branch. WebCraft changes no setting of the repository. Choose a private repository if your plan allows private Pages.",
+                        ));
+                    } else {
+                        ui.label(tr(
+                            "A branch of a repository on a Forgejo or Gitea server, such as Codeberg or your own. In the server's settings, Applications, make an access token that can read and write repositories. WebCraft keeps it in this computer's keychain and never shows it again.",
+                        ));
+                        ui.label(tr(
+                            "Turning on the server's pages is your job (on Codeberg, a branch named pages, or a pages repository); WebCraft changes no setting of the repository.",
+                        ));
+                        edited |= labelled(ui, tr("Server address"), &mut dialog.git_base, 360.0, None);
+                    }
+                    edited |= labelled(ui, tr("Owner"), &mut dialog.git_owner, 240.0, None);
+                    edited |= labelled(ui, tr("Repository"), &mut dialog.git_repo, 240.0, None);
+                    edited |= labelled(ui, tr("Branch"), &mut dialog.git_branch, 200.0, None);
+                    edited |= labelled(ui, tr("Folder in the repository (empty: the top)"), &mut dialog.git_folder, 240.0, None);
+                    let label = ui.label(tr("Access token"));
+                    let token = ui.add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0)).labelled_by(label.id);
+                    edited |= token.changed();
+                    if dialog.tested.is_some() {
+                        ui.label(tr("The token is kept in the keychain."));
+                    }
+                    ui.label(tr(
+                        "Every change WebCraft makes is one commit on this branch; it never force-pushes and never touches a file it didn't write, so a README or CNAME stays. Drafts are kept in the _webcraft folder of the same branch, so the same Pages site serves them: anyone with a draft's link can see it, and anyone who can read the repository can find it. Test the connection reads the branch and makes no commit.",
+                    ));
+                }
+                Kind::Netlify => {
+                    ui.label(tr(
+                        "Netlify's tokens can't be limited to one site: this token can do everything your Netlify account can. Make a separate Netlify account for this site and make the token there (User settings, Applications, Personal access tokens). WebCraft keeps it in this computer's keychain and never shows it again.",
+                    ));
+                    edited |= labelled(ui, tr("Site id or name"), &mut dialog.netlify_site, 300.0, None);
+                    let label = ui.label(tr("Access token"));
+                    let token = ui.add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0)).labelled_by(label.id);
+                    edited |= token.changed();
+                    if dialog.tested.is_some() {
+                        ui.label(tr("The token is kept in the keychain."));
+                    }
+                    ui.label(tr(
+                        "A draft is a Netlify deploy that isn't published, with its own address; anyone with the address can see it. Making a draft live replaces everything on the site with the draft's files. Netlify allows 3 deploys a minute and 100 a day, and a draft takes two.",
+                    ));
+                }
                 Kind::Cloudflare => {
                     ui.label(tr(
                         "In Cloudflare, make an API token for your account with these permissions: Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read. Paste it below. WebCraft keeps it in this computer's keychain and never shows it again.",
@@ -837,11 +906,11 @@ impl App {
                     }
                 }
             }
-            if dialog.kind != Kind::Cloudflare {
+            if !matches!(dialog.kind, Kind::Cloudflare | Kind::GitHub | Kind::Forgejo | Kind::Netlify) {
                 edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).changed();
                 let noun = match dialog.kind {
                     Kind::S3 => tr("bucket folder"),
-                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav => tr("folder"),
+                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav | Kind::GitHub | Kind::Forgejo | Kind::Netlify => tr("folder"),
                 };
                 ui.label(where_it_shows(dialog.live_at_top, noun, dialog.live_at_top || dialog.kind != Kind::Folder));
             }
@@ -914,6 +983,24 @@ impl App {
                         gate,
                         live_at_top: dialog.live_at_top,
                     },
+                    Kind::GitHub => Setup::GitHub {
+                        owner: dialog.git_owner.trim().to_owned(),
+                        repo: dialog.git_repo.trim().to_owned(),
+                        branch: dialog.git_branch.trim().to_owned(),
+                        folder: dialog.git_folder.trim().trim_matches('/').to_owned(),
+                        token: Secret::new(dialog.token.trim().to_owned()),
+                        gate,
+                    },
+                    Kind::Forgejo => Setup::Forgejo {
+                        base: dialog.git_base.trim().trim_end_matches('/').to_owned(),
+                        owner: dialog.git_owner.trim().to_owned(),
+                        repo: dialog.git_repo.trim().to_owned(),
+                        branch: dialog.git_branch.trim().to_owned(),
+                        folder: dialog.git_folder.trim().trim_matches('/').to_owned(),
+                        token: Secret::new(dialog.token.trim().to_owned()),
+                        gate,
+                    },
+                    Kind::Netlify => Setup::Netlify { site: dialog.netlify_site.trim().to_owned(), token: Secret::new(dialog.token.trim().to_owned()), gate },
                     Kind::Cloudflare => Setup::Cloudflare {
                         account: dialog.account.trim().to_owned(),
                         worker: dialog.worker.trim().to_owned(),

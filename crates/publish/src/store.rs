@@ -69,6 +69,16 @@ pub trait Store {
     /// Whether a file, or a folder with anything in it, is there.
     fn exists(&mut self, path: &str) -> Result<bool, PublishError>;
 
+    /// Says what the next write is for, in a sentence a person reads ("WebCraft: draft 3"), for a store that keeps a history of its
+    /// own (a git branch: it becomes the commit's message). Others ignore it. Whatever is said is used once, by the next write.
+    fn note(&mut self, _message: &str) {}
+    /// Checks, without writing anything, that the store can be read and written to, and says what it found. A store with nothing to
+    /// check beyond a write leaves the default, and [`crate::files::FilesHost::test`] writes a small file and removes it. A store that
+    /// would make a commit for each of those (a git branch) returns `Some` here, and the test makes no write at all.
+    fn check(&mut self) -> Result<Option<String>, PublishError> {
+        Ok(None)
+    }
+
     /// [`Store::put`] for each.
     fn put_many(&mut self, files: &[(String, Vec<u8>)]) -> Result<(), PublishError> {
         for (path, bytes) in files {

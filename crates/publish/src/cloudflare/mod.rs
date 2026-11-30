@@ -53,6 +53,11 @@ impl Endpoints {
         Endpoints { api: API.to_owned(), site: None, https_only: true }
     }
 
+    /// The stand-in server's address, for the hosts that take the same override (git and Netlify); `None` for the real services.
+    pub(crate) fn stand_in_base(&self) -> Option<&str> {
+        self.site.as_deref()
+    }
+
     /// A stand-in server on this machine (`127.0.0.1:port`): the API and the Worker's address are both it. Anything that
     /// isn't `http://127.0.0.1` or `http://localhost` is refused, so a test can't reach a real server by mistake.
     pub fn stand_in(base: &str) -> Result<Endpoints, PublishError> {

@@ -21,7 +21,7 @@ use webcraft_model::HostRef;
 
 use crate::PublishError;
 
-/// The Cloudflare API token.
+/// The Cloudflare API token, or a git host's or Netlify's access token.
 pub const TOKEN: &str = "token";
 /// The key the Worker's read endpoints want.
 pub const READ_KEY: &str = "readkey";
@@ -173,6 +173,7 @@ pub fn kept(host: &HostRef) -> Vec<&'static str> {
         }
         HostRef::S3 { .. } => out.extend([ACCESS_KEY, SECRET_KEY]),
         HostRef::Cloudflare { .. } => out.extend([TOKEN, READ_KEY, GATE]),
+        HostRef::GitHub { .. } | HostRef::Forgejo { .. } | HostRef::Netlify { .. } => out.push(TOKEN),
     }
     if host.has_gate() && !matches!(host, HostRef::Cloudflare { .. }) {
         out.push(GATE);

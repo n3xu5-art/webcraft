@@ -115,6 +115,9 @@ const FORMAT: &str = "webcraft-versions";
 pub struct FilesHost<S: Store> {
     store: S,
     layout: Layout,
+    /// The marker is not written yet: a host whose every write is a commit (a git branch) writes it with the first write, so
+    /// that connecting and testing change nothing on the host. See [`FilesHost::open_lazily`].
+    unmarked: Option<String>,
 }
 
 impl<S: Store> FilesHost<S> {
@@ -134,19 +137,55 @@ impl<S: Store> FilesHost<S> {
             }
         }
         store.put(&marker, format!("{id}\n").as_bytes())?;
-        Ok(FilesHost { store, layout })
+        Ok(FilesHost { store, layout, unmarked: None })
     }
 
     /// The host `id` on `store`: its marker must hold `id`. Anything else is refused before a file is touched.
     pub fn open_store(mut store: S, layout: Layout, id: &str) -> Result<FilesHost<S>, PublishError> {
         match read_marker(&mut store, layout)? {
-            Some(found) if found == id => Ok(FilesHost { store, layout }),
+            Some(found) if found == id => Ok(FilesHost { store, layout, unmarked: None }),
             _ => Err(PublishError::new(format!(
                 "This {} isn't connected to this site on this computer, so WebCraft won't write to it. Connect the host again and choose the {}.",
                 store.noun(),
                 store.noun()
             ))),
         }
+    }
+
+    /// The host `id` on a store where every write is a commit. A marker that is there must hold `id`, as in
+    /// [`FilesHost::open_store`]. A marker that is not there is allowed, after the same refusal as [`FilesHost::claim_store`] of a
+    /// base with a `_webcraft` or `live` folder of someone else's, and is written with the first write instead of now, so that
+    /// connecting and testing make no commit.
+    pub fn open_lazily(mut store: S, layout: Layout, id: &str) -> Result<FilesHost<S>, PublishError> {
+        match read_marker(&mut store, layout)? {
+            Some(found) if found == id => Ok(FilesHost { store, layout, unmarked: None }),
+            Some(_) => Err(PublishError::new(format!(
+                "This {} isn't connected to this site on this computer, so WebCraft won't write to it. Connect the host again and choose the {}.",
+                store.noun(),
+                store.noun()
+            ))),
+            None => {
+                let (theirs, what) = if layout.live_at_top { ("_webcraft", "\"_webcraft\" folder") } else { ("live", "\"live\" folder") };
+                if store.exists(theirs)? {
+                    return Err(PublishError::new(format!(
+                        "The {} already has a {what} that WebCraft didn't make. Choose an empty {}, or one WebCraft published to before.",
+                        store.noun(),
+                        store.noun()
+                    )));
+                }
+                Ok(FilesHost { store, layout, unmarked: Some(id.to_owned()) })
+            }
+        }
+    }
+
+    /// Writes the marker if it has not been written yet.
+    fn mark(&mut self) -> Result<(), PublishError> {
+        if let Some(id) = self.unmarked.clone() {
+            self.store.note("WebCraft: connect this site");
+            self.store.put(&marker_path(self.layout), format!("{id}\n").as_bytes())?;
+            self.unmarked = None;
+        }
+        Ok(())
     }
 
     /// The store under the host.
@@ -239,7 +278,8 @@ impl<S: Store> FilesHost<S> {
     }
 
     /// Makes the live site hold `files`, as the layout allows. See the module's documentation.
-    fn replace_live(&mut self, files: &[(String, Vec<u8>)], index: &mut Index) -> Result<(), PublishError> {
+    fn replace_live(&mut self, files: &[(String, Vec<u8>)], index: &mut Index, what: &str) -> Result<(), PublishError> {
+        let message = format!("WebCraft: {what}");
         for (path, bytes) in files {
             path_ok(path)?;
             if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
@@ -266,21 +306,26 @@ impl<S: Store> FilesHost<S> {
             // Write down what is about to be written first, so a failure part-way leaves nothing WebCraft can't own up to.
             let before: BTreeSet<String> = index.live_files.iter().cloned().collect();
             index.live_files = before.union(&new_paths).cloned().collect();
+            self.store.note(&message);
             self.write_index(index)?;
             let batch: Vec<(String, Vec<u8>)> = files.iter().map(|(p, b)| (format!("{live}{p}"), b.clone())).collect();
+            self.store.note(&message);
             self.store.put_many(&batch)?;
             let stale: Vec<String> = before.difference(&new_paths).cloned().collect();
+            self.store.note(&message);
             self.store.delete_many(&stale)?;
             index.live_files = new_paths.into_iter().collect();
             Ok(())
         } else {
             let batch: Vec<(String, Vec<u8>)> = files.iter().map(|(p, b)| (format!("{live}{p}"), b.clone())).collect();
+            self.store.note(&message);
             self.store.put_many(&batch)?;
             let existing = self.store.list("live")?;
             if let Some(link) = existing.iter().find(|l| l.link) {
                 return Err(PublishError::new(format!("{} is a link; WebCraft doesn't follow links.", link.path)));
             }
             let stale: Vec<String> = existing.into_iter().map(|l| l.path).filter(|p| !new_paths.contains(p)).collect();
+            self.store.note(&message);
             self.store.delete_many(&stale)
         }
     }
@@ -320,8 +365,14 @@ impl<S: Store> Host for FilesHost<S> {
 
     fn test(&mut self) -> Result<String, PublishError> {
         let index = self.read_index()?;
-        // A list, then a write and a delete of a small file in WebCraft's own part of the host.
+        let n = index.entries.len();
+        let holds = format!("It holds {n} {}.", if n == 1 { "draft or version" } else { "drafts or versions" });
+        // A list, then (unless the store says what it found without writing) a write and a delete of a small file in WebCraft's own
+        // part of the host.
         self.store.list(if self.layout.live_at_top { "_webcraft" } else { "drafts" })?;
+        if let Some(found) = self.store.check()? {
+            return Ok(format!("{found} {holds}"));
+        }
         let probe = format!("{}.webcraft-test", self.layout.meta());
         self.store.put(&probe, b"ok")?;
         if self.store.get(&probe)?.as_deref() != Some(b"ok".as_slice()) {
@@ -330,8 +381,7 @@ impl<S: Store> Host for FilesHost<S> {
         self.store
             .delete(&probe)
             .map_err(|e| PublishError::new(format!("The {} can be written to but a test file couldn't be removed: {e}", self.store.noun())))?;
-        let n = index.entries.len();
-        Ok(format!("The {} can be used. It holds {n} {}.", self.store.noun(), if n == 1 { "draft or version" } else { "drafts or versions" }))
+        Ok(format!("The {} can be used. {holds}", self.store.noun()))
     }
 
     fn draft(&mut self, build: &DraftBuild) -> Result<Draft, PublishError> {
@@ -353,10 +403,14 @@ impl<S: Store> Host for FilesHost<S> {
         if self.store.exists(&draft_dir)? || self.store.exists(&staged_dir)? {
             return Err(PublishError::new(format!("The {} already has a draft {n} that isn't in its list. Move it away first.", self.store.noun())));
         }
+        self.mark()?;
+        self.store.note(&format!("WebCraft: draft {n}"));
         self.put_tree(&staged_dir, &build.live)?;
+        self.store.note(&format!("WebCraft: draft {n}"));
         self.put_tree(&draft_dir, &build.review)?;
         index.next = n + 1;
         index.entries.push(entry);
+        self.store.note(&format!("WebCraft: draft {n}"));
         self.write_index(&index)?;
         Ok(Draft { id: n.to_string(), label: n.to_string(), url: self.store.address(&format!("{draft_dir}/index.html")) })
     }
@@ -420,6 +474,7 @@ impl<S: Store> Approve for FilesHost<S> {
         let noun = self.store.noun();
         let n = FilesHost::<S>::number(draft_id, noun)?;
         let mut index = self.read_index()?;
+        self.mark()?;
         let Some(folder) = FilesHost::<S>::entry_folder(&index, n) else {
             return Err(PublishError::new(format!("The {noun} has no draft {n}.")));
         };
@@ -432,21 +487,24 @@ impl<S: Store> Approve for FilesHost<S> {
         let kept = format!("{}versions/{n}", self.layout.meta());
         if !self.store.exists(&kept)? {
             let batch: Vec<(String, Vec<u8>)> = files.iter().map(|(p, b)| (format!("{kept}/{p}"), b.clone())).collect();
+            self.store.note(&format!("WebCraft: keep draft {n} as a version"));
             self.store.put_many(&batch)?;
         }
-        self.replace_live(&files, &mut index)?;
+        self.replace_live(&files, &mut index, &format!("make draft {n} live"))?;
         index.live = Some(n);
         if let Some(entry) = index.entries.iter_mut().find(|e| e.id == n)
             && entry.was_live.is_none()
         {
             entry.was_live = Some(now_rfc3339());
         }
+        self.store.note(&format!("WebCraft: draft {n} is live"));
         self.write_index(&index)
     }
 
     fn restore(&mut self, version_id: &str) -> Result<(), PublishError> {
         let n = FilesHost::<S>::number(version_id, self.store.noun())?;
         let mut index = self.read_index()?;
+        self.mark()?;
         if !index.entries.iter().any(|e| e.id == n && e.was_live.is_some()) {
             return Err(PublishError::new(format!("Version {n} was never live, so there is nothing to put back. Make the draft live instead.")));
         }
@@ -455,8 +513,9 @@ impl<S: Store> Approve for FilesHost<S> {
         if files.is_empty() {
             return Err(PublishError::new(format!("Version {n} has no files; it can't be put back.")));
         }
-        self.replace_live(&files, &mut index)?;
+        self.replace_live(&files, &mut index, &format!("put version {n} back"))?;
         index.live = Some(n);
+        self.store.note(&format!("WebCraft: put version {n} back"));
         self.write_index(&index)
     }
 }

@@ -12,6 +12,15 @@ use crate::PublishError;
 pub(crate) struct Reply {
     pub status: u16,
     pub body: Vec<u8>,
+    /// The few headers a caller reads (lowercase names): `retry-after` and the rate-limit ones.
+    pub headers: Vec<(String, String)>,
+}
+
+impl Reply {
+    /// A header's value, by lowercase name.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    }
 }
 
 pub(crate) struct Web {
@@ -47,8 +56,14 @@ impl Web {
         let request = builder.body(body.map(<[u8]>::to_vec).unwrap_or_default()).map_err(|e| fail(e.to_string()))?;
         let response = self.agent.run(request).map_err(|e| fail(e.to_string()))?;
         let status = response.status().as_u16();
+        let headers: Vec<(String, String)> = ["retry-after", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-limit"]
+            .iter()
+            .filter_map(|name| {
+                response.headers().get(*name).and_then(|v| v.to_str().ok()).map(|v| ((*name).to_owned(), v.chars().take(64).collect::<String>()))
+            })
+            .collect();
         let body = response.into_body().with_config().limit(*cap).read_to_vec().map_err(|e| fail(e.to_string()))?;
-        Ok(Reply { status, body })
+        Ok(Reply { status, body, headers })
     }
 }
 

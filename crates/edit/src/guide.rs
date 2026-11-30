@@ -192,6 +192,9 @@ fn host_words(host: &HostRef) -> String {
         HostRef::Sftp { .. } => "a server the designer signs in to over SFTP".to_owned(),
         HostRef::WebDav { .. } => "a WebDAV folder on a web server".to_owned(),
         HostRef::S3 { .. } => "a storage bucket".to_owned(),
+        HostRef::GitHub { .. } => "a branch of a GitHub repository that GitHub Pages serves".to_owned(),
+        HostRef::Forgejo { .. } => "a branch of a repository on a Forgejo or Gitea server".to_owned(),
+        HostRef::Netlify { .. } => "a Netlify site".to_owned(),
         HostRef::Cloudflare { worker, .. } => format!("Cloudflare, as the site called {}", plain(worker)),
     }
 }

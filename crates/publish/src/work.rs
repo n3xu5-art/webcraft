@@ -20,12 +20,16 @@ pub fn open(host: &HostRef, store: &dyn TokenStore, endpoints: Option<cloudflare
         HostRef::Cloudflare { .. } => {
             Ok(Box::new(cloudflare::Cloudflare::open(host, store, endpoints.unwrap_or_else(cloudflare::Endpoints::cloudflare))?))
         }
-        _ => files_host(host, store, false),
+        HostRef::Netlify { .. } => {
+            let token = secrets::need(store, host, secrets::TOKEN)?;
+            Ok(Box::new(crate::netlify::open(host, token, endpoints.as_ref())?))
+        }
+        _ => files_host(host, store, false, endpoints.as_ref()),
     }
 }
 
 /// The host that holds files, opened (its marker must name it) or claimed (its marker is written, as Connect does once).
-fn files_host(host: &HostRef, store: &dyn TokenStore, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
+fn files_host(host: &HostRef, store: &dyn TokenStore, claim: bool, endpoints: Option<&cloudflare::Endpoints>) -> Result<Box<dyn Approve>, PublishError> {
     fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
         Ok(if claim { Box::new(FilesHost::claim_store(files, layout, id)?) } else { Box::new(FilesHost::open_store(files, layout, id)?) })
     }
@@ -44,7 +48,16 @@ fn files_host(host: &HostRef, store: &dyn TokenStore, claim: bool) -> Result<Box
             let secret = secrets::need(store, host, secrets::SECRET_KEY)?;
             make(S3::new(host, &key, &secret)?, Layout::for_remote(top), id, claim)
         }
-        HostRef::Cloudflare { .. } => Err(PublishError::new("That host doesn't hold files.")),
+        // A branch: every write is a commit, so the marker is written with the first write (connecting and testing commit nothing).
+        HostRef::GitHub { .. } => {
+            let token = secrets::need(store, host, secrets::TOKEN)?;
+            Ok(Box::new(FilesHost::open_lazily(crate::github::open(host, token, endpoints)?, Layout::for_remote(true), id)?))
+        }
+        HostRef::Forgejo { .. } => {
+            let token = secrets::need(store, host, secrets::TOKEN)?;
+            Ok(Box::new(FilesHost::open_lazily(crate::forgejo::open(host, token)?, Layout::for_remote(true), id)?))
+        }
+        HostRef::Cloudflare { .. } | HostRef::Netlify { .. } => Err(PublishError::new("That host doesn't hold files.")),
     }
 }
 
@@ -84,6 +97,32 @@ pub enum Setup {
         gate: Option<Secret>,
         live_at_top: bool,
     },
+    /// A branch of a GitHub repository that GitHub Pages serves. `token` is a fine-grained personal access token with
+    /// Contents: Read and write on that repository.
+    GitHub {
+        owner: String,
+        repo: String,
+        branch: String,
+        folder: String,
+        token: Secret,
+        gate: Option<Secret>,
+    },
+    /// A branch of a repository on a Forgejo or Gitea server (Codeberg, or one's own).
+    Forgejo {
+        base: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        folder: String,
+        token: Secret,
+        gate: Option<Secret>,
+    },
+    /// A Netlify site, with a personal access token.
+    Netlify {
+        site: String,
+        token: Secret,
+        gate: Option<Secret>,
+    },
     /// An S3-compatible bucket.
     S3 {
         endpoint: String,
@@ -101,9 +140,15 @@ pub enum Setup {
 /// What a host can do, from its settings alone (nothing is asked of the host).
 pub fn capabilities_of(host: &HostRef) -> crate::Can {
     match host {
-        HostRef::Folder { .. } | HostRef::Cloudflare { .. } | HostRef::Sftp { .. } | HostRef::WebDav { .. } | HostRef::S3 { .. } => {
-            crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true }
-        }
+        HostRef::Folder { .. }
+        | HostRef::Cloudflare { .. }
+        | HostRef::Sftp { .. }
+        | HostRef::WebDav { .. }
+        | HostRef::S3 { .. }
+        | HostRef::GitHub { .. }
+        | HostRef::Forgejo { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true },
+        // Netlify keeps no notes of its own: a reader's draft saves a notes file.
+        HostRef::Netlify { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: false },
     }
 }
 
@@ -191,7 +236,7 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                     let host = HostRef::Folder { id: id.clone(), path: path.clone(), gate: gate.is_some(), live_at_top };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     // The person chose this folder: it is marked as this host's, and only then written to.
-                    files_host(&host, store, true)?;
+                    files_host(&host, store, true, None)?;
                     if let Some(gate) = gate {
                         secrets::put(store, &host, secrets::GATE, &gate)?;
                     }
@@ -217,6 +262,24 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     keep(store, &host, &[(secrets::PASSWORD, password.as_ref()), (secrets::GATE, gate.as_ref())])?;
                     claim_kept(&host, store)?;
+                    host
+                }
+                Setup::GitHub { owner, repo, branch, folder, token, gate } => {
+                    let gate = gate.filter(|g| !g.is_empty());
+                    let host = HostRef::GitHub { id: secrets::new_host_id()?, owner, repo, branch, folder, gate: gate.is_some() };
+                    kept_token(store, &host, token, gate.as_ref())?;
+                    host
+                }
+                Setup::Forgejo { base, owner, repo, branch, folder, token, gate } => {
+                    let gate = gate.filter(|g| !g.is_empty());
+                    let host = HostRef::Forgejo { id: secrets::new_host_id()?, base, owner, repo, branch, folder, gate: gate.is_some() };
+                    kept_token(store, &host, token, gate.as_ref())?;
+                    host
+                }
+                Setup::Netlify { site, token, gate } => {
+                    let gate = gate.filter(|g| !g.is_empty());
+                    let host = HostRef::Netlify { id: secrets::new_host_id()?, site, gate: gate.is_some() };
+                    kept_token(store, &host, token, gate.as_ref())?;
                     host
                 }
                 Setup::S3 { endpoint, region, bucket, prefix, path_style, key_id, secret, gate, live_at_top } => {
@@ -289,9 +352,20 @@ fn keep(store: &dyn TokenStore, host: &HostRef, secrets_in: &[(&str, Option<&Sec
     Ok(())
 }
 
+/// Checks a git host's or Netlify's settings and keeps its token (and shared word). Nothing is sent to the service: the test that
+/// follows reads the branch or the site, and a host that fails it is forgotten again. A branch is not claimed here (no commit):
+/// its marker is written with the first draft.
+fn kept_token(store: &dyn TokenStore, host: &HostRef, token: Secret, gate: Option<&Secret>) -> Result<(), PublishError> {
+    webcraft_model::host_ref_ok(host).map_err(|e| PublishError::new(e.to_string()))?;
+    if token.expose().trim().is_empty() {
+        return Err(PublishError::new("Type the access token first."));
+    }
+    keep(store, host, &[(secrets::TOKEN, Some(&token)), (secrets::GATE, gate)])
+}
+
 /// Claims the host's base (writes its marker) once its secrets are kept; if that fails the secrets go again.
 fn claim_kept(host: &HostRef, store: &dyn TokenStore) -> Result<(), PublishError> {
-    files_host(host, store, true).map(|_| ()).inspect_err(|_| {
+    files_host(host, store, true, None).map(|_| ()).inspect_err(|_| {
         let _ = secrets::forget(store, host);
     })
 }

@@ -16,9 +16,14 @@
 //! `craft-suite-account`'s [`TokenStore`] and [`Secret`] and nowhere else: see [`secrets`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod api;
 pub mod cloudflare;
 pub mod files;
 pub mod folder;
+pub mod forgejo;
+pub mod git;
+pub mod github;
+pub mod netlify;
 pub mod notes;
 pub mod s3;
 pub mod secrets;
