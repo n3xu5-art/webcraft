@@ -3723,7 +3723,7 @@ client's words.
   and ask to publish, then approved it with a click.
 - Agent control is turned back off afterwards.
 
-### WC-16f1: more hosts that hold files: SFTP, WebDAV and S3-style buckets, on one shared layout · Sonnet (the `Store` layout, the SFTP command handling and the S3 signing reviewed by the strongest model)
+### WC-16f1: more hosts that hold files: SFTP, WebDAV and S3-style buckets, on one shared layout · Sonnet (the `Store` layout, the SFTP command handling and the S3 signing reviewed by the strongest model) · **done** (`53f5b87`; the real-sftp check against a local sftp-server passed; the folder provider, rebuilt on `FilesHost`, made a draft live in the real editor; WebDAV and S3 tested against stand-ins only (no local WebDAV server or MinIO here)). **Follow-ups:** in the Publish area, Enter on a version row didn't open the confirmation for me ("Cancelled."), check the keyboard path; the empty Publish line still says "a folder, or Cloudflare"; the folder's help says drafts get a random name, which only non-folder hosts and live-at-top folders do; `rusty-s3` brings a second sha2/hmac (0.11 beside 0.10)
 
 `docs/design.md` §14.5, "then as many as can be added": Nova wants the widest range of hosts. Most hosts just hold
 files, so they share the folder provider's way of working, under one interface.
