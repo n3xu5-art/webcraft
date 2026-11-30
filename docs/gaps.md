@@ -3606,6 +3606,123 @@ host that syncs a folder) and Cloudflare. n3xu5 is WC-16g; the client's simple m
   older version back, and get notes.
 - The stand-in Cloudflare tests pass. The real Cloudflare check waits for Nova's go and a token she gives.
 
+### WC-16e: handing over, simple mode, and the client's Claude · Sonnet (the agent tools and anything near `designer` or promote reviewed by the strongest model; the reviewer drives simple mode and an agent in the real editor)
+
+`docs/design.md` §14.6: the designer hands a site over, and the client keeps it up with their own Claude (Claude
+Desktop with WebCraft beside it, `webcraft-cli mcp` to the open window, WC-11b). WC-16a built roles and handover in
+the core crates only; this is their editor side, simple mode, the site guide, and tools an agent uses in the
+client's words.
+
+**Before you start:** re-read the queue row, and claim it if no one has.
+
+**Decided here:**
+- **The designer's side** is in the editor:
+  - **Roles:** Properties gains "Who may change this", with the choices "Anyone", "Words and pictures only" and
+    "Locked" (`SetRole` with `designer: true`). Colours (and fonts, where they have a role) get the same choice.
+  - **Handing over:** **Site → Hand over…** turns handover on. It shows what the client will be able to change,
+    then writes the guide (below) beside the site file.
+  - **Taking back:** **Site → Take back the design** turns it off.
+  - **The designer's flag:** both are built by the window's own code, the only code that may set `designer`.
+    Neither is reachable by MCP or the CLI (WC-16a's rule holds, and is tested again here).
+- **Two optional, plain-text site fields,** in the schema:
+  - `Site.designer: Option<String>`, who to ask, as the designer wants it said ("Nova, nova@…"), up to 300
+    characters;
+  - `Site.handover_note: Option<String>`, the designer's own words to the client, up to 4,000 characters.
+
+  Agents may read both and never write either; the commands that set them carry the `designer` flag.
+- **The site guide, `SITE-GUIDE.md`,** is generated from the site, so it never goes stale:
+  - what the site is (name, pages and their titles);
+  - what may be changed, page by page, in words ("the words and pictures of the Hero section");
+  - what is locked;
+  - the brand's colours (name and value) and fonts;
+  - who to ask (`designer`);
+  - the designer's note;
+  - how to publish (the connected host, in words, and "you approve every change before it goes live");
+  - a short section addressed to the client's Claude: use WebCraft's tools, change only what the guide allows,
+    always make a draft and ask the person, never try to unlock anything.
+
+  "Hand over…" writes it. The MCP server serves it as the resource `webcraft://site-guide` (the first MCP
+  resource), and the tool `site_guide` returns it too, for clients without resources.
+- **Simple mode** is a View setting, kept per computer. It turns on by itself when a handed-over site opens, and
+  can be turned off.
+  - **What it shows:** Pages, the canvas, a Properties area cut to the element's words, picture (with alt text)
+    and link, Notes, and Publish.
+  - **Draft and approval:** Publish keeps "Make a draft" and the approval of drafts.
+  - **What it hides:** Layers, Code, Problems, layout, size and style properties, Insert, and the designer's
+    menus. View → Simple mode turns it off.
+  - **What it says:** a line at the top: "You can change words, pictures and links. The design stays as
+    <designer> made it."
+- **Agent tools in the client's terms** (window tools, WC-11b), alongside the existing ones:
+  - `pages`: the pages, and on each one the sections and their elements, as visible text, a layer name, a path,
+    what kind of thing it is (heading, paragraph, picture, link, button) and whether it may be changed;
+  - `find { text }`: elements whose visible text contains `text`, case-insensitive, on any page;
+  - `change_text { path, text }`: the element's words (`SetText`); for a link, `{ path, text?, href? }`;
+  - `replace_picture { path }`: opens a picture chooser **for the person** in the window, then sets the image's
+    source and keeps its alt text, or asks for new alt text in the same dialog. An agent never names a file,
+    which stays WC-11c's.
+  - `add_section_like { path }`: copies a section (`Duplicate`) and selects the copy;
+  - `make_draft`: as the Publish button does; it returns the link;
+  - `ask_to_publish { draft? }`: shows the person the same confirmation the Make live button does, prefixed
+    "Claude asks:", and returns at once with `asked`. `publish_status` then says `waiting`, `approved` or
+    `declined`.
+  - `ask_to_put_back { version }`: the same for an older version;
+  - `versions`;
+  - `site_guide`.
+
+  Every result carries a plain sentence for the person. Every change goes through `Document::apply` with
+  `designer: false`, so a locked part refuses with WC-16a's sentence. No tool promotes, restores, sets a role,
+  hands over or takes back.
+
+1. **The model and schema:** `designer` and `handover_note`, their commands with the `designer` flag, limits and
+   tests, and the schema re-blessed.
+2. **The designer's UI:** the role choice in Properties for elements and colours, Hand over… and Take back the
+   design, as above.
+   - **Hand over…** is a dialog that lists what stays changeable and what is locked, with fields for "who to ask"
+     and the note.
+   - **The locks' look:** a locked element shows a small padlock on the canvas when simple mode is on, and its
+     properties are greyed out with the reason.
+3. **The site guide:** a generator in `crates/edit` (or a module beside handover), as Markdown, from the site
+   alone. It has a golden test for a sample handed-over site. "Hand over…" writes it beside the `.webcraft` file
+   through `Files`, never over a file of another name, and replaces only its own `SITE-GUIDE.md`.
+4. **Simple mode:** a View toggle, with the preference and the automatic switch-on. Kittests by keyboard: what
+   is shown and hidden, the top line, and F6 visiting only the shown areas.
+5. **Agent tools:** as above, in `control.rs`'s tool list, with their schemas in `crates/mcp`, and the resource
+   in `webcraft-cli mcp`.
+   - `ask_to_publish` and `ask_to_put_back` raise the existing confirmation, with "Claude asks:", focus on
+     Cancel, and Esc declining. They never change anything themselves.
+   - While a confirmation is open, a second ask is refused: "The person is still deciding about the last one."
+6. **A guide for people, `docs/guides/claude-desktop.md`:** plain, numbered steps for adding WebCraft to the
+   Claude desktop app (the connector's command, and where Claude Desktop keeps its settings on Windows, macOS and
+   Linux), turning on "Let agents use this window" in WebCraft's Preferences, and what to say to Claude first
+   ("Read the site guide and help me change the opening hours"). No secret or personal detail.
+   - Check Claude Desktop's current documentation for how local MCP servers are added; don't recall it.
+7. **Tests:**
+   - the model fields and their limits;
+   - each new command refused without `designer`;
+   - the guide's golden;
+   - simple mode kittests;
+   - **each agent tool through `App::control`:** changes, refusals on locked parts with the sentence, `find`
+     across pages, `replace_picture` opening the chooser (with the test fake), and `ask_to_publish` raising the
+     confirmation and reporting `approved` after a keyboard Enter on the confirm button and `declined` after Esc;
+   - **a sweep** proving no tool or argument reaches promote, restore, `SetRole`, handover or the designer
+     fields;
+   - the MCP resource read through `webcraft-cli mcp`.
+
+**Don't:**
+- let any agent path set `designer`, promote, restore, or name a file;
+- add a second way to apply changes (every tool goes through `Document::apply`);
+- write the guide anywhere but beside the site file;
+- change what designers see when simple mode is off;
+- change any export golden.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- The reviewer has read every line of the agent tools and the designer paths.
+- In the real editor, the reviewer has locked a section, handed the site over and read `SITE-GUIDE.md`, then had
+  an agent through `webcraft-cli mcp` find and change some words, be refused on the locked section, make a draft
+  and ask to publish, then approved it with a click.
+- Agent control is turned back off afterwards.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
