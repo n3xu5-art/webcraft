@@ -8,7 +8,8 @@
 //! - [`Approve`] is what only the editor window's confirmed button calls: go live, and put an earlier version back.
 //!   Nothing outside `webcraft-ui` names it: `webcraft-cli` and `webcraft-mcp` are tested not to.
 //!
-//! Two providers: [`folder`] (any host that syncs a folder) and [`cloudflare`] (one Worker for the site). A provider says
+//! Providers: [`cloudflare`] (one Worker for the site) and the hosts that just hold files, which share [`files::FilesHost`] over a
+//! [`store::Store`]: [`folder`] (any host that syncs a folder), [`sftp`], [`webdav`] and [`s3`]. A provider says
 //! what it can do ([`Can`]) and the editor offers only that.
 //!
 //! This crate does network and keychain work, which `export` and `edit` must never do. Secrets go through
@@ -16,9 +17,15 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod cloudflare;
+pub mod files;
 pub mod folder;
 pub mod notes;
+pub mod s3;
 pub mod secrets;
+pub mod sftp;
+pub mod store;
+mod web;
+pub mod webdav;
 mod work;
 
 use std::fmt;

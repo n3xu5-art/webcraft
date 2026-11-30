@@ -283,9 +283,50 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 "description": "Where the site is published, with the settings that are not secret. Never a credential: those are in the keychain.",
                 "oneOf": [
                     obj(
-                        json!({"provider": {"const": "folder"}, "id": host_id(), "path": string("The folder, 1 to 4096 characters with no control characters."), "gate": boolean("Whether a shared word for the draft is kept in the keychain (never the word itself). Left out or false: none is kept.")}),
+                        json!({"provider": {"const": "folder"}, "id": host_id(), "path": string("The folder, 1 to 4096 characters with no control characters."), "gate": boolean("Whether a shared word for the draft is kept in the keychain (never the word itself). Left out or false: none is kept."), "liveAtTop": boolean("The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.")}),
                         &["provider", "id", "path"],
                         "A folder (any host that syncs a folder).",
+                    ),
+                    obj(
+                        json!({
+                            "provider": {"const": "sftp"},
+                            "id": host_id(),
+                            "host": string("The server's name or address: letters, digits, . - _ and :, at most 253, not starting with -."),
+                            "user": string("The user name: letters, digits, . - and _, not starting with -."),
+                            "port": json!({"type": "integer", "minimum": 1, "maximum": 65535, "description": "The SSH port. Left out: 22."}),
+                            "path": string("The folder on the server, at most 1024 characters, no .. and not starting with -. Left out or empty: the login folder."),
+                            "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept."),
+                            "liveAtTop": boolean("The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.")
+                        }),
+                        &["provider", "id", "host", "user"],
+                        "A folder on a server, reached with the computer's own sftp program and the person's own SSH keys. No secret is kept.",
+                    ),
+                    obj(
+                        json!({
+                            "provider": {"const": "webdav"},
+                            "id": host_id(),
+                            "url": string("The folder's address: https://, or http:// only to this computer. No user name, spaces, ? or #."),
+                            "user": string("The user name for Basic authentication; the password is in the keychain. Left out or empty: none."),
+                            "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept."),
+                            "liveAtTop": boolean("The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.")
+                        }),
+                        &["provider", "id", "url"],
+                        "A folder on a WebDAV server.",
+                    ),
+                    obj(
+                        json!({
+                            "provider": {"const": "s3"},
+                            "id": host_id(),
+                            "endpoint": string("The service's address, such as https://s3.example.com, with no folder after it."),
+                            "region": string("1 to 64 characters of a-z, 0-9 and -."),
+                            "bucket": string("3 to 63 characters of a-z, 0-9, - and ., not starting or ending with - or .."),
+                            "prefix": string("A key prefix inside the bucket, at most 1024 characters, no .., no // and not starting with /. Left out or empty: the top of the bucket."),
+                            "pathStyle": boolean("Address the bucket in the path (endpoint/bucket/key) rather than the host name (bucket.endpoint/key). Left out or false: the host name."),
+                            "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept."),
+                            "liveAtTop": boolean("The live site is at the prefix itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is under live/.")
+                        }),
+                        &["provider", "id", "endpoint", "region", "bucket"],
+                        "An S3-compatible bucket. The access key id and secret are in the keychain.",
                     ),
                     obj(
                         json!({

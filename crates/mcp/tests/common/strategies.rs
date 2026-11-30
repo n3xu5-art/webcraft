@@ -195,7 +195,48 @@ fn theme() -> impl Strategy<Value = Theme> {
 /// A host with settings that pass `host_ref_ok`.
 fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
     prop_oneof![
-        ("[a-z0-9-]{1,64}", "[a-zA-Z0-9/._ -]{1,80}", any::<bool>()).prop_map(|(id, path, gate)| webcraft_model::HostRef::Folder { id, path, gate }),
+        ("[a-z0-9-]{1,64}", "[a-zA-Z0-9/._ -]{1,80}", any::<bool>(), any::<bool>())
+            .prop_map(|(id, path, gate, live_at_top)| webcraft_model::HostRef::Folder { id, path, gate, live_at_top }),
+        (
+            "[a-z0-9-]{1,64}",
+            "[a-z0-9][a-z0-9.-]{0,40}",
+            "[a-z][a-z0-9._-]{0,20}",
+            1u16..=65535,
+            "[a-zA-Z0-9/._ ][a-zA-Z0-9/._ -]{0,40}",
+            any::<bool>(),
+            any::<bool>()
+        )
+            .prop_map(|(id, host, user, port, path, gate, live_at_top)| webcraft_model::HostRef::Sftp {
+                id,
+                host,
+                user,
+                port,
+                path,
+                gate,
+                live_at_top
+            }),
+        ("[a-z0-9-]{1,64}", "https://[a-z0-9.]{1,30}/[a-z0-9/]{0,20}", "[a-z0-9._-]{0,20}", any::<bool>(), any::<bool>())
+            .prop_map(|(id, url, user, gate, live_at_top)| webcraft_model::HostRef::WebDav { id, url, user, gate, live_at_top }),
+        (
+            "[a-z0-9-]{1,64}",
+            "https://[a-z0-9.]{1,30}",
+            "[a-z0-9-]{1,20}",
+            "[a-z0-9][a-z0-9-]{1,20}[a-z0-9]",
+            "([a-z0-9._-]{1,10}/){0,3}[a-z0-9._-]{0,10}",
+            any::<bool>(),
+            any::<bool>(),
+            any::<bool>(),
+        )
+            .prop_map(|(id, endpoint, region, bucket, prefix, path_style, gate, live_at_top)| webcraft_model::HostRef::S3 {
+                id,
+                endpoint,
+                region,
+                bucket,
+                prefix,
+                path_style,
+                gate,
+                live_at_top,
+            }),
         ("[a-z0-9-]{1,64}", "[a-f0-9]{32}", "[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?")
             .prop_map(|(id, account, worker)| webcraft_model::HostRef::Cloudflare { id, account, worker }),
     ]

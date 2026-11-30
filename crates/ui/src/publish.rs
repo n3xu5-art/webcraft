@@ -44,6 +44,9 @@ enum Job {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Folder,
+    Sftp,
+    WebDav,
+    S3,
     Cloudflare,
 }
 
@@ -56,6 +59,25 @@ pub(crate) struct ConnectDialog {
     /// Typed into a password field. Cleared, and scrubbed, once it has gone to the keychain.
     token: String,
     gate: String,
+    /// SFTP: the server, the user name, the port (as typed) and the folder on the server.
+    sftp_host: String,
+    sftp_user: String,
+    sftp_port: String,
+    sftp_path: String,
+    /// WebDAV: the folder's address, the user name and the password (scrubbed like the token).
+    dav_url: String,
+    dav_user: String,
+    dav_password: String,
+    /// S3: the service, the region, the bucket, the key prefix, path-style addressing, the access key id and the secret.
+    s3_endpoint: String,
+    s3_region: String,
+    s3_bucket: String,
+    s3_prefix: String,
+    s3_path_style: bool,
+    s3_key: String,
+    s3_secret: String,
+    /// The live site is at the top of the folder (or prefix), with WebCraft's other parts under `_webcraft/`.
+    live_at_top: bool,
     /// The first control has not had the keyboard yet.
     fresh: bool,
     /// The host that passed the test and is waiting to be kept (its secrets are in the keychain already).
@@ -64,6 +86,53 @@ pub(crate) struct ConnectDialog {
     result: Option<(bool, String)>,
     /// A test is running.
     testing: bool,
+}
+
+impl ConnectDialog {
+    /// Overwrites every typed secret and empties it.
+    fn scrub_all(&mut self) {
+        scrub(&mut self.token);
+        scrub(&mut self.gate);
+        scrub(&mut self.dav_password);
+        scrub(&mut self.s3_key);
+        scrub(&mut self.s3_secret);
+    }
+}
+
+/// The ids of the password fields, so their undo history can be dropped too.
+fn secret_field_ids() -> [Id; 3] {
+    [Id::unique("webcraft-publish-dav-password"), Id::unique("webcraft-publish-s3-key"), Id::unique("webcraft-publish-s3-secret")]
+}
+
+/// A labelled one-line field; its label is its accessible name. Returns whether it changed.
+fn labelled(ui: &mut Ui, label: &str, value: &mut String, width: f32, secret: Option<Id>) -> bool {
+    let label = ui.label(label);
+    let mut edit = TextEdit::singleline(value).desired_width(width);
+    if let Some(id) = secret {
+        edit = edit.id(id).password(true);
+    }
+    ui.add(edit).labelled_by(label.id).changed()
+}
+
+/// Which address shows the site and which shows drafts, in words.
+fn where_it_shows(top: bool, noun: &str) -> String {
+    if top {
+        format!(
+            "{} {noun} {}",
+            tr("The address of the"),
+            tr(
+                "itself shows the site. Drafts and earlier versions are kept in its _webcraft folder: a draft's link has a random name in it, and anyone you give the link to can see the draft."
+            ),
+        )
+    } else {
+        format!(
+            "{} {noun} {}",
+            tr("The web address of the"),
+            tr(
+                "shows the site at its live folder, and drafts at drafts/<number>-<random name>. A draft is only as private as its link: anyone you give it to can see it."
+            ),
+        )
+    }
 }
 
 /// What needs a yes first.
@@ -145,6 +214,9 @@ fn describe(host: &HostRef) -> String {
     match host {
         HostRef::Folder { path, .. } => format!("{} {path}", tr("the folder")),
         HostRef::Cloudflare { worker, .. } => format!("{} {worker}", tr("Cloudflare, Worker")),
+        HostRef::Sftp { user, host, .. } => format!("{} {user}@{host}", tr("the SFTP server")),
+        HostRef::WebDav { url, .. } => format!("{} {url}", tr("the WebDAV folder")),
+        HostRef::S3 { bucket, .. } => format!("{} {bucket}", tr("the bucket")),
     }
 }
 
@@ -533,9 +605,9 @@ impl App {
                 });
             }
             self.versions_list(ui, &ctx, can);
-            if matches!(host, HostRef::Folder { .. }) {
+            if !matches!(host, HostRef::Cloudflare { .. }) {
                 ui.label(tr(
-                    "A folder takes no notes by itself. A reader's draft saves a notes file: ask them to email it, put it in the folder's notes folder, and choose Get notes.",
+                    "A host that only holds files takes no notes by itself. A reader's draft saves a notes file: ask them to email it, put it in the host's notes folder, and choose Get notes.",
                 ));
             } else {
                 ui.label(tr(
@@ -618,6 +690,21 @@ impl App {
             worker,
             token: String::new(),
             gate: String::new(),
+            sftp_host: String::new(),
+            sftp_user: String::new(),
+            sftp_port: "22".to_owned(),
+            sftp_path: String::new(),
+            dav_url: String::new(),
+            dav_user: String::new(),
+            dav_password: String::new(),
+            s3_endpoint: String::new(),
+            s3_region: String::new(),
+            s3_bucket: String::new(),
+            s3_prefix: String::new(),
+            s3_path_style: false,
+            s3_key: String::new(),
+            s3_secret: String::new(),
+            live_at_top: false,
             fresh: true,
             tested: None,
             result: None,
@@ -664,7 +751,13 @@ impl App {
                     node.set_role(Role::RadioGroup);
                     node.set_label(group);
                 });
-                for (kind, label) in [(Kind::Folder, tr("A folder")), (Kind::Cloudflare, tr("Cloudflare"))] {
+                for (kind, label) in [
+                    (Kind::Folder, tr("A folder")),
+                    (Kind::Sftp, tr("A server over SFTP")),
+                    (Kind::WebDav, tr("A WebDAV folder")),
+                    (Kind::S3, tr("An S3-style bucket")),
+                    (Kind::Cloudflare, tr("Cloudflare")),
+                ] {
                     let radio = ui.radio(dialog.kind == kind, label);
                     if radio.clicked() && dialog.kind != kind {
                         dialog.kind = kind;
@@ -685,6 +778,41 @@ impl App {
                         mv = Move::Choose;
                     }
                 }
+                Kind::Sftp => {
+                    ui.label(tr(
+                        "WebCraft uses this computer's own sftp program and your own SSH keys and settings (your ssh agent and ~/.ssh/config). It holds no SSH password or key. If you have never connected to the server, run the ssh line it shows once in a terminal.",
+                    ));
+                    edited |= labelled(ui, tr("Server"), &mut dialog.sftp_host, 300.0, None);
+                    edited |= labelled(ui, tr("User name"), &mut dialog.sftp_user, 200.0, None);
+                    edited |= labelled(ui, tr("Port"), &mut dialog.sftp_port, 80.0, None);
+                    edited |= labelled(ui, tr("Folder on the server (empty: the login folder)"), &mut dialog.sftp_path, 300.0, None);
+                }
+                Kind::WebDav => {
+                    ui.label(tr(
+                        "A folder on a web server that speaks WebDAV. The password is sent only over https and is kept in this computer's keychain.",
+                    ));
+                    edited |= labelled(ui, tr("Folder address"), &mut dialog.dav_url, 360.0, None);
+                    edited |= labelled(ui, tr("User name (empty: none)"), &mut dialog.dav_user, 200.0, None);
+                    edited |= labelled(ui, tr("Password"), &mut dialog.dav_password, 240.0, Some(secret_field_ids()[0]));
+                    if dialog.tested.is_some() {
+                        ui.label(tr("The password is kept in the keychain."));
+                    }
+                }
+                Kind::S3 => {
+                    ui.label(tr(
+                        "Any bucket that speaks the S3 protocol (Amazon S3, Cloudflare R2, Backblaze B2, MinIO and others). Make an access key that can read, write and delete in this bucket only. WebCraft keeps it in this computer's keychain and never shows it again.",
+                    ));
+                    edited |= labelled(ui, tr("Service address"), &mut dialog.s3_endpoint, 360.0, None);
+                    edited |= labelled(ui, tr("Region"), &mut dialog.s3_region, 160.0, None);
+                    edited |= labelled(ui, tr("Bucket"), &mut dialog.s3_bucket, 240.0, None);
+                    edited |= labelled(ui, tr("Folder inside the bucket (empty: the top)"), &mut dialog.s3_prefix, 240.0, None);
+                    edited |= ui.checkbox(&mut dialog.s3_path_style, tr("Put the bucket in the address path (for MinIO and servers on an IP address)")).changed();
+                    edited |= labelled(ui, tr("Access key id"), &mut dialog.s3_key, 240.0, Some(secret_field_ids()[1]));
+                    edited |= labelled(ui, tr("Secret access key"), &mut dialog.s3_secret, 240.0, Some(secret_field_ids()[2]));
+                    if dialog.tested.is_some() {
+                        ui.label(tr("The access key is kept in the keychain."));
+                    }
+                }
                 Kind::Cloudflare => {
                     ui.label(tr(
                         "In Cloudflare, make an API token for your account with these permissions: Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read. Paste it below. WebCraft keeps it in this computer's keychain and never shows it again.",
@@ -700,6 +828,14 @@ impl App {
                         ui.label(tr("The token is kept in the keychain."));
                     }
                 }
+            }
+            if dialog.kind != Kind::Cloudflare {
+                edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).changed();
+                let noun = match dialog.kind {
+                    Kind::S3 => tr("bucket folder"),
+                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav => tr("folder"),
+                };
+                ui.label(where_it_shows(dialog.live_at_top, noun));
             }
             let label = ui.label(tr("Shared word (optional)"));
             edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).changed();
@@ -743,7 +879,33 @@ impl App {
             Move::Test => {
                 let gate = Some(dialog.gate.clone()).filter(|g| !g.is_empty()).map(Secret::new);
                 let setup = match dialog.kind {
-                    Kind::Folder => Setup::Folder { path: dialog.path.trim().to_owned(), gate },
+                    Kind::Folder => Setup::Folder { path: dialog.path.trim().to_owned(), gate, live_at_top: dialog.live_at_top },
+                    Kind::Sftp => Setup::Sftp {
+                        host: dialog.sftp_host.trim().to_owned(),
+                        user: dialog.sftp_user.trim().to_owned(),
+                        port: dialog.sftp_port.trim().parse::<u16>().unwrap_or(0),
+                        path: dialog.sftp_path.trim().to_owned(),
+                        gate,
+                        live_at_top: dialog.live_at_top,
+                    },
+                    Kind::WebDav => Setup::WebDav {
+                        url: dialog.dav_url.trim().to_owned(),
+                        user: dialog.dav_user.trim().to_owned(),
+                        password: Some(dialog.dav_password.clone()).filter(|p| !p.is_empty()).map(Secret::new),
+                        gate,
+                        live_at_top: dialog.live_at_top,
+                    },
+                    Kind::S3 => Setup::S3 {
+                        endpoint: dialog.s3_endpoint.trim().to_owned(),
+                        region: dialog.s3_region.trim().to_owned(),
+                        bucket: dialog.s3_bucket.trim().to_owned(),
+                        prefix: dialog.s3_prefix.trim().trim_matches('/').to_owned(),
+                        path_style: dialog.s3_path_style,
+                        key_id: Secret::new(dialog.s3_key.trim().to_owned()),
+                        secret: Secret::new(dialog.s3_secret.trim().to_owned()),
+                        gate,
+                        live_at_top: dialog.live_at_top,
+                    },
                     Kind::Cloudflare => Setup::Cloudflare {
                         account: dialog.account.trim().to_owned(),
                         worker: dialog.worker.trim().to_owned(),
@@ -769,8 +931,7 @@ impl App {
             }
             Move::Cancel => {
                 let mut dialog = dialog;
-                scrub(&mut dialog.token);
-                scrub(&mut dialog.gate);
+                dialog.scrub_all();
                 self.publish.connect = Some(dialog);
                 self.forget_tested();
                 self.publish.connect = None;
@@ -790,8 +951,7 @@ impl App {
 
     /// Keeps the tested host in the site, removing the secrets of the host it replaces.
     fn finish_connect(&mut self, ctx: &Context, mut dialog: ConnectDialog, token_id: Id, host: HostRef) {
-        scrub(&mut dialog.token);
-        scrub(&mut dialog.gate);
+        dialog.scrub_all();
         self.scrub_token_field(ctx, token_id);
         let old = self.doc.site().host.clone();
         match self.doc.set_host(Some(host.clone())) {
@@ -821,9 +981,11 @@ impl App {
 
     /// egui keeps a text field's undo history; the token's is dropped so no copy of it stays in the window's memory.
     fn scrub_token_field(&self, ctx: &Context, id: Id) {
-        if let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) {
-            state.clear_undoer();
-            state.store(ctx, id);
+        for id in std::iter::once(id).chain(secret_field_ids()) {
+            if let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) {
+                state.clear_undoer();
+                state.store(ctx, id);
+            }
         }
     }
 

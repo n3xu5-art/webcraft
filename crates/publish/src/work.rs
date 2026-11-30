@@ -5,16 +5,46 @@ use std::path::Path;
 
 use webcraft_model::{HostRef, Site};
 
-use crate::{Approve, Draft, DraftBuild, Host, NoteFile, PublishError, Version, cloudflare, folder, notes, secrets};
+use crate::files::{FilesHost, Layout};
+use crate::folder::LocalDir;
+use crate::s3::S3;
+use crate::sftp::Sftp;
+use crate::store::Store;
+use crate::webdav::WebDav;
+use crate::{Approve, Draft, DraftBuild, Host, NoteFile, PublishError, Version, cloudflare, notes, secrets};
 use craft_suite_account::{Secret, TokenStore};
 
 /// Opens the host with every power: only the window's confirmed button holds the result.
 pub fn open(host: &HostRef, store: &dyn TokenStore, endpoints: Option<cloudflare::Endpoints>) -> Result<Box<dyn Approve>, PublishError> {
     match host {
-        HostRef::Folder { id, path, .. } => Ok(Box::new(folder::Folder::open(Path::new(path), id)?)),
         HostRef::Cloudflare { .. } => {
             Ok(Box::new(cloudflare::Cloudflare::open(host, store, endpoints.unwrap_or_else(cloudflare::Endpoints::cloudflare))?))
         }
+        _ => files_host(host, store, false),
+    }
+}
+
+/// The host that holds files, opened (its marker must name it) or claimed (its marker is written, as Connect does once).
+fn files_host(host: &HostRef, store: &dyn TokenStore, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
+    fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
+        Ok(if claim { Box::new(FilesHost::claim_store(files, layout, id)?) } else { Box::new(FilesHost::open_store(files, layout, id)?) })
+    }
+    let id = host.id();
+    let top = host.live_at_top();
+    match host {
+        // A folder served from its own top shows drafts to anyone who can reach the folder, so they get a token like the others.
+        HostRef::Folder { path, .. } => make(LocalDir::new(Path::new(path))?, Layout { live_at_top: top, draft_tokens: top }, id, claim),
+        HostRef::Sftp { .. } => make(Sftp::new(host)?, Layout::for_remote(top), id, claim),
+        HostRef::WebDav { user, .. } => {
+            let password = if user.is_empty() { None } else { Some(secrets::need(store, host, secrets::PASSWORD)?) };
+            make(WebDav::new(host, password)?, Layout::for_remote(top), id, claim)
+        }
+        HostRef::S3 { .. } => {
+            let key = secrets::need(store, host, secrets::ACCESS_KEY)?;
+            let secret = secrets::need(store, host, secrets::SECRET_KEY)?;
+            make(S3::new(host, &key, &secret)?, Layout::for_remote(top), id, claim)
+        }
+        HostRef::Cloudflare { .. } => Err(PublishError::new("That host doesn't hold files.")),
     }
 }
 
@@ -26,14 +56,54 @@ pub fn open_for_reading(host: &HostRef, store: &dyn TokenStore, endpoints: Optio
 
 /// What a person typed to connect a host. The secrets are kept in the keychain and nowhere else.
 pub enum Setup {
-    Folder { path: String, gate: Option<Secret> },
-    Cloudflare { account: String, worker: String, token: Secret, gate: Option<Secret> },
+    Folder {
+        path: String,
+        gate: Option<Secret>,
+        live_at_top: bool,
+    },
+    Cloudflare {
+        account: String,
+        worker: String,
+        token: Secret,
+        gate: Option<Secret>,
+    },
+    /// A folder on a server, through the computer's own `sftp`: no secret except an optional shared word.
+    Sftp {
+        host: String,
+        user: String,
+        port: u16,
+        path: String,
+        gate: Option<Secret>,
+        live_at_top: bool,
+    },
+    /// A WebDAV folder. `password` is kept only when there is a user name.
+    WebDav {
+        url: String,
+        user: String,
+        password: Option<Secret>,
+        gate: Option<Secret>,
+        live_at_top: bool,
+    },
+    /// An S3-compatible bucket.
+    S3 {
+        endpoint: String,
+        region: String,
+        bucket: String,
+        prefix: String,
+        path_style: bool,
+        key_id: Secret,
+        secret: Secret,
+        gate: Option<Secret>,
+        live_at_top: bool,
+    },
 }
 
 /// What a host can do, from its settings alone (nothing is asked of the host).
 pub fn capabilities_of(host: &HostRef) -> crate::Can {
     match host {
-        HostRef::Folder { .. } | HostRef::Cloudflare { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true },
+        HostRef::Folder { .. } | HostRef::Cloudflare { .. } | HostRef::Sftp { .. } | HostRef::WebDav { .. } | HostRef::S3 { .. } => {
+            crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true }
+        }
     }
 }
 
@@ -111,17 +181,17 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
     Ok(match request {
         Request::Connect { setup } => {
             let host = match setup {
-                Setup::Folder { path, gate } => {
+                Setup::Folder { path, gate, live_at_top } => {
                     // No shared word, no keychain: only a word given needs somewhere to be kept.
                     let gate = gate.filter(|g| !g.is_empty());
                     if gate.is_some() {
                         secrets::require(store)?;
                     }
                     let id = secrets::new_host_id()?;
-                    let host = HostRef::Folder { id: id.clone(), path: path.clone(), gate: gate.is_some() };
+                    let host = HostRef::Folder { id: id.clone(), path: path.clone(), gate: gate.is_some(), live_at_top };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     // The person chose this folder: it is marked as this host's, and only then written to.
-                    folder::Folder::claim(Path::new(&path), &id)?;
+                    files_host(&host, store, true)?;
                     if let Some(gate) = gate {
                         secrets::put(store, &host, secrets::GATE, &gate)?;
                     }
@@ -129,6 +199,38 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                 }
                 Setup::Cloudflare { account, worker, token, gate } => {
                     cloudflare::connect(store, cloudflare::Connection { account, worker, token, gate })?
+                }
+                Setup::Sftp { host: server, user, port, path, gate, live_at_top } => {
+                    let gate = gate.filter(|g| !g.is_empty());
+                    let host = HostRef::Sftp { id: secrets::new_host_id()?, host: server, user, port, path, gate: gate.is_some(), live_at_top };
+                    webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
+                    if let Some(gate) = gate {
+                        secrets::put(store, &host, secrets::GATE, &gate)?;
+                    }
+                    claim_kept(&host, store)?;
+                    host
+                }
+                Setup::WebDav { url, user, password, gate, live_at_top } => {
+                    let gate = gate.filter(|g| !g.is_empty());
+                    let password = password.filter(|p| !p.is_empty());
+                    let host = HostRef::WebDav { id: secrets::new_host_id()?, url, user, gate: gate.is_some(), live_at_top };
+                    webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
+                    keep(store, &host, &[(secrets::PASSWORD, password.as_ref()), (secrets::GATE, gate.as_ref())])?;
+                    claim_kept(&host, store)?;
+                    host
+                }
+                Setup::S3 { endpoint, region, bucket, prefix, path_style, key_id, secret, gate, live_at_top } => {
+                    let gate = gate.filter(|g| !g.is_empty());
+                    let host =
+                        HostRef::S3 { id: secrets::new_host_id()?, endpoint, region, bucket, prefix, path_style, gate: gate.is_some(), live_at_top };
+                    webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
+                    keep(
+                        store,
+                        &host,
+                        &[(secrets::ACCESS_KEY, Some(&key_id)), (secrets::SECRET_KEY, Some(&secret)), (secrets::GATE, gate.as_ref())],
+                    )?;
+                    claim_kept(&host, store)?;
+                    host
                 }
             };
             match open(&host, store, endpoints).and_then(|mut h| h.test()) {
@@ -169,6 +271,31 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
     })
 }
 
+/// Keeps each secret that is given, after checking the keychain is there (a host with none to keep never asks it). If one can't be
+/// kept, those already kept are removed again.
+fn keep(store: &dyn TokenStore, host: &HostRef, secrets_in: &[(&str, Option<&Secret>)]) -> Result<(), PublishError> {
+    if secrets_in.iter().all(|(_, s)| s.is_none()) {
+        return Ok(());
+    }
+    secrets::require(store)?;
+    for (what, value) in secrets_in {
+        if let Some(value) = value
+            && let Err(e) = secrets::put(store, host, what, value)
+        {
+            let _ = secrets::forget(store, host);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+/// Claims the host's base (writes its marker) once its secrets are kept; if that fails the secrets go again.
+fn claim_kept(host: &HostRef, store: &dyn TokenStore) -> Result<(), PublishError> {
+    files_host(host, store, true).map(|_| ()).inspect_err(|_| {
+        let _ = secrets::forget(store, host);
+    })
+}
+
 /// Builds the site for the host and makes a draft: the plain export (what goes live) and the review build (what the person is
 /// shown), with the host's notes addresses and the site's shared word from the keychain.
 pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRef, site: &Site) -> Result<Draft, PublishError> {
@@ -176,7 +303,7 @@ pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRe
         return Err(PublishError::new("This host can't make drafts."));
     }
     // A folder that keeps no shared word has nothing in the keychain: it isn't asked.
-    let gate: Option<Secret> = if secrets::kept(host_ref).contains(&secrets::GATE) { secrets::get(store, host_ref, secrets::GATE)? } else { None };
+    let gate: Option<Secret> = if host_ref.has_gate() { secrets::get(store, host_ref, secrets::GATE)? } else { None };
     let addresses = host.addresses();
     let options =
         webcraft_export::ReviewOptions { gate: gate.as_ref().map(|g| g.expose().to_owned()), notes: addresses.notes, uploads: addresses.uploads };

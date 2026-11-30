@@ -165,7 +165,11 @@ fn scratch(name: &str) -> std::path::PathBuf {
 }
 
 fn connect(dir: &Path, word: Option<&str>, store: &dyn TokenStore) -> Reply {
-    perform(Request::Connect { setup: Setup::Folder { path: dir.display().to_string(), gate: word.map(Secret::new) } }, store, None)
+    perform(
+        Request::Connect { setup: Setup::Folder { path: dir.display().to_string(), gate: word.map(Secret::new), live_at_top: false } },
+        store,
+        None,
+    )
 }
 
 #[test]

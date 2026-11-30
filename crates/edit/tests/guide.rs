@@ -107,7 +107,7 @@ fn no_secret_account_or_path_reaches_the_guide() {
         assert!(!guide.to_lowercase().contains(word), "{word} in {guide}");
     }
     let mut folder = cafe();
-    folder.host = Some(HostRef::Folder { id: "f".into(), path: "/home/someone/private/site".into(), gate: true });
+    folder.host = Some(HostRef::Folder { id: "f".into(), path: "/home/someone/private/site".into(), gate: true, live_at_top: false });
     assert!(!site_guide(&folder).contains("/home/someone"));
     let mut bare = cafe();
     bare.host = None;

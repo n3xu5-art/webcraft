@@ -303,6 +303,10 @@
               "pattern": "^[a-z0-9-]{1,64}$",
               "type": "string"
             },
+            "liveAtTop": {
+              "description": "The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.",
+              "type": "boolean"
+            },
             "path": {
               "description": "The folder, 1 to 4096 characters with no control characters.",
               "type": "string"
@@ -315,6 +319,145 @@
             "provider",
             "id",
             "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A folder on a server, reached with the computer's own sftp program and the person's own SSH keys. No secret is kept.",
+          "properties": {
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.",
+              "type": "boolean"
+            },
+            "host": {
+              "description": "The server's name or address: letters, digits, . - _ and :, at most 253, not starting with -.",
+              "type": "string"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "liveAtTop": {
+              "description": "The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.",
+              "type": "boolean"
+            },
+            "path": {
+              "description": "The folder on the server, at most 1024 characters, no .. and not starting with -. Left out or empty: the login folder.",
+              "type": "string"
+            },
+            "port": {
+              "description": "The SSH port. Left out: 22.",
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "provider": {
+              "const": "sftp"
+            },
+            "user": {
+              "description": "The user name: letters, digits, . - and _, not starting with -.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "host",
+            "user"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A folder on a WebDAV server.",
+          "properties": {
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "liveAtTop": {
+              "description": "The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.",
+              "type": "boolean"
+            },
+            "provider": {
+              "const": "webdav"
+            },
+            "url": {
+              "description": "The folder's address: https://, or http:// only to this computer. No user name, spaces, ? or #.",
+              "type": "string"
+            },
+            "user": {
+              "description": "The user name for Basic authentication; the password is in the keychain. Left out or empty: none.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An S3-compatible bucket. The access key id and secret are in the keychain.",
+          "properties": {
+            "bucket": {
+              "description": "3 to 63 characters of a-z, 0-9, - and ., not starting or ending with - or ..",
+              "type": "string"
+            },
+            "endpoint": {
+              "description": "The service's address, such as https://s3.example.com, with no folder after it.",
+              "type": "string"
+            },
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "liveAtTop": {
+              "description": "The live site is at the prefix itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is under live/.",
+              "type": "boolean"
+            },
+            "pathStyle": {
+              "description": "Address the bucket in the path (endpoint/bucket/key) rather than the host name (bucket.endpoint/key). Left out or false: the host name.",
+              "type": "boolean"
+            },
+            "prefix": {
+              "description": "A key prefix inside the bucket, at most 1024 characters, no .., no // and not starting with /. Left out or empty: the top of the bucket.",
+              "type": "string"
+            },
+            "provider": {
+              "const": "s3"
+            },
+            "region": {
+              "description": "1 to 64 characters of a-z, 0-9 and -.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "endpoint",
+            "region",
+            "bucket"
           ],
           "type": "object"
         },

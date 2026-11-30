@@ -189,6 +189,9 @@ fn bullets(out: &mut String, items: &[String]) {
 fn host_words(host: &HostRef) -> String {
     match host {
         HostRef::Folder { .. } => "a folder on the designer's computer".to_owned(),
+        HostRef::Sftp { .. } => "a server the designer signs in to over SFTP".to_owned(),
+        HostRef::WebDav { .. } => "a WebDAV folder on a web server".to_owned(),
+        HostRef::S3 { .. } => "a storage bucket".to_owned(),
         HostRef::Cloudflare { worker, .. } => format!("Cloudflare, as the site called {}", plain(worker)),
     }
 }

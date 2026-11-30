@@ -1,6 +1,6 @@
 //! Where a host's secrets are, and how they are kept out of everything else.
 //!
-//! A site has up to three secrets, each one entry in the operating system's keychain (the suite's one service, so one
+//! A site has a few secrets, each one entry in the operating system's keychain (the suite's one service, so one
 //! place to revoke), under the handle `webcraft-host:<host id>:<provider>:<what>`:
 //!
 //! | what      | holds                                                      | who has it                       |
@@ -27,6 +27,12 @@ pub const TOKEN: &str = "token";
 pub const READ_KEY: &str = "readkey";
 /// The draft's shared word.
 pub const GATE: &str = "gate";
+/// A WebDAV host's password.
+pub const PASSWORD: &str = "password";
+/// An S3 host's access key id.
+pub const ACCESS_KEY: &str = "accesskey";
+/// An S3 host's secret access key.
+pub const SECRET_KEY: &str = "secretkey";
 
 /// The most characters of outside text an error quotes.
 const MAX_QUOTED: usize = 240;
@@ -153,14 +159,25 @@ pub fn put(store: &dyn TokenStore, host: &HostRef, what: &str, value: &Secret) -
     store.put(&handle(host, what), value).map_err(|why| keychain_error("The keychain wouldn't keep the host's secret: ", &why, &[value]))
 }
 
-/// The secrets a host can have in the keychain: a Cloudflare host's three, a folder's shared word only when it keeps one.
-/// A folder with no shared word has nothing there.
-pub fn kept(host: &HostRef) -> &'static [&'static str] {
+/// The secrets a host can have in the keychain: a Cloudflare host's three; a folder's or an SFTP host's shared word only when
+/// it keeps one (an SFTP host has no other: its keys are the person's own, and WebCraft holds none); a WebDAV host's password
+/// when it has a user name; an S3 host's access key id and secret. A host that can have none makes no keychain call.
+pub fn kept(host: &HostRef) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
     match host {
-        HostRef::Folder { gate: true, .. } => &[GATE],
-        HostRef::Folder { gate: false, .. } => &[],
-        HostRef::Cloudflare { .. } => &[TOKEN, READ_KEY, GATE],
+        HostRef::Folder { .. } | HostRef::Sftp { .. } => {}
+        HostRef::WebDav { user, .. } => {
+            if !user.is_empty() {
+                out.push(PASSWORD);
+            }
+        }
+        HostRef::S3 { .. } => out.extend([ACCESS_KEY, SECRET_KEY]),
+        HostRef::Cloudflare { .. } => out.extend([TOKEN, READ_KEY, GATE]),
     }
+    if host.has_gate() && !matches!(host, HostRef::Cloudflare { .. }) {
+        out.push(GATE);
+    }
+    out
 }
 
 /// Removes every secret the host can have. Already gone is success. A host that can have none makes no keychain call.
@@ -170,7 +187,7 @@ pub fn forget(store: &dyn TokenStore, host: &HostRef) -> Result<(), PublishError
         return Ok(());
     }
     require(store)?;
-    for what in wanted {
+    for what in &wanted {
         store.remove(&handle(host, what)).map_err(|why| keychain_error("The keychain wouldn't remove the host's secret: ", &why, &[]))?;
     }
     Ok(())
@@ -179,6 +196,9 @@ pub fn forget(store: &dyn TokenStore, host: &HostRef) -> Result<(), PublishError
 fn name(what: &str) -> &'static str {
     match what {
         TOKEN => "API token",
+        PASSWORD => "password",
+        ACCESS_KEY => "access key id",
+        SECRET_KEY => "secret access key",
         READ_KEY => "read key",
         GATE => "shared word",
         _ => "secret",

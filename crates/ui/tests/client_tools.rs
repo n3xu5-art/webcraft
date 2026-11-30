@@ -63,7 +63,7 @@ fn scratch(name: &str) -> PathBuf {
 
 fn folder_host(dir: &Path) -> HostRef {
     webcraft_publish::folder::Folder::claim(dir, "slice").expect("claim the folder");
-    HostRef::Folder { id: "slice".into(), path: dir.display().to_string(), gate: false }
+    HostRef::Folder { id: "slice".into(), path: dir.display().to_string(), gate: false, live_at_top: false }
 }
 
 fn open_with(site: Site) -> (Harness<'static, App>, Rc<RefCell<Log>>) {

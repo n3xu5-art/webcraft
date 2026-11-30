@@ -586,7 +586,11 @@ mod tests {
         assert!(fs::create_dir_all(&dir).is_ok());
         let store = webcraft_publish::Memory::new();
         let mut files = Desktop::with_store(Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {})))), Arc::new(store.clone()));
-        let setup = webcraft_publish::Setup::Folder { path: dir.display().to_string(), gate: Some(webcraft_publish::Secret::new("blue-door")) };
+        let setup = webcraft_publish::Setup::Folder {
+            path: dir.display().to_string(),
+            gate: Some(webcraft_publish::Secret::new("blue-door")),
+            live_at_top: false,
+        };
         let Some(ask) = files.publish(PublishRequest::Connect { setup }) else { panic!("a thread starts") };
         let mut answers = Vec::new();
         for _ in 0..200 {

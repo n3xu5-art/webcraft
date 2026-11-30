@@ -25,7 +25,7 @@ fn site(host: Option<HostRef>) -> Site {
 }
 
 fn folder() -> HostRef {
-    HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: false }
+    HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: false, live_at_top: false }
 }
 
 fn cloudflare() -> HostRef {
@@ -55,10 +55,10 @@ fn the_file_holds_settings_and_no_secret_field() {
 #[test]
 fn settings_that_cannot_be_used_are_refused_with_a_sentence() {
     let bad = [
-        HostRef::Folder { id: String::new(), path: "/x".into(), gate: false },
-        HostRef::Folder { id: "Upper".into(), path: "/x".into(), gate: false },
-        HostRef::Folder { id: "a".into(), path: "  ".into(), gate: false },
-        HostRef::Folder { id: "a".into(), path: "/x\u{0}y".into(), gate: false },
+        HostRef::Folder { id: String::new(), path: "/x".into(), gate: false, live_at_top: false },
+        HostRef::Folder { id: "Upper".into(), path: "/x".into(), gate: false, live_at_top: false },
+        HostRef::Folder { id: "a".into(), path: "  ".into(), gate: false, live_at_top: false },
+        HostRef::Folder { id: "a".into(), path: "/x\u{0}y".into(), gate: false, live_at_top: false },
         HostRef::Cloudflare { id: "a".into(), account: "not an id".into(), worker: "w".into() },
         HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "-w".into() },
         HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "w-".into() },
@@ -83,7 +83,7 @@ fn a_folder_host_records_only_whether_a_shared_word_is_kept() {
     assert!(!gate);
     assert!(old.contains("\"provider\": \"folder\""), "{old}");
     // With a word kept, it is a flag and nothing more.
-    let kept = HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: true };
+    let kept = HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: true, live_at_top: false };
     let text = to_json(&site(Some(kept.clone()))).unwrap();
     assert!(text.contains("\"gate\": true"), "{text}");
     assert_eq!(from_json(&text).unwrap().host, Some(kept));
