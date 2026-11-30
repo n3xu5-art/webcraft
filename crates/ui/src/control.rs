@@ -28,9 +28,42 @@ pub const MAX_COMMANDS: usize = 500;
 /// The most elements `outline` lists; a bigger page says it was cut short.
 const MAX_ELEMENTS: usize = 5000;
 
-/// The tools the window answers, in the order the README lists them.
-pub const TOOLS: [&str; 12] =
-    ["outline", "get_element", "apply", "undo", "redo", "select", "check", "fits", "page_html", "review_notes", "accept_note", "dismiss_note"];
+/// The tools the window answers, in the order the README lists them. The last eleven speak in the client's terms
+/// (`docs/design.md` §14.6, WC-16e). None of them sets `designer`, hands over or takes back, sets a role, goes live, puts a
+/// version back, or names a file: `ask_to_publish` and `ask_to_put_back` only raise the window's own question, and
+/// `replace_picture` opens a picker the person uses.
+pub const TOOLS: [&str; 23] = [
+    "outline",
+    "get_element",
+    "apply",
+    "undo",
+    "redo",
+    "select",
+    "check",
+    "fits",
+    "page_html",
+    "review_notes",
+    "accept_note",
+    "dismiss_note",
+    "pages",
+    "find",
+    "change_text",
+    "replace_picture",
+    "add_section_like",
+    "make_draft",
+    "ask_to_publish",
+    "publish_status",
+    "ask_to_put_back",
+    "versions",
+    "site_guide",
+];
+
+/// The most elements `pages` lists in all, and the most matches `find` lists.
+const MAX_PARTS: usize = 2000;
+const MAX_FOUND: usize = 100;
+/// The longest text `change_text` takes, and the longest `find` looks for.
+const MAX_TEXT_CHARS: usize = 20_000;
+const MAX_QUERY_CHARS: usize = 200;
 
 /// The arguments of a tool that takes none.
 #[derive(Deserialize)]
@@ -68,6 +101,95 @@ struct SelectArgs {
 #[serde(deny_unknown_fields)]
 struct FitsArgs {
     path: Option<ElementPath>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FindArgs {
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeTextArgs {
+    page: Option<usize>,
+    path: ElementPath,
+    text: Option<String>,
+    href: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartArgs {
+    page: Option<usize>,
+    path: ElementPath,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskPublishArgs {
+    draft: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskPutBackArgs {
+    version: String,
+}
+
+/// One element as the client's tools tell of it: where it is, what to call it, what kind of thing it is, its words, and what
+/// may be changed about it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Part {
+    path: ElementPath,
+    name: String,
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    /// A picture's description.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alt: Option<String>,
+    /// Where a link goes: a page's name, or an address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    goes_to: Option<String>,
+    /// `anything`, `words_and_pictures` or `nothing`.
+    may_change: &'static str,
+    children: Vec<Part>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PagesOut {
+    pages: Vec<PageParts>,
+    open_page: usize,
+    truncated: bool,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct PageParts {
+    index: usize,
+    slug: String,
+    title: String,
+    elements: Vec<Part>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Found {
+    page: usize,
+    slug: String,
+    #[serde(flatten)]
+    part: Part,
+}
+
+#[derive(Serialize)]
+struct FindOut {
+    count: usize,
+    found: Vec<Found>,
+    truncated: bool,
+    said: String,
 }
 
 #[derive(Serialize)]
@@ -280,6 +402,7 @@ fn says(doc: &Document, command: &Command) -> String {
         // an agent's change to one is only named.
         Command::SetReviewMark { path, .. } => format!("{} {}", tr("Changed the review mark of"), of(path)),
         Command::SetRole { .. } | Command::SetTokenRole { .. } | Command::SetHandover { .. } => tr("Changed who may change what.").to_owned(),
+        Command::SetDesigner { .. } | Command::SetHandoverNote { .. } => tr("Changed who to ask or the note to the client.").to_owned(),
     }
 }
 
@@ -315,6 +438,32 @@ impl App {
             }
             "accept_note" => self.tool_accept_note(params),
             "dismiss_note" => self.tool_dismiss_note(params),
+            "pages" => {
+                let NoArgs {} = arguments(params)?;
+                self.tool_pages()
+            }
+            "find" => self.tool_find(params),
+            "change_text" => self.tool_change_text(params),
+            "replace_picture" => self.tool_replace_picture(params),
+            "add_section_like" => self.tool_add_section_like(params),
+            "make_draft" => {
+                let NoArgs {} = arguments(params)?;
+                self.tool_make_draft()
+            }
+            "ask_to_publish" => self.tool_ask_to_publish(params),
+            "publish_status" => {
+                let NoArgs {} = arguments(params)?;
+                self.tool_publish_status()
+            }
+            "ask_to_put_back" => self.tool_ask_to_put_back(params),
+            "versions" => {
+                let NoArgs {} = arguments(params)?;
+                self.tool_versions()
+            }
+            "site_guide" => {
+                let NoArgs {} = arguments(params)?;
+                self.tool_site_guide()
+            }
             other => Err(format!("{} {other}", tr("WebCraft has no tool called"))),
         }
     }
@@ -368,6 +517,14 @@ impl App {
         if commands.len() > MAX_COMMANDS {
             return Err(format!("{} {MAX_COMMANDS} {}", tr("At most"), tr("commands go in one call; send them in several calls.")));
         }
+        let (applied, said) = self.agent_apply(commands)?;
+        json(Applied { applied, selection: self.doc.selection().cloned(), open_page: self.doc.page(), said })
+    }
+
+    /// Applies an agent's commands, all or nothing, through `App::apply` to `Document::apply`: the one judge, with no designer
+    /// flag (`designer` is false in every command an agent can build, and never read from JSON). Says what was done in the
+    /// status line; the sentence is also the answer.
+    fn agent_apply(&mut self, commands: Vec<Command>) -> Result<(usize, String), String> {
         // All or nothing: the document as it was, kept to put back if one command is refused.
         let before = self.doc.clone();
         let mut told = Vec::with_capacity(commands.len());
@@ -383,7 +540,7 @@ impl App {
         }
         let said = agent_said(&told);
         self.agent_status(said.clone());
-        json(Applied { applied: told.len(), selection: self.doc.selection().cloned(), open_page: self.doc.page(), said })
+        Ok((told.len(), said))
     }
 
     fn tool_history(&mut self, params: &Value, undo: bool) -> Result<Value, String> {
@@ -495,6 +652,349 @@ impl App {
         let slug = self.doc.site().pages.get(index).map(|p| p.slug.clone()).unwrap_or_default();
         json(PageHtml { page: slug, html_file, html, css_file: webcraft_export::STYLESHEET, css })
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The client's tools (WC-16e)
+
+/// The element's words, as `Part` tells them.
+fn part_of(site: &webcraft_model::Site, element: &Element, path: ElementPath, children: Vec<Part>) -> Part {
+    use webcraft_edit::guide::{change_of, kind_word};
+    let text = element.text.as_deref().map(excerpt).filter(|t| !t.is_empty());
+    let alt = match &element.tag {
+        webcraft_model::Tag::Img { alt: webcraft_model::Alt::Text(text), .. } => Some(excerpt(text)).filter(|t| !t.is_empty()),
+        _ => None,
+    };
+    let goes_to = match &element.tag {
+        webcraft_model::Tag::A { href: webcraft_model::Href::Page(slug) } => Some(slug.clone()),
+        webcraft_model::Tag::A { href: webcraft_model::Href::Url(url) } => Some(excerpt(url)),
+        _ => None,
+    };
+    Part {
+        path,
+        name: element.name.clone(),
+        kind: kind_word(&element.tag),
+        text,
+        alt,
+        goes_to,
+        may_change: change_of(site, element).name(),
+        children,
+    }
+}
+
+/// The elements of `list` as `Part`s, nested, at most `left` of them in all and no deeper than the export's own limit.
+fn parts(site: &webcraft_model::Site, list: &[Element], at: &mut Vec<usize>, left: &mut usize, depth: usize) -> Vec<Part> {
+    let mut out = Vec::new();
+    for (index, element) in list.iter().enumerate() {
+        if *left == 0 {
+            break;
+        }
+        *left -= 1;
+        at.push(index);
+        let children =
+            if depth < webcraft_export::MAX_DEPTH { parts(site, &element.children, at, left, depth.saturating_add(1)) } else { Vec::new() };
+        out.push(part_of(site, element, at.clone(), children));
+        at.pop();
+    }
+    out
+}
+
+/// Every element of `list` with its path, in document order, walked with its own stack.
+fn flat<'a>(list: &'a [Element]) -> Vec<(ElementPath, &'a Element)> {
+    let mut out = Vec::new();
+    let mut stack: Vec<(ElementPath, &Element)> = list.iter().enumerate().rev().map(|(i, e)| (vec![i], e)).collect();
+    while let Some((path, element)) = stack.pop() {
+        stack.extend(element.children.iter().enumerate().rev().map(|(i, c)| ([path.as_slice(), &[i][..]].concat(), c)));
+        out.push((path, element));
+        if out.len() > 100_000 {
+            break;
+        }
+    }
+    out
+}
+
+impl App {
+    /// Opens `page` for an agent that named one, as `select` does.
+    fn agent_page(&mut self, page: Option<usize>) -> Result<(), String> {
+        if let Some(page) = page {
+            let index = page_index(&self.doc, Some(page))?;
+            if index != self.doc.page() {
+                self.doc.set_page(index).map_err(|why| why.to_string())?;
+                self.layers.forget_rows();
+            }
+        }
+        Ok(())
+    }
+
+    fn tool_pages(&mut self) -> Result<Value, String> {
+        let site = self.doc.site();
+        let mut left = MAX_PARTS;
+        let pages: Vec<PageParts> = site
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(index, p)| PageParts {
+                index,
+                slug: p.slug.clone(),
+                title: p.title.clone(),
+                elements: parts(site, &p.body, &mut Vec::new(), &mut left, 0),
+            })
+            .collect();
+        let said = match pages.len() {
+            1 => tr("The site has 1 page.").to_owned(),
+            n => format!("{} {n} {}", tr("The site has"), tr("pages.")),
+        };
+        let said = if site.handover { format!("{said} {}", tr("It has been handed over, so mayChange says what you may change.")) } else { said };
+        json(PagesOut { pages, open_page: self.doc.page(), truncated: left == 0, said })
+    }
+
+    fn tool_find(&mut self, params: &Value) -> Result<Value, String> {
+        let FindArgs { text } = arguments(params)?;
+        let wanted = text.trim().to_lowercase();
+        if wanted.is_empty() {
+            return Err(tr("Say which words to look for.").to_owned());
+        }
+        if wanted.chars().count() > MAX_QUERY_CHARS {
+            return Err(format!("{} {MAX_QUERY_CHARS} {}", tr("Look for at most"), tr("characters at a time.")));
+        }
+        let site = self.doc.site();
+        let mut found = Vec::new();
+        let mut count = 0usize;
+        for (index, page) in site.pages.iter().enumerate() {
+            for (path, element) in flat(&page.body) {
+                let hit = element.text.as_deref().is_some_and(|t| t.to_lowercase().contains(&wanted));
+                if hit {
+                    count += 1;
+                    if found.len() < MAX_FOUND {
+                        found.push(Found { page: index, slug: page.slug.clone(), part: part_of(site, element, path, Vec::new()) });
+                    }
+                }
+            }
+        }
+        let said = match count {
+            0 => tr("Nothing on the site says that.").to_owned(),
+            1 => tr("Found it in 1 place.").to_owned(),
+            n => format!("{} {n} {}", tr("Found it in"), tr("places.")),
+        };
+        json(FindOut { count, found, truncated: count > MAX_FOUND, said })
+    }
+
+    fn tool_change_text(&mut self, params: &Value) -> Result<Value, String> {
+        self.refuse_while_asking()?;
+        let ChangeTextArgs { page, path, text, href } = arguments(params)?;
+        if text.is_none() && href.is_none() {
+            return Err(tr("Say the new words (text), or for a link its new address (href).").to_owned());
+        }
+        if text.as_ref().is_some_and(|t| t.chars().count() > MAX_TEXT_CHARS) {
+            return Err(format!("{} {MAX_TEXT_CHARS} {}", tr("The words can be at most"), tr("characters.")));
+        }
+        self.agent_page(page)?;
+        let element = self
+            .doc
+            .open_page()
+            .and_then(|p| element_at(&p.body, &path))
+            .cloned()
+            .ok_or_else(|| format!("{} {path:?}", tr("There is no element at")))?;
+        let kind = webcraft_edit::guide::kind_word(&element.tag);
+        let mut commands = Vec::new();
+        if let Some(text) = text {
+            if !webcraft_model::may_have_text(&element.tag) {
+                return Err(format!(
+                    "{} {kind}{}",
+                    tr("That is a"),
+                    tr(", which has no words to change. A picture's file is changed with replace_picture.")
+                ));
+            }
+            commands.push(Command::SetText { path: path.clone(), text: Some(text).filter(|t| !t.is_empty()), group: None });
+        }
+        if let Some(href) = href {
+            if !matches!(element.tag, webcraft_model::Tag::A { .. }) {
+                return Err(format!("{} {kind}{}", tr("That is a"), tr(", not a link, so it has no address to change.")));
+            }
+            let href = href.trim();
+            if href.is_empty() {
+                return Err(tr("Say where the link goes: a page of this site, or an address.").to_owned());
+            }
+            if webcraft_export::runs_code(href) {
+                return Err(tr("A link can't run code, so that address isn't allowed.").to_owned());
+            }
+            let page_slug = href.strip_suffix(".html").unwrap_or(href);
+            let goes = if self.doc.site().pages.iter().any(|p| p.slug == page_slug) {
+                webcraft_model::Href::Page(page_slug.to_owned())
+            } else {
+                webcraft_model::Href::Url(href.to_owned())
+            };
+            commands.push(Command::SetTag { path: path.clone(), tag: webcraft_model::Tag::A { href: goes } });
+        }
+        let (_, said) = self.agent_apply(commands)?;
+        let _ = self.doc.select(Some(path.clone()));
+        self.announced = (self.generation, self.doc.selection().cloned());
+        json(Selected2 { changed: true, path, open_page: self.doc.page(), said })
+    }
+
+    fn tool_replace_picture(&mut self, params: &Value) -> Result<Value, String> {
+        self.refuse_while_asking()?;
+        let PartArgs { page, path } = arguments(params)?;
+        self.agent_page(page)?;
+        self.open_picture(&path, true)?;
+        let _ = self.doc.select(Some(path.clone()));
+        let said =
+            tr("Claude asks you to choose a new picture. The window is showing the question; nothing changes until you choose one.").to_owned();
+        self.agent_status(format!("{}: {said}", tr("An agent")));
+        json(Asked2 { asked: true, said })
+    }
+
+    fn tool_add_section_like(&mut self, params: &Value) -> Result<Value, String> {
+        self.refuse_while_asking()?;
+        let PartArgs { page, path } = arguments(params)?;
+        self.agent_page(page)?;
+        if path.is_empty() || self.doc.open_page().and_then(|p| element_at(&p.body, &path)).is_none() {
+            return Err(format!("{} {path:?}", tr("There is no element at")));
+        }
+        let (_, said) = self.agent_apply(vec![Command::Duplicate { path: path.clone() }])?;
+        // The copy goes right after the original.
+        let mut copy = path;
+        if let Some(last) = copy.last_mut() {
+            *last = last.saturating_add(1);
+        }
+        let _ = self.doc.select(Some(copy.clone()));
+        self.announced = (self.generation, self.doc.selection().cloned());
+        json(Selected2 { changed: true, path: copy, open_page: self.doc.page(), said })
+    }
+
+    fn tool_make_draft(&mut self) -> Result<Value, String> {
+        self.refuse_while_asking()?;
+        self.agent_make_draft()?;
+        let said = tr("WebCraft is making the draft. Call publish_status in a moment for its link.").to_owned();
+        self.agent_status(format!("{}: {said}", tr("An agent")));
+        json(Asked2 { asked: true, said })
+    }
+
+    fn tool_ask_to_publish(&mut self, params: &Value) -> Result<Value, String> {
+        let AskPublishArgs { draft } = arguments(params)?;
+        let label = self.claude_asks(false, draft.as_deref())?;
+        let said =
+            format!("{} {label}. {}", tr("Claude asks you to make the draft"), tr("The window is showing the question; the decision is yours."));
+        json(AskedOut { asked: true, version: label, said })
+    }
+
+    fn tool_ask_to_put_back(&mut self, params: &Value) -> Result<Value, String> {
+        let AskPutBackArgs { version } = arguments(params)?;
+        let label = self.claude_asks(true, Some(&version))?;
+        let said =
+            format!("{} {label}. {}", tr("Claude asks you to put back version"), tr("The window is showing the question; the decision is yours."));
+        json(AskedOut { asked: true, version: label, said })
+    }
+
+    fn tool_publish_status(&mut self) -> Result<Value, String> {
+        use crate::publish::AskAnswer;
+        let asked = self.publish.asked.clone();
+        let (status, outcome) = match &asked {
+            None => ("none", None),
+            Some(a) => (
+                match a.answer {
+                    AskAnswer::Waiting => "waiting",
+                    AskAnswer::Approved => "approved",
+                    AskAnswer::Declined => "declined",
+                },
+                a.outcome.clone(),
+            ),
+        };
+        let said = match status {
+            "waiting" => tr("The person is still deciding.").to_owned(),
+            "approved" => outcome.clone().unwrap_or_else(|| tr("The person said yes. WebCraft is making it happen.").to_owned()),
+            "declined" => tr("The person said no. Nothing was changed.").to_owned(),
+            _ => tr("Nothing has been asked yet.").to_owned(),
+        };
+        let draft = self.publish.draft.as_ref().map(|d| DraftOut { label: d.label.clone(), url: d.url.clone() });
+        json(StatusOut { asked: status, what: asked.map(|a| a.what), outcome, draft, working: self.publish_busy(), said })
+    }
+
+    fn tool_versions(&mut self) -> Result<Value, String> {
+        let (list, refreshing) = self.agent_versions()?;
+        let said = match list.len() {
+            0 if refreshing => tr("WebCraft is asking the host. Call versions again in a moment.").to_owned(),
+            0 => tr("The host has no versions yet.").to_owned(),
+            n => format!("{} {n} {}", tr("The host keeps"), tr("versions.")),
+        };
+        let versions = list.into_iter().map(|v| VersionOut { id: v.id, label: v.label, state: v.state, when: v.when }).collect();
+        json(VersionsOut { versions, refreshing, said })
+    }
+
+    fn tool_site_guide(&mut self) -> Result<Value, String> {
+        let site = self.doc.site();
+        json(GuideOut {
+            guide: webcraft_edit::guide::site_guide(site),
+            file: webcraft_edit::guide::GUIDE_FILE,
+            handed_over: site.handover,
+            said: tr("This is the site guide: what the site is, what may be changed, and who to ask.").to_owned(),
+        })
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Selected2 {
+    changed: bool,
+    path: ElementPath,
+    open_page: usize,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct Asked2 {
+    asked: bool,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct AskedOut {
+    asked: bool,
+    version: String,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct DraftOut {
+    label: String,
+    url: String,
+}
+
+#[derive(Serialize)]
+struct StatusOut {
+    /// `none`, `waiting`, `approved` or `declined`.
+    asked: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    what: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outcome: Option<String>,
+    draft: Option<DraftOut>,
+    working: bool,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct VersionOut {
+    id: String,
+    label: String,
+    state: &'static str,
+    when: String,
+}
+
+#[derive(Serialize)]
+struct VersionsOut {
+    versions: Vec<VersionOut>,
+    refreshing: bool,
+    said: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GuideOut {
+    guide: String,
+    file: &'static str,
+    handed_over: bool,
+    said: String,
 }
 
 /// One answer of the trial, as the tool reports it.

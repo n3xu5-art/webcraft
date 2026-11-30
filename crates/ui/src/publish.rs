@@ -82,6 +82,39 @@ struct Confirm {
     what: What,
     /// The keyboard has not been put on the first control yet.
     fresh: bool,
+    /// An agent asked for this question (`ask_to_publish`, `ask_to_put_back`): the window says "Claude asks:" and the
+    /// answer is reported to it. The question, its default (Cancel) and what confirming does are the same as ever.
+    by_claude: bool,
+}
+
+/// Where the last question an agent asked stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AskAnswer {
+    /// The question is open in the window.
+    Waiting,
+    /// The person confirmed it, with the confirm button.
+    Approved,
+    /// The person closed it: Cancel or Esc. Nothing was changed.
+    Declined,
+}
+
+/// The last question an agent asked, for `publish_status`.
+#[derive(Clone, Debug)]
+pub(crate) struct Asked {
+    pub(crate) answer: AskAnswer,
+    /// What it asked, in words ("make draft 4 the live site").
+    pub(crate) what: String,
+    /// What came of it once the person confirmed: the host's answer, or why it failed.
+    pub(crate) outcome: Option<String>,
+}
+
+/// A version, as an agent is told of it.
+pub(crate) struct AgentVersion {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    /// `live`, `was_live` or `draft`.
+    pub(crate) state: &'static str,
+    pub(crate) when: String,
 }
 
 /// The Publish area's own state.
@@ -91,11 +124,13 @@ pub(crate) struct PublishState {
     /// The folder picker's question, while it is open.
     picking: Option<Ask>,
     versions: Vec<Version>,
-    draft: Option<Draft>,
+    pub(crate) draft: Option<Draft>,
     active: usize,
     focus_list: bool,
     pub(crate) connect: Option<ConnectDialog>,
     confirm: Option<Confirm>,
+    /// The last question an agent asked, and how it was answered.
+    pub(crate) asked: Option<Asked>,
 }
 
 /// Overwrites a typed secret's bytes in place, then empties it. Best effort: a `String` that grew may have left older copies.
@@ -262,10 +297,12 @@ impl App {
             }
             (Job::Promote(label), Reply::Promoted) => {
                 self.status = format!("{} {label} {}", tr("Draft"), tr("is now the live site."));
+                self.tell_asker(self.status.clone());
                 self.publish_refresh(false);
             }
             (Job::Restore(label), Reply::Restored) => {
                 self.status = format!("{} {label} {}", tr("Version"), tr("is back as the live site."));
+                self.tell_asker(self.status.clone());
                 self.publish_refresh(false);
             }
             (Job::SetUp, Reply::SetUp) => {
@@ -301,7 +338,7 @@ impl App {
                 self.status = e.sentence().to_owned();
             }
             Job::Draft if e.needs_set_up() => {
-                self.publish.confirm = Some(Confirm { what: What::SetUp, fresh: true });
+                self.publish.confirm = Some(Confirm { what: What::SetUp, fresh: true, by_claude: false });
                 self.status = tr("This Cloudflare account has no Worker of that name yet. Confirm to make it.").to_owned();
             }
             Job::Forget => {}
@@ -316,8 +353,20 @@ impl App {
                     Job::Disconnect => tr("Couldn't disconnect"),
                     Job::Connect | Job::Forget => tr("Couldn't publish"),
                 };
+                if matches!(job, Job::Promote(_) | Job::Restore(_)) {
+                    self.tell_asker(format!("{what}: {}", e.sentence()));
+                }
                 self.fail(what, e.sentence());
             }
+        }
+    }
+
+    /// Records what came of a question an agent asked and the person confirmed.
+    fn tell_asker(&mut self, outcome: String) {
+        if let Some(asked) = self.publish.asked.as_mut()
+            && asked.answer == AskAnswer::Approved
+        {
+            asked.outcome = Some(outcome);
         }
     }
 
@@ -327,7 +376,7 @@ impl App {
     }
 
     /// Asks the host for its versions.
-    fn publish_refresh(&mut self, asked: bool) {
+    pub(crate) fn publish_refresh(&mut self, asked: bool) {
         let Some(host) = self.doc.site().host.clone() else { return };
         if !self.running(|j| matches!(j, Job::Versions(_))) {
             let status = std::mem::take(&mut self.status);
@@ -338,10 +387,109 @@ impl App {
         }
     }
 
-    fn make_draft(&mut self) {
+    pub(crate) fn make_draft(&mut self) {
         let Some(host) = self.doc.site().host.clone() else { return };
         let site = Box::new(self.doc.site().clone());
         self.publish_start(Request::Draft { host, site }, Job::Draft, tr("Making the draft…"));
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // What an agent may do here: make a draft, list versions, and ask. Nothing in this section goes live or puts back.
+
+    /// Starts making a draft, for the agent tool `make_draft`. The link comes with the host's answer, which `publish_status`
+    /// reports. `Err` is the sentence for why it can't start.
+    pub(crate) fn agent_make_draft(&mut self) -> Result<(), String> {
+        let Some(host) = self.doc.site().host.clone() else {
+            return Err(tr("No host is connected. The person connects one in the Publish area (Connect a host…).").to_owned());
+        };
+        if !capabilities_of(&host).draft {
+            return Err(tr("This host can't hold drafts.").to_owned());
+        }
+        if self.publish_busy() {
+            return Err(tr("WebCraft is still working with the host. Try again in a moment.").to_owned());
+        }
+        self.publish.draft = None;
+        self.make_draft();
+        Ok(())
+    }
+
+    /// The versions the window knows of, and whether it has started asking the host for them again.
+    pub(crate) fn agent_versions(&mut self) -> Result<(Vec<AgentVersion>, bool), String> {
+        if self.doc.site().host.is_none() {
+            return Err(tr("No host is connected. The person connects one in the Publish area (Connect a host…).").to_owned());
+        }
+        let refreshing = !self.publish_busy();
+        if refreshing {
+            self.publish_refresh(false);
+        }
+        let list = self
+            .publish
+            .versions
+            .iter()
+            .map(|v| AgentVersion {
+                id: v.id.clone(),
+                label: v.label.clone(),
+                state: if v.live {
+                    "live"
+                } else if v.was_live {
+                    "was_live"
+                } else {
+                    "draft"
+                },
+                when: v.when.clone(),
+            })
+            .collect();
+        Ok((list, refreshing))
+    }
+
+    /// Shows the person the confirmation that "Make live" (`put_back` false) or "Put back" (true) shows, with "Claude asks:"
+    /// in front. It changes nothing itself: the keyboard starts on Cancel, Esc declines, and only the confirm button, pressed by
+    /// the person, does anything (`confirmed`). `which` is a version's id or label; for going live it may be left out, which
+    /// means the newest draft. `Err` is the sentence for the agent. A second ask while one is open is refused.
+    pub(crate) fn claude_asks(&mut self, put_back: bool, which: Option<&str>) -> Result<String, String> {
+        if self.publish.confirm.is_some() {
+            return Err(tr("The person is still deciding about the last one.").to_owned());
+        }
+        self.refuse_while_asking()?;
+        let Some(host) = self.doc.site().host.clone() else {
+            return Err(tr("No host is connected. The person connects one in the Publish area (Connect a host…).").to_owned());
+        };
+        let can = capabilities_of(&host);
+        let versions = &self.publish.versions;
+        let chosen = match which {
+            Some(name) => versions.iter().find(|v| v.id == name || v.label == name),
+            // The newest draft: the list is newest first, as the host gives it.
+            None if !put_back => versions.iter().find(|v| !v.live && !v.was_live),
+            None => None,
+        };
+        let Some(version) = chosen.cloned() else {
+            return Err(if versions.is_empty() {
+                tr("WebCraft doesn't know of any versions yet. Make a draft, or call versions, then ask again.").to_owned()
+            } else {
+                tr("There is no such version. Call versions to see what there is.").to_owned()
+            });
+        };
+        let (what, sentence) = if put_back {
+            if !can.restore {
+                return Err(tr("This host can't put an earlier version back.").to_owned());
+            }
+            if !version.was_live || version.live {
+                return Err(tr("Only a version that was live and isn't now can be put back.").to_owned());
+            }
+            (What::Restore(version.clone()), format!("{} {} {}", tr("put version"), version.label, tr("back as the live site")))
+        } else {
+            if !can.promote {
+                return Err(tr("This host can't make a draft the live site.").to_owned());
+            }
+            if version.live || version.was_live {
+                return Err(tr("Only a draft that has never been live can be made the live site.").to_owned());
+            }
+            (What::Promote(version.clone()), format!("{} {} {}", tr("make draft"), version.label, tr("the live site")))
+        };
+        self.publish.confirm = Some(Confirm { what, fresh: true, by_claude: true });
+        self.publish.asked = Some(Asked { answer: AskAnswer::Waiting, what: sentence.clone(), outcome: None });
+        self.status = format!("{} {sentence}?", tr("Claude asks:"));
+        Ok(version.label)
     }
 
     // -----------------------------------------------------------------------------------------
@@ -372,7 +520,7 @@ impl App {
                     self.publish_refresh(true);
                 }
                 if ui.add_enabled(!busy, Button::new(tr("Disconnect"))).clicked() {
-                    self.publish.confirm = Some(Confirm { what: What::Disconnect, fresh: true });
+                    self.publish.confirm = Some(Confirm { what: What::Disconnect, fresh: true, by_claude: false });
                 }
             });
             if let Some(draft) = self.publish.draft.clone() {
@@ -453,7 +601,7 @@ impl App {
             }
         }
         if let Some(what) = ask {
-            self.publish.confirm = Some(Confirm { what, fresh: true });
+            self.publish.confirm = Some(Confirm { what, fresh: true, by_claude: false });
         }
     }
 
@@ -682,7 +830,8 @@ impl App {
     // -----------------------------------------------------------------------------------------
     // The confirmation
 
-    /// The one place going live and going back are asked for, and the only code that makes those requests.
+    /// The one place going live and going back are asked for, and the only code that makes those requests. An agent's
+    /// `ask_to_publish` and `ask_to_put_back` open this same question (`claude_asks`); they change nothing themselves.
     fn confirm_modal(&mut self, ctx: &Context) {
         let Some(mut confirm) = self.publish.confirm.take() else { return };
         let site = self.doc.site().name.clone();
@@ -720,16 +869,22 @@ impl App {
         }
         let mut mv = Move::Stay;
         let mut fresh = std::mem::take(&mut confirm.fresh);
+        // An agent's question says so, in the title and the question: the person decides, not the agent.
+        let (title, question) = if confirm.by_claude {
+            (format!("{} {title}", tr("Claude asks:")), format!("{} {question}", tr("Claude asks:")))
+        } else {
+            (title.to_owned(), question)
+        };
         egui::Modal::new(Id::unique("webcraft-publish-confirm")).show(ctx, |ui| {
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::AlertDialog);
                 node.set_modal();
-                node.set_label(title);
+                node.set_label(title.as_str());
             });
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 mv = Move::Cancel;
             }
-            ui.heading(title);
+            ui.heading(title.as_str());
             ui.label(question.as_str());
             ui.label(detail);
             ui.add_space(6.0);
@@ -752,9 +907,19 @@ impl App {
             Move::Cancel => {
                 self.pending_focus = Some(crate::regions::Region::Publish);
                 self.status = tr("Cancelled.").to_owned();
+                if confirm.by_claude
+                    && let Some(asked) = self.publish.asked.as_mut()
+                {
+                    asked.answer = AskAnswer::Declined;
+                }
             }
             Move::Yes => {
                 self.pending_focus = Some(crate::regions::Region::Publish);
+                if confirm.by_claude
+                    && let Some(asked) = self.publish.asked.as_mut()
+                {
+                    asked.answer = AskAnswer::Approved;
+                }
                 self.confirmed(confirm.what);
             }
         }

@@ -11,6 +11,9 @@ use webcraft_model::Site;
 
 use crate::tr;
 
+/// The most a picture may be, in bytes, for [`Files::read_image`].
+pub const MAX_PICTURE_BYTES: usize = 10 * 1024 * 1024;
+
 /// A request that has been made and not yet answered. The implementation of [`Files`] makes one
 /// up for each request it accepts and gives the same value back with the answer, so the editor
 /// can tell which question an answer belongs to.
@@ -136,6 +139,23 @@ pub trait Files {
     /// default says it can't be done here.
     fn write_image(&mut self, _dir: &Path, _stem: &str, _extension: &str, _bytes: &[u8]) -> Result<String, String> {
         Err(tr("Saving a picture isn't available here.").to_owned())
+    }
+    /// Asks the person which picture to use (`replace_picture`, and the Replace picture button): one image file, answered
+    /// with [`Answer::Path`] or [`Answer::Cancelled`]. `None` when the person can't be asked here. Only a person's choice
+    /// in this dialog names a file: no agent tool does.
+    fn choose_image(&mut self) -> Option<Ask> {
+        None
+    }
+    /// Reads the picture the person chose at `path`: its extension (`png jpg gif webp avif`, from what the file is, not
+    /// only its name) and its bytes, at most [`MAX_PICTURE_BYTES`]. The default says it can't be done here.
+    fn read_image(&mut self, _path: &Path) -> Result<(String, Vec<u8>), String> {
+        Err(tr("Reading a picture isn't available here.").to_owned())
+    }
+    /// Writes the site guide (`docs/design.md` §14.6) as `SITE-GUIDE.md` in the folder of `site_file`, and answers the path
+    /// it wrote. It writes that one name and no other, and replaces a file already called that only when it is WebCraft's own
+    /// (`webcraft_edit::guide::may_replace`). The default says it can't be done here.
+    fn write_guide(&mut self, _site_file: &Path, _text: &str) -> Result<PathBuf, String> {
+        Err(tr("Writing the guide isn't available here.").to_owned())
     }
     /// Asks which folder to publish into (the folder host, WC-16d). Answered with [`Answer::Path`] or [`Answer::Cancelled`].
     /// `None` when the person can't be asked here.

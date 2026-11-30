@@ -21,11 +21,13 @@ use crate::drawing::BoxDialog;
 use crate::export_dialog::ExportDialog;
 use crate::files::{Answer, Ask, Choice, Files};
 use crate::fits::FitsCache;
+use crate::handover::{HandOverDialog, TakeBackDialog};
 use crate::island::{IslandDialog, RemoveCodeDialog};
 use crate::layers::{ImageDialog, LayersState, element_at};
 use crate::layout_dialog::{Back, LayoutDialog};
 use crate::notes::NotesState;
 use crate::pages::PagesState;
+use crate::picture::PictureDialog;
 use crate::preferences::{AgentsState, PrefsDialog};
 use crate::problems::ProblemsState;
 use crate::properties::PropertiesState;
@@ -65,6 +67,8 @@ pub(crate) enum Pending {
     Discard(After),
     /// The folder a host publishes into, for the Connect dialog (WC-16d).
     HostFolder,
+    /// The picture the person chose for the Replace picture dialog (WC-16e).
+    Picture,
 }
 
 /// Whether undo and redo have anything to do, as of one revision of one document.
@@ -136,6 +140,16 @@ pub struct App {
     pub(crate) export_dialog: Option<ExportDialog>,
     /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
     pub(crate) agents: AgentsState,
+    /// Simple mode (`docs/design.md` §14.6): a View setting for a person who keeps a handed-over site. Kept per
+    /// computer by the desktop app, and on by itself when a handed-over site opens.
+    pub(crate) simple: bool,
+    /// Simple mode turned Publish on, so turning it off puts it away again.
+    simple_showed_publish: bool,
+    /// The Hand over… dialog and the question before the design is taken back, while they are open.
+    pub(crate) hand_over: Option<HandOverDialog>,
+    pub(crate) take_back: Option<TakeBackDialog>,
+    /// The Replace picture dialog, while it is open.
+    pub(crate) picture: Option<PictureDialog>,
     /// The sizes of the three resizable areas, as of the last frame.
     areas: AreaSizes,
     /// The sizes were set from outside (a command, or `set_area_sizes`): the panels take them at
@@ -193,6 +207,11 @@ impl App {
             prefs_dialog: None,
             export_dialog: None,
             agents: AgentsState::default(),
+            simple: false,
+            simple_showed_publish: false,
+            hand_over: None,
+            take_back: None,
+            picture: None,
             areas: AreaSizes::default(),
             areas_set: false,
             props: PropertiesState::default(),
@@ -268,6 +287,9 @@ impl App {
             || self.remove_code_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.export_dialog.is_some()
+            || self.hand_over.is_some()
+            || self.take_back.is_some()
+            || self.picture.is_some()
             || self.publish_dialog_open()
     }
 
@@ -282,6 +304,7 @@ impl App {
             self.show_problems,
             self.show_notes,
             self.show_publish,
+            self.simple,
             self.publish_busy(),
             self.dialog_open(),
         )
@@ -308,6 +331,8 @@ impl App {
             show_problems: self.show_problems,
             show_notes: self.show_notes,
             show_publish: self.show_publish,
+            simple: self.simple,
+            handed_over: self.doc.site().handover,
             page: self.doc.page(),
             pages: self.doc.site().pages.len(),
             recent: &self.recent,
@@ -317,6 +342,8 @@ impl App {
 
     fn visible(&self, region: Region) -> bool {
         match region {
+            // Simple mode shows the pages, the canvas, the words and pictures, the notes and publishing, and nothing else.
+            Region::Layers | Region::Code | Region::Problems if self.simple => false,
             Region::Code => self.show_code,
             Region::Problems => self.show_problems,
             Region::Notes => self.show_notes,
@@ -348,6 +375,9 @@ impl App {
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::VIEW_NOTES => self.show_notes = self.toggled(Region::Notes, self.show_notes),
             commands::VIEW_PUBLISH => self.show_publish = self.toggled(Region::Publish, self.show_publish),
+            commands::VIEW_SIMPLE => self.set_simple(!self.simple),
+            commands::SITE_HAND_OVER => self.open_hand_over(),
+            commands::SITE_TAKE_BACK => self.open_take_back(),
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
@@ -523,6 +553,9 @@ impl App {
         self.island_dialog = None;
         self.remove_code_dialog = None;
         self.export_dialog = None;
+        self.hand_over = None;
+        self.take_back = None;
+        self.picture = None;
         self.problem_state = ProblemsState::default();
         self.notes = OpenNotes::new();
         self.notes_state = NotesState::default();
@@ -533,6 +566,44 @@ impl App {
         self.canvas = CanvasState::default();
         self.canvas.mode = mode;
         self.code = CodeState::default();
+        // A site that was handed over opens in simple mode, whoever opens it: it can be turned off (View, Simple mode).
+        if self.doc.site().handover {
+            self.set_simple(true);
+        }
+    }
+
+    /// Turns simple mode on or off. Turning it on shows Publish, which it is for (Notes shows as it does anywhere: when notes
+    /// are opened, or View, Notes), and says so.
+    pub(crate) fn set_simple(&mut self, on: bool) {
+        if on == self.simple {
+            return;
+        }
+        self.simple = on;
+        if on {
+            self.simple_showed_publish = !self.show_publish;
+            self.show_publish = true;
+            // The areas that simple mode hides can't keep the keyboard.
+            if matches!(self.focus, Some(Region::Layers | Region::Code | Region::Problems)) {
+                self.focus = Some(Region::Canvas);
+                self.pending_focus = Some(Region::Canvas);
+            }
+            self.status = tr("Simple mode is on. View, Simple mode turns it off.").to_owned();
+        } else {
+            if std::mem::take(&mut self.simple_showed_publish) && self.show_publish {
+                self.show_publish = self.toggled(Region::Publish, true);
+            }
+            self.status = tr("Simple mode is off.").to_owned();
+        }
+    }
+
+    /// Whether simple mode is on.
+    pub fn simple_mode(&self) -> bool {
+        self.simple
+    }
+
+    /// Sets simple mode, as the desktop app does at start-up from what the person last chose on this computer.
+    pub fn set_simple_mode(&mut self, on: bool) {
+        self.set_simple(on);
     }
 
     fn open_path(&mut self, path: &Path) {
@@ -754,6 +825,7 @@ impl App {
         match (what, answer) {
             (_, Answer::Failed(why)) => self.fail(tr("Couldn't ask"), why),
             (Pending::HostFolder, answer) => self.host_folder_answered(answer),
+            (Pending::Picture, answer) => self.picture_answered(answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
             (Pending::OpenFolder, Answer::Path(dir)) => self.open_folder(&dir),
             (Pending::OpenNotes(false), Answer::Paths(files)) => self.open_notes_files(&files),
@@ -801,8 +873,11 @@ impl App {
         if !self.native_menu {
             egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui));
         }
+        if self.simple {
+            egui::Panel::top("webcraft-simple").show(ui, |ui| self.simple_line(ui));
+        }
         egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
-        if self.show_code || self.show_problems || self.show_notes || self.show_publish {
+        if (self.show_code && !self.simple) || (self.show_problems && !self.simple) || self.show_notes || self.show_publish {
             egui::Panel::bottom("webcraft-bottom")
                 .resizable(true)
                 .default_size(self.areas.bottom)
@@ -814,8 +889,12 @@ impl App {
             .default_size(self.areas.left)
             .size_range(Area::Left.range().0..=Area::Left.range().1)
             .show(ui, |ui| {
-                egui::Panel::top("webcraft-pages").resizable(true).default_size(180.0).show(ui, |ui| self.region(ui, Region::Pages));
-                egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Layers));
+                if self.simple {
+                    self.region(ui, Region::Pages);
+                } else {
+                    egui::Panel::top("webcraft-pages").resizable(true).default_size(180.0).show(ui, |ui| self.region(ui, Region::Pages));
+                    egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Layers));
+                }
             });
         egui::Panel::right("webcraft-properties")
             .resizable(true)
@@ -832,6 +911,9 @@ impl App {
         self.remove_code_modal(&ctx);
         self.preferences_modal(&ctx);
         self.export_modal(&ctx);
+        self.hand_over_modal(&ctx);
+        self.take_back_modal(&ctx);
+        self.picture_modal(&ctx);
         self.publish_modals(&ctx);
         self.publish_poll(&ctx);
         self.announce_selection(&said);
@@ -849,7 +931,11 @@ impl App {
         self.status = match &now.1 {
             None => tr("Nothing selected.").to_owned(),
             Some(path) => match self.doc.open_page().and_then(|page| element_at(&page.body, path)) {
-                Some(element) => format!("{}: {}", tr("Selected"), canvas::describe(element)),
+                Some(element) => {
+                    let locked = self.simple && self.doc.site().handover && element.role == webcraft_model::Role::Locked;
+                    let said = format!("{}: {}", tr("Selected"), canvas::describe(element));
+                    if locked { format!("{said} ({})", tr("locked")) } else { said }
+                }
                 None => return,
             },
         };
@@ -966,8 +1052,8 @@ impl App {
 
     fn bottom(&mut self, ui: &mut Ui) {
         let shown: Vec<Region> = [
-            (Region::Code, self.show_code),
-            (Region::Problems, self.show_problems),
+            (Region::Code, self.show_code && !self.simple),
+            (Region::Problems, self.show_problems && !self.simple),
             (Region::Notes, self.show_notes),
             (Region::Publish, self.show_publish),
         ]

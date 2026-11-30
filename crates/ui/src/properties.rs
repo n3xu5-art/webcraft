@@ -70,6 +70,8 @@ pub struct PropertiesState {
     refused: Option<Refused>,
     /// Give the Page code syntax box the keyboard this frame (after the question about removing it).
     focus_page_syntax: bool,
+    /// "Include everything inside it" under Who may change this has been unticked.
+    who_alone: bool,
 }
 
 /// What a code field belongs to.
@@ -159,6 +161,10 @@ enum Edit {
     /// Goes back to the value of smaller widths for one field.
     Clear(Field),
     Say(String),
+    /// Who may change this part, from the designer's own choice: the role, and whether it goes to everything inside too.
+    Who(webcraft_model::Role, bool),
+    /// Opens the Replace picture dialog.
+    ReplacePicture,
 }
 
 /// One change the Page code group asks for.
@@ -238,6 +244,9 @@ fn breakpoint_text(breakpoint: &Breakpoint) -> String {
 impl App {
     /// The Properties area's contents.
     pub(crate) fn properties(&mut self, ui: &mut Ui) {
+        if self.simple {
+            return self.simple_properties(ui);
+        }
         self.props.live_focus = false;
         let nothing = tr("Select an element in Layers to see its properties.");
         let selected = self.doc.selection().cloned();
@@ -274,6 +283,7 @@ impl App {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
+            who_group(ui, state, &facts, site.handover, &mut edits);
             drawn_group(ui, state, &facts, &mut edits);
             // Code has no layout of its own and writes no style: its source is all of it.
             if !island {
@@ -293,6 +303,12 @@ impl App {
             match edit {
                 Edit::MakeDrawing => self.make_drawing(&ctx, &path),
                 Edit::LayOut => self.open_layout_dialog(&ctx, Back::Button),
+                Edit::Who(role, with_inside) => self.designer_sets_role(&path, role, with_inside),
+                Edit::ReplacePicture => {
+                    if let Err(why) = self.open_picture(&path, false) {
+                        self.status = why;
+                    }
+                }
                 edit => self.run(&path, edit),
             }
         }
@@ -422,6 +438,7 @@ impl App {
                 self.status = sentence;
                 return;
             }
+            Edit::Who(..) | Edit::ReplacePicture => return,
         };
         match self.apply(command) {
             Ok(()) => {
@@ -755,6 +772,107 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
             _ => {}
         }
     });
+}
+
+/// "Who may change this": the designer's own choice for the selected part, once the site is handed over. It is a command of the
+/// designer's (`SetRole`, with the designer's say-so), built by the window and by nothing else.
+fn who_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, handed_over: bool, edits: &mut Vec<Edit>) {
+    let element = facts.element;
+    group(ui, tr("Who may change this"), |ui| {
+        let names = crate::handover::who_names();
+        let order = crate::handover::who_order();
+        let selected = order.iter().position(|w| *w == element.role).unwrap_or(0);
+        let mut with_inside = !state.who_alone;
+        if let Some(picked) = radios(ui, tr("Who may change this part"), &names, selected) {
+            edits.push(Edit::Who(order[picked], with_inside));
+        }
+        if !element.children.is_empty() && ui.checkbox(&mut with_inside, tr("Include everything inside it")).changed() {
+            state.who_alone = !with_inside;
+        }
+        note(
+            ui,
+            if handed_over {
+                tr("The site is handed over, so this is in force.")
+            } else {
+                tr("This takes effect when the site is handed over (Site, Hand over…).")
+            },
+        );
+    });
+}
+
+impl App {
+    /// The Properties area in simple mode: the words of the selected part, a picture's description (and a way to replace it)
+    /// or a link's words and address, and nothing about layout, size or style. A part that is locked, or whose words aren't
+    /// the client's to change, is greyed out with the reason beside it.
+    fn simple_properties(&mut self, ui: &mut Ui) {
+        use webcraft_edit::guide::{Change, change_of, label};
+        self.props.live_focus = false;
+        let selected = self.doc.selection().cloned();
+        let element = selected.as_ref().and_then(|path| self.doc.open_page().and_then(|page| element_at(&page.body, path))).cloned();
+        let (Some(path), Some(element)) = (selected, element) else {
+            ui.label(tr("Select a part of the page to change its words, pictures and links."));
+            return;
+        };
+        self.props.sync(self.generation, &path, None);
+        let pages: Vec<(String, String)> = self.doc.site().pages.iter().map(|p| (p.slug.clone(), p.title.clone())).collect();
+        let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
+        let change = change_of(self.doc.site(), &element);
+        let designer = self.designer_name();
+        let facts = Facts { element: &element, breakpoints: &[], pages: &pages, open_slug: &open_slug, scope: None, tag_fits: &[] };
+        let mut edits = Vec::new();
+        let state = &mut self.props;
+        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            group(ui, tr("This part"), |ui| {
+                ui.label(label(&element));
+                match change {
+                    Change::Nothing => note(
+                        ui,
+                        &format!("{} {designer} {}", tr("This part is locked. It is part of the design"), tr("made; ask them to change it.")),
+                    ),
+                    Change::WordsAndPictures => note(ui, tr("You can change its words, pictures and links, not how it looks.")),
+                    Change::Anything => {}
+                }
+                let enabled = change != Change::Nothing;
+                ui.add_enabled_ui(enabled, |ui| {
+                    let island = matches!(element.tag, Tag::Island { .. });
+                    let mut any = false;
+                    if !matches!(element.tag, Tag::Img { .. }) && !island && webcraft_model::may_have_text(&element.tag) {
+                        any = true;
+                        if let Some(text) = text_as_typed(state, ui, "text", tr("Words"), element.text.as_deref().unwrap_or_default(), 3) {
+                            edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
+                        }
+                    }
+                    match &element.tag {
+                        Tag::Img { alt, .. } => {
+                            any = true;
+                            alt_fields(ui, state, alt, &mut edits);
+                            if ui.button(tr("Replace picture…")).clicked() {
+                                edits.push(Edit::ReplacePicture);
+                            }
+                        }
+                        Tag::A { href } => {
+                            any = true;
+                            link_fields(ui, state, &facts, href, &mut edits);
+                        }
+                        _ => {}
+                    }
+                    if !any {
+                        note(ui, tr("This part has no words of its own. Select a heading, paragraph, picture or link inside it."));
+                    }
+                });
+            });
+        });
+        for edit in edits {
+            match edit {
+                Edit::ReplacePicture => {
+                    if let Err(why) = self.open_picture(&path, false) {
+                        self.status = why;
+                    }
+                }
+                edit => self.run(&path, edit),
+            }
+        }
+    }
 }
 
 /// The open page's own section: the code around its content, with the syntax it is written in (or

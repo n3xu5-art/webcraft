@@ -16,6 +16,15 @@ pub const GUIDE_FILE: &str = "SITE-GUIDE.md";
 /// The resource URI the MCP server serves the guide as.
 pub const GUIDE_URI: &str = "webcraft://site-guide";
 
+/// The first line of every guide WebCraft writes. A file called `SITE-GUIDE.md` that doesn't hold it was not written by
+/// WebCraft, and "Hand over…" does not replace it.
+pub const GUIDE_MARK: &str = "<!-- Written by WebCraft from the site file. Handing the site over again rewrites this file. -->";
+
+/// Whether a file already called `SITE-GUIDE.md`, holding `existing`, is WebCraft's own and may be replaced.
+pub fn may_replace(existing: &str) -> bool {
+    existing.lines().next().is_some_and(|first| first.trim() == GUIDE_MARK)
+}
+
 /// The most items listed under one page in the guide; the rest are counted.
 const MAX_ITEMS_PER_PAGE: usize = 40;
 
@@ -190,6 +199,8 @@ pub fn site_guide(site: &Site) -> String {
     let ask = site.designer.as_deref().map(plain).filter(|a| !a.is_empty());
     let ask_words = ask.clone().unwrap_or_else(|| "the person who made the site".to_owned());
     let mut out = String::new();
+    out.push_str(GUIDE_MARK);
+    out.push_str("\n\n");
     out.push_str(&format!("# {name}: guide to this site\n\n"));
     out.push_str(
         "WebCraft wrote this from the site itself, so it matches the site as it was when it was handed over. If it ever disagrees with \
@@ -333,5 +344,34 @@ pub fn site_guide(site: &Site) -> String {
          decides in the window. You can't approve a change yourself, and you can't put an older version back; `ask_to_put_back` only asks.\n\
          5. Say what you did in plain words, without code.\n",
     );
+    out
+}
+
+/// What a designer has set aside, page by page, as the Hand over… dialog lists it before the site is handed over.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Protected {
+    /// For each page with any: its title and what stays changeable (words and pictures only).
+    pub changeable: Vec<(String, Vec<String>)>,
+    /// For each page with any: its title and what is locked.
+    pub locked: Vec<(String, Vec<String>)>,
+    /// The locked or words-only colours.
+    pub colours: Vec<String>,
+}
+
+/// What `site` protects, whether or not it is handed over yet.
+pub fn protected(site: &Site) -> Protected {
+    let mut out = Protected::default();
+    for page in &site.pages {
+        let title = plain(&page.title);
+        let content = regions(&page.body, Role::Content);
+        if !content.is_empty() {
+            out.changeable.push((title.clone(), content));
+        }
+        let locked = regions(&page.body, Role::Locked);
+        if !locked.is_empty() {
+            out.locked.push((title, locked));
+        }
+    }
+    out.colours = site.tokens.iter().filter(|t| !t.role.is_free()).map(|t| plain(&t.name)).collect();
     out
 }

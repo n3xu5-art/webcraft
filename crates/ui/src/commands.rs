@@ -27,6 +27,7 @@ pub const EDIT_PREFERENCES: &str = "edit.preferences";
 pub const VIEW_CODE: &str = "view.code";
 pub const VIEW_PROBLEMS: &str = "view.problems";
 pub const VIEW_NOTES: &str = "view.notes";
+pub const VIEW_SIMPLE: &str = "view.simple";
 pub const VIEW_PUBLISH: &str = "view.publish";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
 pub const VIEW_PREVIOUS_AREA: &str = "view.previous_area";
@@ -36,6 +37,8 @@ pub const SITE_REMOVE_PAGE: &str = "site.remove_page";
 pub const SITE_MOVE_PAGE_UP: &str = "site.move_page_up";
 pub const SITE_MOVE_PAGE_DOWN: &str = "site.move_page_down";
 pub const SITE_SETTINGS: &str = "site.settings";
+pub const SITE_HAND_OVER: &str = "site.hand_over";
+pub const SITE_TAKE_BACK: &str = "site.take_back";
 pub const VIEW_LEFT_LARGER: &str = "view.left_larger";
 pub const VIEW_LEFT_SMALLER: &str = "view.left_smaller";
 pub const VIEW_RIGHT_LARGER: &str = "view.right_larger";
@@ -80,6 +83,10 @@ pub struct MenuState<'a> {
     pub show_problems: bool,
     pub show_notes: bool,
     pub show_publish: bool,
+    /// Simple mode is on: the designer's menus and items are left out.
+    pub simple: bool,
+    /// The site has been handed over, so taking the design back means something.
+    pub handed_over: bool,
     /// The index of the open page and how many pages there are, for the Site menu.
     pub page: usize,
     pub pages: usize,
@@ -127,6 +134,9 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NOTES, tr("Notes"), tr("View"), true, &[]);
     add(VIEW_PUBLISH, tr("Publish"), tr("View"), true, &[]);
+    add(VIEW_SIMPLE, tr("Simple mode"), tr("View"), true, &[]);
+    add(SITE_HAND_OVER, tr("Hand over…"), tr("Site"), false, &[]);
+    add(SITE_TAKE_BACK, tr("Take back the design"), tr("Site"), false, &[]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
     add(VIEW_PREVIOUS_AREA, tr("Previous Area"), tr("View"), false, &["Shift+F6"]);
     add(HELP_ABOUT, tr("About WebCraft"), tr("Help"), false, &[]);
@@ -194,7 +204,14 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             Node::Separator,
             item(FILE_EXPORT, tr("Export…")),
             Node::Item(Item::new(APP_QUIT, tr("Quit")).role(ItemRole::Quit)),
-        ],
+        ]
+        .into_iter()
+        // Simple mode leaves out what is the designer's: opening a folder of HTML, and writing the site out as files.
+        .filter(|node| {
+            !state.simple
+                || !matches!(node, Node::Item(i) if matches!(i.command.id.as_str(), FILE_OPEN_FOLDER | FILE_OPEN_NOTES_FOLDER | FILE_EXPORT))
+        })
+        .collect(),
     )
     .role(MenuRole::File);
     let edit = Menu::new(
@@ -213,7 +230,17 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(EDIT_LAY_OUT, tr("Lay out drawing…")),
             Node::Separator,
             Node::Item(Item::new(EDIT_PREFERENCES, tr("Preferences…")).role(ItemRole::Settings)),
-        ],
+        ]
+        .into_iter()
+        // Simple mode has no layer tree, so no element commands, and no drawings to lay out.
+        .filter(|node| {
+            !state.simple
+                || !matches!(node, Node::Item(i) if matches!(
+                    i.command.id.as_str(),
+                    ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN | EDIT_LAY_OUT
+                ))
+        })
+        .collect(),
     )
     .role(MenuRole::Edit);
     let mut inserts: Vec<Node> = tags::all("")
@@ -235,6 +262,9 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(SITE_MOVE_PAGE_DOWN, tr("Move page down")),
             Node::Separator,
             item(SITE_SETTINGS, tr("Site settings…")),
+            Node::Separator,
+            item(SITE_HAND_OVER, tr("Hand over…")),
+            item(SITE_TAKE_BACK, tr("Take back the design")),
         ],
     );
     let view = Menu::new(
@@ -244,6 +274,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(VIEW_PROBLEMS, tr("Problems")),
             item(VIEW_NOTES, tr("Notes")),
             item(VIEW_PUBLISH, tr("Publish")),
+            item(VIEW_SIMPLE, tr("Simple mode")),
             Node::Separator,
             item(VIEW_NEXT_AREA, tr("Next Area")),
             item(VIEW_PREVIOUS_AREA, tr("Previous Area")),
@@ -257,8 +288,23 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
         ],
     )
     .role(MenuRole::View);
+    let view = if state.simple {
+        // Code and Problems are not in simple mode, so the items that show them are not either.
+        Menu {
+            children: view
+                .children
+                .into_iter()
+                .filter(|n| !matches!(n, Node::Item(i) if matches!(i.command.id.as_str(), VIEW_CODE | VIEW_PROBLEMS)))
+                .collect(),
+            ..view
+        }
+    } else {
+        view
+    };
     let help = Menu::new(tr("Help"), vec![Node::Item(Item::new(HELP_ABOUT, tr("About WebCraft")).role(ItemRole::About))]).role(MenuRole::Help);
-    let mut bar = MenuBar { menus: vec![file, edit, insert, site, view, help], documents: Vec::new() };
+    // The designer's menus are left out of simple mode.
+    let menus = if state.simple { vec![file, edit, view, help] } else { vec![file, edit, insert, site, view, help] };
+    let mut bar = MenuBar { menus, documents: Vec::new() };
     craft_menu::apply_keymap(&mut bar, keymap);
     craft_menu::apply_state(&mut bar, |command| {
         let mut s = craft_menu::ItemState::default();
@@ -282,6 +328,8 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             VIEW_PROBLEMS => s.checked = Some(state.show_problems),
             VIEW_NOTES => s.checked = Some(state.show_notes),
             VIEW_PUBLISH => s.checked = Some(state.show_publish),
+            VIEW_SIMPLE => s.checked = Some(state.simple),
+            SITE_TAKE_BACK => s.enabled = state.handed_over,
             _ => {}
         }
         s

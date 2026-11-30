@@ -379,7 +379,13 @@ fn a_handed_over_site_refuses_a_locked_fill_with_its_sentence_and_a_locked_slot_
     s.handover = true;
     s.pages[0].body[0].children[0].role = Who::Locked;
     s.pages[0].body[0].children[3].role = Who::Locked;
-    let (mut harness, log) = open(s, true, &[("/n/ana.json", notes())]);
+    // A handed-over site opens in simple mode, whose File menu has fewer items; this test counts the full menu's, so it
+    // turns simple mode off before the first frame.
+    let (mut harness, log) = editor();
+    harness.state_mut().open_document(Document::new(s), Some(PathBuf::from(SITE_FILE)));
+    harness.state_mut().set_simple_mode(false);
+    log.borrow_mut().files.insert(PathBuf::from("/n/ana.json"), notes().to_string());
+    harness.run();
     open_notes(&mut harness, &log, &["/n/ana.json"]);
     into_the_list(&mut harness);
     press(&mut harness, Key::Enter);

@@ -52,6 +52,12 @@ pub struct Log {
     pub images: Vec<(PathBuf, String, usize)>,
     /// Names (`images/x.png`) that already exist in the site's folder, so a new one has to be numbered.
     pub taken: std::collections::HashSet<String>,
+    /// The picture the next `read_image` gives: its extension and bytes; with none, a read fails.
+    pub picture: Option<(String, Vec<u8>)>,
+    /// The guides written: the site file each was written beside, and its text. `guide_taken` is a SITE-GUIDE.md that is
+    /// someone else's, so the write is refused.
+    pub guides: Vec<(PathBuf, String)>,
+    pub guide_taken: bool,
     /// Make `write_image` fail with this.
     pub image_fails: Option<String>,
     /// Messages told.
@@ -189,6 +195,20 @@ impl Files for Fake {
     }
     fn host_folder(&mut self) -> Option<Ask> {
         Some(self.ask("host_folder", ""))
+    }
+    fn choose_image(&mut self) -> Option<Ask> {
+        Some(self.ask("choose_image", ""))
+    }
+    fn read_image(&mut self, _path: &Path) -> Result<(String, Vec<u8>), String> {
+        self.0.borrow().picture.clone().ok_or_else(|| "no such picture".to_owned())
+    }
+    fn write_guide(&mut self, site_file: &Path, text: &str) -> Result<PathBuf, String> {
+        let mut log = self.0.borrow_mut();
+        if log.guide_taken {
+            return Err("a file called SITE-GUIDE.md is there and WebCraft didn't write it".to_owned());
+        }
+        log.guides.push((site_file.to_owned(), text.to_owned()));
+        Ok(site_file.with_file_name(webcraft_edit::guide::GUIDE_FILE))
     }
     fn publish(&mut self, request: webcraft_publish::Request) -> Option<Ask> {
         use webcraft_publish::Request as R;

@@ -1,3 +1,5 @@
+<!-- Written by WebCraft from the site file. Handing the site over again rewrites this file. -->
+
 # The Daily Bean: guide to this site
 
 WebCraft wrote this from the site itself, so it matches the site as it was when it was handed over. If it ever disagrees with what WebCraft's tools tell you, trust the tools and tell the person.

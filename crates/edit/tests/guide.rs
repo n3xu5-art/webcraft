@@ -1,7 +1,7 @@
 //! The site guide (WC-16e): written from the site alone, a golden for a sample handed-over site, plain words for
 //! what may be changed and what is locked, nothing from the site able to add structure, nothing secret or personal.
 
-use webcraft_edit::guide::{Change, GUIDE_FILE, change_of, label, plain, site_guide};
+use webcraft_edit::guide::{Change, GUIDE_FILE, GUIDE_MARK, change_of, label, may_replace, plain, site_guide};
 use webcraft_model::{Alt, Colour, Element, Font, Generic, HostRef, Href, Page, Role, Site, Tag, Theme, Token};
 
 fn with_role(mut el: Element, role: Role) -> Element {
@@ -152,8 +152,19 @@ fn what_came_from_the_site_cannot_add_structure() {
             );
         }
     }
-    assert!(!guide.contains('`') || guide.matches('`').count() % 2 == 0);
-    assert!(!guide.contains('<') && !guide.contains("\u{7}"));
+    assert!(guide.matches('`').count() % 2 == 0);
+    let body = guide.strip_prefix(GUIDE_MARK).unwrap_or(&guide);
+    assert!(!body.contains('<') && !body.contains('\u{7}'));
+}
+
+#[test]
+fn only_a_guide_webcraft_wrote_may_be_replaced() {
+    let guide = site_guide(&cafe());
+    assert!(guide.starts_with(GUIDE_MARK));
+    assert!(may_replace(&guide));
+    assert!(!may_replace("# My own notes\n"));
+    assert!(!may_replace(""));
+    assert!(!may_replace(&format!("# Notes\n{GUIDE_MARK}")), "the mark is the first line or nothing");
 }
 
 #[test]

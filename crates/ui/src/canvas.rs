@@ -66,12 +66,57 @@ pub(crate) struct CanvasState {
     /// The mode the person chose to see the page in. It is not in the file; whether it applies
     /// depends on the site having dark mode (see [`App::canvas_mode`]).
     pub(crate) mode: Mode,
+    /// The elements of the open page that are locked, while simple mode is on and the site is handed over: each shows a
+    /// small padlock, and its node says it is locked (WC-16e).
+    locks: std::collections::HashSet<ElementPath>,
 }
 
 impl Default for CanvasState {
     fn default() -> Self {
-        CanvasState { width: START_WIDTH, drag: None, laid: None, revealed: None, gesture: None, run: None, preview: None, mode: Mode::Light }
+        CanvasState {
+            width: START_WIDTH,
+            drag: None,
+            laid: None,
+            revealed: None,
+            gesture: None,
+            run: None,
+            preview: None,
+            mode: Mode::Light,
+            locks: std::collections::HashSet::new(),
+        }
     }
+}
+
+/// The paths of the locked elements of `body`, walked with a stack of its own.
+fn locked_paths(body: &[Element]) -> std::collections::HashSet<ElementPath> {
+    let mut out = std::collections::HashSet::new();
+    let mut stack: Vec<(ElementPath, &Element)> = body.iter().enumerate().rev().map(|(i, e)| (vec![i], e)).collect();
+    while let Some((path, element)) = stack.pop() {
+        stack.extend(element.children.iter().enumerate().rev().map(|(i, c)| ([path.as_slice(), &[i][..]].concat(), c)));
+        if element.role == webcraft_model::Role::Locked {
+            out.insert(path);
+        }
+        if out.len() > 100_000 {
+            break;
+        }
+    }
+    out
+}
+
+/// A small padlock in the top-right corner of `rect`: a white plate, a dark body and shackle. 7:1 or better against either.
+fn padlock(painter: &egui::Painter, rect: Rect) {
+    let ink = Color32::from_gray(30);
+    let size = vec2(14.0, 16.0);
+    let top = Pos2::new((rect.right() - size.x - 2.0).max(rect.left()), rect.top() + 2.0);
+    let plate = Rect::from_min_size(top, size);
+    painter.rect_filled(plate, 2.0, Color32::WHITE);
+    painter.rect_stroke(plate, 2.0, Stroke::new(1.0, ink), StrokeKind::Inside);
+    let body = Rect::from_min_max(Pos2::new(plate.left() + 3.0, plate.top() + 8.0), Pos2::new(plate.right() - 3.0, plate.bottom() - 2.0));
+    painter.rect_filled(body, 1.0, ink);
+    let (l, r, t) = (plate.left() + 4.5, plate.right() - 4.5, plate.top() + 3.0);
+    painter.line_segment([Pos2::new(l, body.top()), Pos2::new(l, t + 1.0)], Stroke::new(1.5, ink));
+    painter.line_segment([Pos2::new(r, body.top()), Pos2::new(r, t + 1.0)], Stroke::new(1.5, ink));
+    painter.line_segment([Pos2::new(l, t), Pos2::new(r, t)], Stroke::new(1.5, ink));
 }
 
 /// The page as accepting a layout proposal would leave it, laid out as any page is, and where the
@@ -388,6 +433,11 @@ impl App {
         let preview = self.canvas.preview.take();
         let selection = self.doc.selection().cloned();
         let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
+        self.canvas.locks = if self.simple && self.doc.site().handover {
+            self.doc.open_page().map(|p| locked_paths(&p.body)).unwrap_or_default()
+        } else {
+            std::collections::HashSet::new()
+        };
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let shown = preview.as_ref().map(|p| &p.laid).or(laid.as_ref());
             let groups = preview.as_ref().map_or(&[][..], |p| p.groups.as_slice());
@@ -643,6 +693,15 @@ impl App {
                 tag_chip(ui, &painter, rect.min, label, accent);
             }
         }
+        // A locked part shows a small padlock, in simple mode.
+        for item in &page.items {
+            if self.canvas.locks.contains(&item.placed.path) {
+                let rect = rect_of(&item.placed);
+                if rect.is_positive() {
+                    padlock(&painter, rect);
+                }
+            }
+        }
         if let Some(item) = hovered.and_then(|i| page.items.get(i))
             && selection != Some(&item.placed.path)
         {
@@ -785,6 +844,14 @@ impl App {
                 (Some(drawn), _) => Some(format!("{} {}", tr("Drawn at"), drawing::rect_text(drawn))),
                 (None, true) => Some(tr("Not laid out yet").to_owned()),
                 (None, false) => None,
+            };
+            let description = if self.canvas.locks.contains(&item.placed.path) {
+                Some(match description {
+                    Some(d) => format!("{}. {d}", tr("Locked: part of the design")),
+                    None => tr("Locked: part of the design").to_owned(),
+                })
+            } else {
+                description
             };
             ctx.accesskit_node_builder(id, |n| {
                 if let Some(description) = description {

@@ -521,10 +521,11 @@ fn no_command_shortcut_menu_or_tool_goes_live_or_puts_back() {
         harness.run();
     }
     // No tool of an agent does.
-    for tool in TOOLS {
+    // The only tools that name going live or going back are the two that only ask (WC-16e).
+    for tool in TOOLS.iter().filter(|t| !matches!(**t, "ask_to_publish" | "ask_to_put_back" | "publish_status")) {
         assert!(!tool.contains("promote") && !tool.contains("restore") && !tool.contains("live") && !tool.contains("publish"), "{tool}");
     }
-    let guesses = ["promote", "restore", "make_live", "put_back", "publish", "approve", "ask_to_publish", "make_draft"];
+    let guesses = ["promote", "restore", "make_live", "put_back", "publish", "approve"];
     for tool in TOOLS.iter().copied().chain(guesses) {
         let _ = harness.state_mut().control(tool, &serde_json::json!({"version": "1", "draft": "1", "id": "1"}));
         harness.run();

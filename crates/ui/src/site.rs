@@ -289,6 +289,20 @@ impl App {
                         commits.push(Commit::RemoveColour(id.clone()));
                     }
                 });
+                // Who may change it once the site is handed over: the designer's own choice.
+                ui.horizontal_wrapped(|ui| {
+                    let group = format!("{} ({id})", tr("Who may change this colour"));
+                    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                        node.set_role(Role::RadioGroup);
+                        node.set_label(group.as_str());
+                    });
+                    ui.label(group.as_str());
+                    for (role, name) in crate::handover::who_order().into_iter().zip(crate::handover::who_names()) {
+                        if ui.radio(token.role == role, format!("{name} ({id})")).clicked() && token.role != role {
+                            commits.push(Commit::ColourRole(id.clone(), role));
+                        }
+                    }
+                });
                 for col in Col::ALL {
                     under(ui, &dialog.error, &Field::Colour(id.clone(), col));
                 }
@@ -394,6 +408,7 @@ impl App {
                 }
             }
             Commit::AddColour => self.add_colour(dialog),
+            Commit::ColourRole(id, role) => self.designer_sets_colour_role(&id, role),
             Commit::Theme(theme) => {
                 self.site_change(dialog, Field::Theme, None, Command::SetTheme { theme }, tr("Changed the page colours."));
             }
@@ -489,6 +504,8 @@ enum Commit {
     Colour(String, Col, String),
     RemoveColour(String),
     AddColour,
+    /// Who may change a colour: the designer's choice.
+    ColourRole(String, webcraft_model::Role),
     Theme(Theme),
 }
 
