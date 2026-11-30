@@ -34,6 +34,14 @@ impl Req {
         self.query().split('&').filter_map(|kv| kv.split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v.to_owned())
     }
 
+    pub fn body_text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::from_slice(&self.body).unwrap_or(serde_json::Value::Null)
+    }
+
     /// Everything of the request as text, for "this secret was never sent" checks.
     pub fn everything(&self) -> String {
         let mut text = format!("{} {}\n", self.method, self.target);
