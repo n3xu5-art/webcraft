@@ -949,6 +949,10 @@ Worker; it is the only crate that does network and keychain work. The Publish ar
   word is in the draft's pages anyway. `secrets::redact` blanks every secret and any `Bearer …` from text that came from outside before an error
   quotes it, and the one place a request leaves (`cloudflare/http.rs`) puts the bearer secret in `Authorization` only, follows no redirect and
   reads at most 40 MB. No keychain, no connection: it says so and keeps nothing.
+  **Every keychain call has a time limit:** the app and the CLI wrap `Keychain` in `secrets::Timed`, which runs each call on a short-lived
+  thread and, after 15 seconds, answers with a sentence saying the keychain may be locked (a thread still waiting is abandoned: it
+  returns nothing secret to anyone). A folder host records in `HostRef::Folder.gate` whether a shared word is kept, and with none
+  it makes no keychain call at all; Cancel in the Connect dialog doesn't wait for a request, and a test that comes back after Cancel has its secrets removed.
 - **Only the window's confirmed button promotes, restores or makes a Worker.** The confirmation (`publish.rs`) names what happens ("Make draft 4 of
   Chair Co. the live site?"), starts on Cancel, closes on Esc, and its confirming button is the only code that builds `Request::Promote`,
   `Request::Restore` or `Request::SetUp`. `webcraft-cli publish` has no such action, the MCP crate does not depend on `webcraft-publish`, and tests read
