@@ -677,3 +677,168 @@ fn cancel_works_while_a_request_waits_and_what_a_cancelled_test_kept_is_removed(
     assert_eq!(log.borrow().published, ["connect", "disconnect"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// WC-16f1: the other hosts that hold files. Each kind is chosen and filled in by keyboard; nothing here reaches another computer
+// (the refused connections are to port 1 on this one).
+
+fn choose_kind(harness: &mut Harness<'_, App>, label: &str) {
+    harness.get_by_role_and_label(Role::RadioButton, label).focus();
+    harness.run();
+    press(harness, Key::Space);
+    harness.run();
+    assert!(harness.get_by_role_and_label(Role::RadioButton, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True), "{label} is chosen");
+}
+
+fn type_secret(harness: &mut Harness<'_, App>, label: &str, text: &str) {
+    harness.get_by_role_and_label(Role::PasswordInput, label).focus();
+    harness.run();
+    harness.event(egui::Event::Text(text.to_owned()));
+    harness.run();
+}
+
+#[test]
+fn the_connect_dialog_offers_five_kinds_and_each_says_which_address_shows_the_site() {
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    for kind in ["A folder", "A server over SFTP", "A WebDAV folder", "An S3-style bucket", "Cloudflare"] {
+        harness.get_by_role_and_label(Role::RadioButton, kind);
+    }
+    for (kind, field) in [
+        ("A server over SFTP", "Server"),
+        ("A WebDAV folder", "Folder address"),
+        ("An S3-style bucket", "Bucket"),
+    ] {
+        choose_kind(&mut harness, kind);
+        harness.get_by_role_and_label(Role::TextInput, field);
+        let text = tree_text(&harness);
+        assert!(text.contains("shows the site at its live folder") && text.contains("anyone you give it to can see it"), "{kind}: {text}");
+        let top = harness.get_by_role_and_label(Role::CheckBox, "Show the site at the top of the folder");
+        top.focus();
+        harness.run();
+        press(&mut harness, Key::Space);
+        harness.run();
+        let text = tree_text(&harness);
+        assert!(text.contains("itself shows the site") && text.contains("_webcraft") && text.contains("anyone you give the link to"), "{kind}: {text}");
+        press(&mut harness, Key::Space);
+        harness.run();
+    }
+    press(&mut harness, Key::Escape);
+}
+
+#[test]
+fn a_folder_with_the_site_at_its_top_is_connected_and_remembers_it() {
+    let dir = scratch("top");
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    let top = harness.get_by_role_and_label(Role::CheckBox, "Show the site at the top of the folder");
+    top.focus();
+    harness.run();
+    press(&mut harness, Key::Space);
+    harness.run();
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).starts_with("The folder can be used."), "{}", status(&harness));
+    click(&mut harness, "Connect");
+    let host = harness.state().document().site().host.clone().expect("host");
+    assert!(matches!(&host, HostRef::Folder { live_at_top: true, .. }), "{host:?}");
+    assert!(dir.join("_webcraft/.webcraft-host").exists() && !dir.join(".webcraft-host").exists(), "WebCraft's parts are under _webcraft/");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_webdav_host_that_cannot_be_reached_is_a_sentence_and_its_password_is_never_shown() {
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    choose_kind(&mut harness, "A WebDAV folder");
+    type_in(&mut harness, "Folder address", "http://127.0.0.1:1/dav");
+    type_in(&mut harness, "User name (empty: none)", "doug");
+    type_secret(&mut harness, "Password", "dav-pass-SECRET-123");
+    assert!(!tree_text(&harness).contains("dav-pass-SECRET-123"), "a password field shows no text");
+    click(&mut harness, "Test the connection");
+    let said = status(&harness);
+    assert!(said.contains("Couldn't reach the server"), "{said}");
+    assert!(!said.contains("dav-pass-SECRET-123") && !tree_text(&harness).contains("dav-pass-SECRET-123"));
+    assert!(!enabled(&harness, "Connect"));
+    assert_eq!(log.borrow().published, ["connect"]);
+    // A password over plain http to another computer is refused before anything is sent.
+    type_in(&mut harness, "Folder address", "");
+    harness.get_by_role_and_label(Role::TextInput, "Folder address").focus();
+    harness.run();
+    press_select_all_and_type(&mut harness, "http://dav.example.test/dav");
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).contains("https://"), "{}", status(&harness));
+    press(&mut harness, Key::Escape);
+}
+
+fn press_select_all_and_type(harness: &mut Harness<'_, App>, text: &str) {
+    press_with(harness, Modifiers::COMMAND, Key::A);
+    harness.event(egui::Event::Text(text.to_owned()));
+    harness.run();
+}
+
+fn press_with(harness: &mut Harness<'_, App>, modifiers: Modifiers, key: Key) {
+    harness.event(egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers });
+    harness.event(egui::Event::Key { key, physical_key: Some(key), pressed: false, repeat: false, modifiers });
+    harness.run();
+}
+
+#[test]
+fn an_s3_host_says_what_is_wrong_and_never_shows_its_keys() {
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    choose_kind(&mut harness, "An S3-style bucket");
+    type_in(&mut harness, "Service address", "http://127.0.0.1:1");
+    type_in(&mut harness, "Region", "us-east-1");
+    type_in(&mut harness, "Bucket", "my-bucket");
+    type_secret(&mut harness, "Access key id", "AKIAUITESTKEY");
+    type_secret(&mut harness, "Secret access key", "ui-secret-KEY-987");
+    click(&mut harness, "Test the connection");
+    // An address that is an IP needs path-style addressing, and the sentence says so.
+    assert!(status(&harness).contains("path-style"), "{}", status(&harness));
+    let checkbox = harness.get_by_role_and_label(Role::CheckBox, "Put the bucket in the address path (for MinIO and servers on an IP address)");
+    checkbox.focus();
+    harness.run();
+    press(&mut harness, Key::Space);
+    harness.run();
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).contains("Couldn't reach the server"), "{}", status(&harness));
+    for secret in ["AKIAUITESTKEY", "ui-secret-KEY-987"] {
+        assert!(!status(&harness).contains(secret) && !tree_text(&harness).contains(secret), "{secret}");
+    }
+    assert!(!enabled(&harness, "Connect"));
+    press(&mut harness, Key::Escape);
+    assert!(harness.state().document().site().host.is_none());
+}
+
+#[test]
+fn an_sftp_host_with_a_hostile_name_is_refused_and_one_with_no_secret_never_asks_the_keychain() {
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    choose_kind(&mut harness, "A server over SFTP");
+    type_in(&mut harness, "Server", "-oProxyCommand=touch");
+    type_in(&mut harness, "User name", "me");
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).contains("SFTP host"), "{}", status(&harness));
+    assert!(!enabled(&harness, "Connect"));
+    assert_eq!(log.borrow().keychain.count(), 0, "an SFTP host holds no secret, so the keychain is never asked");
+    // A server on this computer that nobody listens on: sftp (or its absence) is reported in a sentence.
+    harness.get_by_role_and_label(Role::TextInput, "Server").focus();
+    harness.run();
+    press_select_all_and_type(&mut harness, "localhost");
+    type_in(&mut harness, "Port", "");
+    harness.get_by_role_and_label(Role::TextInput, "Port").focus();
+    harness.run();
+    press_select_all_and_type(&mut harness, "1");
+    click(&mut harness, "Test the connection");
+    let said = status(&harness);
+    assert!(said.contains("sftp"), "{said}");
+    assert_eq!(log.borrow().keychain.count(), 0);
+    assert!(!enabled(&harness, "Connect"));
+    press(&mut harness, Key::Escape);
+}

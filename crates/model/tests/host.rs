@@ -88,3 +88,98 @@ fn a_folder_host_records_only_whether_a_shared_word_is_kept() {
     assert!(text.contains("\"gate\": true"), "{text}");
     assert_eq!(from_json(&text).unwrap().host, Some(kept));
 }
+
+// ---- WC-16f1: SFTP, WebDAV and S3 hosts, and `liveAtTop` ----
+
+fn sftp() -> HostRef {
+    HostRef::Sftp {
+        id: "h-1".into(),
+        host: "web.example.test".into(),
+        user: "me".into(),
+        port: 22,
+        path: "www/site".into(),
+        gate: false,
+        live_at_top: false,
+    }
+}
+
+fn webdav() -> HostRef {
+    HostRef::WebDav { id: "h-2".into(), url: "https://dav.example.test/site".into(), user: "doug".into(), gate: false, live_at_top: true }
+}
+
+fn s3() -> HostRef {
+    HostRef::S3 {
+        id: "h-3".into(),
+        endpoint: "https://s3.example.test".into(),
+        region: "eu-west-1".into(),
+        bucket: "my-bucket".into(),
+        prefix: "sites/doug".into(),
+        path_style: true,
+        gate: true,
+        live_at_top: false,
+    }
+}
+
+#[test]
+fn the_new_hosts_round_trip_and_leave_out_what_is_false() {
+    for host in [sftp(), webdav(), s3()] {
+        assert!(webcraft_model::host_ref_ok(&host).is_ok(), "{host:?}");
+        let text = to_json(&site(Some(host.clone()))).unwrap();
+        assert_eq!(from_json(&text).unwrap().host, Some(host.clone()), "{text}");
+        assert!(!text.contains("\"gate\": false") && !text.contains("\"liveAtTop\": false") && !text.contains("\"pathStyle\": false"), "{text}");
+    }
+    let text = to_json(&site(Some(webdav()))).unwrap();
+    assert!(text.contains("\"provider\": \"webdav\"") && text.contains("\"liveAtTop\": true"), "{text}");
+    let text = to_json(&site(Some(s3()))).unwrap();
+    assert!(text.contains("\"provider\": \"s3\"") && text.contains("\"pathStyle\": true") && text.contains("\"gate\": true"), "{text}");
+    assert!(webdav().live_at_top() && !sftp().live_at_top() && s3().has_gate() && !sftp().has_gate());
+    assert_eq!((sftp().provider(), webdav().provider(), s3().provider()), ("sftp", "webdav", "s3"));
+}
+
+#[test]
+fn an_sftp_host_without_a_port_or_folder_opens_with_the_defaults() {
+    let mut value: serde_json::Value = serde_json::from_str(&to_json(&site(Some(sftp()))).unwrap()).unwrap();
+    if let Some(host) = value.get_mut("site").and_then(|s| s.get_mut("host")).and_then(serde_json::Value::as_object_mut) {
+        host.remove("port");
+        host.remove("path");
+    }
+    let text = value.to_string();
+    let Some(HostRef::Sftp { port, path, .. }) = from_json(&text).unwrap().host else { panic!("an sftp host") };
+    assert_eq!((port, path.as_str()), (22, ""));
+}
+
+#[test]
+fn hostile_settings_are_refused_on_file_open() {
+    let mut bad: Vec<HostRef> = Vec::new();
+    let with = |f: &dyn Fn(&mut HostRef)| {
+        let mut h = sftp();
+        f(&mut h);
+        h
+    };
+    for host in ["-oProxyCommand=x", "a b", "h;x", "h$(x)", "", "a\nb", "h`x`", "ho|st", "h/st"] {
+        bad.push(with(&|h| if let HostRef::Sftp { host: x, .. } = h { *x = host.into() }));
+    }
+    for user in ["-x", "a b", "", "a@b", "a;b", "a\nb"] {
+        bad.push(with(&|h| if let HostRef::Sftp { user: x, .. } = h { *x = user.into() }));
+    }
+    bad.push(with(&|h| if let HostRef::Sftp { port, .. } = h { *port = 0 }));
+    for path in ["-x", "a\nb", "a/../b", "..", &"x".repeat(1025)] {
+        bad.push(with(&|h| if let HostRef::Sftp { path: x, .. } = h { *x = path.into() }));
+    }
+    for host in &bad {
+        assert!(webcraft_model::host_ref_ok(host).is_err(), "{host:?}");
+        // And a file that names it refuses to open, as it does for any other bad host.
+        let mut value: serde_json::Value = serde_json::from_str(&to_json(&site(Some(sftp()))).unwrap()).unwrap();
+        value["site"]["host"] = serde_json::to_value(host).unwrap();
+        assert!(from_json(&value.to_string()).is_err(), "{host:?}");
+    }
+}
+
+#[test]
+fn the_new_fields_are_in_the_published_schema_text() {
+    // The schema itself is blessed in `webcraft-mcp`; here the names a file may use are the ones the model writes.
+    let text = to_json(&site(Some(s3()))).unwrap();
+    for name in ["endpoint", "region", "bucket", "prefix", "pathStyle", "gate"] {
+        assert!(text.contains(&format!("\"{name}\"")), "{name} in {text}");
+    }
+}
