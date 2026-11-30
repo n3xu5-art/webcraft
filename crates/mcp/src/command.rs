@@ -170,19 +170,31 @@ pub fn command_schema() -> Value {
             "setRole",
             json!({"path": p(), "role": def("role")}),
             &["path", "role"],
-            "Sets who may change an element once the site is handed over. While it is, only the designer at the window can do this: it is refused here.",
+            "Sets who may change an element once the site is handed over. Only the designer at the window can do this: it is refused here.",
         ),
         command(
             "setTokenRole",
             json!({"id": string("The colour."), "role": def("role")}),
             &["id", "role"],
-            "Sets who may change a colour once the site is handed over. While it is, only the designer at the window can do this: it is refused here.",
+            "Sets who may change a colour once the site is handed over. Only the designer at the window can do this: it is refused here.",
         ),
         command(
             "setHandover",
             json!({"on": crate::parts::boolean("True hands the site over: roles then decide who may change what. False takes it back.")}),
             &["on"],
-            "Hands the site over or takes it back. Once handed over, only the designer at the window can take it back: it is refused here.",
+            "Hands the site over or takes it back. Only the designer at the window can do either: it is refused here.",
+        ),
+        command(
+            "setDesigner",
+            json!({"who": nullable(json!({"type": "string", "maxLength": webcraft_model::MAX_DESIGNER_CHARS, "description": "Who the client should ask, in one line."}))}),
+            &[],
+            "Sets who the client should ask, or clears it with null. Only the designer at the window can do this: it is refused here.",
+        ),
+        command(
+            "setHandoverNote",
+            json!({"note": nullable(json!({"type": "string", "maxLength": webcraft_model::MAX_HANDOVER_NOTE_CHARS, "description": "The designer's own words to the client."}))}),
+            &[],
+            "Sets the designer's note to the client, or clears it with null. Only the designer at the window can do this: it is refused here.",
         ),
     ];
     let mut defs_list = model_defs();

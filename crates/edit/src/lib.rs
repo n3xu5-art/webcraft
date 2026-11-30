@@ -10,6 +10,7 @@ mod apply;
 mod command;
 mod document;
 mod error;
+pub mod guide;
 pub mod notes;
 mod path;
 mod roles;

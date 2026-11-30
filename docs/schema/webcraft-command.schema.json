@@ -1010,6 +1010,11 @@
           },
           "type": "array"
         },
+        "designer": {
+          "description": "Who the client should ask, in one line. Agents may read it and never write it.",
+          "maxLength": 300,
+          "type": "string"
+        },
         "fonts": {
           "items": {
             "$ref": "#/$defs/font"
@@ -1019,6 +1024,11 @@
         "handover": {
           "description": "Whether the site has been handed over: while it is, each element's and colour's role decides who may change it. Left out or false: roles change nothing.",
           "type": "boolean"
+        },
+        "handoverNote": {
+          "description": "The designer's own words to the client. Agents may read it and never write it.",
+          "maxLength": 4000,
+          "type": "string"
         },
         "host": {
           "$ref": "#/$defs/host"
@@ -2436,7 +2446,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "Sets who may change an element once the site is handed over. While it is, only the designer at the window can do this: it is refused here.",
+      "description": "Sets who may change an element once the site is handed over. Only the designer at the window can do this: it is refused here.",
       "properties": {
         "command": {
           "const": "setRole"
@@ -2462,7 +2472,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "Sets who may change a colour once the site is handed over. While it is, only the designer at the window can do this: it is refused here.",
+      "description": "Sets who may change a colour once the site is handed over. Only the designer at the window can do this: it is refused here.",
       "properties": {
         "command": {
           "const": "setTokenRole"
@@ -2484,7 +2494,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "Hands the site over or takes it back. Once handed over, only the designer at the window can take it back: it is refused here.",
+      "description": "Hands the site over or takes it back. Only the designer at the window can do either: it is refused here.",
       "properties": {
         "command": {
           "const": "setHandover"
@@ -2497,6 +2507,56 @@
       "required": [
         "command",
         "on"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets who the client should ask, or clears it with null. Only the designer at the window can do this: it is refused here.",
+      "properties": {
+        "command": {
+          "const": "setDesigner"
+        },
+        "who": {
+          "anyOf": [
+            {
+              "description": "Who the client should ask, in one line.",
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets the designer's note to the client, or clears it with null. Only the designer at the window can do this: it is refused here.",
+      "properties": {
+        "command": {
+          "const": "setHandoverNote"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "description": "The designer's own words to the client.",
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "command"
       ],
       "type": "object"
     }

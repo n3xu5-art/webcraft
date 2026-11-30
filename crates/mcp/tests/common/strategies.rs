@@ -292,5 +292,7 @@ pub fn command() -> impl Strategy<Value = Command> {
     all.push((path(), role()).prop_map(|(path, role)| Command::SetRole { path, role, designer: false }).boxed());
     all.push((text(), role()).prop_map(|(id, role)| Command::SetTokenRole { id, role, designer: false }).boxed());
     all.push(any::<bool>().prop_map(|on| Command::SetHandover { on, designer: false }).boxed());
+    all.push(prop::option::of(text()).prop_map(|who| Command::SetDesigner { who, designer: false }).boxed());
+    all.push(prop::option::of(text()).prop_map(|note| Command::SetHandoverNote { note, designer: false }).boxed());
     proptest::strategy::Union::new(all)
 }

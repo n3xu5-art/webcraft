@@ -12,11 +12,12 @@ craft-control = { workspace = true }
 craft-settings = { workspace = true }
 # The limits of a reader's notes live in `webcraft_edit::notes`; the schema is built from them.
 webcraft-edit = { workspace = true }
+# The limits of the designer's line and note (WC-16e) go into the schemas.
+webcraft-model = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
-webcraft-model = { workspace = true }
 webcraft-reflow = { workspace = true }
 proptest = { workspace = true }
 

@@ -312,6 +312,8 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     "fonts": array(def("font"), ""),
                     "theme": def("theme"),
                     "handover": boolean("Whether the site has been handed over: while it is, each element's and colour's role decides who may change it. Left out or false: roles change nothing."),
+                    "designer": json!({"type": "string", "maxLength": webcraft_model::MAX_DESIGNER_CHARS, "description": "Who the client should ask, in one line. Agents may read it and never write it."}),
+                    "handoverNote": json!({"type": "string", "maxLength": webcraft_model::MAX_HANDOVER_NOTE_CHARS, "description": "The designer's own words to the client. Agents may read it and never write it."}),
                     "host": def("host"),
                 }),
                 &["name", "lang", "pages", "breakpoints"],

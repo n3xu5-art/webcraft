@@ -94,6 +94,8 @@ fn what_is_not_a_command_or_a_file_is_refused() {
         json!({"command": "setHandover", "on": false, "designer": true}),
         json!({"command": "setRole", "path": [0], "role": "free", "designer": true}),
         json!({"command": "setTokenRole", "id": "brand", "role": "free", "designer": true}),
+        json!({"command": "setDesigner", "who": "Eve", "designer": true}),
+        json!({"command": "setHandoverNote", "note": "Eve", "designer": true}),
         json!({"command": "setRole", "path": [0], "role": "secret"}),
         json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": "Bad Id", "label": "x"}}),
         json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": "ok", "label": ""}}),
@@ -188,8 +190,22 @@ fn an_agents_command_can_never_carry_the_designers_flag() {
         assert!(command["properties"].get("designer").is_none(), "{name} offers a designer flag");
         assert_eq!(command["additionalProperties"], json!(false), "{name} accepts fields it doesn't list");
     }
-    let text = serde_json::to_string(&cmd).expect("json");
-    assert!(!text.contains("\"designer\":{"), "a property called designer is in the schema");
+    // The only property called `designer` anywhere is the site's own field (who to ask), a string: never the flag, a boolean.
+    fn designers(value: &Value, found: &mut Vec<Value>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::Object(props)) = map.get("properties") {
+                    found.extend(props.get("designer").cloned());
+                }
+                map.values().for_each(|v| designers(v, found));
+            }
+            Value::Array(list) => list.iter().for_each(|v| designers(v, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    designers(&cmd, &mut found);
+    assert!(found.iter().all(|p| p["type"] == json!("string")), "a designer flag is in the schema: {found:?}");
 
     let handed_over = |roles: bool| {
         let mut site = slice_site();
@@ -203,6 +219,8 @@ fn an_agents_command_can_never_carry_the_designers_flag() {
         json!({"command": "setHandover", "on": false, "designer": true}),
         json!({"command": "setRole", "path": [0], "role": "free", "designer": true}),
         json!({"command": "setTokenRole", "id": "ink", "role": "free", "designer": true}),
+        json!({"command": "setDesigner", "who": "Eve", "designer": true}),
+        json!({"command": "setHandoverNote", "note": "Eve", "designer": true}),
     ] {
         let read: Command = serde_json::from_value(sent.clone()).expect("a command that parses");
         let mut doc = handed_over(true);

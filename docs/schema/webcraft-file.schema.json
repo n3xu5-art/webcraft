@@ -813,6 +813,11 @@
           },
           "type": "array"
         },
+        "designer": {
+          "description": "Who the client should ask, in one line. Agents may read it and never write it.",
+          "maxLength": 300,
+          "type": "string"
+        },
         "fonts": {
           "items": {
             "$ref": "#/$defs/font"
@@ -822,6 +827,11 @@
         "handover": {
           "description": "Whether the site has been handed over: while it is, each element's and colour's role decides who may change it. Left out or false: roles change nothing.",
           "type": "boolean"
+        },
+        "handoverNote": {
+          "description": "The designer's own words to the client. Agents may read it and never write it.",
+          "maxLength": 4000,
+          "type": "string"
         },
         "host": {
           "$ref": "#/$defs/host"
