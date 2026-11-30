@@ -29,7 +29,12 @@ pub fn open(host: &HostRef, store: &dyn TokenStore, endpoints: Option<cloudflare
 }
 
 /// The host that holds files, opened (its marker must name it) or claimed (its marker is written, as Connect does once).
-fn files_host(host: &HostRef, store: &dyn TokenStore, claim: bool, endpoints: Option<&cloudflare::Endpoints>) -> Result<Box<dyn Approve>, PublishError> {
+fn files_host(
+    host: &HostRef,
+    store: &dyn TokenStore,
+    claim: bool,
+    endpoints: Option<&cloudflare::Endpoints>,
+) -> Result<Box<dyn Approve>, PublishError> {
     fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
         Ok(if claim { Box::new(FilesHost::claim_store(files, layout, id)?) } else { Box::new(FilesHost::open_store(files, layout, id)?) })
     }

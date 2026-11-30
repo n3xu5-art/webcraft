@@ -272,7 +272,11 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
                 folder: String::new(),
                 gate,
             }),
-        ("[a-z0-9-]{1,64}", "[a-z0-9][a-z0-9.-]{0,40}", any::<bool>()).prop_map(|(id, site, gate)| webcraft_model::HostRef::Netlify { id, site, gate }),
+        ("[a-z0-9-]{1,64}", "[a-z0-9][a-z0-9.-]{0,40}", any::<bool>()).prop_map(|(id, site, gate)| webcraft_model::HostRef::Netlify {
+            id,
+            site,
+            gate
+        }),
     ]
 }
 

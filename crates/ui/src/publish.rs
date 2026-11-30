@@ -1000,7 +1000,9 @@ impl App {
                         token: Secret::new(dialog.token.trim().to_owned()),
                         gate,
                     },
-                    Kind::Netlify => Setup::Netlify { site: dialog.netlify_site.trim().to_owned(), token: Secret::new(dialog.token.trim().to_owned()), gate },
+                    Kind::Netlify => {
+                        Setup::Netlify { site: dialog.netlify_site.trim().to_owned(), token: Secret::new(dialog.token.trim().to_owned()), gate }
+                    }
                     Kind::Cloudflare => Setup::Cloudflare {
                         account: dialog.account.trim().to_owned(),
                         worker: dialog.worker.trim().to_owned(),

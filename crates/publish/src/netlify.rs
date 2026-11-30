@@ -155,7 +155,12 @@ impl Netlify {
         let id = self.site_id()?;
         let mut out = Vec::new();
         for page in 1..=MAX_PAGES {
-            let found = self.api.json("GET", &self.url(&format!("/sites/{id}/deploys?per_page=100&page={page}")), Body::None, "listing the site's deploys")?;
+            let found = self.api.json(
+                "GET",
+                &self.url(&format!("/sites/{id}/deploys?per_page=100&page={page}")),
+                Body::None,
+                "listing the site's deploys",
+            )?;
             let Some(items) = found.as_array() else {
                 return Err(PublishError::new("Netlify's list of deploys wasn't one WebCraft can read."));
             };
@@ -212,7 +217,8 @@ impl Netlify {
         }
         // With `async`, the deploy is prepared in the background: wait for the list of what it still needs.
         let prepared = self.wait(&site, &id, &["prepared", "uploading", "uploaded", "ready", "current"], "preparing the deploy")?;
-        let wanted: Vec<&str> = prepared.get("required").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let wanted: Vec<&str> =
+            prepared.get("required").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         let mut sent: Vec<&str> = Vec::new();
         for sha in wanted {
             if sent.contains(&sha) {
@@ -243,7 +249,9 @@ impl Netlify {
                 return Err(PublishError::new(format!("Netlify couldn't finish the deploy while {doing}. It said: {why}")));
             }
             if started.elapsed() > WAIT {
-                return Err(PublishError::new(format!("Netlify is taking too long while {doing}. Look at the site's Deploys page in Netlify, then try again.")));
+                return Err(PublishError::new(format!(
+                    "Netlify is taking too long while {doing}. Look at the site's Deploys page in Netlify, then try again."
+                )));
             }
             std::thread::sleep(self.poll);
         }
@@ -256,7 +264,9 @@ impl Netlify {
         // Look: the deploy must be the published one now.
         let (_, published, _) = self.site_info()?;
         if published != deploy {
-            return Err(PublishError::new("Netlify accepted the request, but the site's live deploy isn't the one asked for yet. Look at the site's Deploys page in Netlify."));
+            return Err(PublishError::new(
+                "Netlify accepted the request, but the site's live deploy isn't the one asked for yet. Look at the site's Deploys page in Netlify.",
+            ));
         }
         Ok(())
     }

@@ -219,7 +219,11 @@ impl Forge for GitHub {
         }
         self.head()?;
         let private = if repo.get("private").and_then(Value::as_bool) == Some(true) { "private" } else { "public" };
-        let can = if push == Some(true) { "can be read and written to" } else { "can be read (the token's write permission couldn't be confirmed until a draft is made)" };
+        let can = if push == Some(true) {
+            "can be read and written to"
+        } else {
+            "can be read (the token's write permission couldn't be confirmed until a draft is made)"
+        };
         Ok(format!("The {private} repository {}/{} and its branch {} {can}.", self.owner, self.repo, self.branch))
     }
 }

@@ -277,7 +277,9 @@ pub fn host_ref_ok(host: &HostRef) -> Result<(), HostError> {
         }
         HostRef::GitHub { owner, repo, branch, folder, .. } => {
             if !github_owner_ok(owner) {
-                return Err(HostError("the GitHub owner must be 1 to 39 characters of letters, digits and -, not starting or ending with -".to_owned()));
+                return Err(HostError(
+                    "the GitHub owner must be 1 to 39 characters of letters, digits and -, not starting or ending with -".to_owned(),
+                ));
             }
             check_repo_branch_folder(repo, branch, folder)?;
         }
@@ -313,14 +315,21 @@ fn check_repo_branch_folder(repo: &str, branch: &str, folder: &str) -> Result<()
         ));
     }
     if !folder_ok(folder) {
-        return Err(HostError("the folder in the repository must be at most 255 characters with no control characters, no .., no // and not starting with - or /".to_owned()));
+        return Err(HostError(
+            "the folder in the repository must be at most 255 characters with no control characters, no .., no // and not starting with - or /"
+                .to_owned(),
+        ));
     }
     Ok(())
 }
 
 /// A GitHub account name: letters, digits and single hyphens inside, at most 39.
 fn github_owner_ok(text: &str) -> bool {
-    !text.is_empty() && text.len() <= 39 && !text.starts_with('-') && !text.ends_with('-') && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    !text.is_empty()
+        && text.len() <= 39
+        && !text.starts_with('-')
+        && !text.ends_with('-')
+        && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// A Forgejo or Gitea user or organisation name.
@@ -333,7 +342,11 @@ fn forge_name_ok(text: &str) -> bool {
 
 /// A repository's name on any of the services: letters, digits, `-`, `.` and `_`, and not `.` or `..`.
 fn repo_name_ok(text: &str) -> bool {
-    !text.is_empty() && text.len() <= 100 && text != "." && text != ".." && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+    !text.is_empty()
+        && text.len() <= 100
+        && text != "."
+        && text != ".."
+        && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
 }
 
 /// A branch name as git accepts one (`git check-ref-format`), and also not starting with `-`, so it can never be read as an option.
@@ -364,7 +377,10 @@ fn folder_ok(text: &str) -> bool {
 
 /// A Netlify site id (a UUID) or name or domain.
 fn netlify_site_ok(text: &str) -> bool {
-    !text.is_empty() && text.len() <= 253 && !text.starts_with(['-', '.']) && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
+    !text.is_empty()
+        && text.len() <= 253
+        && !text.starts_with(['-', '.'])
+        && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
 }
 
 /// `text` is a plain remote path: no control characters (a newline would end a command), at most `max` characters, and

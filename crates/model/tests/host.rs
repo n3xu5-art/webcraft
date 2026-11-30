@@ -203,7 +203,14 @@ fn the_new_fields_are_in_the_published_schema_text() {
 // ---- WC-16f2: git pages and Netlify ----
 
 fn github() -> HostRef {
-    HostRef::GitHub { id: "g-1".into(), owner: "chair-co-owner".into(), repo: "chair-co".into(), branch: "main".into(), folder: "docs".into(), gate: false }
+    HostRef::GitHub {
+        id: "g-1".into(),
+        owner: "chair-co-owner".into(),
+        repo: "chair-co".into(),
+        branch: "main".into(),
+        folder: "docs".into(),
+        gate: false,
+    }
 }
 
 fn forgejo() -> HostRef {
@@ -273,7 +280,28 @@ fn hostile_git_and_netlify_settings_are_refused_on_file_open() {
         bad.push(gh(&|_, r, _, _| *r = repo.into()));
     }
     for branch in [
-        "", "-x", "a..b", "a b", "a~b", "a^b", "a:b", "a?b", "a*b", "a[b", "a\\b", "/a", "a/", "a//b", "a.lock", "a@{b", "@", "a\nb", ".hidden", "a/.b", "a.", "--upload-pack=x",
+        "",
+        "-x",
+        "a..b",
+        "a b",
+        "a~b",
+        "a^b",
+        "a:b",
+        "a?b",
+        "a*b",
+        "a[b",
+        "a\\b",
+        "/a",
+        "a/",
+        "a//b",
+        "a.lock",
+        "a@{b",
+        "@",
+        "a\nb",
+        ".hidden",
+        "a/.b",
+        "a.",
+        "--upload-pack=x",
     ] {
         bad.push(gh(&|_, _, b, _| *b = branch.into()));
     }

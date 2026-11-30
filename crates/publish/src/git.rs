@@ -216,7 +216,10 @@ impl<F: Forge> Store for GitStore<F> {
                 return Err(PublishError::new(format!("{path} is a link; WebCraft doesn't follow links.")));
             }
             if entry.size.is_some_and(|s| s > MAX_GET_BYTES) {
-                return Err(PublishError::new(format!("{path} is larger than the {} MB WebCraft reads back from a host.", MAX_GET_BYTES / 1_000_000)));
+                return Err(PublishError::new(format!(
+                    "{path} is larger than the {} MB WebCraft reads back from a host.",
+                    MAX_GET_BYTES / 1_000_000
+                )));
             }
             out.push(Some(self.forge.blob(entry)?));
         }

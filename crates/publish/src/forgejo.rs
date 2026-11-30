@@ -57,7 +57,10 @@ pub fn open(host: &HostRef, token: Secret) -> Result<GitStore<Forgejo>, PublishE
     };
     let server = base.trim_end_matches('/').to_owned();
     let api = Api::new(Service::Forgejo, "token", token, vec![("Accept", "application/json".to_owned()), ("User-Agent", "WebCraft".to_owned())]);
-    Ok(GitStore::new(Forgejo { api, base: format!("{server}/api/v1"), server, owner: owner.clone(), repo: repo.clone(), branch: branch.clone() }, folder))
+    Ok(GitStore::new(
+        Forgejo { api, base: format!("{server}/api/v1"), server, owner: owner.clone(), repo: repo.clone(), branch: branch.clone() },
+        folder,
+    ))
 }
 
 impl Forgejo {
@@ -189,6 +192,9 @@ impl Forge for Forgejo {
         }
         self.commit_id()?;
         let private = if repo.get("private").and_then(Value::as_bool) == Some(true) { "private" } else { "public" };
-        Ok(format!("The {private} repository {}/{} on {} and its branch {} can be read and written to.", self.owner, self.repo, self.server, self.branch))
+        Ok(format!(
+            "The {private} repository {}/{} on {} and its branch {} can be read and written to.",
+            self.owner, self.repo, self.server, self.branch
+        ))
     }
 }

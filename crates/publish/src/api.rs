@@ -131,7 +131,9 @@ impl Api {
             301 | 302 | 307 | 308 => format!(
                 "{who} says what was asked for has moved while {doing}. The repository may have been renamed or transferred: connect the host again with its new name."
             ),
-            409 => format!("{who} says something changed while {doing}, so it stopped (a conflict). WebCraft reads the current state again the next time.{said}"),
+            409 => format!(
+                "{who} says something changed while {doing}, so it stopped (a conflict). WebCraft reads the current state again the next time.{said}"
+            ),
             422 => format!("{who} wouldn't accept what WebCraft sent while {doing}.{said}"),
             500..=599 => format!("{who} had a problem of its own while {doing} (status {status}). Try again in a few minutes."),
             _ => format!("{who} refused while {doing} (status {status}).{said}"),
@@ -157,7 +159,9 @@ fn message_of(body: &[u8], secrets: &[&Secret]) -> String {
 fn rate_limited(reply: &Reply, said: &str) -> bool {
     reply.status == 429
         || (reply.status == 403
-            && (reply.header("x-ratelimit-remaining") == Some("0") || reply.header("retry-after").is_some() || said.to_ascii_lowercase().contains("rate limit")))
+            && (reply.header("x-ratelimit-remaining") == Some("0")
+                || reply.header("retry-after").is_some()
+                || said.to_ascii_lowercase().contains("rate limit")))
 }
 
 /// A string at a path in JSON, or empty.
