@@ -463,6 +463,129 @@
         },
         {
           "additionalProperties": false,
+          "description": "A branch of a GitHub repository served by GitHub Pages. The site is always at the top of the folder and WebCraft's other parts are under _webcraft/. The access token is in the keychain.",
+          "properties": {
+            "branch": {
+              "description": "The branch GitHub Pages serves, as git names it: no .., no spaces or control characters, not starting with -.",
+              "type": "string"
+            },
+            "folder": {
+              "description": "The folder of the repository the site is at the top of (GitHub Pages serves the top or docs). Left out or empty: the top. No .., no //, not starting with - or /.",
+              "type": "string"
+            },
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "owner": {
+              "description": "The account or organisation that owns the repository: letters, digits and -, at most 39, not starting or ending with -.",
+              "type": "string"
+            },
+            "provider": {
+              "const": "github"
+            },
+            "repo": {
+              "description": "The repository's name: 1 to 100 characters of letters, digits, - . and _.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "owner",
+            "repo",
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A branch of a repository on a Forgejo or Gitea server (Codeberg, or one's own). The site is always at the top of the folder and WebCraft's other parts are under _webcraft/. The access token is in the keychain.",
+          "properties": {
+            "base": {
+              "description": "The server's address, such as https://codeberg.org: https://, or http:// only to this computer. No user name, spaces, ? or #.",
+              "type": "string"
+            },
+            "branch": {
+              "description": "The branch the server's pages feature serves, as git names it: no .., no spaces or control characters, not starting with -.",
+              "type": "string"
+            },
+            "folder": {
+              "description": "The folder of the repository the site is at the top of. Left out or empty: the top. No .., no //, not starting with - or /.",
+              "type": "string"
+            },
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "owner": {
+              "description": "The user or organisation that owns the repository: letters, digits, - . and _, at most 100.",
+              "type": "string"
+            },
+            "provider": {
+              "const": "forgejo"
+            },
+            "repo": {
+              "description": "The repository's name: 1 to 100 characters of letters, digits, - . and _.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "base",
+            "owner",
+            "repo",
+            "branch"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A Netlify site. Its deploys are the versions. The personal access token is in the keychain.",
+          "properties": {
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "provider": {
+              "const": "netlify"
+            },
+            "site": {
+              "description": "The Netlify site's id or name: letters, digits, - and ., at most 253, not starting with - or ..",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "site"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "One Cloudflare Worker for the site.",
           "properties": {
             "account": {

@@ -1008,6 +1008,54 @@ Worker; it is the only crate that does network and keychain work. The Publish ar
   `crates/ui/tests/publish.rs`. Ignored, local-only real checks: `sftp` against a local `sftp-server` (`sftp -D`, no network; run and passing),
   WebDAV and S3 against a server the person runs on this computer (`WEBCRAFT_TEST_WEBDAV_URL`, `WEBCRAFT_TEST_S3_*`; not run: none installed).
 
+**As built (WC-16f2).** A git branch is a `Store`, so GitHub Pages and Forgejo or Gitea Pages reuse `FilesHost` as it is; Netlify is a `Host` of its own.
+- **`GitStore<F: Forge>`** (`crates/publish/src/git.rs`) holds what every git service shares; a `Forge` is what differs (`head`, `tree`, `blob`, `push`, `check`).
+  Nothing is kept between calls: each starts by reading the branch's head, so a read is of the branch as it is now. **`put_many` and `delete_many` make one
+  commit each** (`put` and `delete` are those with one file), with the message `Store::note` gave ("WebCraft: draft 3", "WebCraft: make draft 3 live"). A file already
+  as it should be (its git blob id, SHA-1 of `blob <n>\0<bytes>`, is the tree's) is left out of the commit, and a write that would change nothing makes none. A draft
+  takes three commits (the plain copy, the review copy, the list), going live up to four, and the first write one more for the marker; each is a Pages build on a host
+  that builds on push.
+- **No force, ever.** A write that would not fast-forward changes nothing and is refused with a sentence ("Someone else added to the branch main while WebCraft was
+  working, so WebCraft stopped and changed nothing on it..."); the next call reads the branch again. GitHub: the ref is moved with `force: false`; the page doesn't say
+  which status a refusal has (409 or 422), so on either the branch is read again and, if it is no longer at the commit WebCraft built on, that is the sentence.
+  Forgejo and Gitea: the change-files call has **no** fast-forward check (the server commits on the head it finds), so WebCraft reads the branch again right before the
+  call and refuses if it moved, and every `update` and `delete` carries the file's `sha`, which the server refuses when the file changed. A push in the instant between
+  that read and the call that touches none of WebCraft's files lands under WebCraft's commit and loses nothing. `force_push`, `new_branch`, `author` and `committer` are never sent.
+- **Owned files only.** `live_at_top` is always on for a branch: the site is at the top of the host's `folder` (empty: the repository's top), WebCraft's own files are in
+  `_webcraft/`, a README or `CNAME` is kept, a new file named like one WebCraft didn't write is refused before anything is written, and `.git` is never a name. A link
+  or submodule in the tree is listed as a link and never read or written over.
+- **Connecting commits nothing.** `FilesHost::open_lazily` opens a host whose marker isn't there yet (refusing a `_webcraft` folder that isn't WebCraft's, and a marker
+  that names another host) and writes the marker with the first draft, promote or restore; `Store::check` lets a branch's Test read the repository and branch instead of writing
+  and removing a probe file. Test says whether the token can write (`permissions.push`), and that the repository isn't archived.
+- **GitHub calls** (`github.rs`, each cited above its steps): ref, commit, recursive tree, then per file a base64 blob, a tree on `base_tree`, a commit with the head as its
+  parent, the ref moved without force; `GET /repos/{owner}/{repo}` for the test. Headers `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10`, `User-Agent`.
+  GitHub's content-creation limit (about 80 requests a minute) is one sentence; a site of many new files may need two tries.
+- **Forgejo and Gitea calls** (`forgejo.rs`): branch, recursive tree by pages, blob, and `POST /repos/{owner}/{repo}/contents` with `ChangeFilesOptions` (`create`, `update`
+  and `delete` with the file's `sha`), under `/api/v1`, `Authorization: token <token>`; it assumes Gitea 1.20 or newer or any Forgejo, and says so when the call is 404.
+- **Netlify** (`netlify.rs`): a draft is **two** unpublished deploys, `draft: true` and `async: true`, titled "WebCraft draft N review" (what the person is shown, at the
+  deploy's own address) and "WebCraft draft N" (the plain site; its id is the draft's). Two, because going live restores a deploy as it is and the review layer must never go live.
+  Per deploy: the digest manifest (SHA-1, `/path`), poll until `prepared`, `PUT` only the files in `required` (a file whose SHA-1 Netlify has isn't sent), poll until `ready`.
+  Make live and Put back are `POST /sites/{id}/deploys/{deploy}/restore`, then the site is read to confirm. Only a plain draft can be made live; only a deploy that was live
+  can be put back. Versions are the site's deploys (WebCraft's plain drafts, and any earlier deploy that was live). Netlify allows 3 deploys a minute and 100 a day, so a draft
+  every 40 seconds, about 50 a day. A Netlify deploy is the whole site: making one live replaces files that aren't WebCraft's, which the dialog says. Netlify has no notes store:
+  `Can.notes` is false and a reader's draft saves a notes file.
+- **`HostRef`**: `GitHub { id, owner, repo, branch, folder, gate }`, `Forgejo { id, base, owner, repo, branch, folder, gate }`, `Netlify { id, site, gate }` (tags `github`, `forgejo`,
+  `netlify`), checked on file open (names as each service allows, a branch as `git check-ref-format` does and never starting with `-`, a folder with no `..`, `//`, `.git` or control
+  character, a server address as WebDAV's), left out when empty or false so an older file opens unchanged, and in the re-blessed schemas.
+- **Tokens** are `secrets::TOKEN` under `webcraft-host:<id>:<github|forgejo|netlify>:token` (and a shared word as `gate`), read through `secrets::need` on the `Timed` keychain only
+  when a host opens. They are sent only in `Authorization` by `api.rs`, the one place these requests leave: no redirect followed, answers capped (40 MB; a file's base64 and its
+  declared size are checked), every sentence that quotes the service goes through `secrets::redact` with the token, and a connection that fails its test is forgotten from the keychain.
+  The dialog says the exact scope for each: GitHub's fine-grained token with Contents "Read and write" on one repository, the server's access token, and that Netlify's can't be scoped
+  (use a separate account for the site). Turning on Pages is the person's job and WebCraft changes no repository setting.
+- **Sentences**: 401, 403, 404 ("not found, or the token can't see it"), 409, 422, 429 and GitHub's 403 rate limits (`x-ratelimit-remaining: 0`, `retry-after`), 5xx and redirects.
+- **Checked by** `crates/publish/tests/{github,forgejo,netlify,git_connect}.rs` against stand-in servers on `std::net` (`tests/gitrepo` keeps a git repository in memory),
+  `crates/ui/tests/publish.rs` (the dialog by keyboard; a GitHub branch connected, drafted and made live) and `crates/model/tests/host.rs`. Ignored, needing a token and Nova's go:
+  `a_real_throwaway_repository` in `github.rs` (`WEBCRAFT_TEST_GITHUB_REPO`, `_TOKEN`) and `forgejo.rs` (`WEBCRAFT_TEST_FORGEJO_BASE`, `_REPO`, `_TOKEN`), and `a_real_throwaway_site`
+  in `netlify.rs` (`WEBCRAFT_TEST_NETLIFY_SITE`, `_TOKEN`). The first real run should confirm: GitHub's refusal status for a non-fast-forward, Netlify's `title` query on a file-digest deploy
+  and that restoring a draft deploy publishes it, and Forgejo's `permissions.push` for a repository-scoped token. A draft's link for a branch is a description of where the files are, not a web
+  address: the Pages address depends on the person's settings.
+- **Dependency:** `sha1` 0.10 (RustCrypto, MIT OR Apache-2.0, no default features, sharing `digest` 0.10 with `sha2`), because Netlify's API asks for SHA-1 digests and git's blob ids are SHA-1; craft-libs has none.
+
 ### 14.6 Handing over, and the client's Claude
 
 - **Who may change what:** the designer sets it per element and per token:
