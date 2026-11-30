@@ -925,6 +925,49 @@ dismisses. Nothing is applied on its own and nothing is saved in the site file.
   commit, per rule 16), never in the `.webcraft` file, a log or an agent's view. An
   agent sees "connected to Cloudflare, site chair-co-owner" and nothing more.
 
+**As built (WC-16d).** `crates/publish` (`webcraft-publish`) holds the `Host` trait, a folder provider, a Cloudflare provider and the
+Worker; it is the only crate that does network and keychain work. The Publish area (View, Publish; F6 reaches it) and
+`webcraft-cli publish draft|versions|notes <site>` use it.
+- **Two traits.** `Host` is what anyone may call: `capabilities` (`Can { draft, promote, versions, restore, notes }`), `describe`,
+  `addresses`, `test`, `draft(&DraftBuild) -> Draft { id, label, url }`, `versions() -> Vec<Version { id, label, when, live, was_live }>`,
+  `notes(since) -> Vec<NoteFile { id, json }>` and `upload(key) -> bytes`. `Approve: Host` adds `promote(draft_id)`, `restore(version_id)` and
+  `set_up()`. `open_for_reading` returns only the `Host` half; `open` returns both and is named only in `webcraft-ui`. A `DraftBuild` holds
+  both builds: `live`, the plain export, and `review`, the review build with the host's `Addresses`. A host that takes no notes (a folder)
+  has no addresses, so its draft saves a notes file.
+- **A draft carries the live build too.** Promoting must publish the plain site, not the review layer, so a draft stores both: a
+  folder keeps `drafts/<n>/` (review) and `staged/<n>/` (plain), a Worker version serves the plain site at `/` and the review build under
+  `/_draft/`, which the Worker answers on a version's preview address only (the first label of the address is `<something>-<worker>`),
+  never on the live address or a custom domain. Promote copies `staged/<n>/` to `live/` and keeps it in `versions/<n>/` (folder), or deploys
+  that version at 100% (Cloudflare); restore does the same for an earlier one. `was_live` marks a version that has been live; one that has
+  not is a draft waiting for approval.
+- **Where it is kept.** `Site.host: Option<HostRef>` (`Folder { id, path }` or `Cloudflare { id, account, worker }`) is in the file and the
+  schemas, left out when empty, so an older file opens and the version stays 1. `Document::set_host` connects and disconnects: not a
+  command, not undoable, and undo leaves the host alone.
+- **Secrets** are `craft_suite_account::Secret` and `TokenStore` (`Keychain` in the app, `Memory` in tests), under
+  `webcraft-host:<host id>:<provider>:<token|readkey|gate>`. The token is typed into a password field, goes into one request and is scrubbed;
+  the read key is made by WebCraft (32 random bytes) and goes to the Worker as its secret and to `Authorization` when notes are read; the shared
+  word is in the draft's pages anyway. `secrets::redact` blanks every secret and any `Bearer …` from text that came from outside before an error
+  quotes it, and the one place a request leaves (`cloudflare/http.rs`) puts the bearer secret in `Authorization` only, follows no redirect and
+  reads at most 40 MB. No keychain, no connection: it says so and keeps nothing.
+- **Only the window's confirmed button promotes, restores or makes a Worker.** The confirmation (`publish.rs`) names what happens ("Make draft 4 of
+  Chair Co. the live site?"), starts on Cancel, closes on Esc, and its confirming button is the only code that builds `Request::Promote`,
+  `Request::Restore` or `Request::SetUp`. `webcraft-cli publish` has no such action, the MCP crate does not depend on `webcraft-publish`, and tests read
+  those sources and the editor's tool table for the words. WC-16e's `ask_to_publish` will show this same confirmation.
+- **Cloudflare calls**, each cited above its call in `crates/publish/src/cloudflare/mod.rs`: account subdomain; R2 bucket create (one bucket per site);
+  static-assets upload session, then upload of only the files Cloudflare lacks; Worker version upload (not deployed) with assets, an R2 binding, the
+  read key as a `secret_text` binding and the Worker's name as `plain_text`; script subdomain with previews enabled; versions and deployments lists;
+  deployment create. A Worker that doesn't exist yet is made, after a confirmation, as a placeholder that answers 503. The tests use a stand-in server
+  (`crates/publish/tests/common`); the one real check is `#[ignore]`d and needs `WEBCRAFT_CF_ACCOUNT`, `WEBCRAFT_CF_TOKEN` and Nova's go.
+- **The Worker** (`crates/publish/assets/cloudflare/worker.js`): `PUT /_webcraft/uploads?name&note` answers `{"key"}` (25 MB at most), `POST /_webcraft/notes`
+  answers `{"ok": true}` after checking the schema's limits (2 MB body, 200 entries, 50 files, lengths, slugs; a file is a key the Worker gave, never
+  inline data), and `GET /_webcraft/notes?since=` and `GET /_webcraft/uploads/<key>` answer only with the read key. Writes come only from a preview address
+  and its own origin. No email, no admin page. `tests/worker.rs` runs it under Node against a fake R2.
+- **Notes back.** "Get notes" reads the host's snapshots, puts each file a snapshot was waiting for inside it as a data URL (`notes::fetch`; a file that
+  can't be fetched stays waiting and is said), and opens them in the Notes area like File, Open Notes.
+- **Checked by.** `crates/publish/tests` (`folder`, `cloudflare`, `keychain`, `worker`), `crates/ui/tests/publish.rs` (the area, its dialogs and the
+  confirmation by keyboard, with the folder provider on a real folder and Cloudflare against the stand-in), `apps/webcraft-cli/tests/publish.rs`, and
+  `crates/model/tests/host.rs`. To try it: open `docs/examples/wc16d/chair-co.webcraft`, View, Publish, Connect a host, a folder: `docs/examples/wc16d/published`.
+
 ### 14.6 Handing over, and the client's Claude
 
 - **Who may change what:** the designer sets it per element and per token:

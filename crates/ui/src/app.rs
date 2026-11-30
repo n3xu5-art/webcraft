@@ -63,6 +63,8 @@ pub(crate) enum Pending {
     /// The folder to write a review draft into, with what the draft is built with.
     ExportReview(ReviewOptions),
     Discard(After),
+    /// The folder a host publishes into, for the Connect dialog (WC-16d).
+    HostFolder,
 }
 
 /// Whether undo and redo have anything to do, as of one revision of one document.
@@ -92,10 +94,11 @@ pub struct App {
     pub(crate) pending: Vec<(Ask, Pending)>,
     pub(crate) focus: Option<Region>,
     pub(crate) pending_focus: Option<Region>,
-    rects: [egui::Rect; 7],
+    rects: [egui::Rect; 8],
     show_code: bool,
     show_problems: bool,
     pub(crate) show_notes: bool,
+    pub(crate) show_publish: bool,
     pub(crate) status: String,
     recent: Vec<String>,
     history: Option<History>,
@@ -105,6 +108,8 @@ pub struct App {
     pub(crate) notes: OpenNotes,
     /// The Notes area's own state: its active row, refusals, and what it lists.
     pub(crate) notes_state: NotesState,
+    /// The Publish area's own state, its dialogs and the work in flight (WC-16d).
+    pub(crate) publish: crate::publish::PublishState,
     keymap: Option<Keymap>,
     dispatcher: Dispatcher,
     title: String,
@@ -160,16 +165,18 @@ impl App {
             pending: Vec::new(),
             focus: None,
             pending_focus: None,
-            rects: [egui::Rect::NOTHING; 7],
+            rects: [egui::Rect::NOTHING; 8],
             show_code: true,
             show_problems: true,
             show_notes: false,
+            show_publish: false,
             status: tr("Ready.").to_owned(),
             recent: Vec::new(),
             history: None,
             problem_state: ProblemsState::default(),
             notes: OpenNotes::new(),
             notes_state: NotesState::default(),
+            publish: crate::publish::PublishState::default(),
             keymap: None,
             dispatcher: Dispatcher::new(),
             title: String::new(),
@@ -261,12 +268,23 @@ impl App {
             || self.remove_code_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.export_dialog.is_some()
+            || self.publish_dialog_open()
     }
 
     /// A number that changes whenever the menus would look different, for syncing a native menu.
     pub fn menu_state_hash(&self) -> u64 {
         let mut h = DefaultHasher::new();
-        (self.generation, self.doc.revision(), self.is_edited(), self.show_code, self.show_problems, self.show_notes, self.dialog_open())
+        (
+            self.generation,
+            self.doc.revision(),
+            self.is_edited(),
+            self.show_code,
+            self.show_problems,
+            self.show_notes,
+            self.show_publish,
+            self.publish_busy(),
+            self.dialog_open(),
+        )
             .hash(&mut h);
         self.doc.page().hash(&mut h);
         self.doc.selection().hash(&mut h);
@@ -289,6 +307,7 @@ impl App {
             show_code: self.show_code,
             show_problems: self.show_problems,
             show_notes: self.show_notes,
+            show_publish: self.show_publish,
             page: self.doc.page(),
             pages: self.doc.site().pages.len(),
             recent: &self.recent,
@@ -301,6 +320,7 @@ impl App {
             Region::Code => self.show_code,
             Region::Problems => self.show_problems,
             Region::Notes => self.show_notes,
+            Region::Publish => self.show_publish,
             _ => true,
         }
     }
@@ -327,6 +347,7 @@ impl App {
             commands::VIEW_CODE => self.show_code = self.toggled(Region::Code, self.show_code),
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::VIEW_NOTES => self.show_notes = self.toggled(Region::Notes, self.show_notes),
+            commands::VIEW_PUBLISH => self.show_publish = self.toggled(Region::Publish, self.show_publish),
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
@@ -505,6 +526,7 @@ impl App {
         self.problem_state = ProblemsState::default();
         self.notes = OpenNotes::new();
         self.notes_state = NotesState::default();
+        self.reset_publish();
         self.props = PropertiesState::default();
         // The mode the page is shown in is the person's, for the session, not the document's.
         let mode = self.canvas.mode;
@@ -731,6 +753,7 @@ impl App {
     fn answered(&mut self, ctx: &Context, what: Pending, answer: Answer) {
         match (what, answer) {
             (_, Answer::Failed(why)) => self.fail(tr("Couldn't ask"), why),
+            (Pending::HostFolder, answer) => self.host_folder_answered(answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
             (Pending::OpenFolder, Answer::Path(dir)) => self.open_folder(&dir),
             (Pending::OpenNotes(false), Answer::Paths(files)) => self.open_notes_files(&files),
@@ -779,7 +802,7 @@ impl App {
             egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui));
         }
         egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
-        if self.show_code || self.show_problems || self.show_notes {
+        if self.show_code || self.show_problems || self.show_notes || self.show_publish {
             egui::Panel::bottom("webcraft-bottom")
                 .resizable(true)
                 .default_size(self.areas.bottom)
@@ -809,6 +832,8 @@ impl App {
         self.remove_code_modal(&ctx);
         self.preferences_modal(&ctx);
         self.export_modal(&ctx);
+        self.publish_modals(&ctx);
+        self.publish_poll(&ctx);
         self.announce_selection(&said);
     }
 
@@ -940,10 +965,15 @@ impl App {
     }
 
     fn bottom(&mut self, ui: &mut Ui) {
-        let shown: Vec<Region> = [(Region::Code, self.show_code), (Region::Problems, self.show_problems), (Region::Notes, self.show_notes)]
-            .into_iter()
-            .filter_map(|(region, on)| on.then_some(region))
-            .collect();
+        let shown: Vec<Region> = [
+            (Region::Code, self.show_code),
+            (Region::Problems, self.show_problems),
+            (Region::Notes, self.show_notes),
+            (Region::Publish, self.show_publish),
+        ]
+        .into_iter()
+        .filter_map(|(region, on)| on.then_some(region))
+        .collect();
         match shown.as_slice() {
             [] => {}
             [only] => self.region(ui, *only),
@@ -988,6 +1018,7 @@ impl App {
             Region::Layers => self.layers(ui),
             Region::Problems => self.problems(ui),
             Region::Notes => self.notes_panel(ui),
+            Region::Publish => self.publish_panel(ui),
             Region::Properties => self.properties(ui),
             Region::Canvas => self.canvas(ui),
             Region::Code => self.code(ui),

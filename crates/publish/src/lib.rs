@@ -26,7 +26,7 @@ use std::fmt;
 pub use craft_suite_account::{Keychain, Memory, Secret, TokenStore};
 pub use webcraft_export::OutFile;
 pub use webcraft_model::HostRef;
-pub use work::{Reply, Request, make_draft, open, open_for_reading, perform};
+pub use work::{Reply, Request, Setup, capabilities_of, make_draft, open, open_for_reading, perform};
 
 /// What a provider can do. The editor offers only these.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

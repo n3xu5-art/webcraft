@@ -1,0 +1,627 @@
+//! The Publish area (WC-16d) by keyboard: connecting a host, making a draft, going live and putting a version back (each only
+//! through its confirmation), getting notes, disconnecting; with the folder provider on a real folder and the Cloudflare
+//! provider against a stand-in server. The keychain is in memory. No test reaches the real Cloudflare.
+
+mod common;
+
+#[path = "../../publish/tests/common/mod.rs"]
+mod stand_in;
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use common::{Log, editor, focused_role, press};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use webcraft_edit::Document;
+use webcraft_model::{Element, HostRef, Page, Site, Tag, Theme};
+use webcraft_publish::{Memory, Secret, TokenStore, secrets};
+use webcraft_ui::{App, CommandRef, TOOLS};
+
+fn site() -> Site {
+    Site {
+        fonts: Vec::new(),
+        handover: false,
+        host: None,
+        name: "Chair Co.".into(),
+        lang: "en".into(),
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![Element::new(Tag::Heading(1), "Headline").with_text("Chairs")],
+            code: None,
+        }],
+        breakpoints: Vec::new(),
+        tokens: Vec::new(),
+        theme: Theme::default(),
+    }
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("webcraft-ui-publish-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    dir
+}
+
+fn open(host: Option<HostRef>) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
+    let (mut harness, log) = editor();
+    harness.state_mut().open_document(Document::new(Site { host, ..site() }), None);
+    harness.run();
+    (harness, log)
+}
+
+fn view_publish(harness: &mut Harness<'_, App>) {
+    let ctx = harness.ctx.clone();
+    harness.state_mut().run_command(&ctx, &CommandRef::new("view.publish"));
+    harness.run();
+}
+
+fn status(harness: &Harness<'_, App>) -> String {
+    harness.state().status().to_owned()
+}
+
+fn button(harness: &Harness<'_, App>, label: &str) -> bool {
+    harness.query_by_role_and_label(Role::Button, label).is_some()
+}
+
+fn click(harness: &mut Harness<'_, App>, label: &str) {
+    harness.get_by_role_and_label(Role::Button, label).click();
+    harness.run_steps(4);
+}
+
+fn enabled(harness: &Harness<'_, App>, label: &str) -> bool {
+    !harness.get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
+}
+
+fn type_in(harness: &mut Harness<'_, App>, label: &str, text: &str) {
+    let role = if label == "API token" { Role::PasswordInput } else { Role::TextInput };
+    harness.get_by_role_and_label(role, label).focus();
+    harness.run();
+    harness.event(egui::Event::Text(text.to_owned()));
+    harness.run();
+}
+
+fn folder_host(dir: &Path) -> HostRef {
+    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string() }
+}
+
+/// The text of every node in the accessibility tree: labels, values and descriptions.
+fn tree_text(harness: &Harness<'_, App>) -> String {
+    let mut out = String::new();
+    for node in harness.root().children_recursive() {
+        let n = node.accesskit_node();
+        out.push_str(&n.label().unwrap_or_default());
+        out.push('\n');
+        out.push_str(&n.value().unwrap_or_default());
+        out.push('\n');
+        out.push_str(&n.description().unwrap_or_default());
+        out.push('\n');
+    }
+    out
+}
+
+fn rows(harness: &Harness<'_, App>) -> Vec<String> {
+    harness
+        .root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect()
+}
+
+/// The version rows: "1: live (…)" with the time cut off, so the tests don't depend on the clock.
+fn versions(harness: &Harness<'_, App>) -> Vec<String> {
+    rows(harness)
+        .into_iter()
+        .filter(|r| r.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        .map(|r| r.split(" (").next().unwrap_or("").to_owned())
+        .collect()
+}
+
+/// Clicks the version row whose name starts with `prefix` (the time after it changes).
+fn click_row(harness: &mut Harness<'_, App>, prefix: &str) {
+    harness
+        .root()
+        .children_recursive()
+        .find(|n| n.accesskit_node().role() == Role::ListBoxOption && n.accesskit_node().label().is_some_and(|l| l.starts_with(prefix)))
+        .unwrap_or_else(|| panic!("no row starts with {prefix:?}: {:?}", rows(harness)))
+        .click();
+    harness.run();
+}
+
+fn into_versions_list(harness: &mut Harness<'_, App>) {
+    for _ in 0..12 {
+        press(harness, Key::F6);
+        if focused_role(harness).is_some_and(|(role, name)| role == Role::Heading && name == "Publish") {
+            break;
+        }
+    }
+    for _ in 0..12 {
+        press(harness, Key::Tab);
+        if focused_role(harness).is_some_and(|(role, _)| role == Role::ListBoxOption) {
+            return;
+        }
+    }
+    panic!("the versions list never had the keyboard: {:?}", focused_role(harness));
+}
+
+#[test]
+fn the_area_is_hidden_until_chosen_and_with_no_host_it_offers_to_connect_one() {
+    let (mut harness, _log) = open(None);
+    assert!(harness.query_by_role_and_label(Role::Region, "Publish").is_none());
+    view_publish(&mut harness);
+    harness.get_by_role_and_label(Role::Region, "Publish");
+    harness.get_by_role_and_label(Role::Heading, "Publish");
+    harness.get_by_label("No host is connected. A host is where the site is published: a folder, or Cloudflare.");
+    assert!(button(&harness, "Connect a host…"));
+    assert!(!button(&harness, "Make a draft"), "nothing to make a draft on");
+    // F6 reaches it.
+    for _ in 0..8 {
+        press(&mut harness, Key::F6);
+        if focused_role(&harness) == Some((Role::Heading, "Publish".to_owned())) {
+            return;
+        }
+    }
+    panic!("F6 never reached the Publish area");
+}
+
+#[test]
+fn the_connect_dialog_takes_the_keyboard_and_gives_it_back_on_escape() {
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    harness.get_by_role_and_label(Role::Button, "Connect a host…").focus();
+    harness.run();
+    press(&mut harness, Key::Enter);
+    harness.get_by_role_and_label(Role::Dialog, "Connect a host");
+    assert_eq!(focused_role(&harness), Some((Role::RadioButton, "A folder".to_owned())), "focus moves into the dialog");
+    assert!(harness.state().dialog_open());
+    assert!(!enabled(&harness, "Connect"), "Connect waits for a passing test");
+    press(&mut harness, Key::Escape);
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Connect a host").is_none());
+    assert_eq!(focused_role(&harness), Some((Role::Heading, "Publish".to_owned())), "focus goes back to the area");
+    assert_eq!(status(&harness), "Cancelled.");
+    assert!(harness.state().document().site().host.is_none());
+}
+
+#[test]
+fn a_folder_is_connected_by_testing_it_first() {
+    let dir = scratch("connect");
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).starts_with("The folder can be used."), "{}", status(&harness));
+    assert!(enabled(&harness, "Connect"));
+    assert_eq!(log.borrow().published, ["connect"]);
+    assert!(harness.state().document().site().host.is_none(), "not kept until Connect");
+    click(&mut harness, "Connect");
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Connect a host").is_none());
+    let host = harness.state().document().site().host.clone().expect("host");
+    assert!(matches!(&host, HostRef::Folder { path, .. } if *path == dir.display().to_string()));
+    assert!(harness.state().is_edited(), "the site file holds the host");
+    assert!(status(&harness).starts_with("Connected to the folder"), "{}", status(&harness));
+    harness.get_by_label(&format!("Published to the folder {}", dir.display()));
+    assert_eq!(focused_role(&harness), Some((Role::Heading, "Publish".to_owned())));
+    assert_eq!(log.borrow().published, ["connect", "versions"], "the versions are asked for once it is connected");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_folder_that_is_not_there_is_a_sentence_in_the_dialog_and_connect_stays_off() {
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", "/no/such/folder/for/webcraft");
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).starts_with("The folder can't be used"), "{}", status(&harness));
+    assert!(!enabled(&harness, "Connect"));
+    assert_eq!(log.borrow().keychain.count(), 0);
+}
+
+#[test]
+fn a_draft_goes_live_only_through_its_confirmation_and_an_older_version_comes_back_the_same_way() {
+    let dir = scratch("flow");
+    let (mut harness, log) = open(Some(folder_host(&dir)));
+    view_publish(&mut harness);
+    click(&mut harness, "Make a draft");
+    assert!(status(&harness).starts_with("Made draft 1. Its link:"), "{}", status(&harness));
+    assert!(dir.join("drafts/1/index.html").exists());
+    assert!(!dir.join("live").exists(), "a draft is not live");
+    harness.get_by_label_contains("Draft 1 link: ");
+    assert!(button(&harness, "Copy link"));
+    assert_eq!(versions(&harness), ["1: draft, waiting for approval"]);
+    assert!(enabled(&harness, "Make live") && !enabled(&harness, "Put back"), "a draft can go live, and was never live to be put back");
+
+    // By keyboard: Enter on the draft asks first. The question names what goes live, and the keyboard starts on Cancel.
+    into_versions_list(&mut harness);
+    press(&mut harness, Key::Enter);
+    harness.get_by_role_and_label(Role::AlertDialog, "Make live");
+    harness.get_by_label("Make draft 1 of Chair Co. the live site?");
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())));
+    press(&mut harness, Key::Enter);
+    assert!(harness.query_by_role_and_label(Role::AlertDialog, "Make live").is_none());
+    assert!(!log.borrow().published.contains(&"promote"), "Cancel promotes nothing");
+    assert!(!dir.join("live").exists());
+    assert_eq!(focused_role(&harness), Some((Role::Heading, "Publish".to_owned())), "the keyboard goes back to the area");
+
+    // Esc cancels too.
+    into_versions_list(&mut harness);
+    press(&mut harness, Key::Enter);
+    press(&mut harness, Key::Escape);
+    assert!(!log.borrow().published.contains(&"promote"));
+    assert_eq!(status(&harness), "Cancelled.");
+
+    // Tab to the confirming button, Enter: it goes live.
+    into_versions_list(&mut harness);
+    press(&mut harness, Key::Enter);
+    press(&mut harness, Key::Tab);
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Make draft 1 live".to_owned())));
+    press(&mut harness, Key::Enter);
+    harness.run_steps(4);
+    assert_eq!(log.borrow().published.iter().filter(|k| **k == "promote").count(), 1);
+    assert_eq!(status(&harness), "Draft 1 is now the live site.");
+    assert!(std::fs::read_to_string(dir.join("live/index.html")).expect("live").contains("Chairs"));
+    assert!(!std::fs::read_to_string(dir.join("live/index.html")).expect("live").contains("data-review"), "the live site has no review layer");
+    assert_eq!(versions(&harness), ["1: live"]);
+    assert!(!enabled(&harness, "Make live") && !enabled(&harness, "Put back"), "the live version has nothing to ask");
+
+    // A second draft, with other words, made live; then the first put back.
+    harness
+        .state_mut()
+        .document_mut()
+        .apply(webcraft_edit::Command::SetText { path: vec![0], text: Some("Better chairs".into()), group: None })
+        .expect("edit");
+    harness.run();
+    click(&mut harness, "Make a draft");
+    assert_eq!(versions(&harness), ["2: draft, waiting for approval", "1: live"]);
+    click_row(&mut harness, "2: draft, waiting for approval");
+    click(&mut harness, "Make live");
+    harness.get_by_label("Make draft 2 of Chair Co. the live site?");
+    click(&mut harness, "Make draft 2 live");
+    assert_eq!(versions(&harness), ["2: live", "1: was live"]);
+    assert!(std::fs::read_to_string(dir.join("live/index.html")).expect("live").contains("Better chairs"));
+
+    click_row(&mut harness, "1: was live");
+    assert!(enabled(&harness, "Put back") && !enabled(&harness, "Make live"));
+    click(&mut harness, "Put back");
+    harness.get_by_role_and_label(Role::AlertDialog, "Put back");
+    harness.get_by_label("Put version 1 of Chair Co. back as the live site?");
+    assert!(!log.borrow().published.contains(&"restore"), "asking restores nothing");
+    click(&mut harness, "Put version 1 back");
+    assert_eq!(log.borrow().published.iter().filter(|k| **k == "restore").count(), 1);
+    assert_eq!(versions(&harness), ["2: was live", "1: live"]);
+    let live = std::fs::read_to_string(dir.join("live/index.html")).expect("live");
+    assert!(live.contains("Chairs") && !live.contains("Better"));
+    assert_eq!(status(&harness), "Version 1 is back as the live site.");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn notes_file(page: &str, reader: &str, fill: &str) -> String {
+    serde_json::json!({
+        "format": "webcraft-review-notes", "version": 1, "site": "chair-co", "page": page, "sentAt": "2026-11-28T10:00:00Z",
+        "name": reader, "general": "", "fills": {"headline": fill}, "answers": {}, "notes": {}, "uploads": []
+    })
+    .to_string()
+}
+
+#[test]
+fn get_notes_reads_the_hosts_snapshots_into_the_notes_area() {
+    let dir = scratch("notes");
+    std::fs::create_dir_all(dir.join("notes")).expect("mkdir");
+    std::fs::write(dir.join("notes/sam.json"), notes_file("index", "Sam", "Better chairs")).expect("write");
+    std::fs::write(dir.join("notes/bad.json"), "not notes at all").expect("write");
+    // A site with a blank to fill, so the note is a proposal.
+    let mut with_blank = site();
+    with_blank.pages[0].body[0].review = Some(webcraft_model::ReviewMark::Fill { id: "headline".into(), label: "Headline".into() });
+    with_blank.host = Some(folder_host(&dir));
+    let (mut harness, log) = editor();
+    harness.state_mut().open_document(Document::new(with_blank), None);
+    harness.run();
+    view_publish(&mut harness);
+    assert!(harness.query_by_role_and_label(Role::Region, "Notes").is_none());
+    click(&mut harness, "Get notes");
+    assert_eq!(log.borrow().published, ["notes"]);
+    let said = status(&harness);
+    assert!(said.starts_with("Opened 1 file of notes. 1 note is waiting."), "{said}");
+    harness.get_by_role_and_label(Role::Heading, "Notes (1)");
+    assert!(rows(&harness).iter().any(|r| r.contains("Blank: Headline: Better chairs")), "{:?}", rows(&harness));
+    // Nothing was applied on its own.
+    assert_eq!(harness.state().document().site().pages[0].body[0].text.as_deref(), Some("Chairs"));
+    // Asking again changes nothing: the newest of each reader and page is the one.
+    click(&mut harness, "Get notes");
+    harness.get_by_role_and_label(Role::Heading, "Notes (1)");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_host_with_no_notes_says_so() {
+    let dir = scratch("nonotes");
+    let (mut harness, _log) = open(Some(folder_host(&dir)));
+    view_publish(&mut harness);
+    click(&mut harness, "Get notes");
+    assert_eq!(status(&harness), "The host has no notes.");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn disconnecting_asks_first_then_removes_every_secret_and_the_host() {
+    let dir = scratch("disconnect");
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    type_in(&mut harness, "Shared word (optional)", "blue-door");
+    click(&mut harness, "Test the connection");
+    click(&mut harness, "Connect");
+    assert_eq!(log.borrow().keychain.count(), 1, "the shared word is in the keychain");
+    let host = harness.state().document().site().host.clone().expect("host");
+    assert!(log.borrow().keychain.has(&secrets::handle(&host, secrets::GATE)));
+
+    click(&mut harness, "Disconnect");
+    harness.get_by_role_and_label(Role::AlertDialog, "Disconnect");
+    harness.get_by_label("Disconnect Chair Co. from its host?");
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Cancel".to_owned())));
+    press(&mut harness, Key::Enter);
+    assert!(harness.state().document().site().host.is_some(), "Cancel keeps it");
+    assert_eq!(log.borrow().keychain.count(), 1);
+
+    click(&mut harness, "Disconnect");
+    click(&mut harness, "Yes, disconnect");
+    assert!(harness.state().document().site().host.is_none());
+    assert_eq!(log.borrow().keychain.count(), 0, "the keychain entries are gone");
+    assert!(status(&harness).starts_with("Disconnected."), "{}", status(&harness));
+    harness.get_by_label("No host is connected. A host is where the site is published: a folder, or Cloudflare.");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_missing_keychain_is_said_plainly_in_the_dialog() {
+    let dir = scratch("nokeychain");
+    let (mut harness, log) = open(None);
+    log.borrow_mut().keychain = Memory::missing("no Secret Service on this machine");
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    click(&mut harness, "Test the connection");
+    let said = status(&harness);
+    assert!(said.contains("no keychain") && said.contains("no Secret Service on this machine"), "{said}");
+    assert!(!enabled(&harness, "Connect"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cloudflare_is_connected_with_a_token_that_is_never_shown_and_removed_on_cancel() {
+    let server = stand_in::StandIn::start();
+    let (mut harness, log) = open(None);
+    log.borrow_mut().endpoints = Some(webcraft_publish::cloudflare::Endpoints::stand_in(&server.base).expect("stand-in"));
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    harness.get_by_role_and_label(Role::RadioButton, "Cloudflare").click();
+    harness.run_steps(2);
+    harness.get_by_role_and_label(Role::TextInput, "Worker name");
+    type_in(&mut harness, "Account id", stand_in::ACCOUNT);
+    // The suggested Worker name comes from the site's name.
+    assert_eq!(harness.get_by_role_and_label(Role::TextInput, "Worker name").accesskit_node().value().as_deref(), Some("chair-co"));
+    harness.get_by_label_contains("Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read");
+    type_in(&mut harness, "API token", stand_in::TOKEN);
+    assert!(!tree_text(&harness).contains(stand_in::TOKEN), "a password field is not read out");
+    click(&mut harness, "Test the connection");
+    let said = status(&harness);
+    assert!(said.starts_with("Connected to Cloudflare."), "{said}");
+    assert_eq!(log.borrow().keychain.count(), 2, "token and read key are kept");
+    assert!(!tree_text(&harness).contains(stand_in::TOKEN));
+    assert!(!said.contains(stand_in::TOKEN));
+    harness.get_by_label("The token is kept in the keychain.");
+    assert_eq!(
+        harness.get_by_role_and_label(Role::PasswordInput, "API token").accesskit_node().value().unwrap_or_default(),
+        "",
+        "the field is cleared"
+    );
+
+    // Cancel: the tested host's secrets are removed again.
+    press(&mut harness, Key::Escape);
+    harness.run_steps(2);
+    assert_eq!(log.borrow().keychain.count(), 0);
+    assert!(harness.state().document().site().host.is_none());
+
+    // Again, kept this time.
+    click(&mut harness, "Connect a host…");
+    harness.get_by_role_and_label(Role::RadioButton, "Cloudflare").click();
+    harness.run_steps(2);
+    type_in(&mut harness, "Account id", stand_in::ACCOUNT);
+    type_in(&mut harness, "API token", stand_in::TOKEN);
+    click(&mut harness, "Test the connection");
+    click(&mut harness, "Connect");
+    let host = harness.state().document().site().host.clone().expect("host");
+    assert!(matches!(&host, HostRef::Cloudflare { account, worker, .. } if account == stand_in::ACCOUNT && worker == "chair-co"));
+    let file = harness.state().document().to_json().expect("json");
+    assert!(!file.contains(stand_in::TOKEN), "no token in the site file");
+    let key = log.borrow().keychain.get(&secrets::handle(&host, secrets::READ_KEY)).expect("get").expect("there");
+    assert!(!file.contains(key.expose()), "no read key in the site file");
+    assert!(!tree_text(&harness).contains(stand_in::TOKEN) && !tree_text(&harness).contains(key.expose()));
+    harness.get_by_label("Published to Cloudflare, Worker chair-co");
+
+    // A draft, made live through its confirmation: the stand-in saw one deployment, at 100%.
+    click(&mut harness, "Make a draft");
+    assert!(status(&harness).starts_with("Made draft 1. Its link: http://127.0.0.1:"), "{}", status(&harness));
+    assert!(status(&harness).ends_with("/_draft/"));
+    assert!(server.requests().iter().all(|r| !(r.method == "POST" && r.path().ends_with("/deployments"))), "a draft deploys nothing");
+    click(&mut harness, "Make live");
+    harness.get_by_label("Make draft 1 of Chair Co. the live site?");
+    assert!(server.requests().iter().all(|r| !(r.method == "POST" && r.path().ends_with("/deployments"))), "the question deploys nothing");
+    click(&mut harness, "Make draft 1 live");
+    let deployments: Vec<_> = server.requests().into_iter().filter(|r| r.method == "POST" && r.path().ends_with("/deployments")).collect();
+    assert_eq!(deployments.len(), 1);
+    assert_eq!(deployments[0].json()["versions"][0]["percentage"], 100);
+    assert_eq!(versions(&harness), ["1: live"]);
+
+    // The Disconnect confirmation names the host's secrets going; confirming removes both.
+    click(&mut harness, "Disconnect");
+    click(&mut harness, "Yes, disconnect");
+    assert_eq!(log.borrow().keychain.count(), 0);
+    // No request carried the token anywhere but Authorization.
+    for r in server.requests() {
+        assert!(!r.all_but_authorization().contains(stand_in::TOKEN), "{} {}", r.method, r.target);
+    }
+}
+
+#[test]
+fn a_worker_that_does_not_exist_is_made_only_after_a_confirmation() {
+    let server = stand_in::StandIn::start();
+    server.state.lock().expect("lock").worker_exists = false;
+    let (mut harness, log) = open(None);
+    log.borrow_mut().endpoints = Some(webcraft_publish::cloudflare::Endpoints::stand_in(&server.base).expect("stand-in"));
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    harness.get_by_role_and_label(Role::RadioButton, "Cloudflare").click();
+    harness.run_steps(2);
+    type_in(&mut harness, "Account id", stand_in::ACCOUNT);
+    type_in(&mut harness, "API token", stand_in::TOKEN);
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).contains("doesn't exist yet"), "{}", status(&harness));
+    click(&mut harness, "Connect");
+    click(&mut harness, "Make a draft");
+    harness.get_by_role_and_label(Role::AlertDialog, "Make the Worker");
+    assert!(server.requests().iter().all(|r| r.method != "PUT"), "nothing is made before the yes");
+    press(&mut harness, Key::Escape);
+    assert!(server.requests().iter().all(|r| r.method != "PUT"));
+    click(&mut harness, "Make a draft");
+    click(&mut harness, "Make the Worker");
+    assert_eq!(server.requests().iter().filter(|r| r.method == "PUT").count(), 1);
+    assert!(status(&harness).starts_with("Made draft 2."), "the placeholder is version 1: {}", status(&harness));
+}
+
+#[test]
+fn no_command_shortcut_menu_or_tool_goes_live_or_puts_back() {
+    let dir = scratch("nopath");
+    let (mut harness, log) = open(Some(folder_host(&dir)));
+    view_publish(&mut harness);
+    click(&mut harness, "Make a draft");
+    click(&mut harness, "Refresh versions");
+    let ctx = harness.ctx.clone();
+    // No command of the menus or shortcuts names them.
+    for id in ["publish.promote", "publish.restore", "view.promote", "file.publish", "publish.make_live", "publish.put_back", "view.publish.promote"]
+    {
+        harness.state_mut().run_command(&ctx, &CommandRef::new(id));
+        harness.run();
+    }
+    // No tool of an agent does.
+    for tool in TOOLS {
+        assert!(!tool.contains("promote") && !tool.contains("restore") && !tool.contains("live") && !tool.contains("publish"), "{tool}");
+    }
+    let guesses = ["promote", "restore", "make_live", "put_back", "publish", "approve", "ask_to_publish", "make_draft"];
+    for tool in TOOLS.iter().copied().chain(guesses) {
+        let _ = harness.state_mut().control(tool, &serde_json::json!({"version": "1", "draft": "1", "id": "1"}));
+        harness.run();
+    }
+    for tool in ["promote", "restore", "make_live", "put_back", "publish", "approve"] {
+        assert!(harness.state_mut().control(tool, &serde_json::json!({})).is_err(), "{tool} must be unknown");
+    }
+    // Keys on the area open a question and nothing else: Enter on a row, with no dialog open, asks.
+    into_versions_list(&mut harness);
+    press(&mut harness, Key::Enter);
+    harness.get_by_role_and_label(Role::AlertDialog, "Make live");
+    press(&mut harness, Key::Escape);
+    let kinds = log.borrow().published.clone();
+    assert!(!kinds.contains(&"promote") && !kinds.contains(&"restore") && !kinds.contains(&"set_up"), "{kinds:?}");
+    assert!(!dir.join("live").exists());
+    // While the question is open, the menus and shortcuts wait.
+    into_versions_list(&mut harness);
+    press(&mut harness, Key::Enter);
+    assert!(harness.state().dialog_open());
+    press_with_ctrl(&mut harness, Key::S);
+    assert!(harness.state().dialog_open(), "the question stays");
+    press(&mut harness, Key::Escape);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn press_with_ctrl(harness: &mut Harness<'_, App>, key: Key) {
+    harness.key_press_modifiers(Modifiers::CTRL, key);
+    harness.run();
+}
+
+#[test]
+fn another_document_forgets_the_area_and_a_tested_host_is_not_left_in_the_keychain() {
+    let dir = scratch("reset");
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    type_in(&mut harness, "Shared word (optional)", "blue-door");
+    click(&mut harness, "Test the connection");
+    assert_eq!(log.borrow().keychain.count(), 1);
+    harness.state_mut().open_document(Document::new(site()), None);
+    harness.run_steps(2);
+    assert_eq!(log.borrow().keychain.count(), 0, "a host that was only tested is forgotten when the document goes");
+    assert!(!harness.state().dialog_open());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn editing_a_field_after_a_test_forgets_the_test() {
+    let dir = scratch("edited");
+    let (mut harness, log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    type_in(&mut harness, "Shared word (optional)", "blue-door");
+    click(&mut harness, "Test the connection");
+    assert!(enabled(&harness, "Connect"));
+    type_in(&mut harness, "Folder", "x");
+    harness.run_steps(2);
+    assert!(!enabled(&harness, "Connect"), "what was tested is not what is typed");
+    assert_eq!(log.borrow().keychain.count(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn nothing_secret_is_in_a_message_or_the_tree_after_an_error() {
+    let server = stand_in::StandIn::start();
+    server.state.lock().expect("lock").force = Some((
+        403,
+        format!("{{\"success\":false,\"errors\":[{{\"code\":9109,\"message\":\"bad token {} Bearer {}\"}}]}}", stand_in::TOKEN, stand_in::TOKEN),
+    ));
+    let (mut harness, log) = open(None);
+    log.borrow_mut().endpoints = Some(webcraft_publish::cloudflare::Endpoints::stand_in(&server.base).expect("stand-in"));
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    harness.get_by_role_and_label(Role::RadioButton, "Cloudflare").click();
+    harness.run_steps(2);
+    type_in(&mut harness, "Account id", stand_in::ACCOUNT);
+    type_in(&mut harness, "API token", stand_in::TOKEN);
+    click(&mut harness, "Test the connection");
+    assert!(status(&harness).contains("didn't accept the token"), "{}", status(&harness));
+    assert!(!status(&harness).contains(stand_in::TOKEN));
+    assert!(!tree_text(&harness).contains(stand_in::TOKEN));
+    assert!(log.borrow().told.iter().all(|t| !t.contains(stand_in::TOKEN)));
+    assert_eq!(log.borrow().keychain.count(), 0, "a failed test keeps nothing");
+    assert!(!enabled(&harness, "Connect"));
+}
+
+#[test]
+fn an_older_site_file_without_a_host_opens_and_one_with_a_host_round_trips() {
+    let dir = scratch("roundtrip");
+    let (harness, _log) = open(Some(folder_host(&dir)));
+    let text = harness.state().document().to_json().expect("json");
+    assert!(text.contains("\"provider\": \"folder\""));
+    let again = Document::open_json(&text).expect("opens");
+    assert_eq!(again.site().host, Some(folder_host(&dir)));
+    let old = text.replace(
+        &format!(
+            ",\n    \"host\": {}",
+            serde_json::to_string_pretty(&serde_json::json!({"provider": "folder", "id": "chairs", "path": dir.display().to_string()}))
+                .expect("json")
+                .replace('\n', "\n    ")
+        ),
+        "",
+    );
+    assert!(Document::open_json(&old).is_ok());
+    let _ = Secret::new("");
+    let _: &dyn TokenStore = &Memory::new();
+    let _ = std::fs::remove_dir_all(&dir);
+}

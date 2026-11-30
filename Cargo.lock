@@ -5027,6 +5027,7 @@ dependencies = [
  "webcraft-import",
  "webcraft-mcp",
  "webcraft-model",
+ "webcraft-publish",
  "webcraft-ui",
 ]
 
@@ -5184,6 +5185,7 @@ dependencies = [
  "webcraft-import",
  "webcraft-model",
  "webcraft-preview",
+ "webcraft-publish",
  "webcraft-reflow",
  "webcraft-style",
 ]

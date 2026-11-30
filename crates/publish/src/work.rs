@@ -24,9 +24,26 @@ pub fn open_for_reading(host: &HostRef, store: &dyn TokenStore, endpoints: Optio
     Ok(all)
 }
 
+/// What a person typed to connect a host. The secrets are kept in the keychain and nowhere else.
+pub enum Setup {
+    Folder { path: String, gate: Option<Secret> },
+    Cloudflare { account: String, worker: String, token: Secret, gate: Option<Secret> },
+}
+
+/// What a host can do, from its settings alone (nothing is asked of the host).
+pub fn capabilities_of(host: &HostRef) -> crate::Can {
+    match host {
+        HostRef::Folder { .. } | HostRef::Cloudflare { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true },
+    }
+}
+
 /// One thing the window asks. [`Request::Promote`], [`Request::Restore`] and [`Request::SetUp`] are made by the confirmed
 /// buttons of the Publish area and by nothing else.
 pub enum Request {
+    /// Keeps the host's secrets in the keychain and checks the connection. A host that fails the check is forgotten again.
+    Connect {
+        setup: Setup,
+    },
     /// Checks the connection of a host that is already kept.
     Test {
         host: HostRef,
@@ -63,10 +80,18 @@ pub enum Request {
 
 /// What came back.
 pub enum Reply {
+    /// The host is kept and works: what it is, and what the check found.
+    Connected {
+        host: HostRef,
+        said: String,
+    },
     Tested(String),
     Drafted(Draft),
     Versions(Vec<Version>),
-    Notes { files: Vec<NoteFile>, said: Vec<String> },
+    Notes {
+        files: Vec<NoteFile>,
+        said: Vec<String>,
+    },
     Promoted,
     Restored,
     SetUp,
@@ -84,6 +109,30 @@ pub fn perform(request: Request, store: &dyn TokenStore, endpoints: Option<cloud
 
 fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::Endpoints>) -> Result<Reply, PublishError> {
     Ok(match request {
+        Request::Connect { setup } => {
+            let host = match setup {
+                Setup::Folder { path, gate } => {
+                    secrets::require(store)?;
+                    folder::Folder::open(Path::new(&path))?;
+                    let host = HostRef::Folder { id: secrets::new_host_id()?, path };
+                    webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
+                    if let Some(gate) = gate.filter(|g| !g.is_empty()) {
+                        secrets::put(store, &host, secrets::GATE, &gate)?;
+                    }
+                    host
+                }
+                Setup::Cloudflare { account, worker, token, gate } => {
+                    cloudflare::connect(store, cloudflare::Connection { account, worker, token, gate })?
+                }
+            };
+            match open(&host, store, endpoints).and_then(|mut h| h.test()) {
+                Ok(said) => Reply::Connected { host, said },
+                Err(e) => {
+                    let _ = secrets::forget(store, &host);
+                    return Err(e);
+                }
+            }
+        }
         Request::Test { host } => Reply::Tested(open(&host, store, endpoints)?.test()?),
         Request::Draft { host, site } => {
             let mut opened = open(&host, store, endpoints)?;

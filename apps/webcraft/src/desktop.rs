@@ -6,10 +6,13 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
-use webcraft_ui::{Answer, Ask, Choice, Files, NotesFolder, OpenedSite, SiteFiles, tr};
+use webcraft_publish::{Keychain, TokenStore};
+use webcraft_ui::{Answer, Ask, Choice, Files, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
@@ -23,11 +26,23 @@ const MAX_SITE_BYTES: u64 = 64 * 1024 * 1024;
 pub struct Desktop {
     dialogs: Shared,
     last: u64,
+    /// Where a host's secrets are kept: the operating system's keychain in the app, memory in a test.
+    store: Arc<dyn TokenStore + Send + Sync>,
+    /// Publishing work runs on a thread of its own and sends its answer here.
+    publish_tx: Sender<(Ask, PublishReply)>,
+    publish_rx: Receiver<(Ask, PublishReply)>,
 }
 
 impl Desktop {
+    /// The desktop with the operating system's keychain.
     pub fn new(dialogs: Shared) -> Self {
-        Self { dialogs, last: 0 }
+        Self::with_store(dialogs, Arc::new(Keychain))
+    }
+
+    /// The desktop with a keychain of its own choosing.
+    pub fn with_store(dialogs: Shared, store: Arc<dyn TokenStore + Send + Sync>) -> Self {
+        let (publish_tx, publish_rx) = mpsc::channel();
+        Self { dialogs, last: 0, store, publish_tx, publish_rx }
     }
 
     fn next(&mut self) -> Ask {
@@ -209,6 +224,28 @@ impl Files for Desktop {
             }
         }
         Err(tr("The folder already has too many files with that name.").to_owned())
+    }
+
+    fn host_folder(&mut self) -> Option<Ask> {
+        let ask = self.next();
+        self.dialogs.borrow_mut().ask(FileDialog::folder().title(tr("Choose the folder to publish into")), ask);
+        Some(ask)
+    }
+
+    /// Runs the request on a thread of its own: it may wait on the network or on the keychain, and the window must not.
+    fn publish(&mut self, request: PublishRequest) -> Option<Ask> {
+        let ask = self.next();
+        let (store, tx) = (self.store.clone(), self.publish_tx.clone());
+        let spawned = std::thread::Builder::new().name("webcraft-publish".to_owned()).spawn(move || {
+            let reply = webcraft_publish::perform(request, store.as_ref(), None);
+            // The window may be gone by now; then nobody is waiting.
+            let _ = tx.send((ask, reply));
+        });
+        spawned.ok().map(|_| ask)
+    }
+
+    fn publish_answers(&mut self) -> Vec<(Ask, PublishReply)> {
+        self.publish_rx.try_iter().collect()
     }
 
     fn tell(&mut self, message: &str) {
@@ -436,5 +473,29 @@ mod tests {
         let Ok(found) = found else { panic!("the folder reads: {found:?}") };
         assert_eq!(found.pages.len(), webcraft_import::MAX_FOLDER_PAGES);
         assert!(found.skipped.iter().any(|s| s.starts_with("p0500.html: more than 500 pages")), "{:?}", found.skipped);
+    }
+
+    #[test]
+    fn publishing_runs_off_the_frame_against_the_keychain_it_was_given() {
+        let dir = std::env::temp_dir().join(format!("webcraft-desktop-publish-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let store = webcraft_publish::Memory::new();
+        let mut files = Desktop::with_store(Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {})))), Arc::new(store.clone()));
+        let setup = webcraft_publish::Setup::Folder { path: dir.display().to_string(), gate: Some(webcraft_publish::Secret::new("blue-door")) };
+        let Some(ask) = files.publish(PublishRequest::Connect { setup }) else { panic!("a thread starts") };
+        let mut answers = Vec::new();
+        for _ in 0..200 {
+            answers = files.publish_answers();
+            if !answers.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(answers.len(), 1);
+        assert_eq!(answers[0].0, ask);
+        assert!(matches!(answers[0].1, PublishReply::Connected { .. }));
+        assert_eq!(store.count(), 1, "the shared word went to the keychain it was given");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

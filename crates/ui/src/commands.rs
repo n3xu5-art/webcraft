@@ -27,6 +27,7 @@ pub const EDIT_PREFERENCES: &str = "edit.preferences";
 pub const VIEW_CODE: &str = "view.code";
 pub const VIEW_PROBLEMS: &str = "view.problems";
 pub const VIEW_NOTES: &str = "view.notes";
+pub const VIEW_PUBLISH: &str = "view.publish";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
 pub const VIEW_PREVIOUS_AREA: &str = "view.previous_area";
 pub const SITE_ADD_PAGE: &str = "site.add_page";
@@ -78,6 +79,7 @@ pub struct MenuState<'a> {
     pub show_code: bool,
     pub show_problems: bool,
     pub show_notes: bool,
+    pub show_publish: bool,
     /// The index of the open page and how many pages there are, for the Site menu.
     pub page: usize,
     pub pages: usize,
@@ -124,6 +126,7 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(VIEW_CODE, tr("Code"), tr("View"), true, &["Cmd+Shift+K"]);
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NOTES, tr("Notes"), tr("View"), true, &[]);
+    add(VIEW_PUBLISH, tr("Publish"), tr("View"), true, &[]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
     add(VIEW_PREVIOUS_AREA, tr("Previous Area"), tr("View"), false, &["Shift+F6"]);
     add(HELP_ABOUT, tr("About WebCraft"), tr("Help"), false, &[]);
@@ -240,6 +243,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(VIEW_CODE, tr("Code")),
             item(VIEW_PROBLEMS, tr("Problems")),
             item(VIEW_NOTES, tr("Notes")),
+            item(VIEW_PUBLISH, tr("Publish")),
             Node::Separator,
             item(VIEW_NEXT_AREA, tr("Next Area")),
             item(VIEW_PREVIOUS_AREA, tr("Previous Area")),
@@ -277,6 +281,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             VIEW_CODE => s.checked = Some(state.show_code),
             VIEW_PROBLEMS => s.checked = Some(state.show_problems),
             VIEW_NOTES => s.checked = Some(state.show_notes),
+            VIEW_PUBLISH => s.checked = Some(state.show_publish),
             _ => {}
         }
         s

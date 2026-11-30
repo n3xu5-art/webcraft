@@ -56,6 +56,13 @@ pub struct Log {
     pub image_fails: Option<String>,
     /// Messages told.
     pub told: Vec<String>,
+    /// The keychain publishing uses (clones share their entries), and the kind of each publishing request, in order.
+    pub keychain: webcraft_publish::Memory,
+    pub published: Vec<&'static str>,
+    /// Where a Cloudflare host's requests go: a stand-in on this machine. With none, a request for Cloudflare is refused
+    /// by the fake, so no test can reach the real one.
+    pub endpoints: Option<webcraft_publish::cloudflare::Endpoints>,
+    publish_ready: Vec<(Ask, webcraft_publish::Reply)>,
     /// Make `write` fail with this.
     pub write_fails: Option<String>,
     /// Declarations with no utility class, added to the report of every plan (the table has a
@@ -168,6 +175,45 @@ impl Files for Fake {
         log.taken.insert(name.clone());
         log.images.push((dir.to_owned(), name.clone(), bytes.len()));
         Ok(name)
+    }
+    fn host_folder(&mut self) -> Option<Ask> {
+        Some(self.ask("host_folder", ""))
+    }
+    fn publish(&mut self, request: webcraft_publish::Request) -> Option<Ask> {
+        use webcraft_publish::Request as R;
+        let kind = match &request {
+            R::Connect { .. } => "connect",
+            R::Test { .. } => "test",
+            R::Draft { .. } => "draft",
+            R::Versions { .. } => "versions",
+            R::Notes { .. } => "notes",
+            R::Promote { .. } => "promote",
+            R::Restore { .. } => "restore",
+            R::SetUp { .. } => "set_up",
+            R::Disconnect { .. } => "disconnect",
+        };
+        let mut log = self.0.borrow_mut();
+        log.next += 1;
+        let ask = Ask(log.next);
+        log.published.push(kind);
+        let cloudflare = match &request {
+            R::Connect { setup } => matches!(setup, webcraft_publish::Setup::Cloudflare { .. }),
+            R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => {
+                matches!(host, webcraft_publish::HostRef::Cloudflare { .. })
+            }
+            R::Restore { host, .. } | R::SetUp { host } => matches!(host, webcraft_publish::HostRef::Cloudflare { .. }),
+            R::Disconnect { .. } => false,
+        };
+        let reply = if cloudflare && log.endpoints.is_none() {
+            webcraft_publish::Reply::Failed(webcraft_publish::PublishError::new("The test refused to reach the real Cloudflare."))
+        } else {
+            webcraft_publish::perform(request, &log.keychain.clone(), log.endpoints.clone())
+        };
+        log.publish_ready.push((ask, reply));
+        Some(ask)
+    }
+    fn publish_answers(&mut self) -> Vec<(Ask, webcraft_publish::Reply)> {
+        std::mem::take(&mut self.0.borrow_mut().publish_ready)
     }
     fn tell(&mut self, message: &str) {
         self.0.borrow_mut().told.push(message.to_owned());

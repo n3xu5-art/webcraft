@@ -197,7 +197,12 @@ impl App {
                 return;
             }
         };
-        match read_snapshot(&text).and_then(|snapshot| self.notes.add(snapshot)) {
+        self.open_notes_text(&name, &text, said);
+    }
+
+    /// Opens one snapshot's text (from a file, or from a host's `notes`): one more opened, or one more skipped with its sentence.
+    pub(crate) fn open_notes_text(&mut self, name: &str, text: &str, said: &mut Said) {
+        match read_snapshot(text).and_then(|snapshot| self.notes.add(snapshot)) {
             Ok(notes::Added::Older) => said.older += 1,
             Ok(_) => said.opened += 1,
             Err(why) => said.skipped.push(format!("{name}: {why}")),
@@ -205,7 +210,7 @@ impl App {
     }
 
     /// Shows the Notes area and says what was opened and what wasn't.
-    fn finish_opening(&mut self, said: Said) {
+    pub(crate) fn finish_opening(&mut self, said: Said) {
         self.notes_state.refused.clear();
         let items = self.note_items();
         let mut sentence = match said.opened {
@@ -256,7 +261,13 @@ impl App {
             .max_height(room)
             .auto_shrink([false, true])
             .id_salt("webcraft-notes-scroll")
-            .show(ui, |ui| ListBox::new(tr("Notes"), &rows, Some(active)).listening(listening).request_focus(focus).reveal_active(true).show(ui))
+            .show(ui, |ui| {
+                // Its own id, so that two areas with a list (Problems and Notes, say) in one panel don't clash.
+                ui.push_id("webcraft-notes-list", |ui| {
+                    ListBox::new(tr("Notes"), &rows, Some(active)).listening(listening).request_focus(focus).reveal_active(true).show(ui)
+                })
+                .inner
+            })
             .inner;
         // The active note in full: the list's rows are one line each.
         let mut asked = None;
@@ -555,10 +566,10 @@ impl App {
 
 /// What opening files of notes did, for the sentence the status line says.
 #[derive(Default)]
-struct Said {
-    opened: usize,
-    older: usize,
-    skipped: Vec<String>,
+pub(crate) struct Said {
+    pub(crate) opened: usize,
+    pub(crate) older: usize,
+    pub(crate) skipped: Vec<String>,
 }
 
 /// What accepting a note did.

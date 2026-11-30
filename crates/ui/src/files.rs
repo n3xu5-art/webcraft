@@ -137,6 +137,22 @@ pub trait Files {
     fn write_image(&mut self, _dir: &Path, _stem: &str, _extension: &str, _bytes: &[u8]) -> Result<String, String> {
         Err(tr("Saving a picture isn't available here.").to_owned())
     }
+    /// Asks which folder to publish into (the folder host, WC-16d). Answered with [`Answer::Path`] or [`Answer::Cancelled`].
+    /// `None` when the person can't be asked here.
+    fn host_folder(&mut self) -> Option<Ask> {
+        None
+    }
+    /// Starts publishing work (`webcraft_publish`) off the frame: the request runs on a thread, or inline in a test, against
+    /// the keychain, and its [`PublishReply`](webcraft_publish::Reply) comes back through [`Files::publish_answers`].
+    /// `None` when publishing can't be done here. Which requests are made, and when, is the window's business: the
+    /// Publish area asks for going live and putting back only after its confirmation.
+    fn publish(&mut self, _request: webcraft_publish::Request) -> Option<Ask> {
+        None
+    }
+    /// The publishing answers that came in since the last call, each with the [`Ask`] it answers.
+    fn publish_answers(&mut self) -> Vec<(Ask, webcraft_publish::Reply)> {
+        Vec::new()
+    }
     /// Tells the person something in a message of its own (an error, or what an export did).
     fn tell(&mut self, message: &str);
     /// The answers that came in since the last call, each with the [`Ask`] it answers.
