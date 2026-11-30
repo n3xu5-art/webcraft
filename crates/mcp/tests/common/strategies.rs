@@ -195,7 +195,7 @@ fn theme() -> impl Strategy<Value = Theme> {
 /// A host with settings that pass `host_ref_ok`.
 fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
     prop_oneof![
-        ("[a-z0-9-]{1,64}", "[a-zA-Z0-9/._ -]{1,80}").prop_map(|(id, path)| webcraft_model::HostRef::Folder { id, path }),
+        ("[a-z0-9-]{1,64}", "[a-zA-Z0-9/._ -]{1,80}", any::<bool>()).prop_map(|(id, path, gate)| webcraft_model::HostRef::Folder { id, path, gate }),
         ("[a-z0-9-]{1,64}", "[a-f0-9]{32}", "[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?")
             .prop_map(|(id, account, worker)| webcraft_model::HostRef::Cloudflare { id, account, worker }),
     ]

@@ -13,6 +13,9 @@
 //! value is a [`Secret`]: it has no `Display`, `Debug` says only its length, and its bytes are overwritten on drop.
 //! [`redact`] blanks a secret, and any `Bearer …`, from text that came from outside before it becomes part of an error.
 
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
+
 use craft_suite_account::{Secret, TokenStore};
 use webcraft_model::HostRef;
 
@@ -33,10 +36,98 @@ pub fn handle(host: &HostRef, what: &str) -> String {
     format!("webcraft-host:{}:{}:{what}", host.id(), host.provider())
 }
 
+/// How long a keychain call may take before [`Timed`] gives up on it.
+pub const KEYCHAIN_WAIT: Duration = Duration::from_secs(15);
+
+/// What a person is told when the keychain doesn't answer in time. No secret goes in it.
+pub fn unanswered(seconds: u64) -> String {
+    let unit = if seconds == 1 { "second" } else { "seconds" };
+    format!(
+        "Your computer's keychain didn't answer within {seconds} {unit}. It may be locked: unlock it (it may be called Passwords and Keys, KWallet or Keychain Access) and try again."
+    )
+}
+
+/// Whether `why` is [`Timed`]'s sentence for a keychain that didn't answer (it is shown as it is, not quoted inside another).
+fn is_unanswered(why: &str) -> bool {
+    why.starts_with("Your computer's keychain didn't answer within ")
+}
+
+/// A keychain's own message as an error: [`Timed`]'s sentence whole, anything else quoted after `prefix`.
+fn keychain_error(prefix: &str, why: &str, secrets: &[&Secret]) -> PublishError {
+    if is_unanswered(why) { PublishError::new(why.to_owned()) } else { PublishError::clean(prefix, why, secrets) }
+}
+
+/// A [`TokenStore`] whose every call has a time limit.
+///
+/// A locked Secret Service that shows no unlock prompt never answers, and a window that waits on it waits for ever.
+/// Each call (`available`, `get`, `put`, `remove`) runs on a short-lived thread on a clone of the store, and the caller
+/// waits at most [`KEYCHAIN_WAIT`] (or the limit given to [`Timed::with_limit`]). On timeout the call returns
+/// [`unanswered`]'s sentence.
+///
+/// The thread that is still waiting is abandoned, not joined: it can't be stopped from outside, and joining it would
+/// bring the hang back. That is acceptable because the call returns nothing secret to anyone: its answer goes into a
+/// channel nobody reads any more, and drops there (a [`Secret`] is overwritten when dropped). The thread ends when the
+/// keychain finally answers, or with the process.
+#[derive(Clone, Debug)]
+pub struct Timed<S> {
+    inner: S,
+    limit: Duration,
+}
+
+impl<S: TokenStore + Clone + Send + 'static> Timed<S> {
+    /// `inner`, with calls limited to [`KEYCHAIN_WAIT`].
+    pub fn new(inner: S) -> Self {
+        Timed { inner, limit: KEYCHAIN_WAIT }
+    }
+
+    /// `inner`, with calls limited to `limit` (tests use a short one).
+    pub fn with_limit(inner: S, limit: Duration) -> Self {
+        Timed { inner, limit }
+    }
+
+    fn call<T: Send + 'static>(&self, work: impl FnOnce(S) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+        let (tx, rx) = mpsc::channel();
+        let store = self.inner.clone();
+        let spawned = std::thread::Builder::new().name("webcraft-keychain".to_owned()).spawn(move || {
+            // The caller may have given up; then nobody reads this.
+            let _ = tx.send(work(store));
+        });
+        if spawned.is_err() {
+            return Err("WebCraft couldn't start a thread to ask the keychain.".to_owned());
+        }
+        match rx.recv_timeout(self.limit) {
+            Ok(answer) => answer,
+            Err(RecvTimeoutError::Timeout) => Err(unanswered(self.limit.as_secs().max(1))),
+            Err(RecvTimeoutError::Disconnected) => Err("The keychain stopped without answering.".to_owned()),
+        }
+    }
+}
+
+impl<S: TokenStore + Clone + Send + 'static> TokenStore for Timed<S> {
+    fn available(&self) -> Result<(), String> {
+        self.call(|store| store.available())
+    }
+
+    fn get(&self, handle: &str) -> Result<Option<Secret>, String> {
+        let handle = handle.to_owned();
+        self.call(move |store| store.get(&handle))
+    }
+
+    fn put(&self, handle: &str, token: &Secret) -> Result<(), String> {
+        let (handle, token) = (handle.to_owned(), token.clone());
+        self.call(move |store| store.put(&handle, &token))
+    }
+
+    fn remove(&self, handle: &str) -> Result<(), String> {
+        let handle = handle.to_owned();
+        self.call(move |store| store.remove(&handle))
+    }
+}
+
 /// Says plainly when this computer has no usable keychain.
 pub fn require(store: &dyn TokenStore) -> Result<(), PublishError> {
     store.available().map_err(|why| {
-        PublishError::clean(
+        keychain_error(
             "This computer has no keychain WebCraft can use, so it can't keep a host's password or token. WebCraft never writes one to a file. The system said: ",
             &why,
             &[],
@@ -47,7 +138,7 @@ pub fn require(store: &dyn TokenStore) -> Result<(), PublishError> {
 /// Reads one secret; `Ok(None)` when it isn't there.
 pub fn get(store: &dyn TokenStore, host: &HostRef, what: &str) -> Result<Option<Secret>, PublishError> {
     require(store)?;
-    store.get(&handle(host, what)).map_err(|why| PublishError::clean("The keychain wouldn't give WebCraft the host's secret: ", &why, &[]))
+    store.get(&handle(host, what)).map_err(|why| keychain_error("The keychain wouldn't give WebCraft the host's secret: ", &why, &[]))
 }
 
 /// Reads a secret that must be there.
@@ -59,14 +150,28 @@ pub fn need(store: &dyn TokenStore, host: &HostRef, what: &str) -> Result<Secret
 /// Keeps one secret.
 pub fn put(store: &dyn TokenStore, host: &HostRef, what: &str, value: &Secret) -> Result<(), PublishError> {
     require(store)?;
-    store.put(&handle(host, what), value).map_err(|why| PublishError::clean("The keychain wouldn't keep the host's secret: ", &why, &[value]))
+    store.put(&handle(host, what), value).map_err(|why| keychain_error("The keychain wouldn't keep the host's secret: ", &why, &[value]))
 }
 
-/// Removes every secret of the host. Already gone is success.
+/// The secrets a host can have in the keychain: a Cloudflare host's three, a folder's shared word only when it keeps one.
+/// A folder with no shared word has nothing there.
+pub fn kept(host: &HostRef) -> &'static [&'static str] {
+    match host {
+        HostRef::Folder { gate: true, .. } => &[GATE],
+        HostRef::Folder { gate: false, .. } => &[],
+        HostRef::Cloudflare { .. } => &[TOKEN, READ_KEY, GATE],
+    }
+}
+
+/// Removes every secret the host can have. Already gone is success. A host that can have none makes no keychain call.
 pub fn forget(store: &dyn TokenStore, host: &HostRef) -> Result<(), PublishError> {
+    let wanted = kept(host);
+    if wanted.is_empty() {
+        return Ok(());
+    }
     require(store)?;
-    for what in [TOKEN, READ_KEY, GATE] {
-        store.remove(&handle(host, what)).map_err(|why| PublishError::clean("The keychain wouldn't remove the host's secret: ", &why, &[]))?;
+    for what in wanted {
+        store.remove(&handle(host, what)).map_err(|why| keychain_error("The keychain wouldn't remove the host's secret: ", &why, &[]))?;
     }
     Ok(())
 }

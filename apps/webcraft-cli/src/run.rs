@@ -252,7 +252,8 @@ pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Opt
     let Some(host_ref) = site.host.clone() else {
         return Err("this site has no host. Connect one in the editor (Publish, Connect a host) and save the site".to_owned());
     };
-    let store = webcraft_publish::Keychain;
+    // A keychain that never answers (locked, no prompt) ends in a sentence after 15 seconds, not a hang.
+    let store = webcraft_publish::Timed::new(webcraft_publish::Keychain);
     let mut host = webcraft_publish::open_for_reading(&host_ref, &store, None).map_err(|e| e.to_string())?;
     match action {
         PublishAction::Draft => {

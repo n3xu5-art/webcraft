@@ -23,10 +23,20 @@ pub const MAX_WORKER_CHARS: usize = 63;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "provider", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum HostRef {
-    /// A folder (any host that syncs a folder): `drafts/`, `live/`, `versions/` and `notes/` inside it.
-    Folder { id: String, path: String },
+    /// A folder (any host that syncs a folder): `drafts/`, `live/`, `versions/` and `notes/` inside it. `gate` records only
+    /// whether a shared word is kept in the keychain, never the word. A folder with no shared word needs no keychain at all.
+    Folder {
+        id: String,
+        path: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        gate: bool,
+    },
     /// One Cloudflare Worker for the site, on the account the token can reach.
     Cloudflare { id: String, account: String, worker: String },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl HostRef {

@@ -11,7 +11,7 @@ use craft_suite_account::{Secret, TokenStore};
 /// Opens the host with every power: only the window's confirmed button holds the result.
 pub fn open(host: &HostRef, store: &dyn TokenStore, endpoints: Option<cloudflare::Endpoints>) -> Result<Box<dyn Approve>, PublishError> {
     match host {
-        HostRef::Folder { id, path } => Ok(Box::new(folder::Folder::open(Path::new(path), id)?)),
+        HostRef::Folder { id, path, .. } => Ok(Box::new(folder::Folder::open(Path::new(path), id)?)),
         HostRef::Cloudflare { .. } => {
             Ok(Box::new(cloudflare::Cloudflare::open(host, store, endpoints.unwrap_or_else(cloudflare::Endpoints::cloudflare))?))
         }
@@ -112,13 +112,17 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
         Request::Connect { setup } => {
             let host = match setup {
                 Setup::Folder { path, gate } => {
-                    secrets::require(store)?;
+                    // No shared word, no keychain: only a word given needs somewhere to be kept.
+                    let gate = gate.filter(|g| !g.is_empty());
+                    if gate.is_some() {
+                        secrets::require(store)?;
+                    }
                     let id = secrets::new_host_id()?;
-                    let host = HostRef::Folder { id: id.clone(), path: path.clone() };
+                    let host = HostRef::Folder { id: id.clone(), path: path.clone(), gate: gate.is_some() };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     // The person chose this folder: it is marked as this host's, and only then written to.
                     folder::Folder::claim(Path::new(&path), &id)?;
-                    if let Some(gate) = gate.filter(|g| !g.is_empty()) {
+                    if let Some(gate) = gate {
                         secrets::put(store, &host, secrets::GATE, &gate)?;
                     }
                     host
@@ -171,7 +175,8 @@ pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRe
     if !host.capabilities().draft {
         return Err(PublishError::new("This host can't make drafts."));
     }
-    let gate: Option<Secret> = secrets::get(store, host_ref, secrets::GATE)?;
+    // A folder that keeps no shared word has nothing in the keychain: it isn't asked.
+    let gate: Option<Secret> = if secrets::kept(host_ref).contains(&secrets::GATE) { secrets::get(store, host_ref, secrets::GATE)? } else { None };
     let addresses = host.addresses();
     let options =
         webcraft_export::ReviewOptions { gate: gate.as_ref().map(|g| g.expose().to_owned()), notes: addresses.notes, uploads: addresses.uploads };

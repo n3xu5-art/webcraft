@@ -39,7 +39,7 @@ fn with_no_keychain_it_says_so_and_stops_without_writing() {
     std::fs::create_dir(&published).expect("mkdir");
     // The folder as Connect a host leaves it: marked as this host's (see `webcraft_publish::folder::MARKER`).
     std::fs::write(published.join(".webcraft-host"), "chairs\n").expect("marker");
-    let site = site_file(&dir, Some(HostRef::Folder { id: "chairs".into(), path: published.display().to_string() }));
+    let site = site_file(&dir, Some(HostRef::Folder { id: "chairs".into(), path: published.display().to_string(), gate: true }));
     // A machine with no session bus has no Secret Service: that is a headless machine to the keychain.
     let out = Command::new(env!("CARGO_BIN_EXE_webcraft-cli"))
         .args(["publish", "draft"])
@@ -54,6 +54,24 @@ fn with_no_keychain_it_says_so_and_stops_without_writing() {
     assert!(said.contains("never writes one to a file"), "{said}");
     let written = std::fs::read_dir(&published).expect("ls").flatten().filter(|e| e.file_name() != ".webcraft-host").count();
     assert_eq!(written, 0, "nothing was written");
+}
+
+#[test]
+fn a_folder_with_no_shared_word_drafts_on_a_machine_with_no_keychain() {
+    let dir = fresh_folder("publish-no-word");
+    let published = dir.join("published");
+    std::fs::create_dir(&published).expect("mkdir");
+    std::fs::write(published.join(".webcraft-host"), "chairs\n").expect("marker");
+    let site = site_file(&dir, Some(HostRef::Folder { id: "chairs".into(), path: published.display().to_string(), gate: false }));
+    let out = Command::new(env!("CARGO_BIN_EXE_webcraft-cli"))
+        .args(["publish", "draft"])
+        .arg(&site)
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("XDG_RUNTIME_DIR", dir.join("nowhere"))
+        .output()
+        .expect("runs");
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(published.join("drafts/1/index.html").exists(), "the draft was made without a keychain");
 }
 
 #[test]

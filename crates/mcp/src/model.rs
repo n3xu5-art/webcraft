@@ -283,7 +283,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 "description": "Where the site is published, with the settings that are not secret. Never a credential: those are in the keychain.",
                 "oneOf": [
                     obj(
-                        json!({"provider": {"const": "folder"}, "id": host_id(), "path": string("The folder, 1 to 4096 characters with no control characters.")}),
+                        json!({"provider": {"const": "folder"}, "id": host_id(), "path": string("The folder, 1 to 4096 characters with no control characters."), "gate": boolean("Whether a shared word for the draft is kept in the keychain (never the word itself). Left out or false: none is kept.")}),
                         &["provider", "id", "path"],
                         "A folder (any host that syncs a folder).",
                     ),

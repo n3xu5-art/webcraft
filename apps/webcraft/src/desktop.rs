@@ -36,7 +36,8 @@ pub struct Desktop {
 impl Desktop {
     /// The desktop with the operating system's keychain.
     pub fn new(dialogs: Shared) -> Self {
-        Self::with_store(dialogs, Arc::new(Keychain))
+        // Every keychain call has a time limit: a locked keychain that shows no prompt must not hang the window.
+        Self::with_store(dialogs, Arc::new(webcraft_publish::Timed::new(Keychain)))
     }
 
     /// The desktop with a keychain of its own choosing.

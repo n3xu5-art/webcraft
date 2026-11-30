@@ -23,7 +23,7 @@ fn site(host: Option<HostRef>) -> Site {
 }
 
 fn folder() -> HostRef {
-    HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into() }
+    HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: false }
 }
 
 fn cloudflare() -> HostRef {
@@ -53,10 +53,10 @@ fn the_file_holds_settings_and_no_secret_field() {
 #[test]
 fn settings_that_cannot_be_used_are_refused_with_a_sentence() {
     let bad = [
-        HostRef::Folder { id: String::new(), path: "/x".into() },
-        HostRef::Folder { id: "Upper".into(), path: "/x".into() },
-        HostRef::Folder { id: "a".into(), path: "  ".into() },
-        HostRef::Folder { id: "a".into(), path: "/x\u{0}y".into() },
+        HostRef::Folder { id: String::new(), path: "/x".into(), gate: false },
+        HostRef::Folder { id: "Upper".into(), path: "/x".into(), gate: false },
+        HostRef::Folder { id: "a".into(), path: "  ".into(), gate: false },
+        HostRef::Folder { id: "a".into(), path: "/x\u{0}y".into(), gate: false },
         HostRef::Cloudflare { id: "a".into(), account: "not an id".into(), worker: "w".into() },
         HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "-w".into() },
         HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "w-".into() },
@@ -70,4 +70,19 @@ fn settings_that_cannot_be_used_are_refused_with_a_sentence() {
             other => panic!("{host:?} opened: {other:?}"),
         }
     }
+}
+
+#[test]
+fn a_folder_host_records_only_whether_a_shared_word_is_kept() {
+    // An older file has no `gate`: it opens as a folder with no shared word.
+    let old = to_json(&site(Some(folder()))).unwrap();
+    assert!(!old.contains("gate"), "gate is left out when false: {old}");
+    let Some(HostRef::Folder { gate, .. }) = from_json(&old).unwrap().host else { panic!("a folder host") };
+    assert!(!gate);
+    assert!(old.contains("\"provider\": \"folder\""), "{old}");
+    // With a word kept, it is a flag and nothing more.
+    let kept = HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: true };
+    let text = to_json(&site(Some(kept.clone()))).unwrap();
+    assert!(text.contains("\"gate\": true"), "{text}");
+    assert_eq!(from_json(&text).unwrap().host, Some(kept));
 }

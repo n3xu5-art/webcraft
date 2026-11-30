@@ -292,6 +292,10 @@
           "additionalProperties": false,
           "description": "A folder (any host that syncs a folder).",
           "properties": {
+            "gate": {
+              "description": "Whether a shared word for the draft is kept in the keychain (never the word itself). Left out or false: none is kept.",
+              "type": "boolean"
+            },
             "id": {
               "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
               "maxLength": 64,
