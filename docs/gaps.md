@@ -4036,7 +4036,7 @@ rated. Three briefs: WC-17a (the catalogue and the rating run), WC-17b (widgets,
 for agents), WC-17c (third-party features). The levels, the letters and the worked examples are §15.2 and §15.6;
 this brief doesn't repeat them.
 
-### WC-17a: the catalogue and the rating run · Sonnet (the S-level checks and the CSP serving reviewed line by line by the strongest model; the reviewer runs the rating and reads two records)
+### WC-17a: the catalogue and the rating run · Sonnet (the S-level checks and the CSP serving reviewed line by line by the strongest model; the reviewer runs the rating and reads two records) · **done** (`31b7da7`; 26 elements `AS54`; the light/dark switch `AS52-JD` before, `AS53-JD` after its script moved to `mode.js`; review: "needs script" is observed, not assumed, and S2's "names where it goes" is decided by machine)
 
 **Before you start:**
 - Re-read the queue row, and claim it if no one has.
