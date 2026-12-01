@@ -1156,7 +1156,7 @@ command against the roles of what it changes before changing anything (`crates/e
   providers.
 - **WC-16e:** the client's side: simple mode, the site guide, and the client-facing MCP tools.
 - **WC-16f:** more hosts (SFTP, S3-compatible, git pages, WebDAV, deploy APIs), one provider each.
-- **WC-16g:** n3xu5 member sites, once n3xu5's publishing API exists.
+- **WC-16g:** n3xu5 member sites, briefed in `docs/gaps.md`; waits on n3xu5-rs RS-118 to RS-123.
 - **Then:** two client sites move into WebCraft (open, mark, hand over).
 
 16a first, since everything stands on the marks and the roles. Each brief is written when the one before lands.

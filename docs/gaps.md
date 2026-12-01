@@ -3902,6 +3902,131 @@ The rest of §14.5's hosts, after WC-16f1:
 - The stand-in tests pass.
 - The real checks are written and wait for Nova's go and tokens.
 
+### WC-16g: n3xu5 member sites as a host · Sonnet (the sign-in, the token handling and the change to `Approve` reviewed line by line by the strongest model; the reviewer publishes through a local n3xu5d)
+
+`docs/design.md` §14.5 put n3xu5 first beside Cloudflare. n3xu5 builds the other side: member sites, D-53,
+designed in n3xu5-rs `docs/design/MEMBER-SITES.md` (§11 maps WebCraft's `Host` onto it), and built in RS-118 to
+RS-123.
+
+**Before you start:**
+- Re-read the queue row, and claim it if no one has.
+- **This waits on RS-118 to RS-123 being built and merged in n3xu5-rs** (queue rows 40 and 41). It doesn't wait on
+  RS-124 (production): all of it runs against a local n3xu5d. If those rows aren't done, stop and say so.
+- Read `MEMBER-SITES.md` in full, and n3xu5-rs `docs/SSO.md`, "Native apps and games". Where this brief and those
+  differ, n3xu5's documents win; say where in the commit.
+
+**Decided here:**
+- **Sign-in is n3xu5's ordinary native flow** (SSO.md, RFC 8252). WebCraft is the public client `webcraft`:
+  - **The flow:** the system browser opens at the authorize URL; PKCE uses S256; `state` is random; the redirect is
+    a loopback listener on `http://127.0.0.1:<any free port>/callback` (`std::net`, the IP literal, never
+    `localhost`); the code is redeemed with the verifier and no secret.
+  - **The listener:** it takes one request whose `state` matches, answers it with a short plain page ("You can
+    close this tab and go back to WebCraft"), and stops. It gives up after five minutes, with a sentence.
+  - **The issuer is configurable**, `https://sso.n3xu5.art` by default. Endpoints come from its discovery
+    document, read with `ureq` as every other call is.
+  - **No ID token check and no new crate.** WebCraft uses only the access token, which the API checks. It doesn't
+    use n3xu5's `oidc-rp` crate, which brings `reqwest` (a second HTTP client). PKCE is `sha2` and `getrandom`,
+    already in the workspace.
+  - **Opening the browser:** use craft-libs' `craft-update` `process::open` if it's public and adds nothing new
+    to the tree. Otherwise run the same openers directly (`explorer.exe` on Windows, `open` on macOS, `xdg-open`
+    or `flatpak-spawn --host xdg-open` elsewhere), as separate arguments with no shell. Say which in the commit.
+- **Scopes:** Connect asks for `site:pick`, so the person chooses or makes the site on n3xu5's own page. The token
+  response's `scope` names `site:<id>`. Later sign-ins ask for that `site:<id>`. A token carries one site.
+- **The token** goes in the keychain through `Timed`, under `webcraft-host:<site id>:n3xu5:token`, with its expiry
+  beside it. There's no refresh token.
+  - **When it expires:** the window opens the browser again (one redirect while the n3xu5 sign-in lasts).
+  - **The CLI and agent tools never open the browser.** They answer "Sign in to n3xu5 again from WebCraft's
+    window", and the agent passes that on.
+  - **The token is sent only in `Authorization: Bearer`,** and every error passes through `secrets::redact`, as
+    in WC-16f2.
+- **`HostRef::N3xu5 { id, issuer, api, site, name }`:**
+  - `api` is the co-op origin (`https://n3xu5.art`);
+  - `site` is n3xu5's site number;
+  - `name` is the site's name, for people to read.
+
+  `issuer` and `api` must be `https`, except `127.0.0.1`, `[::1]` and names ending `.test` for local testing. They
+  are validated on file open and added to the re-blessed schema; older files open unchanged.
+- **The draft is one version with two layers** (MEMBER-SITES §6, amended 11-30 for this brief):
+  - `files` is the plain build (`DraftBuild::live`), which is what goes live;
+  - `review` is the review build (`DraftBuild::review`), which the draft host serves first.
+
+  `draft` posts the manifest (path, SHA-256, size, for both), `PUT`s only the blobs the reply calls missing, then
+  `finish`. Its `Draft` is `{ id: v, label, url }`, where `url` is the draft link, shown once.
+- **`addresses()`** gives `/_n3xu5/notes` and `/_n3xu5/uploads`, which are relative, on the draft's own host
+  (§5.2). The review layer sends there, and `X-Review-Key` is harmless.
+- **Going live is asked for, not done.** n3xu5 makes a version live only from a person's freshly signed-in browser
+  session (§9), never from a token. So `Approve` changes, for every provider:
+  - **`promote` and `restore` return `Outcome`:**
+    - `Live` for every host so far;
+    - `Asked { approve: String, request: String }` for n3xu5, after `POST golive`.
+  - **On `Asked`:** the window opens `approve` in the browser and says "n3xu5 opened a page in your browser.
+    Make it live there." While that line is showing, it checks `GET golive/{r}` every 5 seconds, at most 10
+    minutes, and reports `approved`, `declined`, `superseded` or `expired` in words.
+  - **`publish_status`** then gives the agent `waiting`, `approved` or `declined` from that check, as today.
+  - **The window's own confirmation stays.** For n3xu5 it says what happens next: "WebCraft will ask n3xu5. An
+    owner makes it live on n3xu5.art".
+  - **`Approve` is still named only in `webcraft-ui`.** No CLI or agent path reaches `golive`.
+- **`versions()`:** page through `GET versions` (100 a page, at most 50 pages) into `Version`:
+  - `live` from `kind == "live"`;
+  - `was_live` from `live_from`;
+  - `when` from Unix seconds, through the existing RFC 3339 conversion.
+- **`notes(since)`:** page through `GET notes` (50 a page, at most 100 pages), keeping those received after
+  `since`. The `NoteFile` id is the note number. `upload(key)` is `GET uploads/{key}`. Marking a note handled on
+  n3xu5 (`POST notes/{n}/done`) when it's accepted or dismissed is a follow-up, not this brief.
+- **`test()`:** `GET /api/sites/{id}`. Say the site's name, live address, the person's role and the quota left.
+  If the role is `editor`, add: "You can make drafts and ask an owner to make them live."
+- **Errors become sentences:**
+  - `401`: "Your n3xu5 sign-in has ended. Sign in again from WebCraft's window."
+  - `403`: n3xu5's fixed text, said as it came.
+  - `413` or a quota refusal: the quota left, in words.
+  - `451`: "n3xu5 is holding this site. Nothing can be changed until that's resolved."
+  - `429`: the wait, in words.
+  - A type or path n3xu5 refuses: the path it named.
+- **Limits:** WebCraft's own (2,000 files, 25 MB a file) and n3xu5's (`GET /api/sites/{id}`'s limits), whichever
+  is lower, checked before anything is sent.
+
+1. **`n3xu5.rs` in `crates/publish`:** the sign-in (`oidc.rs` beside it, if it's bigger than a screen), the host,
+   and `Approve` with `Outcome`. Update the existing providers to return `Live`; their tests change only where
+   they now match on `Outcome`.
+2. **`HostRef::N3xu5`** with its validation and schema.
+3. **The editor:**
+   - Connect gains **n3xu5**: an issuer field, pre-filled and folded under "Advanced", and **Sign in with
+     n3xu5**, which opens the browser and comes back with the chosen site. A line of plain help says a draft's
+     link is private to whoever has it, and that going live is approved on n3xu5.art by an owner.
+   - The Publish area handles `Asked` as above.
+   - Kittests by keyboard.
+4. **Tests:**
+   - **A stand-in n3xu5** (`std::net`, test-only) with discovery, token and §5.1's routes:
+     - the sign-in, with the test acting as the browser on the loopback callback; a wrong `state` refused; a
+       timeout;
+     - one draft sends both layers' manifests and only the missing blobs;
+     - `golive` returns `Asked` and changes nothing; the check reads `approved` and `declined`;
+     - versions and notes paging; an upload by key;
+     - each error status as its sentence;
+     - the token only in `Authorization`, and never in an error.
+   - **The existing providers** still pass with `Outcome::Live`.
+   - **A sweep:** no CLI or MCP path reaches `golive`, and none opens a browser.
+   - **The `HostRef` round trip,** with older files opening.
+   - **A real check, `#[ignore]`d,** against a local n3xu5d (`n3xu5d.test-deploy.toml` in n3xu5-rs), with a seeded
+     test account and its session as `~/DevOps/WORKFLOW.md` §6 describes. Never a real password, and never
+     `n3xu5.art` itself.
+
+**Don't:**
+- send the token anywhere but `Authorization` to the configured `api` and the issuer's token endpoint;
+- let any agent or CLI path call `golive`, open a browser, or read the token;
+- add an HTTP client, an OIDC crate or an async runtime;
+- run anything against production n3xu5. That needs RS-124 and Nova's go.
+
+**Done when:**
+- `cargo xtask ci` passes.
+- The reviewer has read every line of the sign-in, the token handling and the `Approve` change.
+- In the real editor, against a local n3xu5d, the reviewer has done all of these:
+  - signed in through the browser pane with the seeded account and picked a site;
+  - made a draft and opened its link (the review layer shows);
+  - left a note with a photo, and got the notes back;
+  - asked to make it live, approved it on the local n3xu5 page, and seen WebCraft report it;
+  - put the earlier version back the same way.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
