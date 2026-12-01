@@ -80,7 +80,7 @@ fn a_widgets_row_and_details_say_the_code_and_the_words_never_the_code_alone() {
     let undecided: Vec<String> = details_rows(card).into_iter().filter(|r| r.contains("couldn't be decided")).collect();
     assert_eq!(undecided.len(), 1, "{undecided:?}");
     assert!(undecided[0].starts_with("Accessibility 4, Exposed: couldn't be decided. "), "{}", undecided[0]);
-    assert!(undecided[0].ends_with("Above the level reached, so it didn't count.") == false, "the stop counts: {}", undecided[0]);
+    assert!(!undecided[0].ends_with("Above the level reached, so it didn't count."), "the stop counts: {}", undecided[0]);
 }
 
 #[test]
