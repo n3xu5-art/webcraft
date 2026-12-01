@@ -44,7 +44,12 @@ pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
     // WebCraft's own rules are not the designer's: take out every rule that is exactly one of them,
     // and the selectors the reader skipped in them (`*::before`). A Tailwind input's base layer also
     // holds the rules that put back what preflight takes away.
-    let own = if tailwind { format!("{}{}", base_rules(), webcraft_export::tailwind::restore_rules()) } else { base_rules() };
+    // The rule a plain player brings is WebCraft's own too.
+    let own = if tailwind {
+        format!("{}{}{}", base_rules(), webcraft_export::tailwind::restore_rules(), webcraft_export::video::VIDEO_RULES)
+    } else {
+        format!("{}{}", base_rules(), webcraft_export::video::VIDEO_RULES)
+    };
     let base = Sheet::parse(&own, CssLimits::default());
     sheet.rules.retain(|r| !base.rules.contains(r));
     let mut own_skips = base.skipped.clone();

@@ -285,6 +285,10 @@ fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes
             None => Mapped::Unwrap("a piece of code that is not in the table".to_owned()),
         };
     }
+    // A video is only what export writes, exactly; anything else with these names is read as it was before.
+    if let Some(video) = crate::video::player(el).or_else(|| crate::video::poster_first(el)) {
+        return Mapped::Tag(video);
+    }
     if let Some(tag) = tag_of(name) {
         return Mapped::Tag(tag);
     }
@@ -352,6 +356,7 @@ fn written_attrs(tag: &Tag) -> &'static [&'static str] {
         Tag::A { .. } => &["href"],
         Tag::Button => &["type"],
         Tag::Img { .. } => &["src", "alt"],
+        Tag::Video { .. } => &["src", "title", "loading", "referrerpolicy", "allow", "allowfullscreen", "data-video"],
         Tag::Th { .. } => &["scope"],
         _ => &[],
     }
@@ -648,7 +653,9 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 let question = matches!(kept.mark, Some(ReviewMark::Ask { .. }));
                 nodes.push(kept);
                 let id = nodes.len().saturating_sub(1);
-                stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: question });
+                // What is inside a video is what export wrote there: read as the video, not as elements of its own.
+                let video = nodes.get(id).is_some_and(|k| matches!(k.tag, Tag::Video { .. }));
+                stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: question || video });
             }
         }
     }
