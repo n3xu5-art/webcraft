@@ -46,6 +46,9 @@ pub struct ScenarioSpec {
     /// Whether the browser runs the page's scripts.
     pub javascript: bool,
     pub steps: Vec<Step>,
+    /// Run every step even after one fails, and note what each press or click did: for a page read with
+    /// scripts off, to set beside the same steps with scripts on.
+    pub keep_going: bool,
 }
 
 /// The folder `puppeteer-core` is installed in: `WEBCRAFT_RATE_TOOLS`, or `target/webcraft-rate-tools`.
@@ -168,5 +171,5 @@ fn step_json(step: &Step) -> Option<Value> {
 }
 
 fn scenario_json(s: &ScenarioSpec) -> Value {
-    json!({ "id": s.id, "url": s.url, "scheme": s.scheme, "javascript": s.javascript, "steps": s.steps.iter().filter_map(step_json).collect::<Vec<_>>() })
+    json!({ "id": s.id, "url": s.url, "scheme": s.scheme, "javascript": s.javascript, "keepGoing": s.keep_going, "steps": s.steps.iter().filter_map(step_json).collect::<Vec<_>>() })
 }

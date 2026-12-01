@@ -121,7 +121,14 @@ fn rows() -> Vec<Row> {
         quiet("list-item", "List item", Some("listitem"), vec![el(Tag::Ul, "List").with_children(vec![text(Tag::Li, "Item", "An item")])]),
         Row { drive: drive_link(), ..quiet("link", "Link", Some("link"), vec![link()]) },
         Row {
-            drive: steps(&["press Tab", "expect focus \"Save changes\"", "expect role button", "expect name \"Save changes\""]),
+            drive: steps(&[
+                "press Tab",
+                "expect focus \"Save changes\"",
+                "expect role button",
+                "expect name \"Save changes\"",
+                "press Enter",
+                "expect name \"Save changes\"",
+            ]),
             ..quiet("button", "Button", Some("button"), vec![text(Tag::Button, "Button", "Save changes")])
         },
         Row {

@@ -37,6 +37,9 @@ pub struct Scan {
     pub script_urls: Vec<String>,
     /// How many `webcraft-hostile` elements the file opens: the marker the escaping check plants.
     pub hostile_elements: usize,
+    /// How many fields a reader types into: inputs (but not buttons or hidden ones), selects, textareas and
+    /// anything marked `contenteditable`.
+    pub reader_fields: usize,
 }
 
 /// The phrases the standard's checker calls link text that says nothing (`VAGUE` in `check_accessibility.py`).
@@ -73,6 +76,15 @@ pub fn scan(html: &str) -> Scan {
                     && index > 0
                 {
                     out.positive_tabindex.push(format!("{name} tabindex={index}"));
+                }
+                let kind = tag.attr("type").unwrap_or_default().to_ascii_lowercase();
+                let typed = match name {
+                    "input" => !["hidden", "submit", "button", "reset", "image"].contains(&kind.as_str()),
+                    "select" | "textarea" => true,
+                    _ => false,
+                };
+                if typed || tag.attr("contenteditable").is_some_and(|v| !v.eq_ignore_ascii_case("false")) {
+                    out.reader_fields += 1;
                 }
                 if name == "webcraft-hostile" {
                     out.hostile_elements += 1;

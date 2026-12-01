@@ -183,7 +183,7 @@
       "level": 3,
       "result": "pass",
       "rule": "AX-20",
-      "sentence": "with scripts off, every operable control still works by itself, or is hidden (1 hidden), and the steps after `scripts off` held"
+      "sentence": "with scripts off, nothing the script does needs a script and is still shown (1 control(s) depend on script, 1 hidden), and the steps after `scripts off` held"
     },
     {
       "axis": "A",
@@ -335,7 +335,7 @@
     }
   ],
   "code": "AS52-JD",
-  "commit": "823d7d3da414+dirty",
+  "commit": "33ccf97aeac5+dirty",
   "date": "2026-12-01",
   "entryHash": "0a60b574723a8caab44b7082603c4ea8ed6d27ea737bc00c0fe3301713b9b49d",
   "hash": "c735e7a1e8f8c9e75a31459a35a853e2c8ccd599adae42fae6f2c71af338e941",

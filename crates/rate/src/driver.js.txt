@@ -168,6 +168,13 @@ function LIBRARY() {
       };
     },
     count() { return operables().length; },
+    // A fingerprint of the page's markup (the attributes of every element included), without the marks the driver adds.
+    dom() {
+      const text = document.documentElement.outerHTML.replace(/ data-wc-op="[^"]*"/g, "");
+      let h = 0;
+      for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+      return text.length + ":" + h;
+    },
     mark() { const ops = operables(); for (const el of ops) el.setAttribute("data-wc-op", pathOf(el)); return ops.length; },
     list() { return operables().map((el) => ({ sel: pathOf(el), tabIndex: el.tabIndex, tag: el.tagName.toLowerCase() })); },
     resetFocus() {
@@ -251,7 +258,7 @@ async function run() {
 }
 
 async function scenario(browser, sc) {
-  const out = { id: sc.id, error: null, status: null, own: hostOf(sc.url), requests: [], failed: [], violations: [], console: [], steps: [], measures: {}, tabs: {}, ax: {}, states: [], storage: {}, cookies: [], frames: [] };
+  const out = { id: sc.id, error: null, status: null, own: hostOf(sc.url), requests: [], failed: [], violations: [], console: [], steps: [], measures: {}, tabs: {}, ax: {}, states: [], reqAt: [], storage: {}, cookies: [], frames: [] };
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   try {
@@ -322,6 +329,7 @@ async function scenario(browser, sc) {
       try {
         const activation = s.op === "click" || (s.op === "press" && (s.a === "Enter" || s.a === "Space"));
         let before = null;
+        const domBefore = activation ? await lib(page, "dom") : null;
         if (activation && s.op === "press") before = await lib(page, "activeSig");
         switch (s.op) {
           case "press": {
@@ -378,9 +386,9 @@ async function scenario(browser, sc) {
           case "text-zoom": await lib(page, "zoom", s.n); await pause(80); await measure(String(i), false); break;
           default: rec.ok = false; rec.note = "the driver has no step " + s.op;
         }
-        if (rec.ok && activation) {
+        if ((rec.ok || sc.keepGoing) && activation) {
           const after = before ? (before.sel ? await lib(page, "sigOf", before.sel) : null) : null;
-          out.states.push({ step: i, sel: before ? before.sel : null, before: before ? before.sig : null, after });
+          out.states.push({ step: i, sel: before ? before.sel : null, before: before ? before.sig : null, after, domBefore, domAfter: await lib(page, "dom") });
           await measure(String(i), true);
           await takeStorage(String(i));
           await takeAx(String(i));
@@ -389,7 +397,8 @@ async function scenario(browser, sc) {
         rec.ok = false;
         rec.note = String(e && e.message ? e.message : e);
       }
-      if (!rec.ok) break;
+      out.reqAt.push(out.requests.length);
+      if (!rec.ok && !sc.keepGoing) break;
     }
     await measure("final", true);
     out.tabs.final = await tabWalk();

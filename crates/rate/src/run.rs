@@ -103,12 +103,42 @@ pub fn drive(tools: &Tools, files: &[(String, Vec<u8>)], steps: &Steps) -> Resul
     let page = |s: &Server| s.url(fixture::PAGE);
     let tail = steps.without_scripts();
     let mut scenarios = vec![
-        ScenarioSpec { id: "light".into(), url: page(&plain_server), scheme: "light", javascript: true, steps: steps.with_scripts().to_vec() },
-        ScenarioSpec { id: "dark".into(), url: page(&plain_server), scheme: "dark", javascript: true, steps: Vec::new() },
-        ScenarioSpec { id: "csp".into(), url: page(&page_server), scheme: "light", javascript: true, steps: steps.with_scripts().to_vec() },
+        ScenarioSpec {
+            id: "light".into(),
+            url: page(&plain_server),
+            scheme: "light",
+            javascript: true,
+            steps: steps.with_scripts().to_vec(),
+            keep_going: false,
+        },
+        ScenarioSpec { id: "dark".into(), url: page(&plain_server), scheme: "dark", javascript: true, steps: Vec::new(), keep_going: false },
+        ScenarioSpec {
+            id: "csp".into(),
+            url: page(&page_server),
+            scheme: "light",
+            javascript: true,
+            steps: steps.with_scripts().to_vec(),
+            keep_going: false,
+        },
+        // The same steps with the browser's scripts off, every one run, to see what each does without script.
+        ScenarioSpec {
+            id: "inert".into(),
+            url: page(&plain_server),
+            scheme: "light",
+            javascript: false,
+            steps: steps.with_scripts().to_vec(),
+            keep_going: true,
+        },
     ];
     if let Some(tail) = tail {
-        scenarios.push(ScenarioSpec { id: "noscript".into(), url: page(&plain_server), scheme: "light", javascript: false, steps: tail.to_vec() });
+        scenarios.push(ScenarioSpec {
+            id: "noscript".into(),
+            url: page(&plain_server),
+            scheme: "light",
+            javascript: false,
+            steps: tail.to_vec(),
+            keep_going: false,
+        });
     }
     scenarios.push(ScenarioSpec {
         id: "shield".into(),
@@ -116,6 +146,7 @@ pub fn drive(tools: &Tools, files: &[(String, Vec<u8>)], steps: &Steps) -> Resul
         scheme: "light",
         javascript: true,
         steps: tail.map(<[_]>::to_vec).unwrap_or_default(),
+        keep_going: false,
     });
     tools.run(&scenarios)
 }

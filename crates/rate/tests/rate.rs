@@ -12,9 +12,10 @@ use serde_json::{Value, json};
 use webcraft_export::OutFile;
 use webcraft_model::{Element, Site, Tag};
 use webcraft_rate::catalogue::{self, Entry, Kind, Origin, catalogue_dir};
-use webcraft_rate::checks::{Axis, Check, Facts, TargetExport, Verdict, all_checks, digit, static_checks};
+use webcraft_rate::checks::{Axis, Check, Facts, Letters, TargetExport, Verdict, all_checks, digit, letters, static_checks};
 use webcraft_rate::driver::Tools;
 use webcraft_rate::fixture;
+use webcraft_rate::observe::Run;
 use webcraft_rate::record;
 use webcraft_rate::run::{drive, rate_entry, recheck};
 use webcraft_rate::script::Steps;
@@ -86,13 +87,17 @@ fn script(lines: &[&str]) -> Steps {
     steps(&all)
 }
 
-/// Runs a probe page and returns every check on it.
-fn judge(tools: &Tools, files: &[OutFile], steps: &Steps, entry: &Entry, exports: &[TargetExport]) -> Vec<Check> {
+/// Runs a probe page and returns every check on it, and what the browser saw.
+fn judge_run(tools: &Tools, files: &[OutFile], steps: &Steps, entry: &Entry, exports: &[TargetExport]) -> (Vec<Check>, Run) {
     let _one = BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let run = drive(tools, &bytes(files), steps).expect("the browser ran");
     let site = clean_site();
-    let facts = Facts { entry, steps, site: &site, files, exports, run: Some(&run) };
-    all_checks(&facts)
+    let checks = all_checks(&Facts { entry, steps, site: &site, files, exports, run: Some(&run) });
+    (checks, run)
+}
+
+fn judge(tools: &Tools, files: &[OutFile], steps: &Steps, entry: &Entry, exports: &[TargetExport]) -> Vec<Check> {
+    judge_run(tools, files, steps, entry, exports).0
 }
 
 fn verdict(checks: &[Check], id: &str) -> Verdict {
@@ -175,6 +180,16 @@ fn a_field_that_comes_out_unescaped_fails_s1_and_an_escaped_one_passes() {
     assert_eq!(verdict(&good, "s1-escaped"), Verdict::Pass);
     let none = statics(&f, &[]);
     assert_eq!(verdict(&none, "s1-escaped"), Verdict::Undecided, "no export, no answer");
+}
+
+#[test]
+fn the_escaping_check_says_it_tried_no_reader_field_when_the_page_has_one() {
+    let escaped =
+        [TargetExport { target: "html".into(), files: Ok(vec![OutFile { path: "index.html".into(), contents: "<p>&lt;b&gt;</p>".into() }]) }];
+    let with_field = statics(&files("", "<label for=\"q\">Q</label><input id=\"q\">", ""), &escaped);
+    assert_eq!(verdict(&with_field, "s1-escaped"), Verdict::Undecided, "{}", sentence(&with_field, "s1-escaped"));
+    let without = statics(&files("", CLEAN_BODY, ""), &escaped);
+    assert!(sentence(&without, "s1-escaped").contains("no field a reader types into"));
 }
 
 // ---- the ladder ----
@@ -303,6 +318,81 @@ fn a_request_to_an_origin_the_entry_doesnt_list_fails_s1_and_a_listed_one_passes
     let good = judge(&tools, &f, &script(&READ), &entry(&[&host]), &[]);
     assert_eq!(verdict(&good, "s1-origins-declared"), Verdict::Pass, "{}", sentence(&good, "s1-origins-declared"));
     assert_eq!(verdict(&good, "s3-same-origin"), Verdict::Fail, "a listed origin is still not the same origin");
+}
+
+// ---- what needs script is observed ----
+
+const SAVE_READ: [&str; 5] = ["press Tab", "expect focus \"Save\"", "expect role button", "press Enter", "expect name \"Save\""];
+
+#[test]
+fn a_button_that_does_nothing_passes_the_scripts_off_checks_and_has_no_j() {
+    let Some(tools) = tools() else { return };
+    let f = files("", "<button type=\"button\" class=\"t\">Save</button>", "");
+    let e = entry(&[]);
+    let (checks, run) = judge_run(&tools, &f, &script(&SAVE_READ), &e, &[]);
+    assert_eq!(verdict(&checks, "a3-no-script"), Verdict::Pass, "{}", sentence(&checks, "a3-no-script"));
+    assert_eq!(verdict(&checks, "s4-works-without-script"), Verdict::Pass, "{}", sentence(&checks, "s4-works-without-script"));
+    assert_eq!(letters(&Letters { entry: &e, run: Some(&run), files: &f, manual: false }), "", "an inert button needs no script");
+}
+
+#[test]
+fn a_control_whose_effect_needs_a_script_fails_both_and_has_j() {
+    let Some(tools) = tools() else { return };
+    let head = "<script>addEventListener(\"DOMContentLoaded\", function () { var b = document.getElementById(\"b\"); b.addEventListener(\"click\", function () { b.textContent = \"Shown\"; }); });</script>\n";
+    let f = files(head, "<button type=\"button\" id=\"b\" class=\"t\">Show</button>", "");
+    let e = entry(&[]);
+    let steps = script(&["press Tab", "expect focus \"Show\"", "press Enter", "expect name \"Shown\""]);
+    let (checks, run) = judge_run(&tools, &f, &steps, &e, &[]);
+    assert_eq!(verdict(&checks, "a3-no-script"), Verdict::Fail, "{}", sentence(&checks, "a3-no-script"));
+    assert_eq!(verdict(&checks, "s4-works-without-script"), Verdict::Fail, "{}", sentence(&checks, "s4-works-without-script"));
+    assert!(letters(&Letters { entry: &e, run: Some(&run), files: &f, manual: false }).contains('J'));
+}
+
+#[test]
+fn a_control_the_script_never_acts_on_leaves_the_question_undecided() {
+    let Some(tools) = tools() else { return };
+    let f = files("", "<button type=\"button\" class=\"t\">Save</button>", "");
+    let steps = script(&["press Tab", "expect focus \"Save\"", "expect role button"]);
+    let checks = judge(&tools, &f, &steps, &entry(&[]), &[]);
+    assert_eq!(verdict(&checks, "a3-no-script"), Verdict::Undecided, "{}", sentence(&checks, "a3-no-script"));
+}
+
+// ---- S2: the text the reader acts on names where it goes ----
+
+fn watched(provider: Option<&str>, button_text: &str, contact_at_step: usize) -> Vec<Check> {
+    let own = "127.0.0.1:1";
+    let requests = vec![format!("http://{own}/index.html"), "https://player.example/embed".to_owned()];
+    let run: Run = serde_json::from_value(json!({
+        "scenarios": [{
+            "id": "light", "own": own, "status": 200,
+            "requests": requests,
+            "reqAt": (0..3).map(|i| if i < contact_at_step { 1 } else { 2 }).collect::<Vec<_>>(),
+            "states": [{"step": 2, "sel": "b", "before": {"text": button_text}, "after": {"text": button_text}}],
+            "ax": {"load": [{"sel": "b", "tag": "button", "label": button_text, "role": "button", "name": button_text}]},
+        }]
+    }))
+    .expect("a run");
+    let mut e = entry(&["player.example"]);
+    e.provider = provider.map(Into::into);
+    let (site, steps) = (clean_site(), script(&[]));
+    let facts = Facts { entry: &e, steps: &steps, site: &site, files: &[], exports: &[], run: Some(&run) };
+    all_checks(&facts)
+}
+
+#[test]
+fn a_button_that_names_the_provider_before_the_contact_passes_s2_and_one_that_doesnt_fails() {
+    let good = watched(Some("YouTube"), "Play here (loads YouTube)", 2);
+    assert_eq!(verdict(&good, "s2-names-destination"), Verdict::Pass, "{}", sentence(&good, "s2-names-destination"));
+    let bad = watched(Some("YouTube"), "Play here", 2);
+    assert_eq!(verdict(&bad, "s2-names-destination"), Verdict::Fail, "{}", sentence(&bad, "s2-names-destination"));
+    let no_provider = watched(None, "Play here (loads YouTube)", 2);
+    assert_eq!(verdict(&no_provider, "s2-names-destination"), Verdict::Undecided);
+    let quiet = {
+        let (site, steps, e) = (clean_site(), script(&[]), entry(&[]));
+        let f = Facts { entry: &e, steps: &steps, site: &site, files: &[], exports: &[], run: None };
+        all_checks(&f)
+    };
+    assert_eq!(verdict(&quiet, "s2-names-destination"), Verdict::Pass, "an entry that lists no origin needs no text");
 }
 
 // ---- the record, the CI step, the script ----

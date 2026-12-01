@@ -42,6 +42,9 @@ pub struct Scenario {
     pub tabs: BTreeMap<String, TabWalk>,
     pub ax: BTreeMap<String, Vec<AxRow>>,
     pub states: Vec<State>,
+    /// How many requests had been made when each step ended.
+    #[serde(rename = "reqAt")]
+    pub req_at: Vec<usize>,
     pub storage: BTreeMap<String, Storage>,
     pub cookies: Option<Vec<Cookie>>,
     pub frames: Vec<String>,
@@ -269,6 +272,11 @@ pub struct State {
     pub sel: Option<String>,
     pub before: Option<Sig>,
     pub after: Option<Sig>,
+    /// A fingerprint of the page's markup just before and just after.
+    #[serde(rename = "domBefore")]
+    pub dom_before: Option<String>,
+    #[serde(rename = "domAfter")]
+    pub dom_after: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

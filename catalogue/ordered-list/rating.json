@@ -183,7 +183,7 @@
       "level": 3,
       "result": "pass",
       "rule": "AX-20",
-      "sentence": "with scripts off, every operable control still works by itself, or is hidden (0 hidden), and the steps after `scripts off` held"
+      "sentence": "with scripts off, nothing the script does needs a script and is still shown (0 control(s) depend on script, 0 hidden), and the steps after `scripts off` held"
     },
     {
       "axis": "A",
@@ -323,7 +323,7 @@
       "id": "s4-works-without-script",
       "level": 4,
       "result": "pass",
-      "sentence": "served with script-src 'none', every operable control is there and works by itself, and the steps after `scripts off` held"
+      "sentence": "served with script-src 'none', every operable control is there, nothing the script does needs a script, and the steps after `scripts off` held"
     },
     {
       "axis": "S",
@@ -335,7 +335,7 @@
     }
   ],
   "code": "AS54",
-  "commit": "823d7d3da414+dirty",
+  "commit": "33ccf97aeac5+dirty",
   "date": "2026-12-01",
   "entryHash": "efe1fbecd1702d8c38cf040e11a1686d263fa661e1b50d562235e4d01424c31d",
   "hash": "063b73c512d6f03cf6e02ba110447616b21aedadf752dfc964bb90fac5af41ab",

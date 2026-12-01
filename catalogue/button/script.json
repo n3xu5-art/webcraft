@@ -4,6 +4,8 @@
     "expect focus \"Save changes\"",
     "expect role button",
     "expect name \"Save changes\"",
+    "press Enter",
+    "expect name \"Save changes\"",
     "reduced motion",
     "forced colours",
     "width 320",

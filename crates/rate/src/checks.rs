@@ -216,6 +216,12 @@ fn escaped(f: &Facts<'_>) -> Outcome {
     if files_seen == 0 {
         return unsure(format!("export refused every target, so nothing was read: {}", some(&refused)));
     }
+    let fields: usize = f.files.iter().filter(|p| p.path.ends_with(".html")).map(|p| html::scan(&p.contents).reader_fields).sum();
+    if fields > 0 {
+        return unsure(format!(
+            "the page has {fields} field(s) a reader types into, and the run fuzzes only what a designer fills in, so none of them was tried"
+        ));
+    }
     let tail = if refused.is_empty() {
         String::new()
     } else {
@@ -545,19 +551,91 @@ fn reduced_motion(f: &Facts<'_>) -> Outcome {
     }
 }
 
+/// What a script's presses and clicks did to the page, and whether that was the same with scripts off.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Dependence {
+    /// The controls a step acted on with scripts on, whose effect (a changed look, name or state, or changed
+    /// markup) the same step didn't have with scripts off.
+    pub dependent: BTreeSet<String>,
+    /// The controls that could need a script (not a link, summary or form control) that no step acts on, so
+    /// the run has not seen what they do.
+    pub unobserved: Vec<String>,
+}
+
+/// Whether the control's name or state, read from the accessibility tree, changed over this step.
+fn ax_changed(sc: &Scenario, state: &crate::observe::State) -> bool {
+    let key = state.step.to_string();
+    let previous = sc
+        .ax
+        .keys()
+        .filter(|k| *k != "load" && k.parse::<usize>().is_ok_and(|n| n < state.step))
+        .max_by_key(|k| k.parse::<usize>().unwrap_or(0))
+        .cloned()
+        .unwrap_or_else(|| "load".to_owned());
+    let row = |k: &str| {
+        sc.ax.get(k).and_then(|rows| rows.iter().find(|r| Some(&r.sel) == state.sel.as_ref())).map(|r| {
+            // Where focus is isn't something the step did to the control.
+            let mut props = r.props.clone();
+            props.remove("focused");
+            (r.role.clone(), r.name.clone(), props)
+        })
+    };
+    row(&key) != row(&previous)
+}
+
+/// Whether a press or click changed anything: how the control looks, its name or state, or the page's markup.
+fn effect(sc: &Scenario, state: &crate::observe::State) -> bool {
+    let look = matches!((&state.before, &state.after), (Some(a), Some(b)) if a != b);
+    look || state.dom_before != state.dom_after || ax_changed(sc, state)
+}
+
+/// What needs script, observed: the light page's steps with scripts on, set beside the same steps with scripts
+/// off. A control needs script when a step that acts on it changes something with scripts on that the same step
+/// doesn't change with scripts off. `None` when either wasn't run.
+pub fn dependence(run: &Run) -> Option<Dependence> {
+    let on = run.scenario("light").filter(|s| s.error.is_none())?;
+    let off = run.scenario("inert").filter(|s| s.error.is_none())?;
+    let mut out = Dependence::default();
+    let acted: BTreeSet<&String> = on.states.iter().filter_map(|s| s.sel.as_ref()).collect();
+    for state in &on.states {
+        let Some(sel) = &state.sel else { continue };
+        if !effect(on, state) {
+            continue;
+        }
+        let same_without = off.states.iter().find(|o| o.step == state.step).is_some_and(|o| effect(off, o));
+        if !same_without {
+            out.dependent.insert(sel.clone());
+        }
+    }
+    if let Some(m) = on.measures.get("load") {
+        for op in &m.operables {
+            if !op.native && !acted.contains(&op.sel) {
+                out.unobserved.push(format!("the {} {:?}", op.tag, op.label));
+            }
+        }
+    }
+    Some(out)
+}
+
 fn no_script(f: &Facts<'_>) -> Outcome {
     let Some(tail) = f.steps.without_scripts() else {
         return unsure("the script has no `scripts off` step, so the page wasn't read with scripts off");
     };
-    let on = scenario(f, "light").or_else(unsure)?;
     let off = scenario(f, "noscript").or_else(unsure)?;
+    scenario(f, "inert").or_else(unsure)?;
+    let on = scenario(f, "light").or_else(unsure)?;
+    let Some(dep) = f.run.and_then(dependence) else { return unsure("the steps weren't run with scripts off") };
+    if !dep.unobserved.is_empty() {
+        return unsure(format!("the script never acts on {}, so whether it needs a script isn't observed", some(&dep.unobserved)));
+    }
     let (Some(on_m), Some(off_m)) = (on.measures.get("load"), off.measures.get("load")) else { return unsure("the pages weren't measured") };
     let mut broken = Vec::new();
     for op in &on_m.operables {
-        if let Some(there) = off_m.operables.iter().find(|o| o.sel == op.sel)
-            && !there.native
-        {
-            broken.push(format!("the {} {:?} is shown with scripts off but does nothing without a script", op.tag, op.label));
+        if dep.dependent.contains(&op.sel) && off_m.operables.iter().any(|o| o.sel == op.sel) {
+            broken.push(format!(
+                "the {} {:?} is shown with scripts off, and what it does when you press it happens only with a script",
+                op.tag, op.label
+            ));
         }
     }
     let failed: Vec<String> = off.steps.iter().filter(|s| !s.ok).map(|s| format!("step `{}` failed with scripts off: {}", s.text, s.note)).collect();
@@ -570,7 +648,8 @@ fn no_script(f: &Facts<'_>) -> Outcome {
     }
     let hidden = on_m.operables.iter().filter(|o| !off_m.operables.iter().any(|p| p.sel == o.sel)).count();
     Ok(format!(
-        "with scripts off, every operable control still works by itself, or is hidden ({hidden} hidden), and the steps after `scripts off` held"
+        "with scripts off, nothing the script does needs a script and is still shown ({} control(s) depend on script, {hidden} hidden), and the steps after `scripts off` held",
+        dep.dependent.len()
     ))
 }
 
@@ -818,23 +897,7 @@ fn not_colour_alone(f: &Facts<'_>) -> Outcome {
         if !colour_differs(before, after) {
             continue;
         }
-        let ax_changed = {
-            let key = state.step.to_string();
-            let previous = sc
-                .ax
-                .keys()
-                .filter(|k| *k != "load" && k.parse::<usize>().is_ok_and(|n| n < state.step))
-                .max_by_key(|k| k.parse::<usize>().unwrap_or(0))
-                .cloned()
-                .unwrap_or_else(|| "load".to_owned());
-            let row = |k: &str| {
-                sc.ax
-                    .get(k)
-                    .and_then(|rows| rows.iter().find(|r| Some(&r.sel) == state.sel.as_ref()))
-                    .map(|r| (r.role.clone(), r.name.clone(), r.props.clone()))
-            };
-            row(&key) != row(&previous)
-        };
+        let ax_changed = ax_changed(sc, state);
         if !differs_beyond_colour(before, after) && !ax_changed {
             bad.push(format!("at step {} the control changes only in colour", state.step));
         }
@@ -923,10 +986,33 @@ fn quiet_until_acted(f: &Facts<'_>) -> Outcome {
 
 fn names_destination(f: &Facts<'_>) -> Outcome {
     if f.entry.origins.is_empty() {
-        Ok("the entry sends the reader nowhere else, so no text has to say where it goes".to_owned())
-    } else {
-        unsure("whether the text the reader acts on names where it goes is for a person to read; the record's manual list is where that goes")
+        return Ok("the entry sends the reader nowhere else, so no text has to say where it goes".to_owned());
     }
+    let Some(provider) = f.entry.provider.as_deref().filter(|p| !p.trim().is_empty()) else {
+        return unsure("the entry lists other origins and names no provider, so there is nothing to look for in the text");
+    };
+    let sc = scenario(f, "light").or_else(unsure)?;
+    // The controls the script acts on, up to and including the step that first contacts another origin.
+    let contacted = |upto: usize| sc.requests.iter().take(upto).any(|u| host_of(u).is_some_and(|h| h != sc.own));
+    let last = (0..sc.req_at.len()).find(|i| contacted(sc.req_at.get(*i).copied().unwrap_or(0))).unwrap_or(sc.req_at.len());
+    let acted: Vec<&crate::observe::State> = sc.states.iter().filter(|s| s.step <= last && s.sel.is_some()).collect();
+    if acted.is_empty() {
+        return unsure("the script acts on no control before another origin is contacted, so there is no text the reader acts on to read");
+    }
+    let wanted = provider.to_lowercase();
+    let mut unnamed = Vec::new();
+    for state in &acted {
+        let sel = state.sel.as_deref().unwrap_or_default();
+        let name_of = |key: &str| sc.ax.get(key).and_then(|rows| rows.iter().find(|r| r.sel == sel)).and_then(|r| r.name.clone());
+        let texts = [state.before.as_ref().map(|b| b.text.clone()), name_of("load"), name_of(&state.step.to_string())];
+        if !texts.iter().flatten().any(|t| t.to_lowercase().contains(&wanted)) {
+            unnamed.push(format!("the control pressed at step {} doesn't say {provider:?} in its text or its name", state.step));
+        }
+    }
+    if !unnamed.is_empty() {
+        return no(some(&unnamed));
+    }
+    Ok(format!("each control the reader acts on before another origin is contacted ({}) names {provider:?} in its text or its name", acted.len()))
 }
 
 fn csp_clean(f: &Facts<'_>) -> Outcome {
@@ -1017,16 +1103,23 @@ fn storage_listed(f: &Facts<'_>) -> Outcome {
 fn works_without_script(f: &Facts<'_>) -> Outcome {
     let on = scenario(f, "light").or_else(unsure)?;
     let off = scenario(f, "shield").or_else(unsure)?;
+    scenario(f, "inert").or_else(unsure)?;
     let violations = off.violation_sentences();
     if !violations.is_empty() {
         return no(format!("under script-src 'none' the browser blocks something: {}", some(&violations)));
+    }
+    let Some(dep) = f.run.and_then(dependence) else { return unsure("the steps weren't run with scripts off") };
+    if !dep.unobserved.is_empty() {
+        return unsure(format!("the script never acts on {}, so whether it needs a script isn't observed", some(&dep.unobserved)));
     }
     let (Some(on_m), Some(off_m)) = (on.measures.get("load"), off.measures.get("load")) else { return unsure("the pages weren't measured") };
     let mut broken = Vec::new();
     for op in &on_m.operables {
         match off_m.operables.iter().find(|o| o.sel == op.sel) {
             None => broken.push(format!("the {} {:?} is gone without script, not working", op.tag, op.label)),
-            Some(o) if !o.native => broken.push(format!("the {} {:?} is there without script but does nothing", op.tag, op.label)),
+            Some(_) if dep.dependent.contains(&op.sel) => {
+                broken.push(format!("the {} {:?} is there without script but what it does needs a script", op.tag, op.label))
+            }
             _ => {}
         }
     }
@@ -1034,7 +1127,7 @@ fn works_without_script(f: &Facts<'_>) -> Outcome {
     if !broken.is_empty() {
         return no(some(&broken));
     }
-    Ok("served with script-src 'none', every operable control is there and works by itself, and the steps after `scripts off` held".to_owned())
+    Ok("served with script-src 'none', every operable control is there, nothing the script does needs a script, and the steps after `scripts off` held".to_owned())
 }
 
 fn stores_nothing(f: &Facts<'_>) -> Outcome {
@@ -1085,11 +1178,7 @@ pub struct Letters<'a> {
 pub fn letters(l: &Letters<'_>) -> String {
     let mut out = String::new();
     let scripts = l.files.iter().filter(|f| f.path.ends_with(".html")).any(|f| !html::scan(&f.contents).scripts.is_empty());
-    let needs_script = scripts
-        || l.run
-            .and_then(|r| r.scenario("light"))
-            .and_then(|sc| sc.measures.get("load"))
-            .is_some_and(|m| m.operables.iter().any(|o: &Operable| !o.native));
+    let needs_script = scripts || l.run.and_then(dependence).is_some_and(|d| !d.dependent.is_empty());
     if needs_script {
         out.push('J');
     }
