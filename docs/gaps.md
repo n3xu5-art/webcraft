@@ -4225,20 +4225,114 @@ picks something: `docs/design.md` §15.4 (amended 12-01: the structural signatur
   "changed since it was rated"), and read the site's line in Problems; and an agent through `webcraft-cli mcp` has
   listed widgets with a minimum and inserted one.
 
-### WC-17c: third-party features · Sonnet (the confirmation, the CSP report and the poster-first script reviewed line by line by the strongest model) · after WC-17b
+### WC-17c: third-party features · Sonnet (the new tag's export and its URL building, the designer-only gate, `video.js` and the confirmation reviewed line by line by the strongest model; the reviewer adds a video through the confirmation in the real editor)
 
-Briefed in full when WC-17b lands. **Decided already (§15.6):**
-- Another party comes in only through a catalogue entry (rated) or a code island (unrated, already reported).
-- Adding a `T` entry opens a confirmation in the window naming the provider, each origin, what the reader's
-  browser sends, what's stored, the rating and its date, and the CSP additions; no agent or CLI path adds one
-  without that confirmation.
-- Export's report lists the CSP additions the site needs.
-- Third-party records are dated; after 90 days the editor says "may have changed; re-rate it".
-  `cargo xtask rate --third-party` is `#[ignore]`d, run by hand, from its own empty browser profile.
-- The first entry is a YouTube video, both ways: the plain embed and the poster-first one (a poster from the
-  site's folder, a link that works with scripts off, a button "Play here (loads YouTube)" whose fixed script, in a
-  file of its own, swaps in the player). Their predicted codes are `AS11-JTD` and `AS12-JTD`; the run decides.
-- A payment link and a self-served analytics entry follow, rated the same way. Font services stay refused (§13).
+The first feature that brings another party in: a YouTube video, both ways, rated, and added only after the designer
+confirms what it sends. `docs/design.md` §15.6 is the design, and its worked example predicts the codes.
+
+**Before you start:**
+- Re-read the queue row, and claim it if no one has.
+- Read `docs/design.md` §15 in full (with §15.7a, as built), `crates/catalogue/`, `crates/rate/` (the checks, the
+  driver, `xtask rate`), the `designer` flag in `crates/edit/src/command.rs` (`SetRole`), the export report
+  (`crates/export/src/targets/mod.rs`, `Report`) and how the light/dark switch writes `mode.js`. Where this brief and
+  §15 differ, §15 wins; say where in the commit.
+- Never use `git stash`; set work aside as a commit on your branch.
+
+**Decided here:**
+- **The model: `Tag::Video { host: VideoHost, id: String, title: String, poster: Option<String>, load: VideoLoad }`.**
+  - `VideoHost::YouTube` is the only host for now; the enum is there so others (PeerTube first, as n3xu5's own
+    option beside the mainstream one) can follow, each a catalogue entry of its own.
+  - `id` is YouTube's video id: exactly 11 of `A-Z a-z 0-9 - _`. Anything else is refused, so the id can never
+    carry a path, a query or markup.
+  - `title` is the video's title, 1–200 characters, required: it names the player (`title`) and the link.
+  - `poster` is a path inside the site's folder, by the same rules as an image's `src` (no scheme, no `//`, no
+    leading `/`, no `..`; `.jpg`, `.jpeg`, `.png`, `.webp` or `.avif`). WebCraft never fetches a poster from YouTube.
+  - `load` is `Player` (the plain embed) or `PosterFirst`.
+  - Content rules: a video stands where an image may, holds no children and no text of its own, and can't be inside
+    a link or a button. Schema re-blessed; older files open unchanged.
+- **Export, every target, through the one element writer:**
+  - **`Player`:** `<iframe src="https://www.youtube-nocookie.com/embed/{id}" title="{title}" loading="lazy"
+    referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen"
+    allowfullscreen></iframe>`. The URL is built from fixed text and the validated `id`, never from a string a
+    person typed whole.
+  - **`PosterFirst`:** a `figure` with `data-video="{id}"` holding the poster (`<img src="{poster}" alt="">`, the
+    words being in the link) when there is one; a link `<a href="https://www.youtube.com/watch?v={id}">Watch
+    “{title}” on YouTube</a>`; and `<button type="button" data-video-play hidden>Play here (loads YouTube)</button>`.
+    Nothing in it contacts another origin.
+  - **`video.js`**, written once per site when any page has a poster-first video, linked at the end of `<head>` as
+    `mode.js` is (Astro's as `is:inline`): fixed text, never the designer's. It un-hides each play button; on a
+    click it replaces the figure's poster and button with the same `iframe` as `Player`, keeps the link, and moves
+    focus to the `iframe`. With scripts off the button stays hidden and the link works.
+  - **The report:** export's `Report` gains `third_party: Vec<ThirdParty { page, path, entry, origins, csp }>`, one
+    per video, and the CSP additions the site needs in one line (`frame-src https://www.youtube-nocookie.com`).
+    The export dialog shows them; `webcraft-cli export` prints them.
+  - **The importer** reads back what export writes (both forms), and nothing else as a video: an `iframe` WebCraft
+    didn't write stays what it is today (reported, not kept).
+- **Only the designer adds another party** (the same rule as roles, §14.6):
+  - a new command `AddThirdParty { parent, index, element, #[serde(skip)] designer: bool }`, refused without
+    `designer`, which is never read from JSON;
+  - `Document::apply` refuses **any** other command (`Add`, `Duplicate`, `SetTag`, a paste, a proposal accepted
+    from notes) whose result holds more third-party elements than the site held before, with "Third-party
+    features are added in WebCraft's window". Agents, the CLI and files can't add one; removing one is always
+    allowed;
+  - a site file that already holds videos opens as it is (the designer's own file), and Problems lists each:
+    "This site loads YouTube on About (a video)".
+- **The catalogue:** two `third-party` entries, `youtube-player` and `youtube-poster-first`, with `provider:
+  "YouTube"`, `terms`, `csp`, and `origins`, each origin with what it receives. List the origins the rating run
+  sees, every one, each with what the reader's browser sends it (at least the IP address, and the page's origin
+  where the referrer policy lets it through). An origin the run sees that the entry doesn't list fails S1, so the
+  list can't be short.
+- **Rating them:** `cargo xtask rate --third-party [id…]`, `#[ignore]`d in CI and run by hand. It is the only run
+  that contacts anything but `127.0.0.1`: from its own empty browser profile, with a fixed public test video id
+  (choose one whose uploader is YouTube's own channel, and name it in the commit). Record what it finds, whatever
+  it is: §15.6 predicts `AS11-JTD` and `AS12-JTD`, and a different code is a finding, not a failure. CI keeps
+  checking the fixture hash and level 1 of third-party entries, as for every entry, without the network.
+- **Ageing:** a third-party record's date is shown as "rated N days ago"; past 90 days the details view and the
+  confirmation add "it may have changed since; re-rate it". Records of other kinds don't age.
+- **Insert → Widget…** lists third-party entries in a group of their own after the widgets ("From another
+  party"), each row with its code and words as now. Choosing one opens **the confirmation** (a dialog, WAI-ARIA
+  alertdialog), which names: the provider; each origin and what it receives; what is stored on the reader's
+  device; the rating, its words and how many days ago it was rated; the CSP additions a host will need; and a link
+  to the provider's terms. Then the video's fields (the video's address or id, read into the id; the title; the
+  poster, chosen from the site's folder; the way it loads, poster-first chosen first). "Add" runs `AddThirdParty`
+  with `designer` set; Cancel and Esc change nothing and return focus. Duplicating a video in the window asks the
+  same confirmation.
+- **Properties** of a video: its fields, editable by the designer (`SetVideo`, designer-only like
+  `AddThirdParty`), and its rating line, as for widgets.
+- **Agents:** `list_widgets` lists third-party entries too, with `kind`; `insert_widget` and every other path
+  still refuse them with the sentence above; `site_rating` names a video when it sets a digit.
+
+1. **`Tag::Video`** in the model, its content rules and the schema.
+2. **The designer-only gate** in `crates/edit`: `AddThirdParty`, `SetVideo`, and the count check in `apply`.
+3. **Export** of both forms in every target, `video.js`, the report; **import** of both forms; goldens.
+4. **The catalogue entries** and `--third-party` in `xtask rate`; rate both and commit the records.
+5. **The editor:** the group in Insert → Widget…, the confirmation and the fields, Properties, Problems' line.
+6. **Tests:**
+   - the id, title and poster rules refused with sentences; a video inside a link refused;
+   - every command path that would add a video without `designer` refused (`Add`, `Duplicate`, `SetTag`, a paste,
+     an accepted note, MCP `apply`, `webcraft-cli apply`), and removing one allowed;
+   - export of both forms in every target, with a hostile title (quotes, a tag, template braces) escaped;
+     `video.js` linked once; the report's origins and CSP line; import round trips;
+   - with scripts off (the existing browser harness), the poster-first figure's link works and the button stays
+     hidden; with scripts on, a click puts the player in and focus on it;
+   - the ageing words at 89 and 91 days;
+   - kittests by keyboard: the group, the confirmation's words, Cancel returning focus, Add placing the video.
+
+**Don't:**
+- contact YouTube, or any origin but `127.0.0.1`, outside `cargo xtask rate --third-party`;
+- fetch a poster or anything else from YouTube in the editor or at export;
+- build an embed URL from a string a person typed, or let the designer's words reach `video.js`;
+- let any path but the window's confirmation add a third-party element;
+- add a dependency.
+
+**Done when:**
+- `cargo xtask ci` passes, and both entries have records from a `--third-party` run, committed.
+- The reviewer has read the tag's validation, the URL building, the gate in `apply`, `video.js` and the
+  confirmation line by line.
+- In the real editor, by keyboard, the reviewer (or the implementer, if a display is free; say which) has added a
+  poster-first video through the confirmation, exported, opened the export in a browser with scripts off (the link
+  works) and on (Play here puts the player in), and seen an agent refused when it tries to add one.
+- The queue row records both codes and every origin the run saw.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
