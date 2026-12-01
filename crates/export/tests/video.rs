@@ -107,10 +107,13 @@ fn a_hostile_title_is_escaped_in_every_target() {
         let files = export_target(&video_site(), target).expect("exports");
         let all: String = files.iter().filter(|f| !f.path.ends_with("video.js")).map(|f| f.contents.as_str()).collect();
         assert!(!all.contains("<b>"), "{}: markup in the title got through", target.id());
-        // Plain HTML has no delimiters, and Vue's `v-pre` on the topmost element makes everything under it inert; every
+        // Plain HTML has no delimiters, and Vue's `v-pre` on the topmost element makes everything under it inert, and a Web Component's template literal only reads `${`, `` ` `` and `\\`; every
         // other template and component syntax writes its delimiters as references.
-        if !matches!(target, Target::Html | Target::Vue) {
+        if !matches!(target, Target::Html | Target::Vue | Target::WebComponents) {
             assert!(!all.contains("{{ x }}") && !all.contains("{% y %}"), "{}: a delimiter in the title is live", target.id());
+        }
+        if target == Target::WebComponents {
+            assert!(all.contains("\\${z}") && all.contains("\\`q\\`"), "{}: the literal's own delimiters are escaped", target.id());
         }
         assert!(all.contains("youtube-nocookie.com/embed/YbJOTdZBX1g"), "{}: the player is written", target.id());
         assert!(all.contains("data-video"), "{}: the poster-first form is written", target.id());
