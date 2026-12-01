@@ -88,7 +88,7 @@
       "id": "s1-escaped",
       "level": 1,
       "result": "pass",
-      "sentence": "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in 52 file(s) of 11 target(s); the entry has no field a reader types into"
+      "sentence": "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in 63 file(s) of 11 target(s); the entry has no field a reader types into"
     },
     {
       "axis": "S",
@@ -298,8 +298,8 @@
       "counted": true,
       "id": "s3-csp-clean",
       "level": 3,
-      "result": "fail",
-      "sentence": "under n3xu5's page CSP the browser reports: error: Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a has...; script-src-elem blocked inline"
+      "result": "pass",
+      "sentence": "served with n3xu5's page CSP unchanged, the page and every state the script reaches caused no violation"
     },
     {
       "axis": "S",
@@ -319,34 +319,34 @@
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s4-works-without-script",
       "level": 4,
       "result": "fail",
-      "sentence": "under script-src 'none' the browser blocks something: error: Executing inline script violates the following Content Security Policy directive 'script-src 'none''. Either the 'unsafe-inline' keyword, a has...; script-src-elem blocked inline"
+      "sentence": "under script-src 'none' the browser blocks something: error: Loading the script 'http://127.0.0.1:33627/mode.js' violates the following Content Security Policy directive: \"script-src 'none'\". Note that 's...; script-src-elem blocked http://127.0.0.1:33627/mode.js"
     },
     {
       "axis": "S",
-      "counted": false,
+      "counted": true,
       "id": "s4-stores-nothing",
       "level": 4,
       "result": "pass",
       "sentence": "with script-src 'none' nothing is stored on the reader's device"
     }
   ],
-  "code": "AS52-JD",
-  "commit": "33ccf97aeac5+dirty",
+  "code": "AS53-JD",
+  "commit": "dd730408b2a4",
   "date": "2026-12-01",
   "entryHash": "0a60b574723a8caab44b7082603c4ea8ed6d27ea737bc00c0fe3301713b9b49d",
-  "hash": "c735e7a1e8f8c9e75a31459a35a853e2c8ccd599adae42fae6f2c71af338e941",
+  "hash": "1d05a81a68f339bf4a97f8b08e2cd1d81e3af7e82924e180b949e3539a21125d",
   "letters": "JD",
   "manual": [],
   "origins": [],
   "scriptHash": "07fa1f9677126440c8d4132b12b56617514f0357a5a712b4e244362730dd2c9b",
-  "security": 2,
+  "security": 3,
   "stoppedBy": {
     "accessibility": null,
-    "security": "s3-csp-clean"
+    "security": "s4-works-without-script"
   },
   "storage": [
     "blueprint:theme"
