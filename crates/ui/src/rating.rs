@@ -9,8 +9,11 @@ use webcraft_catalogue::{ElementRating, SiteRating};
 #[derive(Default)]
 pub struct RatingState {
     site: Option<((u64, u64), SiteRating)>,
-    element: Option<((u64, u64, usize, Vec<usize>), Option<ElementRating>)>,
+    element: Option<(ElementKey, Option<ElementRating>)>,
 }
+
+/// The generation and revision of the document, the page, and the element's path.
+type ElementKey = (u64, u64, usize, Vec<usize>);
 
 impl crate::App {
     /// The site's rating as of this revision of the document.

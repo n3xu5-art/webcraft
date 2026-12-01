@@ -93,7 +93,7 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
     // Escape closes it and gives the keyboard back to the layer tree.
     press(&mut harness, Key::Escape);
     assert!(!is_open(&harness));
-    assert_eq!(status(&harness).contains("Cancelled."), true);
+    assert!(status(&harness).contains("Cancelled."));
     assert_eq!(focused_role(&harness).map(|f| f.0), Some(Role::TreeItem), "{:?}", focused_role(&harness));
 }
 
@@ -130,7 +130,7 @@ fn details_lists_every_check_and_escape_goes_back_and_then_closes() {
     assert!(says(&harness, "Navigation bar \u{2014} AS54: "), "the code and its words head the details: {}", tree_text(&harness));
     assert!(says(&harness, "Rated on 20"), "the day it was rated");
     assert!(says(&harness, "Measured in the Blueprint preset"));
-    assert!(says(&harness, "J: ") == false, "a letter is only spelled out when it is set");
+    assert!(!says(&harness, "J: "), "a letter is only spelled out when it is set");
     let checks: Vec<String> = harness.query_all_by_role(Role::ListItem).map(|n| n.accesskit_node().label().unwrap_or_default()).collect();
     assert!(checks.len() >= 39, "every check of the record is a row: {}", checks.len());
     assert!(checks.iter().any(|c| c.starts_with("Accessibility 3, Operable: passed. ") && c.contains("(AX-15)")), "{checks:#?}");
