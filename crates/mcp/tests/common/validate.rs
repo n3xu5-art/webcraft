@@ -92,7 +92,13 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                 }
             }
             "pattern" if rule.as_str().is_some_and(|r| r.starts_with("^(press ")) => {
-                if !v.as_str().is_some_and(|s| STEP_VERBS.iter().any(|verb| s.starts_with(verb)) && !s.contains('\n')) {
+                if !v.as_str().is_some_and(|s| {
+                    STEP_VERBS.iter().any(|verb| s.starts_with(verb))
+                        && !s.contains('\n')
+                        && s.strip_prefix("width ")
+                            .or_else(|| s.strip_prefix("text-zoom "))
+                            .is_none_or(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                }) {
                     return Err(format!("{at}: not a step the driver knows"));
                 }
             }
