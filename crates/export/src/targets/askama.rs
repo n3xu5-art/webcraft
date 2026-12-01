@@ -77,7 +77,7 @@ and `static/style.css` at `/style.css`, which every page links to.\n",
         readme.push_str("\n`static/style.css` is built by Tailwind from `tailwind.css`: run `npm install`, then `npm run css`, before serving.\n");
     }
     out.push(stylesheet(ir, "static/style.css"));
-    out.extend(super::mode_file(ir, "static/style.css"));
+    out.extend(super::script_files(ir, "static/style.css"));
     out.push(file("README.md", readme));
     Ok(out)
 }

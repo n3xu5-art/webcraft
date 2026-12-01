@@ -46,6 +46,6 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(page.file.clone(), text));
     }
     out.push(stylesheet(ir, "style.css"));
-    out.extend(super::mode_file(ir, "style.css"));
+    out.extend(super::script_files(ir, "style.css"));
     Ok(out)
 }

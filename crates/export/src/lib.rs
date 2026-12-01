@@ -26,6 +26,7 @@ pub mod into;
 pub mod ir;
 mod review;
 pub mod tailwind;
+pub mod video;
 pub mod targets;
 pub use check::{MarkKind, Problem, check};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review};
@@ -74,6 +75,8 @@ pub enum ExportError {
     Code(webcraft_model::CodeError),
     /// A font, text property or light/dark switch breaks the model's rule (`type_ok`).
     Type(webcraft_model::TypeError),
+    /// A video's id, title or poster breaks the model's rule (`video_ok`).
+    Video(webcraft_model::VideoError),
     /// The options of a review draft are refused: an address that isn't one a draft may talk to, an
     /// uploads address with no notes address, a shared word that can't be typed. The sentence says which.
     Review(String),
@@ -95,6 +98,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Content(err) => write!(f, "{err}"),
             ExportError::Code(err) => write!(f, "{err}"),
             ExportError::Type(err) => write!(f, "{err}"),
+            ExportError::Video(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
@@ -189,6 +193,8 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     // Fonts, text properties and the light/dark switch: the model's rule, so every value written is
     // one CSS reads as meant and every font named exists.
     webcraft_model::type_ok(site).map_err(ExportError::Type)?;
+    // A video's id, title and poster: the model's rule, so the player's address is only ever fixed text and a checked id.
+    webcraft_model::video_ok(site).map_err(ExportError::Video)?;
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -228,9 +234,22 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
         rules,
         theming,
         styles: Styles::Plain,
-        head: if mode_script(site).is_empty() { String::new() } else { format!("<script src=\"{MODE_JS}\"></script>\n") },
+        head: head_links(site),
         mode_js: mode_script(site),
+        video_js: video::script(site),
     })
+}
+
+/// The markup every page's `<head>` ends with: a link to each script the site needs, `mode.js` first.
+fn head_links(site: &Site) -> String {
+    let mut head = String::new();
+    if !mode_script(site).is_empty() {
+        let _ = writeln!(head, "<script src=\"{MODE_JS}\"></script>");
+    }
+    if video::has_poster_first(site) {
+        let _ = writeln!(head, "<script src=\"{}\"></script>", video::VIDEO_JS);
+    }
+    head
 }
 
 /// The file the light/dark switch's script is written to, beside the stylesheet; every page's `<head>` ends with a
@@ -451,6 +470,14 @@ impl PageBuild<'_> {
             // An image has no content: its text and children are not part of the page.
             return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true });
         }
+        if let Tag::Video { host, id, title, poster, load } = &el.tag {
+            // A video holds nothing of the model's: a player is empty, and a poster-first figure holds fixed markup.
+            let children = match load {
+                webcraft_model::VideoLoad::Player => Vec::new(),
+                webcraft_model::VideoLoad::PosterFirst => video::poster_first_children(*host, id, title, poster.as_deref(), &path),
+            };
+            return Ok(ir::ElementIr { tag, attrs, children, path, void: false });
+        }
         let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(t) = &el.text {
             children.push(ir::Node::Text(t.clone()));
@@ -508,6 +535,7 @@ impl PageBuild<'_> {
                 };
                 return Ok(("img", vec![("src".to_owned(), src.clone()), ("alt".to_owned(), alt)]));
             }
+            Tag::Video { host, id, title, load, .. } => return Ok(video::tag_and_attrs(*host, id, title, *load)),
             Tag::Figure => "figure",
             Tag::Figcaption => "figcaption",
             Tag::Blockquote => "blockquote",
@@ -800,6 +828,9 @@ impl Css {
             let _ = writeln!(s, "  line-height: {};", fmt_num(round_to(v, 1_000.0)));
         }
         s.push_str("}\n");
+        if video::has_player(site) {
+            s.push_str(video::VIDEO_RULES);
+        }
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();
@@ -932,6 +963,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Button => "button",
         Tag::ModeSwitch { .. } => "mode-switch",
         Tag::Img { .. } => "image",
+        Tag::Video { .. } => "video",
         Tag::Figure => "figure",
         Tag::Figcaption => "caption",
         Tag::Blockquote => "quote",

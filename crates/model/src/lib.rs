@@ -23,6 +23,7 @@ mod font;
 mod handover;
 mod host;
 mod review;
+mod video;
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
@@ -45,6 +46,11 @@ pub use host::{
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
+
+pub use video::{
+    MAX_POSTER_BYTES, MAX_VIDEO_TITLE_CHARS, VideoError, VideoHost, VideoLoad, YOUTUBE_ID_LEN, embed_url, page_third_party_count, poster_ok,
+    third_party_count, video_error, video_id_ok, video_ok, video_title_ok, watch_url,
+};
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
 
@@ -277,6 +283,20 @@ pub enum Tag {
     /// A `<summary>`: the label of its parent `details`, and its toggle. It holds text and images, and
     /// stands only directly inside a `details`.
     Summary,
+    /// A video from another party, the only tag that brings a request to another origin into a page
+    /// (`docs/design.md` §15.6). It holds nothing, and only the designer, in WebCraft's window, adds one
+    /// (`webcraft-edit`'s `AddThirdParty`). Its fields are judged by [`video_ok`]: the id is the host's own and
+    /// nothing else, the title names the player, the poster is a picture of the site's own folder.
+    #[serde(rename_all = "camelCase")]
+    Video {
+        host: VideoHost,
+        id: String,
+        title: String,
+        /// A picture from the site's folder for the poster-first form; never fetched from the host.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        poster: Option<String>,
+        load: VideoLoad,
+    },
     /// Code WebCraft can't draw (a loop, a condition, a component with props), kept as the source
     /// text of a framework. It holds no children and no text: its `source` is all of it. It is
     /// never parsed or run here; see [`IslandSyntax`] and `docs/design.md` §12.5.

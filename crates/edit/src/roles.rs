@@ -45,6 +45,10 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
     let body = doc.body()?;
     let el = |path: &[usize]| at(body, path);
     match command {
+        // Another party is the designer's outright while handed over, as code is: taking the site back is the way.
+        Command::AddThirdParty { .. } | Command::SetVideo { .. } => {
+            Err(protected("Another party's video can only be added or changed by the designer; ask the designer.".to_owned()))
+        }
         Command::Add { parent, element, .. } => {
             if holds_island(element) {
                 return Err(code_is_the_designers());

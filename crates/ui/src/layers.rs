@@ -291,6 +291,8 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Td => "td",
         Tag::Details => "details",
         Tag::Summary => "summary",
+        Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "iframe",
+        Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "figure",
         Tag::Island { .. } => "code",
     };
     name.to_owned()

@@ -105,7 +105,7 @@ pub fn read_fragment(text: &str) -> Result<Vec<Element>, EntryError> {
     }
 }
 
-/// The catalogue id of the element entry for `tag`, `None` for a code island (rated `X` by definition,
+/// The catalogue id of the entry for `tag` (an element entry; for a video, its third-party entry), `None` for a code island (rated `X` by definition,
 /// `docs/design.md` §15.4). The match has no wildcard: a new tag fails to compile here until it has an entry.
 pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
     use webcraft_model::Tag;
@@ -139,6 +139,10 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Td => "td",
         Tag::Details => "details",
         Tag::Summary => "summary",
+        // A video is a third-party feature: its entry says what it sends and to whom, and its rating is of the entry
+        // (§15.6), so a video rates as the entry of the way it loads.
+        Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "youtube-player",
+        Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "youtube-poster-first",
         Tag::Island { .. } => return None,
     })
 }

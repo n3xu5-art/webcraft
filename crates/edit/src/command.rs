@@ -2,7 +2,9 @@
 //! act on the open page.
 
 use serde::{Deserialize, Serialize};
-use webcraft_model::{Breakpoint, Element, Font, Layout, Length, Overrides, Page, PageCode, Rect, ReviewMark, Role, Style, Tag, Theme, Token};
+use webcraft_model::{
+    Breakpoint, Element, Font, Layout, Length, Overrides, Page, PageCode, Rect, ReviewMark, Role, Style, Tag, Theme, Token, VideoHost, VideoLoad,
+};
 use webcraft_reflow::Proposal;
 
 use crate::ElementPath;
@@ -23,6 +25,30 @@ pub enum Command {
         parent: ElementPath,
         index: usize,
         element: Element,
+    },
+    /// Inserts a video, an element that brings another party into the page (`docs/design.md` §15.6), as [`Command::Add`]
+    /// does. The designer's alone: refused without `designer`, which is never read from JSON, so an agent, the command
+    /// line or a file can't add one. `element` is a [`Tag::Video`] and nothing else; the window sends this only after
+    /// the person has read the confirmation of what the video sends and to whom. Every other command that would leave
+    /// the site holding more third-party elements than it did is refused ([`crate::Document::apply`]).
+    AddThirdParty {
+        parent: ElementPath,
+        index: usize,
+        element: Element,
+        #[serde(skip)]
+        designer: bool,
+    },
+    /// Sets the fields of the video at `path`. The designer's alone, as [`Command::AddThirdParty`]: another video id
+    /// is another thing sent to another page.
+    SetVideo {
+        path: ElementPath,
+        host: VideoHost,
+        id: String,
+        title: String,
+        poster: Option<String>,
+        load: VideoLoad,
+        #[serde(skip)]
+        designer: bool,
     },
     /// Removes the element and everything in it.
     Delete {

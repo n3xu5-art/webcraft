@@ -174,6 +174,7 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::Td => tr("cell"),
         Tag::Details => tr("disclosure"),
         Tag::Summary => tr("disclosure label"),
+        Tag::Video { .. } => tr("video"),
         Tag::Island { .. } => tr("code island"),
     }
 }

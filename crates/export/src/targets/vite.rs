@@ -70,7 +70,7 @@ pub(super) fn files(ir: &SiteIr, stack: &Stack, names: &[String], ts: bool) -> V
         out.push(file(page.file.clone(), shell(ir, stack, &page.title, name, ts)));
     }
     out.push(file("src/style.css", ir.stylesheet.clone()));
-    out.extend(super::mode_file(ir, "public/style.css"));
+    out.extend(super::script_files(ir, "public/style.css"));
     out
 }
 

@@ -156,6 +156,10 @@ pub struct Report {
     /// The questions to the client that were left out of the live site, in page order and, on a page,
     /// document order.
     pub left_out: Vec<LeftOut>,
+    /// The videos the site loads from another party, one each, in page order and, on a page, document order.
+    pub third_party: Vec<crate::video::ThirdParty>,
+    /// What a host's content security policy needs for them, in one line; empty with none.
+    pub csp: String,
 }
 
 /// An element that is a question for the client (a review mark of the kind `Ask`): it stays in the site
@@ -280,8 +284,10 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     let ir = site_ir(site)?;
     let kept_code = kept_code(&ir, target);
     let left_out = left_out(site);
+    let third_party = crate::video::third_party(site);
+    let csp = crate::video::csp_line(&third_party);
     match styles {
-        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out })),
+        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp })),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -295,7 +301,7 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out }))
+            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp }))
         }
     }
 }
@@ -322,15 +328,19 @@ pub(crate) fn file(path: impl Into<String>, contents: String) -> OutFile {
     OutFile { path: path.into(), contents }
 }
 
-/// The light/dark switch's script, `mode.js`, in the folder of the stylesheet at `style_path`; none when the site
-/// has no switch.
-pub(crate) fn mode_file(ir: &SiteIr, style_path: &str) -> Option<OutFile> {
-    if ir.mode_js.is_empty() {
-        return None;
-    }
+/// The scripts the site needs (`mode.js` for a light/dark switch, `video.js` for a poster-first video), in the folder of the
+/// stylesheet at `style_path`; none when the site needs none.
+pub(crate) fn script_files(ir: &SiteIr, style_path: &str) -> Vec<OutFile> {
     let dir = style_path.rsplit_once('/').map_or("", |(d, _)| d);
-    let path = if dir.is_empty() { crate::MODE_JS.to_owned() } else { format!("{dir}/{}", crate::MODE_JS) };
-    Some(file(path, ir.mode_js.clone()))
+    let beside = |name: &str| if dir.is_empty() { name.to_owned() } else { format!("{dir}/{name}") };
+    let mut out = Vec::new();
+    if !ir.mode_js.is_empty() {
+        out.push(file(beside(crate::MODE_JS), ir.mode_js.clone()));
+    }
+    if !ir.video_js.is_empty() {
+        out.push(file(beside(crate::video::VIDEO_JS), ir.video_js.clone()));
+    }
+    out
 }
 
 /// The stylesheet, as the plain export writes it, at `path`.

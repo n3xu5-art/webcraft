@@ -3,7 +3,7 @@
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
     CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, code_ok, content_ok, drawing_ok, font_ok,
-    island_source_error, page_code_error, paints, rect_ok, review_ok, tokens_ok, type_ok, valid_slug as model_slug,
+    island_source_error, page_code_error, paints, rect_ok, review_ok, third_party_count, tokens_ok, type_ok, valid_slug as model_slug, video_ok,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -37,6 +37,9 @@ impl Document {
     /// the one before (a `SetText`, `SetName`, `SetDrawn`, `SetIsland` or `SetPageCode` with the same group, path and kind), a snapshot of
     /// the site is kept first, so one undo step takes back one command.
     pub fn apply(&mut self, command: Command) -> Result<(), EditError> {
+        // Another party comes into a site only by the designer's own command from the window: judged first, before any
+        // other refusal can say anything else.
+        designers_only(&command)?;
         validate(self, &command)?;
         // Who may change what, once the site is handed over; with it off, nothing here refuses.
         crate::roles::allowed(self, &command)?;
@@ -54,6 +57,8 @@ impl Document {
         let was_handed_over = self.site.handover;
         let merge = typing.is_some() && typing == self.typed;
         let before = self.snapshot();
+        let third_before = third_party_count(&self.site);
+        let designer_added = matches!(command, Command::AddThirdParty { designer: true, .. });
         // The rule for drawn elements has one function, in the model. It runs on what the command
         // made, so no command, whatever it carries, can leave a site that a file would refuse.
         // The same for tokens: no command can leave a paint naming a colour the site doesn't have.
@@ -68,7 +73,13 @@ impl Document {
             // doesn't have, a weight out of range, or a font with a colour's id.
             .and_then(|()| type_ok(&self.site).map_err(EditError::from))
             // And for review marks: no command can leave a mark with a bad id or an id used twice on a page.
-            .and_then(|()| review_ok(&self.site).map_err(EditError::Review));
+            .and_then(|()| review_ok(&self.site).map_err(EditError::Review))
+            // And for videos: no command can leave one whose id, title or poster the model refuses.
+            .and_then(|()| video_ok(&self.site).map_err(EditError::Video))
+            // And the one gate: whatever the command is, the site doesn't end up holding more third-party elements than
+            // it did, unless it was the designer's own `AddThirdParty`, which adds exactly one. Removing one is always
+            // allowed.
+            .and_then(|()| third_party_gate(third_before, third_party_count(&self.site), designer_added));
         if let Err(err) = done {
             // Checks run first, so a failure in `perform` should not happen; the one above can, for
             // an element that brings its own drawing. Either way nothing is left half changed.
@@ -85,6 +96,27 @@ impl Document {
         self.changed();
         Ok(())
     }
+}
+
+/// The sentence for a third-party element that came by any road but the designer's confirmation in the window.
+pub(crate) const THIRD_PARTY_IS_THE_WINDOWS: &str = "Third-party features are added in WebCraft's window";
+
+/// Refuses, before anything else is looked at, what only the designer at the window may give: `AddThirdParty` and
+/// `SetVideo` without `designer` (the flag is never read from JSON), and a `SetTag` that would make a video.
+fn designers_only(command: &Command) -> Result<(), EditError> {
+    let refused = match command {
+        Command::AddThirdParty { designer, .. } | Command::SetVideo { designer, .. } => !*designer,
+        Command::SetTag { tag, .. } => matches!(tag, Tag::Video { .. }),
+        _ => false,
+    };
+    if refused { Err(EditError::ThirdParty(THIRD_PARTY_IS_THE_WINDOWS.to_owned())) } else { Ok(()) }
+}
+
+/// `Ok` when a command that took the site from `before` to `after` third-party elements was allowed to: it added none, or it
+/// was the designer's `AddThirdParty` and added one.
+fn third_party_gate(before: usize, after: usize, designer_added: bool) -> Result<(), EditError> {
+    let allowed = if designer_added { after == before.saturating_add(1) } else { after <= before };
+    if allowed { Ok(()) } else { Err(EditError::ThirdParty(THIRD_PARTY_IS_THE_WINDOWS.to_owned())) }
 }
 
 fn typing_of(command: &Command) -> Option<Typing> {
@@ -104,6 +136,17 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         Command::Add { parent, index, .. } => {
             let children = children_of(doc.body()?, parent).ok_or_else(|| missing(parent))?;
             position(*index, children.len())
+        }
+        Command::AddThirdParty { parent, index, element, .. } => {
+            if !matches!(element.tag, Tag::Video { .. }) {
+                return Err(EditError::ThirdParty("Only a video is added as a third-party feature".to_owned()));
+            }
+            let children = children_of(doc.body()?, parent).ok_or_else(|| missing(parent))?;
+            position(*index, children.len())
+        }
+        Command::SetVideo { path, .. } => {
+            let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
+            if matches!(el.tag, Tag::Video { .. }) { Ok(()) } else { Err(EditError::NotAVideo(path.clone())) }
         }
         Command::Delete { path }
         | Command::Duplicate { path }
@@ -296,6 +339,10 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
 /// uses, so it never panics.
 fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
     match command {
+        Command::AddThirdParty { parent, index, element, .. } => return perform(doc, Command::Add { parent, index, element }),
+        Command::SetVideo { path, host, id, title, poster, load, .. } => {
+            doc.element_mut(&path)?.tag = Tag::Video { host, id, title, poster, load };
+        }
         Command::Add { parent, index, mut element } => {
             let free = is_free(doc.body()?, &parent);
             let children = children_of_mut(doc.body_mut()?, &parent).ok_or_else(|| missing(&parent))?;

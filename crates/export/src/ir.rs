@@ -45,6 +45,8 @@ pub struct SiteIr {
     /// The text of that script (`mode.js`), or nothing when the site has no switch. A target writes it as a
     /// file where it keeps its static files, beside the stylesheet.
     pub mode_js: String,
+    /// The text of the poster-first video script (`video.js`), or nothing when no page holds a poster-first video.
+    pub video_js: String,
 }
 
 /// One class's declarations: a property and a value each, in the order the stylesheet writes them.

@@ -82,6 +82,6 @@ function part(name, markup) {\n\
         out.push(file(page.file.clone(), [&head, "<", &layout, ">\n", &own, "</", &layout, ">\n", DOCUMENT_END].concat()));
     }
     out.push(stylesheet(ir, "style.css"));
-    out.extend(super::mode_file(ir, "style.css"));
+    out.extend(super::script_files(ir, "style.css"));
     Ok(out)
 }

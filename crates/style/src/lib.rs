@@ -181,7 +181,7 @@ fn unsize(s: Size, main_axis: bool, is_width: bool, prop: &str) -> Result<Length
 
 /// True for an element the browser never stretches to fill its parent: an image.
 pub fn is_replaced(tag: &Tag) -> bool {
-    matches!(tag, Tag::Img { .. })
+    matches!(tag, Tag::Img { .. } | Tag::Video { load: webcraft_model::VideoLoad::Player, .. })
 }
 
 /// True for a code island.

@@ -74,7 +74,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["src/pages/", &page.slug, ".astro"].concat(), text));
     }
     out.push(stylesheet(ir, "public/style.css"));
-    out.extend(super::mode_file(ir, "public/style.css"));
+    out.extend(super::script_files(ir, "public/style.css"));
     Ok(out)
 }
 

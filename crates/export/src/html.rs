@@ -36,7 +36,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
         files.push(OutFile { path: page.file.clone(), contents: document(head, &body) });
     }
     files.push(OutFile { path: STYLESHEET.to_owned(), contents: ir.stylesheet.clone() });
-    files.extend(crate::targets::mode_file(ir, STYLESHEET));
+    files.extend(crate::targets::script_files(ir, STYLESHEET));
     Ok((files, SiteMap { pages, css: ir.css_map.clone() }))
 }
 
@@ -181,6 +181,8 @@ impl Syntax {
                 "maxlength" => "maxLength",
                 "autocomplete" => "autoComplete",
                 "crossorigin" => "crossOrigin",
+                "allowfullscreen" => "allowFullScreen",
+                "referrerpolicy" => "referrerPolicy",
                 "enctype" => "encType",
                 other => other,
             },
@@ -247,6 +249,9 @@ pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize
     }
     Ok(out.html)
 }
+
+/// The attributes written bare when they have no value.
+const BARE: [&str; 3] = ["hidden", "allowfullscreen", "data-video-play"];
 
 struct Writer {
     html: String,
@@ -351,7 +356,12 @@ impl Writer {
         }
         let inside = self.pre || marked;
         for (name, value) in &el.attrs {
-            let _ = write!(open, " {}=\"{}\"", self.syntax.attr_name(name), self.syntax.escape(value));
+            if value.is_empty() && BARE.contains(&name.as_str()) {
+                // A boolean attribute: its being there is the whole of it (JSX would read `=""` as false).
+                let _ = write!(open, " {}", self.syntax.attr_name(name));
+            } else {
+                let _ = write!(open, " {}=\"{}\"", self.syntax.attr_name(name), self.syntax.escape(value));
+            }
         }
         open.push_str(if el.void { self.syntax.void_end() } else { ">" });
         if let Some((name, value)) = el.attrs.first()

@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Site, code_ok, content_ok, drawing_ok, review_ok, site_handover_ok, site_host_ok, tokens_ok, type_ok};
+use crate::{Site, code_ok, content_ok, drawing_ok, review_ok, site_handover_ok, site_host_ok, tokens_ok, type_ok, video_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
@@ -59,6 +59,8 @@ pub enum FileError {
     BadHost(String),
     /// The site's designer line or handover note can't be used ([`site_handover_ok`]); holds the sentence.
     BadHandover(String),
+    /// A video breaks its rule ([`video_ok`]); holds the sentence.
+    BadVideo(String),
 }
 
 impl fmt::Display for FileError {
@@ -76,6 +78,7 @@ impl fmt::Display for FileError {
             FileError::BadReview(why) => write!(f, "the file has review marks that don't make sense: {why}"),
             FileError::BadHost(why) => write!(f, "the file names a host that can't be used: {why}"),
             FileError::BadHandover(why) => write!(f, "the file's handover details can't be used: {why}"),
+            FileError::BadVideo(why) => write!(f, "the file has a video that can't be used: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -123,5 +126,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     review_ok(&file.site).map_err(|e| FileError::BadReview(e.to_string()))?;
     site_host_ok(&file.site).map_err(|e| FileError::BadHost(e.to_string()))?;
     site_handover_ok(&file.site).map_err(|e| FileError::BadHandover(e.to_string()))?;
+    video_ok(&file.site).map_err(|e| FileError::BadVideo(e.to_string()))?;
     Ok(file.site)
 }

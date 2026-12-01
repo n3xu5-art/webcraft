@@ -90,6 +90,7 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::Th { .. } | Tag::Td => "table cell",
         Tag::Details => "disclosure",
         Tag::Summary => "disclosure label",
+        Tag::Video { .. } => "video",
         Tag::Island { .. } => "piece of code",
     }
 }

@@ -283,6 +283,8 @@ fn old_tag(el: &Element) -> (String, String) {
             };
             return ("img".to_owned(), format!(" src=\"{}\" alt=\"{alt}\"", escape_dq(src)));
         }
+        // This writer is the one the IR replaced, kept to show they agree on the sites the tests build; none holds a video.
+        Tag::Video { .. } => return ("iframe".to_owned(), String::new()),
         Tag::Figure => "figure",
         Tag::Figcaption => "figcaption",
         Tag::Blockquote => "blockquote",

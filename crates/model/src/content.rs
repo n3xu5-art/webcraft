@@ -19,6 +19,9 @@
 //! - **Disclosures:** a `details` starts with exactly one `summary` and then holds what a `section` holds; it has no
 //!   text of its own and can't be inside a link or button (it is interactive). A `summary` goes directly inside a
 //!   `details` and holds text and images (it is the toggle, so no link or button in it). `docs/design.md` §15, WC-17b.
+//! - **Videos** (WC-17c) hold nothing, no text. A video is flow content, so it stands where a `div` may, not in a
+//!   paragraph or heading (the poster-first form is a `figure`, which HTML would pull out of one), and never inside a
+//!   link (it has links and buttons of its own).
 //! - **Landmarks:** one `main` per page, with nothing but the page and `div`s around it (HTML's
 //!   "hierarchically correct" main); no `header` or `footer` inside a `header` or `footer`, at any
 //!   depth.
@@ -67,6 +70,7 @@ enum K {
     Td,
     Details,
     Summary,
+    Video,
     Island,
 }
 
@@ -100,6 +104,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Td => K::Td,
         Tag::Details => K::Details,
         Tag::Summary => K::Summary,
+        Tag::Video { .. } => K::Video,
         Tag::Island { .. } => K::Island,
     }
 }
@@ -134,6 +139,7 @@ fn phrase(k: K) -> &'static str {
         K::Td => "a table cell",
         K::Details => "a details",
         K::Summary => "a summary",
+        K::Video => "a video",
         K::Island => "a piece of code",
     }
 }
@@ -169,6 +175,7 @@ fn word(k: K) -> &'static str {
         K::Td => "td",
         K::Details => "details",
         K::Summary => "summary",
+        K::Video => "video",
         K::Island => "code",
     }
 }
@@ -237,6 +244,8 @@ enum Why {
     InHeaderCell,
     /// A `details` inside a link or button (the nearest one).
     DetailsInInteractive(K),
+    /// A video inside a link (the nearest one).
+    VideoInLink(K),
 }
 
 /// A place in a tree: what an element would sit in. It remembers the parts of its ancestors that
@@ -292,7 +301,7 @@ impl Place {
                 Kids::Images | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
             K::Ul | K::Ol => Kids::Items,
-            K::Img | K::Island => Kids::Nothing,
+            K::Img | K::Video | K::Island => Kids::Nothing,
             K::Table => Kids::Table,
             K::Thead | K::Tbody => Kids::Rows,
             K::Tr => Kids::Cells,
@@ -351,6 +360,11 @@ impl Place {
         {
             return Some(Why::DetailsInInteractive(outer));
         }
+        if c == K::Video
+            && let Some(outer) = self.interactive
+        {
+            return Some(Why::VideoInLink(outer));
+        }
         if c == K::Main
             && let Some(outer) = self.no_main
         {
@@ -402,6 +416,9 @@ impl Place {
             Why::DetailsInInteractive(outer) => {
                 format!("{subject} can't be inside {}: a link or button can't hold a details, which opens and closes itself", phrase(outer))
             }
+            Why::VideoInLink(outer) => {
+                format!("{subject} can't be inside {}: a video has links and buttons of its own, and a link or button can't hold them", phrase(outer))
+            }
             Why::MainIn(outer) => {
                 format!("{subject} can't be inside {}: the main content sits in the page itself, or only in boxes", phrase(outer))
             }
@@ -432,6 +449,7 @@ fn holds(k: K) -> &'static str {
         K::Img => "an image holds nothing",
         K::Summary => "a summary holds only text and images",
         K::Island => "a piece of code holds nothing but its source",
+        K::Video => "a video holds nothing",
         K::Header
         | K::Nav
         | K::Main
@@ -503,7 +521,7 @@ fn order_sentence(parent: K, subject: &str) -> String {
 /// Whether an element with this tag may have text of its own. A list, a table, its header, body
 /// and rows hold only elements, and an image holds nothing.
 pub fn may_have_text(tag: &Tag) -> bool {
-    !matches!(kind(tag), K::Details | K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img | K::Island)
+    !matches!(kind(tag), K::Details | K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img | K::Video | K::Island)
 }
 
 /// Whether text is more than the spaces HTML ignores.

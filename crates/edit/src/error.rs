@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, ReviewError, TokenError, TypeError};
+use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, ReviewError, TokenError, TypeError, VideoError};
 
 use crate::ElementPath;
 
@@ -95,6 +95,13 @@ pub enum EditError {
     Protected(String),
     /// The designer's line or note to the client breaks its rule; holds the sentence.
     Handover(String),
+    /// The command would leave a video that breaks its rule (its id, title or poster).
+    Video(VideoError),
+    /// The command would bring another party into the site, which only the designer, in WebCraft's window, may do;
+    /// holds the sentence.
+    ThirdParty(String),
+    /// `SetVideo` was given an element that is not a video.
+    NotAVideo(ElementPath),
     /// The file could not be read or written.
     File(FileError),
 }
@@ -153,7 +160,9 @@ impl fmt::Display for EditError {
             EditError::Code(err) => write!(f, "{err}"),
             EditError::NotAnIsland(path) => write!(f, "the element at {path:?} is not a piece of code, so it has no source to set"),
             EditError::Review(err) => write!(f, "{err}"),
-            EditError::Protected(why) | EditError::Handover(why) => f.write_str(why),
+            EditError::Protected(why) | EditError::Handover(why) | EditError::ThirdParty(why) => f.write_str(why),
+            EditError::Video(err) => write!(f, "{err}"),
+            EditError::NotAVideo(path) => write!(f, "the element at {path:?} is not a video, so it has no video to set"),
             EditError::File(err) => write!(f, "{err}"),
         }
     }
