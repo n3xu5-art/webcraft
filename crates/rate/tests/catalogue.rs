@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use webcraft_model::file::to_json;
-use webcraft_model::{Alt, Element, Href, Page, Scope, Site, Tag, Theme};
-use webcraft_rate::catalogue::{self, Entry, Kind, Store, catalogue_dir, element_id};
+use webcraft_model::{Alt, Element, Href, Page, Scope, Site, Tag, Theme, VideoHost, VideoLoad};
+use webcraft_rate::catalogue::{self, Entry, Kind, Origin, Store, catalogue_dir, element_id};
 
 const CARD_PHOTO: &str = "photo.svg";
 
@@ -69,6 +69,16 @@ struct Row {
     /// Steps before the common ones: how it is operated and what that must show.
     drive: Vec<String>,
     stores: Vec<Store>,
+    /// A third-party feature: who provides it and what it sends and needs.
+    party: Option<Party>,
+}
+
+/// What a third-party entry says about its provider.
+struct Party {
+    provider: &'static str,
+    origins: Vec<Origin>,
+    csp: Vec<String>,
+    terms: &'static str,
 }
 
 fn steps(lines: &[&str]) -> Vec<String> {
@@ -76,12 +86,30 @@ fn steps(lines: &[&str]) -> Vec<String> {
 }
 
 fn quiet(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>) -> Row {
-    Row { kind: Kind::Element, id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new() }
+    Row { kind: Kind::Element, id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new(), party: None }
 }
 
 /// A widget: a composition Insert places (WC-17b).
 fn widget(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>, drive: Vec<String>) -> Row {
-    Row { kind: Kind::Widget, id, name, pattern, fragment, drive, stores: Vec::new() }
+    Row { kind: Kind::Widget, id, name, pattern, fragment, drive, stores: Vec::new(), party: None }
+}
+
+/// The fixed public video the third-party entries are rated on: one on YouTube's own channel. The fixture's title is
+/// the designer's words, not the video's own.
+const TEST_VIDEO: &str = "YbJOTdZBX1g";
+
+/// What the player's origin receives, as the entries say it. The run lists every origin it sees; this is what each is sent.
+const RECEIVES: &str = "The reader's IP address and the browser's own request headers (its identity and language), and the address of this page up to its first slash (the origin), since the player is asked for with a strict-origin-when-cross-origin referrer policy. The player may also set cookies for its own domain.";
+
+fn party(origins: Vec<Origin>) -> Party {
+    Party { provider: "YouTube", origins, csp: vec!["frame-src https://www.youtube-nocookie.com".to_owned()], terms: "https://www.youtube.com/t/terms" }
+}
+
+/// A third-party feature: what Insert places once the designer has confirmed, and how it is driven.
+fn third_party(id: &'static str, name: &'static str, load: VideoLoad, drive: Vec<String>, origins: Vec<Origin>) -> Row {
+    let poster = (load == VideoLoad::PosterFirst).then(|| "poster.png".to_owned());
+    let video = el(Tag::Video { host: VideoHost::YouTube, id: TEST_VIDEO.into(), title: "A test video from YouTube's own channel".into(), poster, load }, "Video");
+    Row { kind: Kind::ThirdParty, id, name, pattern: None, fragment: vec![video], drive, stores: Vec::new(), party: Some(party(origins)) }
 }
 
 /// A disclosure: a details with its summary and the words it shows when open.
@@ -256,7 +284,36 @@ fn rows() -> Vec<Row> {
             ]
             .concat(),
         ),
+        third_party(
+            "youtube-player",
+            "YouTube video, plain player",
+            VideoLoad::Player,
+            steps(&["expect origin www.youtube-nocookie.com"]),
+            provisional_origins(),
+        ),
+        third_party(
+            "youtube-poster-first",
+            "YouTube video, poster first",
+            VideoLoad::PosterFirst,
+            steps(&[
+                "press Tab",
+                "expect focus \"Watch \u{201c}A test video from YouTube's own channel\u{201d} on YouTube\"",
+                "expect role link",
+                "press Tab",
+                "expect focus \"Play here (loads YouTube)\"",
+                "expect role button",
+                "expect no-origin",
+                "click \"Play here\"",
+                "expect origin www.youtube-nocookie.com",
+            ]),
+            provisional_origins(),
+        ),
     ]
+}
+
+/// The origins the entries list. The first run lists what it sees; this is where they are written from.
+fn provisional_origins() -> Vec<Origin> {
+    vec![Origin { host: "www.youtube-nocookie.com".to_owned(), receives: RECEIVES.to_owned() }]
 }
 
 /// The steps every entry ends with: what the reader's settings change, then the page with scripts off.
@@ -274,11 +331,11 @@ fn files_of(row: &Row) -> [(&'static str, String); 3] {
         kind: row.kind,
         name: row.name.into(),
         pattern: row.pattern.map(Into::into),
-        provider: None,
-        origins: Vec::new(),
+        provider: row.party.as_ref().map(|p| p.provider.to_owned()),
+        origins: row.party.as_ref().map(|p| p.origins.clone()).unwrap_or_default(),
         stores: row.stores.clone(),
-        csp: Vec::new(),
-        terms: None,
+        csp: row.party.as_ref().map(|p| p.csp.clone()).unwrap_or_default(),
+        terms: row.party.as_ref().map(|p| p.terms.to_owned()),
     };
     let mut all = row.drive.clone();
     all.extend(COMMON.iter().map(|s| (*s).to_owned()));
@@ -370,7 +427,12 @@ fn every_entry_loads_with_its_fragment_and_steps_and_its_folder_is_its_id() {
                     loaded.entry.id
                 );
             }
-            Kind::ThirdParty => panic!("{}: third-party entries come in WC-17c", loaded.entry.id),
+            Kind::ThirdParty => {
+                assert_eq!(loaded.fragment.len(), 1, "{} is one element", loaded.entry.id);
+                assert!(matches!(loaded.fragment[0].tag, Tag::Video { .. }), "{}'s fragment is the video it rates", loaded.entry.id);
+                assert_eq!(element_id(&loaded.fragment[0].tag), Some(loaded.entry.id.as_str()), "a video rates as the entry of its form");
+                assert!(loaded.entry.provider.is_some() && loaded.entry.terms.is_some() && !loaded.entry.csp.is_empty() && !loaded.entry.origins.is_empty());
+            }
         }
     }
 }

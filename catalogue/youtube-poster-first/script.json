@@ -1,0 +1,18 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Watch “A test video from YouTube's own channel” on YouTube\"",
+    "expect role link",
+    "press Tab",
+    "expect focus \"Play here (loads YouTube)\"",
+    "expect role button",
+    "expect no-origin",
+    "click \"Play here\"",
+    "expect origin www.youtube-nocookie.com",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

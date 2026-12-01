@@ -1,0 +1,16 @@
+{
+  "id": "youtube-player",
+  "kind": "third-party",
+  "name": "YouTube video, plain player",
+  "provider": "YouTube",
+  "origins": [
+    {
+      "host": "www.youtube-nocookie.com",
+      "receives": "The reader's IP address and the browser's own request headers (its identity and language), and the address of this page up to its first slash (the origin), since the player is asked for with a strict-origin-when-cross-origin referrer policy. The player may also set cookies for its own domain."
+    }
+  ],
+  "csp": [
+    "frame-src https://www.youtube-nocookie.com"
+  ],
+  "terms": "https://www.youtube.com/t/terms"
+}
