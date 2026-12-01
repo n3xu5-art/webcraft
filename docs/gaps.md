@@ -3818,7 +3818,7 @@ files, so they share the folder provider's way of working, under one interface.
 - In the real editor, the reviewer has published through the folder (still working) and one other store against a
   local stand-in (SFTP to `localhost` or a local WebDAV), if one is available on this machine.
 
-### WC-16f2: git pages and deploy APIs · Sonnet (the git stores, the deploy host and the token handling reviewed by the strongest model)
+### WC-16f2: git pages and deploy APIs · Sonnet (the git stores, the deploy host and the token handling reviewed by the strongest model) · **done** (`6124482`; stand-in tests only; the three real checks wait for Nova's go and tokens). **Open points from the first real run:** GitHub's status for a refused non-fast-forward; Netlify's `title` on a file-digest deploy and restore publishing a draft deploy; Forgejo's `permissions.push` for a repository-scoped token. **Follow-ups:** a draft or going live makes 3–4 commits on a branch (one Pages build each), worth folding into one; a draft that fails part-way blocks its number until moved; a Netlify draft is two deploys (review and plain), halving the draft rate
 
 The rest of §14.5's hosts, after WC-16f1:
 - sites served from a git branch: GitHub Pages, and Forgejo or Gitea Pages (Codeberg, or Nova's own Gitea);
