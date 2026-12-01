@@ -90,7 +90,7 @@ fn script(lines: &[&str]) -> Steps {
 /// Runs a probe page and returns every check on it, and what the browser saw.
 fn judge_run(tools: &Tools, files: &[OutFile], steps: &Steps, entry: &Entry, exports: &[TargetExport]) -> (Vec<Check>, Run) {
     let _one = BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let run = drive(tools, &bytes(files), steps).expect("the browser ran");
+    let run = drive(tools, &bytes(files), steps, false).expect("the browser ran");
     let site = clean_site();
     let checks = all_checks(&Facts { entry, steps, site: &site, files, exports, run: Some(&run) });
     (checks, run)
@@ -467,7 +467,7 @@ fn the_ci_step_fails_when_a_fragment_changes_and_passes_after_the_entry_is_rated
     let Some(tools) = tools() else { return };
     let _one = BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let loaded = catalogue::load(&dir).expect("loads");
-    let rated = rate_entry(&tools, &loaded, "test", "2026-12-01").expect("rates");
+    let rated = rate_entry(&tools, &loaded, "test", "2026-12-01", false).expect("rates");
     record::write(&dir.join("rating.json"), &rated.record).expect("writes");
     assert_eq!(recheck(&dir), Vec::<String>::new(), "after the run, the record matches");
 }
@@ -491,7 +491,7 @@ fn a_rating_run_twice_writes_the_same_record() {
     let _one = BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let loaded = catalogue::load(&catalogue_dir().join("heading")).expect("loads");
     let (first, second) =
-        (rate_entry(&tools, &loaded, "one", "2026-12-01").expect("rates"), rate_entry(&tools, &loaded, "two", "2026-12-02").expect("rates"));
+        (rate_entry(&tools, &loaded, "one", "2026-12-01", false).expect("rates"), rate_entry(&tools, &loaded, "two", "2026-12-02", false).expect("rates"));
     assert!(record::same_findings(&first.record, &second.record), "{}\n{}", record::text(&first.record), record::text(&second.record));
     let dir = scratch("twice");
     assert!(record::write(&dir.join("rating.json"), &first.record).expect("writes"));

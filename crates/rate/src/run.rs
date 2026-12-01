@@ -10,10 +10,10 @@ use webcraft_export::Styles;
 use webcraft_export::targets::{Target, export_styled};
 use webcraft_model::{Alt, Element, Href, Tag};
 
-use crate::catalogue::{self, Loaded};
+use crate::catalogue::{self, Kind, Loaded};
 use crate::checks::{self, Axis, Check, Facts, HOSTILE, Letters, TargetExport, Verdict};
 use crate::driver::{ScenarioSpec, Tools};
-use crate::fixture::{self, Fixture};
+use crate::fixture::{self, Fixture, POSTER_PNG};
 use crate::observe::Run;
 use crate::record::{self, Inputs};
 use crate::script::Steps;
@@ -50,6 +50,9 @@ fn hostile(el: &Element) -> Element {
             *to_dark = HOSTILE.to_owned();
             *to_light = HOSTILE.to_owned();
         }
+        // A video's id and poster are the model's own to judge (an id is 11 safe characters, a poster a path of the site's
+        // folder), so the twin has nothing hostile to put there; its title is the designer's words.
+        Tag::Video { title, .. } => *title = HOSTILE.to_owned(),
         _ => {}
     }
     out.children = el.children.iter().map(hostile).collect();
@@ -82,7 +85,9 @@ fn entry_text(loaded: &Loaded) -> Result<(String, String), String> {
 }
 
 fn files_of(f: &Fixture) -> Vec<(String, Vec<u8>)> {
-    f.files.iter().map(|o| (o.path.clone(), o.contents.clone().into_bytes())).collect()
+    let mut files: Vec<(String, Vec<u8>)> = f.files.iter().map(|o| (o.path.clone(), o.contents.clone().into_bytes())).collect();
+    files.push(("poster.png".to_owned(), POSTER_PNG.to_vec()));
+    files
 }
 
 /// Serves `files` three ways (no policy, n3xu5's page CSP, and that policy with `script-src 'none'`), drives
@@ -92,7 +97,7 @@ fn files_of(f: &Fixture) -> Vec<(String, Vec<u8>)> {
 /// - `csp`: the same steps under n3xu5's page CSP, for the security ladder;
 /// - `noscript`: the page with the browser's scripts off, and the steps after `scripts off` (only when the script has them);
 /// - `shield`: the page under `script-src 'none'`, and the same steps.
-pub fn drive(tools: &Tools, files: &[(String, Vec<u8>)], steps: &Steps) -> Result<Run, String> {
+pub fn drive(tools: &Tools, files: &[(String, Vec<u8>)], steps: &Steps, network: bool) -> Result<Run, String> {
     // Three servers, one fixture: with no policy (how the accessibility ladder reads the page, so that what
     // a policy blocks counts on the security ladder and not twice), with n3xu5's page CSP, and with the
     // same policy and script-src 'none'.
@@ -148,11 +153,20 @@ pub fn drive(tools: &Tools, files: &[(String, Vec<u8>)], steps: &Steps) -> Resul
         steps: tail.map(<[_]>::to_vec).unwrap_or_default(),
         keep_going: false,
     });
-    tools.run(&scenarios)
+    tools.run(&scenarios, network)
 }
 
-/// Rates one entry in the browser. `commit` and `date` go in the record.
-pub fn rate_entry(tools: &Tools, loaded: &Loaded, commit: &str, date: &str) -> Result<Rated, String> {
+/// Rates one entry in the browser. `commit` and `date` go in the record. `third_party` says that the run may contact
+/// the entry's provider (`cargo xtask rate --third-party`): it is allowed for a third-party entry and for nothing else,
+/// and a third-party entry is rated no other way, so the only run that can reach another origin is the one that asked to.
+pub fn rate_entry(tools: &Tools, loaded: &Loaded, commit: &str, date: &str, third_party: bool) -> Result<Rated, String> {
+    match (loaded.entry.kind, third_party) {
+        (Kind::ThirdParty, false) => {
+            return Err("it is a third-party feature, which is rated only by `cargo xtask rate --third-party`".to_owned());
+        }
+        (Kind::Element | Kind::Widget, true) => return Err("`--third-party` rates third-party features only".to_owned()),
+        _ => {}
+    }
     let prepared = prepare(loaded)?;
     let files = files_of(&prepared.fixture);
     // To look at what is rated: WEBCRAFT_RATE_DUMP=folder writes the fixture's files to folder/<id>/.
@@ -163,7 +177,7 @@ pub fn rate_entry(tools: &Tools, loaded: &Loaded, commit: &str, date: &str) -> R
             std::fs::write(dir.join(path), bytes).map_err(|e| format!("{path}: {e}"))?;
         }
     }
-    let run = drive(tools, &files, &loaded.steps)?;
+    let run = drive(tools, &files, &loaded.steps, third_party)?;
     let facts = Facts {
         entry: &loaded.entry,
         steps: &loaded.steps,

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use webcraft_rate::catalogue::{self, catalogue_dir};
+use webcraft_rate::catalogue::{self, Kind, catalogue_dir};
 use webcraft_rate::driver::Tools;
 use webcraft_rate::record;
 use webcraft_rate::run::{rate_entry, recheck};
@@ -22,7 +22,7 @@ fn main() -> ExitCode {
         Some("ci") => ci(),
         Some("rate") => rate(&args.collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: cargo xtask ci | cargo xtask rate [id…]");
+            eprintln!("usage: cargo xtask ci | cargo xtask rate [--third-party] [id…]");
             ExitCode::from(2)
         }
     }
@@ -82,7 +82,17 @@ fn commit(root: &Path) -> String {
     if dirty { format!("{head}+dirty") } else { head }
 }
 
-fn rate(ids: &[String]) -> ExitCode {
+/// `cargo xtask rate [--third-party] [id…]`. Without the flag the run contacts nothing but `127.0.0.1` (the browser can't
+/// resolve another name) and rates every entry that isn't a third-party feature, or the ones named. With it, the run may
+/// contact the provider of each third-party entry named (every one when none is named), from its own empty browser
+/// profile; it is the only command that does.
+fn rate(args: &[String]) -> ExitCode {
+    let third_party = args.iter().any(|a| a == "--third-party");
+    let ids: Vec<String> = args.iter().filter(|a| *a != "--third-party").cloned().collect();
+    if let Some(flag) = ids.iter().find(|a| a.starts_with('-')) {
+        eprintln!("xtask: unknown option {flag:?}");
+        return ExitCode::from(2);
+    }
     let tools = match Tools::find() {
         Ok(t) => t,
         Err(why) => {
@@ -98,8 +108,9 @@ fn rate(ids: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let of_kind = |dir: &PathBuf| catalogue::load(dir).is_ok_and(|l| (l.entry.kind == Kind::ThirdParty) == third_party);
     let chosen: Vec<PathBuf> = if ids.is_empty() {
-        folders
+        folders.into_iter().filter(of_kind).collect()
     } else {
         let mut out = Vec::new();
         for id in ids {
@@ -125,7 +136,7 @@ fn rate(ids: &[String]) -> ExitCode {
                 continue;
             }
         };
-        match rate_entry(&tools, &loaded, &head, &date) {
+        match rate_entry(&tools, &loaded, &head, &date, third_party) {
             Ok(rated) => match record::write(&dir.join("rating.json"), &rated.record) {
                 Ok(wrote) => eprintln!("xtask: {:<16} {}{}", loaded.entry.id, rated.code, if wrote { "" } else { " (unchanged)" }),
                 Err(e) => {

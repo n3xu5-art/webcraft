@@ -104,21 +104,35 @@ impl Tools {
         Ok(Tools { dir })
     }
 
-    /// Runs `scenarios` in one browser and returns what it saw.
-    pub fn run(&self, scenarios: &[ScenarioSpec]) -> Result<Run, String> {
+    /// Runs `scenarios` in one browser and returns what it saw. With `network` off the browser can resolve nothing but
+    /// `127.0.0.1` (every other name fails to resolve), so a rating run can't contact anyone by accident; only
+    /// `cargo xtask rate --third-party` turns it on, for an entry that is a third-party feature.
+    ///
+    /// Two variables, for the one who runs it by hand: `WEBCRAFT_RATE_SAVE_RAW=file` keeps what the driver wrote, and
+    /// `WEBCRAFT_RATE_FROM_RAW=file` reads such a file instead of starting a browser, so an entry can be judged again,
+    /// offline, from what a run saw.
+    pub fn run(&self, scenarios: &[ScenarioSpec], network: bool) -> Result<Run, String> {
+        if let Some(raw) = std::env::var_os("WEBCRAFT_RATE_FROM_RAW") {
+            let text = std::fs::read_to_string(&raw).map_err(|e| format!("{}: {e}", Path::new(&raw).display()))?;
+            return serde_json::from_str(&text).map_err(|e| format!("{}: not what the driver writes: {e}", Path::new(&raw).display()));
+        }
         let stamp = format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let (spec_path, out_path) = (self.dir.join(format!("spec-{stamp}.json")), self.dir.join(format!("out-{stamp}.json")));
         let driver_path = self.dir.join("driver.mjs");
         if std::fs::read_to_string(&driver_path).ok().as_deref() != Some(DRIVER) {
             std::fs::write(&driver_path, DRIVER).map_err(|e| format!("{}: {e}", driver_path.display()))?;
         }
-        let spec = json!({ "chromium": CHROMIUM, "scenarios": scenarios.iter().map(scenario_json).collect::<Vec<_>>() });
+        let spec = json!({ "chromium": CHROMIUM, "network": network, "scenarios": scenarios.iter().map(scenario_json).collect::<Vec<_>>() });
         std::fs::write(&spec_path, spec.to_string()).map_err(|e| format!("{}: {e}", spec_path.display()))?;
         let result = self.spawn(&driver_path, &spec_path, &out_path);
         let text = result.and_then(|()| std::fs::read_to_string(&out_path).map_err(|e| format!("the driver wrote no result: {e}")));
         let _ = std::fs::remove_file(&spec_path);
         let _ = std::fs::remove_file(&out_path);
-        serde_json::from_str(&text?).map_err(|e| format!("the driver's result isn't what was expected: {e}"))
+        let text = text?;
+        if let Some(keep) = std::env::var_os("WEBCRAFT_RATE_SAVE_RAW") {
+            std::fs::write(&keep, &text).map_err(|e| format!("{}: {e}", Path::new(&keep).display()))?;
+        }
+        serde_json::from_str(&text).map_err(|e| format!("the driver's result isn't what was expected: {e}"))
     }
 
     fn spawn(&self, driver: &Path, spec: &Path, out: &Path) -> Result<(), String> {

@@ -245,7 +245,7 @@ async function run() {
   const profile = mkdtempSync(join(tmpdir(), "webcraft-rate-"));
   const browser = await puppeteer.launch({
     executablePath: spec.chromium, headless: true, userDataDir: profile,
-    args: ["--no-sandbox", "--disable-gpu", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-sync", "--no-pings", "--no-first-run", "--no-default-browser-check", "--metrics-recording-only"],
+    args: [...(spec.network ? [] : ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]), "--no-sandbox", "--disable-gpu", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-sync", "--no-pings", "--no-first-run", "--no-default-browser-check", "--metrics-recording-only"],
   });
   const result = { browser: await browser.version(), scenarios: [] };
   try {
