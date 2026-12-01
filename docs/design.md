@@ -1161,7 +1161,7 @@ command against the roles of what it changes before changing anything (`crates/e
 
 16a first, since everything stands on the marks and the roles. Each brief is written when the one before lands.
 
-## 15. Rated building blocks (WC-17, designed 2026-11-30, the notation provisional)
+## 15. Rated building blocks (WC-17, designed 2026-11-30, the notation decided 2026-12-01)
 
 **Nova's words (11-30):** *"We do want standardized widgets/functions/related tests/third party features with
 noted security/accessibility scores based on n3xu5 standards (which we've previously determined are expressed
@@ -1173,8 +1173,8 @@ similar to Ingress Protection standards)."*
   `standards/`, `checks/`, `governance/`, `reports/`), `~/DevOps/STANDARDS.md`, n3xu5-rs `docs/` and this file
   were searched on 11-30 for "ingress protection", "IP rating", "IP code", "IEC 60529", "rating", "score" and
   "notation". None says that n3xu5's standards are expressed as IP-style codes. The notation below is therefore
-  **new and provisional** until Nova confirms it or points to where it was decided; if she does, that decision
-  wins and this section changes to match it.
+  **new**. It was provisional until 2026-12-01, when Nova handed engineering and standards decisions to the
+  agents, and it is now decided (§15.7). If an earlier decision turns up, the two are reconciled here by amendment.
 - **What it stands on:**
   - **Accessibility:** the Vault's `standards/accessibility.md` (n3xu5.accessibility 0.2.0, rules AX-01 to
     AX-20, WCAG 2.1 AA required and 2.2 AA where it costs nothing), enforced by `checks/check_accessibility.py`;
@@ -1370,17 +1370,19 @@ decides.*
 - So the rating shows, honestly, that the poster-first version protects the reader's privacy and does nothing
   for the player's accessibility, which isn't WebCraft's to fix.
 
-### 15.7 Proposals for Nova (not edits)
+### 15.7 Decided, and what follows
 
-- **Confirm the notation:** the prefix `AS`, the two ladders, the four letters. Or point to where the IP-style
-  form was decided before, and this changes to match.
-- **A Vault standard for web security** (`n3xu5.web-security`, rules `WS-01` onward, one per S-level check
-  above), so the S digit rests on a written standard as the A digit does, with its check in `00-core/checks/`.
-  Until then the S digit cites n3xu5's code and design documents.
-- **Floors per protection mode:** a Shielded space accepts only S4 entries; Private, S2 and up; Public, any rated
-  entry. WebCraft would warn when a site's rating is below its host's floor.
-- **A rating line in `standards-system.md`:** that a standard may publish a rating ladder whose every level is a
-  check, so other Craft apps can rate their own building blocks the same way.
+- **The notation is decided** (2026-12-01): the prefix `AS`, the two ladders (A 0–5, S 0–4), `X` for not rated,
+  and the letters `J`, `T`, `D`, `M`. WC-17a and WC-17b built and rated by it. It changes only by an amendment
+  here, with the records re-rated.
+- **Follow-ups, the agents' to do** (they are standards work, not wants):
+  - **A Vault standard for web security** (`n3xu5.web-security`, rules `WS-01` onward, one per S-level check
+    above), so the S digit rests on a written standard as the A digit does, with its check in `00-core/checks/`.
+    Until then the S digit cites n3xu5's code and design documents.
+  - **Floors per protection mode:** a Shielded space accepts only S4 entries; Private, S2 and up; Public, any
+    rated entry. WebCraft would warn when a site's rating is below its host's floor.
+  - **A rating line in `standards-system.md`:** that a standard may publish a rating ladder whose every level is
+    a check, so other Craft apps can rate their own building blocks the same way.
 
 ### 15.7a As built (WC-17b, 2026-12-01)
 

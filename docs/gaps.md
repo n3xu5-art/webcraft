@@ -4027,7 +4027,7 @@ RS-123.
   - asked to make it live, approved it on the local n3xu5 page, and seen WebCraft report it;
   - put the earlier version back the same way.
 
-### WC-17: rated building blocks · designed (`docs/design.md` §15; the notation provisional until Nova confirms it)
+### WC-17: rated building blocks · designed (`docs/design.md` §15; the notation decided 2026-12-01)
 
 A catalogue of standard elements, widgets and third-party features, each carrying an accessibility and security
 rating written like an IP code (`AS42-JD`), decided only by checks a machine runs, and the tests that prove it.
@@ -4117,7 +4117,7 @@ this brief doesn't repeat them.
   the checks that made them: the switch's, and one that fails a level.
 - The queue row says which elements reached which codes, and which checks came back `undecided` most often.
 
-### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (the new tags, the `entry` field, the structural signature and the plain-element rule reviewed line by line by the strongest model; the reviewer uses Insert → Widget… by keyboard in the real editor)
+### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (the new tags, the `entry` field, the structural signature and the plain-element rule reviewed line by line by the strongest model; the reviewer uses Insert → Widget… by keyboard in the real editor) · **done** (`caba56d`; the three widgets and `details`/`summary` rate AS54 after review taught the live-region check the disclosure and article patterns; Insert → Widget… covered by kittests, not yet driven in a real window)
 
 WC-17a rated every element. This brief adds the first widgets, and shows ratings where a designer or an agent
 picks something: `docs/design.md` §15.4 (amended 12-01: the structural signature and how plain elements rate) and
