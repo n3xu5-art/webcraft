@@ -1,0 +1,352 @@
+{
+  "accessibility": 5,
+  "browser": "Chrome/156.0.8078.79",
+  "checks": [
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-check",
+      "level": 1,
+      "result": "pass",
+      "sentence": "WebCraft's check reports nothing for the fixture page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-08",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-08",
+      "sentence": "AX-08 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-09",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-09",
+      "sentence": "AX-09 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-10",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-10",
+      "sentence": "AX-10 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-11",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-11",
+      "sentence": "AX-11 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-12",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-12",
+      "sentence": "AX-12 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-13",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-13",
+      "sentence": "AX-13 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-14",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-14",
+      "sentence": "AX-14 holds in the model and in the exported page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a1-ax-17",
+      "level": 1,
+      "result": "pass",
+      "rule": "AX-17",
+      "sentence": "AX-17 holds in the model and in the exported page"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s1-escaped",
+      "level": 1,
+      "result": "pass",
+      "sentence": "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in 52 file(s) of 11 target(s); the entry has no field a reader types into"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s1-no-inline-handlers",
+      "level": 1,
+      "result": "pass",
+      "sentence": "no inline event handler and no javascript: address in the fixture or in any target's export"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s1-integrity",
+      "level": 1,
+      "result": "pass",
+      "sentence": "no script comes from another origin"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a2-text-contrast",
+      "level": 2,
+      "result": "pass",
+      "rule": "AX-03",
+      "sentence": "12 pieces of text in light and dark mode, in every state the script reaches, are at 4.5:1, or 3:1 when large, from computed styles"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a2-boundaries",
+      "level": 2,
+      "result": "pass",
+      "rule": "AX-05",
+      "sentence": "0 drawn control edge(s) in light and dark mode are at 3:1 or more; a control with no edge drawn is named by its text"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-reachable",
+      "level": 3,
+      "result": "pass",
+      "rule": "AX-15",
+      "sentence": "nothing on the page is operable, so there is nothing to reach"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-tab-order",
+      "level": 3,
+      "result": "pass",
+      "rule": "AX-15",
+      "sentence": "Tab goes down the page, never back up, in light and dark mode"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-focus-visible",
+      "level": 3,
+      "result": "pass",
+      "rule": "AX-16",
+      "sentence": "nothing is operable, so nothing needs a focus indicator"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-no-trap",
+      "level": 3,
+      "result": "pass",
+      "sentence": "Tab moves on from every control and leaves the page"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-script-keys",
+      "level": 3,
+      "result": "pass",
+      "sentence": "every key and click step ran, and 0 focus or origin assertion(s) held"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-reduced-motion",
+      "level": 3,
+      "result": "pass",
+      "rule": "AX-18",
+      "sentence": "with reduced motion asked for, no animation or transition is running or declared"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a3-no-script",
+      "level": 3,
+      "result": "pass",
+      "rule": "AX-20",
+      "sentence": "with scripts off, every operable control still works by itself, or is hidden (0 hidden), and the steps after `scripts off` held"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a4-names",
+      "level": 4,
+      "result": "pass",
+      "sentence": "nothing on the page is operable, so no control needs a name"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a4-script-tree",
+      "level": 4,
+      "result": "pass",
+      "sentence": "0 role, name or state step(s) read from the accessibility tree held"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a4-live-region",
+      "level": 4,
+      "result": "pass",
+      "sentence": "the figure pattern announces nothing away from focus, so none asks for a live region"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a4-reflow",
+      "level": 4,
+      "result": "pass",
+      "sentence": "at 320 CSS px the page is 320 px wide in a 320 px window: nothing scrolls sideways"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a4-text-zoom",
+      "level": 4,
+      "result": "pass",
+      "sentence": "at 200 % text size nothing is clipped"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a5-target-size",
+      "level": 5,
+      "result": "pass",
+      "rule": "AX-23",
+      "sentence": "nothing is operable"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a5-focus-not-hidden",
+      "level": 5,
+      "result": "pass",
+      "rule": "AX-21",
+      "sentence": "a focused control is never covered, wherever the page is scrolled to, including under the sticky top bar"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a5-drag",
+      "level": 5,
+      "result": "pass",
+      "rule": "AX-22",
+      "sentence": "nothing on the page is dragged or slid, so no drag needs another way"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a5-forced-colours",
+      "level": 5,
+      "result": "pass",
+      "sentence": "under forced colours every focus stop shows an indicator and every control keeps its edge at 3:1"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a5-not-colour-alone",
+      "level": 5,
+      "result": "pass",
+      "rule": "AX-19",
+      "sentence": "0 state change(s) in the script each change something besides colour, or no colour at all"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s1-origins-declared",
+      "level": 1,
+      "result": "pass",
+      "sentence": "in every page and state the browser contacted only the page's own origin"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s2-quiet-until-acted",
+      "level": 2,
+      "result": "pass",
+      "sentence": "until the reader acts, the browser contacts only the page's own origin, and no cookie is set for another domain"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s2-names-destination",
+      "level": 2,
+      "result": "pass",
+      "sentence": "the entry sends the reader nowhere else, so no text has to say where it goes"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s3-csp-clean",
+      "level": 3,
+      "result": "pass",
+      "sentence": "served with n3xu5's page CSP unchanged, the page and every state the script reaches caused no violation"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s3-same-origin",
+      "level": 3,
+      "result": "pass",
+      "sentence": "in every page and state the browser contacts only the page's own origin"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s3-storage-listed",
+      "level": 3,
+      "result": "pass",
+      "sentence": "nothing is stored on the reader's device in any state"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s4-works-without-script",
+      "level": 4,
+      "result": "pass",
+      "sentence": "served with script-src 'none', every operable control is there and works by itself, and the steps after `scripts off` held"
+    },
+    {
+      "axis": "S",
+      "counted": true,
+      "id": "s4-stores-nothing",
+      "level": 4,
+      "result": "pass",
+      "sentence": "with script-src 'none' nothing is stored on the reader's device"
+    }
+  ],
+  "code": "AS54",
+  "commit": "823d7d3da414+dirty",
+  "date": "2026-12-01",
+  "entryHash": "83927e5d01ec737e7c99a6a77e1b7f51126f3f6cbf381c5f19024b333c8a0bbf",
+  "hash": "50fbed8480eb411445a68cd825e58db63139495aaa8260dca5cfe37252c88a50",
+  "letters": "",
+  "manual": [],
+  "origins": [],
+  "scriptHash": "237d19fb680adab494660175438809b1118ca92219a959ccc7379ef6446b4fb6",
+  "security": 4,
+  "stoppedBy": {
+    "accessibility": null,
+    "security": null
+  },
+  "storage": []
+}
