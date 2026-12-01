@@ -680,3 +680,37 @@ fn add_page_with_bad_code_is_refused() {
     };
     assert!(matches!(refused(&mut doc, Command::AddPage { index: 2, page }), EditError::Code(_)));
 }
+
+// ---- WC-17b: a details and its summary ----
+
+fn disclosure() -> Element {
+    Element::new(Tag::Details, "Question")
+        .with_children(vec![Element::new(Tag::Summary, "Label").with_text("When?"), Element::new(Tag::P, "Answer").with_text("At nine.")])
+}
+
+#[test]
+fn a_details_is_added_with_its_summary_and_not_without_one() {
+    let mut doc = Document::new(site());
+    let mut added = Document::new(site());
+    added.apply(Command::Add { parent: vec![0], index: 0, element: disclosure() }).expect("a details with its summary is added");
+    let why = refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: Element::new(Tag::Details, "Bare") }).to_string();
+    assert!(why.contains("doesn't start with a summary"), "{why}");
+    let why = refused(&mut doc, Command::Add { parent: vec![0], index: 0, element: Element::new(Tag::Summary, "Loose").with_text("x") }).to_string();
+    assert!(why.contains("a summary goes directly inside a details"), "{why}");
+}
+
+#[test]
+fn the_summary_cannot_be_deleted_moved_or_retagged_away_from_the_start_of_its_details() {
+    let mut with = site();
+    with.pages[0].body[0].children.insert(0, disclosure());
+    let mut doc = Document::new(with);
+    let why = refused(&mut doc, Command::Delete { path: vec![0, 0, 0] }).to_string();
+    assert!(why.contains("doesn't start with a summary"), "{why}");
+    let why = refused(&mut doc, Command::Move { path: vec![0, 0, 0], parent: vec![0], index: 0 }).to_string();
+    assert!(why.contains("a summary goes directly inside a details"), "{why}");
+    let why = refused(&mut doc, Command::SetTag { path: vec![0, 0, 0], tag: Tag::P }).to_string();
+    assert!(why.contains("doesn't start with a summary"), "{why}");
+    // The paragraph can't come before it either.
+    let why = refused(&mut doc, Command::Move { path: vec![0, 0, 1], parent: vec![0, 0], index: 0 }).to_string();
+    assert!(why.contains("doesn't start with a summary"), "{why}");
+}

@@ -12,6 +12,7 @@
 //!   own parent) outside that parent is left out, and what it holds stays in its place;
 //! - except that an element in a list or a table row that isn't an item or a cell is first wrapped
 //!   in a new `li` or `td`, so the list or row stays whole;
+//! - a `details` that came without its first `summary` is given one;
 //! - text on an element that holds none is left out; text of an element left out goes to what it
 //!   was in, or into a new paragraph there, so it isn't lost.
 //!
@@ -75,7 +76,18 @@ pub(crate) fn enforce(file: &str, roots: Vec<Element>, report: &mut Report) -> V
             }
             Work::Enter(el, path) => (*el, path),
         };
-        let kids = std::mem::take(&mut el.children);
+        let mut kids = std::mem::take(&mut el.children);
+        // A details starts with its summary, the label a reader sees; one that came without gets one, so what it
+        // holds stays in it rather than being moved out.
+        if el.tag == Tag::Details && kids.first().map(|k| &k.tag) != Some(&Tag::Summary) {
+            report.add(
+                file,
+                &path,
+                format!("{} has no summary", describe(&el)),
+                "a details starts with its summary, the label a reader sees. One was added, called \"Details\"; give it the words you want.".to_owned(),
+            );
+            kids.insert(0, Element::new(Tag::Summary, "").with_text("Details"));
+        }
         let mut said = false;
         // Find where it goes: here, or after closing what can't hold it; or nowhere (left out).
         let keep = loop {

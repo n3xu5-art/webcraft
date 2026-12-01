@@ -154,7 +154,7 @@ impl Answers {
         let mut trial = Trial::new(site, page, selection);
         let slug = site.pages.get(page).map(|p| p.slug.clone()).unwrap_or_default();
         let entries = tags::all(&slug);
-        let inserts = entries.iter().map(|(label, tag)| trial.place(&Element::new(tag.clone(), *label)).map(|(_, at)| at)).collect();
+        let inserts = entries.iter().map(|(label, tag)| trial.place(&tags::fresh(label, tag.clone())).map(|(_, at)| at)).collect();
         let island = Element::new(Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() }, tags::island_name());
         let island = Some(trial.place(&island).map(|(_, at)| at));
         let mut answers = Answers { inserts, island, ..Answers::default() };

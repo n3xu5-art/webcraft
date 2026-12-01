@@ -524,6 +524,8 @@ impl PageBuild<'_> {
                 return Ok(("th", vec![("scope".to_owned(), scope.to_owned())]));
             }
             Tag::Td => "td",
+            Tag::Details => "details",
+            Tag::Summary => "summary",
             // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
             Tag::Island { .. } => "code",
         };
@@ -940,6 +942,8 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Tr => "row",
         Tag::Th { .. } => "heading-cell",
         Tag::Td => "cell",
+        Tag::Details => "details",
+        Tag::Summary => "summary",
         Tag::Island { .. } => "code",
     }
 }

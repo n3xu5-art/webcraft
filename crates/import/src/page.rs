@@ -254,6 +254,8 @@ fn tag_of(name: &str) -> Option<Tag> {
         "tbody" => Tag::Tbody,
         "tr" => Tag::Tr,
         "td" => Tag::Td,
+        "details" => Tag::Details,
+        "summary" => Tag::Summary,
         _ => return None,
     })
 }

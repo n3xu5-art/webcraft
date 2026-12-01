@@ -299,6 +299,8 @@ fn old_tag(el: &Element) -> (String, String) {
             return ("th".to_owned(), format!(" scope=\"{scope}\""));
         }
         Tag::Td => "td",
+        Tag::Details => "details",
+        Tag::Summary => "summary",
         Tag::Island { .. } => "code",
     };
     (name.to_owned(), String::new())

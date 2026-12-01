@@ -1,7 +1,7 @@
 //! The tags a person can choose, in plain words: the list behind both the Insert menu and the
 //! Tag box of the properties. One list, so the two never disagree.
 
-use webcraft_model::{Alt, Href, IslandSyntax, Scope, Tag};
+use webcraft_model::{Alt, Element, Href, IslandSyntax, Scope, Tag};
 
 use crate::tr;
 
@@ -42,7 +42,19 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Table row"), Tag::Tr),
         (tr("Header cell"), Tag::Th { scope: Scope::Col }),
         (tr("Cell"), Tag::Td),
+        (tr("Disclosure"), Tag::Details),
+        (tr("Disclosure label"), Tag::Summary),
     ]
+}
+
+/// The element Insert places for an entry of [`all`]: named after it, and a disclosure with the label it must
+/// start with (a `details` without one is refused), so the label is there to be typed over.
+pub fn fresh(label: &str, tag: Tag) -> Element {
+    let mut element = Element::new(tag, label);
+    if element.tag == Tag::Details {
+        element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details")));
+    }
+    element
 }
 
 /// Whether two tags are the same kind of element: the same variant, and for a heading the same

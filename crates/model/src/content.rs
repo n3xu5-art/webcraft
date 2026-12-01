@@ -16,6 +16,9 @@
 //!   sits directly in the parent its name says; a `caption` holds no `table` at any depth; a `th`
 //!   holds no `header`, `footer`, `section`, `article`, `aside`, `nav` or heading at any depth.
 //! - **Figures:** a `figcaption` sits directly in a `figure`, at most one, first or last.
+//! - **Disclosures:** a `details` starts with exactly one `summary` and then holds what a `section` holds; it has no
+//!   text of its own and can't be inside a link or button (it is interactive). A `summary` goes directly inside a
+//!   `details` and holds text and images (it is the toggle, so no link or button in it). `docs/design.md` §15, WC-17b.
 //! - **Landmarks:** one `main` per page, with nothing but the page and `div`s around it (HTML's
 //!   "hierarchically correct" main); no `header` or `footer` inside a `header` or `footer`, at any
 //!   depth.
@@ -62,6 +65,8 @@ enum K {
     Tr,
     Th,
     Td,
+    Details,
+    Summary,
     Island,
 }
 
@@ -93,6 +98,8 @@ fn kind(tag: &Tag) -> K {
         Tag::Tr => K::Tr,
         Tag::Th { .. } => K::Th,
         Tag::Td => K::Td,
+        Tag::Details => K::Details,
+        Tag::Summary => K::Summary,
         Tag::Island { .. } => K::Island,
     }
 }
@@ -125,6 +132,8 @@ fn phrase(k: K) -> &'static str {
         K::Tr => "a table row",
         K::Th => "a table header cell",
         K::Td => "a table cell",
+        K::Details => "a details",
+        K::Summary => "a summary",
         K::Island => "a piece of code",
     }
 }
@@ -158,6 +167,8 @@ fn word(k: K) -> &'static str {
         K::Tr => "tr",
         K::Th => "th",
         K::Td => "td",
+        K::Details => "details",
+        K::Summary => "summary",
         K::Island => "code",
     }
 }
@@ -179,7 +190,7 @@ fn subject(name: &str, k: K) -> String {
 
 /// Flow content, as far as the model goes: everything but the parts that need their own parent.
 fn is_flow(k: K) -> bool {
-    !matches!(k, K::Li | K::Figcaption | K::Caption | K::Thead | K::Tbody | K::Tr | K::Th | K::Td)
+    !matches!(k, K::Li | K::Figcaption | K::Caption | K::Summary | K::Thead | K::Tbody | K::Tr | K::Th | K::Td)
 }
 
 fn is_phrasing(k: K) -> bool {
@@ -197,6 +208,8 @@ enum Kids {
     Phrasing,
     /// Images only (a button: a link or button in it is refused here, with the sentence for it).
     Images,
+    /// A summary first, then any flow element.
+    Disclosure,
     /// List items.
     Items,
     /// A caption, a header, bodies or rows.
@@ -222,6 +235,8 @@ enum Why {
     InHeaderFooter(K),
     TableInCaption,
     InHeaderCell,
+    /// A `details` inside a link or button (the nearest one).
+    DetailsInInteractive(K),
 }
 
 /// A place in a tree: what an element would sit in. It remembers the parts of its ancestors that
@@ -266,11 +281,13 @@ impl Place {
             }
             K::Figcaption | K::Caption => Kids::Flow,
             K::Figure => Kids::Figure,
+            K::Details => Kids::Disclosure,
+            K::Summary => Kids::Images,
             K::Heading | K::P => Kids::Phrasing,
             K::Button => Kids::Images,
             // A link holds what the element it sits in holds, but never a part that needs its own parent.
             K::A => match self.kids {
-                Kids::Flow | Kids::Figure => Kids::Flow,
+                Kids::Flow | Kids::Figure | Kids::Disclosure => Kids::Flow,
                 Kids::Phrasing => Kids::Phrasing,
                 Kids::Images | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
@@ -311,6 +328,7 @@ impl Place {
         let direct = match self.kids {
             Kids::Flow => is_flow(c),
             Kids::Figure => is_flow(c) || c == K::Figcaption,
+            Kids::Disclosure => is_flow(c) || c == K::Summary,
             // Code stands wherever an element does: what it makes is not for WebCraft to check.
             Kids::Phrasing => is_phrasing(c) || c == K::Island,
             Kids::Images => c == K::Img || c == K::Island,
@@ -327,6 +345,11 @@ impl Place {
             && let Some(outer) = self.interactive
         {
             return Some(Why::Interactive(outer));
+        }
+        if c == K::Details
+            && let Some(outer) = self.interactive
+        {
+            return Some(Why::DetailsInInteractive(outer));
         }
         if c == K::Main
             && let Some(outer) = self.no_main
@@ -368,12 +391,16 @@ impl Place {
                     K::Tbody => "a table body goes directly inside a table",
                     K::Tr => "a table row goes inside a table, a table header or a table body",
                     K::Th | K::Td => "a table cell goes directly inside a table row",
+                    K::Summary => "a summary goes directly inside a details",
                     _ => self.holder.map_or("the page body holds only what a page holds", holds),
                 };
                 format!("{subject} can't be inside {}: {rule}", self.name())
             }
             Why::Interactive(outer) => {
                 format!("{subject} can't be inside {}: a link or button can't hold another link or button", phrase(outer))
+            }
+            Why::DetailsInInteractive(outer) => {
+                format!("{subject} can't be inside {}: a link or button can't hold a details, which opens and closes itself", phrase(outer))
             }
             Why::MainIn(outer) => {
                 format!("{subject} can't be inside {}: the main content sits in the page itself, or only in boxes", phrase(outer))
@@ -403,6 +430,7 @@ fn holds(k: K) -> &'static str {
         K::Tbody => "a table body holds only table rows",
         K::Tr => "a table row holds only table cells",
         K::Img => "an image holds nothing",
+        K::Summary => "a summary holds only text and images",
         K::Island => "a piece of code holds nothing but its source",
         K::Header
         | K::Nav
@@ -417,6 +445,7 @@ fn holds(k: K) -> &'static str {
         | K::Figure
         | K::Figcaption
         | K::Blockquote
+        | K::Details
         | K::Caption
         | K::Th
         | K::Td => "it doesn't hold this",
@@ -453,6 +482,8 @@ fn out_of_order(parent: Option<K>, before: &[Element], child: K) -> bool {
         (Some(K::Table), K::Thead) => matches!(last, Some(K::Thead | K::Tbody | K::Tr)),
         (Some(K::Table), K::Tbody) => last == Some(K::Tr),
         (Some(K::Table), K::Tr) => last == Some(K::Tbody),
+        (Some(K::Details), K::Summary) => !before.is_empty(),
+        (Some(K::Details), _) => before.is_empty(),
         (Some(K::Figure), K::Figcaption) => last == Some(K::Figcaption) || before.first().map(|e| kind(&e.tag)) == Some(K::Figcaption),
         (Some(K::Figure), _) => last == Some(K::Figcaption) && before.len() > 1,
         _ => false,
@@ -464,6 +495,7 @@ fn order_sentence(parent: K, subject: &str) -> String {
         K::Table => {
             format!("{subject} is out of place in its table: a table has one caption, then one header, then bodies or rows but not both")
         }
+        K::Details => format!("{subject} is out of place in its details: a details starts with exactly one summary, and has no other"),
         _ => format!("{subject} is out of place in its figure: a figure has at most one caption, first or last"),
     }
 }
@@ -471,7 +503,7 @@ fn order_sentence(parent: K, subject: &str) -> String {
 /// Whether an element with this tag may have text of its own. A list, a table, its header, body
 /// and rows hold only elements, and an image holds nothing.
 pub fn may_have_text(tag: &Tag) -> bool {
-    !matches!(kind(tag), K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img | K::Island)
+    !matches!(kind(tag), K::Details | K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img | K::Island)
 }
 
 /// Whether text is more than the spaces HTML ignores.
@@ -527,6 +559,9 @@ fn check(page: &str, v: &Visit<'_>) -> Result<(), ContentError> {
         |why: String| ContentError { page: page.to_owned(), element: if v.el.name.is_empty() { word(k).to_owned() } else { v.el.name.clone() }, why };
     if let Some(why) = why_not_here(&v.place, v.parent, v.before, &v.el.name, &v.el.tag) {
         return Err(fail(why));
+    }
+    if k == K::Details && v.el.children.first().map(|c| kind(&c.tag)) != Some(K::Summary) {
+        return Err(fail(format!("{} doesn't start with a summary: a details starts with exactly one summary, its label", subject(&v.el.name, k))));
     }
     if has_text(v.el) && !may_have_text(&v.el.tag) {
         return Err(fail(format!("{} can't have text of its own: {}", subject(&v.el.name, k), holds(k))));

@@ -141,6 +141,8 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::Island { page, path, .. }
         | Problem::MarkMisplaced { page, path, .. }
         | Problem::NoteLabelRepeated { page, path, .. }
+        | Problem::EmptySummary { page, path }
+        | Problem::TooWide { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::CodeRuns { .. } => ("", None),
     }

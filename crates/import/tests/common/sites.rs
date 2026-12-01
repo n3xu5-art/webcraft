@@ -194,7 +194,18 @@ fn node(env: &Env, depth: u32, in_banner: bool) -> BoxedStrategy<Element> {
             })
         })
     };
-    prop_oneof![5 => base, 4 => block, 1 => list].boxed()
+    // A details starts with its summary (WC-17b); what follows is any block's content.
+    let disclosure = {
+        let (t, b, inner) = (t.clone(), b.clone(), inner.clone());
+        (text(), prop::collection::vec(inner, 0..3)).prop_flat_map(move |(label, kids)| {
+            let (t, b) = (t.clone(), b.clone());
+            (decorated(Tag::Summary, Some(label), t.clone(), b.clone()), decorated(Tag::Details, None, t, b)).prop_map(move |(summary, mut e)| {
+                e.children = std::iter::once(summary).chain(kids.clone()).collect();
+                e
+            })
+        })
+    };
+    prop_oneof![5 => base, 4 => block, 1 => list, 1 => disclosure].boxed()
 }
 
 fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {

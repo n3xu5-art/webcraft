@@ -254,6 +254,12 @@ pub enum Tag {
     },
     /// A `<td>`: a data cell.
     Td,
+    /// A `<details>`: a disclosure the reader opens and closes. It starts with exactly one `summary`, its
+    /// always-visible label, then holds what is shown when it is open (`docs/design.md` §15, WC-17b).
+    Details,
+    /// A `<summary>`: the label of its parent `details`, and its toggle. It holds text and images, and
+    /// stands only directly inside a `details`.
+    Summary,
     /// Code WebCraft can't draw (a loop, a condition, a component with props), kept as the source
     /// text of a framework. It holds no children and no text: its `source` is all of it. It is
     /// never parsed or run here; see [`IslandSyntax`] and `docs/design.md` §12.5.

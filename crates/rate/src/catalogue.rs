@@ -197,6 +197,8 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Tr => "tr",
         Tag::Th { .. } => "th",
         Tag::Td => "td",
+        Tag::Details => "details",
+        Tag::Summary => "summary",
         Tag::Island { .. } => return None,
     })
 }

@@ -168,3 +168,33 @@ fn a_hostile_page_of_nonsense_is_still_valid_and_does_not_recurse() {
     let (_site, report) = read(&html);
     assert!(!report.items.is_empty());
 }
+
+#[test]
+fn a_details_is_read_with_its_summary_first() {
+    let (site, report) = read("<details><summary>When?</summary><p>At nine.</p></details>");
+    let details = &site.pages[0].body[0];
+    assert_eq!(details.tag, Tag::Details);
+    assert_eq!(tags(&details.children), [Tag::Summary, Tag::P]);
+    assert_eq!(details.children[0].text.as_deref(), Some("When?"));
+    assert!(report.items.is_empty(), "{:?}", report.items);
+}
+
+#[test]
+fn a_details_without_a_summary_is_given_one_and_keeps_what_it_held() {
+    let (site, report) = read("<details><p>At nine.</p></details>");
+    let details = &site.pages[0].body[0];
+    assert_eq!(tags(&details.children), [Tag::Summary, Tag::P], "the paragraph stays inside the details");
+    assert_eq!(details.children[0].text.as_deref(), Some("Details"));
+    assert!(mentions(&report, "details has no summary", "One was added"), "{:?}", report.items);
+}
+
+#[test]
+fn a_summary_outside_a_details_and_a_second_one_are_left_out() {
+    let (site, report) = read("<div><summary>Lonely</summary></div><details><summary>One</summary><summary>Two</summary></details>");
+    let body = &site.pages[0].body;
+    assert_eq!(tags(&body[0].children), Vec::<Tag>::new(), "{:?}", body[0]);
+    assert!(mentions(&report, "a summary inside a div", "left out"), "{:?}", report.items);
+    assert!(mentions(&report, "a summary inside a details", "out of place"), "{:?}", report.items);
+    assert_eq!(tags(&body[1].children), [Tag::Summary, Tag::P], "the second summary's words are kept in a paragraph");
+    assert_eq!(body[1].children[1].text.as_deref(), Some("Two"));
+}

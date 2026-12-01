@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Mode, Page, ReviewMark, Site, Tag, Theme, contrast};
+use webcraft_model::{Alt, Colour, Element, IslandSyntax, Layout, Length, Mode, Page, ReviewMark, Site, Tag, Theme, contrast};
 use webcraft_style::{default_font_size, default_weight};
 
 use crate::MAX_DEPTH;
@@ -59,6 +59,13 @@ pub enum Problem {
     /// A link whose whole text is one of the phrases that say nothing about where it goes ("click here",
     /// "read more"). AX-14.
     VagueLink { page: String, path: Vec<usize> },
+    /// A `summary` with no text and no image with alt text in it: the control that opens a disclosure
+    /// has no name. AX-13 (a control needs a name).
+    EmptySummary { page: String, path: Vec<usize> },
+    /// An element with a fixed width over 320 CSS px at the smallest screen, and no breakpoint at or under
+    /// 320 px that gives it another: it can't reflow (WCAG 1.4.10, which `docs/design.md` §15.4 uses to cap its
+    /// rating at A3). `px` is the width, rounded down.
+    TooWide { page: String, path: Vec<usize>, px: u32 },
 }
 
 impl Problem {
@@ -77,13 +84,15 @@ impl Problem {
             Problem::BlankAlt { .. } => Some("AX-12"),
             Problem::EmptyLink { .. } | Problem::VagueLink { .. } => Some("AX-14"),
             Problem::LowContrast { .. } => Some("AX-03"),
+            Problem::EmptySummary { .. } => Some("AX-13"),
             Problem::NoMain { .. }
             | Problem::EmptyButton { .. }
             | Problem::NotLaidOut { .. }
             | Problem::Island { .. }
             | Problem::CodeRuns { .. }
             | Problem::MarkMisplaced { .. }
-            | Problem::NoteLabelRepeated { .. } => None,
+            | Problem::NoteLabelRepeated { .. }
+            | Problem::TooWide { .. } => None,
         }
     }
 }
@@ -143,6 +152,13 @@ impl std::fmt::Display for Problem {
             Problem::VagueLink { page, .. } => {
                 write!(f, "page {page:?} has a link whose text doesn't say where it goes (\"click here\", \"read more\")")
             }
+            Problem::EmptySummary { page, .. } => {
+                write!(f, "page {page:?} has a disclosure whose summary has no text; it is the control that opens it, so it needs a name")
+            }
+            Problem::TooWide { page, px, .. } => write!(
+                f,
+                "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
+            ),
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
                     Mode::Light => "light",
@@ -155,6 +171,9 @@ impl std::fmt::Display for Problem {
         }
     }
 }
+
+/// The width of the smallest screen a page has to work on (WCAG 1.4.10's 320 CSS px).
+pub const SMALLEST_SCREEN: u32 = 320;
 
 /// The contrast text needs: 4.5:1, or 3:1 for large text, 24 px and up or 18.66 px (14 pt) and up
 /// at weight 700 or more (WCAG 2.2 AA).
@@ -266,6 +285,9 @@ impl<'a> Walk<'a> {
             // A question for the client is never published: no landmark, heading or contrast of it counts.
             return;
         }
+        if let Some(px) = self.too_wide(el) {
+            self.found.push(Problem::TooWide { page: self.page.to_owned(), path: path.clone(), px });
+        }
         let here = self.inherit(el, from, path);
         if el.layout == Layout::Free {
             self.found.push(Problem::NotLaidOut { page: self.page.to_owned(), path: path.clone() });
@@ -300,12 +322,35 @@ impl<'a> Walk<'a> {
             Tag::Button if !has_name(el, false, depth) => {
                 self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
             }
+            Tag::Summary if !has_name(el, true, depth) => {
+                self.found.push(Problem::EmptySummary { page: self.page.to_owned(), path: path.clone() });
+            }
             _ => {}
         }
         for (index, child) in el.children.iter().enumerate() {
             path.push(index);
             self.element(child, depth.saturating_add(1), path, &here);
             path.pop();
+        }
+    }
+
+    /// The element's fixed width when it is over [`SMALLEST_SCREEN`] at the smallest screen: its own width, as the
+    /// breakpoints at or under that width (in order, the narrowest first) change it. `Fill`, `Max` and `Auto`
+    /// reflow, so they are never too wide.
+    fn too_wide(&self, el: &Element) -> Option<u32> {
+        let mut applying: Vec<(f64, &Length)> = el
+            .at
+            .iter()
+            .filter_map(|(id, over)| {
+                let at = self.site.breakpoints.iter().find(|b| &b.id == id)?;
+                (at.min_width <= f64::from(SMALLEST_SCREEN)).then_some((at.min_width, over.width.as_ref()?))
+            })
+            .collect();
+        applying.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let width = applying.last().map_or(&el.width, |(_, w)| *w);
+        match width {
+            Length::Px(px) if px.is_finite() && *px > f64::from(SMALLEST_SCREEN) => Some(*px as u32),
+            _ => None,
         }
     }
 

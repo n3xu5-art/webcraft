@@ -289,6 +289,8 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Tr => "tr",
         Tag::Th { .. } => "th",
         Tag::Td => "td",
+        Tag::Details => "details",
+        Tag::Summary => "summary",
         Tag::Island { .. } => "code",
     };
     name.to_owned()
@@ -491,7 +493,7 @@ impl App {
         if commands::needs_question(&tag) {
             self.image = Some(ImageDialog { alt: String::new(), decorative: false, fresh: true, target: None });
         } else {
-            self.insert_element(Element::new(tag, label), label);
+            self.insert_element(tags::fresh(label, tag), label);
         }
     }
 

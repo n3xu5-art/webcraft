@@ -2,7 +2,7 @@
 //! the documented order, and a very deep tree is handled without a crash.
 
 use webcraft_export::{Problem, check};
-use webcraft_model::{Alt, Colour, Element, Href, Layout, Mode, Page, Paint, Rect, Site, Tag, Theme, Token};
+use webcraft_model::{Alt, Colour, Element, Href, Layout, Length, Mode, Page, Paint, Rect, Site, Tag, Theme, Token};
 
 fn heading(level: u8, text: &str) -> Element {
     Element::new(Tag::Heading(level), "").with_text(text)
@@ -519,4 +519,67 @@ fn a_link_that_says_click_here_is_vague_in_any_case_and_a_link_that_says_where_i
     for fine in ["Read more about our team", "Contact us", "here and there"] {
         assert_eq!(checked(vec![main_with(vec![heading(1, "A"), link(fine)])]), vec![], "{fine:?}");
     }
+}
+
+// ---- WC-17b: a summary's name, and a width that can't reflow ----
+
+fn details_with(summary: Element) -> Element {
+    Element::new(Tag::Details, "Question").with_children(vec![summary, paragraph("Answer")])
+}
+
+#[test]
+fn a_summary_with_no_text_is_a_control_without_a_name() {
+    let named = details_with(Element::new(Tag::Summary, "").with_text("When do you open?"));
+    assert_eq!(checked(vec![main_with(vec![heading(1, "T"), named])]), vec![]);
+    let empty = details_with(Element::new(Tag::Summary, ""));
+    let found = checked(vec![main_with(vec![heading(1, "T"), empty])]);
+    assert_eq!(found, vec![Problem::EmptySummary { page: "about".into(), path: vec![0, 1, 0] }]);
+    assert_eq!(found[0].ax(), Some("AX-13"));
+    assert!(found[0].to_string().contains("summary has no text"));
+    // Spaces are no name; an image with alt text is one.
+    let blank = details_with(Element::new(Tag::Summary, "").with_text("   "));
+    assert_eq!(checked(vec![main_with(vec![heading(1, "T"), blank])]).len(), 1);
+    let image = Element::new(Tag::Img { src: "q.png".into(), alt: Alt::Text("Questions".into()) }, "");
+    let pictured = details_with(Element::new(Tag::Summary, "").with_children(vec![image]));
+    assert_eq!(checked(vec![main_with(vec![heading(1, "T"), pictured])]), vec![]);
+}
+
+fn wide(width: Length) -> Element {
+    let mut el = paragraph("Wide");
+    el.width = width;
+    el
+}
+
+#[test]
+fn a_fixed_width_over_320_px_cannot_reflow() {
+    let body = |el: Element| vec![main_with(vec![heading(1, "T"), el])];
+    assert_eq!(checked(body(wide(Length::Px(321.9)))), vec![Problem::TooWide { page: "about".into(), path: vec![0, 1], px: 321 }]);
+    for width in [Length::Px(320.0), Length::Px(100.0), Length::Auto, Length::Fill, Length::Max(900.0)] {
+        assert_eq!(checked(body(wide(width))), vec![], "{width:?}");
+    }
+    let problem = checked(body(wide(Length::Px(640.0)))).remove(0);
+    assert_eq!(problem.ax(), None);
+    assert!(problem.to_string().contains("640 px wide") && problem.to_string().contains("320 px"), "{problem}");
+}
+
+#[test]
+fn a_breakpoint_at_or_under_320_px_changes_the_width_at_the_smallest_screen() {
+    use webcraft_model::{Breakpoint, Overrides};
+    let with = |base: Length, min: f64, over: Option<Length>| {
+        let mut el = wide(base);
+        el.at.insert("b".into(), Overrides { layout: None, width: over });
+        let mut s = site(vec![page("about", vec![main_with(vec![heading(1, "T"), el])])]);
+        s.breakpoints = vec![Breakpoint { id: "b".into(), min_width: min }];
+        check(&s)
+    };
+    // A breakpoint from 0 px up that makes it fill: it reflows at 320 px.
+    assert_eq!(with(Length::Px(600.0), 0.0, Some(Length::Fill)), vec![]);
+    // One from 320 px up applies at 320 px too (min-width is inclusive).
+    assert_eq!(with(Length::Px(600.0), 320.0, Some(Length::Max(500.0))), vec![]);
+    // One from 321 px up doesn't reach the smallest screen, so the base width stands.
+    assert_eq!(with(Length::Px(600.0), 321.0, Some(Length::Fill)).len(), 1);
+    // An override that is itself fixed and wide still can't reflow, and says its own width.
+    assert!(matches!(with(Length::Fill, 0.0, Some(Length::Px(700.0))).as_slice(), [Problem::TooWide { px: 700, .. }]));
+    // An override that sets no width leaves the base.
+    assert_eq!(with(Length::Px(600.0), 0.0, None).len(), 1);
 }

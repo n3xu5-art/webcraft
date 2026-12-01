@@ -232,6 +232,51 @@ fn a_figure_has_at_most_one_caption_first_or_last() {
 }
 
 #[test]
+fn a_details_starts_with_exactly_one_summary() {
+    let summary = || el(Tag::Summary, "", vec![]).with_text("Opening times");
+    let details = |kids: Vec<Element>| vec![el(Tag::Details, "", kids)];
+    ok(details(vec![summary()]));
+    ok(details(vec![summary(), el(Tag::P, "", vec![]), el(Tag::Div, "", vec![el(Tag::Ul, "", vec![])])]));
+    // A summary's label may hold an image, and a details may hold another details (after its own summary).
+    ok(details(vec![el(Tag::Summary, "", vec![el(img(), "", vec![])]), el(Tag::Details, "", vec![summary()])]));
+    let order = "is out of place in its details: a details starts with exactly one summary, and has no other";
+    let none = "doesn't start with a summary: a details starts with exactly one summary, its label";
+    assert_eq!(refused(details(vec![el(Tag::P, "", vec![]), summary()])), format!("A details {none}"));
+    assert_eq!(refused(details(vec![summary(), summary()])), format!("A summary {order}"));
+    assert_eq!(refused(details(vec![summary(), el(Tag::P, "", vec![]), summary()])), format!("A summary {order}"));
+    assert_eq!(refused(vec![el(Tag::Details, "Questions", vec![])]), format!("\"Questions\" (a details) {none}"));
+    assert_eq!(refused(details(vec![])), format!("A details {none}"));
+}
+
+#[test]
+fn a_summary_stands_only_in_a_details_and_holds_text_and_images() {
+    assert_eq!(
+        refused(vec![el(Tag::Div, "", vec![el(Tag::Summary, "", vec![])])]),
+        "A summary can't be inside a div: a summary goes directly inside a details"
+    );
+    assert_eq!(refused(vec![el(Tag::Summary, "", vec![])]), "A summary can't be inside the page body: a summary goes directly inside a details");
+    let inside = |kid: Element| vec![el(Tag::Details, "", vec![el(Tag::Summary, "", vec![kid])])];
+    ok(inside(el(img(), "", vec![])));
+    assert_eq!(refused(inside(el(Tag::P, "", vec![]))), "A paragraph can't be inside a summary: a summary holds only text and images");
+    assert_eq!(refused(inside(el(a(), "", vec![]))), "A link can't be inside a summary: a summary holds only text and images");
+    assert_eq!(refused(inside(el(Tag::Button, "", vec![]))), "A button can't be inside a summary: a summary holds only text and images");
+}
+
+#[test]
+fn a_details_holds_no_text_of_its_own_and_is_not_inside_a_link_or_button() {
+    let mut text = el(Tag::Details, "", vec![el(Tag::Summary, "", vec![]).with_text("Label")]);
+    text.text = Some("loose words".into());
+    assert_eq!(refused(vec![text]), "A details can't have text of its own: it doesn't hold this");
+    let in_link = vec![el(a(), "", vec![el(Tag::Details, "", vec![el(Tag::Summary, "", vec![]).with_text("L")])])];
+    assert_eq!(
+        refused(in_link),
+        "A details can't be inside a link: a link or button can't hold a details, which opens and closes itself"
+    );
+    // The reverse is the ordinary case: a link inside what a details opens.
+    ok(vec![el(Tag::Details, "", vec![el(Tag::Summary, "", vec![]).with_text("L"), el(a(), "", vec![]).with_text("Home")])]);
+}
+
+#[test]
 fn landmarks_nest_only_as_html_allows() {
     ok(vec![
         el(Tag::Header, "", vec![el(Tag::Nav, "", vec![]), el(Tag::Div, "", vec![])]),
@@ -335,10 +380,12 @@ fn every_tag() -> Vec<(&'static str, Tag)> {
         ("tr", Tag::Tr),
         ("th", th()),
         ("td", Tag::Td),
+        ("details", Tag::Details),
+        ("summary", Tag::Summary),
     ]
 }
 
-const FLOW: [&str; 20] = [
+const FLOW: [&str; 21] = [
     "header",
     "nav",
     "main",
@@ -359,6 +406,7 @@ const FLOW: [&str; 20] = [
     "blockquote",
     "table",
     "ul",
+    "details",
 ];
 
 /// What a parent holds, by name, written out here again rather than computed.
@@ -376,10 +424,12 @@ fn allowed(parent: Option<&str>, child: &str) -> bool {
         Some("caption") => flow && child != "table",
         Some("th") => flow && !["header", "footer", "section", "article", "aside", "nav", "h1", "h6"].contains(&child),
         Some("figure") => flow || child == "figcaption",
+        Some("details") => flow || child == "summary",
+        Some("summary") => child == "img",
         Some("h1" | "h6" | "p") => ["a", "button", "img"].contains(&child),
         Some("button") => child == "img",
         // A link is taken to sit where flow goes.
-        Some("a") => flow && !["a", "button"].contains(&child),
+        Some("a") => flow && !["a", "button", "details"].contains(&child),
         Some("ul" | "ol") => child == "li",
         Some("img") => false,
         Some("table") => ["caption", "thead", "tbody", "tr"].contains(&child),
@@ -402,7 +452,7 @@ fn may_hold_says_what_every_pair_of_tags_may_be() {
             pairs += 1;
         }
     }
-    assert_eq!(pairs, 27 * 28);
+    assert_eq!(pairs, 29 * 30);
 }
 
 #[test]
@@ -413,7 +463,11 @@ fn may_hold_agrees_with_content_ok_for_a_child_in_a_parent() {
             if !may_hold(None, &parent) {
                 continue;
             }
-            let tree = vec![el(parent.clone(), "", vec![el(child.clone(), "", vec![])])];
+            // A details starts with its summary: a child that isn't one comes after it.
+            let label = || el(Tag::Summary, "", vec![]).with_text("Label");
+            let child_el = if child == Tag::Details { el(child.clone(), "", vec![label()]) } else { el(child.clone(), "", vec![]) };
+            let kids = if parent == Tag::Details && child != Tag::Summary { vec![label(), child_el] } else { vec![child_el] };
+            let tree = vec![el(parent.clone(), "", kids)];
             let mut s = site(tree);
             // A table or figure child that is alone is in order.
             s.pages[0].title = "t".into();
@@ -453,7 +507,7 @@ fn why_not_here_is_what_content_ok_asks_and_looks_at_the_siblings() {
 #[test]
 fn only_elements_that_can_hold_text_may_have_it() {
     for (name, tag) in every_tag() {
-        let expected = !["ul", "ol", "table", "thead", "tbody", "tr", "img"].contains(&name);
+        let expected = !["ul", "ol", "table", "thead", "tbody", "tr", "img", "details"].contains(&name);
         assert_eq!(may_have_text(&tag), expected, "{name}");
     }
 }

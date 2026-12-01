@@ -112,6 +112,12 @@ fn sentence(title: &str, problem: &Problem) -> String {
         Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
         Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
         Problem::VagueLink { .. } => format!("{title}: {}", tr("a link's text doesn't say where it goes.")),
+        Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
+        Problem::TooWide { px, .. } => format!(
+            "{title}: {} {px} {}",
+            tr("an element is fixed at"),
+            tr("px wide, more than the 320 px of the smallest screen; it can't reflow. Use Fill or a maximum width.")
+        ),
         Problem::NoteLabelRepeated { .. } => {
             format!("{title}: {}", tr("two sections ask for comments with the same name; clients' answers would be mixed up."))
         }
@@ -141,6 +147,8 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::Island { page, path, .. }
         | Problem::MarkMisplaced { page, path, .. }
         | Problem::NoteLabelRepeated { page, path, .. }
+        | Problem::EmptySummary { page, path }
+        | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::CodeRuns { .. } => ("", None),
     }
