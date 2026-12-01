@@ -1,0 +1,6 @@
+{
+  "id": "list-item",
+  "kind": "element",
+  "name": "List item",
+  "pattern": "listitem"
+}

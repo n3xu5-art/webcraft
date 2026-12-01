@@ -130,11 +130,13 @@ pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, 
 /// problem of the whole page).
 fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
     match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } => (page, None),
+        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
         Problem::SeveralH1 { page, path }
         | Problem::SkippedHeading { page, path, .. }
         | Problem::EmptyLink { page, path }
         | Problem::EmptyButton { page, path }
+        | Problem::BlankAlt { page, path }
+        | Problem::VagueLink { page, path }
         | Problem::NotLaidOut { page, path }
         | Problem::Island { page, path, .. }
         | Problem::MarkMisplaced { page, path, .. }

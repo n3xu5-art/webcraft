@@ -1,0 +1,6 @@
+{
+  "id": "tbody",
+  "kind": "element",
+  "name": "Table body",
+  "pattern": "rowgroup"
+}

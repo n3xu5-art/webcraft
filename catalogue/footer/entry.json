@@ -1,0 +1,6 @@
+{
+  "id": "footer",
+  "kind": "element",
+  "name": "Page footer",
+  "pattern": "landmark"
+}

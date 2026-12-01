@@ -1,0 +1,6 @@
+{
+  "id": "article",
+  "kind": "element",
+  "name": "Article",
+  "pattern": "landmark"
+}

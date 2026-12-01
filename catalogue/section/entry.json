@@ -1,0 +1,6 @@
+{
+  "id": "section",
+  "kind": "element",
+  "name": "Section",
+  "pattern": "landmark"
+}

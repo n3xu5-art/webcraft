@@ -1,0 +1,263 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Catalogue fragment",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Catalogue fragment",
+        "body": [
+          {
+            "tag": {
+              "type": "table"
+            },
+            "name": "Opening times",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "caption"
+                },
+                "name": "Caption",
+                "text": "Opening times",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "thead"
+                },
+                "name": "Head",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "tr"
+                    },
+                    "name": "Row",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "th",
+                          "value": {
+                            "scope": "col"
+                          }
+                        },
+                        "name": "Day heading",
+                        "text": "Day",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "th",
+                          "value": {
+                            "scope": "col"
+                          }
+                        },
+                        "name": "Hours heading",
+                        "text": "Hours",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "tbody"
+                },
+                "name": "Body",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "tr"
+                    },
+                    "name": "Row",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "td"
+                        },
+                        "name": "Day",
+                        "text": "Monday",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "td"
+                        },
+                        "name": "Hours",
+                        "text": "9 to 5",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    }
+  }
+}

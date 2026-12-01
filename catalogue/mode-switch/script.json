@@ -1,0 +1,17 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Switch to dark mode\"",
+    "expect role button",
+    "expect name \"Switch to dark mode\"",
+    "press Enter",
+    "expect name \"Switch to light mode\"",
+    "press Enter",
+    "expect name \"Switch to dark mode\"",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

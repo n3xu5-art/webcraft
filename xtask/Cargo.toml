@@ -1,11 +1,15 @@
 [package]
 name = "xtask"
-description = "Repository tasks: `cargo xtask ci` is the gate."
+description = "Repository tasks: `cargo xtask ci` is the gate; `cargo xtask rate` rates the catalogue."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
+
+[dependencies]
+webcraft-rate = { workspace = true }
+chrono = { workspace = true, features = ["clock"] }
 
 [lints]
 workspace = true

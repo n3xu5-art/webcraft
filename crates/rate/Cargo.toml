@@ -1,0 +1,21 @@
+[package]
+name = "webcraft-rate"
+description = "The rated catalogue (docs/design.md section 15): entries, test scripts, the rating run in headless Chromium and its records."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+webcraft-model = { workspace = true }
+webcraft-export = { workspace = true }
+craft-html = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+# The date of a record (house rule: all time goes through chrono). The clock is this crate's alone.
+chrono = { workspace = true, features = ["clock"] }
+
+[lints]
+workspace = true

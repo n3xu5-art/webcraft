@@ -1,0 +1,6 @@
+{
+  "id": "button",
+  "kind": "element",
+  "name": "Button",
+  "pattern": "button"
+}

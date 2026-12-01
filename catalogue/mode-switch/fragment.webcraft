@@ -1,0 +1,49 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Catalogue fragment",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Catalogue fragment",
+        "body": [
+          {
+            "tag": {
+              "type": "modeSwitch",
+              "value": {
+                "toDark": "Switch to dark mode",
+                "toLight": "Switch to light mode"
+              }
+            },
+            "name": "Mode switch",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": []
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    }
+  }
+}

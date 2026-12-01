@@ -1,0 +1,6 @@
+{
+  "id": "th",
+  "kind": "element",
+  "name": "Table header cell",
+  "pattern": "columnheader"
+}

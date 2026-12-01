@@ -1,0 +1,6 @@
+{
+  "id": "thead",
+  "kind": "element",
+  "name": "Table head",
+  "pattern": "rowgroup"
+}

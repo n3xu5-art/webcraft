@@ -11,7 +11,7 @@ use common::validate::validate;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use webcraft_edit::Command;
-use webcraft_mcp::{command_schema, file_schema, review_notes_schema};
+use webcraft_mcp::{catalogue_entry_schema, catalogue_script_schema, command_schema, file_schema, review_notes_schema};
 use webcraft_model::file::{SiteFile, from_json, to_json};
 
 fn docs(name: &str) -> PathBuf {
@@ -55,8 +55,46 @@ fn the_review_notes_schema_is_its_published_file() {
 }
 
 #[test]
+fn the_catalogue_schemas_are_their_published_files() {
+    matches_file(&catalogue_entry_schema(), "webcraft-catalogue-entry.schema.json");
+    matches_file(&catalogue_script_schema(), "webcraft-catalogue-script.schema.json");
+}
+
+#[test]
+fn the_validators_catalogue_patterns_are_the_schemas() {
+    assert_eq!(common::validate::CATALOGUE_ID_PATTERN, webcraft_mcp::CATALOGUE_ID_PATTERN);
+    assert_eq!(common::validate::CATALOGUE_HOST_PATTERN, webcraft_mcp::CATALOGUE_HOST_PATTERN);
+    assert!(webcraft_mcp::CATALOGUE_STEP_PATTERN.starts_with("^(press "));
+}
+
+#[test]
+fn every_catalogue_entry_and_script_matches_its_schema_and_an_unknown_step_does_not() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalogue");
+    let mut seen = 0;
+    for dir in std::fs::read_dir(&root).expect("the catalogue").flatten().filter(|d| d.path().is_dir()) {
+        for (file, schema) in [("entry.json", catalogue_entry_schema()), ("script.json", catalogue_script_schema())] {
+            let path = dir.path().join(file);
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let value: Value = serde_json::from_str(&text).expect("json");
+            validate(&schema, &value).unwrap_or_else(|e| panic!("{} doesn't match its schema: {e}", path.display()));
+        }
+        seen += 1;
+    }
+    assert!(seen > 0, "the catalogue has entries");
+    for bad in ["scroll down", "press", "expect colour red", "width abc", "run alert(1)"] {
+        let value = json!({"steps": [bad]});
+        assert!(validate(&catalogue_script_schema(), &value).is_err(), "{bad:?} is not a step");
+    }
+    assert!(validate(&catalogue_entry_schema(), &json!({"id": "Bad Id", "kind": "element", "name": "x"})).is_err());
+    assert!(
+        validate(&catalogue_entry_schema(), &json!({"id": "ok", "kind": "element", "name": "x", "code": "alert(1)"})).is_err(),
+        "an entry carries no code"
+    );
+}
+
+#[test]
 fn both_schemas_declare_their_dialect_and_every_ref_resolves() {
-    for schema in [command_schema(), file_schema(), review_notes_schema()] {
+    for schema in [command_schema(), file_schema(), review_notes_schema(), catalogue_entry_schema(), catalogue_script_schema()] {
         assert_eq!(schema["$schema"], "https://json-schema.org/draft/2020-12/schema");
         let text = serde_json::to_string(&schema).expect("json");
         for part in text.split("\"$ref\":\"#/$defs/").skip(1) {

@@ -1,0 +1,271 @@
+//! The element entries of the catalogue (`catalogue/<id>/`): one for each tag export writes as an element,
+//! code islands left out. The entries' files other than `rating.json` are written from the table below, so
+//! they are one way and in one place; a test fails when a committed file differs from what the table writes
+//! (`WEBCRAFT_BLESS=1 cargo test -p webcraft-rate --test catalogue` writes them; read the diff).
+
+use std::path::PathBuf;
+
+use webcraft_model::file::to_json;
+use webcraft_model::{Alt, Element, Href, Page, Scope, Site, Tag, Theme};
+use webcraft_rate::catalogue::{self, Entry, Kind, Store, catalogue_dir, element_id};
+
+fn el(tag: Tag, name: &str) -> Element {
+    Element::new(tag, name)
+}
+
+fn text(tag: Tag, name: &str, text: &str) -> Element {
+    Element::new(tag, name).with_text(text)
+}
+
+fn site_with(body: Vec<Element>) -> Site {
+    Site {
+        fonts: Vec::new(),
+        handover: false,
+        designer: None,
+        handover_note: None,
+        host: None,
+        name: "Catalogue fragment".into(),
+        lang: "en".into(),
+        pages: vec![Page { slug: "index".into(), title: "Catalogue fragment".into(), body, code: None }],
+        breakpoints: vec![],
+        tokens: Vec::new(),
+        theme: Theme::default(),
+    }
+}
+
+fn link() -> Element {
+    text(Tag::A { href: Href::Page("index".into()) }, "Start page link", "Back to the start page")
+}
+
+fn picture() -> Element {
+    el(Tag::Img { src: "photo.svg".into(), alt: Alt::Text("A blue square with a yellow disc".into()) }, "Picture")
+}
+
+fn table() -> Element {
+    let row = |cells: Vec<Element>| el(Tag::Tr, "Row").with_children(cells);
+    el(Tag::Table, "Opening times").with_children(vec![
+        text(Tag::Caption, "Caption", "Opening times"),
+        el(Tag::Thead, "Head").with_children(vec![row(vec![
+            text(Tag::Th { scope: Scope::Col }, "Day heading", "Day"),
+            text(Tag::Th { scope: Scope::Col }, "Hours heading", "Hours"),
+        ])]),
+        el(Tag::Tbody, "Body").with_children(vec![row(vec![text(Tag::Td, "Day", "Monday"), text(Tag::Td, "Hours", "9 to 5")])]),
+    ])
+}
+
+fn figure() -> Element {
+    el(Tag::Figure, "Figure").with_children(vec![picture(), text(Tag::Figcaption, "Caption", "A blue square with a yellow disc")])
+}
+
+/// What an entry is, as the table says it: its fragment, what it follows and how it is driven.
+struct Row {
+    id: &'static str,
+    name: &'static str,
+    pattern: Option<&'static str>,
+    fragment: Vec<Element>,
+    /// Steps before the common ones: how it is operated and what that must show.
+    drive: Vec<String>,
+    stores: Vec<Store>,
+}
+
+fn steps(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn quiet(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>) -> Row {
+    Row { id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new() }
+}
+
+/// A script for something with a link in it: Tab to it, read what it is.
+fn drive_link() -> Vec<String> {
+    steps(&["press Tab", "expect focus \"Back to the start page\"", "expect role link", "expect name \"Back to the start page\""])
+}
+
+fn rows() -> Vec<Row> {
+    let para = |t: &str| text(Tag::P, "Text", t);
+    let list = |tag: Tag, name: &str| el(tag, name).with_children(vec![text(Tag::Li, "Item", "One"), text(Tag::Li, "Item", "Two")]);
+    vec![
+        quiet("header", "Page header", Some("landmark"), vec![el(Tag::Header, "Header").with_children(vec![para("A page header")])]),
+        Row {
+            drive: drive_link(),
+            ..quiet(
+                "nav",
+                "Navigation",
+                Some("landmark"),
+                vec![
+                    el(Tag::Nav, "Navigation")
+                        .with_children(vec![el(Tag::Ul, "Links").with_children(vec![el(Tag::Li, "Item").with_children(vec![link()])])]),
+                ],
+            )
+        },
+        quiet("main", "Main content", Some("landmark"), vec![el(Tag::Main, "Main").with_children(vec![para("The main content of the page.")])]),
+        quiet(
+            "section",
+            "Section",
+            Some("landmark"),
+            vec![el(Tag::Section, "Section").with_children(vec![text(Tag::Heading(2), "Heading", "A section"), para("What the section says.")])],
+        ),
+        quiet(
+            "article",
+            "Article",
+            Some("landmark"),
+            vec![el(Tag::Article, "Article").with_children(vec![text(Tag::Heading(2), "Heading", "An article"), para("What the article says.")])],
+        ),
+        quiet("aside", "Aside", Some("landmark"), vec![el(Tag::Aside, "Aside").with_children(vec![para("Something beside the main content.")])]),
+        quiet("footer", "Page footer", Some("landmark"), vec![el(Tag::Footer, "Footer").with_children(vec![para("A page footer")])]),
+        quiet("div", "Box", None, vec![el(Tag::Div, "Box").with_children(vec![para("Something in a box.")])]),
+        quiet("heading", "Heading", Some("heading"), vec![text(Tag::Heading(2), "Heading", "A heading")]),
+        quiet("paragraph", "Paragraph", Some("paragraph"), vec![para("A paragraph of text.")]),
+        quiet("unordered-list", "Bulleted list", Some("list"), vec![list(Tag::Ul, "List")]),
+        quiet("ordered-list", "Numbered list", Some("list"), vec![list(Tag::Ol, "List")]),
+        quiet("list-item", "List item", Some("listitem"), vec![el(Tag::Ul, "List").with_children(vec![text(Tag::Li, "Item", "An item")])]),
+        Row { drive: drive_link(), ..quiet("link", "Link", Some("link"), vec![link()]) },
+        Row {
+            drive: steps(&["press Tab", "expect focus \"Save changes\"", "expect role button", "expect name \"Save changes\""]),
+            ..quiet("button", "Button", Some("button"), vec![text(Tag::Button, "Button", "Save changes")])
+        },
+        Row {
+            drive: steps(&[
+                "press Tab",
+                "expect focus \"Switch to dark mode\"",
+                "expect role button",
+                "expect name \"Switch to dark mode\"",
+                "press Enter",
+                "expect name \"Switch to light mode\"",
+                "press Enter",
+                "expect name \"Switch to dark mode\"",
+            ]),
+            stores: vec![Store { key: "blueprint:theme".into(), values: vec!["dark".into(), "light".into()] }],
+            ..quiet(
+                "mode-switch",
+                "Light and dark switch",
+                Some("button"),
+                vec![el(Tag::ModeSwitch { to_dark: "Switch to dark mode".into(), to_light: "Switch to light mode".into() }, "Mode switch")],
+            )
+        },
+        quiet("image", "Image", Some("img"), vec![picture()]),
+        quiet("figure", "Figure", Some("figure"), vec![figure()]),
+        quiet("figcaption", "Figure caption", Some("figure"), vec![figure()]),
+        quiet(
+            "blockquote",
+            "Quotation",
+            Some("blockquote"),
+            vec![el(Tag::Blockquote, "Quote").with_children(vec![para("A quotation from another source.")])],
+        ),
+        quiet("table", "Table", Some("table"), vec![table()]),
+        quiet("caption", "Table caption", Some("caption"), vec![table()]),
+        quiet("thead", "Table head", Some("rowgroup"), vec![table()]),
+        quiet("tbody", "Table body", Some("rowgroup"), vec![table()]),
+        quiet("tr", "Table row", Some("row"), vec![table()]),
+        quiet("th", "Table header cell", Some("columnheader"), vec![table()]),
+        quiet("td", "Table cell", Some("cell"), vec![table()]),
+    ]
+}
+
+/// The steps every entry ends with: what the reader's settings change, then the page with scripts off.
+const COMMON: [&str; 5] = ["reduced motion", "forced colours", "width 320", "text-zoom 200", "scripts off"];
+
+fn pretty(value: &impl serde::Serialize) -> String {
+    let mut s = serde_json::to_string_pretty(value).unwrap_or_default();
+    s.push('\n');
+    s
+}
+
+fn files_of(row: &Row) -> [(&'static str, String); 3] {
+    let entry = Entry {
+        id: row.id.into(),
+        kind: Kind::Element,
+        name: row.name.into(),
+        pattern: row.pattern.map(Into::into),
+        provider: None,
+        origins: Vec::new(),
+        stores: row.stores.clone(),
+        csp: Vec::new(),
+        terms: None,
+    };
+    let mut all = row.drive.clone();
+    all.extend(COMMON.iter().map(|s| (*s).to_owned()));
+    let script = serde_json::json!({ "steps": all });
+    let mut fragment = to_json(&site_with(row.fragment.clone())).expect("a fragment saves");
+    fragment.push('\n');
+    [("entry.json", pretty(&entry)), ("fragment.webcraft", fragment), ("script.json", pretty(&script))]
+}
+
+#[test]
+fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
+    use webcraft_model::IslandSyntax;
+    let tags = [
+        Tag::Header,
+        Tag::Nav,
+        Tag::Main,
+        Tag::Section,
+        Tag::Article,
+        Tag::Aside,
+        Tag::Footer,
+        Tag::Div,
+        Tag::Heading(2),
+        Tag::P,
+        Tag::Ul,
+        Tag::Ol,
+        Tag::Li,
+        Tag::A { href: Href::Page("index".into()) },
+        Tag::Button,
+        Tag::ModeSwitch { to_dark: "a".into(), to_light: "b".into() },
+        Tag::Img { src: "a".into(), alt: Alt::Decorative },
+        Tag::Figure,
+        Tag::Figcaption,
+        Tag::Blockquote,
+        Tag::Table,
+        Tag::Caption,
+        Tag::Thead,
+        Tag::Tbody,
+        Tag::Tr,
+        Tag::Th { scope: Scope::Col },
+        Tag::Td,
+    ];
+    let mut ids: Vec<&str> = tags.iter().filter_map(element_id).collect();
+    assert_eq!(ids.len(), tags.len(), "every element tag has an id");
+    ids.sort_unstable();
+    let mut have: Vec<&str> = rows().iter().map(|r| r.id).collect();
+    have.sort_unstable();
+    assert_eq!(have, ids, "the table has exactly one entry for each tag");
+    assert_eq!(element_id(&Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() }), None, "an island is X by definition");
+}
+
+#[test]
+fn each_entry_folder_holds_what_the_table_writes() {
+    let root: PathBuf = catalogue_dir();
+    let bless = std::env::var_os("WEBCRAFT_BLESS").is_some();
+    for row in rows() {
+        let dir = root.join(row.id);
+        for (name, want) in files_of(&row) {
+            let path = dir.join(name);
+            if bless {
+                std::fs::create_dir_all(&dir).expect("makes the folder");
+                std::fs::write(&path, &want).expect("writes the file");
+                continue;
+            }
+            let got = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}; bless with WEBCRAFT_BLESS=1 cargo test -p webcraft-rate --test catalogue", path.display()));
+            assert_eq!(got, want, "{} differs from what the table writes; bless it and read the diff", path.display());
+        }
+    }
+}
+
+#[test]
+fn every_entry_loads_with_its_fragment_and_steps_and_its_folder_is_its_id() {
+    for dir in catalogue::folders(&catalogue_dir()).expect("the catalogue") {
+        let loaded = catalogue::load(&dir).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!loaded.fragment.is_empty());
+        assert_eq!(loaded.entry.kind, Kind::Element);
+        assert!(
+            loaded.fragment.iter().any(|e| contains(e, &|t| element_id(t) == Some(loaded.entry.id.as_str()))),
+            "{}'s fragment holds the element it rates",
+            loaded.entry.id
+        );
+    }
+}
+
+fn contains(e: &Element, f: &dyn Fn(&Tag) -> bool) -> bool {
+    f(&e.tag) || e.children.iter().any(|c| contains(c, f))
+}

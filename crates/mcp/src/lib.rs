@@ -15,6 +15,7 @@
 //! `webcraft_ui::App::control`; there is no second way to edit a site.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod catalogue;
 mod command;
 mod file;
 mod live;
@@ -25,6 +26,7 @@ mod settings;
 mod tools;
 mod window;
 
+pub use catalogue::{CATALOGUE_HOST_PATTERN, CATALOGUE_ID_PATTERN, CATALOGUE_STEP_PATTERN, catalogue_entry_schema, catalogue_script_schema};
 pub use command::command_schema;
 pub use file::file_schema;
 pub use live::{Config, HEADLESS, NOT_ALLOWED, WebTools, channel, serve};

@@ -1,0 +1,6 @@
+{
+  "id": "header",
+  "kind": "element",
+  "name": "Page header",
+  "pattern": "landmark"
+}

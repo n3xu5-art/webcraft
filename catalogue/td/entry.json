@@ -1,0 +1,6 @@
+{
+  "id": "td",
+  "kind": "element",
+  "name": "Table cell",
+  "pattern": "cell"
+}

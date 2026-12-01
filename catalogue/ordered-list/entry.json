@@ -1,0 +1,6 @@
+{
+  "id": "ordered-list",
+  "kind": "element",
+  "name": "Numbered list",
+  "pattern": "list"
+}

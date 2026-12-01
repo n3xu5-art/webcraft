@@ -1,0 +1,6 @@
+{
+  "id": "figcaption",
+  "kind": "element",
+  "name": "Figure caption",
+  "pattern": "figure"
+}

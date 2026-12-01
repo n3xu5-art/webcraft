@@ -1,0 +1,15 @@
+{
+  "id": "mode-switch",
+  "kind": "element",
+  "name": "Light and dark switch",
+  "pattern": "button",
+  "stores": [
+    {
+      "key": "blueprint:theme",
+      "values": [
+        "dark",
+        "light"
+      ]
+    }
+  ]
+}

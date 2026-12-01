@@ -1,0 +1,6 @@
+{
+  "id": "main",
+  "kind": "element",
+  "name": "Main content",
+  "pattern": "landmark"
+}

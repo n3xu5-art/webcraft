@@ -1,0 +1,6 @@
+{
+  "id": "blockquote",
+  "kind": "element",
+  "name": "Quotation",
+  "pattern": "blockquote"
+}

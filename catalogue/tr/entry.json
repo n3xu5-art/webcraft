@@ -1,0 +1,6 @@
+{
+  "id": "tr",
+  "kind": "element",
+  "name": "Table row",
+  "pattern": "row"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "unordered-list",
+  "kind": "element",
+  "name": "Bulleted list",
+  "pattern": "list"
+}

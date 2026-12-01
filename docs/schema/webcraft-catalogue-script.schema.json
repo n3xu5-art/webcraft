@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A catalogue entry's test script: data, run by one fixed driver. A step the driver doesn't know is an error.",
+  "properties": {
+    "steps": {
+      "description": "The steps, in order. `scripts off` says what follows is read with scripts off, and appears at most once.",
+      "items": {
+        "maxLength": 200,
+        "pattern": "^(press [A-Za-z0-9]{1,16}(\\+[A-Za-z0-9]{1,16})*|click \".*\"|expect focus \".*\"|expect role [^ \"]+|expect name \".*\"|expect state [^ \"]+ [^ \"]+|expect origin [A-Za-z0-9.-]+|expect no-origin|scripts off|reduced motion|forced colours|width [0-9]{3,4}|text-zoom [0-9]{3})$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "type": "array"
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "title": "WebCraft catalogue test script",
+  "type": "object"
+}

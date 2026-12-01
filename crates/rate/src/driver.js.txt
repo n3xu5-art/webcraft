@@ -1,0 +1,408 @@
+import puppeteer from "puppeteer-core";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const [specPath, outPath] = process.argv.slice(2);
+const spec = JSON.parse(readFileSync(specPath, "utf8"));
+
+// ---- what runs inside the page: one library, called by name, so it works with scripts off too ----
+function LIBRARY() {
+  const SEL = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex], [contenteditable=""], [contenteditable=true], audio[controls], video[controls], iframe, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem], [role=slider]';
+  const px = (v) => parseFloat(v) || 0;
+  const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const parseColor = (s) => {
+    const m = /^rgba?\(([^)]+)\)/.exec(s || "");
+    if (!m) return null;
+    const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  const over = (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 });
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+  const ratio = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const floor2 = (n) => Math.floor(n * 100) / 100;
+  const rendered = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse") return false;
+    const rects = el.getClientRects();
+    return rects.length > 0 && (rects[0].width > 0 || rects[0].height > 0);
+  };
+  const pathOf = (el) => {
+    const parts = [];
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const i = e.parentElement ? Array.prototype.indexOf.call(e.parentElement.children, e) : 0;
+      parts.unshift(e.tagName.toLowerCase() + "[" + i + "]");
+    }
+    return parts.join(">");
+  };
+  // The opaque colour behind an element's content, and whether an image or gradient is in the way.
+  const backdrop = (el) => {
+    const layers = [];
+    let image = false;
+    for (let e = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      const c = parseColor(cs.backgroundColor);
+      if (cs.backgroundImage !== "none") image = true;
+      if (c && c.a > 0) layers.push(c);
+      if (c && c.a === 1) break;
+    }
+    let base = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base);
+    return { colour: base, image };
+  };
+  const opacityOf = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };
+  const sig = (el) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return {
+      text: norm(el.innerText), color: cs.color, backgroundColor: cs.backgroundColor, borderColor: cs.borderTopColor, borderStyle: cs.borderTopStyle,
+      borderWidth: cs.borderTopWidth, outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, outlineColor: cs.outlineColor, boxShadow: cs.boxShadow,
+      textDecoration: cs.textDecorationLine, fontWeight: cs.fontWeight, w: Math.round(r.width), h: Math.round(r.height),
+    };
+  };
+  const boundary = (el) => {
+    const cs = getComputedStyle(el);
+    const behind = backdrop(el.parentElement || el).colour;
+    if (cs.borderTopStyle !== "none" && cs.borderTopStyle !== "hidden" && px(cs.borderTopWidth) > 0) {
+      const c = parseColor(cs.borderTopColor);
+      if (c) return { kind: "border", ratio: floor2(ratio(over(c, behind), behind)) };
+    }
+    const bg = parseColor(cs.backgroundColor);
+    if (bg && bg.a > 0) return { kind: "fill", ratio: floor2(ratio(over(bg, behind), behind)) };
+    return { kind: "none", ratio: null };
+  };
+  const operables = () => Array.from(document.querySelectorAll(SEL)).filter((e) => rendered(e) && !e.disabled && !e.closest("[inert]"));
+  // Whether the element does its job with no script: a link, a summary, a form control, a submit button in a form.
+  const nativeOf = (el) => {
+    const t = el.tagName.toLowerCase();
+    if (t === "a") return el.hasAttribute("href");
+    if (t === "summary" || t === "select" || t === "textarea" || t === "input") return true;
+    if (t === "button") return !!el.form && el.type !== "button";
+    return false;
+  };
+  const describe = (el) => {
+    const r = el.getBoundingClientRect();
+    const own = norm(el.innerText);
+    const parentText = el.parentElement ? norm(el.parentElement.innerText) : "";
+    return {
+      sel: pathOf(el), tag: el.tagName.toLowerCase(), native: nativeOf(el), tabIndex: el.tabIndex, tabindexAttr: el.getAttribute("tabindex"), label: own,
+      inline: getComputedStyle(el).display === "inline" && parentText.length > own.length,
+      rect: { x: round2(r.x + window.scrollX), y: round2(r.y + window.scrollY), w: round2(r.width), h: round2(r.height) },
+    };
+  };
+  const indicator = (el, base) => {
+    const cs = getComputedStyle(el);
+    const behind = backdrop(el).colour;
+    if (cs.outlineStyle !== "none" && (cs.outlineStyle === "auto" || px(cs.outlineWidth) > 0)) {
+      if (cs.outlineStyle === "auto") return { kind: "ring", ratio: null };
+      const c = parseColor(cs.outlineColor);
+      return { kind: "outline", ratio: c ? floor2(ratio(over(c, behind), behind)) : null };
+    }
+    if (cs.boxShadow !== "none" && (!base || cs.boxShadow !== base.boxShadow)) {
+      const m = /rgba?\([^)]*\)/.exec(cs.boxShadow);
+      const c = m ? parseColor(m[0]) : null;
+      if (c) return { kind: "shadow", ratio: floor2(ratio(over(c, behind), behind)) };
+    }
+    if (base) {
+      const nb = parseColor(cs.backgroundColor), ob = parseColor(base.backgroundColor);
+      if (nb && ob && cs.backgroundColor !== base.backgroundColor) {
+        return { kind: "fill", ratio: floor2(ratio(over(nb, behind), over(ob, behind))) };
+      }
+    }
+    return { kind: "none", ratio: null };
+  };
+  const dark = () => {
+    const t = document.documentElement.getAttribute("data-theme");
+    return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  };
+  const textRatios = () => {
+    const out = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      if (["SCRIPT", "STYLE", "NOSCRIPT", "TITLE"].includes(el.tagName)) continue;
+      let has = false;
+      for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) has = true;
+      if (!has || !rendered(el)) continue;
+      const cs = getComputedStyle(el);
+      const b = backdrop(el);
+      const fg = parseColor(cs.color);
+      if (!fg) { out.push({ sel: pathOf(el), unknown: "colour " + cs.color }); continue; }
+      const eff = over({ ...fg, a: fg.a * opacityOf(el) }, b.colour);
+      const size = px(cs.fontSize), weight = parseInt(cs.fontWeight, 10) || 400;
+      const large = size >= 24 || (size >= 18.66 && weight >= 700);
+      out.push({ sel: pathOf(el), text: norm(el.textContent).slice(0, 40), size, weight, need: large ? 3 : 4.5, ratio: floor2(ratio(eff, b.colour)), image: b.image });
+    }
+    return out;
+  };
+  const clipped = () => {
+    const out = [];
+    for (const el of document.body.querySelectorAll("*")) {
+      const cs = getComputedStyle(el);
+      if (!["hidden", "clip"].includes(cs.overflowX) && !["hidden", "clip"].includes(cs.overflowY)) continue;
+      if (!rendered(el)) continue;
+      if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.push(pathOf(el));
+    }
+    return out;
+  };
+  const moving = () => {
+    const out = [];
+    for (const a of document.getAnimations()) if (a.playState === "running" || a.playState === "pending") out.push("running: " + (a.animationName || a.transitionProperty || a.id || "animation"));
+    for (const el of document.querySelectorAll("*")) {
+      const cs = getComputedStyle(el);
+      const nonzero = (s) => s.split(",").some((d) => parseFloat(d) > 0);
+      if (cs.animationName !== "none" && nonzero(cs.animationDuration)) out.push(pathOf(el) + ": animation " + cs.animationName);
+      if (cs.transitionProperty !== "none" && nonzero(cs.transitionDuration)) out.push(pathOf(el) + ": transition " + cs.transitionProperty);
+    }
+    return out;
+  };
+  return {
+    measure(opts) {
+      const ops = operables();
+      if (opts.baseline) { window.__wcBase = {}; for (const el of ops) window.__wcBase[pathOf(el)] = sig(el); }
+      return {
+        dark: dark(), theme: document.documentElement.getAttribute("data-theme"), scroll: { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth },
+        clipped: clipped(), moving: moving(), drags: document.querySelectorAll("[draggable=true], input[type=range], [role=slider]").length,
+        text: opts.text ? textRatios() : null,
+        operables: ops.map((el) => ({ ...describe(el), boundary: boundary(el) })),
+      };
+    },
+    count() { return operables().length; },
+    mark() { const ops = operables(); for (const el of ops) el.setAttribute("data-wc-op", pathOf(el)); return ops.length; },
+    list() { return operables().map((el) => ({ sel: pathOf(el), tabIndex: el.tabIndex, tag: el.tagName.toLowerCase() })); },
+    resetFocus() {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      const b = document.body; b.setAttribute("tabindex", "-1"); b.focus(); b.removeAttribute("tabindex"); window.scrollTo(0, 0);
+    },
+    active() {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) return null;
+      // Covered when no part of it (each line box of a wrapped link is a rectangle of its own) is what the pointer would hit.
+      const covered = () => !Array.from(el.getClientRects()).some((r) => {
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return top && (top === el || el.contains(top));
+      });
+      const sx = window.scrollX, sy = window.scrollY;
+      const coveredHere = covered();
+      el.scrollIntoView({ block: "start" });
+      const coveredAtTop = covered();
+      window.scrollTo(sx, sy);
+      const base = window.__wcBase ? window.__wcBase[pathOf(el)] : null;
+      return { ...describe(el), coveredHere, coveredAtTop, indicator: indicator(el, base), boundary: boundary(el) };
+    },
+    sigOf(path) { const el = Array.from(document.querySelectorAll(SEL)).find((e) => pathOf(e) === path); return el ? sig(el) : null; },
+    activeSig() { const el = document.activeElement; return el && el !== document.body ? { sel: pathOf(el), sig: sig(el) } : null; },
+    findByText(text) {
+      const el = Array.from(document.querySelectorAll(SEL)).find((e) => rendered(e) && norm(e.innerText || e.getAttribute("aria-label")) === text);
+      return el ? pathOf(el) : null;
+    },
+    zoom(percent) { document.documentElement.style.setProperty("font-size", percent + "%", "important"); },
+    storage() {
+      const read = (s) => { try { return Object.keys(s).map((k) => [k, String(s.getItem(k))]); } catch (e) { return null; } };
+      return { local: read(window.localStorage), session: read(window.sessionStorage) };
+    },
+    clickPoint(path) {
+      const el = Array.from(document.querySelectorAll(SEL)).find((e) => pathOf(e) === path);
+      if (!el) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    },
+  };
+}
+
+const lib = (page, fn, arg) => page.evaluate(`(${LIBRARY})().${fn}(${JSON.stringify(arg === undefined ? null : arg)})`);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const hostOf = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
+
+const AX_KEYS = ["checked", "pressed", "expanded", "selected", "disabled", "focused", "level", "value", "haspopup", "required", "invalid", "readonly"];
+
+async function axNode(page, root) {
+  const snap = await page.accessibility.snapshot(root ? { root, interestingOnly: false } : { interestingOnly: false });
+  return snap;
+}
+function findFocused(node) {
+  if (!node) return null;
+  if (node.focused) return node;
+  for (const c of node.children || []) { const f = findFocused(c); if (f) return f; }
+  return null;
+}
+const axSummary = (n) => {
+  if (!n) return null;
+  const props = {};
+  for (const k of AX_KEYS) if (n[k] !== undefined) props[k] = String(n[k]);
+  return { role: n.role, name: (n.name || "").replace(/\s+/g, " ").trim(), props };
+};
+
+async function run() {
+  const profile = mkdtempSync(join(tmpdir(), "webcraft-rate-"));
+  const browser = await puppeteer.launch({
+    executablePath: spec.chromium, headless: true, userDataDir: profile,
+    args: ["--no-sandbox", "--disable-gpu", "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--disable-sync", "--no-pings", "--no-first-run", "--no-default-browser-check", "--metrics-recording-only"],
+  });
+  const result = { browser: await browser.version(), scenarios: [] };
+  try {
+    for (const sc of spec.scenarios) result.scenarios.push(await scenario(browser, sc));
+  } finally {
+    await browser.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
+  writeFileSync(outPath, JSON.stringify(result));
+}
+
+async function scenario(browser, sc) {
+  const out = { id: sc.id, error: null, status: null, own: hostOf(sc.url), requests: [], failed: [], violations: [], console: [], steps: [], measures: {}, tabs: {}, ax: {}, states: [], storage: {}, cookies: [], frames: [] };
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  try {
+    page.on("request", (r) => { if (/^(https?|wss?|ftp):/.test(r.url())) out.requests.push(r.url()); });
+    page.on("requestfailed", (r) => out.failed.push(r.url() + " " + (r.failure() ? r.failure().errorText : "")));
+    page.on("response", (r) => { if (r.status() >= 400) out.failed.push(r.url() + " " + r.status()); });
+    page.on("console", (m) => out.console.push(m.type() + ": " + m.text()));
+    page.on("pageerror", (e) => out.console.push("pageerror: " + String(e)));
+    await page.evaluateOnNewDocument(() => {
+      window.__wcViolations = [];
+      document.addEventListener("securitypolicyviolation", (e) => window.__wcViolations.push({ directive: e.violatedDirective, blocked: e.blockedURI, sample: e.sample }));
+    });
+    const features = { "prefers-color-scheme": sc.scheme };
+    const setFeatures = () => page.emulateMediaFeatures(Object.entries(features).map(([name, value]) => ({ name, value })));
+    await page.setJavaScriptEnabled(sc.javascript);
+    await page.setViewport({ width: 1280, height: 800 });
+    await setFeatures();
+    const response = await page.goto(sc.url, { waitUntil: "load" });
+    out.status = response ? response.status() : null;
+    await pause(150);
+
+    const measure = async (key, text) => { out.measures[key] = await lib(page, "measure", { text, baseline: key === "load" }); };
+    const takeStorage = async (key) => { out.storage[key] = await lib(page, "storage"); };
+    const takeAx = async (key) => {
+      await lib(page, "mark");
+      const rows = [];
+      for (const h of await page.$$("[data-wc-op]")) {
+        const sel = await h.evaluate((e) => e.getAttribute("data-wc-op"));
+        const tag = await h.evaluate((e) => e.tagName.toLowerCase());
+        const label = await h.evaluate((e) => (e.innerText || "").replace(/\s+/g, " ").trim());
+        const node = axSummary(await axNode(page, h));
+        rows.push({ sel, tag, label, role: node ? node.role : null, name: node ? node.name : null, props: node ? node.props : {} });
+        await h.dispose();
+      }
+      out.ax[key] = rows;
+    };
+    const tabWalk = async () => {
+      const total = await lib(page, "count");
+      const limit = total + 6;
+      await lib(page, "resetFocus");
+      const stops = [];
+      const seen = new Set();
+      let trapped = false, wrapped = false;
+      for (let i = 0; i < limit; i++) {
+        await page.keyboard.press("Tab");
+        const d = await lib(page, "active");
+        if (!d) { wrapped = true; break; }
+        if (seen.has(d.sel)) { if (stops.length && stops[stops.length - 1].sel === d.sel) trapped = true; else wrapped = true; break; }
+        seen.add(d.sel);
+        stops.push(d);
+        if (i === limit - 1) trapped = true;
+      }
+      const ops = await lib(page, "list");
+      const unreached = ops.filter((o) => !seen.has(o.sel)).map((o) => o.sel);
+      await lib(page, "resetFocus");
+      return { stops, trapped, wrapped, unreached, total };
+    };
+    const focusedAx = async () => axSummary(findFocused(await axNode(page)));
+
+    await measure("load", true);
+    await takeStorage("load");
+    await takeAx("load");
+
+    for (let i = 0; i < sc.steps.length; i++) {
+      const s = sc.steps[i];
+      const rec = { text: s.text, ok: true, note: "" };
+      out.steps.push(rec);
+      try {
+        const activation = s.op === "click" || (s.op === "press" && (s.a === "Enter" || s.a === "Space"));
+        let before = null;
+        if (activation && s.op === "press") before = await lib(page, "activeSig");
+        switch (s.op) {
+          case "press": {
+            const keys = s.a.split("+");
+            for (const k of keys.slice(0, -1)) await page.keyboard.down(k);
+            await page.keyboard.press(keys[keys.length - 1]);
+            for (const k of keys.slice(0, -1).reverse()) await page.keyboard.up(k);
+            await pause(80);
+            break;
+          }
+          case "click": {
+            const path = await lib(page, "findByText", s.a);
+            if (!path) { rec.ok = false; rec.note = "no visible control with the text \"" + s.a + "\""; break; }
+            before = { sel: path, sig: await lib(page, "sigOf", path) };
+            const at = await lib(page, "clickPoint", path);
+            await page.mouse.click(at.x, at.y);
+            await pause(80);
+            break;
+          }
+          case "expect-focus": case "expect-name": {
+            const n = await focusedAx();
+            rec.ok = !!n && n.name === s.a;
+            rec.note = n ? "focus is on a " + n.role + " named \"" + n.name + "\"" : "nothing has focus";
+            break;
+          }
+          case "expect-role": {
+            const n = await focusedAx();
+            rec.ok = !!n && n.role === s.a;
+            rec.note = n ? "focus is on a " + n.role : "nothing has focus";
+            break;
+          }
+          case "expect-state": {
+            const n = await focusedAx();
+            const have = n && n.props[s.a] !== undefined ? n.props[s.a] : "none";
+            rec.ok = !!n && have === s.b;
+            rec.note = n ? s.a + " is " + have : "nothing has focus";
+            break;
+          }
+          case "expect-origin": {
+            const hosts = [...new Set(out.requests.map(hostOf))];
+            rec.ok = hosts.some((h) => h === s.a || h.split(":")[0] === s.a);
+            rec.note = "contacted: " + hosts.join(", ");
+            break;
+          }
+          case "expect-no-origin": {
+            const others = [...new Set(out.requests.map(hostOf))].filter((h) => h !== out.own);
+            rec.ok = others.length === 0;
+            rec.note = others.length ? "also contacted: " + others.join(", ") : "only the page's own origin";
+            break;
+          }
+          case "reduced-motion": features["prefers-reduced-motion"] = "reduce"; await setFeatures(); await pause(80); await measure(String(i), false); break;
+          case "forced-colours": features["forced-colors"] = "active"; await setFeatures(); await pause(80); await measure(String(i), false); out.tabs[String(i)] = await tabWalk(); break;
+          case "width": await page.setViewport({ width: s.n, height: 800 }); await pause(80); await measure(String(i), false); break;
+          case "text-zoom": await lib(page, "zoom", s.n); await pause(80); await measure(String(i), false); break;
+          default: rec.ok = false; rec.note = "the driver has no step " + s.op;
+        }
+        if (rec.ok && activation) {
+          const after = before ? (before.sel ? await lib(page, "sigOf", before.sel) : null) : null;
+          out.states.push({ step: i, sel: before ? before.sel : null, before: before ? before.sig : null, after });
+          await measure(String(i), true);
+          await takeStorage(String(i));
+          await takeAx(String(i));
+        }
+      } catch (e) {
+        rec.ok = false;
+        rec.note = String(e && e.message ? e.message : e);
+      }
+      if (!rec.ok) break;
+    }
+    await measure("final", true);
+    out.tabs.final = await tabWalk();
+    await takeStorage("final");
+    out.violations = await page.evaluate("window.__wcViolations || []").catch(() => []);
+    out.frames = page.frames().filter((f) => f !== page.mainFrame()).map((f) => f.url());
+    try { out.cookies = (await context.cookies()).map((c) => ({ name: c.name, domain: c.domain })); } catch (e) { out.cookies = null; }
+  } catch (e) {
+    out.error = String(e && e.message ? e.message : e);
+  } finally {
+    await context.close().catch(() => {});
+  }
+  return out;
+}
+
+await run();

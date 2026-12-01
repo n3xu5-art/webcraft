@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "origin": {
+      "additionalProperties": false,
+      "description": "Another origin an entry's page contacts.",
+      "properties": {
+        "host": {
+          "description": "The host the browser contacts.",
+          "pattern": "^[A-Za-z0-9.-]{1,253}$",
+          "type": "string"
+        },
+        "receives": {
+          "description": "What the reader's browser sends it, at least the reader's address and, unless the referrer policy stops it, the page's.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "receives"
+      ],
+      "type": "object"
+    },
+    "store": {
+      "additionalProperties": false,
+      "description": "Something an entry keeps on the reader's device.",
+      "properties": {
+        "key": {
+          "description": "A key of localStorage or sessionStorage.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "values": {
+          "description": "The values it may hold: a preference, never anything that tells one reader from another.",
+          "items": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "key",
+        "values"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A catalogue entry: what it is. The entry's other files are its fragment, its test script and its rating.",
+  "properties": {
+    "csp": {
+      "description": "What a host's CSP must allow for it (third-party features).",
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "id": {
+      "description": "The entry's id, 1 to 64 of a-z, 0-9 and -, and the name of its folder.",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$",
+      "type": "string"
+    },
+    "kind": {
+      "description": "An element (one of WebCraft's own tags), a widget (a composition of them) or a third-party feature (another party's code or requests).",
+      "enum": [
+        "element",
+        "widget",
+        "third-party"
+      ],
+      "type": "string"
+    },
+    "name": {
+      "description": "What Insert calls it.",
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    },
+    "origins": {
+      "description": "Every other origin it contacts, with what each receives. An element has none.",
+      "items": {
+        "$ref": "#/$defs/origin"
+      },
+      "type": "array"
+    },
+    "pattern": {
+      "description": "The WAI-ARIA pattern or role it follows, if it follows one.",
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "provider": {
+      "description": "Third-party features: who provides it.",
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    },
+    "stores": {
+      "description": "What it keeps on the reader's device: each key, and the values it may hold.",
+      "items": {
+        "$ref": "#/$defs/store"
+      },
+      "type": "array"
+    },
+    "terms": {
+      "description": "Where the provider's terms are (third-party features).",
+      "format": "uri",
+      "maxLength": 500,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "name"
+  ],
+  "title": "WebCraft catalogue entry",
+  "type": "object"
+}

@@ -7,6 +7,24 @@ use serde_json::Value;
 const COLOUR_PATTERN: &str = "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$";
 const MARK_ID_PATTERN: &str = "^[a-z0-9-]{1,64}$";
 const SLUG_PATTERN: &str = "^[a-z0-9-]+$";
+// The catalogue's patterns, as `webcraft_mcp` writes them (a test in schemas.rs keeps these equal).
+pub const CATALOGUE_ID_PATTERN: &str = "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$";
+pub const CATALOGUE_HOST_PATTERN: &str = "^[A-Za-z0-9.-]{1,253}$";
+const STEP_VERBS: [&str; 13] = [
+    "press ",
+    "click ",
+    "expect focus ",
+    "expect role ",
+    "expect name ",
+    "expect state ",
+    "expect origin ",
+    "expect no-origin",
+    "scripts off",
+    "reduced motion",
+    "forced colours",
+    "width ",
+    "text-zoom ",
+];
 const DATA_PATTERN: &str = "^data:";
 
 /// Whether `instance` is valid against the schema `root` (a whole schema with its `$defs`).
@@ -57,12 +75,39 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                     return Err(format!("{at}: not a slug"));
                 }
             }
+            "pattern" if rule == CATALOGUE_ID_PATTERN => {
+                if !v.as_str().is_some_and(|s| {
+                    (1..=64).contains(&s.len())
+                        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                        && !s.starts_with('-')
+                        && !s.ends_with('-')
+                }) {
+                    return Err(format!("{at}: not a catalogue id"));
+                }
+            }
+            "pattern" if rule == CATALOGUE_HOST_PATTERN => {
+                if !v.as_str().is_some_and(|s| (1..=253).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
+                {
+                    return Err(format!("{at}: not a host"));
+                }
+            }
+            "pattern" if rule.as_str().is_some_and(|r| r.starts_with("^(press ")) => {
+                if !v.as_str().is_some_and(|s| STEP_VERBS.iter().any(|verb| s.starts_with(verb)) && !s.contains('\n')) {
+                    return Err(format!("{at}: not a step the driver knows"));
+                }
+            }
             "pattern" if rule == DATA_PATTERN => {
                 if !v.as_str().is_some_and(|s| s.starts_with("data:")) {
                     return Err(format!("{at}: not a data URL"));
                 }
             }
             "format" => {
+                if rule == "uri" {
+                    if !v.as_str().is_some_and(|s| s.starts_with("https://") || s.starts_with("http://")) {
+                        return Err(format!("{at}: not an address"));
+                    }
+                    continue;
+                }
                 if rule != "date-time" {
                     return Err(format!("the validator does not know the format {rule}"));
                 }

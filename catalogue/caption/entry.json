@@ -1,0 +1,6 @@
+{
+  "id": "caption",
+  "kind": "element",
+  "name": "Table caption",
+  "pattern": "caption"
+}

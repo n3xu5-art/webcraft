@@ -1,0 +1,6 @@
+{
+  "id": "image",
+  "kind": "element",
+  "name": "Image",
+  "pattern": "img"
+}

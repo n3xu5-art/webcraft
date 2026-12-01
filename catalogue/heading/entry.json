@@ -1,0 +1,6 @@
+{
+  "id": "heading",
+  "kind": "element",
+  "name": "Heading",
+  "pattern": "heading"
+}

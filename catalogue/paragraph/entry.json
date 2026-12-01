@@ -1,0 +1,6 @@
+{
+  "id": "paragraph",
+  "kind": "element",
+  "name": "Paragraph",
+  "pattern": "paragraph"
+}
