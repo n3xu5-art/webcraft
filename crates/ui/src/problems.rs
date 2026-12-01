@@ -133,6 +133,25 @@ fn sentence(title: &str, problem: &Problem) -> String {
     }
 }
 
+/// A row for each video of the site: not a fault, but what the site asks of another party, which the designer should see
+/// listed (`docs/design.md` §15.6). The row takes you to the video.
+fn third_party_rows(site: &Site) -> Vec<ProblemRow> {
+    webcraft_export::video::third_party(site)
+        .into_iter()
+        .map(|t| {
+            let at = site.pages.iter().position(|p| p.slug == t.page).unwrap_or(0);
+            let page = site.pages.get(at);
+            let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or_default();
+            let sentence = if t.entry == webcraft_export::video::PLAYER_ENTRY {
+                format!("{} {title} {}", tr("This site loads YouTube on"), tr("(a video)."))
+            } else {
+                format!("{} {title} {}", tr("This site can load YouTube, only when the reader chooses to play it, on"), tr("(a video)."))
+            };
+            ProblemRow { sentence, page: at, path: Some(t.path) }
+        })
+        .collect()
+}
+
 /// The page and element a problem is about.
 fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
     match problem {
@@ -171,6 +190,7 @@ impl App {
                     let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or(slug);
                     ProblemRow { sentence: sentence(title, problem), page: at, path: path.cloned() }
                 })
+                .chain(third_party_rows(site))
                 .collect();
             self.problem_state.cached = Some(Problems { generation: key.0, revision: key.1, rows });
         }
