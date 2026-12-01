@@ -4027,6 +4027,125 @@ RS-123.
   - asked to make it live, approved it on the local n3xu5 page, and seen WebCraft report it;
   - put the earlier version back the same way.
 
+### WC-17: rated building blocks · designed (`docs/design.md` §15; the notation provisional until Nova confirms it)
+
+A catalogue of standard elements, widgets and third-party features, each carrying an accessibility and security
+rating written like an IP code (`AS42-JD`), decided only by checks a machine runs, and the tests that prove it.
+WebCraft shows the rating where a designer picks an entry, and a third-party feature can't be added until it's
+rated. Three briefs: WC-17a (the catalogue and the rating run), WC-17b (widgets, and the rating in the editor and
+for agents), WC-17c (third-party features). The levels, the letters and the worked examples are §15.2 and §15.6;
+this brief doesn't repeat them.
+
+### WC-17a: the catalogue and the rating run · Sonnet (the S-level checks and the CSP serving reviewed line by line by the strongest model; the reviewer runs the rating and reads two records)
+
+**Before you start:**
+- Re-read the queue row, and claim it if no one has.
+- Read `docs/design.md` §15 in full, and the Vault's `00-ecosystem/20-n3xu5/00-core/standards/accessibility.md`
+  (rules AX-01 to AX-20) if the Vault is on the machine. Where this brief and §15 differ, §15 wins; say where in
+  the commit.
+- Read `crates/export/tests/tailwind.rs` (how the browser runs today: `puppeteer-core`, `/usr/bin/chromium`,
+  `WEBCRAFT_BUILD_TARGETS`) and `crates/export/src/check.rs`.
+- If Nova has answered §15.7's first point differently (another prefix, another ladder), use her answer and say
+  so in the commit.
+
+**Decided here:**
+- **The catalogue** is `catalogue/<id>/` at the repository root, with `entry.json`, `fragment.webcraft`,
+  `script.json` and `rating.json` as §15.3 says. `entry.json` and `script.json` get JSON Schemas beside the
+  existing published ones, re-blessed. Ids are 1–64 of `a-z 0-9 -`.
+- **This brief's entries are the elements only:** one per `Tag` that export writes as an element (islands
+  excluded: they're `X` by definition). Each fragment is the element with the attributes a designer must give it
+  (an image's alt, a link's address). Each script is at least "Tab to it if it's operable, read its role and
+  name"; the mode switch's also presses Enter and reads the label change in both modes.
+- **The fixture page:** the fragment inside a page with `lang`, a title, a sticky `header`, a `main` with an `h1`,
+  in the Blueprint preset, exported in light and dark (and high contrast if the preset has it by then). Plain HTML
+  target only.
+- **The script driver** is one fixed piece of JavaScript inside a Rust test helper (`xtask` or a test-only module),
+  as `tailwind.rs` has. It reads `script.json`'s steps, never an entry's code. Steps: `press <key>`,
+  `click <visible text>`, `expect focus <name>`, `expect role <role>`, `expect name <text>`,
+  `expect state <name> <value>`, `expect origin <host>`, `expect no-origin`, `scripts off`, `reduced motion`,
+  `forced colours`, `width <px>`, `text-zoom <percent>`. An unknown step is an error, not a skip.
+- **The server** is `std::net`, test-only, on `127.0.0.1`, serving the fixture with n3xu5's `PAGE_CSP` copied
+  verbatim (with a comment naming n3xu5-rs `crates/site/src/headers.rs` as its source and the date copied), and a
+  second time with `script-src 'none'`. A CSP violation is caught with a `securitypolicyviolation` listener the
+  driver adds and with the browser's console.
+- **Each level is a list of named checks** (in `xtask`, or a crate of its own if it's bigger than a screen),
+  exactly as §15.2's tables say. A check returns `pass`, `fail` or `undecided`; `undecided` stops the ladder as
+  `fail` does, and says why in the record.
+- **Level 1 extends `check`.** Each `Problem` the A1 level needs gains the AX rule it decides (`Problem::ax()`
+  returning `Option<&'static str>`). Missing rules among AX-08 to AX-14 and AX-17 that the model can decide are
+  added to `check`, as `Problem`s with sentences like the existing ones. Don't add a second checker.
+- **The record** (`rating.json`): the code, each check's id, result and sentence, the date (`chrono`), WebCraft's
+  commit, the browser's version, a SHA-256 of the fixture's exported files, the origins and storage keys seen, and
+  a `manual` list (empty). Written by the run only, with sorted keys so a re-run with no change is no diff.
+- **`cargo xtask rate [id…]`** runs the browser levels; with no browser it says what's missing and stops (exit 2),
+  as the tailwind test skips. **`cargo xtask ci`** gains a step that, without a browser, re-exports each entry,
+  compares the hash, re-runs level 1, and fails with "re-rate this entry: `cargo xtask rate <id>`" on a
+  mismatch.
+- **The cross-check with the standard's own checker:** a test, skipped unless `N3XU5_STANDARDS` points at the
+  Vault's `00-core/checks/`, runs `check_accessibility.py` on every fixture and fails where it and level 1
+  disagree. It runs only that file, which is stdlib Python and does no network for a file argument.
+- **The mode switch, before and after:** rate it as it is and commit that record. Then move its script out of the
+  page into `mode.js` (the same fixed text, linked with `<script src="mode.js">` at the same place, Astro's as
+  `is:inline` still, every target), update the goldens, re-rate, and commit the new record in its own commit.
+  The commit message gives both codes.
+
+1. **The catalogue format** and its schemas, with the element entries.
+2. **The driver, the server and the checks,** in the order of §15.2's tables.
+3. **`check`'s AX ids** and any missing level-1 rules.
+4. **`xtask rate` and the CI step.**
+5. **The ratings:** run it, commit every element's record; then the switch's change and its new record.
+6. **Tests:**
+   - each check on a fixture made to pass it and one made to fail it (for S: an unescaped field, an inline
+     handler, a request to an undeclared origin, an inline script under `PAGE_CSP`; for A: a missing label, 2:1
+     text, a focus style removed, a `tabindex="3"`, an animation that ignores reduced motion, a 16 px target);
+   - an `undecided` check stops the ladder;
+   - the record is byte-identical on a re-run with no change;
+   - the CI step fails when a fragment changes and passes after `xtask rate`;
+   - `script.json` with an unknown step is refused.
+
+**Don't:**
+- write a rating by hand, or let any path but the run write `rating.json`;
+- add a browser automation crate, an async runtime or an HTTP client (the driver is the existing `puppeteer-core`
+  set-up; the server is `std::net`);
+- contact any origin but `127.0.0.1` in this brief's runs;
+- change n3xu5-rs, or the Vault's standard or checker. Proposals go to Nova (§15.7).
+
+**Done when:**
+- `cargo xtask ci` passes, and `cargo xtask rate` passes on a machine with Chromium.
+- Every element has a committed record, and the switch has two (before and after) in separate commits.
+- The reviewer has read every S-level check and the server's CSP line by line, and has read two records against
+  the checks that made them: the switch's, and one that fails a level.
+- The queue row says which elements reached which codes, and which checks came back `undecided` most often.
+
+### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (reviewed by the strongest model) · after WC-17a
+
+Briefed in full when WC-17a lands. **Decided already (§15.4, §15.5):**
+- The first widgets: a navigation bar, a card, a question-and-answer list on `details`/`summary`, and the review
+  layer (§14.4); each named after the WAI-ARIA pattern it follows, each with a test script that reaches A3 or
+  says in its record why not.
+- Placed entries carry `entry: { id, hash }`; text and token changes keep the link, structural changes break it,
+  and the copy rates as plain elements (level 1 at once, the rest `X`).
+- Insert lists entries with the code and its meaning in words, never by colour alone, and a details view of every
+  check; Properties shows a placed entry's rating or "changed since it was rated"; Problems shows the page's and
+  the site's codes and which entry sets each digit; islands make a page `X`.
+- MCP `list_widgets` (with a minimum) and `insert_widget`, in the client's words where simple mode is on.
+- Kittests by keyboard for Insert's list, the details view and Problems' line.
+
+### WC-17c: third-party features · Sonnet (the confirmation, the CSP report and the poster-first script reviewed line by line by the strongest model) · after WC-17b
+
+Briefed in full when WC-17b lands. **Decided already (§15.6):**
+- Another party comes in only through a catalogue entry (rated) or a code island (unrated, already reported).
+- Adding a `T` entry opens a confirmation in the window naming the provider, each origin, what the reader's
+  browser sends, what's stored, the rating and its date, and the CSP additions; no agent or CLI path adds one
+  without that confirmation.
+- Export's report lists the CSP additions the site needs.
+- Third-party records are dated; after 90 days the editor says "may have changed; re-rate it".
+  `cargo xtask rate --third-party` is `#[ignore]`d, run by hand, from its own empty browser profile.
+- The first entry is a YouTube video, both ways: the plain embed and the poster-first one (a poster from the
+  site's folder, a link that works with scripts off, a button "Play here (loads YouTube)" whose fixed script, in a
+  file of its own, swaps in the player). Their predicted codes are `AS11-JTD` and `AS12-JTD`; the run decides.
+- A payment link and a self-served analytics entry follow, rated the same way. Font services stay refused (§13).
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

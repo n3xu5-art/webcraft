@@ -1160,3 +1160,218 @@ command against the roles of what it changes before changing anything (`crates/e
 - **Then:** two client sites move into WebCraft (open, mark, hand over).
 
 16a first, since everything stands on the marks and the roles. Each brief is written when the one before lands.
+
+## 15. Rated building blocks (WC-17, designed 2026-11-30, the notation provisional)
+
+**Nova's words (11-30):** *"We do want standardized widgets/functions/related tests/third party features with
+noted security/accessibility scores based on n3xu5 standards (which we've previously determined are expressed
+similar to Ingress Protection standards)."*
+
+### 15.1 Where it comes from
+
+- **The earlier decision wasn't found.** The Vault (`00-ecosystem/20-n3xu5/00-core/`: `standards-system.md`,
+  `standards/`, `checks/`, `governance/`, `reports/`), `~/DevOps/STANDARDS.md`, n3xu5-rs `docs/` and this file
+  were searched on 11-30 for "ingress protection", "IP rating", "IP code", "IEC 60529", "rating", "score" and
+  "notation". None says that n3xu5's standards are expressed as IP-style codes. The notation below is therefore
+  **new and provisional** until Nova confirms it or points to where it was decided; if she does, that decision
+  wins and this section changes to match it.
+- **What it stands on:**
+  - **Accessibility:** the Vault's `standards/accessibility.md` (n3xu5.accessibility 0.2.0, rules AX-01 to
+    AX-20, WCAG 2.1 AA required and 2.2 AA where it costs nothing), enforced by `checks/check_accessibility.py`;
+  - **Security and privacy:** n3xu5 has no written web-security standard in the Vault. The anchors are in code
+    and design: the page CSP in n3xu5-rs `crates/site/src/headers.rs` (`PAGE_CSP`: `default-src 'self'`, scripts
+    only from the page's own origin, nothing inline), the always-on headers beside it, the protection modes
+    (n3xu5-rs `docs/design/PROTECTION-MODES.md`: Shielded means working in Tor Browser at Safest, with no
+    JavaScript needed), §13's rule that font files never come from a service, and the privacy bar (Signal-level
+    privacy, Proton-level ease);
+  - **The standards system's rule:** "the promotion path is: add a check". So every level below is decided by
+    a check a machine runs, and a level whose check can't run on a widget is not passed.
+- **What the rating is not.** n3xu5.accessibility says a clean check is "not a conformance claim". The rating
+  inherits that: a high accessibility digit says which automated checks pass, never that a screen reader works.
+  A person's pass is recorded beside it (the `M` letter), dated, and never raises a digit.
+
+### 15.2 The notation
+
+It is shaped like an IEC 60529 IP code: a prefix, one digit per axis, `X` for an axis not rated, and letters for
+facts that aren't grades.
+
+```
+AS 4 2 - J D
+│  │ │   └── letters: facts about the widget, not grades (J, T, D, M)
+│  │ └────── security and privacy digit, 0 to 4
+│  └──────── accessibility digit, 0 to 5
+└─────────── prefix: Accessibility, Security
+```
+
+Written without spaces: `AS42-JD`, `AS5X`, `ASX0-T`. The prefix is `AS` rather than `IP` so that it can't be
+mistaken for an IEC rating or an internet address. **Each digit is a ladder:** a level is reached only when its
+checks and every lower level's checks pass. `X` means "not rated": no run on record, or the widget is code
+WebCraft can't check. `0` means rated and failing the first level, which is a result, not a gap.
+
+**Accessibility digit (A):**
+
+| A | Name | Checks (all machine-run; every lower level also passes) |
+|---|---|---|
+| 0 | Fails | Rated; a level-1 check fails. |
+| 1 | Structure | From the exported fixture, no browser: WebCraft's `check` reports nothing for the widget, and AX-08 to AX-14 and AX-17 hold (one `h1`, no skipped level, `lang`, title, alt, labels, link text, no positive `tabindex`). |
+| 2 | Contrast | In the browser, from computed styles, in every mode the fixture has (light and dark, and high contrast where the preset ships it): AX-03 and AX-04 for text, AX-05 for boundaries. |
+| 3 | Operable | Driven by keyboard alone in the browser, by the widget's test script: everything operable is reached by Tab in visual order (AX-15); focus is visible at 3:1 or more (AX-16); the named WAI-ARIA pattern's keys do what the script says; Esc returns focus where the pattern says; nothing traps focus. With reduced motion emulated, nothing animates (AX-18). With scripts off, the content and actions still work, or the widget is hidden and nothing is lost (AX-20). |
+| 4 | Exposed | The browser's accessibility tree, in every state the script reaches: each control's role, a name that starts with its visible label, and its state and value, as the pattern says; a change away from focus reaches a live region where the pattern says it should. At 320 CSS px wide nothing scrolls sideways, and at 200 % text nothing is clipped. |
+| 5 | 2.2 extras | WCAG 2.2 AA's machine-decidable additions, and the rest of the decidable rules: targets at least 24 × 24 CSS px or spaced as 2.5.8 allows; focus not hidden behind the fixture's sticky header (2.4.11); anything a drag does is also in the script by click and by keyboard (2.5.7); under emulated forced colours, focus and boundaries stay visible; between states, something other than colour changes (AX-19). |
+
+**Security and privacy digit (S):**
+
+| S | Name | Checks (all machine-run; every lower level also passes) |
+|---|---|---|
+| 0 | Fails | Rated; a level-1 check fails. |
+| 1 | Declared | Hostile text (in the designer's fields and in anything a reader types) comes out escaped in every target; the output has no inline event handlers and no `javascript:` addresses; every origin the browser contacts, in every state, is one the widget's record lists; another origin's script is pinned with `integrity` where its provider serves fixed files, and the record says why where it doesn't. |
+| 2 | Reader's choice | Until the reader acts (a click, a submit), the browser contacts only the page's own origin and nothing sets a cookie or stores anything for another origin; the text the reader acts on names where it goes, as the record says. |
+| 3 | Same origin | Served with n3xu5's `PAGE_CSP` unchanged, no state of the widget causes a CSP violation, and the browser contacts only the page's own origin in every state. What it stores on the reader's device is only what its record lists (a preference), and nothing that tells one reader from another. |
+| 4 | No script | With scripts off, the widget does its job in every state (not merely hides), and it stores nothing. It works under `PAGE_CSP` with `script-src 'none'`: ready for a Shielded space. |
+
+**Letters (facts, always shown when true, in this order):**
+
+- **J**: needs JavaScript for some of what it does.
+- **T**: contacts another origin at some point; the record lists each origin and what it receives (at least the
+  reader's IP address and, unless the referrer policy stops it, the page's address).
+- **D**: stores something on the reader's device; the record lists the keys.
+- **M**: a person has checked it with a screen reader and by hand; the record has the date, the tools and what
+  they found. It never changes a digit.
+
+### 15.3 What is rated, and how a rating is made
+
+- **Three kinds of entry, one catalogue** (`catalogue/` at the repository root, one folder per entry):
+  - **elements:** each of WebCraft's own tags as export writes it (a heading, a link, an image, the mode switch);
+  - **widgets:** standard compositions built from them and kept as a small site fragment that Insert places (a
+    navigation bar, a card, a question-and-answer list on `details`/`summary`, a contact form once forms exist,
+    the review layer);
+  - **third-party features:** anything that brings another party's code or requests (a video embed, analytics,
+    a payment form, a map).
+- **Each entry's folder holds:**
+  - `entry.json`: id, kind, name, the WAI-ARIA pattern it follows (if any), and for third-party features the
+    provider, the origins it contacts, what each receives, what it stores, the CSP additions it needs, and a link
+    to the provider's terms;
+  - `fragment.webcraft`: what Insert places (for elements, a one-element fragment);
+  - `script.json`: the test script as data, a list of steps (`press Tab`, `expect focus "Menu"`, `press Enter`,
+    `expect expanded true`, `click "Play here"`, `expect origin www.youtube-nocookie.com`), run by one fixed
+    driver. No entry carries code of its own;
+  - `rating.json`: the record, written only by the rating run (below). It holds the code, each check's result
+    (`pass`, `fail` or `undecided`, with a sentence), the date, WebCraft's commit, the browser's version, a hash
+    of the fixture's exported files, the origins seen, the storage keys seen, and any manual passes.
+- **The run, `cargo xtask rate [entry]`:** exports each entry into a fixture page (the fragment inside a page
+  with a `main`, an `h1`, a sticky header and every mode of the Blueprint preset), serves it on `127.0.0.1` with
+  `PAGE_CSP` (and again with `script-src 'none'`), drives it in headless Chromium through the same
+  `puppeteer-core` set-up `crates/export/tests/tailwind.rs` already uses, and writes `rating.json`. The driver's
+  JavaScript is fixed text inside the Rust test helper, as `tailwind.rs`'s is. It uses its own empty browser
+  profile.
+- **Ratings can't be typed in.** `rating.json` is written by the run, and `cargo xtask ci` (which has no
+  browser) fails when an entry's exported files no longer match the hash in its record ("re-rate this entry:
+  `cargo xtask rate <id>`"), and re-runs the level-1 checks itself. A lowered rating is committed like any
+  other; a raised one needs the run that raised it.
+- **The accessibility rules have one owner.** The AX rules are the Vault standard's; WebCraft's `check`
+  already decides several of them from the model (no `main`, no `h1`, skipped headings, contrast). The level-1
+  checks extend that same `check`, each `Problem` naming the AX rule it decides. A test, skipped when the Vault
+  isn't on the machine, runs `check_accessibility.py` on the same fixtures and fails if the two disagree, so the
+  Rust checks can't drift from the standard's checker.
+- **Third-party ratings age.** A provider changes its code without telling anyone. A third-party record is
+  dated; the editor says "rated N days ago" and, after 90 days, "may have changed; re-rate it". Rating a
+  third-party feature contacts that provider from the machine that runs it, which is why it's a separate,
+  `#[ignore]`d run (`cargo xtask rate --third-party`).
+- **Ratings are of the plain HTML export.** The framework targets write the same element markup (WC-12c checked
+  computed styles equal), so the rating carries over. A target that writes a widget's markup differently is
+  rated as its own entry.
+
+### 15.4 Pages, sites, islands and edits
+
+- **A page's rating is its weakest entry's, per axis**, as an enclosure is as tight as its worst seal, with
+  every entry's letters joined. A site's is its weakest page's. Problems says which entry sets each digit:
+  "This site rates AS12-JTD because of Video (YouTube) on About".
+- **An `X` stays `X`.** A code island, page code, or anything imported that isn't a catalogue entry is unrated,
+  so a page holding one rates `X` on both axes and says why. That is the honest answer for code WebCraft can't
+  check (§12.5), not a penalty.
+- **Edits:** a placed entry keeps a link to the catalogue (`entry: { id, hash }` on its outermost element).
+  Changing its text, or its colours through the theme's tokens, keeps the link: the contrast check already runs
+  on the real values and reports in Problems. Changing its structure (adding, removing or retagging elements,
+  changing attributes) breaks the link, and the edited copy rates as plain elements: level 1 is checked at once
+  from the model, the rest is `X` until it's added to the catalogue and rated.
+- **n3xu5's own surfaces are rated by the same rules.** The 2026-09-25 run of n3xu5.accessibility found
+  `n0v4-n3xu5.art` and SAVUG failing AX-03, and they aren't fixed yet; rated today they'd be `A0`. The rating
+  never rounds up for the house.
+
+### 15.5 Where people see it
+
+- **Insert** lists catalogue entries with their code and its meaning in words ("AS42-JD: keyboard and screen
+  reader names checked; nothing leaves the site; needs JavaScript; stores a preference"). The code is never shown
+  by colour alone. A details view lists every check, its result and the date, and spells out the letters.
+- **Properties** shows a placed entry's rating, or "changed since it was rated".
+- **Problems** shows the site's rating and the entries that set it.
+- **Agents:** `list_widgets` returns each entry's rating and record summary, and takes a minimum (`min: "AS32"`);
+  `insert_widget` places one. An agent can't add a `T` entry: like publishing (§14.6), it asks, and the designer
+  confirms in the window.
+
+### 15.6 Third-party features: rated before they can be added
+
+- **Only catalogue entries bring another party in.** WebCraft's own tags never write a request to another origin
+  (export already refuses script links, and fonts come from the site's folder). The ways another party could come
+  in are a catalogue entry, which is rated, or a code island, which is unrated and already reported (§12.5).
+  There is no third way.
+- **Adding one asks first.** The confirmation names the provider, each origin, what the reader's browser sends
+  them, what is stored, the rating and its date, and the CSP additions a host will need. Export's report lists
+  those additions, so a host such as n3xu5's member sites can be told what to allow.
+- **The private way is offered first where one exists, beside the mainstream one, never instead of it:** a video
+  as a poster and link that loads the player only when the reader asks; a payment as a link to the provider's own
+  page; analytics that a host serves from the site's own origin. Font services stay refused (§13); a rating
+  doesn't reopen that decision.
+
+**Worked example, an element: the light/dark switch (`Tag::ModeSwitch`, §13).** *Predicted from the code, not
+measured; WC-17a's first run decides.*
+- A: it's a native `button` whose name is its visible label in each mode (A1); its colours follow the theme and
+  are checked in both modes (A2); Tab reaches it, Enter and Space flip the mode, and with scripts off it is hidden
+  while the page follows the system's setting, so nothing is lost (A3); the tree shows a button named by its
+  visible label in both states (A4). A5 depends on whether its default padding gives a 24 px target, which the
+  run measures. Predicted **A4 or A5**.
+- S: it contacts no one and sets no cookie (S1, S2). But its script is written inline at the end of `<head>`
+  (`crates/export/src/lib.rs`), and n3xu5's own `PAGE_CSP` allows scripts only from the page's origin. Served by
+  n3xu5 with that header, the script is blocked and the switch stays hidden: safe, but it fails S3. It stores the
+  choice when `Theme.remember` is set (`D`) and needs script (`J`). Predicted **S2**.
+- Code: **`AS42-JD`** (or `AS52-JD`). Moving the script into a file of its own (`mode.js`, fixed text, as now)
+  would make it **`AS43-JD`**, and S4 is out of reach because a switch can't work without script. WC-17a records
+  the rating before that change and after it.
+
+**Worked example, a third-party feature: a YouTube video.** *Predicted, not measured; WC-17c's first run
+decides.*
+- **The plain embed** (an `iframe` to the player, as providers' share buttons give it): its `title` passes level
+  1, but contrast, keys and the tree inside another origin's frame aren't checks the run can decide, so A stops at
+  **A1**. The browser contacts the provider's origins as the page loads, before the reader does anything: if those
+  origins are listed in the record that is **S1**, and **S0** if the player reaches an origin the record doesn't
+  list. If the run sees the player store data on the device, it gets `D`. Predicted **`AS11-JTD`**.
+- **The poster-first entry** (WebCraft's own markup until the reader asks: a poster image from the site's own
+  folder with alt text, a link "Watch *title* on YouTube" that works with scripts off, and a button "Play here
+  (loads YouTube)" that swaps in the player): nothing leaves the site until the click, and the button names where
+  it goes, which is **S2**. Accessibility stays **A1**, because the reader still ends up in the same player
+  (the poster state alone would rate higher, but a page is as good as the worst state a reader can reach).
+  Predicted **`AS12-JTD`**.
+- So the rating shows, honestly, that the poster-first version protects the reader's privacy and does nothing
+  for the player's accessibility, which isn't WebCraft's to fix.
+
+### 15.7 Proposals for Nova (not edits)
+
+- **Confirm the notation:** the prefix `AS`, the two ladders, the four letters. Or point to where the IP-style
+  form was decided before, and this changes to match.
+- **A Vault standard for web security** (`n3xu5.web-security`, rules `WS-01` onward, one per S-level check
+  above), so the S digit rests on a written standard as the A digit does, with its check in `00-core/checks/`.
+  Until then the S digit cites n3xu5's code and design documents.
+- **Floors per protection mode:** a Shielded space accepts only S4 entries; Private, S2 and up; Public, any rated
+  entry. WebCraft would warn when a site's rating is below its host's floor.
+- **A rating line in `standards-system.md`:** that a standard may publish a rating ladder whose every level is a
+  check, so other Craft apps can rate their own building blocks the same way.
+
+### 15.8 Order
+
+- **WC-17a:** the catalogue format, the rating run and its record, the stale-hash check in CI, and the elements
+  rated (with the switch's before and after).
+- **WC-17b:** the first widgets, the rating in Insert, Properties and Problems, and the agent tools.
+- **WC-17c:** third-party features: the confirmation, export's CSP report, and the first entry (the video, both
+  ways).
+
+17a first; each brief is written in full when the one before lands.
