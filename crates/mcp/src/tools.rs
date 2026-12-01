@@ -320,7 +320,7 @@ pub fn tool_list() -> Vec<Value> {
         tool(
             "insert_widget",
             "Insert a widget",
-            "Inserts a widget from list_widgets into the open page, as Insert, Widget… does: after the element at path (or inside it, when \
+            "Changes the site open in the person's WebCraft window by inserting a widget from list_widgets into the open page, as Insert, Widget… does: after the element at path (or inside it, when \
              it doesn't fit after), or after the selection, or at the end of the page. The document judges it like any added element, so a \
              part the designer locked refuses it, with a sentence saying who to ask. The person sees it happen and can undo it. Anything \
              that brings another party in (a third-party feature) is refused: those are added in WebCraft's window.",

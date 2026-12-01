@@ -114,7 +114,7 @@ fn check_row(check: &Check) -> String {
 /// out. A line each, in order.
 pub fn details_header(item: &Item) -> Vec<String> {
     let rating = item.rating();
-    let mut lines = vec![format!("{}: {}", item.entry.name, told(&rating))];
+    let mut lines = vec![widget_row(item)];
     match &item.record {
         Some(record) => {
             lines.push(format!(
@@ -139,7 +139,7 @@ pub fn details_rows(item: &Item) -> Vec<String> {
 
 /// The row a widget has in the Widget… list: its name, its code and the code's words.
 pub fn widget_row(item: &Item) -> String {
-    format!("{}: {}", item.entry.name, told(&item.rating()))
+    format!("{} \u{2014} {}", item.entry.name, told(&item.rating()))
 }
 
 /// What an element is called in a sentence, as the editor's Insert and Tag box call it, in lower case.

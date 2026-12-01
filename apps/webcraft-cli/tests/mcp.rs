@@ -273,6 +273,7 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
             "make_draft",
             "ask_to_publish",
             "ask_to_put_back",
+            "insert_widget",
         ]
         .contains(&name);
         assert_eq!(tool["annotations"]["readOnlyHint"], !changes, "{name}");
@@ -280,7 +281,7 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
         // No argument names a file, a folder or an address; a `path` is an element's child indices.
         for (argument, schema) in tool["inputSchema"]["properties"].as_object().expect("properties") {
             assert!(
-                ["commands", "page", "path", "note_id", "text", "href", "draft", "version"].contains(&argument.as_str()),
+                ["commands", "page", "path", "note_id", "text", "href", "draft", "version", "id", "min"].contains(&argument.as_str()),
                 "{name} takes `{argument}`"
             );
             if argument == "path" {
@@ -321,6 +322,39 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     assert!(check["count"].as_u64().is_some_and(|n| n >= 1), "a new site has no h1: {check}");
     client.call_json("select", json!({"path": [0]}));
     assert_eq!(window.requests().last().map(String::as_str), Some("select"));
+
+    // The rated catalogue (WC-17b): the widgets, with a minimum, one inserted, and how the site rates.
+    let ids = |listed: &Value| {
+        listed["widgets"].as_array().expect("a list").iter().map(|w| w["id"].as_str().expect("an id").to_owned()).collect::<Vec<_>>()
+    };
+    let all = client.call_json("list_widgets", json!({}));
+    assert_eq!(ids(&all), ["card", "navigation-bar", "questions"]);
+    let nav = &all["widgets"][1];
+    assert_eq!((nav["name"].as_str(), nav["code"].as_str()), (Some("Navigation bar"), Some("AS54")));
+    assert!(nav["meaning"].as_str().is_some_and(|m| m.contains("keyboard and screen reader names checked")), "{nav}");
+    assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10), "the day it was rated: {nav}");
+    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS54"}))), ["navigation-bar"], "min keeps those at or above it on both digits");
+    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS34"}))), ["card", "navigation-bar", "questions"]);
+    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), 3, "nothing asked of either digit");
+    let (is_error, text) = client.call("list_widgets", json!({"min": "AS55"}));
+    assert!(is_error && text.contains("min is a code"), "{text}");
+
+    let inserted = client.call_json("insert_widget", json!({"id": "questions"}));
+    assert_eq!(inserted["changed"], true);
+    assert!(window.status().starts_with("An agent: Added: Questions"), "{}", window.status());
+    let placed = window.site().pages[0].body.last().expect("the widget").clone();
+    assert_eq!(placed.entry.as_ref().map(|e| e.id.as_str()), Some("questions"), "it is placed as the catalogue's entry");
+    assert_eq!(placed.children.len(), 4, "a heading and three questions");
+    let (is_error, text) = client.call("insert_widget", json!({"id": "no-such-widget"}));
+    assert!(is_error && text.contains("no catalogue entry called"), "{text}");
+    let (is_error, text) = client.call("insert_widget", json!({"id": "paragraph"}));
+    assert!(is_error && text.contains("is an element"), "{text}");
+
+    let rated = client.call_json("site_rating", json!({}));
+    let code = rated["code"].as_str().expect("a code");
+    assert!(code.starts_with("AS"), "{rated}");
+    assert!(rated["said"].as_str().is_some_and(|s| s.starts_with(&format!("This site rates {code}"))), "{rated}");
+    assert!(rated["parts"].as_array().is_some_and(|p| !p.is_empty()), "{rated}");
 
     let stderr = client.finish();
     assert!(!stderr.contains(&window.token), "the token is never printed");
@@ -471,6 +505,7 @@ fn headless_answers_every_call_with_the_one_sentence() {
             "change_text" => json!({"path": [0], "text": "Hello"}),
             "replace_picture" | "add_section_like" => json!({"path": [0]}),
             "ask_to_put_back" => json!({"version": "1"}),
+            "insert_widget" => json!({"id": "questions"}),
             _ => json!({}),
         };
         let (is_error, text) = client.call(tool, args);

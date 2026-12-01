@@ -89,6 +89,9 @@ The tools (each says in its description what it changes; none takes a file path,
 | `ask_to_put_back` | The same question for an older version. Changes nothing itself. |
 | `versions` | The host's versions and their states. Reads only. |
 | `site_guide` | The site guide (`SITE-GUIDE.md`) as text, also served as the resource `webcraft://site-guide`. Reads only. |
+| `list_widgets` | The catalogue's widgets, each with its rating (a code like `AS54`: accessibility 0 to 5, security 0 to 4, `X` not rated, letters for facts), what it means in words and the day it was rated; `min: "AS32"` keeps those at or above it on both digits. Every digit is decided by checks a machine ran. Reads only. |
+| `insert_widget` | Places a widget as Insert, Widget… does, so the document judges where it goes. Changes the site; a locked part refuses with a sentence, and anything that brings another party in is refused: those are added in the window. |
+| `site_rating` | How the site rates: its code, the words, the part that sets each digit and each page's code. Reads only. |
 
 Agents get in only while you allow it. Edit → Preferences… has *Let agents use this window*, off
 until you turn it on, and what to do when WebCraft is closed: open it, or say that it is closed.

@@ -59,6 +59,7 @@ fn apply_undo_redo_and_select_are_marked_as_changing_things_and_the_rest_as_read
                 | "add_section_like"
                 | "ask_to_publish"
                 | "ask_to_put_back"
+                | "insert_widget"
         );
         // The one tool that reaches outside the window: a draft on the host the person connected, never the live site.
         if name == "make_draft" {
@@ -84,7 +85,7 @@ fn no_tool_takes_a_file_a_folder_or_an_address() {
         for (argument, schema) in props {
             // `text` and `href` are words and a link's address (change_text), `draft` and `version` a version's label: none is a file.
             assert!(
-                ["commands", "page", "path", "note_id", "text", "href", "draft", "version"].contains(&argument.as_str()),
+                ["commands", "page", "path", "note_id", "text", "href", "draft", "version", "id", "min"].contains(&argument.as_str()),
                 "{name} takes `{argument}`"
             );
             if ["text", "href", "draft", "version"].contains(&argument.as_str()) {

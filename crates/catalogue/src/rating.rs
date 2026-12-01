@@ -258,14 +258,25 @@ impl Accum {
     fn add(&mut self, rating: &Rating, part: Part) {
         self.parts = self.parts.saturating_add(1);
         self.letters = self.letters.join(rating.letters);
-        if self.a_by.is_none() || rank(rating.a) < rank(self.a) {
-            self.a_by = Some(part.clone());
-        }
-        if self.s_by.is_none() || rank(rating.s) < rank(self.s) {
-            self.s_by = Some(part);
-        }
+        // The first part at the lowest level sets a digit; a later one that only ties doesn't take it over.
+        let sets_a = self.a_by.is_none() || rank(rating.a) < rank(self.a);
+        let sets_s = self.s_by.is_none() || rank(rating.s) < rank(self.s);
         self.a = weaker(self.a, rating.a);
         self.s = weaker(self.s, rating.s);
+        if sets_a {
+            self.a_by = Some(part.clone());
+        }
+        if sets_s {
+            self.s_by = Some(part.clone());
+        }
+        // A part that sets one digit and is also at the lowest level of the other is the better answer for both, so a
+        // sentence names it once instead of naming two parts for what one thing does.
+        if sets_a && rank(rating.s) == rank(self.s) {
+            self.s_by = Some(part.clone());
+        }
+        if sets_s && rank(rating.a) == rank(self.a) {
+            self.a_by = Some(part);
+        }
     }
 
     fn finish(self) -> (usize, Rated) {
@@ -348,6 +359,17 @@ pub fn rate_site(site: &Site) -> SiteRating {
         }
         acc.a = weaker(acc.a, p.rated.rating.a);
         acc.s = weaker(acc.s, p.rated.rating.s);
+    }
+    // As for parts: a page's part that sets one digit and is as low on the other names both.
+    let page_of = |part: &Part| pages.iter().find(|p| p.page == part.page).map(|p| p.rated.rating.clone());
+    if let Some(by) = acc.a_by.clone()
+        && page_of(&by).is_some_and(|r| rank(r.s) == rank(acc.s))
+    {
+        acc.s_by = Some(by);
+    } else if let Some(by) = acc.s_by.clone()
+        && page_of(&by).is_some_and(|r| rank(r.a) == rank(acc.a))
+    {
+        acc.a_by = Some(by);
     }
     let (parts, rated) = acc.finish();
     SiteRating { parts, rated, pages }

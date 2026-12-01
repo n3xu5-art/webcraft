@@ -1382,6 +1382,18 @@ decides.*
 - **A rating line in `standards-system.md`:** that a standard may publish a rating ladder whose every level is a
   check, so other Craft apps can rate their own building blocks the same way.
 
+### 15.7a As built (WC-17b, 2026-12-01)
+
+Where the build settled what §15.4 and the brief leave open (each is one line to change if the reviewer reads it differently):
+
+- **The signature** (`webcraft-catalogue::signature`) leaves out the words and keeps the *kind* of each: a link stays a link to a page or to an address, an image stays described or decorative, a mode switch stays a switch. It also leaves out `entry`, `role` and `review`, which aren't structure or output. It keeps tag, heading level, scope, order, layout, sizes, every style field, every breakpoint override and `drawn`; a colour set through a token is the token's id.
+- **A link to the catalogue is intact** when the element's signature equals the hash it carries *and* the hash is the entry's current signature. A hand-set `entry` on identical structure is therefore intact; an `entry` naming an element entry, or an unknown id, never is.
+- **Live problems lower an intact widget too**, by the same rules as a plain element (a word changed to nothing is an empty link, `A0`; unreadable colours `A1`), because the record can't know this site's words. A problem of a whole page (no `main`, no `h1`, no language, no title) belongs to no element and lowers no rating; Problems lists it as it always has.
+- **Operable plain elements** are a link, a button, the light/dark switch and a summary. **`TooWide`** is the element's width at the smallest screen (320 px): its own, as the breakpoints at or under 320 px change it; `Fill`, `Max` and `Auto` reflow.
+- **The words of a rating** live in `webcraft-catalogue::words`, not in the editor, so `webcraft-cli rating` says the same words without linking a window. They are marked as the editor's `tr` marks, in one place.
+- **The widgets' first ratings:** `navigation-bar` AS54; `card`, `questions` (and the `details` and `summary` elements) AS34, stopped by `a4-live-region`, which comes back `undecided` because the run doesn't yet know the `disclosure` and `article` patterns (`crates/rate/src/checks.rs`, `live_region`). Their scripts reach A3; adding the two patterns to that list is the follow-up that would let the run decide A4 and A5 for them.
+- **Placing** points a link that goes to a page the site lacks (the catalogue's go to the fixture's `index`) at the open page, so a placed widget always exports.
+
 ### 15.8 Order
 
 - **WC-17a:** the catalogue format, the rating run and its record, the stale-hash check in CI, and the elements
