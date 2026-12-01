@@ -75,12 +75,11 @@ fn a_widgets_row_and_details_say_the_code_and_the_words_never_the_code_alone() {
     let rows = details_rows(nav);
     assert_eq!(rows.len(), nav.record.as_ref().expect("a record").checks.len());
     assert!(rows.iter().all(|r| r.contains(": passed. ") || r.contains(": failed. ") || r.contains(": couldn't be decided. ")), "{rows:?}");
-    // A check that stopped a ladder says what stopped it.
-    let card = item("card");
-    let undecided: Vec<String> = details_rows(card).into_iter().filter(|r| r.contains("couldn't be decided")).collect();
-    assert_eq!(undecided.len(), 1, "{undecided:?}");
-    assert!(undecided[0].starts_with("Accessibility 4, Exposed: couldn't be decided. "), "{}", undecided[0]);
-    assert!(!undecided[0].ends_with("Above the level reached, so it didn't count."), "the stop counts: {}", undecided[0]);
+    // A check that stopped a ladder says what stopped it: the switch can't work with scripts off, so it stops at S4.
+    let switch = item("mode-switch");
+    let failed: Vec<String> = details_rows(switch).into_iter().filter(|r| r.contains(": failed. ")).collect();
+    let stop = failed.iter().find(|r| r.starts_with("Security 4")).expect("a failed S4 check");
+    assert!(!stop.ends_with("Above the level reached, so it didn't count."), "the stop counts: {stop}");
 }
 
 #[test]
@@ -137,7 +136,7 @@ fn a_properties_line_says_where_the_rating_comes_from() {
     use common::{WIDGET, widget_mut, with_widget};
     let site = with_widget("card");
     let line = element_line(&rate_element(&site, 0, &WIDGET).expect("rated"));
-    assert!(line.starts_with("Rating: AS34: works by keyboard; works with no script at all (the widget Card, rated on 20"), "{line}");
+    assert!(line.starts_with("Rating: AS54: keyboard and screen reader names checked, and the extra checks of WCAG 2.2; works with no script at all (the widget Card, rated on 20"), "{line}");
     let mut changed = site.clone();
     widget_mut(&mut changed).width = webcraft_model::Length::Px(200.0);
     let line = element_line(&rate_element(&changed, 0, &WIDGET).expect("rated"));

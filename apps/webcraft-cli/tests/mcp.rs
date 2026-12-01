@@ -333,7 +333,11 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     assert_eq!((nav["name"].as_str(), nav["code"].as_str()), (Some("Navigation bar"), Some("AS54")));
     assert!(nav["meaning"].as_str().is_some_and(|m| m.contains("keyboard and screen reader names checked")), "{nav}");
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10), "the day it was rated: {nav}");
-    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS54"}))), ["navigation-bar"], "min keeps those at or above it on both digits");
+    assert_eq!(
+        ids(&client.call_json("list_widgets", json!({"min": "AS54"}))),
+        ["card", "navigation-bar", "questions"],
+        "min keeps those at or above it on both digits (every widget rates AS54)"
+    );
     assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS34"}))), ["card", "navigation-bar", "questions"]);
     assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), 3, "nothing asked of either digit");
     let (is_error, text) = client.call("list_widgets", json!({"min": "AS55"}));

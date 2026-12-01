@@ -60,16 +60,10 @@ fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_
         "the same words the window shows"
     );
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10 && d.starts_with("20")), "{nav}");
-    // The ladder: AS34 is the card's and the questions'.
-    for (min, want) in [
-        ("AS00", &["card", "navigation-bar", "questions"][..]),
-        ("AS34", &["card", "navigation-bar", "questions"][..]),
-        ("AS35", &[][..]),
-        ("AS44", &["navigation-bar"][..]),
-        ("AS54", &["navigation-bar"][..]),
-        ("AS4X", &["navigation-bar"][..]),
-        ("ASX4", &["card", "navigation-bar", "questions"][..]),
-    ] {
+    // The ladder: every widget rates AS54 today, so every valid floor keeps all three (`Rating::at_least` is tested
+    // with lower ratings where it is defined); AS35 asks for a digit the ladder doesn't have.
+    let all3 = &["card", "navigation-bar", "questions"][..];
+    for (min, want) in [("AS00", all3), ("AS34", all3), ("AS35", &[][..]), ("AS44", all3), ("AS54", all3), ("AS4X", all3), ("ASX4", all3)] {
         let got = match call(&mut harness, "list_widgets", json!({"min": min})) {
             Ok(listed) => ids(&listed),
             Err(why) => {
@@ -99,7 +93,7 @@ fn insert_widget_places_it_selects_it_says_so_and_is_one_undo_step() {
     let revision = harness.state().document().revision();
     let placed = ok(&mut harness, "insert_widget", json!({"id": "questions"}));
     assert_eq!(placed["changed"], true);
-    assert_eq!(placed["code"], "AS34");
+    assert_eq!(placed["code"], "AS54");
     assert!(placed["said"].as_str().is_some_and(|s| s.starts_with("An agent: Added: Questions")), "{placed}");
     let path: Vec<usize> = serde_json::from_value(placed["path"].clone()).expect("a path");
     assert_eq!(harness.state().document().selection(), Some(&path));
@@ -114,8 +108,9 @@ fn insert_widget_places_it_selects_it_says_so_and_is_one_undo_step() {
     // And it rates as what it was rated.
     ok(&mut harness, "redo", json!({}));
     let rated = ok(&mut harness, "site_rating", json!({}));
-    assert!(rated["said"].as_str().is_some_and(|s| s.contains("the widget Questions")), "{rated}");
-    assert_eq!(rated["code"], "AS34");
+    // The widget rates AS54, as the page's plain elements do, so the site's code is AS54.
+    assert!(rated["said"].as_str().is_some_and(|s| s.starts_with("This site rates AS54")), "{rated}");
+    assert_eq!(rated["code"], "AS54");
 }
 
 #[test]

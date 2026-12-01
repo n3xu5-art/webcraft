@@ -710,6 +710,8 @@ fn script_tree(f: &Facts<'_>) -> Outcome {
 
 fn live_region(f: &Facts<'_>) -> Outcome {
     // The patterns an element follows (a link, a button, a heading, a table, a list, a landmark) change nothing away from focus.
+    // A disclosure's change is its own expanded state, on the control that has focus (WAI-ARIA APG, Disclosure), and an
+    // article is document structure that operates nothing: neither asks for a live region (reviewer, WC-17b).
     match f.entry.pattern.as_deref() {
         None => Ok("the entry follows no pattern, so none asks for a live region".to_owned()),
         Some(p)
@@ -732,6 +734,8 @@ fn live_region(f: &Facts<'_>) -> Outcome {
                 "rowheader",
                 "caption",
                 "rowgroup",
+                "disclosure",
+                "article",
             ]
             .contains(&p) =>
         {

@@ -1,6 +1,6 @@
 {
-  "accessibility": 3,
-  "browser": "Chrome/156.0.8078.79",
+  "accessibility": 5,
+  "browser": "Chrome/156.0.8078.114",
   "checks": [
     {
       "axis": "A",
@@ -206,8 +206,8 @@
       "counted": true,
       "id": "a4-live-region",
       "level": 4,
-      "result": "undecided",
-      "sentence": "the run can't yet say whether the article pattern needs a live region"
+      "result": "pass",
+      "sentence": "the article pattern announces nothing away from focus, so none asks for a live region"
     },
     {
       "axis": "A",
@@ -227,7 +227,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-target-size",
       "level": 5,
       "result": "pass",
@@ -236,7 +236,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-focus-not-hidden",
       "level": 5,
       "result": "pass",
@@ -245,7 +245,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-drag",
       "level": 5,
       "result": "pass",
@@ -254,7 +254,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-forced-colours",
       "level": 5,
       "result": "pass",
@@ -262,7 +262,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-not-colour-alone",
       "level": 5,
       "result": "pass",
@@ -334,8 +334,8 @@
       "sentence": "with script-src 'none' nothing is stored on the reader's device"
     }
   ],
-  "code": "AS34",
-  "commit": "679b20491324+dirty",
+  "code": "AS54",
+  "commit": "156d3d573371+dirty",
   "date": "2026-12-01",
   "entryHash": "1889ca7f05b51f83dbe5d9553e3e01b05eb0836c583df777951d1a2ef54e7044",
   "hash": "5a0c892d1c46aed96930e4b242041ba8c028eda71097799b6610f397ad5a30fc",
@@ -345,7 +345,7 @@
   "scriptHash": "5eb574db89f656001e2aa694f5cda872f5b59c20bddf5b8a7fd6b4d6c22f00f7",
   "security": 4,
   "stoppedBy": {
-    "accessibility": "a4-live-region",
+    "accessibility": null,
     "security": null
   },
   "storage": []

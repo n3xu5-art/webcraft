@@ -1,6 +1,6 @@
 {
-  "accessibility": 3,
-  "browser": "Chrome/156.0.8078.79",
+  "accessibility": 5,
+  "browser": "Chrome/156.0.8078.114",
   "checks": [
     {
       "axis": "A",
@@ -206,8 +206,8 @@
       "counted": true,
       "id": "a4-live-region",
       "level": 4,
-      "result": "undecided",
-      "sentence": "the run can't yet say whether the disclosure pattern needs a live region"
+      "result": "pass",
+      "sentence": "the disclosure pattern announces nothing away from focus, so none asks for a live region"
     },
     {
       "axis": "A",
@@ -227,7 +227,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-target-size",
       "level": 5,
       "result": "pass",
@@ -236,7 +236,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-focus-not-hidden",
       "level": 5,
       "result": "pass",
@@ -245,7 +245,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-drag",
       "level": 5,
       "result": "pass",
@@ -254,7 +254,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-forced-colours",
       "level": 5,
       "result": "pass",
@@ -262,7 +262,7 @@
     },
     {
       "axis": "A",
-      "counted": false,
+      "counted": true,
       "id": "a5-not-colour-alone",
       "level": 5,
       "result": "pass",
@@ -334,8 +334,8 @@
       "sentence": "with script-src 'none' nothing is stored on the reader's device"
     }
   ],
-  "code": "AS34",
-  "commit": "679b20491324+dirty",
+  "code": "AS54",
+  "commit": "156d3d573371+dirty",
   "date": "2026-12-01",
   "entryHash": "65218051286ad6ca7beb0b35e41cbde7ea5137bc45fd933fc60c3e5341bcfc15",
   "hash": "df8ede1bd52205b228343fe78db68e25c542fbb3ee5245d6266ac916829203fb",
@@ -345,7 +345,7 @@
   "scriptHash": "a6ee73f62d900fc3fc9656f255f65f5e071df9fe216ac1389bf9028b66b2e1cf",
   "security": 4,
   "stoppedBy": {
-    "accessibility": "a4-live-region",
+    "accessibility": null,
     "security": null
   },
   "storage": []

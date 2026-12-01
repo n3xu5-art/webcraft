@@ -75,7 +75,7 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
     assert!(is_open(&harness));
     // The list is one widget, and the row that has the ring is what has the keyboard for a screen reader.
     assert!(
-        matches!(focused_role(&harness), Some((Role::ListBoxOption, name)) if name.starts_with("Card \u{2014} AS34: ")),
+        matches!(focused_role(&harness), Some((Role::ListBoxOption, name)) if name.starts_with("Card \u{2014} AS54: ")),
         "the list has the keyboard: {:?}",
         focused_role(&harness)
     );
@@ -85,11 +85,11 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
         .filter(|label| label.contains(" \u{2014} AS"))
         .collect();
     assert_eq!(rows.len(), 3, "{rows:?}");
-    for (row, name, code) in [(&rows[0], "Card", "AS34"), (&rows[1], "Navigation bar", "AS54"), (&rows[2], "Questions", "AS34")] {
+    for (row, name, code) in [(&rows[0], "Card", "AS54"), (&rows[1], "Navigation bar", "AS54"), (&rows[2], "Questions", "AS54")] {
         assert!(row.starts_with(&format!("{name} \u{2014} {code}: ")), "{row}");
     }
     assert!(rows[1].contains("keyboard and screen reader names checked"), "the code is never alone: {}", rows[1]);
-    assert!(rows[2].contains("works by keyboard; works with no script at all"), "{}", rows[2]);
+    assert!(rows[2].contains("works with no script at all"), "{}", rows[2]);
     // Escape closes it and gives the keyboard back to the layer tree.
     press(&mut harness, Key::Escape);
     assert!(!is_open(&harness));
@@ -168,7 +168,7 @@ fn properties_shows_the_rating_kept_for_a_word_and_changed_for_a_padding() {
     press(&mut harness, Key::Enter);
     let path = harness.state().document().selection().cloned().expect("selected");
     harness.run();
-    let intact = "Rating: AS34: works by keyboard; works with no script at all (the widget Questions, rated on ";
+    let intact = "Rating: AS54: keyboard and screen reader names checked, and the extra checks of WCAG 2.2; works with no script at all (the widget Questions, rated on ";
     assert!(says(&harness, intact), "{}", tree_text(&harness));
     // Another word: the link, and so the rating, is kept.
     let mut summary = path.clone();
@@ -189,7 +189,7 @@ fn properties_shows_the_rating_kept_for_a_word_and_changed_for_a_padding() {
     harness.run();
     assert!(says(&harness, "Changed since it was rated: it now rates as plain elements, AS24, "), "{}", tree_text(&harness));
     assert!(says(&harness, "(it was the widget Questions)"));
-    assert!(!says(&harness, "Rating: AS34"), "the old rating isn't shown beside it");
+    assert!(!says(&harness, "Rating: AS54"), "the old rating isn't shown beside it");
     // Another element: its plain rating.
     harness.state_mut().document_mut().select(Some(vec![0])).unwrap();
     harness.run();
@@ -208,7 +208,8 @@ fn problems_says_how_the_site_rates_and_what_sets_each_digit() {
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::End);
     press(&mut harness, Key::Enter);
-    assert!(says(&harness, "This site rates AS34 because of the widget Questions on Home."), "{}", tree_text(&harness));
+    // The widget rates as the heading does, AS54, so the line still names the first part at that level.
+    assert!(says(&harness, "This site rates AS54 because of "), "{}", tree_text(&harness));
     // A link holds a page at A2, and the line names it.
     let link = Element::new(Tag::A { href: webcraft_model::Href::Page("index".into()) }, "Home link").with_text("Back to the start");
     harness.state_mut().document_mut().apply(Command::Add { parent: vec![0], index: 1, element: link }).unwrap();
