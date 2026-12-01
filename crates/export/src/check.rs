@@ -50,6 +50,42 @@ pub enum Problem {
     /// (`docs/design.md` §14.4): the layer keeps comments by that name, so the reader's answers
     /// would be mixed up. One per section after the first; `path` is that section.
     NoteLabelRepeated { page: String, path: Vec<usize>, label: String },
+    /// The site names no language (`<html lang>` would be empty). AX-10.
+    NoLang { page: String },
+    /// The page has no title, and the site has no name to fall back on. AX-11.
+    NoTitle { page: String },
+    /// An image whose alt text is blank: it says nothing, but isn't marked decorative either. AX-12.
+    BlankAlt { page: String, path: Vec<usize> },
+    /// A link whose whole text is one of the phrases that say nothing about where it goes ("click here",
+    /// "read more"). AX-14.
+    VagueLink { page: String, path: Vec<usize> },
+}
+
+impl Problem {
+    /// The rule of the Vault's accessibility standard (`n3xu5.accessibility`, `AX-NN`) this problem is a
+    /// failure of, when it is one of those the standard states; `None` for the rest (a missing `main`, a
+    /// button with no name, a drawing, code WebCraft can't check). Contrast is `AX-03` whatever the size:
+    /// `AX-04` is the same measure at a lower bar for large text, and a ratio under 3:1 fails both.
+    ///
+    /// The rating run (`docs/design.md` §15.2, level A1) asks each rule by this name.
+    pub fn ax(&self) -> Option<&'static str> {
+        match self {
+            Problem::NoH1 { .. } | Problem::SeveralH1 { .. } => Some("AX-08"),
+            Problem::SkippedHeading { .. } => Some("AX-09"),
+            Problem::NoLang { .. } => Some("AX-10"),
+            Problem::NoTitle { .. } => Some("AX-11"),
+            Problem::BlankAlt { .. } => Some("AX-12"),
+            Problem::EmptyLink { .. } | Problem::VagueLink { .. } => Some("AX-14"),
+            Problem::LowContrast { .. } => Some("AX-03"),
+            Problem::NoMain { .. }
+            | Problem::EmptyButton { .. }
+            | Problem::NotLaidOut { .. }
+            | Problem::Island { .. }
+            | Problem::CodeRuns { .. }
+            | Problem::MarkMisplaced { .. }
+            | Problem::NoteLabelRepeated { .. } => None,
+        }
+    }
 }
 
 /// Which kind of review mark a [`Problem::MarkMisplaced`] is about.
@@ -98,6 +134,14 @@ impl std::fmt::Display for Problem {
             },
             Problem::NoteLabelRepeated { page, .. } => {
                 write!(f, "page {page:?}: two sections on this page ask for comments with the same name; clients' answers would be mixed up")
+            }
+            Problem::NoLang { page } => write!(f, "page {page:?} doesn't say what language it is written in"),
+            Problem::NoTitle { page } => write!(f, "page {page:?} has no title"),
+            Problem::BlankAlt { page, .. } => {
+                write!(f, "page {page:?} has an image whose alt text is blank; describe it, or mark it decorative")
+            }
+            Problem::VagueLink { page, .. } => {
+                write!(f, "page {page:?} has a link whose text doesn't say where it goes (\"click here\", \"read more\")")
             }
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
@@ -157,6 +201,13 @@ fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
     }
     if walk.mains == 0 {
         out.push(Problem::NoMain { page: page.slug.clone() });
+    }
+    if site.lang.trim().is_empty() {
+        out.push(Problem::NoLang { page: page.slug.clone() });
+    }
+    // Export writes the site's name when a page has no title of its own.
+    if page.title.trim().is_empty() && site.name.trim().is_empty() {
+        out.push(Problem::NoTitle { page: page.slug.clone() });
     }
     match walk.h1s {
         0 => out.push(Problem::NoH1 { page: page.slug.clone() }),
@@ -240,6 +291,12 @@ impl<'a> Walk<'a> {
             Tag::A { .. } if !has_name(el, true, depth) => {
                 self.found.push(Problem::EmptyLink { page: self.page.to_owned(), path: path.clone() });
             }
+            Tag::A { .. } if is_vague(&text_of(el, depth)) => {
+                self.found.push(Problem::VagueLink { page: self.page.to_owned(), path: path.clone() });
+            }
+            Tag::Img { alt: Alt::Text(t), .. } if t.trim().is_empty() => {
+                self.found.push(Problem::BlankAlt { page: self.page.to_owned(), path: path.clone() });
+            }
             Tag::Button if !has_name(el, false, depth) => {
                 self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
             }
@@ -320,4 +377,28 @@ fn has_name(el: &Element, images: bool, depth: usize) -> bool {
         _ => {}
     }
     el.children.iter().any(|child| has_name(child, images, depth.saturating_add(1)))
+}
+
+/// The phrases the standard's checker (`check_accessibility.py`, `VAGUE`) calls link text that says nothing.
+const VAGUE: [&str; 6] = ["click here", "here", "read more", "more", "link", "this"];
+
+/// Whether `text` is one of [`VAGUE`], in any case and with spaces and full stops around it dropped.
+fn is_vague(text: &str) -> bool {
+    let text = text.trim_matches(|c: char| c == ' ' || c == '.' || c.is_whitespace()).to_lowercase();
+    VAGUE.contains(&text.as_str())
+}
+
+/// The text inside `el`, its own first and then its children's, up to [`MAX_DEPTH`].
+fn text_of(el: &Element, depth: usize) -> String {
+    let mut out = String::new();
+    if depth > MAX_DEPTH {
+        return out;
+    }
+    if let Some(t) = &el.text {
+        out.push_str(t);
+    }
+    for child in &el.children {
+        out.push_str(&text_of(child, depth.saturating_add(1)));
+    }
+    out
 }

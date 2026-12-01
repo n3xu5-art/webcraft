@@ -108,6 +108,10 @@ fn sentence(title: &str, problem: &Problem) -> String {
                 MarkKind::Note => tr("a comment button is on something that isn't a section."),
             }
         ),
+        Problem::NoLang { .. } => format!("{title}: {}", tr("the page doesn't say what language it is written in.")),
+        Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
+        Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
+        Problem::VagueLink { .. } => format!("{title}: {}", tr("a link's text doesn't say where it goes.")),
         Problem::NoteLabelRepeated { .. } => {
             format!("{title}: {}", tr("two sections ask for comments with the same name; clients' answers would be mixed up."))
         }
@@ -126,11 +130,13 @@ fn sentence(title: &str, problem: &Problem) -> String {
 /// The page and element a problem is about.
 fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
     match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } => (page, None),
+        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
         Problem::SeveralH1 { page, path }
         | Problem::SkippedHeading { page, path, .. }
         | Problem::EmptyLink { page, path }
         | Problem::EmptyButton { page, path }
+        | Problem::BlankAlt { page, path }
+        | Problem::VagueLink { page, path }
         | Problem::LowContrast { page, path, .. }
         | Problem::Island { page, path, .. }
         | Problem::MarkMisplaced { page, path, .. }

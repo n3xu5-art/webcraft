@@ -446,3 +446,77 @@ fn an_island_is_not_checked_inside_and_reads_as_a_sentence() {
     );
     assert_eq!(Problem::CodeRuns { islands: 1, pages: 0 }.to_string(), "this site holds 1 piece of code; it runs when an exported project is built");
 }
+
+// ---- the rules of the accessibility standard (docs/design.md §15.2, level A1) ----
+
+fn rules(problems: &[Problem]) -> Vec<Option<&'static str>> {
+    problems.iter().map(Problem::ax).collect()
+}
+
+#[test]
+fn each_problem_the_standard_states_names_its_rule() {
+    // The standard's rules AX-08 to AX-12, AX-14 and AX-03 are what the rating's first level asks by name.
+    let two_h1 = checked(vec![main_with(vec![heading(1, "A"), heading(1, "B")])]);
+    assert_eq!(rules(&two_h1), vec![Some("AX-08")]);
+    let none = checked(vec![main_with(vec![paragraph("x")])]);
+    assert_eq!(rules(&none), vec![Some("AX-08")]);
+    let skipped = checked(vec![main_with(vec![heading(1, "A"), heading(3, "B")])]);
+    assert_eq!(rules(&skipped), vec![Some("AX-09")]);
+    let empty = checked(vec![main_with(vec![heading(1, "A"), link_to("about", vec![])])]);
+    assert_eq!(rules(&empty), vec![Some("AX-14")]);
+    let low = checked(vec![main_with(vec![heading(1, "A"), painted("Faint", None, Some(rgb(0xcc, 0xcc, 0xcc)), None)])]);
+    assert_eq!(rules(&low), vec![Some("AX-03")]);
+}
+
+#[test]
+fn what_the_standard_does_not_state_has_no_rule() {
+    let no_main = checked(vec![heading(1, "A")]);
+    assert_eq!(rules(&no_main), vec![None]);
+    let button = checked(vec![main_with(vec![heading(1, "A"), Element::new(Tag::Button, "")])]);
+    assert_eq!(rules(&button), vec![None]);
+}
+
+#[test]
+fn a_site_with_no_language_is_reported_once_per_page_as_ax_10() {
+    let mut s = site(vec![page("about", vec![main_with(vec![heading(1, "A")])]), page("two", vec![main_with(vec![heading(1, "B")])])]);
+    s.lang = "  ".into();
+    let problems = check(&s);
+    assert_eq!(problems, vec![Problem::NoLang { page: "about".into() }, Problem::NoLang { page: "two".into() }]);
+    assert_eq!(rules(&problems), vec![Some("AX-10"), Some("AX-10")]);
+    assert_eq!(problems[0].to_string(), "page \"about\" doesn't say what language it is written in");
+}
+
+#[test]
+fn a_page_with_no_title_and_no_site_name_has_no_title_but_the_site_name_stands_in() {
+    let mut s = site(vec![Page { slug: "about".into(), title: " ".into(), body: vec![main_with(vec![heading(1, "A")])], code: None }]);
+    assert_eq!(check(&s), vec![], "export writes the site's name as the title");
+    s.name = String::new();
+    let problems = check(&s);
+    assert_eq!(problems, vec![Problem::NoTitle { page: "about".into() }]);
+    assert_eq!(rules(&problems), vec![Some("AX-11")]);
+    assert_eq!(problems[0].to_string(), "page \"about\" has no title");
+}
+
+#[test]
+fn an_image_with_blank_alt_text_is_reported_but_a_decorative_one_is_not() {
+    let img = |alt: Alt| Element::new(Tag::Img { src: "a.png".into(), alt }, "Pic");
+    let body = |alt| vec![main_with(vec![heading(1, "A"), img(alt)])];
+    assert_eq!(checked(body(Alt::Decorative)), vec![]);
+    assert_eq!(checked(body(Alt::Text("A cat".into()))), vec![]);
+    let problems = checked(body(Alt::Text("  ".into())));
+    assert_eq!(problems, vec![Problem::BlankAlt { page: "about".into(), path: vec![0, 1] }]);
+    assert_eq!(rules(&problems), vec![Some("AX-12")]);
+}
+
+#[test]
+fn a_link_that_says_click_here_is_vague_in_any_case_and_a_link_that_says_where_it_goes_is_not() {
+    let link = |text: &str| Element::new(Tag::A { href: Href::Page("about".into()) }, "").with_text(text);
+    for vague in ["Click here", "HERE", "read more.", " more ", "link", "This"] {
+        let problems = checked(vec![main_with(vec![heading(1, "A"), link(vague)])]);
+        assert_eq!(problems, vec![Problem::VagueLink { page: "about".into(), path: vec![0, 1] }], "{vague:?}");
+        assert_eq!(rules(&problems), vec![Some("AX-14")]);
+    }
+    for fine in ["Read more about our team", "Contact us", "here and there"] {
+        assert_eq!(checked(vec![main_with(vec![heading(1, "A"), link(fine)])]), vec![], "{fine:?}");
+    }
+}
