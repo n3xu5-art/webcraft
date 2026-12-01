@@ -134,9 +134,11 @@ fn a_switch_writes_both_labels_the_override_rules_and_the_script() {
     assert!(html.contains("<span data-to=\"dark\">Dark mode</span>"), "{html}");
     assert!(html.contains("<span data-to=\"light\">Blueprint mode</span>"), "{html}");
     let head_end = html.find("</head>").expect("has a head");
-    let script = html.find("<script>").expect("has the script");
+    let script = html.find("<script src=\"mode.js\"></script>").expect("links the script");
     assert!(script < head_end, "the script runs before the first paint");
-    assert!(html.contains("var key = \"site:theme\";") && html.contains("localStorage.setItem(key, next)"), "{html}");
+    assert!(!html.contains("<script>"), "no script is written into the page: n3xu5's page CSP allows only scripts from the page's own origin");
+    let js = file_of(&s, "mode.js");
+    assert!(js.contains("var key = \"site:theme\";") && js.contains("localStorage.setItem(key, next)"), "{js}");
     let css = file_of(&s, "style.css");
     assert!(css.contains(":root:not([data-theme=\"light\"]) {\n    --ink: #eeeeee;"), "{css}");
     assert!(css.contains(":root[data-theme=\"dark\"] {\n  color-scheme: dark;\n  --ink: #eeeeee;"), "{css}");
@@ -146,8 +148,8 @@ fn a_switch_writes_both_labels_the_override_rules_and_the_script() {
 
 #[test]
 fn without_a_key_the_choice_is_not_saved() {
-    let html = file_of(&site(vec![], ink_theme(), vec![heading(None), switch()]), "index.html");
-    assert!(html.contains("data-mode-js") && !html.contains("localStorage"), "{html}");
+    let js = file_of(&site(vec![], ink_theme(), vec![heading(None), switch()]), "mode.js");
+    assert!(js.contains("data-mode-js") && !js.contains("localStorage"), "{js}");
 }
 
 #[test]
@@ -155,18 +157,21 @@ fn every_target_puts_the_script_in_the_head_with_no_template_delimiters() {
     let s = site(vec![], Theme { remember: Some("k".into()), ..ink_theme() }, vec![heading(None), switch()]);
     for target in Target::ALL {
         let files = export_target(&s, target).unwrap_or_else(|e| panic!("{target:?}: {e}"));
-        let with_script: Vec<_> = files.iter().filter(|f| f.contents.contains("setAttribute(\"data-mode-js\"")).collect();
-        assert!(!with_script.is_empty(), "{target:?} has no switch script");
-        for f in with_script {
-            let start = f.contents.find("setAttribute(\"data-mode-js\"").unwrap_or(0);
-            let script = &f.contents[f.contents[..start].rfind("<script").unwrap_or(0)..];
-            let script = &script[..script.find("</script>").unwrap_or(script.len())];
-            for delim in ["{{", "}}", "{%", "%}", "{#", "#}"] {
-                assert!(!script.contains(delim), "{target:?} {}: {delim}", f.path);
-            }
-            if target == Target::Astro {
-                assert!(script.starts_with("<script is:inline>"), "{}", f.path);
-            }
+        let scripts: Vec<_> = files.iter().filter(|f| f.path == "mode.js" || f.path.ends_with("/mode.js")).collect();
+        assert_eq!(scripts.len(), 1, "{target:?} writes the switch's script once, as a file");
+        let js = &scripts[0].contents;
+        assert!(js.contains("setAttribute(\"data-mode-js\""), "{target:?}");
+        for delim in ["{{", "}}", "{%", "%}", "{#", "#}"] {
+            assert!(!js.contains(delim), "{target:?} {}: {delim}", scripts[0].path);
+        }
+        assert!(
+            files.iter().all(|f| !f.contents.contains("setAttribute(\"data-mode-js\"") || f.path.ends_with("mode.js")),
+            "{target:?}: no page carries the script"
+        );
+        let linking: Vec<_> = files.iter().filter(|f| f.contents.contains("src=\"mode.js\"")).collect();
+        assert!(!linking.is_empty(), "{target:?} links the script");
+        if target == Target::Astro {
+            assert!(linking.iter().all(|f| f.contents.contains("<script is:inline src=\"mode.js\">")), "Astro must not bundle it");
         }
     }
 }
