@@ -191,6 +191,20 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     ),
                 ),
                 variant(
+                    "video",
+                    obj(
+                        json!({
+                            "host": json!({"type": "string", "enum": ["youtube"], "description": "Whose player it is."}),
+                            "id": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{11}$", "description": "The host's video id: exactly 11 letters, digits, - or _."}),
+                            "title": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_VIDEO_TITLE_CHARS, "description": "The video's title: one line, it names the player and the link."}),
+                            "poster": json!({"type": "string", "maxLength": webcraft_model::MAX_POSTER_BYTES, "description": "A .jpg, .jpeg, .png, .webp or .avif picture inside the site's folder, for the poster-first form only."}),
+                            "load": json!({"type": "string", "enum": ["player", "posterFirst"], "description": "player loads the host as the page loads; posterFirst loads it only when the reader asks."}),
+                        }),
+                        &["host", "id", "title", "load"],
+                        "A video from another party. Only the designer, in WebCraft's window, adds or changes one; an agent's command that would is refused. It holds no children and no text.",
+                    ),
+                ),
+                variant(
                     "island",
                     obj(
                         json!({"syntax": def("islandSyntax"), "source": string("The code, as text: kept as it is, never read or run by WebCraft; at most 65536 bytes. An island holds no children and no text.")}),

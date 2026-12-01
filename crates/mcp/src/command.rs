@@ -191,6 +191,25 @@ pub fn command_schema() -> Value {
             "Sets who the client should ask, or clears it with null. Only the designer at the window can do this: it is refused here.",
         ),
         command(
+            "addThirdParty",
+            json!({"parent": at("The parent; [] is the page body."), "index": index("Where among its children."), "element": def("element")}),
+            &["parent", "index", "element"],
+            "Adds a video from another party. Only the designer at the window can do this, after confirming what it sends: it is refused here.",
+        ),
+        command(
+            "setVideo",
+            json!({
+                "path": p(),
+                "host": json!({"type": "string", "enum": ["youtube"]}),
+                "id": string("The host's video id: exactly 11 letters, digits, - or _."),
+                "title": string("The video's title."),
+                "poster": nullable(string("A picture inside the site's folder, or null.")),
+                "load": json!({"type": "string", "enum": ["player", "posterFirst"]}),
+            }),
+            &["path", "host", "id", "title", "load"],
+            "Changes a video's fields. Only the designer at the window can do this: it is refused here.",
+        ),
+        command(
             "setHandoverNote",
             json!({"note": nullable(json!({"type": "string", "maxLength": webcraft_model::MAX_HANDOVER_NOTE_CHARS, "description": "The designer's own words to the client."}))}),
             &[],
