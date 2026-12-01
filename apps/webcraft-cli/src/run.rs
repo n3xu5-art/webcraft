@@ -167,6 +167,39 @@ pub fn check(site: &Path, json: bool, strict: bool) -> Outcome {
     Ok(if strict && !problems.is_empty() { ExitCode::from(1) } else { ExitCode::SUCCESS })
 }
 
+/// How the site rates, in words (the same words as the editor's Problems area), or as JSON.
+pub fn rating(site: &Path, json: bool) -> Outcome {
+    use webcraft_catalogue::{Part, PartKind, rate_site, words};
+    let doc = open(site)?;
+    let rated = rate_site(doc.site());
+    let said = words::site_line(doc.site(), &rated);
+    let nothing = rated.parts == 0;
+    if json {
+        let part = |sets: &str, by: &Part| {
+            let kind = match by.kind {
+                PartKind::Widget { .. } => "widget",
+                PartKind::Element { .. } => "element",
+                PartKind::Island => "code",
+                PartKind::PageCode => "page code",
+            };
+            json!({"sets": sets, "page": by.page, "path": by.path, "kind": kind, "name": by.name})
+        };
+        let parts: Vec<Value> =
+            rated.rated.a_by.iter().map(|by| part("accessibility", by)).chain(rated.rated.s_by.iter().map(|by| part("security", by))).collect();
+        let pages: Vec<Value> = rated.pages.iter().map(|p| json!({"page": p.page, "code": p.rated.rating.to_string()})).collect();
+        let code = (!nothing).then(|| rated.rated.rating.to_string());
+        let meaning = (!nothing).then(|| words::meaning(&rated.rated.rating));
+        let out = json!({"code": code, "meaning": meaning, "said": said, "parts": parts, "pages": pages});
+        say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
+    } else {
+        if !nothing {
+            say(&words::told(&rated.rated.rating))?;
+        }
+        say(&said)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn apply(site: &Path, commands: &Path, out: Option<&Path>, page: Option<&str>) -> Outcome {
     let mut doc = open(site)?;
     if let Some(slug) = page {

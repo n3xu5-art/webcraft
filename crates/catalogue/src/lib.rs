@@ -18,6 +18,7 @@ mod place;
 mod rating;
 mod record;
 mod signature;
+pub mod words;
 
 pub use entry::{Entry, EntryError, Kind, Origin, Store, element_id, id_ok, read_fragment};
 pub use place::{PlaceError, place};

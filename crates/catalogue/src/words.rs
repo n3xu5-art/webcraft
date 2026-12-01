@@ -1,0 +1,246 @@
+//! The words of a rating (`docs/design.md` §15.5), in one place: the meaning of a code, the line Properties shows, the
+//! line Problems shows for the site, and the rows of a widget's details. Insert, Properties, Problems, the agent tools and
+//! `webcraft-cli rating` all say the same thing because they all call these. It is here, and not in the editor, because the
+//! command line must say the same words without linking a window.
+//!
+//! Nothing here decides a rating: that is `webcraft-catalogue`, from the committed records and the live check. A rating
+//! is never shown without its words, and never by colour alone.
+
+use webcraft_model::{Site, Tag};
+
+use crate::{Axis, Basis, Check, ElementRating, Item, Part, PartKind, Rating, SiteRating, Verdict, get};
+
+/// Marks `english` as text a person reads and returns it unchanged: the same marking as the editor's `tr`, so that a
+/// translation can map both in one place.
+fn tr(english: &'static str) -> &'static str {
+    english
+}
+
+/// What the accessibility digit says, one clause for the level reached.
+fn accessibility_clause(digit: Option<u8>) -> &'static str {
+    match digit {
+        None => tr("accessibility not rated"),
+        Some(0) => tr("fails a basic accessibility check"),
+        Some(1) => tr("structure checked"),
+        Some(2) => tr("structure and colour contrast checked"),
+        Some(3) => tr("works by keyboard"),
+        Some(4) => tr("keyboard and screen reader names checked"),
+        Some(_) => tr("keyboard and screen reader names checked, and the extra checks of WCAG 2.2"),
+    }
+}
+
+/// What the security and privacy digit says.
+fn security_clause(digit: Option<u8>) -> &'static str {
+    match digit {
+        None => tr("security not rated"),
+        Some(0) => tr("fails a security check"),
+        Some(1) => tr("everything it contacts is declared"),
+        Some(2) => tr("contacts no one until the reader acts"),
+        Some(3) => tr("nothing leaves the site"),
+        Some(_) => tr("works with no script at all"),
+    }
+}
+
+/// What a letter says: a fact about the widget, not a grade.
+pub fn letter_clause(letter: char) -> &'static str {
+    match letter {
+        'J' => tr("needs JavaScript for some of what it does"),
+        'T' => tr("contacts another origin at some point"),
+        'D' => tr("stores something on the reader's device"),
+        _ => tr("checked by a person with a screen reader"),
+    }
+}
+
+/// A code in words: one clause for each digit and one for each letter, joined by semicolons: "keyboard and screen reader
+/// names checked; nothing leaves the site; needs JavaScript; stores something on the reader's device".
+pub fn meaning(rating: &Rating) -> String {
+    let mut clauses = vec![accessibility_clause(rating.a), security_clause(rating.s)];
+    clauses.extend(rating.letters.each().into_iter().map(letter_clause));
+    clauses.join("; ")
+}
+
+/// "AS53-JD: keyboard and screen reader names checked; …": the code and its words, which is how a rating is always shown.
+pub fn told(rating: &Rating) -> String {
+    format!("{rating}: {}", meaning(rating))
+}
+
+/// The name of an axis's level, as the details view lists it.
+fn level_name(axis: Axis, level: u8) -> &'static str {
+    match (axis, level) {
+        (Axis::A, 0) => tr("Fails"),
+        (Axis::A, 1) => tr("Structure"),
+        (Axis::A, 2) => tr("Contrast"),
+        (Axis::A, 3) => tr("Operable"),
+        (Axis::A, 4) => tr("Exposed"),
+        (Axis::A, _) => tr("2.2 extras"),
+        (Axis::S, 0) => tr("Fails"),
+        (Axis::S, 1) => tr("Declared"),
+        (Axis::S, 2) => tr("Reader's choice"),
+        (Axis::S, 3) => tr("Same origin"),
+        (Axis::S, _) => tr("No script"),
+    }
+}
+
+fn axis_name(axis: Axis) -> &'static str {
+    match axis {
+        Axis::A => tr("Accessibility"),
+        Axis::S => tr("Security"),
+    }
+}
+
+fn verdict_word(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Pass => tr("passed"),
+        Verdict::Fail => tr("failed"),
+        Verdict::Undecided => tr("couldn't be decided"),
+    }
+}
+
+/// One check of a record as a row of the details view: "Accessibility 3, Operable: passed. Sentence (AX-15)."
+fn check_row(check: &Check) -> String {
+    let rule = check.rule.as_deref().map(|r| format!(" ({r})")).unwrap_or_default();
+    let counted = if check.counted { String::new() } else { format!(" {}", tr("Above the level reached, so it didn't count.")) };
+    format!(
+        "{} {}, {}: {}. {}{rule}.{counted}",
+        axis_name(check.axis),
+        check.level,
+        level_name(check.axis, check.level),
+        verdict_word(check.result),
+        check.sentence
+    )
+}
+
+/// What a widget's details view says above its checks: the code and its words, when it was rated, and each letter spelled
+/// out. A line each, in order.
+pub fn details_header(item: &Item) -> Vec<String> {
+    let rating = item.rating();
+    let mut lines = vec![format!("{}: {}", item.entry.name, told(&rating))];
+    match &item.record {
+        Some(record) => {
+            lines.push(format!(
+                "{} {}. {}",
+                tr("Rated on"),
+                record.date,
+                tr("Measured in the Blueprint preset: on a site with other colours, the contrast check runs on those.")
+            ));
+        }
+        None => lines.push(tr("It hasn't been rated yet.").to_owned()),
+    }
+    for letter in rating.letters.each() {
+        lines.push(format!("{letter}: {}", letter_clause(letter)));
+    }
+    lines
+}
+
+/// Every check of a widget's record, grouped by axis and level (the record's order), as rows.
+pub fn details_rows(item: &Item) -> Vec<String> {
+    item.record.as_ref().map(|r| r.checks.iter().map(check_row).collect()).unwrap_or_default()
+}
+
+/// The row a widget has in the Widget… list: its name, its code and the code's words.
+pub fn widget_row(item: &Item) -> String {
+    format!("{}: {}", item.entry.name, told(&item.rating()))
+}
+
+/// What an element is called in a sentence, as the editor's Insert and Tag box call it, in lower case.
+pub fn kind_name(tag: &Tag) -> &'static str {
+    match tag {
+        Tag::Header => tr("header"),
+        Tag::Nav => tr("navigation"),
+        Tag::Main => tr("main content"),
+        Tag::Section => tr("section"),
+        Tag::Article => tr("article"),
+        Tag::Aside => tr("aside"),
+        Tag::Footer => tr("footer"),
+        Tag::Div => tr("box"),
+        Tag::Heading(_) => tr("heading"),
+        Tag::P => tr("paragraph"),
+        Tag::Ul => tr("bulleted list"),
+        Tag::Ol => tr("numbered list"),
+        Tag::Li => tr("list item"),
+        Tag::A { .. } => tr("link"),
+        Tag::Button => tr("button"),
+        Tag::ModeSwitch { .. } => tr("light and dark switch"),
+        Tag::Img { .. } => tr("image"),
+        Tag::Figure => tr("figure"),
+        Tag::Figcaption => tr("caption"),
+        Tag::Blockquote => tr("quote"),
+        Tag::Table => tr("table"),
+        Tag::Caption => tr("table caption"),
+        Tag::Thead => tr("table head"),
+        Tag::Tbody => tr("table body"),
+        Tag::Tr => tr("table row"),
+        Tag::Th { .. } => tr("header cell"),
+        Tag::Td => tr("cell"),
+        Tag::Details => tr("disclosure"),
+        Tag::Summary => tr("disclosure label"),
+        Tag::Island { .. } => tr("code island"),
+    }
+}
+
+/// The element's kind in words, lower case, for a sentence: "the link", "the heading".
+fn kind_phrase(part: &Part) -> String {
+    match (&part.kind, &part.tag) {
+        (PartKind::Widget { name, .. }, _) => format!("{} {name}", tr("the widget")),
+        (PartKind::Island, _) => tr("the code").to_owned(),
+        (PartKind::PageCode, _) => tr("the page's own code").to_owned(),
+        (PartKind::Element { .. }, Some(tag)) => {
+            format!("{} {}", tr("the"), kind_name(tag))
+        }
+        (PartKind::Element { .. }, None) => tr("an element").to_owned(),
+    }
+}
+
+/// "the link “Home” on About": the part and the page it is on, by the page's title.
+fn part_sentence(site: &Site, part: &Part) -> String {
+    let title = site.pages.iter().find(|p| p.slug == part.page).map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() });
+    let named = if part.name.is_empty() || matches!(part.kind, PartKind::Widget { .. } | PartKind::PageCode) {
+        kind_phrase(part)
+    } else {
+        format!("{} \u{201c}{}\u{201d}", kind_phrase(part), part.name)
+    };
+    match title {
+        Some(title) => format!("{named} {} {title}", tr("on")),
+        None => named,
+    }
+}
+
+/// The line at the top of Problems: the site's code and the part that sets each digit, "This site rates AS24 because of the
+/// link “Home” on About." Says which is which when two parts set the two digits.
+pub fn site_line(site: &Site, rating: &SiteRating) -> String {
+    let (Some(a), Some(s)) = (&rating.rated.a_by, &rating.rated.s_by) else { return tr("There is nothing on this site to rate yet.").to_owned() };
+    let code = &rating.rated.rating;
+    if a == s {
+        format!("{} {code} {} {}.", tr("This site rates"), tr("because of"), part_sentence(site, a))
+    } else {
+        format!(
+            "{} {code} {} {} ({}) {} {} ({}).",
+            tr("This site rates"),
+            tr("because of"),
+            part_sentence(site, a),
+            tr("accessibility"),
+            tr("and"),
+            part_sentence(site, s),
+            tr("security")
+        )
+    }
+}
+
+/// Properties' line for an element: its rating and where that comes from.
+pub fn element_line(rating: &ElementRating) -> String {
+    match &rating.basis {
+        Basis::Widget { id, name, .. } => {
+            let date = get(id).and_then(|i| i.record.as_ref()).map(|r| format!(", {} {}", tr("rated on"), r.date)).unwrap_or_default();
+            format!("{} {} ({} {name}{date})", tr("Rating:"), told(&rating.rating), tr("the widget"))
+        }
+        Basis::Changed { name, .. } => format!(
+            "{} {}, {} ({} {name})",
+            tr("Changed since it was rated: it now rates as plain elements,"),
+            rating.rating,
+            meaning(&rating.rating),
+            tr("it was the widget")
+        ),
+        Basis::Plain => format!("{} {} ({})", tr("Rating:"), told(&rating.rating), tr("a plain element")),
+        Basis::Island => format!("{} {} ({})", tr("Rating:"), told(&rating.rating), tr("code WebCraft can't check")),
+    }
+}

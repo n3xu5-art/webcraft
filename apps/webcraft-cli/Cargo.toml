@@ -14,6 +14,7 @@ path = "src/main.rs"
 clap = { workspace = true }
 webcraft-model = { workspace = true }
 webcraft-export = { workspace = true }
+webcraft-catalogue = { workspace = true }
 webcraft-edit = { workspace = true }
 webcraft-import = { workspace = true }
 webcraft-mcp = { workspace = true }

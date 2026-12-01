@@ -274,6 +274,7 @@ impl App {
         let fits = self.fits();
         let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope, tag_fits: &fits.tags };
         let mode = self.canvas_mode();
+        let rating_line = self.element_rating_line(&path);
         let site = self.doc.site();
 
         let mut edits = Vec::new();
@@ -283,6 +284,12 @@ impl App {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             width = scope_picker(ui, &facts);
             element_group(ui, state, &facts, &mut edits);
+            if let Some(line) = &rating_line {
+                // Read-only, and in words: never a colour or a code alone (`docs/design.md` §15.5).
+                group(ui, tr("Rating"), |ui| {
+                    ui.label(line);
+                });
+            }
             who_group(ui, state, &facts, site.handover, &mut edits);
             drawn_group(ui, state, &facts, &mut edits);
             // Code has no layout of its own and writes no style: its source is all of it.

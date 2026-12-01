@@ -20,7 +20,7 @@ pub const MAX_COMMANDS: usize = 500;
 /// The tools, in the order the README lists them. The last eleven speak in the client's terms (`docs/design.md` §14.6). None
 /// of them, and nothing else here, can set the designer's say-so, hand a site over or take it back, set who may change what,
 /// make a draft the live site, put a version back, or name a file.
-pub const TOOL_NAMES: [&str; 23] = [
+pub const TOOL_NAMES: [&str; 26] = [
     "outline",
     "get_element",
     "apply",
@@ -44,6 +44,9 @@ pub const TOOL_NAMES: [&str; 23] = [
     "ask_to_put_back",
     "versions",
     "site_guide",
+    "list_widgets",
+    "insert_widget",
+    "site_rating",
 ];
 
 /// What a tool does to the open site, for the client's approval prompts and for the window's wait
@@ -51,11 +54,11 @@ pub const TOOL_NAMES: [&str; 23] = [
 pub fn effect(name: &str) -> Option<Effect> {
     match name {
         "outline" | "get_element" | "check" | "fits" | "page_html" | "review_notes" | "pages" | "find" | "publish_status" | "versions"
-        | "site_guide" => Some(Effect::ReadOnly),
+        | "site_guide" | "list_widgets" | "site_rating" => Some(Effect::ReadOnly),
         // Select moves the person's selection and open page, which the site does not hold. The two asks put a question in the
         // person's window and change nothing themselves; replace_picture opens a picker for the person.
         "apply" | "undo" | "redo" | "select" | "accept_note" | "dismiss_note" | "change_text" | "replace_picture" | "add_section_like"
-        | "ask_to_publish" | "ask_to_put_back" => Some(Effect::Edits),
+        | "ask_to_publish" | "ask_to_put_back" | "insert_widget" => Some(Effect::Edits),
         // Makes a draft on the host the person connected: a private copy, never the live site.
         "make_draft" => Some(Effect::Files),
         _ => None,
@@ -296,6 +299,44 @@ pub fn tool_list() -> Vec<Value> {
             "The site guide",
             "Returns the site guide: what the site is, what may be changed, what is locked, the brand, who to ask and how to publish. Read it \
              first. The same text is the resource webcraft://site-guide. Changes nothing.",
+            object(json!({}), &[]),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "list_widgets",
+            "The rated widgets",
+            "Lists the catalogue's widgets (a navigation bar, a card, a question-and-answer list) with each one's id, name, rating, what the \
+             rating means in words and the day it was rated. A rating is a code like AS42-JD: the first digit is accessibility (0 to 5), \
+             the second security and privacy (0 to 4), X is not rated, and letters say needs JavaScript (J), contacts another origin (T), \
+             stores something on the device (D) or checked by a person (M). Every digit is decided by checks a machine ran, not by hand. \
+             min keeps only the widgets at or above it on both digits (min: \"AS32\"); a digit that isn't rated is below every digit. Changes \
+             nothing.",
+            object(
+                json!({"min": {"type": "string", "pattern": "^AS[0-5X][0-4X]$", "description": "The lowest rating wanted, like AS32: accessibility 3 or more and security 2 or more."}}),
+                &[],
+            ),
+            Effect::ReadOnly,
+        ),
+        tool(
+            "insert_widget",
+            "Insert a widget",
+            "Inserts a widget from list_widgets into the open page, as Insert, Widget… does: after the element at path (or inside it, when \
+             it doesn't fit after), or after the selection, or at the end of the page. The document judges it like any added element, so a \
+             part the designer locked refuses it, with a sentence saying who to ask. The person sees it happen and can undo it. Anything \
+             that brings another party in (a third-party feature) is refused: those are added in WebCraft's window.",
+            object(
+                json!({"id": {"type": "string", "minLength": 1, "maxLength": 64, "description": "The widget's id from list_widgets."}, "path": element_path()}),
+                &["id"],
+            ),
+            Effect::Edits,
+        ),
+        tool(
+            "site_rating",
+            "The site's rating",
+            "Says how the whole site rates: its code (the weakest of its pages, each the weakest of its parts), what the code means in \
+             words, the part that sets each digit (so you know what to change to raise it) and every page's code. A hand-drawn page of text \
+             and images can rate well; its links and buttons hold it at A2; widgets placed from the catalogue and left as they were rate \
+             what they were rated; code WebCraft can't check makes a page X. Changes nothing.",
             object(json!({}), &[]),
             Effect::ReadOnly,
         ),

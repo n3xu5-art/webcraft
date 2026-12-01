@@ -28,11 +28,12 @@ pub const MAX_COMMANDS: usize = 500;
 /// The most elements `outline` lists; a bigger page says it was cut short.
 const MAX_ELEMENTS: usize = 5000;
 
-/// The tools the window answers, in the order the README lists them. The last eleven speak in the client's terms
+/// The tools the window answers, in the order the README lists them. The three of the rated catalogue (WC-17b) come last.
+/// Of the ones before them, the last eleven speak in the client's terms
 /// (`docs/design.md` §14.6, WC-16e). None of them sets `designer`, hands over or takes back, sets a role, goes live, puts a
 /// version back, or names a file: `ask_to_publish` and `ask_to_put_back` only raise the window's own question, and
 /// `replace_picture` opens a picker the person uses.
-pub const TOOLS: [&str; 23] = [
+pub const TOOLS: [&str; 26] = [
     "outline",
     "get_element",
     "apply",
@@ -56,6 +57,9 @@ pub const TOOLS: [&str; 23] = [
     "ask_to_put_back",
     "versions",
     "site_guide",
+    "list_widgets",
+    "insert_widget",
+    "site_rating",
 ];
 
 /// The most elements `pages` lists in all, and the most matches `find` lists.
@@ -316,7 +320,7 @@ pub(crate) fn arguments<T: DeserializeOwned>(params: &Value) -> Result<T, String
     serde_json::from_value(params).map_err(|why| format!("{}: {why}", tr("The arguments aren't right")))
 }
 
-fn json(value: impl Serialize) -> Result<Value, String> {
+pub(crate) fn json(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|why| why.to_string())
 }
 
@@ -464,6 +468,9 @@ impl App {
                 let NoArgs {} = arguments(params)?;
                 self.tool_site_guide()
             }
+            "list_widgets" => self.tool_list_widgets(params),
+            "insert_widget" => self.tool_insert_widget(params),
+            "site_rating" => self.tool_site_rating(params),
             other => Err(format!("{} {other}", tr("WebCraft has no tool called"))),
         }
     }
@@ -524,7 +531,7 @@ impl App {
     /// Applies an agent's commands, all or nothing, through `App::apply` to `Document::apply`: the one judge, with no designer
     /// flag (`designer` is false in every command an agent can build, and never read from JSON). Says what was done in the
     /// status line; the sentence is also the answer.
-    fn agent_apply(&mut self, commands: Vec<Command>) -> Result<(usize, String), String> {
+    pub(crate) fn agent_apply(&mut self, commands: Vec<Command>) -> Result<(usize, String), String> {
         // All or nothing: the document as it was, kept to put back if one command is refused.
         let before = self.doc.clone();
         let mut told = Vec::with_capacity(commands.len());

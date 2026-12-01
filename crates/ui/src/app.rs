@@ -34,6 +34,7 @@ use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::{SiteDialog, blank_site};
 use crate::tr;
+use crate::widgets::WidgetDialog;
 use webcraft_export::ReviewOptions;
 use webcraft_export::Styles;
 use webcraft_export::into::Plan;
@@ -108,6 +109,8 @@ pub struct App {
     history: Option<History>,
     /// The Problems area's own state: the list as last built, and its active row.
     pub(crate) problem_state: ProblemsState,
+    /// The rating lines as last worked out (WC-17b).
+    pub(crate) rating: crate::rating::RatingState,
     /// The reader's notes a person opened, and what they dismissed: never part of the site (WC-16c).
     pub(crate) notes: OpenNotes,
     /// The Notes area's own state: its active row, refusals, and what it lists.
@@ -133,6 +136,8 @@ pub struct App {
     /// The Code island dialog (Insert → Code island…) and the question before a page's code is
     /// removed, while they are open.
     pub(crate) island_dialog: Option<IslandDialog>,
+    /// Insert → Widget… (WC-17b).
+    pub(crate) widget_dialog: Option<WidgetDialog>,
     pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
     /// The Preferences dialog, while it is open.
     pub(crate) prefs_dialog: Option<PrefsDialog>,
@@ -204,7 +209,9 @@ impl App {
             site_dialog: None,
             box_dialog: None,
             layout_dialog: None,
+            rating: crate::rating::RatingState::default(),
             island_dialog: None,
+            widget_dialog: None,
             remove_code_dialog: None,
             prefs_dialog: None,
             export_dialog: None,
@@ -287,6 +294,7 @@ impl App {
             || self.box_dialog.is_some()
             || self.layout_dialog.is_some()
             || self.island_dialog.is_some()
+            || self.widget_dialog.is_some()
             || self.remove_code_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.export_dialog.is_some()
@@ -387,6 +395,7 @@ impl App {
             commands::SITE_TAKE_BACK => self.open_take_back(),
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
+            commands::INSERT_WIDGET => self.open_widget_dialog(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
             commands::EDIT_PREFERENCES => self.open_preferences(),
             commands::SITE_ADD_PAGE
@@ -558,6 +567,7 @@ impl App {
         self.box_dialog = None;
         self.layout_dialog = None;
         self.island_dialog = None;
+        self.widget_dialog = None;
         self.remove_code_dialog = None;
         self.export_dialog = None;
         self.hand_over = None;
@@ -920,6 +930,7 @@ impl App {
         self.box_modal(&ctx);
         self.layout_modal(&ctx);
         self.island_modal(&ctx);
+        self.widget_modal(&ctx);
         self.remove_code_modal(&ctx);
         self.preferences_modal(&ctx);
         self.export_modal(&ctx);

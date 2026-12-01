@@ -32,10 +32,13 @@ mod preferences;
 mod problems;
 mod properties;
 mod publish;
+mod rating;
 mod regions;
 mod site;
 mod tags;
 mod tree;
+mod widget_tools;
+mod widgets;
 
 pub use app::App;
 pub use areas::{Area, AreaSizes};

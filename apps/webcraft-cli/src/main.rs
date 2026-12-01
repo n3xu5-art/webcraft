@@ -4,6 +4,7 @@
 //! - `export --review [--notes <url>] [--uploads <url>] [--gate <word>] <SITE.webcraft> <OUT_DIR>` writes a review draft: plain pages that carry the site's review marks, with a feedback layer (`review/review.css` and `review/review.js`) that sends a reader's notes to `--notes` or saves them as a file, and puts their files at `--uploads`.
 //! - `export … --into <PROJECT> [--dry-run] <SITE.webcraft>` writes into an existing project instead, owning only what WebCraft wrote before (`.webcraft/manifest.json`): a file you changed is left alone with the new version beside it as `<name>.webcraft-new`, nothing is deleted, and `--dry-run` prints what would happen and writes nothing.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
+//! - `rating <SITE.webcraft> [--json]` prints how the site rates (a code like AS24, what it means in words and the part that sets each digit), as the editor's Problems area does. Every digit is decided by checks a machine ran on the catalogue's records and by `check` on the site.
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
 //! - `schema command|file|notes` prints the JSON Schema of a command, of a site file or of a review draft's notes.
@@ -114,6 +115,14 @@ enum Command {
         #[arg(long)]
         strict: bool,
     },
+    /// Say how a site rates: its code, what the code means and the part that sets each digit
+    Rating {
+        /// The .webcraft file to read
+        site: PathBuf,
+        /// Print a JSON object instead
+        #[arg(long)]
+        json: bool,
+    },
     /// Apply an array of edit commands to a site, in order, all or nothing
     Apply {
         /// The .webcraft file to read
@@ -173,6 +182,7 @@ fn main() -> ExitCode {
             (None, None) => Err("give a folder to write into, or --into a project".to_owned()),
         },
         Command::Check { site, json, strict } => run::check(&site, json, strict),
+        Command::Rating { site, json } => run::rating(&site, json),
         Command::Apply { site, commands, out, page } => run::apply(&site, &commands, out.as_deref(), page.as_deref()),
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),

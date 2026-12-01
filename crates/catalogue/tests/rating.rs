@@ -5,7 +5,7 @@ mod common;
 
 use common::{WIDGET, item, link, page_with, site_of, widget_mut, with_widget};
 use webcraft_catalogue::{Basis, Kind, PartKind, Rating, errors, get, items, place, rate_element, rate_page, rate_site, widgets};
-use webcraft_model::{Colour, Element, IslandSyntax, Layout, Length, Paint, PageCode, Stack, Tag};
+use webcraft_model::{Colour, Element, IslandSyntax, Layout, Length, PageCode, Paint, Stack, Tag};
 
 fn code(rated: &webcraft_catalogue::Rated) -> String {
     rated.rating.to_string()

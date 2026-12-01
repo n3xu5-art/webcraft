@@ -187,8 +187,11 @@ impl App {
     pub(crate) fn problems(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let sentences = self.problem_sentences();
+        let rating_line = self.site_rating_line();
         let not_kept: Vec<String> = self.problem_state.not_kept.iter().map(|r| r.sentence.clone()).collect();
         let report: Vec<String> = self.problem_state.export_report.iter().map(|r| r.sentence.clone()).collect();
+        // The site's rating comes first, in words (`docs/design.md` §15.5), with or without problems.
+        ui.label(rating_line);
         if sentences.is_empty() && not_kept.is_empty() && report.is_empty() {
             ui.label(tr("No problems found."));
             return;

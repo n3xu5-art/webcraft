@@ -10,6 +10,7 @@ rust-version.workspace = true
 webcraft-model = { workspace = true }
 webcraft-edit = { workspace = true }
 webcraft-export = { workspace = true }
+webcraft-catalogue = { workspace = true }
 webcraft-import = { workspace = true }
 webcraft-style = { workspace = true }
 webcraft-preview = { workspace = true }
