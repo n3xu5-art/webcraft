@@ -76,5 +76,6 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(path, text));
     }
     out.push(stylesheet(ir, "static/style.css"));
+    out.extend(super::mode_file(ir, "static/style.css"));
     Ok(out)
 }

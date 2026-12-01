@@ -322,6 +322,17 @@ pub(crate) fn file(path: impl Into<String>, contents: String) -> OutFile {
     OutFile { path: path.into(), contents }
 }
 
+/// The light/dark switch's script, `mode.js`, in the folder of the stylesheet at `style_path`; none when the site
+/// has no switch.
+pub(crate) fn mode_file(ir: &SiteIr, style_path: &str) -> Option<OutFile> {
+    if ir.mode_js.is_empty() {
+        return None;
+    }
+    let dir = style_path.rsplit_once('/').map_or("", |(d, _)| d);
+    let path = if dir.is_empty() { crate::MODE_JS.to_owned() } else { format!("{dir}/{}", crate::MODE_JS) };
+    Some(file(path, ir.mode_js.clone()))
+}
+
 /// The stylesheet, as the plain export writes it, at `path`.
 pub(crate) fn stylesheet(ir: &SiteIr, path: &str) -> OutFile {
     file(path, ir.stylesheet.clone())

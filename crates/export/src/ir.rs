@@ -40,8 +40,11 @@ pub struct SiteIr {
     pub theming: Theming,
     /// How the classes and the stylesheet are written.
     pub styles: Styles,
-    /// Markup every page's `<head>` ends with: the light/dark switch's script, or nothing.
+    /// Markup every page's `<head>` ends with: a link to the light/dark switch's script, or nothing.
     pub head: String,
+    /// The text of that script (`mode.js`), or nothing when the site has no switch. A target writes it as a
+    /// file where it keeps its static files, beside the stylesheet.
+    pub mode_js: String,
 }
 
 /// One class's declarations: a property and a value each, in the order the stylesheet writes them.

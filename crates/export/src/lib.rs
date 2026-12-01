@@ -228,11 +228,17 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
         rules,
         theming,
         styles: Styles::Plain,
-        head: mode_script(site),
+        head: if mode_script(site).is_empty() { String::new() } else { format!("<script src=\"{MODE_JS}\"></script>\n") },
+        mode_js: mode_script(site),
     })
 }
 
-/// The script every page's `<head>` ends with when a page of the site has a light/dark switch
+/// The file the light/dark switch's script is written to, beside the stylesheet; every page's `<head>` ends with a
+/// link to it. A page served under n3xu5's page CSP may only run scripts from its own origin, so the script is
+/// a file of its own and not part of the page (`docs/design.md` §15.6, WC-17a).
+pub const MODE_JS: &str = "mode.js";
+
+/// The script every page's `<head>` links, in a file of its own, when a page of the site has a light/dark switch
 /// (`docs/design.md` §13): before the first paint it applies the reader's saved choice, if the theme
 /// says where to keep it, and marks the page as scripted so the switch shows; then a click on any
 /// switch flips `data-theme` on the root element and saves it. One listener on the document, so
@@ -243,7 +249,7 @@ fn mode_script(site: &Site) -> String {
         return String::new();
     }
     let key = site.theme.remember.as_deref().filter(|k| webcraft_model::remember_ok(k).is_ok());
-    let mut s = String::from("<script>\n(function () {\n  var root = document.documentElement;\n");
+    let mut s = String::from("(function () {\n  var root = document.documentElement;\n");
     if let Some(key) = key {
         let _ = writeln!(s, "  var key = \"{key}\";");
         s.push_str("  try {\n    var saved = localStorage.getItem(key);\n    if (saved === \"light\" || saved === \"dark\") { root.setAttribute(\"data-theme\", saved); }\n  } catch (e) { }\n");
@@ -258,7 +264,7 @@ fn mode_script(site: &Site) -> String {
     if key.is_some() {
         s.push_str("    try { localStorage.setItem(key, next); } catch (e) { }\n");
     }
-    s.push_str("  });\n})();\n</script>\n");
+    s.push_str("  });\n})();\n");
     s
 }
 

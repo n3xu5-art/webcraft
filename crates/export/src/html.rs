@@ -36,6 +36,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
         files.push(OutFile { path: page.file.clone(), contents: document(head, &body) });
     }
     files.push(OutFile { path: STYLESHEET.to_owned(), contents: ir.stylesheet.clone() });
+    files.extend(crate::targets::mode_file(ir, STYLESHEET));
     Ok((files, SiteMap { pages, css: ir.css_map.clone() }))
 }
 

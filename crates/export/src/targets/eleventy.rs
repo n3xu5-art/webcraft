@@ -51,7 +51,13 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(page.file.clone(), text));
     }
     out.push(stylesheet(ir, "style.css"));
-    out.push(file("eleventy.config.mjs", CONFIG.to_owned()));
+    out.extend(super::mode_file(ir, "style.css"));
+    let mut config = CONFIG.to_owned();
+    if !ir.mode_js.is_empty() {
+        // The light/dark switch's script is copied through like the stylesheet.
+        config = config.replace("  return {", "  eleventyConfig.addPassthroughCopy(\"mode.js\");\n  return {");
+    }
+    out.push(file("eleventy.config.mjs", config));
     Ok(out)
 }
 

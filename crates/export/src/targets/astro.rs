@@ -49,8 +49,8 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     let before_tags: Vec<String> = before.iter().filter_map(|&i| names.get(i)).map(|n| tag(n)).collect();
     let after_tags: Vec<String> = after.iter().filter_map(|&i| names.get(i)).map(|n| tag(n)).collect();
     let mut base = frontmatter;
-    // Astro bundles a `<script>` unless it is `is:inline`; the switch's script must run as written, before the first paint.
-    let head = ir.head.replace("<script>", "<script is:inline>");
+    // Astro bundles a `<script>` unless it is `is:inline`; the switch's script must be linked as written, before the first paint.
+    let head = ir.head.replace("<script src=", "<script is:inline src=");
     base.push_str(&layout(&syntax.escape(&ir.lang), "{title}", &head, &before_tags, "<slot />", &after_tags));
     let mut out = vec![file("package.json", package(ir)), file("astro.config.mjs", CONFIG.to_owned()), file("src/layouts/Base.astro", base)];
     for ((_, text), name) in parts(ir, syntax)?.into_iter().zip(&names) {
@@ -74,6 +74,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         out.push(file(["src/pages/", &page.slug, ".astro"].concat(), text));
     }
     out.push(stylesheet(ir, "public/style.css"));
+    out.extend(super::mode_file(ir, "public/style.css"));
     Ok(out)
 }
 
