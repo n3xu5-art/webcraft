@@ -52,6 +52,13 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     for question in &report.left_out {
         let _ = writeln!(stderr, "warning: {question}");
     }
+    // What another party is asked for, and what a host's content security policy must therefore allow (WC-17c).
+    for third in &report.third_party {
+        let _ = writeln!(stderr, "third-party: {third}");
+    }
+    if !report.csp.is_empty() {
+        let _ = writeln!(stderr, "third-party: content security policy additions for a host: {}", report.csp);
+    }
     for entry in &report.unmapped {
         let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
         let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);

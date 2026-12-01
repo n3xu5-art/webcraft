@@ -90,3 +90,25 @@ fn exporting_into_a_project_warns_the_same_way() {
     }
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+#[test]
+fn exporting_a_video_prints_each_third_party_and_the_csp_line() {
+    use webcraft_model::{Element, Tag, VideoHost, VideoLoad};
+    let mut site = site_with_islands();
+    let tag = |load| Tag::Video { host: VideoHost::YouTube, id: "YbJOTdZBX1g".into(), title: "A video".into(), poster: None, load };
+    if let Some(page) = site.pages.first_mut() {
+        page.body.push(Element::new(tag(VideoLoad::Player), "Player"));
+        page.body.push(Element::new(tag(VideoLoad::PosterFirst), "Poster"));
+    }
+    let folder = fresh_folder("third-party");
+    let input = folder.join("videos.webcraft");
+    std::fs::write(&input, to_json(&site).expect("saves")).expect("writes");
+    let run = run(&["export".as_ref(), input.as_ref(), folder.join("out").as_ref()]);
+    assert!(run.status.success(), "stderr: {}", String::from_utf8_lossy(&run.stderr));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    let lines: Vec<&str> = stderr.lines().filter(|l| l.starts_with("third-party: ")).collect();
+    assert_eq!(lines.len(), 3, "{stderr}");
+    assert!(lines[0].contains("as the page loads") && lines[1].contains("only when the reader chooses"), "{stderr}");
+    assert!(lines[2].ends_with("frame-src https://www.youtube-nocookie.com"), "{stderr}");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}
