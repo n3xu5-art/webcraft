@@ -43,10 +43,12 @@ pub fn signature(element: &Element) -> String {
 /// The words of a tag taken out, its kind kept.
 fn without_words(tag: &Tag) -> Tag {
     match tag {
-        Tag::A { href } => Tag::A { href: match href {
-            Href::Page(_) => Href::Page(String::new()),
-            Href::Url(_) => Href::Url(String::new()),
-        } },
+        Tag::A { href } => Tag::A {
+            href: match href {
+                Href::Page(_) => Href::Page(String::new()),
+                Href::Url(_) => Href::Url(String::new()),
+            },
+        },
         Tag::Img { alt, .. } => Tag::Img {
             src: String::new(),
             alt: match alt {

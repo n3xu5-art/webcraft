@@ -1,0 +1,16 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"When do you open?\"",
+    "expect state expanded false",
+    "press Enter",
+    "expect state expanded true",
+    "press Enter",
+    "expect state expanded false",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

@@ -315,10 +315,7 @@ fn walk(page: &str, roots: &[Element], base: &[usize], first: usize, live: &Live
 fn page_rating(page: &Page, live: &Live) -> PageRating {
     let mut acc = Accum::new();
     if page.code.is_some() {
-        acc.add(
-            &Rating::unrated(),
-            Part { page: page.slug.clone(), path: Vec::new(), kind: PartKind::PageCode, name: String::new(), tag: None },
-        );
+        acc.add(&Rating::unrated(), Part { page: page.slug.clone(), path: Vec::new(), kind: PartKind::PageCode, name: String::new(), tag: None });
     }
     walk(&page.slug, &page.body, &[], 0, live, true, &mut acc);
     let (parts, rated) = acc.finish();

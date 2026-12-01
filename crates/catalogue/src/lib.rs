@@ -57,9 +57,8 @@ fn load() -> Loaded {
     let mut items = Vec::new();
     let mut errors = Vec::new();
     for (folder, entry, fragment, record) in embedded::EMBEDDED {
-        let read = Entry::from_json(entry).and_then(|e| {
-            if e.id == *folder { Ok(e) } else { Err(EntryError(format!("{folder}: the entry's id is {:?}", e.id))) }
-        });
+        let read = Entry::from_json(entry)
+            .and_then(|e| if e.id == *folder { Ok(e) } else { Err(EntryError(format!("{folder}: the entry's id is {:?}", e.id))) });
         let (entry, fragment) = match (read, read_fragment(fragment)) {
             (Ok(entry), Ok(fragment)) => (entry, fragment),
             (Err(e), _) | (_, Err(e)) => {

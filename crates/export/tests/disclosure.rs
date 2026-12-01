@@ -5,8 +5,7 @@ use webcraft_model::{Element, Page, Site, Tag};
 
 fn site() -> Site {
     let question = |q: &str, a: &str| {
-        Element::new(Tag::Details, q)
-            .with_children(vec![Element::new(Tag::Summary, "").with_text(q), Element::new(Tag::P, "").with_text(a)])
+        Element::new(Tag::Details, q).with_children(vec![Element::new(Tag::Summary, "").with_text(q), Element::new(Tag::P, "").with_text(a)])
     };
     let body = vec![Element::new(Tag::Main, "Content").with_children(vec![
         Element::new(Tag::Heading(1), "").with_text("Help"),

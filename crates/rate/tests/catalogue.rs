@@ -1,5 +1,5 @@
-//! The element entries of the catalogue (`catalogue/<id>/`): one for each tag export writes as an element,
-//! code islands left out. The entries' files other than `rating.json` are written from the table below, so
+//! The entries of the catalogue (`catalogue/<id>/`): an element entry for each tag export writes as an element,
+//! code islands left out, and the widgets of WC-17b. The entries' files other than `rating.json` are written from the table below, so
 //! they are one way and in one place; a test fails when a committed file differs from what the table writes
 //! (`WEBCRAFT_BLESS=1 cargo test -p webcraft-rate --test catalogue` writes them; read the diff).
 
@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use webcraft_model::file::to_json;
 use webcraft_model::{Alt, Element, Href, Page, Scope, Site, Tag, Theme};
 use webcraft_rate::catalogue::{self, Entry, Kind, Store, catalogue_dir, element_id};
+
+const CARD_PHOTO: &str = "photo.svg";
 
 fn el(tag: Tag, name: &str) -> Element {
     Element::new(tag, name)
@@ -59,6 +61,7 @@ fn figure() -> Element {
 
 /// What an entry is, as the table says it: its fragment, what it follows and how it is driven.
 struct Row {
+    kind: Kind,
     id: &'static str,
     name: &'static str,
     pattern: Option<&'static str>,
@@ -73,7 +76,31 @@ fn steps(lines: &[&str]) -> Vec<String> {
 }
 
 fn quiet(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>) -> Row {
-    Row { id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new() }
+    Row { kind: Kind::Element, id, name, pattern, fragment, drive: Vec::new(), stores: Vec::new() }
+}
+
+/// A widget: a composition Insert places (WC-17b).
+fn widget(id: &'static str, name: &'static str, pattern: Option<&'static str>, fragment: Vec<Element>, drive: Vec<String>) -> Row {
+    Row { kind: Kind::Widget, id, name, pattern, fragment, drive, stores: Vec::new() }
+}
+
+/// A disclosure: a details with its summary and the words it shows when open.
+fn disclosure(question: &str, answer: &str) -> Element {
+    el(Tag::Details, "Question").with_children(vec![text(Tag::Summary, "Question", question), text(Tag::P, "Answer", answer)])
+}
+
+/// The script for the first disclosure of a fragment: Tab to its summary, open it and close it by keyboard, and read
+/// `expanded` in the tree each time.
+fn drive_disclosure(first: &str) -> Vec<String> {
+    steps(&[
+        "press Tab",
+        &format!("expect focus \"{first}\""),
+        "expect state expanded false",
+        "press Enter",
+        "expect state expanded true",
+        "press Enter",
+        "expect state expanded false",
+    ])
 }
 
 /// A script for something with a link in it: Tab to it, read what it is.
@@ -166,6 +193,69 @@ fn rows() -> Vec<Row> {
         quiet("tr", "Table row", Some("row"), vec![table()]),
         quiet("th", "Table header cell", Some("columnheader"), vec![table()]),
         quiet("td", "Table cell", Some("cell"), vec![table()]),
+        Row {
+            drive: drive_disclosure("When do you open?"),
+            ..quiet("details", "Disclosure", Some("disclosure"), vec![disclosure("When do you open?", "We open at nine.")])
+        },
+        Row {
+            drive: drive_disclosure("When do you open?"),
+            ..quiet("summary", "Disclosure label", Some("disclosure"), vec![disclosure("When do you open?", "We open at nine.")])
+        },
+        // The widgets (WC-17b).
+        widget(
+            "navigation-bar",
+            "Navigation bar",
+            Some("landmark"),
+            vec![el(Tag::Nav, "Main navigation").with_children(vec![el(Tag::Ul, "Links").with_children(
+                ["Home", "About", "Contact"]
+                    .map(|label| {
+                        el(Tag::Li, "Item")
+                            .with_children(vec![text(Tag::A { href: Href::Page("index".into()) }, &format!("{label} link"), label)])
+                    })
+                    .to_vec(),
+            )])],
+            steps(&[
+                "press Tab",
+                "expect focus \"Home\"",
+                "expect role link",
+                "press Tab",
+                "expect focus \"About\"",
+                "press Tab",
+                "expect focus \"Contact\"",
+                "expect role link",
+            ]),
+        ),
+        widget(
+            "card",
+            "Card",
+            Some("article"),
+            vec![el(Tag::Article, "Card").with_children(vec![
+                el(Tag::Img { src: CARD_PHOTO.into(), alt: Alt::Text("A blue square with a yellow disc".into()) }, "Picture"),
+                el(Tag::Heading(2), "Card heading").with_children(vec![text(
+                    Tag::A { href: Href::Page("index".into()) },
+                    "Card link",
+                    "Tea at the shop",
+                )]),
+                text(Tag::P, "Summary", "Loose leaf teas, brewed to order, and cake."),
+            ])],
+            steps(&["press Tab", "expect focus \"Tea at the shop\"", "expect role link", "expect name \"Tea at the shop\""]),
+        ),
+        widget(
+            "questions",
+            "Questions",
+            Some("disclosure"),
+            vec![el(Tag::Section, "Questions").with_children(vec![
+                text(Tag::Heading(2), "Questions heading", "Questions"),
+                disclosure("When do you open?", "We open at nine, every day except Sunday."),
+                disclosure("Is there parking?", "Yes, behind the shop."),
+                disclosure("Can I bring a dog?", "Yes, dogs are welcome on the terrace."),
+            ])],
+            [
+                drive_disclosure("When do you open?"),
+                steps(&["press Tab", "expect focus \"Is there parking?\"", "press Tab", "expect focus \"Can I bring a dog?\""]),
+            ]
+            .concat(),
+        ),
     ]
 }
 
@@ -181,7 +271,7 @@ fn pretty(value: &impl serde::Serialize) -> String {
 fn files_of(row: &Row) -> [(&'static str, String); 3] {
     let entry = Entry {
         id: row.id.into(),
-        kind: Kind::Element,
+        kind: row.kind,
         name: row.name.into(),
         pattern: row.pattern.map(Into::into),
         provider: None,
@@ -229,11 +319,13 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::Tr,
         Tag::Th { scope: Scope::Col },
         Tag::Td,
+        Tag::Details,
+        Tag::Summary,
     ];
     let mut ids: Vec<&str> = tags.iter().filter_map(element_id).collect();
     assert_eq!(ids.len(), tags.len(), "every element tag has an id");
     ids.sort_unstable();
-    let mut have: Vec<&str> = rows().iter().map(|r| r.id).collect();
+    let mut have: Vec<&str> = rows().iter().filter(|r| r.kind == Kind::Element).map(|r| r.id).collect();
     have.sort_unstable();
     assert_eq!(have, ids, "the table has exactly one entry for each tag");
     assert_eq!(element_id(&Tag::Island { syntax: IslandSyntax::Jsx, source: String::new() }), None, "an island is X by definition");
@@ -264,15 +356,29 @@ fn every_entry_loads_with_its_fragment_and_steps_and_its_folder_is_its_id() {
     for dir in catalogue::folders(&catalogue_dir()).expect("the catalogue") {
         let loaded = catalogue::load(&dir).unwrap_or_else(|e| panic!("{e}"));
         assert!(!loaded.fragment.is_empty());
-        assert_eq!(loaded.entry.kind, Kind::Element);
-        assert!(
-            loaded.fragment.iter().any(|e| contains(e, &|t| element_id(t) == Some(loaded.entry.id.as_str()))),
-            "{}'s fragment holds the element it rates",
-            loaded.entry.id
-        );
+        match loaded.entry.kind {
+            Kind::Element => assert!(
+                loaded.fragment.iter().any(|e| contains(e, &|t| element_id(t) == Some(loaded.entry.id.as_str()))),
+                "{}'s fragment holds the element it rates",
+                loaded.entry.id
+            ),
+            Kind::Widget => {
+                assert_eq!(loaded.fragment.len(), 1, "{} is one element with everything in it, so it can carry one `entry`", loaded.entry.id);
+                assert!(
+                    loaded.fragment.iter().all(|e| !contains_entry(e)),
+                    "{}: an entry is set on a placed copy, never in the catalogue",
+                    loaded.entry.id
+                );
+            }
+            Kind::ThirdParty => panic!("{}: third-party entries come in WC-17c", loaded.entry.id),
+        }
     }
 }
 
 fn contains(e: &Element, f: &dyn Fn(&Tag) -> bool) -> bool {
     f(&e.tag) || e.children.iter().any(|c| contains(c, f))
+}
+
+fn contains_entry(e: &Element) -> bool {
+    e.entry.is_some() || e.children.iter().any(contains_entry)
 }

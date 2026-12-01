@@ -1,0 +1,17 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Home\"",
+    "expect role link",
+    "press Tab",
+    "expect focus \"About\"",
+    "press Tab",
+    "expect focus \"Contact\"",
+    "expect role link",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

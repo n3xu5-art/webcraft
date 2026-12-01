@@ -1,0 +1,6 @@
+{
+  "id": "navigation-bar",
+  "kind": "widget",
+  "name": "Navigation bar",
+  "pattern": "landmark"
+}

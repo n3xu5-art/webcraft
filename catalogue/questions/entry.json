@@ -1,0 +1,6 @@
+{
+  "id": "questions",
+  "kind": "widget",
+  "name": "Questions",
+  "pattern": "disclosure"
+}

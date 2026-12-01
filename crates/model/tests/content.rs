@@ -268,10 +268,7 @@ fn a_details_holds_no_text_of_its_own_and_is_not_inside_a_link_or_button() {
     text.text = Some("loose words".into());
     assert_eq!(refused(vec![text]), "A details can't have text of its own: it doesn't hold this");
     let in_link = vec![el(a(), "", vec![el(Tag::Details, "", vec![el(Tag::Summary, "", vec![]).with_text("L")])])];
-    assert_eq!(
-        refused(in_link),
-        "A details can't be inside a link: a link or button can't hold a details, which opens and closes itself"
-    );
+    assert_eq!(refused(in_link), "A details can't be inside a link: a link or button can't hold a details, which opens and closes itself");
     // The reverse is the ordinary case: a link inside what a details opens.
     ok(vec![el(Tag::Details, "", vec![el(Tag::Summary, "", vec![]).with_text("L"), el(a(), "", vec![]).with_text("Home")])]);
 }

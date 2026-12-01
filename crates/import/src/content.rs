@@ -84,7 +84,8 @@ pub(crate) fn enforce(file: &str, roots: Vec<Element>, report: &mut Report) -> V
                 file,
                 &path,
                 format!("{} has no summary", describe(&el)),
-                "a details starts with its summary, the label a reader sees. One was added, called \"Details\"; give it the words you want.".to_owned(),
+                "a details starts with its summary, the label a reader sees. One was added, called \"Details\"; give it the words you want."
+                    .to_owned(),
             );
             kids.insert(0, Element::new(Tag::Summary, "").with_text("Details"));
         }
