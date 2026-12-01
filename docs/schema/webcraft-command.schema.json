@@ -1670,6 +1670,63 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "video"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A video from another party. Only the designer, in WebCraft's window, adds or changes one; an agent's command that would is refused. It holds no children and no text.",
+              "properties": {
+                "host": {
+                  "description": "Whose player it is.",
+                  "enum": [
+                    "youtube"
+                  ],
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The host's video id: exactly 11 letters, digits, - or _.",
+                  "pattern": "^[A-Za-z0-9_-]{11}$",
+                  "type": "string"
+                },
+                "load": {
+                  "description": "player loads the host as the page loads; posterFirst loads it only when the reader asks.",
+                  "enum": [
+                    "player",
+                    "posterFirst"
+                  ],
+                  "type": "string"
+                },
+                "poster": {
+                  "description": "A .jpg, .jpeg, .png, .webp or .avif picture inside the site's folder, for the poster-first form only.",
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The video's title: one line, it names the player and the link.",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "host",
+                "id",
+                "title",
+                "load"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "island"
             },
             "value": {
@@ -2831,6 +2888,96 @@
       },
       "required": [
         "command"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Adds a video from another party. Only the designer at the window can do this, after confirming what it sends: it is refused here.",
+      "properties": {
+        "command": {
+          "const": "addThirdParty"
+        },
+        "element": {
+          "$ref": "#/$defs/element"
+        },
+        "index": {
+          "description": "Where among its children.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent": {
+          "description": "The parent; [] is the page body.",
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "command",
+        "parent",
+        "index",
+        "element"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Changes a video's fields. Only the designer at the window can do this: it is refused here.",
+      "properties": {
+        "command": {
+          "const": "setVideo"
+        },
+        "host": {
+          "enum": [
+            "youtube"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "description": "The host's video id: exactly 11 letters, digits, - or _.",
+          "type": "string"
+        },
+        "load": {
+          "enum": [
+            "player",
+            "posterFirst"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "description": "Child indices from the page body down: [1, 0] is the first child of the second element.",
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "poster": {
+          "anyOf": [
+            {
+              "description": "A picture inside the site's folder, or null.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "description": "The video's title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "path",
+        "host",
+        "id",
+        "title",
+        "load"
       ],
       "type": "object"
     },

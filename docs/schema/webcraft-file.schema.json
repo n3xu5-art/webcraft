@@ -1473,6 +1473,63 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "video"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A video from another party. Only the designer, in WebCraft's window, adds or changes one; an agent's command that would is refused. It holds no children and no text.",
+              "properties": {
+                "host": {
+                  "description": "Whose player it is.",
+                  "enum": [
+                    "youtube"
+                  ],
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The host's video id: exactly 11 letters, digits, - or _.",
+                  "pattern": "^[A-Za-z0-9_-]{11}$",
+                  "type": "string"
+                },
+                "load": {
+                  "description": "player loads the host as the page loads; posterFirst loads it only when the reader asks.",
+                  "enum": [
+                    "player",
+                    "posterFirst"
+                  ],
+                  "type": "string"
+                },
+                "poster": {
+                  "description": "A .jpg, .jpeg, .png, .webp or .avif picture inside the site's folder, for the poster-first form only.",
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The video's title: one line, it names the player and the link.",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "host",
+                "id",
+                "title",
+                "load"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "island"
             },
             "value": {
