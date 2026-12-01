@@ -369,6 +369,8 @@ fn says(doc: &Document, command: &Command) -> String {
                 (None, true) => format!("{}: {label}", tr("Added")),
             }
         }
+        // The window refuses these from an agent; the status line names them for the case it is asked anyway.
+        Command::AddThirdParty { .. } | Command::SetVideo { .. } => tr("Tried to change a video.").to_owned(),
         Command::Delete { path } => format!("{}: {}", tr("Deleted"), of(path)),
         Command::Duplicate { path } => format!("{}: {}", tr("Duplicated"), of(path)),
         Command::Move { path, .. } => format!("{}: {}", tr("Moved"), of(path)),
