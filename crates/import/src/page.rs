@@ -811,6 +811,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             drawn: None,
             review: k.mark.clone(),
             role: Default::default(),
+            entry: None,
         }));
     }
 

@@ -1,0 +1,19 @@
+[package]
+name = "webcraft-catalogue"
+description = "The rated catalogue as the editor, the CLI and the agent tools read it (docs/design.md section 15): the entries and their records embedded at build time, the structural signature, and the rating of what is on a page. No browser, network or async code; the rating run that writes the records is webcraft-rate."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+webcraft-model = { workspace = true }
+webcraft-export = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

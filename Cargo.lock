@@ -5178,6 +5178,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-catalogue"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "webcraft-export",
+ "webcraft-model",
+]
+
+[[package]]
 name = "webcraft-cli"
 version = "0.0.1"
 dependencies = [
@@ -5312,6 +5323,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "webcraft-catalogue",
  "webcraft-export",
  "webcraft-model",
 ]

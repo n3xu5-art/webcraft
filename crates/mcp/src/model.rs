@@ -174,7 +174,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
         (
             "tag",
             one_of(vec![
-                json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td"]}}, "required": ["type"], "additionalProperties": false}),
+                json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary"]}}, "required": ["type"], "additionalProperties": false}),
                 variant(
                     "heading",
                     json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "1 to 6; others are written as the nearest."}),
@@ -216,6 +216,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     "drawn": nullable(def("rect")),
                     "review": nullable(def("reviewMark")),
                     "role": def("role"),
+                    "entry": nullable(def("entryRef")),
                 }),
                 &["tag", "name", "layout", "width", "height", "style", "at", "children"],
                 "One element of a page.",
@@ -227,6 +228,17 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body."), "code": nullable(def("pageCode"))}),
                 &["slug", "title", "body"],
                 "One HTML file.",
+            ),
+        ),
+        (
+            "entryRef",
+            obj(
+                json!({
+                    "id": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$", "description": "The catalogue entry's id."},
+                    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The structural signature of the entry as it was placed: its elements with the words left out. The element rates as the entry only while it still has that structure."},
+                }),
+                &["id", "hash"],
+                "The catalogue entry (a widget) this element was placed from, on the outermost element of the placed widget. Normally written by Insert → Widget or insert_widget, not by hand.",
             ),
         ),
         (

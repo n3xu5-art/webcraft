@@ -149,6 +149,22 @@ pub struct Element {
     /// Who may change this element once the site is handed over.
     #[serde(default, skip_serializing_if = "Role::is_free")]
     pub role: Role,
+    /// The catalogue entry this element was placed from, on the outermost element of a placed widget
+    /// (`docs/design.md` §15.4). It only says what was meant: the rating of the element is the entry's only while
+    /// the element still has the entry's structure ([`EntryRef::hash`]), which is checked when a rating is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<EntryRef>,
+}
+
+/// A link from a placed element to the catalogue entry it came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryRef {
+    /// The entry's id: its folder in `catalogue/`.
+    pub id: String,
+    /// The structural signature of the entry as it was placed: 64 lowercase hex digits (`webcraft-catalogue`'s
+    /// `signature`). A hand-written `entry` on an element of the same structure is the same structure, and was rated.
+    pub hash: String,
 }
 
 /// A drawn rectangle in CSS pixels, from the top-left corner of the parent's content box.
@@ -177,6 +193,7 @@ impl Element {
             drawn: None,
             review: None,
             role: Role::Free,
+            entry: None,
         }
     }
 

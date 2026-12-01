@@ -108,6 +108,8 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         Tag::Tbody,
         Tag::Tr,
         Tag::Td,
+        Tag::Details,
+        Tag::Summary,
     ]);
     prop_oneof![
         plain,
@@ -160,13 +162,18 @@ pub fn element() -> impl Strategy<Value = Element> {
                 e
             });
     leaf.prop_recursive(3, 24, 4, |inner| {
-        (inner.clone(), prop::collection::vec(inner, 0..4), prop::collection::btree_map("[a-z]{1,4}", overrides(), 0..2)).prop_map(
-            |(mut e, children, at)| {
+        (
+            inner.clone(),
+            prop::collection::vec(inner, 0..4),
+            prop::collection::btree_map("[a-z]{1,4}", overrides(), 0..2),
+            prop::option::of(("[a-z][a-z0-9]{0,20}", "[0-9a-f]{64}").prop_map(|(id, hash)| webcraft_model::EntryRef { id, hash })),
+        )
+            .prop_map(|(mut e, children, at, entry)| {
                 e.children = children;
                 e.at = at;
+                e.entry = entry;
                 e
-            },
-        )
+            })
     })
 }
 

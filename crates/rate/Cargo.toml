@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 webcraft-model = { workspace = true }
 webcraft-export = { workspace = true }
+webcraft-catalogue = { workspace = true }
 craft-html = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

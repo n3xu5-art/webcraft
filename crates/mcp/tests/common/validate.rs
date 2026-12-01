@@ -26,6 +26,8 @@ const STEP_VERBS: [&str; 13] = [
     "text-zoom ",
 ];
 const DATA_PATTERN: &str = "^data:";
+// An element's `entry.hash`: a SHA-256 in lowercase hex.
+const HASH_PATTERN: &str = "^[0-9a-f]{64}$";
 
 /// Whether `instance` is valid against the schema `root` (a whole schema with its `$defs`).
 pub fn validate(root: &Value, instance: &Value) -> Result<(), String> {
@@ -100,6 +102,11 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                             .is_none_or(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
                 }) {
                     return Err(format!("{at}: not a step the driver knows"));
+                }
+            }
+            "pattern" if rule == HASH_PATTERN => {
+                if !v.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+                    return Err(format!("{at}: not a signature"));
                 }
             }
             "pattern" if rule == DATA_PATTERN => {
