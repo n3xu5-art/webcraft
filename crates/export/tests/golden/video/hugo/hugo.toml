@@ -1,0 +1,8 @@
+title = "Videos"
+locale = "en"
+uglyURLs = true
+disableHugoGeneratorInject = true
+disableKinds = ["404", "robotstxt", "rss", "section", "sitemap", "taxonomy", "term"]
+
+[security]
+  allowContent = ['! ^text/org$']
