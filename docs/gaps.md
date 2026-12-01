@@ -4117,19 +4117,113 @@ this brief doesn't repeat them.
   the checks that made them: the switch's, and one that fails a level.
 - The queue row says which elements reached which codes, and which checks came back `undecided` most often.
 
-### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (reviewed by the strongest model) · after WC-17a
+### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (the new tags, the `entry` field, the structural signature and the plain-element rule reviewed line by line by the strongest model; the reviewer uses Insert → Widget… by keyboard in the real editor)
 
-Briefed in full when WC-17a lands. **Decided already (§15.4, §15.5):**
-- The first widgets: a navigation bar, a card, a question-and-answer list on `details`/`summary`, and the review
-  layer (§14.4); each named after the WAI-ARIA pattern it follows, each with a test script that reaches A3 or
-  says in its record why not.
-- Placed entries carry `entry: { id, hash }`; text and token changes keep the link, structural changes break it,
-  and the copy rates as plain elements (level 1 at once, the rest `X`).
-- Insert lists entries with the code and its meaning in words, never by colour alone, and a details view of every
-  check; Properties shows a placed entry's rating or "changed since it was rated"; Problems shows the page's and
-  the site's codes and which entry sets each digit; islands make a page `X`.
-- MCP `list_widgets` (with a minimum) and `insert_widget`, in the client's words where simple mode is on.
-- Kittests by keyboard for Insert's list, the details view and Problems' line.
+WC-17a rated every element. This brief adds the first widgets, and shows ratings where a designer or an agent
+picks something: `docs/design.md` §15.4 (amended 12-01: the structural signature and how plain elements rate) and
+§15.5.
+
+**Before you start:**
+- Re-read the queue row, and claim it if no one has.
+- Read `docs/design.md` §15 in full, `crates/rate/` (the catalogue, the record, `xtask rate`), `crates/export/src/check.rs`,
+  and how Insert, Properties, Problems and the MCP tools are built today (`crates/ui/src/layers.rs`
+  `insert_element`, `island.rs` for a dialog, `listbox.rs`, `problems.rs`, `properties.rs`, `crates/mcp/src/tools.rs`).
+  Where this brief and §15 differ, §15 wins; say where in the commit.
+- Don't work in a tree another session is building in, and never use `git stash`: set work aside as a commit on your
+  branch.
+
+**Decided here:**
+- **Two new tags, for the first widget that needs them:** `Tag::Details` (`<details>`) and `Tag::Summary`
+  (`<summary>`). The model's rules: a `details` starts with exactly one `summary`, and a `summary` stands only there
+  (refused by `Document::apply` and by file open, like the other content rules, with a sentence). Export writes them
+  in every target; the importer reads them back (the round-trip property test covers them); `check` treats a
+  `summary` with no text as an empty control (a new `Problem`, AX-13's sense: a control needs a name). Each gets an
+  element entry in the catalogue, rated.
+- **Three widgets**, each a `catalogue/<id>/` entry of kind `widget` with a fragment, a script and a record:
+  - `navigation-bar`: a `nav` holding a `ul` of three `li`s, each a link to a page of the fixture site;
+  - `card`: an `article` holding an image with alt text, an `h2` whose text is a link, and a paragraph (no "read
+    more" link: the heading is the link, so link text says where it goes, AX-14);
+  - `questions`: a `section` with an `h2` and three `details`, each a `summary` and a paragraph. Its script opens
+    and closes one by keyboard and reads `expanded` in the tree, and again with scripts off (it needs none).
+
+  Each widget's script must reach A3 or its record must say which check stopped it. Rate them with `cargo xtask
+  rate` and commit the records. The review layer is not in this brief (it isn't placed by Insert, and rating it
+  needs the review build as its fixture): a follow-up.
+- **Shipping the catalogue to the editor:** a small crate, `webcraft-catalogue` (say why in the commit: the editor,
+  the CLI and the MCP server need the entries and records, and must not depend on the rating run's browser code).
+  It holds the entry and record types (moved from `webcraft-rate`, which then depends on it) and the entries
+  themselves, embedded at build time by a `build.rs` that reads `catalogue/*/` and writes `include_str!`s. A record
+  embedded is a record read at run time through the same parser, so the editor shows exactly what was committed.
+- **`Element.entry: Option<EntryRef { id, hash }>`** (`#[serde(default, skip_serializing_if = "Option::is_none")]`),
+  set on the outermost element when a widget is placed; schema re-blessed; older files open unchanged.
+- **The structural signature** (`webcraft-catalogue`, one function): SHA-256 over a canonical form of the subtree
+  with the words left out as §15.4 says (text, layer names, link addresses, image sources, alt text) and every
+  other field kept, colours set through a theme token kept as the token's name. The catalogue computes each
+  widget's signature from its fragment at build time; `EntryRef.hash` is that value. It is compared when a rating
+  is shown; nothing watches edits. Setting `entry` by hand on a copy of identical structure is allowed: it is the
+  same structure, and it was rated.
+- **Ratings of what's on a page** (`webcraft-catalogue::rate_page`, `rate_site`):
+  - an element with an intact `entry`: the widget's rating, for its whole subtree;
+  - otherwise each element rates as a plain element (§15.4): its tag's element entry, lowered by `check`'s
+    problems on it, capped at `A2` when operable;
+  - the new `Problem::TooWide { page, path, px }`: a fixed width over 320 px at the smallest screen with no
+    breakpoint override (it can't reflow; caps a plain element at `A3`);
+  - an island or page code makes the page `X` on both axes;
+  - a page is the weakest of its parts per axis, letters joined; the site is its weakest page. Each digit carries
+    the part that set it.
+- **The meaning in words:** one function turns a code into a sentence, one clause per digit and one per letter
+  (§15.5's example), through `tr`. The same words everywhere: Insert, Properties, Problems, the agent tools.
+- **Insert → Widget…** (a dialog, as Code island… is): a listbox of the `widget` entries (third-party ones come in
+  WC-17c), each row its name, its code and the meaning in words. The code is never conveyed by colour alone.
+  "Details" opens a view of every check, grouped by axis and level: result in words, its sentence, the AX rule it
+  cites, the record's date, "measured in the Blueprint preset", and each letter spelled out. Insert places the
+  widget's fragment with `entry` set, through `insert_element`. Follows the WAI-ARIA listbox and dialog patterns:
+  arrows move, Enter inserts, Esc closes and returns focus to where the dialog was opened from.
+- **Properties:** for a selected element inside a placed widget, a read-only line "Rating: AS53-JD, …" with the
+  meaning, or "Changed since it was rated: it now rates as plain elements, AS2… ." For any other element, its
+  plain-element rating.
+- **Problems:** one line at the top for the site ("This site rates AS24 because of the link Home on About" naming
+  the part that sets each digit), and `TooWide` in the list like any problem.
+- **Agents (MCP and CLI):**
+  - `list_widgets { min?: "AS32" }` → each widget's id, name, code, meaning and record date, filtered to those at
+    or above `min` on both axes (`X` is below everything);
+  - `insert_widget { id, path? }` → places it as Insert does, through the same `Command::Add` so
+    `Document::apply` judges it (roles and handover apply as to any add);
+  - `site_rating` → the site's code, meaning, and the parts that set each digit;
+  - in simple mode, the same words as the window. An entry of kind `third-party` is refused with "Third-party
+    features are added in WebCraft's window" (WC-17c adds the confirmation).
+
+1. **The tags** in the model, edit, export (every target), import and check, with their goldens and element
+   entries.
+2. **`webcraft-catalogue`**, with the types moved, `build.rs`, the signature and `rate_page`/`rate_site`.
+3. **`Element.entry`** and the schema.
+4. **The three widgets**, rated and committed.
+5. **The editor:** Insert → Widget…, the details view, Properties' line, Problems' line.
+6. **The agent tools** and the CLI (`webcraft-cli rating` printing the site's code and parts).
+7. **Tests:**
+   - the content rules for `details`/`summary`, refused with sentences; export and import round trips;
+   - the signature: unchanged by words and token colours, changed by a tag, an added child, a layout or a size;
+   - `rate_page`: an intact widget, a changed one (plain elements), an operable plain element capped at `A2`,
+     `TooWide` at `A3`, low contrast at `A1`, an island making `X`, letters joined;
+   - the meaning sentence for every digit and letter;
+   - `list_widgets` with and without `min`; `insert_widget` judged by `Document::apply` (refused on a locked part
+     when handed over); a `third-party` entry refused;
+   - kittests by keyboard: Widget… opens, arrows move, Enter inserts and says so, Details opens and Esc returns
+     focus; Properties' and Problems' lines are in the tree with their words.
+
+**Don't:**
+- let any rating be computed from anything but committed records and live `check` results;
+- show a rating without its words, or by colour alone;
+- add a browser, network or async dependency to the editor, the CLI or `webcraft-catalogue`;
+- touch the rating run's checks except to move the types.
+
+**Done when:**
+- `cargo xtask ci` passes, and `cargo xtask rate` has rated the new elements and widgets.
+- The reviewer has read the new tags' rules, the `entry` field, the signature and `rate_page` line by line.
+- In the real editor, by keyboard only, the reviewer has opened Insert → Widget…, read a widget's details, inserted
+  the questions widget, seen its rating in Properties, changed a word (rating kept) and a padding (it says
+  "changed since it was rated"), and read the site's line in Problems; and an agent through `webcraft-cli mcp` has
+  listed widgets with a minimum and inserted one.
 
 ### WC-17c: third-party features · Sonnet (the confirmation, the CSP report and the poster-first script reviewed line by line by the strongest model) · after WC-17b
 

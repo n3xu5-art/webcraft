@@ -1289,11 +1289,27 @@ WebCraft can't check. `0` means rated and failing the first level, which is a re
 - **An `X` stays `X`.** A code island, page code, or anything imported that isn't a catalogue entry is unrated,
   so a page holding one rates `X` on both axes and says why. That is the honest answer for code WebCraft can't
   check (§12.5), not a penalty.
-- **Edits:** a placed entry keeps a link to the catalogue (`entry: { id, hash }` on its outermost element).
-  Changing its text, or its colours through the theme's tokens, keeps the link: the contrast check already runs
-  on the real values and reports in Problems. Changing its structure (adding, removing or retagging elements,
-  changing attributes) breaks the link, and the edited copy rates as plain elements: level 1 is checked at once
-  from the model, the rest is `X` until it's added to the catalogue and rated.
+- **Edits:** a placed entry keeps a link to the catalogue (`entry: { id, hash }` on its outermost element), where
+  `hash` is the entry's *structural signature*: its subtree with the words left out (text, layer names, link
+  addresses, image sources and alt text) and everything else kept (tags, order, layout, sizes, spacing, styles
+  other than colours set through the theme's tokens). Changing words or token colours keeps the link: the contrast
+  check already runs on the real values and reports in Problems. Any other change (adding, removing or retagging an
+  element, changing its layout, sizes or a style) breaks it, and the edited copy rates as plain elements (below).
+  Nothing has to watch edits: the signature is compared when a rating is shown, so a link that no longer matches
+  simply reads "changed since it was rated".
+- **Plain elements** (anything drawn, not placed from the catalogue, or a placed entry that changed; amended
+  12-01 for WC-17b) rate as their tag's element entry, lowered by what can be checked live on this site:
+  - **security:** the tag's entry's digit as it is, since export writes a tag the same way whatever its styles;
+  - **accessibility:** `A0` if WebCraft's `check` reports a level-1 problem on the element, at most `A1` if it
+    reports low contrast, and at most `A3` if the element has a fixed width wider than 320 px at the smallest screen
+    (it can't reflow; a new `Problem`). An **operable** plain element (a link, a button, the switch) is also capped
+    at `A2`: its focus, keys, tree and target size depend on its composition and styles, which only a rated
+    catalogue entry has shown.
+
+  So a hand-drawn page of text and images can rate well, its links and buttons hold it at `A2`, and built from
+  intact catalogue widgets it rates what they rate: the rating rewards using the tested blocks.
+- **Rated in one theme.** Entries are rated in the Blueprint preset. On a site with another theme, the contrast
+  check runs live on its colours; the details view says the rest was measured in Blueprint.
 - **n3xu5's own surfaces are rated by the same rules.** The 2026-09-25 run of n3xu5.accessibility found
   `n0v4-n3xu5.art` and SAVUG failing AX-03, and they aren't fixed yet; rated today they'd be `A0`. The rating
   never rounds up for the house.
