@@ -155,7 +155,7 @@ fn a_tailwind_input_gives_colours_breakpoints_and_dark_values() {
     assert_eq!(el.style.color, Some(Paint::Token("lg".into())));
     assert_eq!(el.at.len(), 2);
     // What the input has that WebCraft doesn't read is said, once.
-    assert!(mentions(&report, "`--font-sans: x` in the theme", "colours and breakpoints"), "{:?}", report.items);
+    assert!(mentions(&report, "`--font-sans: x` in the theme", "ends in a generic family"), "{:?}", report.items);
     assert_eq!(report.items.len(), 1, "{:?}", report.items);
 }
 
