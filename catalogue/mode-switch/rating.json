@@ -1,6 +1,6 @@
 {
   "accessibility": 5,
-  "browser": "Chrome/156.0.8078.79",
+  "browser": "Chrome/156.0.8078.114",
   "checks": [
     {
       "axis": "A",
@@ -323,7 +323,7 @@
       "id": "s4-works-without-script",
       "level": 4,
       "result": "fail",
-      "sentence": "under script-src 'none' the browser blocks something: error: Loading the script 'http://127.0.0.1:33627/mode.js' violates the following Content Security Policy directive: \"script-src 'none'\". Note that 's...; script-src-elem blocked http://127.0.0.1:33627/mode.js"
+      "sentence": "under script-src 'none' the browser blocks something: error: Loading the script 'http://127.0.0.1:39123/mode.js' violates the following Content Security Policy directive: \"script-src 'none'\". Note that 's...; script-src-elem blocked http://127.0.0.1:39123/mode.js"
     },
     {
       "axis": "S",
@@ -335,8 +335,8 @@
     }
   ],
   "code": "AS53-JD",
-  "commit": "dd730408b2a4",
-  "date": "2026-12-01",
+  "commit": "2963dc6df440",
+  "date": "2026-12-02",
   "entryHash": "0a60b574723a8caab44b7082603c4ea8ed6d27ea737bc00c0fe3301713b9b49d",
   "hash": "1d05a81a68f339bf4a97f8b08e2cd1d81e3af7e82924e180b949e3539a21125d",
   "letters": "JD",
