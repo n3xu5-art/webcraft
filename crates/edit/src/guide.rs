@@ -198,6 +198,7 @@ fn host_words(host: &HostRef) -> String {
         HostRef::GitHub { .. } => "a branch of a GitHub repository that GitHub Pages serves".to_owned(),
         HostRef::Forgejo { .. } => "a branch of a repository on a Forgejo or Gitea server".to_owned(),
         HostRef::Netlify { .. } => "a Netlify site".to_owned(),
+        HostRef::N3xu5 { .. } => "a member site on n3xu5, where an owner makes a draft live".to_owned(),
         HostRef::Cloudflare { worker, .. } => format!("Cloudflare, as the site called {}", plain(worker)),
     }
 }

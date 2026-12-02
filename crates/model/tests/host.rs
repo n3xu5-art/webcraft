@@ -331,3 +331,80 @@ fn hostile_git_and_netlify_settings_are_refused_on_file_open() {
     }
     assert!(webcraft_model::host_ref_ok(&local).is_ok());
 }
+
+// ---- WC-16g: n3xu5 member sites ----
+
+fn n3xu5() -> HostRef {
+    HostRef::N3xu5 { id: "g-4".into(), issuer: "https://sso.n3xu5.art".into(), api: "https://n3xu5.art".into(), site: 12, name: "Chair Co".into() }
+}
+
+#[test]
+fn an_n3xu5_host_round_trips_with_nothing_secret_and_older_files_open_unchanged() {
+    let host = n3xu5();
+    assert!(webcraft_model::host_ref_ok(&host).is_ok());
+    let text = to_json(&site(Some(host.clone()))).unwrap();
+    assert_eq!(from_json(&text).unwrap().host, Some(host.clone()), "{text}");
+    assert!(text.contains("\"provider\": \"n3xu5\"") && text.contains("\"site\": 12") && text.contains("\"issuer\""), "{text}");
+    for word in ["accesstoken", "access_token", "secret", "password", "authorization", "expires"] {
+        assert!(!text.to_lowercase().contains(word), "{word} in {text}");
+    }
+    assert_eq!((host.provider(), host.live_at_top(), host.has_gate()), ("n3xu5", false, false));
+    // A file without a name still opens (the name is for people to read).
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["site"]["host"].as_object_mut().unwrap().remove("name");
+    let Some(HostRef::N3xu5 { name, .. }) = from_json(&value.to_string()).unwrap().host else { panic!("n3xu5") };
+    assert_eq!(name, "");
+    // Files written before n3xu5 existed are unchanged, and none says n3xu5.
+    for older in [folder_host(), github(), netlify()] {
+        assert!(!to_json(&site(Some(older))).unwrap().contains("n3xu5"));
+    }
+}
+
+#[test]
+fn n3xu5_addresses_are_origins_https_except_this_computer_and_dot_test_and_the_site_is_a_number() {
+    let with = |issuer: &str, api: &str, site: u64, name: &str| HostRef::N3xu5 {
+        id: "n".into(),
+        issuer: issuer.into(),
+        api: api.into(),
+        site,
+        name: name.into(),
+    };
+    for (issuer, api) in [
+        ("https://sso.n3xu5.art", "https://n3xu5.art"),
+        ("http://127.0.0.1:8081", "http://127.0.0.1:8080"),
+        ("http://[::1]:8081", "http://[::1]:8080"),
+        ("http://sso.n3xu5.test", "http://n3xu5.test:8080"),
+        ("https://sso.example.test", "https://n3xu5.example.test"),
+    ] {
+        assert!(webcraft_model::host_ref_ok(&with(issuer, api, 1, "")).is_ok(), "{issuer} {api}");
+    }
+    let mut bad = Vec::new();
+    for address in [
+        "",
+        "http://n3xu5.art",
+        "http://localhost:8080",
+        "http://test",
+        "http://evil.test.example",
+        "ftp://n3xu5.art",
+        "https://u:p@n3xu5.art",
+        "https://n3xu5.art/",
+        "https://n3xu5.art/path",
+        "https://n3xu5.art?x=1",
+        "https://n3xu5.art#x",
+        "https://n3xu5 .art",
+        "javascript:alert(1)",
+    ] {
+        bad.push(with(address, "https://n3xu5.art", 1, ""));
+        bad.push(with("https://sso.n3xu5.art", address, 1, ""));
+    }
+    bad.push(with("https://sso.n3xu5.art", "https://n3xu5.art", 0, ""));
+    bad.push(with("https://sso.n3xu5.art", "https://n3xu5.art", u64::MAX, ""));
+    bad.push(with("https://sso.n3xu5.art", "https://n3xu5.art", 1, "a\nb"));
+    bad.push(with("https://sso.n3xu5.art", "https://n3xu5.art", 1, &"a".repeat(254)));
+    for host in &bad {
+        assert!(webcraft_model::host_ref_ok(host).is_err(), "{host:?}");
+        let mut value: serde_json::Value = serde_json::from_str(&to_json(&site(Some(github()))).unwrap()).unwrap();
+        value["site"]["host"] = serde_json::to_value(host).unwrap();
+        assert!(from_json(&value.to_string()).is_err(), "{host:?}");
+    }
+}
