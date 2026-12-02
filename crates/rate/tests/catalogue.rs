@@ -303,7 +303,7 @@ fn rows() -> Vec<Row> {
                 "expect focus \"Play here (loads YouTube)\"",
                 "expect role button",
                 "expect no-origin",
-                "click \"Play here\"",
+                "click \"Play here (loads YouTube)\"",
                 "expect origin www.youtube-nocookie.com",
             ]),
             provisional_origins(),
