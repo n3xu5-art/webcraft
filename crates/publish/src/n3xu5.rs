@@ -136,9 +136,6 @@ impl N3xu5 {
             403 if !said.is_empty() => PublishError::new(said),
             403 => PublishError::new(format!("n3xu5 refused while {doing}.")),
             413 => PublishError::new(format!("n3xu5 says there isn't room for this while {doing}. {}", self.quota_words())),
-            _ if said.to_ascii_lowercase().contains("quota") => {
-                PublishError::new(format!("n3xu5 says the storage is full while {doing}. {}", self.quota_words()))
-            }
             451 => PublishError::new("n3xu5 is holding this site. Nothing can be changed until that's resolved."),
             429 => {
                 let wait = reply
@@ -153,6 +150,10 @@ impl N3xu5 {
             )),
             400 | 422 => PublishError::new(format!("n3xu5 wouldn't accept what WebCraft sent while {doing}.{quoted}")),
             409 => PublishError::new(format!("n3xu5 says something changed while {doing}, so it stopped.{quoted}")),
+            // After every status with a sentence of its own: only an otherwise unnamed refusal that talks of the quota is "full".
+            _ if said.to_ascii_lowercase().contains("quota") => {
+                PublishError::new(format!("n3xu5 says the storage is full while {doing}. {}", self.quota_words()))
+            }
             500..=599 => {
                 PublishError::new(format!("n3xu5 had a problem of its own while {doing} (status {}). Try again in a few minutes.", reply.status))
             }

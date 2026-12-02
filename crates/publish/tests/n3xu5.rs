@@ -570,3 +570,27 @@ fn the_host_can_be_opened_only_for_what_it_names() {
     let bad = HostRef::N3xu5 { id: "a".into(), issuer: "http://n3xu5.art".into(), api: "https://n3xu5.art".into(), site: 1, name: String::new() };
     assert!(n3xu5::open(&bad, Secret::new("t")).is_err());
 }
+
+#[test]
+fn a_message_that_mentions_the_quota_does_not_turn_another_status_into_full_storage() {
+    for (status, wants) in [
+        (451, "n3xu5 is holding this site."),
+        (429, "slow down"),
+        (404, "isn't there"),
+        (400, "wouldn't accept what WebCraft sent"),
+        (409, "something changed"),
+        (418, "storage is full"),
+    ] {
+        let server = serve(move |req: &Req| {
+            if req.method == "POST" {
+                return json_resp(status, &json!({"error": "your quota is mentioned here"}));
+            }
+            json_resp(200, &json!({"id": SITE, "name": "Chair Co", "role": "owner", "quota": {"left": 5}, "limits": {}}))
+        });
+        let e = host(&server).draft(&build()).expect_err("refused");
+        assert!(e.sentence().contains(wants), "{status}: {e}");
+        if status != 418 {
+            assert!(!e.sentence().contains("storage is full"), "{status}: {e}");
+        }
+    }
+}
