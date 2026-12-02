@@ -317,7 +317,6 @@ fn folder(site: &Site, styles: Styles) -> (Vec<(String, String)>, String) {
     (pages, css)
 }
 
-#[allow(dead_code)]
 /// `site` without its light/dark switches (and the key they save under): the importer doesn't read a switch back yet.
 fn without_switch(site: &Site) -> Site {
     let mut site = site.clone();
@@ -346,5 +345,25 @@ fn the_blueprint_preset_has_no_type_unmapped_in_tailwind_and_comes_back_equal_in
         assert!(report.items.iter().all(|i| about_the_switch(&i.what)), "{:?}", report.items);
         assert_eq!(back.fonts.len(), site.fonts.len());
     }
-    // Equality of the whole preset (without its switch) is NOT asserted yet: it differs in the plain export for a reason not yet found.
+    let mut site = without_switch(&site);
+    // Export writes only the colours in use, so only those can come back.
+    let used: std::collections::BTreeSet<String> = webcraft_model::paints(&site)
+        .into_iter()
+        .filter_map(|(_, p)| if let webcraft_model::Paint::Token(id) = p { Some(id.clone()) } else { None })
+        .collect();
+    site.tokens.retain(|t| used.contains(&t.id));
+    for styles in [Styles::Plain, Styles::Tailwind] {
+        let (pages, css) = folder(&site, styles);
+        let (back, report) = import(&pages, &css);
+        assert_eq!(report.items, Vec::new(), "{styles:?}");
+        let (a, b) = (common::same::normalised(&back), common::same::normalised(&site));
+        assert_eq!(a.fonts, b.fonts, "{styles:?}");
+        assert_eq!(a.theme, b.theme, "{styles:?}");
+        assert_eq!(a.tokens, b.tokens, "{styles:?}");
+        assert_eq!(a.breakpoints, b.breakpoints, "{styles:?}");
+        for (x, y) in a.pages[0].body.iter().zip(&b.pages[0].body) {
+            assert_eq!(x, y, "{styles:?}");
+        }
+        assert_eq!(a, b, "{styles:?}");
+    }
 }
