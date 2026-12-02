@@ -289,7 +289,7 @@ fn rows() -> Vec<Row> {
             "YouTube video, plain player",
             VideoLoad::Player,
             steps(&["expect origin www.youtube-nocookie.com"]),
-            provisional_origins(),
+            origins(),
         ),
         third_party(
             "youtube-poster-first",
@@ -306,14 +306,23 @@ fn rows() -> Vec<Row> {
                 "click \"Play here (loads YouTube)\"",
                 "expect origin www.youtube-nocookie.com",
             ]),
-            provisional_origins(),
+            origins(),
         ),
     ]
 }
 
-/// The origins the entries list. The first run lists what it sees; this is where they are written from.
-fn provisional_origins() -> Vec<Origin> {
-    vec![Origin { host: "www.youtube-nocookie.com".to_owned(), receives: RECEIVES.to_owned() }]
+/// The origins the entries list: every one the rating runs saw, each with what it is sent. The player's page asks for the
+/// rest, so what each receives is what any request carries, and the provider says what it is used for.
+fn origins() -> Vec<Origin> {
+    let asked = "Asked for by the player's own page, not by this one: the reader's IP address, the browser's own request headers (its identity and language) and the address of the player's page. What it is used for is the provider's to say.";
+    let origin = |host: &str, receives: &str| Origin { host: host.to_owned(), receives: receives.to_owned() };
+    vec![
+        origin("fonts.gstatic.com", &format!("{asked} It serves the player's own fonts, inside the player.")),
+        origin("jnn-pa.googleapis.com", asked),
+        origin("ssl.gstatic.com", asked),
+        origin("www.google.com", asked),
+        origin("www.youtube-nocookie.com", RECEIVES),
+    ]
 }
 
 /// The steps every entry ends with: what the reader's settings change, then the page with scripts off.
