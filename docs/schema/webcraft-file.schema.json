@@ -617,6 +617,48 @@
         },
         {
           "additionalProperties": false,
+          "description": "A member site on n3xu5. Drafts are private links with the review layer; only an owner, signed in on n3xu5.art, makes one live. The sign-in token is in the keychain.",
+          "properties": {
+            "api": {
+              "description": "The n3xu5 co-op's address, such as https://n3xu5.art: an origin, with the same rules as issuer.",
+              "type": "string"
+            },
+            "id": {
+              "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "issuer": {
+              "description": "The n3xu5 sign-in address, such as https://sso.n3xu5.art: an origin, https:// (http:// only for 127.0.0.1, [::1] and names ending .test), with no path, user name, spaces, ? or #.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The site's name on n3xu5, for people to read. At most 253 characters, no control characters.",
+              "type": "string"
+            },
+            "provider": {
+              "const": "n3xu5"
+            },
+            "site": {
+              "description": "n3xu5's number for the site.",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "provider",
+            "id",
+            "issuer",
+            "api",
+            "site"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "One Cloudflare Worker for the site.",
           "properties": {
             "account": {
