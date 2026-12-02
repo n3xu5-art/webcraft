@@ -624,10 +624,10 @@ fn fonts_are_in_the_theme_and_the_body_rule_and_faces_follow_the_theme() {
     assert_eq!(unmapped, Vec::new());
     let page = contents(&files, "index.html");
     for class in [
-        "font-head font-[650] uppercase tracking-[0.08em] leading-[1.05]",
+        "font-head font-[650] leading-[1.05] tracking-[0.08em] uppercase",
         "font-(family-name:--font-bold) font-light leading-[1.6] capitalize",
-        "font-black lowercase tracking-[0.02em]",
-        "font-normal normal-case tracking-[0em]",
+        "font-black tracking-[0.02em] lowercase",
+        "font-normal tracking-[0em] normal-case",
         "font-thin",
         "font-medium",
         "font-extrabold leading-[1]",
