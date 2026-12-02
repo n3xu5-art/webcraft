@@ -320,6 +320,46 @@ fn a_request_to_an_origin_the_entry_doesnt_list_fails_s1_and_a_listed_one_passes
     assert_eq!(verdict(&good, "s3-same-origin"), Verdict::Fail, "a listed origin is still not the same origin");
 }
 
+// ---- a frame the run can't look inside ----
+
+/// A run of one page whose only finding is the frames on it.
+fn run_with_frames(frames: &[&str]) -> Run {
+    serde_json::from_value(json!({ "browser": "test", "scenarios": [{ "id": "light", "status": 200, "own": "127.0.0.1:9", "frames": frames }] }))
+        .expect("a run")
+}
+
+fn frame_checks(run: &Run, f: &[OutFile], e: &Entry) -> Vec<Check> {
+    let steps = script(&READ);
+    let site = clean_site();
+    all_checks(&Facts { entry: e, steps: &steps, site: &site, files: f, exports: &[], run: Some(run) })
+}
+
+#[test]
+fn a_frame_from_another_origin_leaves_level_2_undecided_and_adds_j_and_d() {
+    let f = files("", CLEAN_BODY, "");
+    let e = entry(&[]);
+    for frame in ["https://www.youtube-nocookie.com/embed/YbJOTdZBX1g", ""] {
+        let run = run_with_frames(&[frame]);
+        let checks = frame_checks(&run, &f, &e);
+        let check = checks.iter().find(|c| c.id == "a2-frames-checked").expect("the check");
+        assert_eq!((check.axis, check.level, check.verdict), (Axis::A, 2, Verdict::Undecided), "{frame:?}: {}", check.sentence);
+        assert!(digit(&checks, Axis::A).digit <= 1, "{frame:?}");
+        assert_eq!(letters(&Letters { entry: &e, run: Some(&run), files: &f, manual: false }), "JD", "{frame:?}");
+    }
+}
+
+#[test]
+fn a_frame_of_the_pages_own_origin_or_one_the_browser_refused_is_checked() {
+    let f = files("", CLEAN_BODY, "");
+    let e = entry(&[]);
+    for frames in [vec![], vec!["http://127.0.0.1:9/inner.html"], vec!["chrome-error://chromewebdata/"]] {
+        let run = run_with_frames(&frames);
+        let checks = frame_checks(&run, &f, &e);
+        assert_eq!(verdict(&checks, "a2-frames-checked"), Verdict::Pass, "{frames:?}: {}", sentence(&checks, "a2-frames-checked"));
+        assert_eq!(letters(&Letters { entry: &e, run: Some(&run), files: &f, manual: false }), "", "{frames:?}");
+    }
+}
+
 // ---- what needs script is observed ----
 
 const SAVE_READ: [&str; 5] = ["press Tab", "expect focus \"Save\"", "expect role button", "press Enter", "expect name \"Save\""];

@@ -59,6 +59,26 @@ impl Scenario {
         hosts
     }
 
+    /// The frames whose contents the run can't read, by host: a frame from another origin, or one with no address
+    /// yet (it may still load one). A frame the browser refused to load (`chrome-error:`) shows nothing of another
+    /// party's, so it isn't one. Sorted, without repeats.
+    pub fn unseen_frames(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .frames
+            .iter()
+            .filter(|u| !u.starts_with("chrome-error:"))
+            .filter_map(|u| {
+                if u.is_empty() {
+                    return Some("a frame with no address yet".to_owned());
+                }
+                host_of(u).filter(|h| *h != self.own)
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// The CSP violations the browser reported, as sentences, from its events and from its console.
     pub fn violation_sentences(&self) -> Vec<String> {
         let mut out: Vec<String> =

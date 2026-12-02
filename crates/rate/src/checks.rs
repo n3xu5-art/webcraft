@@ -311,6 +311,7 @@ pub fn browser_checks(f: &Facts<'_>) -> Vec<Check> {
     let mut out = vec![
         decide("a2-text-contrast", Axis::A, 2, Some("AX-03"), text_contrast(f)),
         decide("a2-boundaries", Axis::A, 2, Some("AX-05"), boundaries(f)),
+        decide("a2-frames-checked", Axis::A, 2, None, frames_checked(f)),
         decide("a3-reachable", Axis::A, 3, Some("AX-15"), reachable(f)),
         decide("a3-tab-order", Axis::A, 3, Some("AX-15"), tab_order(f)),
         decide("a3-focus-visible", Axis::A, 3, Some("AX-16"), focus_visible(f)),
@@ -414,6 +415,22 @@ fn boundaries(f: &Facts<'_>) -> Outcome {
         return no(some(&low));
     }
     Ok(format!("{count} drawn control edge(s) in light and dark mode are at 3:1 or more; a control with no edge drawn is named by its text"))
+}
+
+/// Every level from 2 up reads the page in the browser, and the browser doesn't let the run read inside a frame
+/// from another origin: its contrast, keys, names and reflow are the other party's and go unmeasured. So such a
+/// frame, in any state the reader can reach, leaves level 2 undecided, and the digit stays at 1 (`docs/design.md`
+/// §15.2).
+fn frames_checked(f: &Facts<'_>) -> Outcome {
+    let scenarios = all_scenarios(f).or_else(unsure)?;
+    let unseen: BTreeSet<String> = scenarios.iter().flat_map(|sc| sc.unseen_frames()).collect();
+    if unseen.is_empty() {
+        return Ok("no state the reader reaches shows a frame the run can't look inside".to_owned());
+    }
+    unsure(format!(
+        "a state the reader reaches shows a frame the run can't look inside ({}), so what the reader meets there goes unchecked",
+        unseen.into_iter().collect::<Vec<_>>().join(", ")
+    ))
 }
 
 fn walks<'a>(f: &'a Facts<'_>) -> Result<Vec<(&'a str, &'a crate::observe::TabWalk)>, String> {
@@ -1178,11 +1195,14 @@ pub struct Letters<'a> {
     pub manual: bool,
 }
 
-/// The letters, in order (`J`, `T`, `D`, `M`): facts, not grades.
+/// The letters, in order (`J`, `T`, `D`, `M`): facts, not grades. `J` and `D` are also shown when a frame the run
+/// can't look inside could run script or store data out of its sight: a letter is left off only when the run has
+/// seen that it doesn't apply.
 pub fn letters(l: &Letters<'_>) -> String {
     let mut out = String::new();
+    let unseen = l.run.is_some_and(|r| r.scenarios.iter().any(|s| !s.unseen_frames().is_empty()));
     let scripts = l.files.iter().filter(|f| f.path.ends_with(".html")).any(|f| !html::scan(&f.contents).scripts.is_empty());
-    let needs_script = scripts || l.run.and_then(dependence).is_some_and(|d| !d.dependent.is_empty());
+    let needs_script = unseen || scripts || l.run.and_then(dependence).is_some_and(|d| !d.dependent.is_empty());
     if needs_script {
         out.push('J');
     }
@@ -1190,7 +1210,7 @@ pub fn letters(l: &Letters<'_>) -> String {
     if contacts {
         out.push('T');
     }
-    let stores = !l.entry.stores.is_empty() || l.run.is_some_and(|r| !storage_keys(r).is_empty());
+    let stores = unseen || !l.entry.stores.is_empty() || l.run.is_some_and(|r| !storage_keys(r).is_empty());
     if stores {
         out.push('D');
     }
