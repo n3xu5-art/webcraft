@@ -48,11 +48,7 @@ pub fn video_id_ok(host: VideoHost, id: &str) -> Result<(), String> {
     match host {
         VideoHost::YouTube => {
             let ok = id.len() == YOUTUBE_ID_LEN && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-            if ok {
-                Ok(())
-            } else {
-                Err(format!("{id:?} isn't a YouTube video id: it is exactly {YOUTUBE_ID_LEN} letters, digits, - or _"))
-            }
+            if ok { Ok(()) } else { Err(format!("{id:?} isn't a YouTube video id: it is exactly {YOUTUBE_ID_LEN} letters, digits, - or _")) }
         }
     }
 }

@@ -72,15 +72,18 @@ fn the_designers_own_command_adds_one_and_it_is_one_undo_step() {
 #[test]
 fn without_the_designer_flag_it_is_refused() {
     refused(&mut plain(), add(false));
-    refused(&mut with_video(), Command::SetVideo {
-        path: vec![0, 0],
-        host: VideoHost::YouTube,
-        id: "AAAAAAAAAAA".into(),
-        title: "Other".into(),
-        poster: None,
-        load: VideoLoad::PosterFirst,
-        designer: false,
-    });
+    refused(
+        &mut with_video(),
+        Command::SetVideo {
+            path: vec![0, 0],
+            host: VideoHost::YouTube,
+            id: "AAAAAAAAAAA".into(),
+            title: "Other".into(),
+            poster: None,
+            load: VideoLoad::PosterFirst,
+            designer: false,
+        },
+    );
 }
 
 #[test]
@@ -108,9 +111,20 @@ fn every_other_road_to_a_video_is_refused() {
     refused(&mut with_video(), Command::Duplicate { path: vec![0, 0] });
     // Retagging something into a video, and a video into another video.
     refused(&mut plain(), Command::SetTag { path: vec![0, 0], tag: tag(VideoLoad::Player) });
-    refused(&mut with_video(), Command::SetTag { path: vec![0, 0], tag: Tag::Video { host: VideoHost::YouTube, id: "AAAAAAAAAAA".into(), title: "X".into(), poster: None, load: VideoLoad::Player } });
+    refused(
+        &mut with_video(),
+        Command::SetTag {
+            path: vec![0, 0],
+            tag: Tag::Video { host: VideoHost::YouTube, id: "AAAAAAAAAAA".into(), title: "X".into(), poster: None, load: VideoLoad::Player },
+        },
+    );
     // A page that brings one, and a move can't add (same count) but the proposal path is an Add too.
-    let page = Page { slug: "more".into(), title: "More".into(), body: vec![Element::new(Tag::Main, "M").with_children(vec![video(VideoLoad::Player)])], code: None };
+    let page = Page {
+        slug: "more".into(),
+        title: "More".into(),
+        body: vec![Element::new(Tag::Main, "M").with_children(vec![video(VideoLoad::Player)])],
+        code: None,
+    };
     refused(&mut plain(), Command::AddPage { index: 1, page });
 }
 
@@ -196,10 +210,7 @@ fn a_designer_added_video_that_breaks_a_content_rule_is_refused() {
     assert_eq!(count(&doc), 0);
     let mut kids = video(VideoLoad::Player);
     kids.children.push(Element::new(Tag::Div, "x"));
-    assert!(matches!(
-        doc.apply(Command::AddThirdParty { parent: vec![0], index: 0, element: kids, designer: true }),
-        Err(EditError::Content(_))
-    ));
+    assert!(matches!(doc.apply(Command::AddThirdParty { parent: vec![0], index: 0, element: kids, designer: true }), Err(EditError::Content(_))));
     // Only a video is added this way.
     assert!(matches!(
         doc.apply(Command::AddThirdParty { parent: vec![0], index: 0, element: Element::new(Tag::Div, "d"), designer: true }),

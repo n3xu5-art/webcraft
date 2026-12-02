@@ -21,12 +21,7 @@ fn video(load: VideoLoad, title: &str, poster: Option<&str>) -> Element {
 fn page(slug: &str, title: &str, videos: Vec<Element>) -> Page {
     let mut kids = vec![Element::new(Tag::Heading(1), "Title").with_text(title)];
     kids.extend(videos);
-    Page {
-        slug: slug.into(),
-        title: title.into(),
-        body: vec![Element::new(Tag::Main, "Main").with_children(kids)],
-        code: None,
-    }
+    Page { slug: slug.into(), title: title.into(), body: vec![Element::new(Tag::Main, "Main").with_children(kids)], code: None }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -47,11 +42,7 @@ fn site(pages: Vec<Page>) -> Site {
 
 fn video_site() -> Site {
     site(vec![
-        page(
-            "index",
-            "Home",
-            vec![video(VideoLoad::Player, NASTY, None), video(VideoLoad::PosterFirst, NASTY, Some("images/poster.jpg"))],
-        ),
+        page("index", "Home", vec![video(VideoLoad::Player, NASTY, None), video(VideoLoad::PosterFirst, NASTY, Some("images/poster.jpg"))]),
         page("about", "About", vec![video(VideoLoad::PosterFirst, "Plain title", None)]),
     ])
 }
@@ -155,7 +146,20 @@ fn a_video_that_breaks_a_rule_is_refused() {
     }
     assert!(matches!(bad(ID, &"x".repeat(201), None, VideoLoad::Player), Err(ExportError::Video(_))));
     assert!(bad(ID, &"x".repeat(200), None, VideoLoad::Player).is_ok());
-    for poster in ["https://x/a.jpg", "//x/a.jpg", "/a.jpg", "../a.jpg", "a/../b.jpg", "a\\b.jpg", "a.jpg?x=1", "a.gif", "a b.jpg", "a\"b.jpg", "javascript:x.jpg", ""] {
+    for poster in [
+        "https://x/a.jpg",
+        "//x/a.jpg",
+        "/a.jpg",
+        "../a.jpg",
+        "a/../b.jpg",
+        "a\\b.jpg",
+        "a.jpg?x=1",
+        "a.gif",
+        "a b.jpg",
+        "a\"b.jpg",
+        "javascript:x.jpg",
+        "",
+    ] {
         assert!(matches!(bad(ID, "T", Some(poster), VideoLoad::PosterFirst), Err(ExportError::Video(_))), "poster {poster:?}");
     }
     for poster in ["a.jpg", "images/a.JPEG", "images/a.png", "x/y/a.webp", "a.avif"] {

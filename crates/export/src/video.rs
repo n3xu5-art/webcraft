@@ -213,11 +213,7 @@ pub(crate) fn poster_first_children(host: VideoHost, id: &str, title: &str, post
     ));
     kids.push(leaf(
         "button",
-        vec![
-            ("type".to_owned(), "button".to_owned()),
-            ("data-video-play".to_owned(), String::new()),
-            ("hidden".to_owned(), String::new()),
-        ],
+        vec![("type".to_owned(), "button".to_owned()), ("data-video-play".to_owned(), String::new()), ("hidden".to_owned(), String::new())],
         Some(PLAY_LABEL.to_owned()),
         false,
     ));

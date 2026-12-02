@@ -102,13 +102,21 @@ const TEST_VIDEO: &str = "YbJOTdZBX1g";
 const RECEIVES: &str = "The reader's IP address and the browser's own request headers (its identity and language), and the address of this page up to its first slash (the origin), since the player is asked for with a strict-origin-when-cross-origin referrer policy. The player may also set cookies for its own domain.";
 
 fn party(origins: Vec<Origin>) -> Party {
-    Party { provider: "YouTube", origins, csp: vec!["frame-src https://www.youtube-nocookie.com".to_owned()], terms: "https://www.youtube.com/t/terms" }
+    Party {
+        provider: "YouTube",
+        origins,
+        csp: vec!["frame-src https://www.youtube-nocookie.com".to_owned()],
+        terms: "https://www.youtube.com/t/terms",
+    }
 }
 
 /// A third-party feature: what Insert places once the designer has confirmed, and how it is driven.
 fn third_party(id: &'static str, name: &'static str, load: VideoLoad, drive: Vec<String>, origins: Vec<Origin>) -> Row {
     let poster = (load == VideoLoad::PosterFirst).then(|| "poster.png".to_owned());
-    let video = el(Tag::Video { host: VideoHost::YouTube, id: TEST_VIDEO.into(), title: "A test video from YouTube's own channel".into(), poster, load }, "Video");
+    let video = el(
+        Tag::Video { host: VideoHost::YouTube, id: TEST_VIDEO.into(), title: "A test video from YouTube's own channel".into(), poster, load },
+        "Video",
+    );
     Row { kind: Kind::ThirdParty, id, name, pattern: None, fragment: vec![video], drive, stores: Vec::new(), party: Some(party(origins)) }
 }
 
@@ -440,7 +448,12 @@ fn every_entry_loads_with_its_fragment_and_steps_and_its_folder_is_its_id() {
                 assert_eq!(loaded.fragment.len(), 1, "{} is one element", loaded.entry.id);
                 assert!(matches!(loaded.fragment[0].tag, Tag::Video { .. }), "{}'s fragment is the video it rates", loaded.entry.id);
                 assert_eq!(element_id(&loaded.fragment[0].tag), Some(loaded.entry.id.as_str()), "a video rates as the entry of its form");
-                assert!(loaded.entry.provider.is_some() && loaded.entry.terms.is_some() && !loaded.entry.csp.is_empty() && !loaded.entry.origins.is_empty());
+                assert!(
+                    loaded.entry.provider.is_some()
+                        && loaded.entry.terms.is_some()
+                        && !loaded.entry.csp.is_empty()
+                        && !loaded.entry.origins.is_empty()
+                );
             }
         }
     }

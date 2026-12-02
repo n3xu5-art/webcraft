@@ -167,7 +167,11 @@ fn a_command_that_would_add_a_video_is_refused_even_with_a_designer_flag_in_the_
         let (site_file, commands_file) = setup(&folder, &json!([command]));
         let run = run(&["apply".as_ref(), site_file.as_ref(), commands_file.as_ref()]);
         assert_eq!(run.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&run.stderr).contains("Third-party features are added in WebCraft's window"), "{}", String::from_utf8_lossy(&run.stderr));
+        assert!(
+            String::from_utf8_lossy(&run.stderr).contains("Third-party features are added in WebCraft's window"),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
         assert_eq!(std::fs::read_to_string(&site_file).expect("the input"), to_json(&site()).expect("saves"), "nothing was written");
     }
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");

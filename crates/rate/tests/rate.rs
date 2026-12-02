@@ -490,8 +490,10 @@ fn a_rating_run_twice_writes_the_same_record() {
     let Some(tools) = tools() else { return };
     let _one = BROWSER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let loaded = catalogue::load(&catalogue_dir().join("heading")).expect("loads");
-    let (first, second) =
-        (rate_entry(&tools, &loaded, "one", "2026-12-01", false).expect("rates"), rate_entry(&tools, &loaded, "two", "2026-12-02", false).expect("rates"));
+    let (first, second) = (
+        rate_entry(&tools, &loaded, "one", "2026-12-01", false).expect("rates"),
+        rate_entry(&tools, &loaded, "two", "2026-12-02", false).expect("rates"),
+    );
     assert!(record::same_findings(&first.record, &second.record), "{}\n{}", record::text(&first.record), record::text(&second.record));
     let dir = scratch("twice");
     assert!(record::write(&dir.join("rating.json"), &first.record).expect("writes"));

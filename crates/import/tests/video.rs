@@ -11,7 +11,10 @@ use webcraft_model::{Element, Length, Page, Site, Tag, Theme, VideoHost, VideoLo
 const ID: &str = "YbJOTdZBX1g";
 
 fn video(load: VideoLoad, title: &str, poster: Option<&str>) -> Element {
-    Element::new(Tag::Video { host: VideoHost::YouTube, id: ID.to_owned(), title: title.to_owned(), poster: poster.map(str::to_owned), load }, "Video")
+    Element::new(
+        Tag::Video { host: VideoHost::YouTube, id: ID.to_owned(), title: title.to_owned(), poster: poster.map(str::to_owned), load },
+        "Video",
+    )
 }
 
 fn site_with(videos: Vec<Element>) -> Site {
