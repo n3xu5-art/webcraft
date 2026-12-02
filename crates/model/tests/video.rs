@@ -69,7 +69,23 @@ fn a_poster_is_a_picture_inside_the_sites_folder() {
     for ok in ["a.jpg", "images/a.JPEG", "a/b/c.png", "x.webp", "x.avif"] {
         assert!(poster_ok(ok).is_ok(), "{ok}");
     }
-    for bad in ["", "a.gif", "a.svg", "/a.jpg", "../a.jpg", "a/../a.jpg", "a//b.jpg", "http://x/a.jpg", "//x/a.jpg", "a\\b.jpg", "a?b.jpg", "a#b.jpg", "a b.jpg", "a\"b.jpg", "javascript:a.jpg"] {
+    for bad in [
+        "",
+        "a.gif",
+        "a.svg",
+        "/a.jpg",
+        "../a.jpg",
+        "a/../a.jpg",
+        "a//b.jpg",
+        "http://x/a.jpg",
+        "//x/a.jpg",
+        "a\\b.jpg",
+        "a?b.jpg",
+        "a#b.jpg",
+        "a b.jpg",
+        "a\"b.jpg",
+        "javascript:a.jpg",
+    ] {
         assert!(poster_ok(bad).is_err(), "{bad:?}");
     }
 }
@@ -92,7 +108,8 @@ fn site(tag: Tag) -> Site {
 
 #[test]
 fn a_file_with_a_video_round_trips_and_one_with_a_bad_video_is_refused_with_a_sentence() {
-    let good = site(Tag::Video { host: VideoHost::YouTube, id: ID.into(), title: "T".into(), poster: Some("a.png".into()), load: VideoLoad::PosterFirst });
+    let good =
+        site(Tag::Video { host: VideoHost::YouTube, id: ID.into(), title: "T".into(), poster: Some("a.png".into()), load: VideoLoad::PosterFirst });
     let text = to_json(&good).expect("saves");
     assert!(text.contains("\"poster\": \"a.png\"") && text.contains("\"posterFirst\"") && text.contains("\"youtube\""), "{text}");
     assert_eq!(from_json(&text).expect("opens"), good);

@@ -82,9 +82,9 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
     let rows: Vec<String> = harness
         .query_all_by_role(Role::ListBoxOption)
         .map(|n| n.accesskit_node().label().unwrap_or_default())
-        .filter(|label| label.contains(" \u{2014} AS"))
+        .filter(|label| label.contains(" \u{2014} AS") && !label.starts_with("YouTube video"))
         .collect();
-    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(rows.len(), 3, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
     for (row, name, code) in [(&rows[0], "Card", "AS54"), (&rows[1], "Navigation bar", "AS54"), (&rows[2], "Questions", "AS54")] {
         assert!(row.starts_with(&format!("{name} \u{2014} {code}: ")), "{row}");
     }
@@ -122,7 +122,8 @@ fn details_lists_every_check_and_escape_goes_back_and_then_closes() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::ArrowDown);
-    // Tab from the list: Insert, then Details.
+    // Tab from the list: the list of what another party provides, then Insert, then Details.
+    press(&mut harness, Key::Tab);
     press(&mut harness, Key::Tab);
     press(&mut harness, Key::Tab);
     assert_eq!(focused_role(&harness), Some((Role::Button, "Details".to_owned())));

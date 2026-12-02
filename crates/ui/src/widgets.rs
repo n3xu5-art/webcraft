@@ -124,7 +124,11 @@ impl App {
             } else {
                 ui.label(tr("Choose a widget. Arrow keys move, Enter inserts it, Escape closes."));
                 let rows: Vec<String> = dialog.widgets.iter().map(|w| words::widget_row(w)).collect();
-                let events = ListBox::new(tr("Widgets"), &rows, Some(active)).click_activates(false).request_focus(fresh).show(ui);
+                let events = ui
+                    .push_id("webcraft-widget-list", |ui| {
+                        ListBox::new(tr("Widgets"), &rows, Some(active)).click_activates(false).request_focus(fresh).show(ui)
+                    })
+                    .inner;
                 for event in events {
                     match event {
                         Event::Move(index) => {
@@ -142,10 +146,16 @@ impl App {
                 if !dialog.party.is_empty() {
                     ui.add_space(6.0);
                     ui.strong(tr("From another party"));
-                    ui.label(tr("These bring another company's code or requests into your site, so you are asked what they send before one is added."));
+                    ui.label(tr(
+                        "These bring another company's code or requests into your site, so you are asked what they send before one is added.",
+                    ));
                     let party_rows: Vec<String> = dialog.party.iter().map(|w| words::widget_row(w)).collect();
                     let party_active = dialog.party_active.min(dialog.party.len().saturating_sub(1));
-                    let events = ListBox::new(tr("From another party"), &party_rows, Some(party_active)).click_activates(false).show(ui);
+                    let events = ui
+                        .push_id("webcraft-party-list", |ui| {
+                            ListBox::new(tr("From another party"), &party_rows, Some(party_active)).click_activates(false).show(ui)
+                        })
+                        .inner;
                     for event in events {
                         match event {
                             Event::Move(index) => {

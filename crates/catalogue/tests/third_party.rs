@@ -10,10 +10,7 @@ use webcraft_catalogue::{Kind, PartKind, element_id, get, place, rate_element, r
 use webcraft_model::{Element, Tag, VideoHost, VideoLoad};
 
 fn video(load: VideoLoad) -> Element {
-    Element::new(
-        Tag::Video { host: VideoHost::YouTube, id: "YbJOTdZBX1g".into(), poster: None, title: "A video".into(), load },
-        "Clip",
-    )
+    Element::new(Tag::Video { host: VideoHost::YouTube, id: "YbJOTdZBX1g".into(), poster: None, title: "A video".into(), load }, "Clip")
 }
 
 fn day(s: &str) -> NaiveDate {
