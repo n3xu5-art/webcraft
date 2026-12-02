@@ -722,9 +722,18 @@ fn only_the_designers_own_window_code_builds_the_flag() {
         sources(&root.join(dir), &mut files);
     }
     assert!(files.len() > 50);
-    // `designer: true` is written in one place: the file of the designer's own dialogs and buttons. (Tests build it to prove it.)
+    // `designer: true` is written in the files of the designer's own dialogs and buttons: the handover ones, and the
+    // confirmation of a video from another party with the trial that finds where it goes. (Tests build it to prove it.)
     let building: Vec<&str> = files.iter().filter(|(_, text)| text.contains("designer: true")).map(|(path, _)| path.as_str()).collect();
-    assert!(building.iter().all(|p| p.ends_with("crates/ui/src/handover.rs") || p.contains("/tests/")), "{building:?}");
+    assert!(
+        building.iter().all(|p| {
+            p.ends_with("crates/ui/src/handover.rs")
+                || p.ends_with("crates/ui/src/third_party.rs")
+                || p.ends_with("crates/ui/src/fits.rs")
+                || p.contains("/tests/")
+        }),
+        "{building:?}"
+    );
     assert!(building.iter().any(|p| p.ends_with("crates/ui/src/handover.rs")));
     // The agent side never names the commands that carry it, and never reads or writes a field called designer from a tool.
     for (path, text) in &files {
@@ -736,6 +745,8 @@ fn only_the_designers_own_window_code_builds_the_flag() {
                 "SetHandover {",
                 "SetDesigner {",
                 "SetHandoverNote {",
+                "AddThirdParty {",
+                "SetVideo {",
                 "designer: true",
                 "designer: false",
                 "set_host",
@@ -747,5 +758,5 @@ fn only_the_designers_own_window_code_builds_the_flag() {
         }
     }
     let flag = files.iter().find(|(p, _)| p.ends_with("crates/edit/src/command.rs")).expect("command.rs");
-    assert_eq!(flag.1.matches("#[serde(skip)]").count(), 5, "all five designer-only commands keep the flag out of JSON");
+    assert_eq!(flag.1.matches("#[serde(skip)]").count(), 7, "all seven designer-only commands keep the flag out of JSON");
 }

@@ -58,7 +58,7 @@ impl Document {
         let merge = typing.is_some() && typing == self.typed;
         let before = self.snapshot();
         let third_before = third_party_count(&self.site);
-        let designer_added = matches!(command, Command::AddThirdParty { designer: true, .. });
+        let designer_added = matches!(&command, Command::AddThirdParty { designer, .. } if *designer);
         // The rule for drawn elements has one function, in the model. It runs on what the command
         // made, so no command, whatever it carries, can leave a site that a file would refuse.
         // The same for tokens: no command can leave a paint naming a colour the site doesn't have.
