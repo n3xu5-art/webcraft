@@ -4225,7 +4225,7 @@ picks something: `docs/design.md` §15.4 (amended 12-01: the structural signatur
   "changed since it was rated"), and read the site's line in Problems; and an agent through `webcraft-cli mcp` has
   listed widgets with a minimum and inserted one.
 
-### WC-17c: third-party features · Sonnet (the new tag's export and its URL building, the designer-only gate, `video.js` and the confirmation reviewed line by line by the strongest model; the reviewer adds a video through the confirmation in the real editor) · **built, awaiting review** (`youtube-player` AS11-JTD, `youtube-poster-first` AS12-JTD after §15.2's 12-02 amendment; what the runs found is `docs/design.md` §15.7b; the confirmation covered by kittests, not yet driven in a real window)
+### WC-17c: third-party features · Sonnet (the new tag's export and its URL building, the designer-only gate, `video.js` and the confirmation reviewed line by line by the strongest model; the reviewer adds a video through the confirmation in the real editor) · **done** (`d7ea57f`; `youtube-player` AS11-JTD, `youtube-poster-first` AS12-JTD after §15.2's 12-02 amendment; what the runs found is `docs/design.md` §15.7b; the confirmation covered by kittests, not yet driven in a real window)
 
 The first feature that brings another party in: a YouTube video, both ways, rated, and added only after the designer
 confirms what it sends. `docs/design.md` §15.6 is the design, and its worked example predicts the codes.
