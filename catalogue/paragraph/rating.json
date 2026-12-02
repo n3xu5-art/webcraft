@@ -1,6 +1,6 @@
 {
   "accessibility": 5,
-  "browser": "Chrome/156.0.8078.79",
+  "browser": "Chrome/156.0.8078.114",
   "checks": [
     {
       "axis": "A",
@@ -123,6 +123,14 @@
       "result": "pass",
       "rule": "AX-05",
       "sentence": "0 drawn control edge(s) in light and dark mode are at 3:1 or more; a control with no edge drawn is named by its text"
+    },
+    {
+      "axis": "A",
+      "counted": true,
+      "id": "a2-frames-checked",
+      "level": 2,
+      "result": "pass",
+      "sentence": "no state the reader reaches shows a frame the run can't look inside"
     },
     {
       "axis": "A",
@@ -335,8 +343,8 @@
     }
   ],
   "code": "AS54",
-  "commit": "33ccf97aeac5+dirty",
-  "date": "2026-12-01",
+  "commit": "3a8f7517dda4+dirty",
+  "date": "2026-12-02",
   "entryHash": "d6a1ed2174b14d957a05bdbf9945cf7eca969c040919f20cb5eaac182608d795",
   "hash": "3dfd5b20a198326ecb9056a547b8e9be298851f7d07c33dd583c27789d1e96b6",
   "letters": "",

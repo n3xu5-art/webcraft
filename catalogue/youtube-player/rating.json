@@ -1,5 +1,5 @@
 {
-  "accessibility": 2,
+  "accessibility": 1,
   "browser": "Chrome/156.0.8078.114",
   "checks": [
     {
@@ -127,6 +127,14 @@
     {
       "axis": "A",
       "counted": true,
+      "id": "a2-frames-checked",
+      "level": 2,
+      "result": "undecided",
+      "sentence": "a state the reader reaches shows a frame the run can't look inside (a frame with no address yet, www.youtube-nocookie.com), so what the reader meets there goes unchecked"
+    },
+    {
+      "axis": "A",
+      "counted": false,
       "id": "a3-reachable",
       "level": 3,
       "result": "pass",
@@ -135,7 +143,7 @@
     },
     {
       "axis": "A",
-      "counted": true,
+      "counted": false,
       "id": "a3-tab-order",
       "level": 3,
       "result": "pass",
@@ -144,7 +152,7 @@
     },
     {
       "axis": "A",
-      "counted": true,
+      "counted": false,
       "id": "a3-focus-visible",
       "level": 3,
       "result": "fail",
@@ -153,7 +161,7 @@
     },
     {
       "axis": "A",
-      "counted": true,
+      "counted": false,
       "id": "a3-no-trap",
       "level": 3,
       "result": "pass",
@@ -161,7 +169,7 @@
     },
     {
       "axis": "A",
-      "counted": true,
+      "counted": false,
       "id": "a3-script-keys",
       "level": 3,
       "result": "pass",
@@ -169,7 +177,7 @@
     },
     {
       "axis": "A",
-      "counted": true,
+      "counted": false,
       "id": "a3-reduced-motion",
       "level": 3,
       "result": "pass",
@@ -178,7 +186,7 @@
     },
     {
       "axis": "A",
-      "counted": true,
+      "counted": false,
       "id": "a3-no-script",
       "level": 3,
       "result": "undecided",
@@ -334,12 +342,12 @@
       "sentence": "with script-src 'none' nothing is stored on the reader's device"
     }
   ],
-  "code": "AS21-T",
-  "commit": "7465ed054c80",
+  "code": "AS11-JTD",
+  "commit": "3a8f7517dda4+dirty",
   "date": "2026-12-02",
   "entryHash": "426109cc5e4ed2b89d206d984dc8aafb32695b98de60551cb328e4cc698e690f",
   "hash": "cbd2ff077fde7b00120b41b7d0803939e5b58d2711435fbfb61e73764db48edb",
-  "letters": "T",
+  "letters": "JTD",
   "manual": [],
   "origins": [
     "fonts.gstatic.com",
@@ -351,7 +359,7 @@
   "scriptHash": "1c0103cd20ea814a356e7d1cefba740da45d3a8853754f1faccbb302e648d0c9",
   "security": 1,
   "stoppedBy": {
-    "accessibility": "a3-focus-visible",
+    "accessibility": "a2-frames-checked",
     "security": "s2-quiet-until-acted"
   },
   "storage": []

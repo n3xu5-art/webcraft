@@ -127,6 +127,14 @@
     {
       "axis": "A",
       "counted": true,
+      "id": "a2-frames-checked",
+      "level": 2,
+      "result": "pass",
+      "sentence": "no state the reader reaches shows a frame the run can't look inside"
+    },
+    {
+      "axis": "A",
+      "counted": true,
       "id": "a3-reachable",
       "level": 3,
       "result": "pass",
@@ -335,8 +343,8 @@
     }
   ],
   "code": "AS54",
-  "commit": "156d3d573371+dirty",
-  "date": "2026-12-01",
+  "commit": "3a8f7517dda4+dirty",
+  "date": "2026-12-02",
   "entryHash": "65218051286ad6ca7beb0b35e41cbde7ea5137bc45fd933fc60c3e5341bcfc15",
   "hash": "df8ede1bd52205b228343fe78db68e25c542fbb3ee5245d6266ac916829203fb",
   "letters": "",
