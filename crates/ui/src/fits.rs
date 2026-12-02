@@ -93,7 +93,7 @@ impl Trial {
     /// fits, else inside it, else at the end of the page), but as the designer's `AddThirdParty`: the confirmation has been
     /// answered, which is what the flag says. Nothing else in the window builds this command. When no place takes it, the
     /// sentence of the first refusal.
-    pub fn place_video(&mut self, element: &Element) -> Result<Command, String> {
+    pub(crate) fn place_video(&mut self, element: &Element) -> Result<Command, String> {
         let mut first = None;
         for command in self.video_candidates(element) {
             match self.accepts(command.clone()) {
