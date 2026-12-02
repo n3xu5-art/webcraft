@@ -186,9 +186,15 @@ fn a_folder_with_no_shared_word_never_touches_the_keychain() {
     let Reply::Drafted(draft) = perform(Request::Draft { host: host.clone(), site: Box::new(site(Some(host.clone()))) }, &store, None) else {
         panic!("draft")
     };
-    assert!(matches!(perform(Request::Promote { host: host.clone(), draft: draft.id.clone() }, &store, None), Reply::Promoted));
+    assert!(matches!(
+        perform(Request::Promote { host: host.clone(), draft: draft.id.clone() }, &store, None),
+        Reply::Promoted(webcraft_publish::Outcome::Live)
+    ));
     assert!(matches!(perform(Request::Versions { host: host.clone() }, &store, None), Reply::Versions(_)));
-    assert!(matches!(perform(Request::Restore { host: host.clone(), version: "1".into() }, &store, None), Reply::Restored));
+    assert!(matches!(
+        perform(Request::Restore { host: host.clone(), version: "1".into() }, &store, None),
+        Reply::Restored(webcraft_publish::Outcome::Live)
+    ));
     assert!(matches!(perform(Request::Notes { host: host.clone(), since: None }, &store, None), Reply::Notes { .. }));
     assert!(matches!(perform(Request::Disconnect { host }, &store, None), Reply::Disconnected));
     assert_eq!(store.calls(), 0, "no keychain call for a folder with no shared word");

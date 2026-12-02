@@ -295,6 +295,10 @@ impl Files for Desktop {
         self.publish_rx.try_iter().collect()
     }
 
+    fn open_link(&mut self, url: &str) -> bool {
+        webcraft_publish::browser::open(url).is_ok()
+    }
+
     fn tell(&mut self, message: &str) {
         let message =
             Message { level: MessageLevel::Info, title: tr("WebCraft").to_owned(), description: message.to_owned(), buttons: MessageButtons::Ok };

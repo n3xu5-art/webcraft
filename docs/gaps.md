@@ -3959,7 +3959,7 @@ The rest of §14.5's hosts, after WC-16f1:
 - The stand-in tests pass.
 - The real checks are written and wait for Nova's go and tokens.
 
-### WC-16g: n3xu5 member sites as a host · Sonnet (the sign-in, the token handling and the change to `Approve` reviewed line by line by the strongest model; the reviewer publishes through a local n3xu5d)
+### WC-16g: n3xu5 member sites as a host · Sonnet (the sign-in, the token handling and the change to `Approve` reviewed line by line by the strongest model; the reviewer publishes through a local n3xu5d) · **built, awaiting review** (kittests and a stand-in n3xu5 only; the five browser checks are the reviewer's: no local n3xu5d had a `webcraft` client, seeded sites and a second host for the sign-in server, so none was driven)
 
 `docs/design.md` §14.5 put n3xu5 first beside Cloudflare. n3xu5 builds the other side: member sites, D-53,
 designed in n3xu5-rs `docs/design/MEMBER-SITES.md` (§11 maps WebCraft's `Host` onto it), and built in RS-118 to

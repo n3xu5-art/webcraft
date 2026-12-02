@@ -393,6 +393,18 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     ),
                     obj(
                         json!({
+                            "provider": {"const": "n3xu5"},
+                            "id": host_id(),
+                            "issuer": string("The n3xu5 sign-in address, such as https://sso.n3xu5.art: an origin, https:// (http:// only for 127.0.0.1, [::1] and names ending .test or .localhost), with no path, user name, spaces, ? or #."),
+                            "api": string("The n3xu5 co-op's address, such as https://n3xu5.art: an origin, with the same rules as issuer."),
+                            "site": {"type": "integer", "minimum": 1, "maximum": 9_007_199_254_740_991u64, "description": "n3xu5's number for the site."},
+                            "name": string("The site's name on n3xu5, for people to read. At most 253 characters, no control characters.")
+                        }),
+                        &["provider", "id", "issuer", "api", "site"],
+                        "A member site on n3xu5. Drafts are private links with the review layer; only an owner, signed in on n3xu5.art, makes one live. The sign-in token is in the keychain.",
+                    ),
+                    obj(
+                        json!({
                             "provider": {"const": "cloudflare"},
                             "id": host_id(),
                             "account": string("The Cloudflare account id: letters and digits, at most 64."),

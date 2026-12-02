@@ -284,6 +284,13 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
             site,
             gate
         }),
+        ("[a-z0-9-]{1,64}", 1u64..100_000, "[a-z0-9 ]{0,20}").prop_map(|(id, site, name)| webcraft_model::HostRef::N3xu5 {
+            id,
+            issuer: "https://sso.n3xu5.art".to_owned(),
+            api: "https://n3xu5.art".to_owned(),
+            site,
+            name,
+        }),
     ]
 }
 

@@ -21,6 +21,8 @@ pub const MAX_WORKER_CHARS: usize = 63;
 pub const MAX_HOST_URL_CHARS: usize = 2048;
 /// The longest remote path (an SFTP folder, an S3 key prefix).
 pub const MAX_REMOTE_PATH_CHARS: usize = 1024;
+/// The largest n3xu5 site number (it is a database row number there; this keeps it exact in JSON).
+pub const MAX_N3XU5_SITE: u64 = 9_007_199_254_740_991;
 /// The longest SFTP host name, user name, S3 region or WebDAV user name.
 pub const MAX_NAME_CHARS: usize = 253;
 
@@ -119,6 +121,19 @@ pub enum HostRef {
         #[serde(default, skip_serializing_if = "is_false")]
         gate: bool,
     },
+    /// A member site on n3xu5 (WC-16g, n3xu5-rs `docs/design/MEMBER-SITES.md`). `issuer` is the sign-in server (`https://sso.n3xu5.art`),
+    /// `api` the co-op's address (`https://n3xu5.art`), `site` n3xu5's number for the site and `name` its name, for people to read.
+    /// The sign-in token (one hour, for this one site) and when it ends are in the keychain. Both addresses are `https`, except for
+    /// this computer and names ending `.test`, so a local n3xu5d can be tried. n3xu5 keeps no shared word for drafts.
+    #[serde(rename = "n3xu5")]
+    N3xu5 {
+        id: String,
+        issuer: String,
+        api: String,
+        site: u64,
+        #[serde(default)]
+        name: String,
+    },
 }
 
 fn default_ssh_port() -> u16 {
@@ -140,7 +155,8 @@ impl HostRef {
             | HostRef::S3 { id, .. }
             | HostRef::GitHub { id, .. }
             | HostRef::Forgejo { id, .. }
-            | HostRef::Netlify { id, .. } => id,
+            | HostRef::Netlify { id, .. }
+            | HostRef::N3xu5 { id, .. } => id,
         }
     }
 
@@ -153,7 +169,7 @@ impl HostRef {
             | HostRef::WebDav { live_at_top, .. }
             | HostRef::S3 { live_at_top, .. } => *live_at_top,
             HostRef::GitHub { .. } | HostRef::Forgejo { .. } => true,
-            HostRef::Cloudflare { .. } | HostRef::Netlify { .. } => false,
+            HostRef::Cloudflare { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. } => false,
         }
     }
 
@@ -168,6 +184,7 @@ impl HostRef {
             | HostRef::Forgejo { gate, .. }
             | HostRef::Netlify { gate, .. } => *gate,
             HostRef::Cloudflare { .. } => true,
+            HostRef::N3xu5 { .. } => false,
         }
     }
 
@@ -182,6 +199,7 @@ impl HostRef {
             HostRef::GitHub { .. } => "github",
             HostRef::Forgejo { .. } => "forgejo",
             HostRef::Netlify { .. } => "netlify",
+            HostRef::N3xu5 { .. } => "n3xu5",
         }
     }
 }
@@ -301,6 +319,24 @@ pub fn host_ref_ok(host: &HostRef) -> Result<(), HostError> {
                 ));
             }
         }
+        HostRef::N3xu5 { issuer, api, site, name, .. } => {
+            if !n3xu5_address_ok(issuer) {
+                return Err(HostError(
+                    "the n3xu5 sign-in address must be an origin like https://sso.n3xu5.art (http:// only for this computer and names ending .test), with no path, user name, spaces, ? or #".to_owned(),
+                ));
+            }
+            if !n3xu5_address_ok(api) {
+                return Err(HostError(
+                    "the n3xu5 address must be an origin like https://n3xu5.art (http:// only for this computer and names ending .test), with no path, user name, spaces, ? or #".to_owned(),
+                ));
+            }
+            if *site == 0 || *site > MAX_N3XU5_SITE {
+                return Err(HostError("the n3xu5 site number must be a positive whole number".to_owned()));
+            }
+            if name.chars().count() > MAX_NAME_CHARS || name.chars().any(char::is_control) {
+                return Err(HostError("the n3xu5 site's name must be at most 253 characters with no control characters".to_owned()));
+            }
+        }
     }
     Ok(())
 }
@@ -383,6 +419,16 @@ fn netlify_site_ok(text: &str) -> bool {
         && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
 }
 
+/// An n3xu5 address: an origin (scheme, host and optional port, nothing after), `https://`, or `http://` only for this computer
+/// (`127.0.0.1`, `[::1]`) and names ending `.test`, which are for trying a local n3xu5d.
+fn n3xu5_address_ok(text: &str) -> bool {
+    if !address_ok_with(text, true) {
+        return false;
+    }
+    let rest = text.split_once("://").map_or("", |(_, rest)| rest);
+    !rest.contains('/')
+}
+
 /// `text` is a plain remote path: no control characters (a newline would end a command), at most `max` characters, and
 /// no `..` part. An empty path is allowed only when `empty_ok`.
 fn remote_path_ok(text: &str, max: usize, empty_ok: bool) -> bool {
@@ -392,6 +438,11 @@ fn remote_path_ok(text: &str, max: usize, empty_ok: bool) -> bool {
 /// `text` is an address WebCraft may use: `https://`, or `http://` only to this computer (a local test server), with no
 /// user name or password in it, no spaces or control characters, and no query or fragment.
 fn address_ok(text: &str) -> bool {
+    address_ok_with(text, false)
+}
+
+/// [`address_ok`], and with `test_names` also `http://` to a name ending `.test`.
+fn address_ok_with(text: &str, test_names: bool) -> bool {
     if text.is_empty() || text.chars().count() > MAX_HOST_URL_CHARS || text.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return false;
     }
@@ -414,7 +465,14 @@ fn address_ok(text: &str) -> bool {
     } else {
         authority.split(':').next().unwrap_or_default()
     };
-    secure || matches!(host, "localhost" | "127.0.0.1" | "::1")
+    if test_names {
+        // n3xu5: this computer by its address (never by the bare name `localhost`), a name ending `.test`, or a name ending
+        // `.localhost`, which RFC 6761 keeps on this computer (a local n3xu5d's tenants and its draft hosts are such names).
+        let under = |suffix: &str| host.len() > suffix.len() && host.to_ascii_lowercase().ends_with(suffix);
+        secure || matches!(host, "127.0.0.1" | "::1") || under(".test") || under(".localhost")
+    } else {
+        secure || matches!(host, "localhost" | "127.0.0.1" | "::1")
+    }
 }
 
 fn ssh_word_ok(text: &str, allow_colon: bool) -> bool {

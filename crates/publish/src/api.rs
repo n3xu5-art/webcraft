@@ -20,6 +20,7 @@ pub(crate) enum Service {
     GitHub,
     Forgejo,
     Netlify,
+    N3xu5,
 }
 
 impl Service {
@@ -29,6 +30,7 @@ impl Service {
             Service::GitHub => "GitHub",
             Service::Forgejo => "The Forgejo or Gitea server",
             Service::Netlify => "Netlify",
+            Service::N3xu5 => "n3xu5",
         }
     }
 
@@ -42,6 +44,7 @@ impl Service {
                 "Make an access token in the server's settings (Applications) that can read and write repositories, and connect again."
             }
             Service::Netlify => "Make a new personal access token in Netlify (User settings, Applications) and connect again.",
+            Service::N3xu5 => "Sign in to n3xu5 again from WebCraft's window.",
         }
     }
 }
@@ -149,7 +152,7 @@ pub(crate) enum Body<'a> {
 }
 
 /// The service's own `message`, redacted and cut short, or empty.
-fn message_of(body: &[u8], secrets: &[&Secret]) -> String {
+pub(crate) fn message_of(body: &[u8], secrets: &[&Secret]) -> String {
     let json: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let text = json.get("message").and_then(Value::as_str).or_else(|| json.get("error").and_then(Value::as_str)).unwrap_or("");
     redact(text, secrets)

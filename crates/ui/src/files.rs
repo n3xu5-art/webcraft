@@ -173,6 +173,12 @@ pub trait Files {
     fn publish_answers(&mut self) -> Vec<(Ask, webcraft_publish::Reply)> {
         Vec::new()
     }
+    /// Opens a web address in the person's browser: the page where an owner makes a version live on n3xu5 (WC-16g). `false` when
+    /// that can't be done here, and the window says so. Only the window calls it, after the person's own confirmation; no agent
+    /// tool does, and the address is the host's own page, built by `webcraft_publish`.
+    fn open_link(&mut self, _url: &str) -> bool {
+        false
+    }
     /// Tells the person something in a message of its own (an error, or what an export did).
     fn tell(&mut self, message: &str);
     /// The answers that came in since the last call, each with the [`Ask`] it answers.

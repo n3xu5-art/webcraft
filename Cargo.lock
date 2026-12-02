@@ -5360,6 +5360,8 @@ dependencies = [
  "egui_kittest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "url",
  "webcraft-catalogue",
  "webcraft-edit",
  "webcraft-export",

@@ -107,12 +107,13 @@
   const SLUG_OK = /^[a-z0-9-]{1,255}$/;
   const RATIO_OK = /^([1-9][0-9]{0,4})\/([1-9][0-9]{0,4})$/;
 
-  // An address is an https URL, an http one to this machine, or a path on this site.
+  // An address is an https URL, an http one to this machine (a name ending .localhost is this machine too, RFC 6761), or a
+  // path on this site.
   function address(value) {
     if (!value || value.startsWith("//")) return "";
     try {
       const url = new URL(value, location.href);
-      const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+      const local = url.hostname === "localhost" || url.hostname.endsWith(".localhost") || url.hostname === "127.0.0.1";
       if (url.protocol === "https:" || (url.protocol === "http:" && local)) return url.href;
     } catch (e) { /* not an address */ }
     return "";
