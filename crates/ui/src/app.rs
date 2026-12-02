@@ -138,6 +138,8 @@ pub struct App {
     pub(crate) island_dialog: Option<IslandDialog>,
     /// Insert → Widget… (WC-17b).
     pub(crate) widget_dialog: Option<WidgetDialog>,
+    /// The confirmation before a video from another party is added or changed (WC-17c).
+    pub(crate) third_party_dialog: Option<crate::third_party::ThirdPartyDialog>,
     pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
     /// The Preferences dialog, while it is open.
     pub(crate) prefs_dialog: Option<PrefsDialog>,
@@ -212,6 +214,7 @@ impl App {
             rating: crate::rating::RatingState::default(),
             island_dialog: None,
             widget_dialog: None,
+            third_party_dialog: None,
             remove_code_dialog: None,
             prefs_dialog: None,
             export_dialog: None,
@@ -295,6 +298,7 @@ impl App {
             || self.layout_dialog.is_some()
             || self.island_dialog.is_some()
             || self.widget_dialog.is_some()
+            || self.third_party_dialog.is_some()
             || self.remove_code_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.export_dialog.is_some()
@@ -568,6 +572,7 @@ impl App {
         self.layout_dialog = None;
         self.island_dialog = None;
         self.widget_dialog = None;
+        self.third_party_dialog = None;
         self.remove_code_dialog = None;
         self.export_dialog = None;
         self.hand_over = None;
@@ -931,6 +936,7 @@ impl App {
         self.layout_modal(&ctx);
         self.island_modal(&ctx);
         self.widget_modal(&ctx);
+        self.third_party_modal(&ctx);
         self.remove_code_modal(&ctx);
         self.preferences_modal(&ctx);
         self.export_modal(&ctx);

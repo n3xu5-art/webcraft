@@ -165,6 +165,8 @@ enum Edit {
     Who(webcraft_model::Role, bool),
     /// Opens the Replace picture dialog.
     ReplacePicture,
+    /// Opens the confirmation to change the video's fields.
+    ChangeVideo,
 }
 
 /// One change the Page code group asks for.
@@ -274,7 +276,18 @@ impl App {
         let fits = self.fits();
         let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope, tag_fits: &fits.tags };
         let mode = self.canvas_mode();
-        let rating_line = self.element_rating_line(&path);
+        let mut rating_line = self.element_rating_line(&path);
+        // A third-party record ages: its line says how long ago it was rated (`docs/design.md` §15.3).
+        if let Tag::Video { load, .. } = &element.tag
+            && let Some(line) = rating_line.as_mut()
+            && let Some(item) = webcraft_catalogue::get(match load {
+                webcraft_model::VideoLoad::Player => "youtube-player",
+                webcraft_model::VideoLoad::PosterFirst => "youtube-poster-first",
+            })
+            && let Some(ago) = webcraft_catalogue::words::rated_ago(item, crate::third_party::today())
+        {
+            line.push_str(&format!(" ({ago})"));
+        }
         let site = self.doc.site();
 
         let mut edits = Vec::new();
@@ -316,6 +329,7 @@ impl App {
                         self.status = why;
                     }
                 }
+                Edit::ChangeVideo => self.open_third_party_for(&path, false),
                 edit => self.run(&path, edit),
             }
         }
@@ -445,7 +459,7 @@ impl App {
                 self.status = sentence;
                 return;
             }
-            Edit::Who(..) | Edit::ReplacePicture => return,
+            Edit::Who(..) | Edit::ReplacePicture | Edit::ChangeVideo => return,
         };
         match self.apply(command) {
             Ok(()) => {
@@ -708,7 +722,15 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         let element = facts.element;
         let island = matches!(element.tag, Tag::Island { .. });
         // A code island is never chosen as a tag and never turns into another: its box lists only itself.
-        let entries = if island { vec![(tags::island_name(), element.tag.clone())] } else { tags::all(facts.open_slug) };
+        let video = matches!(element.tag, Tag::Video { .. });
+        let entries = if island {
+            vec![(tags::island_name(), element.tag.clone())]
+        } else if video {
+            // A video is never chosen as a tag and never turns into another: its box lists only itself.
+            vec![(tags::video_name(), element.tag.clone())]
+        } else {
+            tags::all(facts.open_slug)
+        };
         let before = entries.iter().position(|(_, tag)| tags::same_kind(tag, &element.tag)).unwrap_or(0);
         let mut selected = before;
         let shown =
@@ -716,7 +738,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 let mut chosen = false;
                 for (i, (label, _)) in entries.iter().enumerate() {
                     // A tag the element can't become stays in the list, said as well as greyed.
-                    let refusal = facts.tag_fits.get(i).filter(|_| !island).and_then(|answer| answer.as_ref().err());
+                    let refusal = facts.tag_fits.get(i).filter(|_| !island && !video).and_then(|answer| answer.as_ref().err());
                     let option = ui.add_enabled(refusal.is_none(), Button::selectable(i == selected, *label));
                     if let Some(why) = refusal {
                         ui.ctx().accesskit_node_builder(option.id, |node| node.set_description(why.as_str()));
@@ -752,7 +774,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         if let Some(name) = text_as_typed(state, ui, "name", tr("Name"), &element.name, 1) {
             edits.push(Edit::Name(name, state.group));
         }
-        if !matches!(element.tag, Tag::Img { .. } | Tag::Island { .. })
+        if !matches!(element.tag, Tag::Img { .. } | Tag::Island { .. } | Tag::Video { .. })
             && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
@@ -768,6 +790,21 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 }
             }
             Tag::Img { alt, .. } => alt_fields(ui, state, alt, edits),
+            Tag::Video { id, title, poster, load, .. } => {
+                let how = match load {
+                    webcraft_model::VideoLoad::Player => tr("a plain player, loaded with the page"),
+                    webcraft_model::VideoLoad::PosterFirst => tr("poster first, loaded when the reader asks"),
+                };
+                ui.label(format!("{}: {id}", tr("YouTube video")));
+                ui.label(format!("{}: {title}", tr("Title")));
+                ui.label(format!("{}: {how}", tr("Loads")));
+                if let Some(poster) = poster {
+                    ui.label(format!("{}: {poster}", tr("Poster")));
+                }
+                if ui.button(tr("Change the video…")).clicked() {
+                    edits.push(Edit::ChangeVideo);
+                }
+            }
             Tag::A { href } => link_fields(ui, state, facts, href, edits),
             Tag::Th { scope } => {
                 let heads = [tr("A column"), tr("A row")];

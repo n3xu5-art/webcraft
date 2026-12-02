@@ -89,6 +89,39 @@ impl Trial {
         Err(first.unwrap_or_else(|| tr("Nothing is selected.").to_owned()))
     }
 
+    /// Where the video `element` can go, found as [`Trial::place`] finds a place for any element (after the selection when that
+    /// fits, else inside it, else at the end of the page), but as the designer's `AddThirdParty`: the confirmation has been
+    /// answered, which is what the flag says. Nothing else in the window builds this command. When no place takes it, the
+    /// sentence of the first refusal.
+    pub fn place_video(&mut self, element: &Element) -> Result<Command, String> {
+        let mut first = None;
+        for command in self.video_candidates(element) {
+            match self.accepts(command.clone()) {
+                Ok(()) => return Ok(command),
+                Err(why) => {
+                    first.get_or_insert(why);
+                }
+            }
+        }
+        Err(first.unwrap_or_else(|| tr("Nothing is selected.").to_owned()))
+    }
+
+    fn video_candidates(&self, element: &Element) -> Vec<Command> {
+        let add = |parent: ElementPath, index: usize| Command::AddThirdParty { parent, index, element: element.clone(), designer: true };
+        let body = self.doc.open_page().map(|page| page.body.as_slice());
+        match (self.doc.selection(), body) {
+            (Some(path), Some(body)) => match path.split_last() {
+                Some((last, parent)) => {
+                    let inside = children_at(body, path).map_or(0, <[Element]>::len);
+                    vec![add(parent.to_vec(), last.saturating_add(1)), add(path.clone(), inside)]
+                }
+                None => Vec::new(),
+            },
+            (None, Some(body)) => vec![add(Vec::new(), body.len())],
+            (_, None) => vec![add(Vec::new(), 0)],
+        }
+    }
+
     /// The moves, as the layer tree makes them, then tried.
     fn shift(&mut self, how: Shift) -> Result<(), String> {
         let Some(path) = self.doc.selection().cloned() else { return Err(tr("Nothing is selected.").to_owned()) };

@@ -36,6 +36,7 @@ mod rating;
 mod regions;
 mod site;
 mod tags;
+mod third_party;
 mod tree;
 mod widget_tools;
 mod widgets;

@@ -456,6 +456,12 @@ impl App {
         };
         match id {
             commands::ELEMENT_DELETE => self.change(Command::Delete { path }, tr("Deleted.")),
+            // A copy of a video brings the other party in again: it asks the same question (`docs/design.md` §15.6).
+            commands::ELEMENT_DUPLICATE
+                if self.doc.open_page().and_then(|page| element_at(&page.body, &path)).is_some_and(|el| matches!(el.tag, Tag::Video { .. })) =>
+            {
+                self.open_third_party_for(&path, true);
+            }
             commands::ELEMENT_DUPLICATE => self.change(Command::Duplicate { path }, tr("Duplicated.")),
             commands::ELEMENT_MOVE_UP => self.shift(path, Shift::Up),
             commands::ELEMENT_MOVE_DOWN => self.shift(path, Shift::Down),

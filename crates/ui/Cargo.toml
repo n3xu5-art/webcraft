@@ -21,6 +21,8 @@ craft-menu = { workspace = true }
 craft-keymap = { workspace = true }
 craft-ui = { workspace = true }
 craft-control = { workspace = true }
+# The age of a rating, said in days (house rule: all time goes through chrono); the clock is std's.
+chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
