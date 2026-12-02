@@ -828,7 +828,8 @@ impl Css {
             let _ = writeln!(s, "  line-height: {};", fmt_num(round_to(v, 1_000.0)));
         }
         s.push_str("}\n");
-        if video::has_player(site) {
+        // Every player, written by the page or put in by `video.js`, is an `iframe` the browser would draw with a border.
+        if video::has_video(site) {
             s.push_str(video::VIDEO_RULES);
         }
         if !self.base.is_empty() {

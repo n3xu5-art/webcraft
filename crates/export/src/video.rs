@@ -38,7 +38,7 @@ pub const PLAY_LABEL: &str = "Play here (loads YouTube)";
 pub const LINK_BEFORE: &str = "Watch \u{201c}";
 pub const LINK_AFTER: &str = "\u{201d} on YouTube";
 
-/// The rules a site that holds a player needs, written once after the page rules and before the classes: without them a
+/// The rules a site that holds a video needs, written once after the page rules and before the classes: without them a
 /// browser draws an `iframe` with a border and 300 pixels of width. `:where` keeps them weaker than any class.
 pub const VIDEO_RULES: &str = "
 :where(iframe) {
@@ -95,10 +95,11 @@ pub fn has_poster_first(site: &Site) -> bool {
     found
 }
 
-/// Whether any page of the site holds the plain player: the site then writes [`VIDEO_RULES`].
-pub fn has_player(site: &Site) -> bool {
+/// Whether any page of the site holds a video of either form: the site then writes [`VIDEO_RULES`], since the plain
+/// player is an `iframe` and so is what `video.js` puts in the poster-first form's place.
+pub fn has_video(site: &Site) -> bool {
     let mut found = false;
-    each_video(site, |_, _, _, load| found |= load == VideoLoad::Player);
+    each_video(site, |_, _, _, _| found = true);
     found
 }
 
