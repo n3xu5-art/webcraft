@@ -10,6 +10,18 @@ use std::path::Path;
 
 /// Literals that are not user-visible text, each with why.
 const NOT_SHOWN: &[(&str, &str)] = &[
+    // The third-party features (WC-17c).
+    ("iframe", "an HTML element name, as the layer tree's tag column writes every other one"),
+    ("youtube-player", "a catalogue entry id"),
+    ("youtube-poster-first", "a catalogue entry id"),
+    (" ({ago})", "format template around a sentence of the catalogue's words"),
+    ("{}: {id}", "format template of tr(…) words and a video id"),
+    ("{}: {how}", "format template of tr(…) words and a phrase through tr"),
+    ("{}: {poster}", "format template of tr(…) words and a path"),
+    ("webcraft-third-party-dialog", "egui id"),
+    ("{} ({terms})", "format template of tr(…) words and the provider's address"),
+    ("webcraft-widget-list", "egui id"),
+    ("webcraft-party-list", "egui id"),
     // Command ids (commands.rs).
     ("webcraft-simple", "egui id"),
     ("{said} ({})", "format template of a sentence and the word locked, through tr"),
