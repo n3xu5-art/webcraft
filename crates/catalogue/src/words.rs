@@ -6,14 +6,42 @@
 //! Nothing here decides a rating: that is `webcraft-catalogue`, from the committed records and the live check. A rating
 //! is never shown without its words, and never by colour alone.
 
+use chrono::NaiveDate;
 use webcraft_model::{Site, Tag};
 
-use crate::{Axis, Basis, Check, ElementRating, Item, Part, PartKind, Rating, SiteRating, Verdict, get};
+use crate::{Axis, Basis, Check, ElementRating, Item, Kind, Part, PartKind, Rating, SiteRating, Verdict, get};
 
 /// Marks `english` as text a person reads and returns it unchanged: the same marking as the editor's `tr`, so that a
 /// translation can map both in one place.
 fn tr(english: &'static str) -> &'static str {
     english
+}
+
+/// After this many days a third-party record may be out of date: a provider changes its code without telling anyone
+/// (`docs/design.md` §15.3).
+pub const STALE_AFTER_DAYS: i64 = 90;
+
+/// How many whole days before `today` the record dated `date` (`YYYY-MM-DD`) was made; `None` for a date that isn't one. A
+/// record dated in the future is 0 days old.
+pub fn days_old(date: &str, today: NaiveDate) -> Option<i64> {
+    let then = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    Some(today.signed_duration_since(then).num_days().max(0))
+}
+
+/// "rated 12 days ago", and past [`STALE_AFTER_DAYS`] "rated 120 days ago; it may have changed since; re-rate it". Only a
+/// third-party record ages: every other kind of entry has none of this, and gets `None`.
+pub fn rated_ago(item: &Item, today: NaiveDate) -> Option<String> {
+    if item.entry.kind != Kind::ThirdParty {
+        return None;
+    }
+    let record = item.record.as_ref()?;
+    let days = days_old(&record.date, today)?;
+    let when = match days {
+        0 => tr("rated today").to_owned(),
+        1 => tr("rated 1 day ago").to_owned(),
+        n => format!("{} {n} {}", tr("rated"), tr("days ago")),
+    };
+    Some(if days > STALE_AFTER_DAYS { format!("{when}; {}", tr("it may have changed since; re-rate it")) } else { when })
 }
 
 /// What the accessibility digit says, one clause for the level reached.

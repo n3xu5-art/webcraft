@@ -107,3 +107,8 @@ pub fn get(id: &str) -> Option<&'static Item> {
 pub fn widgets() -> impl Iterator<Item = &'static Item> {
     items().iter().filter(|i| i.entry.kind == Kind::Widget)
 }
+
+/// The third-party features, in id order.
+pub fn third_party() -> impl Iterator<Item = &'static Item> {
+    items().iter().filter(|i| i.entry.kind == Kind::ThirdParty)
+}

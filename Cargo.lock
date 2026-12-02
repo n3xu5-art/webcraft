@@ -5181,6 +5181,7 @@ dependencies = [
 name = "webcraft-catalogue"
 version = "0.0.1"
 dependencies = [
+ "chrono",
  "serde",
  "serde_json",
  "sha2 0.10.9",

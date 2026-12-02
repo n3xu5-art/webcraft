@@ -14,6 +14,8 @@ webcraft-export = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+# The age of a third-party record (house rule: all time goes through chrono). It never asks the clock: the caller says what day it is.
+chrono = { workspace = true }
 
 [lints]
 workspace = true
