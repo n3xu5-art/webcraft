@@ -11,6 +11,9 @@ pub fn normalised(site: &Site) -> Site {
     for t in &mut site.tokens {
         t.name = t.id.clone();
     }
+    for f in &mut site.fonts {
+        f.name = f.id.clone();
+    }
     site.breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
     let ids: Vec<(String, String)> = site.breakpoints.iter().map(|b| (b.id.clone(), breakpoint_id(b.min_width))).collect();
     let mut used = std::collections::BTreeSet::new();
@@ -44,4 +47,44 @@ pub fn normalised(site: &Site) -> Site {
     }
     site.breakpoints.retain(|b| used.contains(&b.id));
     site
+}
+
+/// What a generated site holds of type, to say the property test did exercise it: fonts, faces, elements with each of the
+/// five properties, and the theme's two.
+#[derive(Default, Debug)]
+pub struct TypeCount {
+    pub fonts: usize,
+    pub faces: usize,
+    pub font: usize,
+    pub weight: usize,
+    pub line_height: usize,
+    pub letter_spacing: usize,
+    pub case: usize,
+    pub theme: usize,
+}
+
+impl TypeCount {
+    pub fn add(&mut self, site: &Site) {
+        self.fonts += site.fonts.len();
+        self.faces += site.fonts.iter().map(|f| f.files.len()).sum::<usize>();
+        self.theme += usize::from(site.theme.font.is_some()) + usize::from(site.theme.line_height.is_some());
+        for page in &site.pages {
+            let mut stack: Vec<&Element> = page.body.iter().collect();
+            while let Some(el) = stack.pop() {
+                let s = &el.style;
+                self.font += usize::from(s.font.is_some());
+                self.weight += usize::from(s.weight.is_some());
+                self.line_height += usize::from(s.line_height.is_some());
+                self.letter_spacing += usize::from(s.letter_spacing.is_some());
+                self.case += usize::from(s.case.is_some());
+                stack.extend(el.children.iter());
+            }
+        }
+    }
+
+    /// Every kind was made, many times over.
+    pub fn assert_enough(&self) {
+        let all = [self.fonts, self.faces, self.font, self.weight, self.line_height, self.letter_spacing, self.case, self.theme];
+        assert!(all.iter().all(|n| *n > 50), "the generator makes too little type: {self:?}");
+    }
 }
