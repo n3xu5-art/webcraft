@@ -11,7 +11,7 @@ use crate::s3::S3;
 use crate::sftp::Sftp;
 use crate::store::Store;
 use crate::webdav::WebDav;
-use crate::{Approve, Draft, DraftBuild, Host, NoteFile, PublishError, Version, cloudflare, notes, secrets};
+use crate::{Approve, Decision, Draft, DraftBuild, Host, NoteFile, Outcome, PublishError, Version, cloudflare, n3xu5, notes, oidc, secrets};
 use craft_suite_account::{Secret, TokenStore};
 
 /// Opens the host with every power: only the window's confirmed button holds the result.
@@ -24,6 +24,7 @@ pub fn open(host: &HostRef, store: &dyn TokenStore, endpoints: Option<cloudflare
             let token = secrets::need(store, host, secrets::TOKEN)?;
             Ok(Box::new(crate::netlify::open(host, token, endpoints.as_ref())?))
         }
+        HostRef::N3xu5 { .. } => Ok(Box::new(n3xu5::open(host, n3xu5::token(store, host)?)?)),
         _ => files_host(host, store, false, endpoints.as_ref()),
     }
 }
@@ -62,7 +63,7 @@ fn files_host(
             let token = secrets::need(store, host, secrets::TOKEN)?;
             Ok(Box::new(FilesHost::open_lazily(crate::forgejo::open(host, token)?, Layout::for_remote(true), id)?))
         }
-        HostRef::Cloudflare { .. } | HostRef::Netlify { .. } => Err(PublishError::new("That host doesn't hold files.")),
+        HostRef::Cloudflare { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. } => Err(PublishError::new("That host doesn't hold files.")),
     }
 }
 
@@ -128,6 +129,12 @@ pub enum Setup {
         token: Secret,
         gate: Option<Secret>,
     },
+    /// A member site on n3xu5. Nothing is typed that is secret: the person signs in in the browser and chooses the site there.
+    /// `issuer` is the sign-in server and `api` the co-op's address, both origins (the defaults are n3xu5.art's own).
+    N3xu5 {
+        issuer: String,
+        api: String,
+    },
     /// An S3-compatible bucket.
     S3 {
         endpoint: String,
@@ -154,6 +161,7 @@ pub fn capabilities_of(host: &HostRef) -> crate::Can {
         | HostRef::Forgejo { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true },
         // Netlify keeps no notes of its own: a reader's draft saves a notes file.
         HostRef::Netlify { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: false },
+        HostRef::N3xu5 { .. } => crate::Can { draft: true, promote: true, versions: true, restore: true, notes: true },
     }
 }
 
@@ -192,6 +200,16 @@ pub enum Request {
     SetUp {
         host: HostRef,
     },
+    /// Looks at where a request to make a version live stands (n3xu5). It reads; it changes nothing. Made by the window while it
+    /// shows "n3xu5 opened a page in your browser", and by nothing else.
+    Decision {
+        host: HostRef,
+        request: String,
+    },
+    /// Signs in to an n3xu5 host again, in the browser, after its token ended. Only the window's button makes it.
+    SignIn {
+        host: HostRef,
+    },
     /// Removes the host's secrets from the keychain.
     Disconnect {
         host: HostRef,
@@ -212,8 +230,13 @@ pub enum Reply {
         files: Vec<NoteFile>,
         said: Vec<String>,
     },
-    Promoted,
-    Restored,
+    /// What making a draft live came to: live at once, or asked for ([`Outcome::Asked`]).
+    Promoted(Outcome),
+    Restored(Outcome),
+    /// Where a request to make a version live stands.
+    Decided(Decision),
+    /// The person signed in to the host again.
+    SignedIn(String),
     SetUp,
     Disconnected,
     Failed(PublishError),
@@ -287,6 +310,7 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                     kept_token(store, &host, token, gate.as_ref())?;
                     host
                 }
+                Setup::N3xu5 { issuer, api } => connect_n3xu5(store, &issuer, &api, endpoints.as_ref())?,
                 Setup::S3 { endpoint, region, bucket, prefix, path_style, key_id, secret, gate, live_at_top } => {
                     let gate = gate.filter(|g| !g.is_empty());
                     let host =
@@ -320,14 +344,10 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
             let (files, said) = notes::fetch(&mut *opened, since.as_deref())?;
             Reply::Notes { files, said }
         }
-        Request::Promote { host, draft } => {
-            open(&host, store, endpoints)?.promote(&draft)?;
-            Reply::Promoted
-        }
-        Request::Restore { host, version } => {
-            open(&host, store, endpoints)?.restore(&version)?;
-            Reply::Restored
-        }
+        Request::Promote { host, draft } => Reply::Promoted(open(&host, store, endpoints)?.promote(&draft)?),
+        Request::Restore { host, version } => Reply::Restored(open(&host, store, endpoints)?.restore(&version)?),
+        Request::Decision { host, request } => Reply::Decided(open(&host, store, endpoints)?.decision(&request)?),
+        Request::SignIn { host } => Reply::SignedIn(sign_in_again(store, &host, endpoints.as_ref())?),
         Request::SetUp { host } => {
             open(&host, store, endpoints)?.set_up()?;
             Reply::SetUp
@@ -337,6 +357,56 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
             Reply::Disconnected
         }
     })
+}
+
+/// What opens the browser: a test's stand-in, or the system's.
+fn browser_of(endpoints: Option<&cloudflare::Endpoints>) -> Box<crate::oidc::OpenFn> {
+    match endpoints.and_then(cloudflare::Endpoints::browser) {
+        Some(stand_in) => {
+            let open = stand_in.0.clone();
+            Box::new(move |url| open(url))
+        }
+        None => Box::new(crate::browser::open),
+    }
+}
+
+/// Connects an n3xu5 member site: the person signs in in the browser and picks (or makes) the site on n3xu5's own page; the token
+/// comes back for that one site and is kept in the keychain with when it ends.
+fn connect_n3xu5(store: &dyn TokenStore, issuer: &str, api: &str, endpoints: Option<&cloudflare::Endpoints>) -> Result<HostRef, PublishError> {
+    let (issuer, api) = (issuer.trim().trim_end_matches('/').to_owned(), api.trim().trim_end_matches('/').to_owned());
+    // The addresses are checked before the person is sent anywhere.
+    let probe = HostRef::N3xu5 { id: "probe".to_owned(), issuer: issuer.clone(), api: api.clone(), site: 1, name: String::new() };
+    webcraft_model::host_ref_ok(&probe).map_err(|e| PublishError::new(e.to_string()))?;
+    secrets::require(store)?;
+    let wait = endpoints.and_then(cloudflare::Endpoints::sign_in_wait).unwrap_or(oidc::WAIT);
+    let signed = oidc::sign_in(&issuer, "openid site:pick", &*browser_of(endpoints), wait)?;
+    let Some(site) = oidc::site_of(&signed.scope) else {
+        return Err(PublishError::new("n3xu5 signed you in but didn't say which site you chose. Sign in again and choose one on n3xu5's page."));
+    };
+    let mut host = HostRef::N3xu5 { id: secrets::new_host_id()?, issuer, api, site, name: String::new() };
+    // The name is read once, with the token in hand, so the site file can say which site this is.
+    let name = n3xu5::open(&host, signed.token.clone())?.info()?.name;
+    if let HostRef::N3xu5 { name: kept, .. } = &mut host {
+        *kept = name;
+    }
+    webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
+    n3xu5::keep_token(store, &host, &signed.token, signed.expires_in)?;
+    Ok(host)
+}
+
+/// Signs in to an n3xu5 host again for the same site, after its token ended.
+fn sign_in_again(store: &dyn TokenStore, host: &HostRef, endpoints: Option<&cloudflare::Endpoints>) -> Result<String, PublishError> {
+    let HostRef::N3xu5 { issuer, site, .. } = host else {
+        return Err(PublishError::new("That host doesn't sign in."));
+    };
+    secrets::require(store)?;
+    let wait = endpoints.and_then(cloudflare::Endpoints::sign_in_wait).unwrap_or(oidc::WAIT);
+    let signed = oidc::sign_in(issuer, &format!("openid site:{site}"), &*browser_of(endpoints), wait)?;
+    if oidc::site_of(&signed.scope) != Some(*site) {
+        return Err(PublishError::new("n3xu5 gave a sign-in for a different site, so WebCraft kept the old one. Try again."));
+    }
+    n3xu5::keep_token(store, host, &signed.token, signed.expires_in)?;
+    n3xu5::open(host, signed.token)?.test()
 }
 
 /// Keeps each secret that is given, after checking the keychain is there (a host with none to keep never asks it). If one can't be

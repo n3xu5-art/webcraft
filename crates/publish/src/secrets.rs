@@ -23,6 +23,8 @@ use crate::PublishError;
 
 /// The Cloudflare API token, or a git host's or Netlify's access token.
 pub const TOKEN: &str = "token";
+/// When an n3xu5 token ends, as Unix seconds in text, kept beside the token (there is no refresh token).
+pub const EXPIRES: &str = "expires";
 /// The key the Worker's read endpoints want.
 pub const READ_KEY: &str = "readkey";
 /// The draft's shared word.
@@ -174,6 +176,7 @@ pub fn kept(host: &HostRef) -> Vec<&'static str> {
         HostRef::S3 { .. } => out.extend([ACCESS_KEY, SECRET_KEY]),
         HostRef::Cloudflare { .. } => out.extend([TOKEN, READ_KEY, GATE]),
         HostRef::GitHub { .. } | HostRef::Forgejo { .. } | HostRef::Netlify { .. } => out.push(TOKEN),
+        HostRef::N3xu5 { .. } => out.extend([TOKEN, EXPIRES]),
     }
     if host.has_gate() && !matches!(host, HostRef::Cloudflare { .. }) {
         out.push(GATE);
@@ -202,6 +205,7 @@ fn name(what: &str) -> &'static str {
         SECRET_KEY => "secret access key",
         READ_KEY => "read key",
         GATE => "shared word",
+        EXPIRES => "sign-in end time",
         _ => "secret",
     }
 }

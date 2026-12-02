@@ -45,12 +45,26 @@ pub struct Endpoints {
     /// Replaces the Worker's own address (`https://<prefix>-<worker>.<subdomain>.workers.dev`), for the stand-in.
     site: Option<String>,
     https_only: bool,
+    /// What opens an address in a browser, for a test that acts as the browser (n3xu5's sign-in). `None` in the app: the real one.
+    browser: Option<Browser>,
+    /// How long n3xu5's sign-in waits for the browser to come back. `None` in the app: five minutes.
+    sign_in_wait: Option<std::time::Duration>,
+}
+
+/// A test's stand-in for the person's browser.
+#[derive(Clone)]
+pub struct Browser(pub std::sync::Arc<crate::oidc::OpenFn>);
+
+impl std::fmt::Debug for Browser {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Browser")
+    }
 }
 
 impl Endpoints {
     /// Cloudflare's own addresses.
     pub fn cloudflare() -> Endpoints {
-        Endpoints { api: API.to_owned(), site: None, https_only: true }
+        Endpoints { api: API.to_owned(), site: None, https_only: true, browser: None, sign_in_wait: None }
     }
 
     /// The stand-in server's address, for the hosts that take the same override (git and Netlify); `None` for the real services.
@@ -65,7 +79,29 @@ impl Endpoints {
         if !local || base.ends_with('/') {
             return Err(PublishError::new("A stand-in server must be http://127.0.0.1:<port> with no trailing slash."));
         }
-        Ok(Endpoints { api: format!("{base}/client/v4"), site: Some(base.to_owned()), https_only: false })
+        Ok(Endpoints { api: format!("{base}/client/v4"), site: Some(base.to_owned()), https_only: false, browser: None, sign_in_wait: None })
+    }
+
+    /// A test acts as the person's browser: `open` is given each address the sign-in would open.
+    #[must_use]
+    pub fn with_browser(mut self, open: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) -> Endpoints {
+        self.browser = Some(Browser(std::sync::Arc::new(open)));
+        self
+    }
+
+    /// A test's shorter wait for the browser to come back.
+    #[must_use]
+    pub fn with_sign_in_wait(mut self, wait: std::time::Duration) -> Endpoints {
+        self.sign_in_wait = Some(wait);
+        self
+    }
+
+    pub(crate) fn browser(&self) -> Option<&Browser> {
+        self.browser.as_ref()
+    }
+
+    pub(crate) fn sign_in_wait(&self) -> Option<std::time::Duration> {
+        self.sign_in_wait
     }
 }
 
@@ -535,12 +571,12 @@ impl Host for Cloudflare {
 }
 
 impl Approve for Cloudflare {
-    fn promote(&mut self, draft_id: &str) -> Result<(), PublishError> {
-        self.deploy(draft_id, "Made live from WebCraft")
+    fn promote(&mut self, draft_id: &str) -> Result<crate::Outcome, PublishError> {
+        self.deploy(draft_id, "Made live from WebCraft").map(|()| crate::Outcome::Live)
     }
 
-    fn restore(&mut self, version_id: &str) -> Result<(), PublishError> {
-        self.deploy(version_id, "Put back from WebCraft")
+    fn restore(&mut self, version_id: &str) -> Result<crate::Outcome, PublishError> {
+        self.deploy(version_id, "Put back from WebCraft").map(|()| crate::Outcome::Live)
     }
 
     fn set_up(&mut self) -> Result<(), PublishError> {

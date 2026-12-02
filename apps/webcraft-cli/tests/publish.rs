@@ -127,6 +127,21 @@ fn no_command_line_code_and_no_agent_tool_names_what_only_the_window_may_do() {
             "Request::SetUp",
             "set_up",
             "webcraft_publish::open(",
+            // n3xu5 (WC-16g): going live is asked for by the window and decided by an owner in their own browser. No command-line
+            // or agent path asks, looks at the request, signs in, opens a browser or keeps a token.
+            "golive",
+            "go_live",
+            "oidc",
+            "browser::",
+            "open_link",
+            "xdg-open",
+            "Request::SignIn",
+            "Request::Decision",
+            "Setup::N3xu5",
+            "Outcome::Asked",
+            "Decision::",
+            "keep_token",
+            "sign_in(",
         ] {
             assert!(!text.contains(word), "{path} names {word:?}");
         }
@@ -134,4 +149,35 @@ fn no_command_line_code_and_no_agent_tool_names_what_only_the_window_may_do() {
     // The MCP crate doesn't even depend on the publishing crate.
     let mcp = std::fs::read_to_string(root.join("crates/mcp/Cargo.toml")).expect("Cargo.toml");
     assert!(!mcp.contains("webcraft-publish"));
+}
+
+/// WC-16g: where n3xu5's sign-in, the browser and the request to go live are named, across the whole workspace's sources.
+#[test]
+fn the_browser_the_sign_in_and_the_request_to_go_live_are_named_only_where_they_belong() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    sources(&root.join("apps"), &mut files);
+    sources(&root.join("crates"), &mut files);
+    assert!(files.len() > 50);
+    let allowed = |path: &str, parts: &[&str]| parts.iter().any(|p| path.contains(p));
+    for (path, text) in &files {
+        let path = path.replace('\\', "/");
+        // Opening a browser: the publishing crate's own opener, and the one place the desktop app hands it an address.
+        if text.contains("browser::open") {
+            assert!(allowed(&path, &["crates/publish/src/", "apps/webcraft/src/desktop.rs"]), "{path} opens a browser");
+        }
+        if text.contains("xdg-open") || text.contains("explorer.exe") {
+            assert!(path.ends_with("crates/publish/src/browser.rs"), "{path} runs an opener");
+        }
+        // The sign-in and the request to go live: the publishing crate and the editor window's Publish area.
+        for word in ["Request::SignIn", "Request::Decision", "oidc::sign_in"] {
+            if text.contains(word) {
+                assert!(allowed(&path, &["crates/publish/src/", "crates/ui/src/publish.rs"]), "{path} names {word}");
+            }
+        }
+        // `POST golive` is written in one place.
+        if text.contains("\"/golive\"") {
+            assert!(path.ends_with("crates/publish/src/n3xu5.rs"), "{path} asks to go live");
+        }
+    }
 }

@@ -470,7 +470,7 @@ impl<S: Store> Host for FilesHost<S> {
 }
 
 impl<S: Store> Approve for FilesHost<S> {
-    fn promote(&mut self, draft_id: &str) -> Result<(), PublishError> {
+    fn promote(&mut self, draft_id: &str) -> Result<crate::Outcome, PublishError> {
         let noun = self.store.noun();
         let n = FilesHost::<S>::number(draft_id, noun)?;
         let mut index = self.read_index()?;
@@ -498,10 +498,10 @@ impl<S: Store> Approve for FilesHost<S> {
             entry.was_live = Some(now_rfc3339());
         }
         self.store.note(&format!("WebCraft: draft {n} is live"));
-        self.write_index(&index)
+        self.write_index(&index).map(|()| crate::Outcome::Live)
     }
 
-    fn restore(&mut self, version_id: &str) -> Result<(), PublishError> {
+    fn restore(&mut self, version_id: &str) -> Result<crate::Outcome, PublishError> {
         let n = FilesHost::<S>::number(version_id, self.store.noun())?;
         let mut index = self.read_index()?;
         self.mark()?;
@@ -516,6 +516,6 @@ impl<S: Store> Approve for FilesHost<S> {
         self.replace_live(&files, &mut index, &format!("put version {n} back"))?;
         index.live = Some(n);
         self.store.note(&format!("WebCraft: put version {n} back"));
-        self.write_index(&index)
+        self.write_index(&index).map(|()| crate::Outcome::Live)
     }
 }

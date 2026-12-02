@@ -217,13 +217,16 @@ fn a_draft_is_built_with_the_hosts_addresses_and_the_kept_shared_word() {
     assert!(!live.contains("data-review") && !live.contains("blue-door"), "the live build has no review layer and no word");
 
     // Going live is the confirmed button's: a request of its own.
-    assert!(matches!(perform(Request::Promote { host: host.clone(), draft: draft.id.clone() }, &store, None), Reply::Promoted));
+    assert!(matches!(
+        perform(Request::Promote { host: host.clone(), draft: draft.id.clone() }, &store, None),
+        Reply::Promoted(webcraft_publish::Outcome::Live)
+    ));
     assert_eq!(std::fs::read_to_string(dir.join("live/index.html")).expect("live"), live);
     let Reply::Versions(list) = perform(Request::Versions { host: host.clone() }, &store, None) else { panic!("versions") };
     assert!(list[0].live);
     let Reply::Notes { files, .. } = perform(Request::Notes { host: host.clone(), since: None }, &store, None) else { panic!("notes") };
     assert!(files.is_empty());
-    assert!(matches!(perform(Request::Restore { host, version: "1".into() }, &store, None), Reply::Restored));
+    assert!(matches!(perform(Request::Restore { host, version: "1".into() }, &store, None), Reply::Restored(webcraft_publish::Outcome::Live)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

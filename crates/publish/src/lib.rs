@@ -17,14 +17,17 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod api;
+pub mod browser;
 pub mod cloudflare;
 pub mod files;
 pub mod folder;
 pub mod forgejo;
 pub mod git;
 pub mod github;
+pub mod n3xu5;
 pub mod netlify;
 pub mod notes;
+pub mod oidc;
 pub mod s3;
 pub mod secrets;
 pub mod sftp;
@@ -111,18 +114,29 @@ pub struct NoteFile {
 pub struct PublishError {
     sentence: String,
     no_worker: bool,
+    sign_in: bool,
 }
 
 impl PublishError {
     /// An error from a sentence. Anything that might quote a request or a response goes through
     /// [`PublishError::clean`] instead.
     pub fn new(sentence: impl Into<String>) -> PublishError {
-        PublishError { sentence: sentence.into(), no_worker: false }
+        PublishError { sentence: sentence.into(), no_worker: false, sign_in: false }
     }
 
     /// The Cloudflare account has no Worker of the name yet: [`Approve::set_up`] makes one.
     pub fn no_worker(sentence: impl Into<String>) -> PublishError {
-        PublishError { sentence: sentence.into(), no_worker: true }
+        PublishError { sentence: sentence.into(), no_worker: true, sign_in: false }
+    }
+
+    /// The n3xu5 sign-in has ended or isn't there: the window offers to sign in again.
+    pub(crate) fn set_needs_sign_in(&mut self) {
+        self.sign_in = true;
+    }
+
+    /// Whether the person has to sign in to the host again (an n3xu5 token that ended).
+    pub fn needs_sign_in(&self) -> bool {
+        self.sign_in
     }
 
     /// Whether the host needs setting up first ([`Approve::set_up`]).
@@ -174,15 +188,51 @@ pub trait Host {
 /// What only a person, through the editor window's confirmed button, may do. The editor's confirmation names what goes
 /// live ("Make draft 4 of Chair Co. the live site?") before it calls these. No command line and no agent tool does.
 pub trait Approve: Host {
-    /// Makes the draft the live site, keeping the version it replaced.
-    fn promote(&mut self, draft_id: &str) -> Result<(), PublishError>;
-    /// Puts an earlier version back as the live site.
-    fn restore(&mut self, version_id: &str) -> Result<(), PublishError>;
+    /// Makes the draft the live site, keeping the version it replaced. A host whose own people make versions live (n3xu5) only
+    /// *asks*: the answer is [`Outcome::Asked`] and nothing has changed yet.
+    fn promote(&mut self, draft_id: &str) -> Result<Outcome, PublishError>;
+    /// Puts an earlier version back as the live site, or asks for it, as [`Approve::promote`] does.
+    fn restore(&mut self, version_id: &str) -> Result<Outcome, PublishError>;
+    /// Where a request for a version to go live stands ([`Outcome::Asked`]'s `request`). Only a host that asks has one.
+    fn decision(&mut self, _request: &str) -> Result<Decision, PublishError> {
+        Err(PublishError::new("This host makes a version live at once; it has no request to look at."))
+    }
     /// Makes what the host needs before the first draft, when [`PublishError::needs_set_up`] said so (a Cloudflare
     /// Worker that doesn't exist yet). It puts a placeholder page live, which is why it is the person's to confirm.
     fn set_up(&mut self) -> Result<(), PublishError> {
         Ok(())
     }
+}
+
+/// What [`Approve::promote`] and [`Approve::restore`] came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The version is the live site now.
+    Live,
+    /// The host made a request and changed nothing: a person with the right to make it live does that on the host's own page
+    /// (n3xu5, MEMBER-SITES §9). The window opens `approve` in the browser and looks at the request every few seconds
+    /// ([`Approve::decision`]).
+    Asked {
+        /// The page where an owner approves: an address on the host's own origin, built by WebCraft.
+        approve: String,
+        /// The request's number, for [`Approve::decision`].
+        request: String,
+    },
+}
+
+/// Where a request to make a version live stands on the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    /// Nobody has decided yet.
+    Pending,
+    /// An owner made it live.
+    Approved,
+    /// An owner said not yet.
+    Declined,
+    /// A newer request for the same site took its place.
+    Superseded,
+    /// Nobody decided in time.
+    Expired,
 }
 
 /// A host with everything, which only the window's confirmed button holds.

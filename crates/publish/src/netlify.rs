@@ -348,7 +348,7 @@ impl Host for Netlify {
 }
 
 impl Approve for Netlify {
-    fn promote(&mut self, draft_id: &str) -> Result<(), PublishError> {
+    fn promote(&mut self, draft_id: &str) -> Result<crate::Outcome, PublishError> {
         let d = self.deploy(draft_id)?;
         let Some(n) = d.plain() else {
             return Err(PublishError::new("That deploy isn't a draft WebCraft made, so WebCraft won't make it live."));
@@ -356,10 +356,10 @@ impl Approve for Netlify {
         if d.state != "ready" && d.state != "current" {
             return Err(PublishError::new(format!("Draft {n} isn't ready (Netlify says {:?}), so it can't be made live.", d.state)));
         }
-        self.restore_deploy(&d.id, "making the draft live")
+        self.restore_deploy(&d.id, "making the draft live").map(|()| crate::Outcome::Live)
     }
 
-    fn restore(&mut self, version_id: &str) -> Result<(), PublishError> {
+    fn restore(&mut self, version_id: &str) -> Result<crate::Outcome, PublishError> {
         let d = self.deploy(version_id)?;
         if d.review().is_some() || d.published.is_empty() {
             return Err(PublishError::new("That version was never live, so there is nothing to put back. Make the draft live instead."));
@@ -367,6 +367,6 @@ impl Approve for Netlify {
         if d.state != "ready" && d.state != "current" {
             return Err(PublishError::new(format!("That deploy isn't ready (Netlify says {:?}), so it can't be put back.", d.state)));
         }
-        self.restore_deploy(&d.id, "putting the version back")
+        self.restore_deploy(&d.id, "putting the version back").map(|()| crate::Outcome::Live)
     }
 }
