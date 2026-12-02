@@ -765,21 +765,23 @@ impl Css {
         let mut s = base_rules();
         let fonts: Vec<_> = site.fonts.iter().filter(|f| self.fonts.contains(&f.id)).collect();
         // The faces of the fonts in use, from the site's own folder, each written once.
-        let mut faces = BTreeSet::new();
+        let mut seen_faces = BTreeSet::new();
+        let mut faces = String::new();
         for font in &fonts {
             for file in &font.files {
-                if !faces.insert((&file.family, &file.src, file.weight, file.italic)) {
+                if !seen_faces.insert((&file.family, &file.src, file.weight, file.italic)) {
                     continue;
                 }
                 let format = webcraft_model::font_format(&file.src).unwrap_or("woff2");
                 let style = if file.italic { "italic" } else { "normal" };
                 let _ = write!(
-                    s,
+                    faces,
                     "\n@font-face {{\n  font-family: \"{}\";\n  src: url(\"{}\") format(\"{format}\");\n  font-weight: {};\n  font-style: {style};\n  font-display: swap;\n}}\n",
                     file.family, file.src, file.weight
                 );
             }
         }
+        s.push_str(&faces);
         let switch = webcraft_model::has_mode_switch(site);
         // The site's colours: what the browser draws the page with, then the page itself.
         // `light dark` only when a colour the page uses changes in dark mode: a dark value on an
@@ -858,6 +860,10 @@ impl Css {
             page: theme.0.clone(),
             text: theme.1.clone(),
             dark,
+            fonts: fonts.iter().map(|f| ir::FontIr { id: f.id.clone(), stack: f.css() }).collect(),
+            faces,
+            body_font: site.theme.font.clone(),
+            body_line_height: site.theme.line_height.map(|v| fmt_num(round_to(v, 1_000.0))),
         };
         (s, rules, self.declared, theming)
     }
