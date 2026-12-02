@@ -145,3 +145,12 @@ egui_glow = { git = "https://github.com/storytold/egui.git", rev = "6d518fc79968
 egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 eframe = { git = "https://github.com/storytold/egui.git", rev = "6d518fc799681571963842f95b55a6b68431b15a" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
+
+# Debug builds keep line tables for our own crates (a panic or backtrace still names the file and line) and no debug
+# info for dependencies. Full debug info made one worktree's build 46 to 70 GB, and session worktrees each build their
+# own, so the disk filled twice on 12-01 and 12-02. Nothing here uses a debugger that needs more.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
