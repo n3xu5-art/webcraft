@@ -98,6 +98,38 @@ pub fn video_error(host: VideoHost, id: &str, title: &str, poster: Option<&str>,
     })
 }
 
+/// The id of a YouTube video in what a person typed or pasted: the bare id, or an address of the video's page or player
+/// (`youtube.com/watch?v=ID`, `youtu.be/ID`, `youtube.com/embed/ID`, `/shorts/ID`, `/live/ID`, `/v/ID`, with or without
+/// `www.`, `m.` or `-nocookie`, and with or without `https://`). Nothing else is read: the address is only ever searched for
+/// an id, which [`video_id_ok`] judges, and never used itself, so what a person typed can't become the player's address.
+pub fn video_id_in(text: &str) -> Option<String> {
+    let text = text.trim();
+    if video_id_ok(VideoHost::YouTube, text).is_ok() {
+        return Some(text.to_owned());
+    }
+    let rest = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")).unwrap_or(text);
+    let (host, path) = rest.split_once('/')?;
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").or_else(|| host.strip_prefix("m.")).unwrap_or(&host);
+    let candidate = match host {
+        "youtu.be" => path.split(['?', '#', '/']).next(),
+        "youtube.com" | "youtube-nocookie.com" => {
+            let (first, after) = path.split_once('/').unwrap_or((path, ""));
+            if matches!(first, "embed" | "shorts" | "live" | "v") {
+                after.split(['?', '#', '/']).next()
+            } else if first.starts_with("watch") {
+                let query = first.split_once('?').map_or_else(|| path.split_once('?').map_or("", |(_, q)| q), |(_, q)| q);
+                let query = query.split('#').next().unwrap_or_default();
+                query.split('&').find_map(|pair| pair.strip_prefix("v="))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }?;
+    video_id_ok(VideoHost::YouTube, candidate).ok().map(|()| candidate.to_owned())
+}
+
 /// The player's address: fixed text and the validated `id`, never a string a person typed whole. `None` for an id
 /// [`video_id_ok`] refuses.
 pub fn embed_url(host: VideoHost, id: &str) -> Option<String> {

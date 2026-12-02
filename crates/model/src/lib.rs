@@ -49,7 +49,7 @@ pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, ma
 
 pub use video::{
     MAX_POSTER_BYTES, MAX_VIDEO_TITLE_CHARS, VideoError, VideoHost, VideoLoad, YOUTUBE_ID_LEN, embed_url, page_third_party_count, poster_ok,
-    third_party_count, video_error, video_id_ok, video_ok, video_title_ok, watch_url,
+    third_party_count, video_error, video_id_in, video_id_ok, video_ok, video_title_ok, watch_url,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
