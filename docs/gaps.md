@@ -3145,25 +3145,82 @@ in order.
 **Done when:** `cargo xtask ci` passes; the reviewer, in the real editor, sets a heading in a
 condensed font, bold, upper case, spaced 0.08 em, exports, and compares it in a browser.
 
-### WC-15c: type in the Tailwind output and the importer · Sonnet (the importer's side reviewed by the strongest model)
+### WC-15c: type in the Tailwind output and the importer · Sonnet (the importer's side reviewed line by line by the strongest model)
 
-**May change:** `crates/export/src/tailwind.rs` and its tests and goldens; `crates/import/` and
-its tests. Needs WC-15a.
+Type (`docs/design.md` §13, built in WC-15a) reaches the plain export but not the Tailwind output, where every font
+declaration falls back to an arbitrary property and is reported in `Unmapped`, and the importer reads none of it, so
+a site with type doesn't come back from its own HTML. This closes both.
 
-1. **Tailwind out:** fonts in `@theme` as `--font-<id>` and used as `font-<id>`; weights 100–900
-   by Tailwind's names (`font-thin` … `font-black`), others `font-[650]`; `leading-[1.6]`,
-   `tracking-[0.12em]`, `uppercase`, `lowercase`, `capitalize`, `normal-case`. Check each against
-   Tailwind 4's own build in the existing real check, not from memory.
-2. **Importer in:** `font-family` as `var(--x)` naming a `:root` font stack, or a literal stack
-   (made a font, named after its first family, reused when identical; a stack not ending in a
-   generic gets `sans-serif` and is reported); `font-weight` (numbers, `normal`, `bold`);
-   `line-height` unitless (others reported); `letter-spacing` in `em` (`px` converted by the
-   element's font size, others reported); `text-transform`. `:root` properties holding a font
-   stack become fonts. The round-trip property test generates the new fields.
-3. **Tailwind in:** the classes of item 1 read back.
+**Before you start:**
+- Re-read the queue row, and claim it if no one has.
+- Read `docs/design.md` §11.3 (Tailwind) and §13 (type) in full, `crates/export/src/tailwind.rs` (the one table, both
+  ways), `crates/import/src/sheet.rs` (how `:root` colours become tokens) and `page.rs` (how declarations become a
+  `Style`), and `crates/model/src/font.rs`. Where this brief and the design differ, the design wins; say where in
+  the commit.
+- Never use `git stash`; set work aside as a commit on your branch. Check `df -h /` before a long build or the real
+  Tailwind build; under 15G free, clean your own worktree's `target/` only.
 
-**Done when:** `cargo xtask ci` passes; the round trip holds; Tailwind's real build of the test
-site with type has equal computed styles in headless Chromium, as WC-12d checked.
+**May change:** `crates/export/src/tailwind.rs` and the Tailwind output's base CSS, their tests and goldens;
+`crates/import/` and its tests; the round-trip property test. Not the model, the plain export or the editor.
+
+**Decided here:**
+- **Tailwind out, fonts:** each font the site uses goes in `@theme` as `--font-<id>: "Family", "Other", generic;`
+  (the same stack the plain export writes) and is used as `font-<id>`. An id Tailwind also reads as a weight
+  (`thin`, `extralight`, `light`, `normal`, `medium`, `semibold`, `bold`, `extrabold`, `black`) is written
+  `font-(family-name:--font-<id>)`, which only means a family, as `ambiguous` does for colours. Tailwind's own
+  `sans`, `serif` and `mono` are families too, so a site font with one of those ids simply replaces Tailwind's.
+  The theme's body font and line height go in the Tailwind output's base `body` rule as
+  `font-family: var(--font-<id>)` and `line-height`. `@font-face` rules are written as the plain export writes them.
+- **Tailwind out, the rest:** weights 100, 200, … 900 by Tailwind's names (`font-thin` … `font-black`), any other
+  `font-[650]`; line height always `leading-[1.6]` (Tailwind 4's `leading-6` is a multiple of the spacing step, not
+  of the font size, so it never means a WebCraft line height); letter spacing `tracking-[0.12em]` and, negative,
+  `tracking-[-0.02em]`; case `uppercase`, `lowercase`, `capitalize`, and `normal-case` for `asWritten`. None of
+  these is reported in `Unmapped` any more.
+- **Every class is proven by Tailwind's own build,** not from memory: add type (two fonts, one with a weight id, a
+  weight of 650, a negative letter spacing, each case, a theme body font and line height) to the site of the
+  `#[ignore]`d real-build test, and its computed styles in headless Chromium must equal the plain export's, as
+  WC-12d checks. If Tailwind 4 reads a class otherwise, change the table, not the test.
+- **Importer, plain CSS in:**
+  - a `:root` custom property whose value is a font stack (families, then a generic) becomes a font with that id;
+  - `font-family: var(--x)` naming such a font sets `font`; a literal stack becomes a font named after its first
+    family (its id from that name by the page-name rule, made unique), reused when an identical stack is seen again;
+    a stack that doesn't end in a generic gets `sans-serif` and the report says so; a family the model refuses
+    (§13's rule) is reported and the declaration dropped;
+  - `font-weight`: numbers 1–1000, `normal` (400) and `bold` (700); `lighter`, `bolder` and the rest are reported;
+  - `line-height`: unitless numbers only; `px`, `%`, `em` and `normal` are reported;
+  - `letter-spacing`: `em` as it is; `px` divided by the element's computed font size (as `read_font_size`
+    gives it, 16 px when none is set), rounded to 4 places; anything else, or out of −1 to 1, reported;
+  - `text-transform`: `none`, `uppercase`, `lowercase`, `capitalize`; others reported;
+  - the `body` rule's `font-family` and `line-height` set the theme's;
+  - `@font-face` with a `src: url(...)` that is a path in the site's folder by §13's rule (`.woff2`, `.woff`,
+    `.ttf`, `.otf`) becomes a face of the font whose families include its `font-family`; any other `@font-face`
+    (a service's address, a `local()`, a family no font lists) is reported and not kept. The importer never
+    fetches anything.
+  - Nothing is ever silently dropped: each refusal is one line of the import report.
+- **Importer, Tailwind in:** `@theme`'s `--font-*` become fonts as `:root`'s do, and the classes above come back
+  through `declarations`, so the one table stays the one place both directions live.
+- **The round trip:** the property test generates fonts, the five text properties and the theme's two, and a site
+  exported (plain and Tailwind) and imported again is equal to the one written.
+
+1. The Tailwind table's rows, both directions, with their unit tests.
+2. The `@theme` fonts, the base `body` rule and `@font-face` in the Tailwind output; goldens re-blessed and read.
+3. The importer: `:root` fonts, the five properties, the theme, `@font-face`; `@theme` fonts for Tailwind input.
+4. The round-trip property test with type.
+5. The real build: add type to its site and run it (`WEBCRAFT_BUILD_TARGETS=1 cargo test -p webcraft-export --test
+   tailwind -- --ignored`), which installs Tailwind with npm as it already does; nothing else contacts the network.
+
+**Don't:**
+- change the model, the plain export, the preview or the editor;
+- write `font-<id>` for an id Tailwind reads as a weight, or a named `leading-*`;
+- fetch a font, or keep an `@font-face` whose `src` isn't a path in the site's folder;
+- add a dependency.
+
+**Done when:**
+- `cargo xtask ci` passes, and the round trip holds with type.
+- The real Tailwind build of the test site with type has equal computed styles in headless Chromium (say in the
+  queue row that it ran, and on which Tailwind version).
+- The Blueprint preset exported with Tailwind reports nothing in `Unmapped` for type, and imports back equal.
+- The reviewer has read the importer's side line by line.
 
 ### WC-15d: the Blueprint preset uses type · any · after WC-15a · **done** with WC-15a (fonts with their files, type, the switch saving under `blueprint:theme`; `just preset-fonts` fetches the font files)
 
