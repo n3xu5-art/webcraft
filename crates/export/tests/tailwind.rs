@@ -15,10 +15,72 @@ use webcraft_export::ir::ClassRules;
 use webcraft_export::tailwind::{self, Styles, declarations, fold, restyle, split_variant, utilities, variant_width};
 use webcraft_export::targets::{Target, export_styled};
 use webcraft_export::{OutFile, export, site_ir, write_styled_to};
-use webcraft_model::{Align, Breakpoint, Direction, Element, Grid, Layout, Length, Overrides, Paint, Site, Stack, Style, Tag, Track};
+use webcraft_model::{Align, Breakpoint, Case, Direction, Element, Grid, Layout, Length, Overrides, Paint, Site, Stack, Style, Tag, Track};
 
 mod common;
 use common::{build_sites, files_under, have, hostile_site, paths, run, slice, themed_site, wanted};
+
+/// A site that sets type: two fonts (one with an id Tailwind also reads as a weight, one with a face of its own folder), a
+/// theme body font and line height, and every text property in each of its forms: weights by name and 650, line heights,
+/// letter spacings and each case. No negative letter spacing: the plain export refuses one (`style::number`).
+fn type_site() -> Site {
+    use webcraft_model::{Colour, FontFile, Theme};
+    let font = |id: &str, families: &[&str], generic, files| webcraft_model::Font {
+        id: id.into(),
+        name: id.into(),
+        families: families.iter().map(|f| (*f).to_owned()).collect(),
+        generic,
+        files,
+    };
+    let face = FontFile { family: "Barlow Condensed".into(), src: "fonts/BarlowCondensed-700.woff2".into(), weight: 700, italic: false };
+    let styled = |tag, text: &str, f: &dyn Fn(&mut Style)| {
+        let mut el = Element::new(tag, "").with_text(text);
+        f(&mut el.style);
+        el
+    };
+    let body = vec![
+        styled(Tag::Heading(1), "Head", &|s| {
+            s.font = Some("head".into());
+            s.weight = Some(650);
+            s.case = Some(Case::Upper);
+            s.letter_spacing = Some(0.08);
+            s.line_height = Some(1.05);
+        }),
+        styled(Tag::P, "Bold family", &|s| {
+            s.font = Some("bold".into());
+            s.weight = Some(300);
+            s.line_height = Some(1.6);
+            s.case = Some(Case::Capitalize);
+        }),
+        styled(Tag::P, "Lower", &|s| {
+            s.weight = Some(900);
+            s.case = Some(Case::Lower);
+            s.letter_spacing = Some(0.02);
+        }),
+        styled(Tag::Heading(3), "As written", &|s| {
+            s.weight = Some(400);
+            s.case = Some(Case::AsWritten);
+            s.letter_spacing = Some(0.0);
+        }),
+        styled(Tag::P, "Thin", &|s| s.weight = Some(100)),
+        styled(Tag::P, "Medium", &|s| s.weight = Some(500)),
+        styled(Tag::P, "Extra", &|s| {
+            s.weight = Some(800);
+            s.line_height = Some(1.0);
+        }),
+        styled(Tag::P, "Mono", &|s| s.font = Some("mono".into())),
+    ];
+    let mut site = common::site(vec![common::page("index", "Home", body)]);
+    site.fonts = vec![
+        font("head", &["Barlow Condensed", "Arial Narrow"], webcraft_model::Generic::SansSerif, vec![face]),
+        font("bold", &["Georgia"], webcraft_model::Generic::Serif, Vec::new()),
+        font("mono", &["IBM Plex Mono"], webcraft_model::Generic::UiMonospace, Vec::new()),
+        font("body", &["Barlow"], webcraft_model::Generic::SystemUi, Vec::new()),
+    ];
+    site.theme = Theme { font: Some("body".into()), line_height: Some(1.4), ..Theme::default() };
+    let _ = Colour::WHITE;
+    site
+}
 
 fn golden_folder(target: Target) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/tailwind").join(target.id())
@@ -118,10 +180,70 @@ const ROWS: &[(&str, &str, &[&str])] = &[
     ("background-color", "var(--center)", &["bg-(color:--color-center)"]),
     ("font-size", "1.5rem", &["text-[1.5rem]"]),
     ("font-size", "2.5rem", &["text-[2.5rem]"]),
+    ("font-family", "var(--head)", &["font-head"]),
+    ("font-family", "var(--body-text)", &["font-body-text"]),
+    // An id Tailwind also reads as a weight, a number or another `font-*` utility only means a family this way.
+    ("font-family", "var(--bold)", &["font-(family-name:--font-bold)"]),
+    ("font-family", "var(--thin)", &["font-(family-name:--font-thin)"]),
+    ("font-family", "var(--extralight)", &["font-(family-name:--font-extralight)"]),
+    ("font-family", "var(--light)", &["font-(family-name:--font-light)"]),
+    ("font-family", "var(--normal)", &["font-(family-name:--font-normal)"]),
+    ("font-family", "var(--medium)", &["font-(family-name:--font-medium)"]),
+    ("font-family", "var(--semibold)", &["font-(family-name:--font-semibold)"]),
+    ("font-family", "var(--extrabold)", &["font-(family-name:--font-extrabold)"]),
+    ("font-family", "var(--black)", &["font-(family-name:--font-black)"]),
+    ("font-family", "var(--7seg)", &["font-(family-name:--font-7seg)"]),
+    ("font-family", "var(--stretch-wide)", &["font-(family-name:--font-stretch-wide)"]),
+    // Tailwind's own `sans`, `serif` and `mono` are families, so a site font with one of those ids replaces them.
+    ("font-family", "var(--mono)", &["font-mono"]),
+    ("font-weight", "100", &["font-thin"]),
+    ("font-weight", "200", &["font-extralight"]),
+    ("font-weight", "300", &["font-light"]),
+    ("font-weight", "400", &["font-normal"]),
+    ("font-weight", "500", &["font-medium"]),
+    ("font-weight", "600", &["font-semibold"]),
+    ("font-weight", "700", &["font-bold"]),
+    ("font-weight", "800", &["font-extrabold"]),
+    ("font-weight", "900", &["font-black"]),
+    ("font-weight", "650", &["font-[650]"]),
+    ("font-weight", "1", &["font-[1]"]),
+    ("font-weight", "1000", &["font-[1000]"]),
+    ("line-height", "1.6", &["leading-[1.6]"]),
+    ("line-height", "1", &["leading-[1]"]),
+    ("line-height", "0.5", &["leading-[0.5]"]),
+    ("line-height", "10", &["leading-[10]"]),
+    ("letter-spacing", "0.12em", &["tracking-[0.12em]"]),
+    ("letter-spacing", "-0.02em", &["tracking-[-0.02em]"]),
+    ("letter-spacing", "0em", &["tracking-[0em]"]),
+    ("text-transform", "uppercase", &["uppercase"]),
+    ("text-transform", "lowercase", &["lowercase"]),
+    ("text-transform", "capitalize", &["capitalize"]),
+    ("text-transform", "none", &["normal-case"]),
 ];
 
 fn is_token(id: &str) -> bool {
     ["brand", "lg", "center", "page"].contains(&id)
+}
+
+fn is_font(id: &str) -> bool {
+    [
+        "head",
+        "body-text",
+        "bold",
+        "thin",
+        "extralight",
+        "light",
+        "normal",
+        "medium",
+        "semibold",
+        "extrabold",
+        "black",
+        "7seg",
+        "stretch-wide",
+        "mono",
+        "plex",
+    ]
+    .contains(&id)
 }
 
 #[test]
@@ -138,6 +260,20 @@ fn what_is_not_in_the_table_has_no_utility() {
         ("gap", "1em"),
         ("width", "50%"),
         ("font-size", "24px"),
+        ("font-family", "\"Barlow\", sans-serif"),
+        ("font-family", "var(--Head)"),
+        ("font-weight", "bold"),
+        ("font-weight", "0"),
+        ("font-weight", "1001"),
+        ("font-weight", "0700"),
+        ("line-height", "24px"),
+        ("line-height", "150%"),
+        ("line-height", "normal"),
+        ("line-height", "-1"),
+        ("letter-spacing", "2px"),
+        ("letter-spacing", "normal"),
+        ("letter-spacing", "--1em"),
+        ("text-transform", "full-width"),
         ("color", "red"),
         ("flex", "1"),
         ("justify-content", "space-around"),
@@ -158,8 +294,8 @@ fn flex_one_is_not_flex_one_one_zero() {
     // `flex-1` is `flex: 1 1 0%`, which differs from `1 1 0` when the container's size isn't known: the
     // table never writes it and never reads it as `1 1 0`.
     assert_eq!(utilities("flex", "1 1 0"), Some(vec!["flex-[1_1_0]".to_owned()]));
-    assert_eq!(declarations("flex-1", &is_token), None);
-    assert_eq!(declarations("flex-[1_1_0]", &is_token), Some(vec![("flex".to_owned(), "1 1 0".to_owned())]));
+    assert_eq!(declarations("flex-1", &is_token, &is_font), None);
+    assert_eq!(declarations("flex-[1_1_0]", &is_token, &is_font), Some(vec![("flex".to_owned(), "1 1 0".to_owned())]));
 }
 
 #[test]
@@ -167,7 +303,7 @@ fn utilities_read_back_as_the_declarations_they_mean() {
     for (property, value, classes) in ROWS {
         let mut read = Vec::new();
         for class in *classes {
-            read.extend(declarations(class, &is_token).unwrap_or_else(|| panic!("{class} is not read")));
+            read.extend(declarations(class, &is_token, &is_font).unwrap_or_else(|| panic!("{class} is not read")));
         }
         assert_eq!(fold(read), vec![((*property).to_owned(), (*value).to_owned())], "{property}: {value} through {classes:?}");
     }
@@ -175,7 +311,7 @@ fn utilities_read_back_as_the_declarations_they_mean() {
 
 #[test]
 fn hand_written_utilities_read_as_what_they_mean() {
-    let read = |class: &str| declarations(class, &is_token);
+    let read = |class: &str| declarations(class, &is_token, &is_font);
     let one = |p: &str, v: &str| Some(vec![(p.to_owned(), v.to_owned())]);
     assert_eq!(read("gap-3"), one("gap", "12px"));
     assert_eq!(read("gap-2.5"), one("gap", "10px"));
@@ -185,10 +321,56 @@ fn hand_written_utilities_read_as_what_they_mean() {
     assert_eq!(read("justify-center"), one("justify-content", "center"));
     assert_eq!(read("bg-brand"), one("background-color", "var(--brand)"));
     assert_eq!(read("bg-[#ABCDEF]"), one("background-color", "#ABCDEF"));
+    assert_eq!(read("font-head"), one("font-family", "var(--head)"));
+    assert_eq!(read("font-mono"), one("font-family", "var(--mono)"));
+    assert_eq!(read("font-(family-name:--font-bold)"), one("font-family", "var(--bold)"));
+    assert_eq!(read("font-semibold"), one("font-weight", "600"));
+    assert_eq!(read("font-[650]"), one("font-weight", "650"));
+    assert_eq!(read("leading-[1.6]"), one("line-height", "1.6"));
+    assert_eq!(read("tracking-[-0.02em]"), one("letter-spacing", "-0.02em"));
+    assert_eq!(read("normal-case"), one("text-transform", "none"));
+    // A site font called like a weight is only a family through the explicit form: `font-bold` is the weight.
+    assert_eq!(read("font-bold"), one("font-weight", "700"));
+    assert_eq!(read("font-(family-name:--font-plex)"), one("font-family", "var(--plex)"));
+    assert_eq!(read("font-plex"), one("font-family", "var(--plex)"));
     // What it doesn't know: named sizes, other units, other colours, other variants' words.
-    for class in
-        ["text-lg", "text-2xl", "w-1/2", "p-[1em]", "bg-red-500", "bg-nobody", "gap-x-2", "grid-cols-101", "flex-1", "hidden", "m-4", "shadow"]
-    {
+    for class in [
+        "text-lg",
+        "text-2xl",
+        "w-1/2",
+        "p-[1em]",
+        "bg-red-500",
+        "bg-nobody",
+        "gap-x-2",
+        "grid-cols-101",
+        "flex-1",
+        "hidden",
+        "m-4",
+        "shadow",
+        // Type: a named line height is a multiple of the spacing step, a tracking name is Tailwind's own em, and a font that
+        // isn't the site's is no font of WebCraft's.
+        "leading-6",
+        "leading-tight",
+        "leading-[24px]",
+        "leading-[0.5em]",
+        "tracking-wide",
+        "tracking-[2px]",
+        "tracking-[em]",
+        "font-sans",
+        "font-serif",
+        "font-nobody",
+        "font-[0]",
+        "font-[1001]",
+        "font-[0700]",
+        "font-[bold]",
+        "font-(family-name:--font-nobody)",
+        "font-stretch-condensed",
+        "font-(family-name:--other)",
+        "font-[family-name:Arial]",
+        "truncate",
+        "italic",
+        "not-italic",
+    ] {
         assert_eq!(read(class), None, "{class}");
     }
 }
@@ -256,8 +438,28 @@ fn decorated() -> impl Strategy<Value = Element> {
         select(vec!["#1d2a3a", "#ffffff", "#12345680"]).prop_map(|h| Some(Paint::Colour(webcraft_model::Colour::parse(h).expect("a colour")))),
         select(vec!["brand", "lg", "center"]).prop_map(|id| Some(Paint::Token(id.to_owned()))),
     ];
-    let style = (paint.clone(), paint, prop::option::of(select(vec![12.0, 16.0, 18.0, 24.0, 40.0])))
-        .prop_map(|(background, color, font_size)| Style { background, color, font_size, ..Default::default() });
+    let text = (
+        prop::option::of(select(vec!["head", "bold", "mono"])),
+        prop::option::of(select(vec![100u16, 400, 650, 700, 900, 1000, 1])),
+        prop::option::of(select(vec![1.0, 1.6, 0.5, 1.25])),
+        prop::option::of(
+            // Never negative: the plain export refuses a negative letter spacing (`style::number`), see the WC-15c commit.
+            select(vec![0.12, 0.02, 0.0, 1.0]),
+        ),
+        prop::option::of(select(vec![Case::AsWritten, Case::Upper, Case::Lower, Case::Capitalize])),
+    );
+    let style = (paint.clone(), paint, prop::option::of(select(vec![12.0, 16.0, 18.0, 24.0, 40.0])), text).prop_map(
+        |(background, color, font_size, (font, weight, line_height, letter_spacing, case))| Style {
+            background,
+            color,
+            font_size,
+            font: font.map(str::to_owned),
+            weight,
+            line_height,
+            letter_spacing,
+            case,
+        },
+    );
     (stack_layout(), length(), length(), style, prop::option::of((prop::option::of(stack_layout()), prop::option::of(length())))).prop_map(
         |(layout, width, height, style, over)| {
             let mut el = Element::new(Tag::Div, "");
@@ -277,6 +479,15 @@ fn token_site(children: Vec<Element>) -> Site {
     let mut site =
         common::site(vec![common::page("index", "Home", vec![Element::new(Tag::Div, "Holder").with_layout(Layout::Flow).with_children(children)])]);
     site.breakpoints = vec![Breakpoint { id: "wide".into(), min_width: 768.0 }];
+    for id in ["head", "bold", "mono"] {
+        site.fonts.push(webcraft_model::Font {
+            id: id.into(),
+            name: id.into(),
+            families: vec!["Barlow Condensed".into()],
+            generic: webcraft_model::Generic::SansSerif,
+            files: Vec::new(),
+        });
+    }
     for id in ["brand", "lg", "center"] {
         site.tokens.push(webcraft_model::Token {
             id: id.into(),
@@ -300,7 +511,7 @@ fn identity(site: &Site) -> Result<usize, TestCaseError> {
                     utilities(property, value).ok_or_else(|| TestCaseError::fail(format!("{class}: no utility for `{property}: {value}`")))?;
                 let mut read = Vec::new();
                 for c in &classes {
-                    read.extend(declarations(c, &is_token).ok_or_else(|| TestCaseError::fail(format!("{c} is not read")))?);
+                    read.extend(declarations(c, &is_token, &is_font).ok_or_else(|| TestCaseError::fail(format!("{c} is not read")))?);
                 }
                 prop_assert_eq!(fold(read), vec![(property.clone(), value.clone())], "{} via {:?}", class, classes);
                 seen += 1;
@@ -348,7 +559,7 @@ fn without_classes(html: &str) -> String {
 
 #[test]
 fn only_the_class_attributes_change() {
-    for site in [slice::slice_site(), hostile_site(), themed_site()] {
+    for site in [slice::slice_site(), hostile_site(), themed_site(), type_site()] {
         let plain = export(&site).expect("exports");
         let tw = tailwind_files(&site, Target::Html);
         for f in plain.iter().filter(|f| f.path.ends_with(".html")) {
@@ -387,6 +598,49 @@ fn the_input_has_the_theme_the_dark_values_and_the_base_rules_after_preflight() 
     assert!(base.contains("background-color: var(--color-page);\n    color: var(--color-text);"), "{base}");
     // Preflight comes first, because the import is first, and the base layer is the same layer.
     assert!(css.find("@import").expect("import") < css.find("@layer base").expect("layer"));
+}
+
+#[test]
+fn fonts_are_in_the_theme_and_the_body_rule_and_faces_follow_the_theme() {
+    let files = tailwind_files(&type_site(), Target::Html);
+    let css = contents(&files, "tailwind.css");
+    let theme = css.split_once("@theme {").expect("a theme").1.split_once("\n}\n").expect("closed").0;
+    for want in [
+        "--font-head: \"Barlow Condensed\", \"Arial Narrow\", sans-serif;",
+        "--font-bold: \"Georgia\", serif;",
+        "--font-mono: \"IBM Plex Mono\", ui-monospace;",
+        "--font-body: \"Barlow\", system-ui;",
+    ] {
+        assert!(theme.contains(want), "{want} in the theme:\n{css}");
+    }
+    // The face is written as the plain export writes it, once, outside the theme.
+    let plain = contents(&export(&type_site()).expect("exports"), "style.css").to_owned();
+    let face = plain.split_once("@font-face").expect("a face").1.split_once("}\n").expect("closed").0;
+    assert!(css.contains(&format!("@font-face{face}}}\n")), "{css}");
+    assert_eq!(css.matches("@font-face").count(), 1, "{css}");
+    assert!(css.contains("color: #1a1a1a;\n    font-family: var(--font-body);\n    line-height: 1.4;\n  }"), "{css}");
+    // Nothing of type is reported: every declaration has its utility.
+    let (_, unmapped) = export_styled(&type_site(), Target::Html, Styles::Tailwind).expect("exports");
+    assert_eq!(unmapped, Vec::new());
+    let page = contents(&files, "index.html");
+    for class in [
+        "font-head font-[650] leading-[1.05] tracking-[0.08em] uppercase",
+        "font-(family-name:--font-bold) font-light leading-[1.6] capitalize",
+        "font-black tracking-[0.02em] lowercase",
+        "font-normal tracking-[0em] normal-case",
+        "font-thin",
+        "font-medium",
+        "font-extrabold leading-[1]",
+        "font-mono",
+    ] {
+        assert!(page.contains(&format!("class=\"{class}\"")), "{class} in\n{page}");
+    }
+}
+
+#[test]
+fn a_site_without_type_writes_no_fonts_into_its_input() {
+    let css = contents(&tailwind_files(&themed_site(), Target::Html), "tailwind.css").to_owned();
+    assert!(!css.contains("--font-") && !css.contains("@font-face"), "{css}");
 }
 
 #[test]
@@ -503,7 +757,13 @@ fn checked_sites() -> Vec<(&'static str, Site)> {
     hostile_dark.tokens.clone_from(&themed.tokens);
     hostile_dark.theme = themed.theme.clone();
     let [slice_site, _] = build_sites();
-    vec![("test site", slice_site), ("hostile site", hostile_site()), ("hostile site, dark colours", hostile_dark), ("themed site", themed)]
+    vec![
+        ("test site", slice_site),
+        ("hostile site", hostile_site()),
+        ("hostile site, dark colours", hostile_dark),
+        ("themed site", themed),
+        ("site with type", type_site()),
+    ]
 }
 
 /// The widths a site is looked at: the narrowest, and each breakpoint and the width just under it.
@@ -551,6 +811,7 @@ const PROPERTIES: &[&str] = &[
     "box-sizing",
     "line-height",
     "font-family",
+    "text-transform",
 ];
 
 /// What Tailwind's preflight resets and the base layer puts back, compared too.

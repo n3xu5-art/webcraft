@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::same::normalised;
+use common::same::{TypeCount, normalised};
 use common::sites::site;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
@@ -39,7 +39,9 @@ fn a_site_exported_with_utility_classes_reads_back_as_the_same_site() {
     on_big_stack(|| {
         let mut runner = TestRunner::new(ProptestConfig::default());
         let (elements, classes, tokens) = (std::cell::Cell::new(0usize), std::cell::Cell::new(0usize), std::cell::Cell::new(0usize));
+        let counted = std::cell::RefCell::new(TypeCount::default());
         let result = runner.run(&site(), |site| {
+            counted.borrow_mut().add(&site);
             let (pages, css) = tailwind_files(&site);
             tokens.set(tokens.get() + site.tokens.len());
             classes.set(classes.get() + pages.iter().map(|(_, html)| html.matches(" class=\"").count()).sum::<usize>());
@@ -54,6 +56,7 @@ fn a_site_exported_with_utility_classes_reads_back_as_the_same_site() {
         }
         eprintln!("{} cases: {} classed elements, {} tokens", elements.get(), classes.get(), tokens.get());
         assert!(classes.get() > 1000 && tokens.get() > 100, "the generator makes too little");
+        counted.borrow().assert_enough();
     });
 }
 
@@ -155,7 +158,7 @@ fn a_tailwind_input_gives_colours_breakpoints_and_dark_values() {
     assert_eq!(el.style.color, Some(Paint::Token("lg".into())));
     assert_eq!(el.at.len(), 2);
     // What the input has that WebCraft doesn't read is said, once.
-    assert!(mentions(&report, "`--font-sans: x` in the theme", "colours and breakpoints"), "{:?}", report.items);
+    assert!(mentions(&report, "`--font-sans: x` in the theme", "ends in a generic family"), "{:?}", report.items);
     assert_eq!(report.items.len(), 1, "{:?}", report.items);
 }
 

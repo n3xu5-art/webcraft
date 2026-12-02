@@ -4,9 +4,53 @@
 use proptest::prelude::*;
 use proptest::sample::select;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Colour, Direction, Element, Grid, Href, Layout, Length, Overrides, Page, Paint, Scope, Site, Stack, Style, Tag, Theme,
-    Token, Track, paints,
+    Align, Alt, Breakpoint, Case, Colour, Direction, Element, Font, FontFile, Generic, Grid, Href, Layout, Length, Overrides, Page, Paint, Scope,
+    Site, Stack, Style, Tag, Theme, Token, Track, paints,
 };
+
+/// The ids of the fonts every generated site has (and keeps, when the page or an element uses them). `bold` and
+/// `thin` are Tailwind's words for weights, so `font-<id>` could mean two things: they are written the other way.
+const FONT_IDS: [&str; 5] = ["head", "body", "mono", "bold", "thin"];
+
+/// The families each font may list, apart from the others' so a face is of one font only (the importer gives a face
+/// to the first font that lists its family).
+const FAMILIES: [&[&str]; 5] = [&["Barlow Condensed", "Arial Narrow"], &["Barlow"], &["IBM Plex Mono"], &["Georgia"], &["Inter", "Helvetica Neue"]];
+
+fn font_def(index: usize) -> impl Strategy<Value = Font> {
+    let pool: Vec<&'static str> = FAMILIES.get(index).copied().unwrap_or_default().to_vec();
+    let len = pool.len();
+    let generic = select(vec![Generic::SansSerif, Generic::Serif, Generic::Monospace, Generic::SystemUi, Generic::UiMonospace]);
+    let families = prop::sample::subsequence(pool, 0..=len);
+    // Per family: no face, or one or two (a weight and whether it is italic).
+    let faces = prop::collection::vec(prop::sample::subsequence(vec![(400u16, false), (700, false), (400, true)], 0..=2), len..=len);
+    (families, generic, faces).prop_map(move |(families, generic, faces)| {
+        let id = FONT_IDS.get(index).copied().unwrap_or("head");
+        let mut files = Vec::new();
+        for family in &families {
+            let at = FAMILIES.get(index).and_then(|p| p.iter().position(|f| f == family)).unwrap_or(0);
+            for (weight, italic) in faces.get(at).cloned().unwrap_or_default() {
+                let stem: String = family.chars().filter(char::is_ascii_alphanumeric).collect();
+                let src = format!("fonts/{stem}-{weight}{}.woff2", if italic { "i" } else { "" });
+                files.push(FontFile { family: (*family).to_owned(), src, weight, italic });
+            }
+        }
+        Font { id: id.to_owned(), name: id.to_owned(), families: families.into_iter().map(str::to_owned).collect(), generic, files }
+    })
+}
+
+/// The type of one element: a font of the site, a weight, a line height, a letter spacing (never negative: the plain
+/// export refuses one) and a case, each or none.
+type TypeStyle = (Option<String>, Option<u16>, Option<f64>, Option<f64>, Option<Case>);
+
+fn type_style() -> impl Strategy<Value = TypeStyle> {
+    (
+        prop::option::of(select(FONT_IDS.to_vec()).prop_map(str::to_owned)),
+        prop::option::of(select(vec![1u16, 100, 300, 400, 500, 650, 700, 900, 1000])),
+        prop::option::of(select(vec![0.5, 1.0, 1.05, 1.6, 10.0])),
+        prop::option::of(select(vec![0.0, 0.02, 0.08, 0.12, 1.0])),
+        prop::option::of(select(vec![Case::AsWritten, Case::Upper, Case::Lower, Case::Capitalize])),
+    )
+}
 
 const TEXT: &str = "[A-Za-z0-9&<>\"'.,;é]{1,8}( [A-Za-z0-9&<>\"'.,;é]{1,8}){0,3}";
 const BREAKPOINTS: [f64; 8] = [320.0, 480.0, 600.0, 768.0, 900.0, 1024.0, 1280.0, 1440.5];
@@ -52,8 +96,18 @@ fn layout() -> impl Strategy<Value = Layout> {
 /// An element of `tag` with random layout, sizes, styling and breakpoint overrides.
 fn decorated(tag: Tag, text: Option<String>, tokens: Vec<String>, bps: Vec<String>) -> impl Strategy<Value = Element> {
     let p = || paint(tokens.clone());
-    let style = (prop::option::of(p()), prop::option::of(p()), prop::option::of((8u32..=64).prop_map(f64::from)))
-        .prop_map(|(background, color, font_size)| Style { background, color, font_size, ..Default::default() });
+    let style = (prop::option::of(p()), prop::option::of(p()), prop::option::of((8u32..=64).prop_map(f64::from)), type_style()).prop_map(
+        |(background, color, font_size, (font, weight, line_height, letter_spacing, case))| Style {
+            background,
+            color,
+            font_size,
+            font,
+            weight,
+            line_height,
+            letter_spacing,
+            case,
+        },
+    );
     let overrides = bps
         .into_iter()
         .map(|id| (Just(id), prop::option::weighted(0.4, (prop::option::of(layout()), prop::option::of(length())))))
@@ -249,32 +303,50 @@ pub fn site() -> impl Strategy<Value = Site> {
         let env = Env { tokens: token_ids.clone(), bps: bps.iter().map(|b| b.id.clone()).collect(), pages: slugs.clone() };
         let pages: Vec<BoxedStrategy<Page>> = slugs.iter().map(|s| page(&env, s.clone(), with_main)).collect();
         let tokens = prop::collection::vec((colour(), prop::option::of(colour())), token_ids.len()..=token_ids.len());
-        let theme = (paint(token_ids.clone()), paint(token_ids.clone()));
-        (pages, tokens, theme, select(vec!["en", "fr", "pt-BR"])).prop_map(move |(pages, tokens, (page, text), lang)| {
-            let tokens: Vec<Token> = token_ids
-                .iter()
-                .zip(tokens)
-                .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark, role: Default::default() })
-                .collect();
-            let mut site = Site {
-                fonts: Vec::new(),
-                handover: false,
-                designer: None,
-                handover_note: None,
-                host: None,
-                name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
-                lang: lang.to_owned(),
-                pages,
-                breakpoints: bps.clone(),
-                tokens,
-                theme: Theme { font: None, line_height: None, remember: None, page, text },
-            };
-            // Export writes only the colours in use.
-            let used: std::collections::BTreeSet<String> =
-                paints(&site).into_iter().filter_map(|(_, p)| if let Paint::Token(id) = p { Some(id.clone()) } else { None }).collect();
-            site.tokens.retain(|t| used.contains(&t.id));
-            site
-        })
+        let theme = (
+            paint(token_ids.clone()),
+            paint(token_ids.clone()),
+            prop::option::of(select(FONT_IDS.to_vec()).prop_map(str::to_owned)),
+            prop::option::of(select(vec![1.0, 1.4, 1.6])),
+        );
+        let fonts = (font_def(0), font_def(1), font_def(2), font_def(3), font_def(4));
+        (pages, tokens, theme, fonts, select(vec!["en", "fr", "pt-BR"])).prop_map(
+            move |(pages, tokens, (page, text, font, line_height), fonts, lang)| {
+                let tokens: Vec<Token> = token_ids
+                    .iter()
+                    .zip(tokens)
+                    .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark, role: Default::default() })
+                    .collect();
+                let mut site = Site {
+                    fonts: vec![fonts.0, fonts.1, fonts.2, fonts.3, fonts.4],
+                    handover: false,
+                    designer: None,
+                    handover_note: None,
+                    host: None,
+                    name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
+                    lang: lang.to_owned(),
+                    pages,
+                    breakpoints: bps.clone(),
+                    tokens,
+                    theme: Theme { font, line_height, remember: None, page, text },
+                };
+                // Export writes only the fonts in use.
+                let mut used_fonts: std::collections::BTreeSet<String> = site.theme.font.iter().cloned().collect();
+                for p in &site.pages {
+                    let mut stack: Vec<&Element> = p.body.iter().collect();
+                    while let Some(e) = stack.pop() {
+                        used_fonts.extend(e.style.font.iter().cloned());
+                        stack.extend(e.children.iter());
+                    }
+                }
+                site.fonts.retain(|f| used_fonts.contains(&f.id));
+                // Export writes only the colours in use.
+                let used: std::collections::BTreeSet<String> =
+                    paints(&site).into_iter().filter_map(|(_, p)| if let Paint::Token(id) = p { Some(id.clone()) } else { None }).collect();
+                site.tokens.retain(|t| used.contains(&t.id));
+                site
+            },
+        )
     })
 }
 

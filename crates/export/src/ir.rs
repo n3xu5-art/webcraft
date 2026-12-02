@@ -70,7 +70,15 @@ pub struct TokenIr {
     pub dark: Option<String>,
 }
 
-/// The colours and breakpoints of the site.
+/// A font the stylesheet uses: its id (`--id`) and its stack as the stylesheet writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontIr {
+    pub id: String,
+    /// `"Barlow Condensed", "Arial Narrow", sans-serif`.
+    pub stack: String,
+}
+
+/// The colours, fonts and breakpoints of the site.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Theming {
     /// The colours the theme or an element uses, in the site's order.
@@ -82,6 +90,13 @@ pub struct Theming {
     pub text: String,
     /// Some colour the page uses has a dark value.
     pub dark: bool,
+    /// The fonts the theme or an element uses, in the site's order.
+    pub fonts: Vec<FontIr>,
+    /// The `@font-face` rules of those fonts, as the plain stylesheet writes them (empty, or each ending in a newline).
+    pub faces: String,
+    /// The theme's body font (its id) and line height as the stylesheet writes it.
+    pub body_font: Option<String>,
+    pub body_line_height: Option<String>,
 }
 
 /// One page.

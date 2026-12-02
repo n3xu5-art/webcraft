@@ -19,6 +19,7 @@ mod report;
 mod sheet;
 mod tailwind;
 mod template;
+mod typeface;
 mod video;
 
 pub use folder::{FolderError, FolderFiles, MAX_FOLDER_BYTES, MAX_FOLDER_PAGES, Skip, Skipped, read_folder};
@@ -113,14 +114,23 @@ pub(crate) fn assemble(
     inputs.sort_by(|a, b| (a.slug != "index").cmp(&(b.slug != "index")).then(a.slug.cmp(&b.slug)));
 
     // Tailwind's utility classes (`tailwind.rs`): the widths their variants name are breakpoints too.
-    let utilities = tailwind::Utilities::new(&sheet.sheet, sheet.token_ids(), sheet.breakpoints.clone(), sheet.tailwind);
+    let font_ids = sheet.fonts.list.iter().map(|f| f.id.clone()).collect();
+    let utilities = tailwind::Utilities::new(&sheet.sheet, sheet.token_ids(), font_ids, sheet.breakpoints.clone(), sheet.tailwind);
     let mut widths = sheet.widths.clone();
     for input in &inputs {
         widths.extend(utilities.widths_in(&input.tree));
     }
     sheet::cap_widths(&mut widths, &mut report);
-    let mut cx =
-        page::Cx { sheet: &sheet.sheet, widths: &widths, tokens: sheet.token_ids(), slugs: &slugs, theme: None, utilities: &utilities, islands };
+    let mut cx = page::Cx {
+        sheet: &sheet.sheet,
+        widths: &widths,
+        tokens: sheet.token_ids(),
+        fonts: sheet.fonts,
+        slugs: &slugs,
+        theme: None,
+        utilities: &utilities,
+        islands,
+    };
     let mut out_pages = Vec::with_capacity(inputs.len());
     let mut lang = None;
     for input in inputs {
@@ -145,9 +155,14 @@ pub(crate) fn assemble(
             page.body.clear();
         }
     }
+    // The fonts the pages named, each with the faces of the site's own folder that are of one of its families.
+    let mut fonts = std::mem::take(&mut cx.fonts.list);
+    for (src, why) in typeface::attach(&mut fonts, sheet.faces) {
+        report.add("", &[], format!("the `@font-face` rule for {src:?}"), format!("{why}; the face was left out"));
+    }
     let site_name = name.filter(|n| !n.trim().is_empty()).or_else(|| out_pages.first().map(|p| p.title.clone())).unwrap_or_default();
-    let site = Site {
-        fonts: Vec::new(),
+    let mut site = Site {
+        fonts,
         handover: false,
         designer: None,
         handover_note: None,
@@ -159,5 +174,6 @@ pub(crate) fn assemble(
         tokens: sheet.tokens,
         theme: cx.theme.unwrap_or_default(),
     };
+    typeface::guard(&mut site, &mut report);
     (site, report.finish())
 }

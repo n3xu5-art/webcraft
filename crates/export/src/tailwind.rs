@@ -135,8 +135,55 @@ pub fn utilities(property: &str, value: &str) -> Option<Vec<String>> {
             v.strip_suffix("rem").filter(|n| is_number(n))?;
             one(&format!("text-[{v}]"))
         }
+        ("font-family", v) => {
+            let id = v.strip_prefix("var(--").and_then(|r| r.strip_suffix(')')).filter(|id| valid_id(id))?;
+            one(&if font_ambiguous(id) { format!("font-(family-name:--font-{id})") } else { format!("font-{id}") })
+        }
+        ("font-weight", v) => {
+            let weight: u16 = v.parse().ok().filter(|w: &u16| (1..=1000).contains(w) && w.to_string() == v)?;
+            one(&match weight_word(weight) {
+                Some(word) => format!("font-{word}"),
+                None => format!("font-[{weight}]"),
+            })
+        }
+        // Always arbitrary: a named `leading-*` of Tailwind 4 is a multiple of the spacing step, not of the font size.
+        ("line-height", v) if is_number(v) => one(&format!("leading-[{v}]")),
+        ("letter-spacing", v) => {
+            let n = v.strip_suffix("em")?;
+            is_number(n.strip_prefix('-').unwrap_or(n)).then(|| vec![format!("tracking-[{v}]")])
+        }
+        ("text-transform", "uppercase") => one("uppercase"),
+        ("text-transform", "lowercase") => one("lowercase"),
+        ("text-transform", "capitalize") => one("capitalize"),
+        ("text-transform", "none") => one("normal-case"),
         _ => None,
     }
+}
+
+/// Tailwind's names for the weights 100, 200, … 900.
+const WEIGHT_WORDS: [&str; 9] = ["thin", "extralight", "light", "normal", "medium", "semibold", "bold", "extrabold", "black"];
+
+/// The Tailwind word of a weight (`font-bold` is 700), when it is a hundred from 100 to 900.
+fn weight_word(weight: u16) -> Option<&'static str> {
+    if !weight.is_multiple_of(100) {
+        return None;
+    }
+    WEIGHT_WORDS.get(usize::from(weight / 100).checked_sub(1)?).copied()
+}
+
+/// A font id as it can follow `--font-` and `font-`: what the model's names are made of.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Whether Tailwind reads `font-<id>` as something other than a family: a weight (`font-bold`), a number,
+/// or one of the other `font-*` families of utilities (`font-stretch-…`). A font with such an id is written
+/// `font-(family-name:--font-<id>)`, which only means a family, as [`ambiguous`] does for colours.
+fn font_ambiguous(id: &str) -> bool {
+    id.starts_with(|c: char| c.is_ascii_digit())
+        || WEIGHT_WORDS.contains(&id)
+        || ["weight-", "stretch-", "features-", "variation-", "variant-", "size-", "smoothing-"].iter().any(|p| id.starts_with(p))
+        || ["stretch", "features", "variation", "variant", "smoothing"].contains(&id)
 }
 
 /// The Tailwind word of a `justify-content` value.
@@ -461,7 +508,7 @@ pub fn variant_width(variant: &str, custom: &[(String, f64)]) -> Option<f64> {
 /// forms: the inverse of [`utilities`]. A padding is in its sides (`padding-top`, …; [`fold`] joins
 /// them). `is_token` says whether a colour id is one of the site's. `None` when the table does not
 /// know the class.
-pub fn declarations(class: &str, is_token: &dyn Fn(&str) -> bool) -> Option<Vec<(String, String)>> {
+pub fn declarations(class: &str, is_token: &dyn Fn(&str) -> bool, is_font: &dyn Fn(&str) -> bool) -> Option<Vec<(String, String)>> {
     let one = |p: &str, v: &str| Some(vec![(p.to_owned(), v.to_owned())]);
     match class {
         "flex" => return one("display", "flex"),
@@ -479,6 +526,10 @@ pub fn declarations(class: &str, is_token: &dyn Fn(&str) -> bool) -> Option<Vec<
         "max-w-none" => return one("max-width", "none"),
         "max-h-none" => return one("max-height", "none"),
         "grid-cols-none" => return one("grid-template-columns", "none"),
+        "uppercase" => return one("text-transform", "uppercase"),
+        "lowercase" => return one("text-transform", "lowercase"),
+        "capitalize" => return one("text-transform", "capitalize"),
+        "normal-case" => return one("text-transform", "none"),
         _ => {}
     }
     if let Some(inner) = class.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
@@ -536,6 +587,24 @@ pub fn declarations(class: &str, is_token: &dyn Fn(&str) -> bool) -> Option<Vec<
             read_px(inner).ok()?;
             return one(property, inner);
         }
+    }
+    if let Some(rest) = class.strip_prefix("font-") {
+        if let Some(position) = WEIGHT_WORDS.iter().position(|w| *w == rest) {
+            return one("font-weight", &position.saturating_add(1).saturating_mul(100).to_string());
+        }
+        if let Some(inner) = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+            let weight: u16 = inner.parse().ok().filter(|w: &u16| (1..=1000).contains(w) && w.to_string() == inner)?;
+            return one("font-weight", &weight.to_string());
+        }
+        let id = rest.strip_prefix("(family-name:--font-").and_then(|r| r.strip_suffix(')')).or_else(|| (!font_ambiguous(rest)).then_some(rest))?;
+        return (valid_id(id) && is_font(id)).then(|| vec![("font-family".to_owned(), format!("var(--{id})"))]);
+    }
+    if let Some(inner) = class.strip_prefix("leading-[").and_then(|r| r.strip_suffix(']')) {
+        return is_number(inner).then(|| vec![("line-height".to_owned(), inner.to_owned())]);
+    }
+    if let Some(inner) = class.strip_prefix("tracking-[").and_then(|r| r.strip_suffix(']')) {
+        let n = inner.strip_suffix("em")?;
+        return is_number(n.strip_prefix('-').unwrap_or(n)).then(|| vec![("letter-spacing".to_owned(), inner.to_owned())]);
     }
     if let Some(rest) = class.strip_prefix("grid-cols-") {
         if let Some(inner) = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
@@ -858,7 +927,7 @@ pub fn restore_rules() -> String {
         .to_owned()
 }
 
-/// Tailwind's input: `@import`, the theme (colours, breakpoints), the dark values, and WebCraft's base
+/// Tailwind's input: `@import`, the theme (colours, fonts, breakpoints), the `@font-face` rules, the dark values, and WebCraft's base
 /// rules in `@layer base` after preflight.
 pub fn input_css(ir: &SiteIr) -> String {
     let t = &ir.theming;
@@ -873,7 +942,11 @@ pub fn input_css(ir: &SiteIr) -> String {
     for token in &t.tokens {
         let _ = writeln!(s, "  --color-{}: {};", token.id, token.light);
     }
+    for font in &t.fonts {
+        let _ = writeln!(s, "  --font-{}: {};", font.id, font.stack);
+    }
     s.push_str("}\n");
+    s.push_str(&t.faces);
     if t.dark {
         s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root {\n");
         for token in &t.tokens {
@@ -888,7 +961,14 @@ pub fn input_css(ir: &SiteIr) -> String {
     inner.push_str(&restore_rules());
     let scheme = if t.dark { "light dark" } else { "light" };
     let _ = write!(inner, "\n:root {{\n  color-scheme: {scheme};\n}}\n");
-    let _ = write!(inner, "\nbody {{\n  background-color: {};\n  color: {};\n}}\n", theme_value(&t.page), theme_value(&t.text));
+    let _ = write!(inner, "\nbody {{\n  background-color: {};\n  color: {};\n", theme_value(&t.page), theme_value(&t.text));
+    if let Some(id) = &t.body_font {
+        let _ = writeln!(inner, "  font-family: var(--font-{id});");
+    }
+    if let Some(v) = &t.body_line_height {
+        let _ = writeln!(inner, "  line-height: {v};");
+    }
+    inner.push_str("}\n");
     for line in inner.lines() {
         if line.is_empty() {
             s.push('\n');

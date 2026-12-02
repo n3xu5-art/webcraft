@@ -26,6 +26,7 @@ use webcraft_htmlread::{Node, Tree};
 
 use crate::report::Report;
 use crate::sheet::TOKEN_MARK;
+use crate::typeface::FONT_MARK;
 
 /// What reading a Tailwind input stylesheet gives.
 pub(crate) struct Input {
@@ -38,7 +39,7 @@ pub(crate) struct Input {
 /// Whether `text` ends the item that starts at `from`, and where. An item is a statement (`@import …;`)
 /// or a block (`… { … }`), at the top level. Strings and comments are skipped, so a brace in either is
 /// not one.
-fn items(css: &str) -> Vec<(usize, usize)> {
+pub(crate) fn items(css: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let (mut depth, mut start) = (0usize, 0usize);
     let mut chars = css.char_indices().peekable();
@@ -86,7 +87,7 @@ fn items(css: &str) -> Vec<(usize, usize)> {
 }
 
 /// `text` without its `/* */` comments.
-fn without_comments(text: &str) -> String {
+pub(crate) fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find("/*") {
@@ -143,6 +144,19 @@ pub(crate) fn read_input(css: &str, report: &mut Report) -> Option<Input> {
                 let (name, value) = (name.trim(), value.trim());
                 if let Some(id) = name.strip_prefix("--color-") {
                     plain.push_str(&format!("--{id}: {value};\n"));
+                } else if let Some(id) = name.strip_prefix("--font-") {
+                    // A font of the theme is a stack that ends in a generic family; the `:root` reading does the rest.
+                    if crate::typeface::parse_stack(value).is_ok_and(|s| s.generic.is_some()) {
+                        plain.push_str(&format!("--{id}: {value};\n"));
+                    } else {
+                        report.add_once(
+                            "",
+                            format!("theme {name} {value}"),
+                            &[],
+                            format!("`{name}: {value}` in the theme"),
+                            "a font in the theme is a list of families that ends in a generic family, like sans-serif".to_owned(),
+                        );
+                    }
                 } else if let Some(id) = name.strip_prefix("--breakpoint-") {
                     match read_width(value) {
                         Some(width) => breakpoints.push((id.to_owned(), width)),
@@ -160,7 +174,7 @@ pub(crate) fn read_input(css: &str, report: &mut Report) -> Option<Input> {
                         format!("theme {name}"),
                         &[],
                         format!("`{name}: {value}` in the theme"),
-                        "only the theme's colours and breakpoints are read".to_owned(),
+                        "only the theme's colours, fonts and breakpoints are read".to_owned(),
                     );
                 }
             }
@@ -176,7 +190,7 @@ pub(crate) fn read_input(css: &str, report: &mut Report) -> Option<Input> {
         }
     }
     // The input names a colour `--color-id`, what the plain stylesheet calls `--id`.
-    Some(Input { css: plain.replace("--color-", "--"), breakpoints })
+    Some(Input { css: plain.replace("--color-", "--").replace("var(--font-", "var(--"), breakpoints })
 }
 
 /// What Tailwind's classes mean on this site: its theme's breakpoints and colours, and which classes the
@@ -184,6 +198,8 @@ pub(crate) fn read_input(css: &str, report: &mut Report) -> Option<Input> {
 pub(crate) struct Utilities {
     pub(crate) breakpoints: Vec<(String, f64)>,
     pub(crate) tokens: BTreeSet<String>,
+    /// The ids of the fonts of the theme: `font-<id>` means one of these and nothing else.
+    pub(crate) fonts: BTreeSet<String>,
     /// The classes some rule of the stylesheet names.
     pub(crate) in_sheet: BTreeSet<String>,
     /// The stylesheet is a Tailwind input: every class is a utility class or is reported.
@@ -318,9 +334,9 @@ const WORDS: &[&str] = &[
 type Found = (f64, u8, usize, Vec<(String, String)>);
 
 impl Utilities {
-    pub(crate) fn new(sheet: &Sheet, tokens: BTreeSet<String>, breakpoints: Vec<(String, f64)>, input: bool) -> Utilities {
+    pub(crate) fn new(sheet: &Sheet, tokens: BTreeSet<String>, fonts: BTreeSet<String>, breakpoints: Vec<(String, f64)>, input: bool) -> Utilities {
         let in_sheet = sheet.rules.iter().flat_map(|r| r.selectors.iter()).flat_map(|s| s.classes.iter().cloned()).collect();
-        Utilities { breakpoints, tokens, in_sheet, input }
+        Utilities { breakpoints, tokens, fonts, in_sheet, input }
     }
 
     pub(crate) fn classify(&self, class: &str) -> Class {
@@ -336,7 +352,8 @@ impl Utilities {
             },
         };
         let is_token = |id: &str| self.tokens.contains(id);
-        if let Some(found) = declarations(base, &is_token) {
+        let is_font = |id: &str| self.fonts.contains(id);
+        if let Some(found) = declarations(base, &is_token, &is_font) {
             return Class::Known(width, found);
         }
         let looks = variant.is_some() || self.input || WORDS.contains(&base) || FAMILIES.iter().any(|f| base.starts_with(f));
@@ -399,9 +416,10 @@ impl Utilities {
         fold(merged)
             .into_iter()
             .map(|(name, value)| {
-                // A colour of the site is the stylesheet's own marker, as `var(--id)` is in the cascade.
+                // A colour or a font of the site is the stylesheet's own marker, as `var(--id)` is in the cascade.
+                let mark = if name == "font-family" { FONT_MARK } else { TOKEN_MARK };
                 let value = match value.strip_prefix("var(--").and_then(|r| r.strip_suffix(')')) {
-                    Some(id) => format!("{TOKEN_MARK}{id})"),
+                    Some(id) => format!("{mark}{id})"),
                     None => value,
                 };
                 Decl { name, value, important: false }

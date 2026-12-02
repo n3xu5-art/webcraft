@@ -7,11 +7,12 @@ use webcraft_export::{LAYOUT_PROPERTIES, read_decls, read_font_size, runs_code};
 use webcraft_htmlread::css::{At, Decl, Declared, Sheet};
 use webcraft_htmlread::{Element as HtmlEl, Node as HtmlNode, Tree};
 use webcraft_model::{Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, ReviewMark, Scope, Style, Tag, Theme};
-use webcraft_style::{Display, Resolved, Size, unresolve};
+use webcraft_style::{Display, Resolved, Size, default_font_size, unresolve};
 
 use crate::report::Report;
 use crate::sheet::TOKEN_MARK;
 use crate::tailwind::{Utilities, merge};
+use crate::typeface::{self, Fonts};
 
 /// The name of the element that stands for a piece of code in a tree made from JSX: a name the HTML reader
 /// can never produce. Its `index` attribute is the place of its source in [`Cx::islands`].
@@ -34,6 +35,8 @@ pub(crate) struct Cx<'a> {
     pub(crate) sheet: &'a Sheet,
     pub(crate) widths: &'a [f64],
     pub(crate) tokens: BTreeSet<String>,
+    /// The fonts of the site: those `:root` holds, and the ones the pages' own stacks make.
+    pub(crate) fonts: Fonts,
     pub(crate) slugs: &'a BTreeSet<String>,
     /// The theme, from the first page that has a body.
     pub(crate) theme: Option<Theme>,
@@ -690,7 +693,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     for (what, pre, is_body) in [("the `html` element", html_pre, false), ("the page body", body_pre, true)] {
         let Some(pre) = pre else { continue };
         for d in decls_of(0, pre) {
-            let theme = is_body && matches!(d.name.as_str(), "background-color" | "color");
+            let theme = is_body && matches!(d.name.as_str(), "background-color" | "color" | "font-family" | "line-height");
             if d.name.starts_with("--") || (!is_body && d.name == "color-scheme") || theme {
                 continue;
             }
@@ -708,16 +711,22 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     {
         let mut theme = Theme::default();
         for d in decls_of(0, pre) {
-            let slot = match d.name.as_str() {
-                "background-color" => &mut theme.page,
-                "color" => &mut theme.text,
+            let mut note = None;
+            let outcome = match d.name.as_str() {
+                "background-color" => read_paint(&d.value, &cx.tokens).map(|p| theme.page = p),
+                "color" => read_paint(&d.value, &cx.tokens).map(|p| theme.text = p),
+                "font-family" => cx.fonts.read(&d.value, &cx.tokens).map(|n| {
+                    theme.font = Some(n.id);
+                    note = n.note;
+                }),
+                "line-height" => typeface::line_height(&d.value).map(|v| theme.line_height = Some(v)),
                 _ => continue,
             };
-            match read_paint(&d.value, &cx.tokens) {
-                Ok(p) => *slot = p,
-                Err(why) => {
-                    report.add_once(file, format!("theme {} {}", d.name, d.value), &[], format!("`{}: {}` on the page body", d.name, d.value), why)
-                }
+            let what = format!("`{}: {}` on the page body", d.name, d.value);
+            if let Err(why) = outcome {
+                report.add_once(file, format!("theme {} {}", d.name, d.value), &[], what, why);
+            } else if let Some(note) = note {
+                report.add_once(file, format!("theme {} {}", d.name, d.value), &[], what, note);
             }
         }
         cx.theme = Some(theme);
@@ -727,6 +736,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     let count = nodes.len();
     let mut layouts: Vec<Vec<Layout>> = Vec::with_capacity(count);
     let mut elements: Vec<Option<Element>> = Vec::with_capacity(count);
+    let mut sizes: Vec<f64> = Vec::with_capacity(count);
     for id in 0..count {
         let Some(k) = nodes.get(id) else { break };
         // The element's declarations at each width: its Tailwind classes first, then the stylesheet's.
@@ -754,20 +764,40 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             per.push(reader.layout(merged(wi), parent_layout));
         }
         let (base_layout, base_width, base_height) = per.first().cloned().unwrap_or((Layout::Flow, Length::Auto, Length::Auto));
+        // The element's font size in px as it is computed: its own, a heading's, or the parent's. A pixel letter
+        // spacing is a multiple of it.
+        let own_size = merged(0).iter().find(|d| d.name == "font-size").and_then(|d| read_font_size(&d.value).ok());
+        let size = own_size
+            .or_else(|| matches!(k.tag, Tag::Heading(_)).then(|| default_font_size(&k.tag)))
+            .or_else(|| k.parent.and_then(|p| sizes.get(p).copied()))
+            .unwrap_or(16.0);
+        sizes.push(size);
         let mut style = Style::default();
         for d in merged(0) {
             if is_layout(&d.name) || d.name.starts_with("--") {
                 continue;
             }
+            let mut note = None;
             let outcome = match d.name.as_str() {
                 "background-color" => read_paint(&d.value, &cx.tokens).map(|p| style.background = Some(p)),
                 "color" => read_paint(&d.value, &cx.tokens).map(|p| style.color = Some(p)),
                 "font-size" => read_font_size(&d.value).map(|px| style.font_size = Some(px)),
+                "font-family" => cx.fonts.read(&d.value, &cx.tokens).map(|n| {
+                    style.font = Some(n.id);
+                    note = n.note;
+                }),
+                "font-weight" => typeface::weight(&d.value).map(|w| style.weight = Some(w)),
+                "line-height" => typeface::line_height(&d.value).map(|v| style.line_height = Some(v)),
+                "letter-spacing" => typeface::letter_spacing(&d.value, size).map(|v| style.letter_spacing = Some(v)),
+                "text-transform" => typeface::case(&d.value).map(|c| style.case = Some(c)),
                 _ => Err("WebCraft doesn't hold this property yet".to_owned()),
             };
-            if let Err(why) = outcome {
-                let sig = format!("{}.{}.{}:{}", k.el.name, first_class(k.el).unwrap_or(""), d.name, d.value);
-                report.add_once(file, sig, &k.path, format!("`{}: {}` on {}", d.name, d.value, describe(k)), why);
+            let sig = format!("{}.{}.{}:{}", k.el.name, first_class(k.el).unwrap_or(""), d.name, d.value);
+            match (outcome, note) {
+                (Err(why), _) | (Ok(()), Some(why)) => {
+                    report.add_once(file, sig, &k.path, format!("`{}: {}` on {}", d.name, d.value, describe(k)), why);
+                }
+                (Ok(()), None) => {}
             }
         }
         let mut at = BTreeMap::new();

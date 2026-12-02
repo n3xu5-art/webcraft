@@ -19,7 +19,7 @@
 
 mod common;
 
-use common::same::normalised;
+use common::same::{TypeCount, normalised};
 use common::sites::site;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
@@ -64,7 +64,9 @@ fn an_exported_site_reads_back_as_the_same_site() {
     on_big_stack(|| {
         let mut runner = TestRunner::new(ProptestConfig::default());
         let (elements, overrides, tokens) = (std::cell::Cell::new(0usize), std::cell::Cell::new(0usize), std::cell::Cell::new(0usize));
+        let counted = std::cell::RefCell::new(TypeCount::default());
         let result = runner.run(&site(), |site| {
+            counted.borrow_mut().add(&site);
             elements.set(elements.get() + count(&site));
             tokens.set(tokens.get() + site.tokens.len());
             for p in &site.pages {
@@ -85,6 +87,7 @@ fn an_exported_site_reads_back_as_the_same_site() {
             panic!("{e}");
         }
         eprintln!("{} cases: {} elements, {} overrides, {} tokens", runner.config().cases, elements.get(), overrides.get(), tokens.get());
+        counted.borrow().assert_enough();
         let (elements, overrides, tokens) = (elements.get(), overrides.get(), tokens.get());
         assert!(elements > 2000 && overrides > 100 && tokens > 100, "the generator makes too little");
     });
