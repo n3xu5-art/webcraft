@@ -631,7 +631,7 @@
               "type": "string"
             },
             "issuer": {
-              "description": "The n3xu5 sign-in address, such as https://sso.n3xu5.art: an origin, https:// (http:// only for 127.0.0.1, [::1] and names ending .test), with no path, user name, spaces, ? or #.",
+              "description": "The n3xu5 sign-in address, such as https://sso.n3xu5.art: an origin, https:// (http:// only for 127.0.0.1, [::1] and names ending .test or .localhost), with no path, user name, spaces, ? or #.",
               "type": "string"
             },
             "name": {

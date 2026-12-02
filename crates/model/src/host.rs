@@ -466,8 +466,10 @@ fn address_ok_with(text: &str, test_names: bool) -> bool {
         authority.split(':').next().unwrap_or_default()
     };
     if test_names {
-        // n3xu5: this computer by its address (never by the name `localhost`), or a name ending `.test`.
-        secure || matches!(host, "127.0.0.1" | "::1") || (host.ends_with(".test") && host.len() > ".test".len())
+        // n3xu5: this computer by its address (never by the bare name `localhost`), a name ending `.test`, or a name ending
+        // `.localhost`, which RFC 6761 keeps on this computer (a local n3xu5d's tenants and its draft hosts are such names).
+        let under = |suffix: &str| host.len() > suffix.len() && host.to_ascii_lowercase().ends_with(suffix);
+        secure || matches!(host, "127.0.0.1" | "::1") || under(".test") || under(".localhost")
     } else {
         secure || matches!(host, "localhost" | "127.0.0.1" | "::1")
     }

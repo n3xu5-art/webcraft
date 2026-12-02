@@ -375,6 +375,7 @@ fn n3xu5_addresses_are_origins_https_except_this_computer_and_dot_test_and_the_s
         ("http://[::1]:8081", "http://[::1]:8080"),
         ("http://sso.n3xu5.test", "http://n3xu5.test:8080"),
         ("https://sso.example.test", "https://n3xu5.example.test"),
+        ("http://sso.n3xu5.localhost:8080", "http://n3xu5.localhost:8080"),
     ] {
         assert!(webcraft_model::host_ref_ok(&with(issuer, api, 1, "")).is_ok(), "{issuer} {api}");
     }
@@ -383,6 +384,7 @@ fn n3xu5_addresses_are_origins_https_except_this_computer_and_dot_test_and_the_s
         "",
         "http://n3xu5.art",
         "http://localhost:8080",
+        "http://.localhost:8080",
         "http://test",
         "http://evil.test.example",
         "ftp://n3xu5.art",
