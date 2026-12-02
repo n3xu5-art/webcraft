@@ -13,6 +13,11 @@ use webcraft_edit::{Command, Document};
 use webcraft_model::{Element, Tag, VideoHost, VideoLoad};
 use webcraft_ui::{App, CommandRef};
 
+/// The code a third-party entry carries in the catalogue now, so these tests follow a re-rating instead of repeating it.
+fn code(id: &str) -> String {
+    webcraft_catalogue::get(id).expect("the entry").rating().to_string()
+}
+
 const DIALOG: &str = "Add a video from another party";
 
 fn editor_with_heading() -> Harness<'static, App> {
@@ -79,8 +84,12 @@ fn the_widget_dialog_has_a_group_of_its_own_for_third_party_features_with_their_
         .filter(|l| l.starts_with("YouTube video"))
         .collect();
     assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows[0].starts_with("YouTube video, poster first \u{2014} AS22-JT: "), "poster first comes first: {}", rows[0]);
-    assert!(rows[1].starts_with("YouTube video, plain player \u{2014} AS21-T: "), "{}", rows[1]);
+    assert!(
+        rows[0].starts_with(&format!("YouTube video, poster first \u{2014} {}: ", code("youtube-poster-first"))),
+        "poster first comes first: {}",
+        rows[0]
+    );
+    assert!(rows[1].starts_with(&format!("YouTube video, plain player \u{2014} {}: ", code("youtube-player"))), "{}", rows[1]);
     assert!(rows[0].contains("contacts another origin at some point"), "the letters are in words too: {}", rows[0]);
     // Tab leaves the widgets for this list, and Enter on a row asks; it never inserts.
     press(&mut harness, Key::Tab);
@@ -105,14 +114,14 @@ fn the_confirmation_says_what_is_sent_and_to_whom_before_anything_is_added() {
         "www.youtube-nocookie.com: ",
         "fonts.gstatic.com: ",
         "IP address",
-        "Nothing is stored by your page.",
-        "AS22-JT: ",
+        "Your page stores nothing itself.",
         "rated ",
         "frame-src https://www.youtube-nocookie.com",
         "Nothing leaves your site until the reader presses Play here.",
     ] {
         assert!(says(&harness, words), "the confirmation doesn't say {words:?}");
     }
+    assert!(says(&harness, &format!("{}: ", code("youtube-poster-first"))), "the rating in code and words");
     assert!(harness.query_all_by_role(Role::Link).any(|n| n.accesskit_node().label().is_some_and(|l| l.contains("https://www.youtube.com/t/terms"))));
     // The keyboard starts in the first field.
     assert_eq!(focused_role(&harness), Some((Role::TextInput, "Video address or id".to_owned())));
@@ -207,7 +216,11 @@ fn duplicating_a_video_asks_the_same_question_and_properties_changes_its_fields(
     // Properties lists its fields and the rating line says how old it is.
     assert!(says(&harness, "YouTube video: YbJOTdZBX1g"));
     assert!(says(&harness, "Title: First"));
-    assert!(harness.query_all_by_role(Role::Label).any(|n| n.accesskit_node().value().is_some_and(|v| v.contains("AS21-T") && v.contains("rated "))));
+    assert!(
+        harness
+            .query_all_by_role(Role::Label)
+            .any(|n| n.accesskit_node().value().is_some_and(|v| v.contains(&code("youtube-player")) && v.contains("rated ")))
+    );
     // Duplicate copies; for a video it asks.
     let ctx = harness.ctx.clone();
     harness.state_mut().run_command(&ctx, &CommandRef::new("element.duplicate"));

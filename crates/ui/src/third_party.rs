@@ -126,13 +126,17 @@ impl App {
             }
             ui.heading(name);
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().max_height(420.0).auto_shrink([false, true]).show(ui, |ui| {
+            // What it brings in takes the height the window has, less what the fields and buttons below need (a scroll area of
+            // words can't be reached by keyboard, so it scrolls only when the window is too short for all of it); the fields stay
+            // in view below it, so the keyboard's first stop is never out of sight.
+            let room = (ctx.content_rect().height() - 330.0).max(160.0);
+            egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
                 if let Some(item) = entry_of(dialog.load) {
                     what_it_does(ui, item, today);
                 }
-                ui.add_space(6.0);
-                fields(ui, &mut dialog, &mut answer);
             });
+            ui.separator();
+            fields(ui, &mut dialog, &mut answer);
             let problem = dialog.tag().err();
             if let Some(why) = &problem {
                 ui.label(why);
@@ -241,7 +245,7 @@ fn what_it_does(ui: &mut egui::Ui, item: &Item, today: NaiveDate) {
     ui.add_space(4.0);
     ui.strong(tr("Kept on the reader's device"));
     if entry.stores.is_empty() {
-        ui.label(tr("Nothing is stored by your page. The player may set cookies for its own domain; that is the provider's to say."));
+        ui.label(tr("Your page stores nothing itself. The player, once it loads, may store data on the reader's device for its own domain (cookies or local storage); what, and why, is the provider's to say."));
     } else {
         for store in &entry.stores {
             ui.label(format!("{}: {}", store.key, store.values.join(", ")));
