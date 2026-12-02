@@ -907,6 +907,8 @@ impl App {
             Some(a) => (
                 match a.answer {
                     AskAnswer::Waiting => "waiting",
+                    // The person said yes and n3xu5 now waits for an owner: not approved until the owner decides there.
+                    AskAnswer::Requested => "waiting",
                     AskAnswer::Confirmed => "approved",
                     AskAnswer::Declined => "declined",
                 },
@@ -914,9 +916,12 @@ impl App {
             ),
         };
         let said = match status {
+            "waiting" if matches!(asked.as_ref().map(|a| a.answer), Some(AskAnswer::Requested)) => {
+                tr("The person said yes. n3xu5 now waits for an owner to make it live on n3xu5.art.").to_owned()
+            }
             "waiting" => tr("The person is still deciding.").to_owned(),
             "approved" => outcome.clone().unwrap_or_else(|| tr("The person said yes. WebCraft is making it happen.").to_owned()),
-            "declined" => tr("The person said no. Nothing was changed.").to_owned(),
+            "declined" => outcome.clone().unwrap_or_else(|| tr("The person said no. Nothing was changed.").to_owned()),
             _ => tr("Nothing has been asked yet.").to_owned(),
         };
         let draft = self.publish.draft.as_ref().map(|d| DraftOut { label: d.label.clone(), url: d.url.clone() });

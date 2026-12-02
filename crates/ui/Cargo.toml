@@ -30,6 +30,9 @@ serde_json = { workspace = true }
 base64 = { workspace = true }
 egui_kittest = { workspace = true }
 egui = { workspace = true, features = ["default_fonts"] }
+# The stand-in n3xu5 the publish crate's tests use (hashes of blobs, form and address parsing); already in the workspace.
+sha2 = { workspace = true }
+url = { workspace = true }
 
 [lints]
 workspace = true

@@ -14,8 +14,10 @@
 
 use egui::accesskit::Role;
 use egui::{Button, Context, Id, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
+use std::time::{Duration, Instant};
 use webcraft_model::HostRef;
-use webcraft_publish::{Can, Draft, Reply, Request, Secret, Setup, Version, capabilities_of};
+
+use webcraft_publish::{Can, Decision, Draft, Outcome, Reply, Request, Secret, Setup, Version, capabilities_of};
 
 use crate::files::{Answer, Ask};
 use crate::listbox::{Event, ListBox};
@@ -34,6 +36,10 @@ enum Job {
     Promote(String),
     Restore(String),
     SetUp,
+    /// A look at where n3xu5's request to make a version live stands.
+    Decision,
+    /// Signing in to n3xu5 again.
+    SignIn,
     Disconnect,
     /// A secret removed that nothing waits for (a test that was left, an old host replaced), or a Connect test whose
     /// dialog was cancelled while it waited: if it comes back connected, what it kept is removed again.
@@ -50,7 +56,26 @@ enum Kind {
     GitHub,
     Forgejo,
     Netlify,
+    N3xu5,
     Cloudflare,
+}
+
+/// How often the window looks at a request n3xu5 was asked to make live, and how long it keeps looking (MEMBER-SITES §11).
+const DECISION_EVERY: Duration = Duration::from_secs(5);
+const DECISION_FOR: Duration = Duration::from_secs(600);
+/// The sign-in and co-op addresses the Connect dialog starts with.
+const N3XU5_ISSUER: &str = "https://sso.n3xu5.art";
+const N3XU5_API: &str = "https://n3xu5.art";
+
+/// A request n3xu5 was asked to make live, while the window waits for an owner to decide it on n3xu5.art.
+struct Waiting {
+    /// "Draft 4 is" or "Version 3 is back": what the version is called in the sentences.
+    label: String,
+    /// Whether it was put back (restore) and not made live (promote).
+    back: bool,
+    request: String,
+    started: Instant,
+    last: Instant,
 }
 
 /// The Connect dialog's fields.
@@ -87,6 +112,9 @@ pub(crate) struct ConnectDialog {
     git_branch: String,
     git_folder: String,
     netlify_site: String,
+    /// n3xu5: where people sign in and the co-op's address, folded under Advanced.
+    n3xu5_issuer: String,
+    n3xu5_api: String,
     /// The live site is at the top of the folder (or prefix), with WebCraft's other parts under `_webcraft/`.
     live_at_top: bool,
     /// The first control has not had the keyboard yet.
@@ -174,6 +202,8 @@ pub(crate) enum AskAnswer {
     Waiting,
     /// The person confirmed it, with the confirm button.
     Confirmed,
+    /// The person confirmed it and the host asked an owner (n3xu5): it is not live until the owner decides.
+    Requested,
     /// The person closed it: Cancel or Esc. Nothing was changed.
     Declined,
 }
@@ -211,6 +241,10 @@ pub(crate) struct PublishState {
     confirm: Option<Confirm>,
     /// The last question an agent asked, and how it was answered.
     pub(crate) asked: Option<Asked>,
+    /// A request to make a version live that n3xu5 is waiting on an owner for.
+    waiting: Option<Waiting>,
+    /// How often that request is looked at (tests shorten it).
+    decision_every: Option<Duration>,
 }
 
 /// Overwrites a typed secret's bytes in place, then empties it. Best effort: a `String` that grew may have left older copies.
@@ -231,6 +265,13 @@ fn describe(host: &HostRef) -> String {
         HostRef::GitHub { owner, repo, branch, .. } => format!("{} {owner}/{repo}, {} {branch}", tr("GitHub, the repository"), tr("branch")),
         HostRef::Forgejo { base, owner, repo, branch, .. } => format!("{base}, {} {owner}/{repo}, {} {branch}", tr("the repository"), tr("branch")),
         HostRef::Netlify { site, .. } => format!("{} {site}", tr("Netlify, the site")),
+        HostRef::N3xu5 { name, site, .. } => {
+            if name.is_empty() {
+                format!("{} {site}", tr("n3xu5, the site"))
+            } else {
+                format!("{} {name}", tr("n3xu5, the site"))
+            }
+        }
     }
 }
 
@@ -322,9 +363,43 @@ impl App {
                 self.publish_answered(job, reply);
             }
         }
+        self.decision_poll();
         if !self.publish.jobs.is_empty() || self.publish.picking.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        } else if self.publish.waiting.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(500));
         }
+    }
+
+    /// While a request n3xu5 was asked to make live is open, looks at where it stands every few seconds, for at most ten minutes.
+    /// It reads; it changes nothing on n3xu5.
+    fn decision_poll(&mut self) {
+        let every = self.publish.decision_every.unwrap_or(DECISION_EVERY);
+        let Some(waiting) = self.publish.waiting.as_ref() else { return };
+        if waiting.started.elapsed() > DECISION_FOR {
+            self.publish.waiting = None;
+            self.status = tr("n3xu5 hasn't had an answer in ten minutes. The request stays open on n3xu5.art: choose Refresh versions later to see whether it was made live.").to_owned();
+            let outcome = self.status.clone();
+            self.tell_asker(outcome);
+            return;
+        }
+        if self.running(|j| matches!(j, Job::Decision)) || waiting.last.elapsed() < every {
+            return;
+        }
+        let request = waiting.request.clone();
+        let Some(host) = self.doc.site().host.clone() else { return };
+        if let Some(w) = self.publish.waiting.as_mut() {
+            w.last = Instant::now();
+        }
+        if let Some(ask) = self.files.publish(Request::Decision { host, request }) {
+            self.publish.jobs.push((ask, Job::Decision));
+        }
+    }
+
+    /// Tests look at a request sooner than every five seconds.
+    #[doc(hidden)]
+    pub fn set_decision_every(&mut self, every: Duration) {
+        self.publish.decision_every = Some(every);
     }
 
     /// The folder picker's answer, for the Connect dialog's folder field.
@@ -381,14 +456,21 @@ impl App {
                     self.status = tr("The host has no notes.").to_owned();
                 }
             }
-            (Job::Promote(label), Reply::Promoted) => {
+            (Job::Promote(label), Reply::Promoted(Outcome::Live)) => {
                 self.status = format!("{} {label} {}", tr("Draft"), tr("is now the live site."));
                 self.tell_asker(self.status.clone());
                 self.publish_refresh(false);
             }
-            (Job::Restore(label), Reply::Restored) => {
+            (Job::Restore(label), Reply::Restored(Outcome::Live)) => {
                 self.status = format!("{} {label} {}", tr("Version"), tr("is back as the live site."));
                 self.tell_asker(self.status.clone());
+                self.publish_refresh(false);
+            }
+            (Job::Promote(label), Reply::Promoted(Outcome::Asked { approve, request })) => self.asked_to_go_live(label, false, approve, request),
+            (Job::Restore(label), Reply::Restored(Outcome::Asked { approve, request })) => self.asked_to_go_live(label, true, approve, request),
+            (Job::Decision, Reply::Decided(decision)) => self.decided(decision),
+            (Job::SignIn, Reply::SignedIn(said)) => {
+                self.status = format!("{said} {}", tr("You are signed in to n3xu5 again."));
                 self.publish_refresh(false);
             }
             (Job::SetUp, Reply::SetUp) => {
@@ -428,6 +510,13 @@ impl App {
                 self.status = tr("This Cloudflare account has no Worker of that name yet. Confirm to make it.").to_owned();
             }
             Job::Forget => {}
+            // A look that failed ends the wait: the person can choose Refresh versions to see where things stand.
+            Job::Decision => {
+                self.publish.waiting = None;
+                let outcome = format!("{}: {}", tr("Couldn't look at the request on n3xu5"), e.sentence());
+                self.tell_asker(outcome);
+                self.fail(tr("Couldn't look at the request on n3xu5"), e.sentence());
+            }
             job => {
                 let what = match job {
                     Job::Draft => tr("Couldn't make the draft"),
@@ -436,8 +525,9 @@ impl App {
                     Job::Promote(_) => tr("Couldn't make it live"),
                     Job::Restore(_) => tr("Couldn't put it back"),
                     Job::SetUp => tr("Couldn't make the Worker"),
+                    Job::SignIn => tr("Couldn't sign in to n3xu5"),
                     Job::Disconnect => tr("Couldn't disconnect"),
-                    Job::Connect | Job::Forget => tr("Couldn't publish"),
+                    Job::Connect | Job::Forget | Job::Decision => tr("Couldn't publish"),
                 };
                 if matches!(job, Job::Promote(_) | Job::Restore(_)) {
                     self.tell_asker(format!("{what}: {}", e.sentence()));
@@ -453,6 +543,60 @@ impl App {
             && asked.answer == AskAnswer::Confirmed
         {
             asked.outcome = Some(outcome);
+        }
+    }
+
+    /// n3xu5 took the request and changed nothing: opens the page where an owner decides, and starts looking at the request.
+    fn asked_to_go_live(&mut self, label: String, back: bool, approve: String, request: String) {
+        let opened = self.files.open_link(&approve);
+        self.status = if opened {
+            tr("n3xu5 opened a page in your browser. Make it live there.").to_owned()
+        } else {
+            format!("{} {approve}", tr("WebCraft couldn't open your browser. An owner makes it live on this page:"))
+        };
+        if let Some(asked) = self.publish.asked.as_mut()
+            && asked.answer == AskAnswer::Confirmed
+        {
+            asked.answer = AskAnswer::Requested;
+            asked.outcome = Some(self.status.clone());
+        }
+        let now = Instant::now();
+        self.publish.waiting = Some(Waiting { label, back, request, started: now, last: now });
+    }
+
+    /// Where the request n3xu5 was asked to make live stands, in words; a decision ends the wait.
+    fn decided(&mut self, decision: Decision) {
+        let Some(waiting) = self.publish.waiting.as_ref() else { return };
+        let label = waiting.label.clone();
+        let back = waiting.back;
+        let (said, ended) = match decision {
+            Decision::Pending => return,
+            Decision::Approved => (
+                if back {
+                    format!("{} {label} {}", tr("Version"), tr("is back as the live site on n3xu5."))
+                } else {
+                    format!("{} {label} {}", tr("Draft"), tr("is now the live site on n3xu5."))
+                },
+                Some(true),
+            ),
+            Decision::Declined => (tr("An owner said not yet on n3xu5. Nothing was changed.").to_owned(), Some(false)),
+            Decision::Superseded => {
+                (tr("A newer request for this site took its place on n3xu5. Nothing was changed by this one.").to_owned(), Some(false))
+            }
+            Decision::Expired => {
+                (tr("Nobody decided on n3xu5 in time, so the request ended. Ask again when an owner is ready.").to_owned(), Some(false))
+            }
+        };
+        self.publish.waiting = None;
+        self.status = said.clone();
+        if let Some(asked) = self.publish.asked.as_mut()
+            && asked.answer == AskAnswer::Requested
+        {
+            asked.answer = if ended == Some(true) { AskAnswer::Confirmed } else { AskAnswer::Declined };
+            asked.outcome = Some(said);
+        }
+        if ended == Some(true) {
+            self.publish_refresh(false);
         }
     }
 
@@ -608,10 +752,16 @@ impl App {
                 if can.versions && ui.add_enabled(!busy, Button::new(tr("Refresh versions"))).clicked() {
                     self.publish_refresh(true);
                 }
+                if matches!(host, HostRef::N3xu5 { .. }) && ui.add_enabled(!busy, Button::new(tr("Sign in to n3xu5 again"))).clicked() {
+                    self.publish_start(Request::SignIn { host: host.clone() }, Job::SignIn, tr("Signing in to n3xu5: finish in your browser…"));
+                }
                 if ui.add_enabled(!busy, Button::new(tr("Disconnect"))).clicked() {
                     self.publish.confirm = Some(Confirm { what: What::Disconnect, fresh: true, by_claude: false });
                 }
             });
+            if self.publish.waiting.is_some() {
+                ui.label(tr("n3xu5 opened a page in your browser. Make it live there. WebCraft looks at the request every few seconds and says when an owner has decided."));
+            }
             if let Some(draft) = self.publish.draft.clone() {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Label::new(format!("{} {} {} {}", tr("Draft"), draft.label, tr("link:"), draft.url)).selectable(true));
@@ -622,7 +772,11 @@ impl App {
                 });
             }
             self.versions_list(ui, &ctx, can);
-            if !matches!(host, HostRef::Cloudflare { .. }) {
+            if matches!(host, HostRef::N3xu5 { .. }) {
+                ui.label(tr(
+                    "A draft's link is private to whoever has it: anyone you give it to can see the draft and leave notes. Making a draft live is approved on n3xu5.art by an owner of the site, in their own browser; WebCraft can only ask.",
+                ));
+            } else if !matches!(host, HostRef::Cloudflare { .. }) {
                 ui.label(tr(
                     "A host that only holds files takes no notes by itself. A reader's draft saves a notes file: ask them to email it, put it in the host's notes folder, and choose Get notes.",
                 ));
@@ -732,6 +886,8 @@ impl App {
             git_branch: "main".to_owned(),
             git_folder: String::new(),
             netlify_site: String::new(),
+            n3xu5_issuer: N3XU5_ISSUER.to_owned(),
+            n3xu5_api: N3XU5_API.to_owned(),
             live_at_top: false,
             fresh: true,
             tested: None,
@@ -789,6 +945,7 @@ impl App {
                     (Kind::GitHub, tr("A GitHub Pages branch")),
                     (Kind::Forgejo, tr("A Forgejo or Gitea Pages branch")),
                     (Kind::Netlify, tr("Netlify")),
+                    (Kind::N3xu5, tr("n3xu5")),
                     (Kind::Cloudflare, tr("Cloudflare")),
                 ] {
                     let radio = ui.radio(dialog.kind == kind, label);
@@ -893,6 +1050,21 @@ impl App {
                         "A draft is a Netlify deploy that isn't published, with its own address; anyone with the address can see it. Making a draft live replaces everything on the site with the draft's files. Netlify allows 3 deploys a minute and 100 a day, and a draft takes two.",
                     ));
                 }
+                Kind::N3xu5 => {
+                    ui.label(tr(
+                        "A member site on n3xu5. WebCraft opens your browser so you sign in on n3xu5's own page and choose the site there, or make a new one. WebCraft never sees your password: it gets a token for that one site, keeps it in this computer's keychain, and it ends after an hour (sign in again then).",
+                    ));
+                    ui.label(tr(
+                        "A draft's link is private to whoever has it. Going live is approved on n3xu5.art by an owner of the site; an editor can make drafts and ask.",
+                    ));
+                    egui::CollapsingHeader::new(tr("Advanced")).id_salt("webcraft-publish-n3xu5-advanced").show(ui, |ui| {
+                        edited |= labelled(ui, tr("Sign-in address"), &mut dialog.n3xu5_issuer, 360.0, None);
+                        edited |= labelled(ui, tr("n3xu5 address"), &mut dialog.n3xu5_api, 360.0, None);
+                    });
+                    if dialog.tested.is_some() {
+                        ui.label(tr("The sign-in is kept in the keychain."));
+                    }
+                }
                 Kind::Cloudflare => {
                     ui.label(tr(
                         "In Cloudflare, make an API token for your account with these permissions: Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read. Paste it below. WebCraft keeps it in this computer's keychain and never shows it again.",
@@ -909,24 +1081,27 @@ impl App {
                     }
                 }
             }
-            if !matches!(dialog.kind, Kind::Cloudflare | Kind::GitHub | Kind::Forgejo | Kind::Netlify) {
+            if !matches!(dialog.kind, Kind::Cloudflare | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5) {
                 edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).changed();
                 let noun = match dialog.kind {
                     Kind::S3 => tr("bucket folder"),
-                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav | Kind::GitHub | Kind::Forgejo | Kind::Netlify => tr("folder"),
+                    Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5 => tr("folder"),
                 };
                 ui.label(where_it_shows(dialog.live_at_top, noun, dialog.live_at_top || dialog.kind != Kind::Folder));
             }
-            let label = ui.label(tr("Shared word (optional)"));
-            edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).changed();
-            ui.label(tr("Drafts ask for this word before they show. It is a door, not a lock: the word is written in the draft's pages."));
+            if dialog.kind != Kind::N3xu5 {
+                let label = ui.label(tr("Shared word (optional)"));
+                edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).changed();
+                ui.label(tr("Drafts ask for this word before they show. It is a door, not a lock: the word is written in the draft's pages."));
+            }
             if let Some((ok, text)) = &dialog.result {
                 let colour = if *ok { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
                 ui.label(RichText::new(text.as_str()).color(colour));
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(!busy, Button::new(tr("Test the connection"))).clicked() {
+                let test = if dialog.kind == Kind::N3xu5 { tr("Sign in with n3xu5") } else { tr("Test the connection") };
+                if ui.add_enabled(!busy, Button::new(test)).clicked() {
                     mv = Move::Test;
                 }
                 if ui.add_enabled(dialog.tested.is_some() && !busy, Button::new(tr("Connect"))).clicked() {
@@ -1006,6 +1181,10 @@ impl App {
                     Kind::Netlify => {
                         Setup::Netlify { site: dialog.netlify_site.trim().to_owned(), token: Secret::new(dialog.token.trim().to_owned()), gate }
                     }
+                    Kind::N3xu5 => Setup::N3xu5 {
+                        issuer: dialog.n3xu5_issuer.trim().trim_end_matches('/').to_owned(),
+                        api: dialog.n3xu5_api.trim().trim_end_matches('/').to_owned(),
+                    },
                     Kind::Cloudflare => Setup::Cloudflare {
                         account: dialog.account.trim().to_owned(),
                         worker: dialog.worker.trim().to_owned(),
@@ -1015,8 +1194,10 @@ impl App {
                 };
                 dialog.testing = true;
                 dialog.result = None;
+                let saying =
+                    if dialog.kind == Kind::N3xu5 { tr("Signing in to n3xu5: finish in your browser…") } else { tr("Testing the connection…") };
                 self.publish.connect = Some(dialog);
-                if !self.publish_start(Request::Connect { setup }, Job::Connect, tr("Testing the connection…"))
+                if !self.publish_start(Request::Connect { setup }, Job::Connect, saying)
                     && let Some(d) = self.publish.connect.as_mut()
                 {
                     d.testing = false;
@@ -1098,7 +1279,25 @@ impl App {
     fn confirm_modal(&mut self, ctx: &Context) {
         let Some(mut confirm) = self.publish.confirm.take() else { return };
         let site = self.doc.site().name.clone();
+        // n3xu5 makes a version live only when an owner approves it on n3xu5.art: the confirmation says what happens next.
+        let asks = matches!(self.doc.site().host, Some(HostRef::N3xu5 { .. }));
         let (title, question, yes, detail) = match &confirm.what {
+            What::Promote(v) if asks => (
+                tr("Ask to make live"),
+                format!("{} {} {} {site} {}", tr("Ask n3xu5 to make draft"), v.label, tr("of"), tr("the live site?")),
+                format!("{} {} {}", tr("Ask n3xu5 to make draft"), v.label, tr("live")),
+                tr(
+                    "WebCraft will ask n3xu5. An owner makes it live on n3xu5.art: WebCraft opens that page in your browser. Nothing changes until they do.",
+                ),
+            ),
+            What::Restore(v) if asks => (
+                tr("Ask to put back"),
+                format!("{} {} {} {site} {}", tr("Ask n3xu5 to put version"), v.label, tr("of"), tr("back as the live site?")),
+                format!("{} {} {}", tr("Ask n3xu5 to put version"), v.label, tr("back")),
+                tr(
+                    "WebCraft will ask n3xu5. An owner makes it live on n3xu5.art: WebCraft opens that page in your browser. Nothing changes until they do.",
+                ),
+            ),
             What::Promote(v) => (
                 tr("Make live"),
                 format!("{} {} {} {site} {}", tr("Make draft"), v.label, tr("of"), tr("the live site?")),

@@ -65,6 +65,8 @@ pub struct Log {
     /// The keychain publishing uses (clones share their entries), and the kind of each publishing request, in order.
     pub keychain: webcraft_publish::Memory,
     pub published: Vec<&'static str>,
+    /// The web addresses the window asked to open in the browser.
+    pub opened: Vec<String>,
     /// Where a Cloudflare host's requests go: a stand-in on this machine. With none, a request for Cloudflare is refused
     /// by the fake, so no test can reach the real one.
     pub endpoints: Option<webcraft_publish::cloudflare::Endpoints>,
@@ -222,6 +224,8 @@ impl Files for Fake {
             R::Restore { .. } => "restore",
             R::SetUp { .. } => "set_up",
             R::Disconnect { .. } => "disconnect",
+            R::Decision { .. } => "decision",
+            R::SignIn { .. } => "sign_in",
         };
         let mut log = self.0.borrow_mut();
         log.next += 1;
@@ -234,20 +238,24 @@ impl Files for Fake {
         // A service that has a real address of its own: a test reaches it only through a stand-in's `endpoints` (a Forgejo or Gitea
         // server is wherever its address says, so one that isn't on this computer is refused).
         let real = |host: &webcraft_publish::HostRef| match host {
-            webcraft_publish::HostRef::Cloudflare { .. } | webcraft_publish::HostRef::GitHub { .. } | webcraft_publish::HostRef::Netlify { .. } => {
-                true
-            }
+            webcraft_publish::HostRef::Cloudflare { .. }
+            | webcraft_publish::HostRef::GitHub { .. }
+            | webcraft_publish::HostRef::Netlify { .. }
+            | webcraft_publish::HostRef::N3xu5 { .. } => true,
             webcraft_publish::HostRef::Forgejo { base, .. } => !base.starts_with("http://127.0.0.1:") && !base.starts_with("http://localhost:"),
             _ => false,
         };
         let cloudflare = match &request {
             R::Connect { setup } => match setup {
-                webcraft_publish::Setup::Cloudflare { .. } | webcraft_publish::Setup::GitHub { .. } | webcraft_publish::Setup::Netlify { .. } => true,
+                webcraft_publish::Setup::Cloudflare { .. }
+                | webcraft_publish::Setup::GitHub { .. }
+                | webcraft_publish::Setup::Netlify { .. }
+                | webcraft_publish::Setup::N3xu5 { .. } => true,
                 webcraft_publish::Setup::Forgejo { base, .. } => !base.starts_with("http://127.0.0.1:") && !base.starts_with("http://localhost:"),
                 _ => false,
             },
             R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => real(host),
-            R::Restore { host, .. } | R::SetUp { host } => real(host),
+            R::Restore { host, .. } | R::SetUp { host } | R::Decision { host, .. } | R::SignIn { host } => real(host),
             R::Disconnect { .. } => false,
         };
         let reply = if cloudflare && log.endpoints.is_none() {
@@ -260,6 +268,10 @@ impl Files for Fake {
     }
     fn publish_answers(&mut self) -> Vec<(Ask, webcraft_publish::Reply)> {
         std::mem::take(&mut self.0.borrow_mut().publish_ready)
+    }
+    fn open_link(&mut self, url: &str) -> bool {
+        self.0.borrow_mut().opened.push(url.to_owned());
+        true
     }
     fn tell(&mut self, message: &str) {
         self.0.borrow_mut().told.push(message.to_owned());
