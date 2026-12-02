@@ -393,7 +393,7 @@ pub(crate) fn read_face(decls: &[(String, String)]) -> Result<(Face, Vec<String>
         match n.as_str() {
             "font-family" | "src" | "font-weight" | "font-style" => {}
             "font-display" if v.trim().eq_ignore_ascii_case("swap") => {}
-            "font-display" => notes.push(format!("`font-display: {v}`; WebCraft writes `swap`")),
+            "font-display" => notes.push(format!("`{n}: {v}`")),
             _ => notes.push(format!("`{n}: {v}`")),
         }
     }

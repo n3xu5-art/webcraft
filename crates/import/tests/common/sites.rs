@@ -40,7 +40,9 @@ fn font_def(index: usize) -> impl Strategy<Value = Font> {
 
 /// The type of one element: a font of the site, a weight, a line height, a letter spacing (never negative: the plain
 /// export refuses one) and a case, each or none.
-fn type_style() -> impl Strategy<Value = (Option<String>, Option<u16>, Option<f64>, Option<f64>, Option<Case>)> {
+type TypeStyle = (Option<String>, Option<u16>, Option<f64>, Option<f64>, Option<Case>);
+
+fn type_style() -> impl Strategy<Value = TypeStyle> {
     (
         prop::option::of(select(FONT_IDS.to_vec()).prop_map(str::to_owned)),
         prop::option::of(select(vec![1u16, 100, 300, 400, 500, 650, 700, 900, 1000])),

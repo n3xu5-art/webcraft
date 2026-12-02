@@ -80,7 +80,7 @@ fn take_faces(css: &str, report: &mut Report) -> (String, Vec<Face>) {
         match read_face(&decls) {
             Ok((face, notes)) => {
                 for note in notes {
-                    report.add("", &[], format!("{note} in {name}"), "WebCraft doesn't hold this; the face was kept without it".to_owned());
+                    report.add("", &[], format!("{note} in {name}"), "WebCraft holds a face's family, file, weight and style, and writes `font-display: swap`; the face was kept without this".to_owned());
                 }
                 faces.push(face);
             }

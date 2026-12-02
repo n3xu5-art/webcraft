@@ -52,6 +52,7 @@ pub fn normalised(site: &Site) -> Site {
 /// What a generated site holds of type, to say the property test did exercise it: fonts, faces, elements with each of the
 /// five properties, and the theme's two.
 #[derive(Default, Debug)]
+#[allow(dead_code)]
 pub struct TypeCount {
     pub fonts: usize,
     pub faces: usize,
@@ -63,6 +64,7 @@ pub struct TypeCount {
     pub theme: usize,
 }
 
+#[allow(dead_code)]
 impl TypeCount {
     pub fn add(&mut self, site: &Site) {
         self.fonts += site.fonts.len();
