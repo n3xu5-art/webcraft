@@ -56,35 +56,44 @@ fn take_faces(css: &str, report: &mut Report) -> (String, Vec<Face>) {
         let Some(item) = css.get(a..b) else { continue };
         let clean = without_comments(item);
         let text = clean.trim_start();
-        let opens = text.get(..10).is_some_and(|h| h.eq_ignore_ascii_case("@font-face")) && text.get(10..).is_some_and(|r| r.trim_start().starts_with('{'));
+        let opens =
+            text.get(..10).is_some_and(|h| h.eq_ignore_ascii_case("@font-face")) && text.get(10..).is_some_and(|r| r.trim_start().starts_with('{'));
         if !opens {
             rest.push_str(item);
             continue;
         }
         seen = seen.saturating_add(1);
         if seen > MAX_FACES {
-            report.add_once(
-                "",
-                "faces".to_owned(),
-                &[],
-                "some `@font-face` rules".to_owned(),
-                format!("only the first {MAX_FACES} are read"),
-            );
+            report.add_once("", "faces".to_owned(), &[], "some `@font-face` rules".to_owned(), format!("only the first {MAX_FACES} are read"));
             continue;
         }
         let body = text.split_once('{').and_then(|(_, r)| r.rsplit_once('}')).map_or("", |(body, _)| body);
         let parsed = Sheet::parse(&format!("x {{{body}}}"), CssLimits::default());
         let decls: Vec<(String, String)> =
             parsed.rules.first().map(|r| r.decls.iter().map(|d| (d.name.clone(), d.value.clone())).collect()).unwrap_or_default();
-        let name = decls.iter().find(|(n, _)| n == "src").map_or_else(|| "an `@font-face` rule".to_owned(), |(_, v)| format!("the `@font-face` rule with `src: {v}`"));
+        let name = decls
+            .iter()
+            .find(|(n, _)| n == "src")
+            .map_or_else(|| "an `@font-face` rule".to_owned(), |(_, v)| format!("the `@font-face` rule with `src: {v}`"));
         match read_face(&decls) {
             Ok((face, notes)) => {
                 for note in notes {
-                    report.add("", &[], format!("{note} in {name}"), "WebCraft holds a face's family, file, weight and style, and writes `font-display: swap`; the face was kept without this".to_owned());
+                    report.add(
+                        "",
+                        &[],
+                        format!("{note} in {name}"),
+                        "WebCraft holds a face's family, file, weight and style, and writes `font-display: swap`; the face was kept without this"
+                            .to_owned(),
+                    );
                 }
                 faces.push(face);
             }
-            Err(why) => report.add("", &[], name, format!("{why}; the face was left out (only a file in the site's own folder is kept, and nothing is fetched)")),
+            Err(why) => report.add(
+                "",
+                &[],
+                name,
+                format!("{why}; the face was left out (only a file in the site's own folder is kept, and nothing is fetched)"),
+            ),
         }
     }
     (rest, faces)

@@ -334,13 +334,7 @@ const WORDS: &[&str] = &[
 type Found = (f64, u8, usize, Vec<(String, String)>);
 
 impl Utilities {
-    pub(crate) fn new(
-        sheet: &Sheet,
-        tokens: BTreeSet<String>,
-        fonts: BTreeSet<String>,
-        breakpoints: Vec<(String, f64)>,
-        input: bool,
-    ) -> Utilities {
+    pub(crate) fn new(sheet: &Sheet, tokens: BTreeSet<String>, fonts: BTreeSet<String>, breakpoints: Vec<(String, f64)>, input: bool) -> Utilities {
         let in_sheet = sheet.rules.iter().flat_map(|r| r.selectors.iter()).flat_map(|s| s.classes.iter().cloned()).collect();
         Utilities { breakpoints, tokens, fonts, in_sheet, input }
     }

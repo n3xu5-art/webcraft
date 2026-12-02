@@ -227,8 +227,21 @@ fn is_token(id: &str) -> bool {
 
 fn is_font(id: &str) -> bool {
     [
-        "head", "body-text", "bold", "thin", "extralight", "light", "normal", "medium", "semibold", "extrabold", "black", "7seg", "stretch-wide",
-        "mono", "plex",
+        "head",
+        "body-text",
+        "bold",
+        "thin",
+        "extralight",
+        "light",
+        "normal",
+        "medium",
+        "semibold",
+        "extrabold",
+        "black",
+        "7seg",
+        "stretch-wide",
+        "mono",
+        "plex",
     ]
     .contains(&id)
 }
@@ -322,12 +335,41 @@ fn hand_written_utilities_read_as_what_they_mean() {
     assert_eq!(read("font-plex"), one("font-family", "var(--plex)"));
     // What it doesn't know: named sizes, other units, other colours, other variants' words.
     for class in [
-        "text-lg", "text-2xl", "w-1/2", "p-[1em]", "bg-red-500", "bg-nobody", "gap-x-2", "grid-cols-101", "flex-1", "hidden", "m-4", "shadow",
+        "text-lg",
+        "text-2xl",
+        "w-1/2",
+        "p-[1em]",
+        "bg-red-500",
+        "bg-nobody",
+        "gap-x-2",
+        "grid-cols-101",
+        "flex-1",
+        "hidden",
+        "m-4",
+        "shadow",
         // Type: a named line height is a multiple of the spacing step, a tracking name is Tailwind's own em, and a font that
         // isn't the site's is no font of WebCraft's.
-        "leading-6", "leading-tight", "leading-[24px]", "leading-[0.5em]", "tracking-wide", "tracking-[2px]", "tracking-[em]", "font-sans",
-        "font-serif", "font-nobody", "font-[0]", "font-[1001]", "font-[0700]", "font-[bold]", "font-(family-name:--font-nobody)",
-        "font-stretch-condensed", "font-(family-name:--other)", "font-[family-name:Arial]", "truncate", "italic", "not-italic",
+        "leading-6",
+        "leading-tight",
+        "leading-[24px]",
+        "leading-[0.5em]",
+        "tracking-wide",
+        "tracking-[2px]",
+        "tracking-[em]",
+        "font-sans",
+        "font-serif",
+        "font-nobody",
+        "font-[0]",
+        "font-[1001]",
+        "font-[0700]",
+        "font-[bold]",
+        "font-(family-name:--font-nobody)",
+        "font-stretch-condensed",
+        "font-(family-name:--other)",
+        "font-[family-name:Arial]",
+        "truncate",
+        "italic",
+        "not-italic",
     ] {
         assert_eq!(read(class), None, "{class}");
     }
@@ -400,8 +442,10 @@ fn decorated() -> impl Strategy<Value = Element> {
         prop::option::of(select(vec!["head", "bold", "mono"])),
         prop::option::of(select(vec![100u16, 400, 650, 700, 900, 1000, 1])),
         prop::option::of(select(vec![1.0, 1.6, 0.5, 1.25])),
-        prop::option::of(// Never negative: the plain export refuses a negative letter spacing (`style::number`), see the WC-15c commit.
-        select(vec![0.12, 0.02, 0.0, 1.0])),
+        prop::option::of(
+            // Never negative: the plain export refuses a negative letter spacing (`style::number`), see the WC-15c commit.
+            select(vec![0.12, 0.02, 0.0, 1.0]),
+        ),
         prop::option::of(select(vec![Case::AsWritten, Case::Upper, Case::Lower, Case::Capitalize])),
     );
     let style = (paint.clone(), paint, prop::option::of(select(vec![12.0, 16.0, 18.0, 24.0, 40.0])), text).prop_map(

@@ -10,8 +10,7 @@
 use std::collections::BTreeSet;
 
 use webcraft_model::{
-    Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FONT_FILES, family_ok, font_src_ok, letter_spacing_ok, line_height_ok,
-    weight_ok,
+    Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FONT_FILES, family_ok, font_src_ok, letter_spacing_ok, line_height_ok, weight_ok,
 };
 
 /// What a `:root` font's value is rewritten to in the copy of the sheet the cascade runs on, so that
@@ -112,7 +111,10 @@ pub(crate) fn parse_stack(value: &str) -> Result<Stack, String> {
     let last = items.len().saturating_sub(1);
     for (i, item) in items.iter().enumerate() {
         let (name, quoted) = item_name(item)?;
-        if i == last && !quoted && let Some(g) = Generic::from_keyword(&name) {
+        if i == last
+            && !quoted
+            && let Some(g) = Generic::from_keyword(&name)
+        {
             generic = Some(g);
         } else {
             families.push(name);
@@ -284,7 +286,8 @@ pub(crate) fn weight(value: &str) -> Result<u16, String> {
 /// refused (WebCraft holds a multiple of the font size only).
 pub(crate) fn line_height(value: &str) -> Result<f64, String> {
     let v = value.trim();
-    let n = number(v).ok_or_else(|| format!("`{value}` isn't a plain number; only a line height that is a multiple of the font size (like 1.6) is read"))?;
+    let n = number(v)
+        .ok_or_else(|| format!("`{value}` isn't a plain number; only a line height that is a multiple of the font size (like 1.6) is read"))?;
     line_height_ok(n)?;
     Ok(n)
 }

@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use proptest::sample::select;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Case, Colour, Direction, Element, Font, FontFile, Generic, Grid, Href, Layout, Length, Overrides, Page, Paint, Scope, Site,
-    Stack, Style, Tag, Theme, Token, Track, paints,
+    Align, Alt, Breakpoint, Case, Colour, Direction, Element, Font, FontFile, Generic, Grid, Href, Layout, Length, Overrides, Page, Paint, Scope,
+    Site, Stack, Style, Tag, Theme, Token, Track, paints,
 };
 
 /// The ids of the fonts every generated site has (and keeps, when the page or an element uses them). `bold` and
@@ -310,41 +310,43 @@ pub fn site() -> impl Strategy<Value = Site> {
             prop::option::of(select(vec![1.0, 1.4, 1.6])),
         );
         let fonts = (font_def(0), font_def(1), font_def(2), font_def(3), font_def(4));
-        (pages, tokens, theme, fonts, select(vec!["en", "fr", "pt-BR"])).prop_map(move |(pages, tokens, (page, text, font, line_height), fonts, lang)| {
-            let tokens: Vec<Token> = token_ids
-                .iter()
-                .zip(tokens)
-                .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark, role: Default::default() })
-                .collect();
-            let mut site = Site {
-                fonts: vec![fonts.0, fonts.1, fonts.2, fonts.3, fonts.4],
-                handover: false,
-                designer: None,
-                handover_note: None,
-                host: None,
-                name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
-                lang: lang.to_owned(),
-                pages,
-                breakpoints: bps.clone(),
-                tokens,
-                theme: Theme { font, line_height, remember: None, page, text },
-            };
-            // Export writes only the fonts in use.
-            let mut used_fonts: std::collections::BTreeSet<String> = site.theme.font.iter().cloned().collect();
-            for p in &site.pages {
-                let mut stack: Vec<&Element> = p.body.iter().collect();
-                while let Some(e) = stack.pop() {
-                    used_fonts.extend(e.style.font.iter().cloned());
-                    stack.extend(e.children.iter());
+        (pages, tokens, theme, fonts, select(vec!["en", "fr", "pt-BR"])).prop_map(
+            move |(pages, tokens, (page, text, font, line_height), fonts, lang)| {
+                let tokens: Vec<Token> = token_ids
+                    .iter()
+                    .zip(tokens)
+                    .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark, role: Default::default() })
+                    .collect();
+                let mut site = Site {
+                    fonts: vec![fonts.0, fonts.1, fonts.2, fonts.3, fonts.4],
+                    handover: false,
+                    designer: None,
+                    handover_note: None,
+                    host: None,
+                    name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
+                    lang: lang.to_owned(),
+                    pages,
+                    breakpoints: bps.clone(),
+                    tokens,
+                    theme: Theme { font, line_height, remember: None, page, text },
+                };
+                // Export writes only the fonts in use.
+                let mut used_fonts: std::collections::BTreeSet<String> = site.theme.font.iter().cloned().collect();
+                for p in &site.pages {
+                    let mut stack: Vec<&Element> = p.body.iter().collect();
+                    while let Some(e) = stack.pop() {
+                        used_fonts.extend(e.style.font.iter().cloned());
+                        stack.extend(e.children.iter());
+                    }
                 }
-            }
-            site.fonts.retain(|f| used_fonts.contains(&f.id));
-            // Export writes only the colours in use.
-            let used: std::collections::BTreeSet<String> =
-                paints(&site).into_iter().filter_map(|(_, p)| if let Paint::Token(id) = p { Some(id.clone()) } else { None }).collect();
-            site.tokens.retain(|t| used.contains(&t.id));
-            site
-        })
+                site.fonts.retain(|f| used_fonts.contains(&f.id));
+                // Export writes only the colours in use.
+                let used: std::collections::BTreeSet<String> =
+                    paints(&site).into_iter().filter_map(|(_, p)| if let Paint::Token(id) = p { Some(id.clone()) } else { None }).collect();
+                site.tokens.retain(|t| used.contains(&t.id));
+                site
+            },
+        )
     })
 }
 

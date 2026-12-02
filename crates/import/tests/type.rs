@@ -25,7 +25,9 @@ const ROOT: &str = ":root {\n  --head: \"Barlow Condensed\", \"Arial Narrow\", s
 
 #[test]
 fn a_root_stack_is_a_font_with_that_id_and_var_names_it() {
-    let css = format!("{ROOT}h1 {{ font-family: var(--head); }}\np {{ font-family: var(--mono); }}\nbody {{ font-family: var(--head); line-height: 1.6; }}\n");
+    let css = format!(
+        "{ROOT}h1 {{ font-family: var(--head); }}\np {{ font-family: var(--mono); }}\nbody {{ font-family: var(--head); line-height: 1.6; }}\n"
+    );
     let (site, report) = read("<h1>T</h1><p>x</p>", &css);
     assert_eq!(report.items, Vec::new());
     assert_eq!(site.fonts.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["head", "mono"]);
@@ -42,7 +44,10 @@ fn a_literal_stack_is_a_font_named_after_its_first_family_and_an_identical_one_i
     let css = "h1 { font-family: 'Barlow Condensed', Arial Narrow, sans-serif; }\nh2 { font-family: \"Barlow Condensed\", \"Arial Narrow\", sans-serif; }\np { font-family: Georgia, serif; }\n";
     let (site, report) = read("<h1>a</h1><h2>b</h2><p>c</p>", css);
     assert_eq!(report.items, Vec::new());
-    assert_eq!(site.fonts.iter().map(|f| (f.id.as_str(), f.name.as_str())).collect::<Vec<_>>(), [("barlow-condensed", "Barlow Condensed"), ("georgia", "Georgia")]);
+    assert_eq!(
+        site.fonts.iter().map(|f| (f.id.as_str(), f.name.as_str())).collect::<Vec<_>>(),
+        [("barlow-condensed", "Barlow Condensed"), ("georgia", "Georgia")]
+    );
     let ids: Vec<_> = site.pages[0].body.iter().map(|e| e.style.font.clone().unwrap_or_default()).collect();
     assert_eq!(ids, ["barlow-condensed", "barlow-condensed", "georgia"]);
 }
@@ -65,7 +70,10 @@ fn a_stack_without_a_generic_gets_sans_serif_and_says_so() {
 
 #[test]
 fn a_family_the_model_refuses_is_reported_and_the_declaration_dropped() {
-    let (site, report) = read("<p>a</p><h1>b</h1><h2>c</h2>", "p { font-family: \"A;B\", serif; }\nh1 { font-family: inherit; }\nh2 { font-family: system-ui, sans-serif; }");
+    let (site, report) = read(
+        "<p>a</p><h1>b</h1><h2>c</h2>",
+        "p { font-family: \"A;B\", serif; }\nh1 { font-family: inherit; }\nh2 { font-family: system-ui, sans-serif; }",
+    );
     assert_eq!(site.fonts, Vec::new());
     assert!(site.pages[0].body.iter().all(|e| e.style.font.is_none()));
     assert!(mentions(&report, "font-family: \"A;B\", serif", "can't have"), "{:?}", report.items);
@@ -233,7 +241,9 @@ fn a_face_in_an_unread_place_is_not_silently_lost() {
 
 #[test]
 fn a_descriptor_the_model_does_not_hold_is_said_and_the_face_kept() {
-    let css = format!("{ROOT}@font-face {{ font-family: \"Barlow Condensed\"; src: url(fonts/b.woff2); unicode-range: U+0000-00FF; font-display: block; }}\nh1 {{ font-family: var(--head); }}\n");
+    let css = format!(
+        "{ROOT}@font-face {{ font-family: \"Barlow Condensed\"; src: url(fonts/b.woff2); unicode-range: U+0000-00FF; font-display: block; }}\nh1 {{ font-family: var(--head); }}\n"
+    );
     let (site, report) = read("<h1>t</h1>", &css);
     assert_eq!(site.fonts[0].files.len(), 1);
     assert!(mentions(&report, "unicode-range", "kept without this"), "{:?}", report.items);
@@ -269,7 +279,10 @@ fn tailwind_theme_fonts_and_the_classes_come_back() {
     assert_eq!(site.fonts[1].files.len(), 1, "the face of Georgia is the font bold's");
     assert_eq!((site.theme.font.as_deref(), site.theme.line_height), (Some("body"), Some(1.4)));
     let s: Vec<_> = site.pages[0].body.iter().map(|e| e.style.clone()).collect();
-    assert_eq!((s[0].font.as_deref(), s[0].weight, s[0].case, s[0].letter_spacing, s[0].line_height), (Some("head"), Some(650), Some(Case::Upper), Some(0.08), Some(1.05)));
+    assert_eq!(
+        (s[0].font.as_deref(), s[0].weight, s[0].case, s[0].letter_spacing, s[0].line_height),
+        (Some("head"), Some(650), Some(Case::Upper), Some(0.08), Some(1.05))
+    );
     assert_eq!((s[1].font.as_deref(), s[1].weight, s[1].line_height, s[1].case), (Some("bold"), Some(300), Some(1.6), Some(Case::Capitalize)));
     // The stylesheet's order: `lowercase` then `normal-case`: the later class in the table's order wins as the elements
     // list them.
@@ -341,7 +354,8 @@ fn the_blueprint_preset_has_no_type_unmapped_in_tailwind_and_comes_back_equal_in
         let (pages, css) = folder(&site, styles);
         let (back, report) = import(&pages, &css);
         assert_eq!(type_ok(&back), Ok(()));
-        let about_the_switch = |what: &str| ["data-mode-switch", "data-theme", "data-to", "data-mode-js", "`span` inside"].iter().any(|w| what.contains(w));
+        let about_the_switch =
+            |what: &str| ["data-mode-switch", "data-theme", "data-to", "data-mode-js", "`span` inside"].iter().any(|w| what.contains(w));
         assert!(report.items.iter().all(|i| about_the_switch(&i.what)), "{:?}", report.items);
         assert_eq!(back.fonts.len(), site.fonts.len());
     }
