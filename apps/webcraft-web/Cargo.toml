@@ -30,5 +30,10 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlInputElement", "Event", "EventTarget", "File", "FileList", "Blob", "BlobPropertyBag", "Url", "console"] }
 
+[dev-dependencies]
+egui_kittest = { workspace = true }
+# The tests draw the editor with no browser, so they need the fonts the web build gets from eframe.
+egui = { workspace = true, features = ["default_fonts"] }
+
 [lints]
 workspace = true

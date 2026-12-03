@@ -5389,6 +5389,7 @@ dependencies = [
  "craft-web-host",
  "eframe",
  "egui",
+ "egui_kittest",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
