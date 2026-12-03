@@ -1,0 +1,124 @@
+//! The browser shell: the eframe web runner around `webcraft_ui::App`, and the host bridge's messages.
+
+use std::path::Path;
+use std::rc::Rc;
+
+use craft_web_host::web::{FileData, Host, Message};
+use wasm_bindgen::JsCast as _;
+use webcraft_ui::App;
+
+use crate::browser::Browser;
+use crate::files::{MAX_SITE_BYTES, Shared, WebFiles};
+
+const CANVAS_ID: &str = "webcraft_canvas";
+const LOADING_ID: &str = "webcraft_loading";
+/// The app's id in the host messages (`webcraft:ready`).
+const APP: &str = "webcraft";
+
+/// Seconds since 1970 from the browser's clock, for the age of a rating.
+fn now_seconds() -> i64 {
+    (js_sys::Date::now() / 1000.0) as i64
+}
+
+pub fn start() {
+    webcraft_ui::set_clock(now_seconds);
+    wasm_bindgen_futures::spawn_local(async {
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            web_sys::console::error_1(&"WebCraft: no document".into());
+            return;
+        };
+        let Some(canvas) = document.get_element_by_id(CANVAS_ID).and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok()) else {
+            web_sys::console::error_1(&format!("WebCraft: missing <canvas id=\"{CANVAS_ID}\">").into());
+            return;
+        };
+        let host = Host::connect(APP, &canvas).map(Rc::new);
+        let mut options = eframe::WebOptions::default();
+        // The adapter's own limits, as the other Craft web builds ask for them.
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+            let default_descriptor = std::sync::Arc::clone(&setup.device_descriptor);
+            setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+                let mut descriptor = default_descriptor(adapter);
+                descriptor.required_limits = descriptor.required_limits.or_worse_values_from(&adapter.limits());
+                descriptor
+            });
+        }
+        // `?webgl` forces the WebGL2 backend (a driver that misbehaves, a headless browser).
+        let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+        if query.split(['?', '&']).any(|part| part == "webgl")
+            && let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup
+        {
+            create.instance_descriptor.backends = eframe::wgpu::Backends::GL;
+        }
+        let shell_host = host.clone();
+        let result = eframe::WebRunner::new()
+            .start(
+                canvas,
+                options,
+                Box::new(move |cc| {
+                    let state = Shared::default();
+                    let surface = Rc::new(Browser { host: shell_host.clone(), state: state.clone(), ctx: cc.egui_ctx.clone() });
+                    let app = App::new(Box::new(WebFiles::new(state.clone(), surface)));
+                    if let Some(host) = &shell_host {
+                        listen(host, state.clone(), cc.egui_ctx.clone());
+                        // The editor is listening: the host may send a site now. It reads bytes, not a `File`.
+                        let _ = host.post_ready(env!("CARGO_PKG_VERSION"), false);
+                    }
+                    Ok(Box::new(Shell { app, state, host: shell_host }))
+                }),
+            )
+            .await;
+        if let (Err(e), Some(host)) = (&result, &host) {
+            let _ = host.post_failed(&format!("{e:?}"), None);
+        }
+        if let Some(el) = document.get_element_by_id(LOADING_ID) {
+            match result {
+                Ok(()) => el.remove(),
+                Err(e) => el.set_text_content(Some(&format!("WebCraft failed to start: {e:?}. A browser with WebGPU or WebGL2 is required."))),
+            }
+        }
+    });
+}
+
+/// Hears the host: a site to open, and the confirmation of a save. A host's file is untrusted: an oversized one is
+/// refused by its own length, before it is copied.
+fn listen(host: &Rc<Host>, state: Shared, ctx: egui::Context) {
+    let reply = host.clone();
+    host.listen(move |message| {
+        match message {
+            Message::Open { name, data } => match data {
+                FileData::Bytes(array) if f64::from(array.length()) <= MAX_SITE_BYTES as f64 => state.borrow_mut().host_open(&name, array.to_vec()),
+                FileData::Bytes(_) => {
+                    let _ = reply.post_failed("the file is too big to be a site", None);
+                }
+                FileData::Blob(_) => {
+                    let _ = reply.post_failed("WebCraft takes the site's bytes, not a File", None);
+                }
+            },
+            Message::Saved { id } => state.borrow_mut().saved(&id),
+            _ => {}
+        }
+        ctx.request_repaint();
+    });
+}
+
+struct Shell {
+    app: App,
+    state: Shared,
+    host: Option<Rc<Host>>,
+}
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // The host's site opens as File, Open would (nothing is asked: the host decided).
+        let open = self.state.borrow_mut().take_open();
+        if let Some(name) = open {
+            self.app.open_file(Path::new(&name));
+        }
+        self.app.ui(ui);
+        // The host hears of unsaved changes until it has stored the last save (`saved`); the crate sends a state only
+        // when it changed.
+        if let Some(host) = &self.host {
+            host.post_dirty(self.app.is_edited() || self.state.borrow().awaiting_host());
+        }
+    }
+}

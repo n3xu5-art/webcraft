@@ -4471,6 +4471,21 @@ pinned rev) for files, as every Craft web build does now (storytold/craft-libs#3
 `.webcraft` file into it and gets the save back (a test page under `apps/webcraft-web/test/`); the
 desktop is unchanged.
 
+**What was changed (WC-18a2):** `apps/webcraft-web` (eframe's web runner around `webcraft-ui`, `default-features = false` so no
+publishing). `files.rs` is the web `Files` over a small `Surface` (so the logic is tested natively); `browser.rs` is the browser side
+(`craft-web-host`, a picker and a download, all through `web-sys`); `web.rs` starts the runner and listens for `open` and `saved`. Hosted:
+`webcraft:ready` after start-up, the host's `open` opens the site, Save and Save As post `webcraft:save` with an `id` (Save As with
+`saveAs: true`), and `webcraft:dirty` stays true until `saved`, though the editor marks the site saved at once (the host's dirty is
+`edited or a save unconfirmed`; File, Open in the menu says the host opens files, as there is no message to ask for one). Unframed: File,
+Open is the browser's picker and Save a download. Unsaved changes are saved, not asked about, before New or Open (no dialog to ask with).
+Folders, export, review drafts, pictures, publishing and agents answer "isn't available here"; preferences and recent files aren't kept.
+`webcraft_ui::set_clock` gives `third_party::today()` the browser's clock (the system clock panics on wasm32). `just check-wasm` and
+`just check` also check `webcraft-web` for wasm32. `packaging/web/package.sh` writes `dist/release/webcraft-web-<ver>.zip` (`index.html`,
+hashed `.js` and `.wasm`, `HOSTING.md`, licences, `SHA256SUMS.txt`); build with Trunk (`cargo install trunk --locked`, and the
+`wasm-bindgen-cli` version the lockfile names). Wasm-opt is off (`data-wasm-opt="0"`): Trunk downloads Binaryen for it, which wasn't
+possible here; the unoptimised `.wasm` is about 13 MiB, under the 24 MiB the script allows. `apps/webcraft-web/test/` is a test page host
+(`serve.sh`, then `http://127.0.0.1:8772/test/?sample`); its few lines of JavaScript are the host's, not the app's, and aren't packaged.
+
 ### WC-18b: narrow and touch · design first · after WC-18a2
 The editor at phone width and by touch: which panels collapse, how the canvas takes a finger. Written in
 `docs/editor.md` before a brief.

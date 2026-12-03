@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- A test host for the web build (WC-18a2), not part of the package. Served beside the built site by test/serve.sh:
+     it frames ../index.html?host=parent, hands it a .webcraft file when the app says ready (or when one is chosen),
+     and answers each webcraft:save with webcraft:saved. Everything it hears goes into the log below and window.hostLog. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WebCraft test host</title>
+  <style>
+    body { margin: 0; font: 14px system-ui, sans-serif; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+    header { padding: 8px 12px; border-bottom: 1px solid #8884; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    main { display: grid; grid-template-columns: 1fr 22em; min-height: 0; }
+    iframe { width: 100%; height: 100%; border: 0; }
+    pre { margin: 0; padding: 8px; overflow: auto; font-size: 12px; border-left: 1px solid #8884; }
+  </style>
+</head>
+<body>
+  <header>
+    <label>Send a .webcraft file to the app <input id="file" type="file" accept=".webcraft"></label>
+    <label><input id="answer" type="checkbox" checked> answer saves with <code>saved</code></label>
+    <span>dirty: <b id="dirty">no</b></span>
+    <span>last save: <b id="last">none</b></span>
+  </header>
+  <main>
+    <iframe id="app" title="WebCraft" src="../index.html?host=parent"></iframe>
+    <pre id="log"></pre>
+  </main>
+  <script>
+    const app = document.getElementById("app");
+    const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
+    window.hostLog = [];
+    window.lastSave = null;
+    let ready = false;
+    let waiting = null;
+    const send = (name, bytes) => {
+      app.contentWindow.postMessage({ type: "webcraft:open", name, bytes }, location.origin);
+      log("-> open " + name + " (" + bytes.byteLength + " bytes)");
+    };
+    window.addEventListener("message", (event) => {
+      if (event.source !== app.contentWindow || event.origin !== location.origin) return;
+      const m = event.data || {};
+      window.hostLog.push({ type: m.type, name: m.name, id: m.id, saveAs: m.saveAs, dirty: m.dirty, error: m.error });
+      if (m.type === "webcraft:ready") {
+        ready = true;
+        log("<- ready, contract " + m.version + ", app " + m.appVersion);
+        if (waiting) { send(waiting.name, waiting.bytes); waiting = null; }
+      } else if (m.type === "webcraft:dirty") {
+        document.getElementById("dirty").textContent = m.dirty ? "yes" : "no";
+        log("<- dirty " + m.dirty);
+      } else if (m.type === "webcraft:save") {
+        window.lastSave = { name: m.name, id: m.id, saveAs: m.saveAs, bytes: new Uint8Array(m.bytes) };
+        document.getElementById("last").textContent = m.name + " " + m.bytes.byteLength + " bytes, " + m.id + (m.saveAs ? " (save as)" : "");
+        log("<- save " + m.name + " " + m.id + " saveAs=" + m.saveAs + " " + m.bytes.byteLength + " bytes");
+        if (document.getElementById("answer").checked && m.id) {
+          app.contentWindow.postMessage({ type: "webcraft:saved", id: m.id }, location.origin);
+          log("-> saved " + m.id);
+        }
+      } else if (m.type === "webcraft:failed") {
+        log("<- failed " + m.error);
+      }
+    });
+    window.sendFile = (name, bytes) => (ready ? send(name, bytes) : (waiting = { name, bytes }));
+    document.getElementById("file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (file) window.sendFile(file.name, await file.arrayBuffer());
+    });
+    // ?sample opens the sample file beside this page as soon as the app is ready.
+    if (new URLSearchParams(location.search).has("sample")) {
+      fetch("sample.webcraft").then((r) => r.arrayBuffer()).then((bytes) => window.sendFile("sample.webcraft", bytes));
+    }
+  </script>
+</body>
+</html>

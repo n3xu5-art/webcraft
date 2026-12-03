@@ -71,9 +71,9 @@ fn ci() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// The crates the web build is made of (WC-18a1), checked for the browser's target. `webcraft-ui` is checked without its
+/// The crates the web build is made of (WC-18a1; `webcraft-web`, the web app itself, WC-18a2), checked for the browser's target. `webcraft-ui` is checked without its
 /// default features: `publish` (the keychain, `ureq` and `rustls`) and the desktop's other native parts don't come along.
-const WASM_CRATES: [&str; 8] = ["model", "style", "reflow", "edit", "preview", "export", "import", "ui"];
+const WASM_CRATES: [&str; 9] = ["model", "style", "reflow", "edit", "preview", "export", "import", "ui", "web"];
 
 fn wasm_ok() -> bool {
     let mut args = vec!["check", "--target", "wasm32-unknown-unknown", "--locked"];

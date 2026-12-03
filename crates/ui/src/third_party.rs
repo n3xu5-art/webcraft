@@ -59,9 +59,24 @@ fn entry_of(load: VideoLoad) -> Option<&'static Item> {
     })
 }
 
-/// Today, from the system clock, as a date. Only the age of a rating is told from it.
+/// Where the date comes from when the system clock can't be asked: the web build sets it to the browser's clock
+/// (`std::time::SystemTime::now` panics on wasm32-unknown-unknown). Seconds since 1970-01-01 UTC.
+static CLOCK: std::sync::OnceLock<fn() -> i64> = std::sync::OnceLock::new();
+
+/// Gives the editor a clock to read the date from, once, in place of the system's. The desktop app never calls it.
+pub fn set_clock(now_seconds: fn() -> i64) {
+    // A second call changes nothing: the first clock stays.
+    let _ = CLOCK.set(now_seconds);
+}
+
+/// Today, from the clock set with [`set_clock`] or else the system clock, as a date. Only the age of a rating is told from
+/// it. On wasm32 with no clock set it is the day the epoch began, which tells no age, rather than a panic.
 pub(crate) fn today() -> NaiveDate {
-    let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    #[cfg(not(target_arch = "wasm32"))]
+    let system = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    #[cfg(target_arch = "wasm32")]
+    let system = || 0;
+    let seconds = CLOCK.get().map_or_else(system, |now| now());
     chrono::DateTime::from_timestamp(seconds, 0).map_or(NaiveDate::default(), |t| t.date_naive())
 }
 
