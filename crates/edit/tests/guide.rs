@@ -63,7 +63,12 @@ fn cafe() -> Site {
         handover: true,
         designer: Some("Nova, nova@example.org".into()),
         handover_note: Some("The opening hours change with the seasons.\nCall me for anything else.".into()),
-        host: Some(HostRef::Cloudflare { id: "cafe-1".into(), account: "0123456789abcdef0123456789abcdef".into(), worker: "daily-bean".into() }),
+        host: Some(HostRef::Cloudflare {
+            id: "cafe-1".into(),
+            account: "0123456789abcdef0123456789abcdef".into(),
+            worker: "daily-bean".into(),
+            public: None,
+        }),
     }
 }
 
@@ -107,7 +112,7 @@ fn no_secret_account_or_path_reaches_the_guide() {
         assert!(!guide.to_lowercase().contains(word), "{word} in {guide}");
     }
     let mut folder = cafe();
-    folder.host = Some(HostRef::Folder { id: "f".into(), path: "/home/someone/private/site".into(), gate: true, live_at_top: false });
+    folder.host = Some(HostRef::Folder { id: "f".into(), path: "/home/someone/private/site".into(), gate: true, live_at_top: false, public: None });
     assert!(!site_guide(&folder).contains("/home/someone"));
     let mut bare = cafe();
     bare.host = None;

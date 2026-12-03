@@ -106,6 +106,8 @@ fn signing_in_asks_for_the_picker_redeems_with_the_verifier_and_keeps_the_token_
     let HostRef::N3xu5 { site, name, issuer, api, .. } = &host else { panic!("not n3xu5") };
     assert_eq!((*site, name.as_str(), issuer, api), (SITE, "Chair Co", &server.base, &server.base));
     assert!(said.contains("Chair Co"), "{said}");
+    // The member site's own address, as n3xu5 reports it, is kept as the host's public address.
+    assert_eq!(host.public(), Some("https://chair.doug.n3xu5.art/"));
     std::thread::sleep(Duration::from_millis(200));
     let s = seen.lock().expect("seen").clone();
     assert_eq!(&s[..4], ["code", "webcraft", "openid site:pick", "S256"], "{s:?}");
@@ -566,9 +568,16 @@ fn a_draft_link_with_a_space_or_control_character_is_refused() {
 
 #[test]
 fn the_host_can_be_opened_only_for_what_it_names() {
-    let h = HostRef::Folder { id: "f".into(), path: "/x".into(), gate: false, live_at_top: false };
+    let h = HostRef::Folder { id: "f".into(), path: "/x".into(), gate: false, live_at_top: false, public: None };
     assert!(n3xu5::open(&h, Secret::new("t")).is_err());
-    let bad = HostRef::N3xu5 { id: "a".into(), issuer: "http://n3xu5.art".into(), api: "https://n3xu5.art".into(), site: 1, name: String::new() };
+    let bad = HostRef::N3xu5 {
+        id: "a".into(),
+        issuer: "http://n3xu5.art".into(),
+        api: "https://n3xu5.art".into(),
+        site: 1,
+        name: String::new(),
+        public: None,
+    };
     assert!(n3xu5::open(&bad, Secret::new("t")).is_err());
 }
 

@@ -4640,6 +4640,21 @@ the tab by keyboard against a local server (copied from `crates/check`'s tests):
 broken link, a page that fails, the Check now button off while a check runs. **Done when:** `just check`
 passes.
 
+### WC-22b2: each host knows its public address · Sonnet · brief (C, 2026-12-03)
+
+Follow-up to WC-22b: the Status tab knew a live address only for GitHub Pages. **The model:** `HostRef` gains an optional
+`public` (an `https://` or `http://` address, checked by `webcraft_model::public_address_ok` and by `host_ref_ok`: no user
+name or password, no spaces, `?` or `#`); a file without it opens unchanged and one with none writes none, so no version
+bump. `HostRef::public_address()` is the stored address, else what the settings alone give (a GitHub Pages branch, a
+Codeberg pages branch). **Where the provider knows it, Connect fills it in and shows it, read-only unless the person
+chooses "Use another address":** GitHub and Forgejo pages from the settings (as before), Netlify from the site record the
+deploy API already returns (`ssl_url`, else `url`), n3xu5 from the member site's address n3xu5 reports, Cloudflare as the
+Worker's `workers.dev` address (all the token can know; a custom domain is typed). **Where it can't (folder, SFTP, WebDAV,
+S3):** Connect has an optional **Public address** field and a sentence saying what it is for. **Status** uses it and the
+hidden `set_live_address` hook is gone. **Editing later:** Publish area, **Host details…**, the same field. **No new
+crates.** **Tests:** each provider's address source, the validation, an old file, the Status tab checking an address typed
+in the host details. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
