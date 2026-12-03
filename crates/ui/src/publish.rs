@@ -28,7 +28,7 @@ use crate::{App, tr};
 
 /// What a request in flight is for, so its answer is told right.
 #[derive(Clone, Debug)]
-enum Job {
+pub(crate) enum Job {
     /// The Connect dialog's test.
     Connect,
     Draft,
@@ -45,6 +45,14 @@ enum Job {
     /// Signing in to n3xu5 again.
     SignIn,
     Disconnect,
+    /// The Files area's list of the host's files, and the one file it was asked to read or write.
+    FilesList,
+    FilesGet {
+        path: String,
+        /// The person was asked about replacing the file in the site's folder.
+        replace: bool,
+    },
+    FilesPut(String),
     /// A secret removed that nothing waits for (a test that was left, an old host replaced), or a Connect test whose
     /// dialog was cancelled while it waited: if it comes back connected, what it kept is removed again.
     Forget,
@@ -204,7 +212,9 @@ pub(crate) use crate::asked::{AgentVersion, AskAnswer, Asked};
 /// The Publish area's own state.
 #[derive(Default)]
 pub(crate) struct PublishState {
-    jobs: Vec<(Ask, Job)>,
+    pub(crate) jobs: Vec<(Ask, Job)>,
+    /// The Files area's own state.
+    pub(crate) files: crate::files_area::FilesState,
     /// The folder picker's question, while it is open.
     picking: Option<Ask>,
     versions: Vec<Version>,
@@ -232,7 +242,7 @@ fn scrub(text: &mut String) {
 }
 
 /// What a host is, in words a person reads. No secret is in a `HostRef`.
-fn describe(host: &HostRef) -> String {
+pub(crate) fn describe(host: &HostRef) -> String {
     match host {
         HostRef::Folder { path, .. } => format!("{} {path}", tr("the folder")),
         HostRef::Cloudflare { worker, .. } => format!("{} {worker}", tr("Cloudflare, Worker")),
@@ -302,7 +312,7 @@ impl App {
 
     /// Whether a Publish dialog is open.
     pub(crate) fn publish_dialog_open(&self) -> bool {
-        self.publish.connect.is_some() || self.publish.confirm.is_some()
+        self.publish.connect.is_some() || self.publish.confirm.is_some() || self.publish.files.confirm.is_some()
     }
 
     fn running(&self, wanted: fn(&Job) -> bool) -> bool {
@@ -310,7 +320,7 @@ impl App {
     }
 
     /// Starts a request and says what is being done.
-    fn publish_start(&mut self, request: Request, job: Job, saying: &str) -> bool {
+    pub(crate) fn publish_start(&mut self, request: Request, job: Job, saying: &str) -> bool {
         match self.files.publish(request) {
             Some(ask) => {
                 self.publish.jobs.push((ask, job));
@@ -464,11 +474,15 @@ impl App {
                 if self.doc.set_host(None).is_ok() {
                     self.publish.versions.clear();
                     self.publish.draft = None;
+                    self.publish.files.forget_host();
                     self.status = tr("Disconnected. The host's password and token are removed from this computer's keychain.").to_owned();
                 } else {
                     self.status = tr("Couldn't disconnect.").to_owned();
                 }
             }
+            (Job::FilesList, Reply::HostFiles(files)) => self.files_listed(files),
+            (Job::FilesGet { path, replace }, Reply::HostGot { bytes, .. }) => self.files_got(path, replace, bytes),
+            (Job::FilesPut(path), Reply::HostPut { replaced, .. }) => self.files_put_done(path, replaced),
             (Job::Forget, Reply::Connected { host, .. }) => {
                 // A test that was cancelled while it waited has come back with a host it kept: remove what it kept.
                 if let Some(ask) = self.files.publish(Request::Disconnect { host }) {
@@ -511,8 +525,14 @@ impl App {
                     Job::SetUp => tr("Couldn't make the Worker"),
                     Job::SignIn => tr("Couldn't sign in to n3xu5"),
                     Job::Disconnect => tr("Couldn't disconnect"),
+                    Job::FilesList => tr("Couldn't list the host's files"),
+                    Job::FilesGet { .. } => tr("Couldn't get the file"),
+                    Job::FilesPut(_) => tr("Couldn't put the file"),
                     Job::Connect | Job::Forget | Job::Decision => tr("Couldn't publish"),
                 };
+                if matches!(job, Job::FilesList) {
+                    self.files_list_failed(e.sentence());
+                }
                 if matches!(job, Job::Promote(_) | Job::Restore(_)) {
                     self.tell_asker(format!("{what}: {}", e.sentence()));
                 }
@@ -889,6 +909,7 @@ impl App {
     pub(crate) fn publish_modals(&mut self, ctx: &Context) {
         self.connect_modal(ctx);
         self.confirm_modal(ctx);
+        self.files_modal(ctx);
     }
 
     fn connect_modal(&mut self, ctx: &Context) {
@@ -1224,6 +1245,7 @@ impl App {
         dialog.scrub_all();
         self.scrub_token_field(ctx, token_id);
         let old = self.doc.site().host.clone();
+        self.publish.files.forget_host();
         match self.doc.set_host(Some(host.clone())) {
             Ok(()) => {
                 if let Some(old) = old

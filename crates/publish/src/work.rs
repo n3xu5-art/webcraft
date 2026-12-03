@@ -36,8 +36,22 @@ fn files_host(
     claim: bool,
     endpoints: Option<&cloudflare::Endpoints>,
 ) -> Result<Box<dyn Approve>, PublishError> {
-    fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
-        Ok(if claim { Box::new(FilesHost::claim_store(files, layout, id)?) } else { Box::new(FilesHost::open_store(files, layout, id)?) })
+    Ok(Box::new(files_host_of(host, store, claim, endpoints)?))
+}
+
+/// [`files_host`], with the store under it still in reach (the Files area reads and writes single files through it).
+fn files_host_of(
+    host: &HostRef,
+    store: &dyn TokenStore,
+    claim: bool,
+    endpoints: Option<&cloudflare::Endpoints>,
+) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+    fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+        let files: Box<dyn Store> = Box::new(files);
+        if claim { FilesHost::claim_store(files, layout, id) } else { FilesHost::open_store(files, layout, id) }
+    }
+    fn lazily<S: Store + 'static>(files: S, layout: Layout, id: &str) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+        FilesHost::open_lazily(Box::new(files) as Box<dyn Store>, layout, id)
     }
     let id = host.id();
     let top = host.live_at_top();
@@ -57,13 +71,32 @@ fn files_host(
         // A branch: every write is a commit, so the marker is written with the first write (connecting and testing commit nothing).
         HostRef::GitHub { .. } => {
             let token = secrets::need(store, host, secrets::TOKEN)?;
-            Ok(Box::new(FilesHost::open_lazily(crate::github::open(host, token, endpoints)?, Layout::for_remote(true), id)?))
+            lazily(crate::github::open(host, token, endpoints)?, Layout::for_remote(true), id)
         }
         HostRef::Forgejo { .. } => {
             let token = secrets::need(store, host, secrets::TOKEN)?;
-            Ok(Box::new(FilesHost::open_lazily(crate::forgejo::open(host, token)?, Layout::for_remote(true), id)?))
+            lazily(crate::forgejo::open(host, token)?, Layout::for_remote(true), id)
         }
         HostRef::Cloudflare { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. } => Err(PublishError::new("That host doesn't hold files.")),
+    }
+}
+
+/// Whether the host is a place that holds files, so the Files area can list and move them. Cloudflare and Netlify take a built
+/// site, and n3xu5 keeps versions: none of them is a folder.
+pub fn holds_files(host: &HostRef) -> bool {
+    !matches!(host, HostRef::Cloudflare { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. })
+}
+
+/// The host opened for the Files area, or the sentence that says it has no files.
+fn files_of(host: &HostRef, store: &dyn TokenStore, endpoints: Option<&cloudflare::Endpoints>) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+    match host {
+        HostRef::N3xu5 { .. } => {
+            Err(PublishError::new("n3xu5 keeps versions of a site, not a folder of files, so there are no files to list or move here."))
+        }
+        HostRef::Cloudflare { .. } | HostRef::Netlify { .. } => {
+            Err(PublishError::new("This host takes a built site, not a folder of files, so there are no files to list or move here."))
+        }
+        _ => files_host_of(host, store, false, endpoints),
     }
 }
 
@@ -165,6 +198,16 @@ pub fn capabilities_of(host: &HostRef) -> crate::Can {
     }
 }
 
+/// One file on a host's live site, as the Files area lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostFile {
+    /// Its path in the site, with `/`.
+    pub path: String,
+    pub size: Option<u64>,
+    /// When it was last changed, as seconds since 1970, when the host says.
+    pub modified: Option<i64>,
+}
+
 /// One thing the window asks. [`Request::Promote`], [`Request::Restore`] and [`Request::SetUp`] are made by the confirmed
 /// buttons of the Publish area and by nothing else.
 pub enum Request {
@@ -219,6 +262,23 @@ pub enum Request {
     Disconnect {
         host: HostRef,
     },
+    /// Lists the files of the live site on a host that holds files (the Files area). It reads; it changes nothing.
+    HostFiles {
+        host: HostRef,
+    },
+    /// Reads one file of the live site (the Files area's Get, after the person was asked where it goes).
+    HostGet {
+        host: HostRef,
+        path: String,
+    },
+    /// Writes one file of the live site (the Files area's Put). `replace` is true only when the person was asked about replacing
+    /// the file that is there; a file that is there while `replace` is false is not written over. Nothing is ever deleted.
+    HostPut {
+        host: HostRef,
+        path: String,
+        bytes: Vec<u8>,
+        replace: bool,
+    },
 }
 
 /// What came back.
@@ -249,6 +309,18 @@ pub enum Reply {
         at: String,
     },
     Disconnected,
+    /// The files of the live site, sorted by path.
+    HostFiles(Vec<HostFile>),
+    /// One file read from the host.
+    HostGot {
+        path: String,
+        bytes: Vec<u8>,
+    },
+    /// One file written to the host; whether it replaced one.
+    HostPut {
+        path: String,
+        replaced: bool,
+    },
     Failed(PublishError),
 }
 
@@ -369,6 +441,18 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
         Request::Disconnect { host } => {
             secrets::forget(store, &host)?;
             Reply::Disconnected
+        }
+        Request::HostFiles { host } => {
+            let files = files_of(&host, store, endpoints.as_ref())?.live_files()?;
+            Reply::HostFiles(files.into_iter().map(|f| HostFile { path: f.path, size: f.size, modified: f.modified }).collect())
+        }
+        Request::HostGet { host, path } => {
+            let bytes = files_of(&host, store, endpoints.as_ref())?.live_get(&path)?;
+            Reply::HostGot { path, bytes }
+        }
+        Request::HostPut { host, path, bytes, replace } => {
+            let replaced = files_of(&host, store, endpoints.as_ref())?.live_put(&path, &bytes, replace)?;
+            Reply::HostPut { path, replaced }
         }
     })
 }

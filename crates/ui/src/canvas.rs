@@ -25,6 +25,10 @@ use crate::measure::EguiMeasure;
 use crate::properties::number_text;
 use crate::{App, tags, tr};
 
+mod text;
+
+pub(crate) use text::Editing;
+
 /// The narrowest and widest page the canvas shows, in CSS px.
 pub(crate) const MIN_WIDTH: f64 = 240.0;
 pub(crate) const MAX_WIDTH: f64 = 2560.0;
@@ -69,6 +73,9 @@ pub(crate) struct CanvasState {
     /// The elements of the open page that are locked, while simple mode is on and the site is handed over: each shows a
     /// small padlock, and its node says it is locked (WC-16e).
     locks: std::collections::HashSet<ElementPath>,
+    /// The text being edited on the page, if any (WC-23a), and the page laid out with it as typed.
+    pub(crate) editing: Option<Editing>,
+    edit_laid: Option<Laid>,
 }
 
 impl Default for CanvasState {
@@ -83,6 +90,8 @@ impl Default for CanvasState {
             preview: None,
             mode: Mode::Light,
             locks: std::collections::HashSet::new(),
+            editing: None,
+            edit_laid: None,
         }
     }
 }
@@ -204,6 +213,13 @@ enum Act {
     Draw {
         parent: ElementPath,
         rect: Drawn,
+    },
+    /// Enter or a double-click on text: the editor opens on it.
+    Edit(ElementPath),
+    /// The editor was finished with this text: one `SetText`.
+    Text {
+        path: ElementPath,
+        text: Option<String>,
     },
 }
 
@@ -426,11 +442,13 @@ impl App {
         ui.label(RichText::new(tr("Preview: text widths are approximate.")).weak());
         self.run_acts(&ctx, std::mem::take(&mut acts));
         self.refresh_canvas(&ctx);
+        self.refresh_text_edit(&ctx);
 
         let scale = self.fit(ui, room);
         let laid = self.canvas.laid.take();
         // Behind the Lay out dialog the canvas shows the page as Accept would leave it.
         let preview = self.canvas.preview.take();
+        let edit_laid = self.canvas.edit_laid.take();
         let selection = self.doc.selection().cloned();
         let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
         self.canvas.locks = if self.simple && self.doc.site().handover {
@@ -439,12 +457,13 @@ impl App {
             std::collections::HashSet::new()
         };
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let shown = preview.as_ref().map(|p| &p.laid).or(laid.as_ref());
+            let shown = preview.as_ref().map(|p| &p.laid).or(edit_laid.as_ref()).or(laid.as_ref());
             let groups = preview.as_ref().map_or(&[][..], |p| p.groups.as_slice());
             self.surface(ui, shown, groups, &breakpoints, scale, selection.as_ref(), busy, &mut acts);
         });
         self.canvas.laid = laid;
         self.canvas.preview = preview;
+        self.canvas.edit_laid = edit_laid.filter(|_| self.canvas.editing.is_some());
         self.run_acts(&ctx, acts);
     }
 
@@ -495,6 +514,8 @@ impl App {
                 }
                 Act::Drawn { path, rect, group, keyed } => self.move_box(path, rect, group, keyed),
                 Act::Draw { parent, rect } => self.change(Command::Draw { parent, rect }, tr("Drew a box.")),
+                Act::Edit(path) => self.begin_text_edit(path),
+                Act::Text { path, text } => self.change(Command::SetText { path, text, group: None }, tr("Changed the text.")),
             }
         }
     }
@@ -596,8 +617,12 @@ impl App {
             if back || forward {
                 acts.push(Act::Select(step(&page.items, selection, forward)));
             }
+            // Enter edits the text of an element that has some, on the page; else it goes to Properties.
             if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                acts.push(Act::Properties);
+                match selection {
+                    Some(path) if self.editable_text(path) => acts.push(Act::Edit(path.clone())),
+                    _ => acts.push(Act::Properties),
+                }
             }
             if let Some((path, rect)) = &drawn_box
                 && let Some(next) = ui.input_mut(|i| drawing::keys(i, rect))
@@ -620,6 +645,13 @@ impl App {
             && let Some(pos) = surface.interact_pointer_pos()
         {
             acts.push(Act::Select(deepest(pos).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone())));
+        }
+        if surface.double_clicked()
+            && !busy
+            && let Some(path) = surface.interact_pointer_pos().and_then(deepest).and_then(|i| page.items.get(i)).map(|i| i.placed.path.clone())
+            && self.editable_text(&path)
+        {
+            acts.push(Act::Edit(path));
         }
         let mut rubber = None;
         if !busy {
@@ -666,6 +698,7 @@ impl App {
         let painter = ui.painter_at(page_rect);
         painter.rect_filled(page_rect, 0.0, page.page);
         let visible = ui.clip_rect();
+        let edited = self.canvas.editing.as_ref().map(|e| e.path.clone());
         for item in &page.items {
             let rect = rect_of(&item.placed);
             if !rect.intersects(visible) {
@@ -674,7 +707,10 @@ impl App {
             if let Some(background) = item.background {
                 painter.rect_filled(rect, 0.0, background);
             }
-            draw_content(&painter, item, rect, scale, item.background.unwrap_or(page.page));
+            // The text being edited is the editor's to draw.
+            if edited.as_ref() != Some(&item.placed.path) {
+                draw_content(&painter, item, rect, scale, item.background.unwrap_or(page.page));
+            }
         }
 
         // Outlines and the label above the selection.
@@ -729,6 +765,9 @@ impl App {
 
         // The nodes for assistive technology.
         self.publish(ui, page, page_id, selection, &rect_of, acts);
+
+        // The text editor, over the page, with the nodes under it.
+        self.text_editor(ui, page, page_id, &surface, scale, page_rect.min, acts);
 
         // The handle.
         let handle = Rect::from_min_size(Pos2::new(page_rect.right(), page_rect.top()), vec2(HANDLE, page_h.max(40.0)));
@@ -828,7 +867,7 @@ impl App {
         acts: &mut Vec<Act>,
     ) {
         let ctx = ui.ctx().clone();
-        let id_of = |path: &[usize]| page_id.with(("webcraft-canvas-box", path));
+        let id_of = |path: &[usize]| box_id(page_id, path);
         for item in &page.items {
             let Some(node) = &item.node else { continue };
             let path = item.placed.path.as_slice();
@@ -979,6 +1018,11 @@ fn tag_chip(ui: &Ui, painter: &egui::Painter, at: Pos2, text: &str, colour: Colo
     let size = galley.size() + vec2(6.0, 2.0);
     painter.rect_filled(Rect::from_min_size(at, size), 2.0, colour);
     painter.galley(at + vec2(3.0, 1.0), galley, Color32::WHITE);
+}
+
+/// The node of the element at `path` on the page whose node is `page_id`.
+fn box_id(page_id: Id, path: &[usize]) -> Id {
+    page_id.with(("webcraft-canvas-box", path))
 }
 
 fn bounds(rect: Rect) -> accesskit::Rect {

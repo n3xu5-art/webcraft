@@ -188,6 +188,65 @@ impl<S: Store> FilesHost<S> {
         Ok(())
     }
 
+    /// The files of the live site, by their path in the site (no `live/`), for the Files area: links are left out and so are
+    /// WebCraft's own parts (the marker and `_webcraft/` when the live site is at the top).
+    pub fn live_files(&mut self) -> Result<Vec<Listed>, PublishError> {
+        let live = self.layout.live();
+        let listed = self.store.list(live.trim_end_matches('/'))?;
+        let mut out = Vec::new();
+        for file in listed {
+            if file.link {
+                continue;
+            }
+            let Some(path) = file.path.strip_prefix(live).map(str::to_owned) else { continue };
+            if self.is_own(&path) {
+                continue;
+            }
+            out.push(Listed { path, ..file });
+        }
+        Ok(out)
+    }
+
+    /// One file of the live site, by its path in the site.
+    pub fn live_get(&mut self, path: &str) -> Result<Vec<u8>, PublishError> {
+        self.live_path(path)?;
+        let full = format!("{}{path}", self.layout.live());
+        self.store.get(&full)?.ok_or_else(|| PublishError::new(format!("{path} isn't on the host any more.")))
+    }
+
+    /// Writes one file of the live site. A file that is there is replaced only when `replace` says so, because the person was
+    /// asked about it; if it turns up when they weren't, nothing is written. Whether it replaced one is the answer.
+    pub fn live_put(&mut self, path: &str, bytes: &[u8], replace: bool) -> Result<bool, PublishError> {
+        self.live_path(path)?;
+        if bytes.len() as u64 > MAX_FILE_BYTES {
+            return Err(too_large(path, bytes.len()));
+        }
+        let full = format!("{}{path}", self.layout.live());
+        let there = self.store.exists(&full)?;
+        if there && !replace {
+            return Err(PublishError::new(format!(
+                "{path} is on the host now, and you haven't been asked about replacing it. Refresh the list, then choose Put again."
+            )));
+        }
+        self.mark()?;
+        self.store.note(&format!("WebCraft: put {path}"));
+        self.store.put(&full, bytes)?;
+        Ok(there)
+    }
+
+    /// Whether `path` (in the live site) is one of WebCraft's own parts, which the Files area never lists or touches.
+    fn is_own(&self, path: &str) -> bool {
+        self.layout.live_at_top && (path == MARKER || path == META.trim_end_matches('/') || path.starts_with(META))
+    }
+
+    fn live_path(&self, path: &str) -> Result<(), PublishError> {
+        path_ok(path)?;
+        if self.is_own(path) {
+            return Err(PublishError::new(format!("{path} is one of WebCraft's own files on the host, so the Files area leaves it alone.")));
+        }
+        Ok(())
+    }
+
     /// The store under the host.
     pub fn store(&self) -> &S {
         &self.store

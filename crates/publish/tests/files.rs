@@ -233,3 +233,54 @@ fn the_test_writes_and_removes_a_file_of_its_own() {
         assert_eq!(text(&store, "theirs.txt"), "x");
     }
 }
+
+// ---- The Files area's single-file calls (WC-19) ----
+
+#[test]
+fn live_files_list_get_and_put_in_both_places() {
+    for top in [false, true] {
+        let layout = Layout { live_at_top: top, draft_tokens: false };
+        let (live, meta) = places(layout);
+        let store = MemoryStore::new();
+        let mut host = FilesHost::claim_store(store.clone(), layout, "h1").expect("claim");
+        store.plant(&format!("{live}index.html"), b"old", 1_700_000_000);
+        store.plant(&format!("{live}images/a.png"), b"png", 1_700_000_100);
+        let one = host.draft(&build("one")).expect("draft");
+
+        // Only the live site is listed: no marker, no drafts, no `live/` in the names.
+        let listed = host.live_files().expect("list");
+        let names: Vec<&str> = listed.iter().map(|l| l.path.as_str()).collect();
+        assert_eq!(names, ["images/a.png", "index.html"], "top={top}");
+        assert_eq!(listed.last().and_then(|l| l.modified), Some(1_700_000_000));
+        assert_eq!(host.live_get("images/a.png").expect("get"), b"png");
+        assert!(host.live_get("nope.html").is_err());
+
+        // A file that is there is not written over unless the caller says it asked; nothing else changes.
+        let err = host.live_put("index.html", b"new", false).expect_err("not asked");
+        assert!(err.sentence().contains("index.html is on the host now"), "{}", err.sentence());
+        assert_eq!(text(&store, &format!("{live}index.html")), "old");
+        assert!(host.live_put("index.html", b"new", true).expect("replace"));
+        assert_eq!(text(&store, &format!("{live}index.html")), "new");
+        assert!(!host.live_put("about.html", b"about", false).expect("add"));
+        assert_eq!(text(&store, &format!("{live}about.html")), "about");
+
+        // The versions are untouched, and no call deletes: the draft is still there.
+        assert_eq!(host.versions().expect("versions").len(), 1);
+        assert!(store.paths().iter().any(|p| p.starts_with(&format!("{meta}drafts/{}", one.id))));
+    }
+}
+
+#[test]
+fn live_files_leaves_webcraft_own_parts_and_bad_paths_alone() {
+    let layout = Layout { live_at_top: true, draft_tokens: false };
+    let store = MemoryStore::new();
+    let mut host = FilesHost::claim_store(store.clone(), layout, "h1").expect("claim");
+    host.draft(&build("one")).expect("draft");
+    assert!(host.live_files().expect("list").is_empty(), "the marker and _webcraft/ are not the site's files");
+    for path in [MARKER, ".webcraft-host", "_webcraft/versions.json", "_webcraft", "../x", "/x", "a//b", "a\\b"] {
+        assert!(host.live_put(path, b"x", true).is_err(), "{path}");
+        assert!(host.live_get(path).is_err(), "{path}");
+    }
+    assert!(host.live_put("big.bin", &vec![0u8; MAX_FILE_BYTES as usize + 1], true).is_err());
+    assert_eq!(store.read(&format!("{META}{MARKER}")).map(|b| b.starts_with(b"h1")), Some(true));
+}
