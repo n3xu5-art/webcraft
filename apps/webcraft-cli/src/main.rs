@@ -4,10 +4,11 @@
 //! - `export --review [--notes <url>] [--uploads <url>] [--gate <word>] <SITE.webcraft> <OUT_DIR>` writes a review draft: plain pages that carry the site's review marks, with a feedback layer (`review/review.css` and `review/review.js`) that sends a reader's notes to `--notes` or saves them as a file, and puts their files at `--uploads`.
 //! - `export … --into <PROJECT> [--dry-run] <SITE.webcraft>` writes into an existing project instead, owning only what WebCraft wrote before (`.webcraft/manifest.json`): a file you changed is left alone with the new version beside it as `<name>.webcraft-new`, nothing is deleted, and `--dry-run` prints what would happen and writes nothing.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
+//! - `check <URL> [--external] [--json] [--strict]` checks a live site instead (WC-22a): its pages from its sitemap or its own links (at most 500), each page's status, time, size, `main` landmark and title, its broken links and images, and the certificate. One request at a time, `robots.txt` obeyed, nothing followed off the site unless `--external`.
 //! - `rating <SITE.webcraft> [--json]` prints how the site rates (a code like AS24, what it means in words and the part that sets each digit), as the editor's Problems area does. Every digit is decided by checks a machine ran on the catalogue's records and by `check` on the site.
 //! - `apply <SITE.webcraft> <COMMANDS.json> [--out FILE] [--page SLUG]` applies edit commands, all or nothing.
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
-//! - `schema command|file|notes` prints the JSON Schema of a command, of a site file or of a review draft's notes.
+//! - `schema command|file|notes|site-check` prints the JSON Schema of a command, of a site file, of a review draft's notes or of a live-site check's `--json` report.
 //! - `publish draft|versions|notes <SITE.webcraft>` uses the host the site names (`host` in the file) and the keychain: `draft` makes a private draft and prints its link, `versions` lists what the host keeps, `notes [--since TIME] [--out DIR]` reads the notes that came back. Going live and putting a version back are not here: only the editor window's confirmed button does those.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
@@ -56,6 +57,8 @@ pub enum Which {
     File,
     /// The schema of the notes a review draft sends back or saves
     Notes,
+    /// The schema of the JSON a live-site check (`check <URL> --json`) prints
+    SiteCheck,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -104,16 +107,19 @@ enum Command {
         #[arg(required_unless_present = "into")]
         out_dir: Option<PathBuf>,
     },
-    /// List what a designer should look at in a site, one sentence a line
+    /// List what a designer should look at in a site, one sentence a line; given an http or https address, check that live site instead
     Check {
-        /// The .webcraft file to read
-        site: PathBuf,
-        /// Print a JSON array of {page, path, problem} instead
+        /// The .webcraft file to read, or the address of a live site (http:// or https://)
+        site: String,
+        /// Print JSON instead: for a file an array of {page, path, problem}, for a live site the report `schema site-check` describes
         #[arg(long)]
         json: bool,
         /// Exit 1 when there are any problems
         #[arg(long)]
         strict: bool,
+        /// With a live site: also check links and images on other sites (they are never crawled)
+        #[arg(long)]
+        external: bool,
     },
     /// Say how a site rates: its code, what the code means and the part that sets each digit
     Rating {
@@ -181,7 +187,15 @@ fn main() -> ExitCode {
             (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles),
             (None, None) => Err("give a folder to write into, or --into a project".to_owned()),
         },
-        Command::Check { site, json, strict } => run::check(&site, json, strict),
+        Command::Check { site, json, strict, external } => {
+            if site.starts_with("http://") || site.starts_with("https://") {
+                run::check_live(&site, json, strict, external)
+            } else if external {
+                Err("--external is for checking a live site: give an http or https address".to_owned())
+            } else {
+                run::check(&PathBuf::from(site), json, strict)
+            }
+        }
         Command::Rating { site, json } => run::rating(&site, json),
         Command::Apply { site, commands, out, page } => run::apply(&site, &commands, out.as_deref(), page.as_deref()),
         Command::Import { folder, out, json } => run::import(&folder, &out, json),

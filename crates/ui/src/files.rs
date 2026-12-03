@@ -88,6 +88,14 @@ pub trait Files {
     /// Asks whether to save, discard or keep the unsaved changes to `name`. Answered with
     /// [`Answer::Choice`].
     fn confirm_discard(&mut self, name: &str) -> Ask;
+    /// Whether `confirm_discard` is asked in the editor's own window, because there is no dialog of the platform's to
+    /// ask with (the web build). The editor then draws the question itself and gives the person's choice back through
+    /// [`Files::answer_discard`]; the answer comes out of `answers` as usual. The default is no: the platform asks.
+    fn discard_in_window(&self) -> bool {
+        false
+    }
+    /// The person's choice in the editor's own question, for the [`Ask`] `confirm_discard` made.
+    fn answer_discard(&mut self, _ask: Ask, _choice: Choice) {}
     /// The text of a file, or why it can't be read.
     fn read(&mut self, path: &Path) -> Result<String, String>;
     /// The `.html` files directly in `dir` and its `style.css`, or why they can't be read. A folder

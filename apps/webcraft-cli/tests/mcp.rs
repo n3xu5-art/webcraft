@@ -116,11 +116,22 @@ impl Window {
             }
             for request in rx {
                 let method = request.method.clone();
-                webcraft_mcp::handle(request, |method, params| app.control(method, params));
-                let mut shown = seen.lock().expect("the lock");
-                shown.status = app.status().to_owned();
-                shown.site = Some(app.document().site().clone());
-                shown.requests.push(method);
+                let mut recorded = false;
+                webcraft_mcp::handle(request, |method, params| {
+                    let answer = app.control(method, params);
+                    // Recorded before the answer goes back: the agent's next step (and the test reading what the
+                    // window shows) must never see the window as it was before this request.
+                    let mut shown = seen.lock().expect("the lock");
+                    shown.status = app.status().to_owned();
+                    shown.site = Some(app.document().site().clone());
+                    shown.requests.push(method.to_owned());
+                    recorded = true;
+                    answer
+                });
+                if !recorded {
+                    // A request the hub answered itself (it never reached the window) is still counted.
+                    seen.lock().expect("the lock").requests.push(method);
+                }
             }
         });
         Window { dir: dir.to_owned(), stop: Some(stop), shown, token, port }

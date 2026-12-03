@@ -17,6 +17,7 @@ use crate::areas::{self, Area, AreaSizes};
 use crate::canvas::{self, CanvasState};
 use crate::code::CodeState;
 use crate::commands::{self, MenuState, RECENT_LIMIT};
+use crate::discard::DiscardDialog;
 use crate::drawing::BoxDialog;
 use crate::export_dialog::ExportDialog;
 use crate::files::{Answer, Ask, Choice, Files};
@@ -143,6 +144,8 @@ pub struct App {
     /// The confirmation before a video from another party is added or changed (WC-17c).
     pub(crate) third_party_dialog: Option<crate::third_party::ThirdPartyDialog>,
     pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
+    /// The question about unsaved changes, when `Files` has no dialog of its own to ask it with.
+    pub(crate) discard_dialog: Option<DiscardDialog>,
     /// The Preferences dialog, while it is open.
     pub(crate) prefs_dialog: Option<PrefsDialog>,
     /// The Export dialog, while it is open.
@@ -219,6 +222,7 @@ impl App {
             widget_dialog: None,
             third_party_dialog: None,
             remove_code_dialog: None,
+            discard_dialog: None,
             prefs_dialog: None,
             export_dialog: None,
             agents: AgentsState::default(),
@@ -303,6 +307,7 @@ impl App {
             || self.widget_dialog.is_some()
             || self.third_party_dialog.is_some()
             || self.remove_code_dialog.is_some()
+            || self.discard_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.export_dialog.is_some()
             || self.hand_over.is_some()
@@ -531,6 +536,9 @@ impl App {
             let name = self.doc.site().name.clone();
             let ask = self.files.confirm_discard(&name);
             self.pending.push((ask, Pending::Discard(after)));
+            if self.files.discard_in_window() {
+                self.discard_dialog = Some(DiscardDialog::new(ask, &name, self.focus));
+            }
         } else {
             self.finish(ctx, after);
         }
@@ -942,6 +950,7 @@ impl App {
         self.widget_modal(&ctx);
         self.third_party_modal(&ctx);
         self.remove_code_modal(&ctx);
+        self.discard_modal(&ctx);
         self.preferences_modal(&ctx);
         self.export_modal(&ctx);
         self.hand_over_modal(&ctx);

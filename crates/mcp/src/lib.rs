@@ -23,6 +23,7 @@ mod model;
 mod notes;
 mod parts;
 mod settings;
+mod site_check;
 mod tools;
 mod window;
 
@@ -32,5 +33,6 @@ pub use file::file_schema;
 pub use live::{Config, HEADLESS, NOT_ALLOWED, WebTools, channel, serve};
 pub use notes::review_notes_schema;
 pub use settings::{APP_ID, AgentPrefs, read_agent_settings, settings_dir, webcraft_agent_defaults};
+pub use site_check::site_check_schema;
 pub use tools::{MAX_COMMANDS, TOOL_NAMES, effect, tool_list};
 pub use window::{WindowProtocol, handle, hub};

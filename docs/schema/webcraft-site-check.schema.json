@@ -1,0 +1,289 @@
+{
+  "$defs": {
+    "broken": {
+      "additionalProperties": false,
+      "description": "A link or image that is not whole.",
+      "properties": {
+        "problem": {
+          "description": "What is wrong, in words: a status code, `timed out`, `too many redirects`.",
+          "type": "string"
+        },
+        "status": {
+          "description": "The status code, or null when nothing answered.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "The address, resolved against its page.",
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "status",
+        "problem"
+      ],
+      "type": "object"
+    },
+    "certificate": {
+      "additionalProperties": false,
+      "description": "What is known of the origin's certificate. Its expiry is not read yet; this says so instead of guessing.",
+      "properties": {
+        "note": {
+          "description": "The same, in a sentence.",
+          "type": "string"
+        },
+        "status": {
+          "description": "not-https: the address is http, so there is no certificate. not-available: the address is https and its certificate was accepted by the operating system's check, but the HTTP library does not hand the certificate back, so its expiry is not known.",
+          "enum": [
+            "not-available",
+            "not-https"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "note"
+      ],
+      "type": "object"
+    },
+    "page": {
+      "additionalProperties": false,
+      "description": "One page of the site.",
+      "properties": {
+        "broken_images": {
+          "description": "Images, checked the same way.",
+          "items": {
+            "$ref": "#/$defs/broken"
+          },
+          "type": "array"
+        },
+        "broken_links": {
+          "description": "Links on the same origin (and others with --external) that do not answer or answer 400 or more.",
+          "items": {
+            "$ref": "#/$defs/broken"
+          },
+          "type": "array"
+        },
+        "bytes": {
+          "description": "Bytes of the page read (at most 5 MiB).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "error": {
+          "description": "Why nothing answered, in words; null otherwise.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_main": {
+          "description": "Whether an HTML page has a main landmark; null for anything else.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "has_title": {
+          "description": "Whether an HTML page has a title with words in it; null for anything else.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "redirected_to": {
+          "description": "Where the page's redirects ended; null when it did not redirect.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "redirects": {
+          "description": "How many redirects were followed (at most 5).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "refused_by_robots": {
+          "description": "robots.txt refuses this page, so it was not fetched.",
+          "type": "boolean"
+        },
+        "status": {
+          "description": "The final status code, or null when nothing answered or robots.txt refused the page.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total_ms": {
+          "description": "Milliseconds to the whole page, redirects included.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "The page is longer than the limit read.",
+          "type": "boolean"
+        },
+        "ttfb_ms": {
+          "description": "Milliseconds to the first byte of the answer, redirects included.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "url": {
+          "description": "The page's address.",
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "status",
+        "error",
+        "refused_by_robots",
+        "redirected_to",
+        "redirects",
+        "ttfb_ms",
+        "total_ms",
+        "bytes",
+        "truncated",
+        "has_main",
+        "has_title",
+        "broken_links",
+        "broken_images"
+      ],
+      "type": "object"
+    },
+    "summary": {
+      "additionalProperties": false,
+      "description": "Totals over the pages.",
+      "properties": {
+        "broken_images": {
+          "description": "Broken images over all pages.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "broken_links": {
+          "description": "Broken links over all pages.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "link_checks": {
+          "description": "Requests made to check links and images, each address once.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "other_origin_not_checked": {
+          "description": "Links and images on other origins, left unchecked (--external checks them).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "over_limit_not_checked": {
+          "description": "Links and images left unchecked because a run makes at most 2000 link checks.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_limit_reached": {
+          "description": "More pages were found than the 500 a run reads.",
+          "type": "boolean"
+        },
+        "pages": {
+          "description": "Pages checked.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pages_with_problems": {
+          "description": "Pages with a status of 400 or more, no answer, a refusal, no main landmark, no title, or a broken link or image.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "refused_by_robots_not_checked": {
+          "description": "Links and images robots.txt refuses, left unchecked.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pages",
+        "pages_with_problems",
+        "broken_links",
+        "broken_images",
+        "link_checks",
+        "other_origin_not_checked",
+        "refused_by_robots_not_checked",
+        "over_limit_not_checked",
+        "page_limit_reached"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The result of `webcraft-cli check <url> --json`: how a live site answers, page by page.",
+  "properties": {
+    "certificate": {
+      "$ref": "#/$defs/certificate"
+    },
+    "format": {
+      "const": "webcraft-site-check"
+    },
+    "origin": {
+      "description": "The origin whose pages were checked: scheme, host and port.",
+      "format": "uri",
+      "type": "string"
+    },
+    "pages": {
+      "description": "The pages checked, in the order they were read. At most 500.",
+      "items": {
+        "$ref": "#/$defs/page"
+      },
+      "type": "array"
+    },
+    "robots": {
+      "description": "followed: robots.txt was read and obeyed. missing: the site has none, so every page may be fetched. unreachable: it could not be had (a server error or no answer), so nothing was fetched.",
+      "enum": [
+        "followed",
+        "missing",
+        "unreachable"
+      ],
+      "type": "string"
+    },
+    "source": {
+      "description": "Where the pages came from: the site's sitemap.xml, or its own links followed from the address.",
+      "enum": [
+        "sitemap",
+        "links"
+      ],
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/$defs/summary"
+    },
+    "url": {
+      "description": "The address that was checked, as WebCraft read it.",
+      "format": "uri",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "description": "The format version; this release writes 1."
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "url",
+    "origin",
+    "source",
+    "robots",
+    "certificate",
+    "pages",
+    "summary"
+  ],
+  "title": "WebCraft live-site check",
+  "type": "object"
+}
