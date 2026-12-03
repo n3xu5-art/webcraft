@@ -101,11 +101,12 @@ pub struct App {
     pub(crate) pending: Vec<(Ask, Pending)>,
     pub(crate) focus: Option<Region>,
     pub(crate) pending_focus: Option<Region>,
-    rects: [egui::Rect; 8],
+    rects: [egui::Rect; 9],
     show_code: bool,
     show_problems: bool,
     pub(crate) show_notes: bool,
     pub(crate) show_publish: bool,
+    pub(crate) show_files: bool,
     pub(crate) status: String,
     recent: Vec<String>,
     history: Option<History>,
@@ -193,11 +194,12 @@ impl App {
             pending: Vec::new(),
             focus: None,
             pending_focus: None,
-            rects: [egui::Rect::NOTHING; 8],
+            rects: [egui::Rect::NOTHING; 9],
             show_code: true,
             show_problems: true,
             show_notes: false,
             show_publish: false,
+            show_files: false,
             status: tr("Ready.").to_owned(),
             recent: Vec::new(),
             history: None,
@@ -327,6 +329,7 @@ impl App {
             self.show_problems,
             self.show_notes,
             self.show_publish,
+            self.show_files,
             self.simple,
             self.publish_busy(),
             self.dialog_open(),
@@ -354,6 +357,7 @@ impl App {
             show_problems: self.show_problems,
             show_notes: self.show_notes,
             show_publish: self.show_publish,
+            show_files: self.show_files,
             simple: self.simple,
             handed_over: self.doc.site().handover,
             page: self.doc.page(),
@@ -366,11 +370,12 @@ impl App {
     fn visible(&self, region: Region) -> bool {
         match region {
             // Simple mode shows the pages, the canvas, the words and pictures, the notes and publishing, and nothing else.
-            Region::Layers | Region::Code | Region::Problems if self.simple => false,
+            Region::Layers | Region::Code | Region::Problems | Region::Files if self.simple => false,
             Region::Code => self.show_code,
             Region::Problems => self.show_problems,
             Region::Notes => self.show_notes,
             Region::Publish => self.show_publish,
+            Region::Files => self.show_files,
             _ => true,
         }
     }
@@ -398,6 +403,12 @@ impl App {
             commands::VIEW_PROBLEMS => self.show_problems = self.toggled(Region::Problems, self.show_problems),
             commands::VIEW_NOTES => self.show_notes = self.toggled(Region::Notes, self.show_notes),
             commands::VIEW_PUBLISH => self.show_publish = self.toggled(Region::Publish, self.show_publish),
+            commands::VIEW_FILES => {
+                self.show_files = self.toggled(Region::Files, self.show_files);
+                if self.show_files {
+                    self.files_opened();
+                }
+            }
             commands::VIEW_SIMPLE => {
                 let on = !self.simple;
                 self.simple_choice = Some(on);
@@ -916,7 +927,12 @@ impl App {
             egui::Panel::top("webcraft-simple").show(ui, |ui| self.simple_line(ui));
         }
         egui::Panel::bottom("webcraft-status").show(ui, |ui| self.status_line(ui));
-        if (self.show_code && !self.simple) || (self.show_problems && !self.simple) || self.show_notes || self.show_publish {
+        if (self.show_code && !self.simple)
+            || (self.show_problems && !self.simple)
+            || self.show_notes
+            || self.show_publish
+            || (self.show_files && !self.simple)
+        {
             egui::Panel::bottom("webcraft-bottom")
                 .resizable(true)
                 .default_size(self.areas.bottom)
@@ -1098,6 +1114,7 @@ impl App {
             (Region::Problems, self.show_problems && !self.simple),
             (Region::Notes, self.show_notes),
             (Region::Publish, self.show_publish),
+            (Region::Files, self.show_files && !self.simple),
         ]
         .into_iter()
         .filter_map(|(region, on)| on.then_some(region))
@@ -1147,6 +1164,7 @@ impl App {
             Region::Problems => self.problems(ui),
             Region::Notes => self.notes_panel(ui),
             Region::Publish => self.publish_panel(ui),
+            Region::Files => self.files_panel(ui),
             Region::Properties => self.properties(ui),
             Region::Canvas => self.canvas(ui),
             Region::Code => self.code(ui),

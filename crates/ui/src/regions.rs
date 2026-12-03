@@ -14,12 +14,22 @@ pub enum Region {
     Problems,
     Notes,
     Publish,
+    Files,
 }
 
 impl Region {
     /// In F6 order.
-    pub const ALL: [Region; 8] =
-        [Region::Pages, Region::Layers, Region::Canvas, Region::Properties, Region::Code, Region::Problems, Region::Notes, Region::Publish];
+    pub const ALL: [Region; 9] = [
+        Region::Pages,
+        Region::Layers,
+        Region::Canvas,
+        Region::Properties,
+        Region::Code,
+        Region::Problems,
+        Region::Notes,
+        Region::Publish,
+        Region::Files,
+    ];
 
     /// The name shown as the heading and given to assistive technology.
     pub fn name(self) -> &'static str {
@@ -32,6 +42,7 @@ impl Region {
             Region::Problems => tr("Problems"),
             Region::Notes => tr("Notes"),
             Region::Publish => tr("Publish"),
+            Region::Files => tr("Files"),
         }
     }
 
@@ -45,6 +56,7 @@ impl Region {
             Region::Problems => 5,
             Region::Notes => 6,
             Region::Publish => 7,
+            Region::Files => 8,
         }
     }
 
