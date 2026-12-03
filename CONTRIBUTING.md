@@ -25,6 +25,14 @@ including claiming before you build (rule 2) and keeping pull requests moving (r
 5. **Open a pull request on GitHub** that names the brief (`WC-19: ...`) and says what you checked
    by hand, if anything (the desktop window, a browser).
 
+## Proposing your own work
+
+[`ROADMAP.md`](ROADMAP.md) lists the open areas, each with an existing pattern to follow, and what's out of
+scope. Open an issue with the **Proposal** form: it asks for exactly what a brief needs (what a person gets, the
+pattern it follows, done when, dependencies and licences, accessibility). Once a maintainer accepts it, it gets
+the `brief` label and you can claim it. Bugs use the **Bug** form; small, clear fixes can go straight to a
+pull request.
+
 ## Pointing an agent at it
 
 An agent needs no setup beyond a Rust toolchain (1.98 or newer, with the `wasm32-unknown-unknown`

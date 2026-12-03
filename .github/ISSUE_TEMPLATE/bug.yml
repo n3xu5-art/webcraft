@@ -1,0 +1,21 @@
+name: Bug
+description: Something WebCraft does wrong, or output that isn't what the designer chose.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, and a .webcraft file or HTML if it helps
+      description: Leave out anything private; a small file that shows it is best.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      description: Desktop or web build, the version, and the operating system or browser.
+    validations: { required: true }

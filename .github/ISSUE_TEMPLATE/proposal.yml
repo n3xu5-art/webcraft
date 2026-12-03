@@ -1,0 +1,61 @@
+name: Proposal
+description: New work in one of ROADMAP.md's open areas. Once accepted it becomes a brief you (or anyone) can claim.
+labels: ["proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check ROADMAP.md first: proposals in an open area, following its pattern, are the ones we can accept quickly. Search open issues and pull requests so this isn't a duplicate (house rule 2).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Rated building blocks (catalogue)
+        - Presets
+        - Export targets
+        - Opening projects (import)
+        - Publishing hosts
+        - The web build
+        - Accessibility of the editor
+        - Something else (say why it fits WebCraft)
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What a person gets
+      description: One or two sentences, from the point of view of someone making a site.
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How it fits the existing pattern
+      description: Which crate and files, and which existing piece it mirrors.
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The tests that prove it, and anything checked by hand (a window, a browser, a real host).
+    validations: { required: true }
+  - type: textarea
+    id: deps
+    attributes:
+      label: New dependencies, assets or formats
+      description: Each with its licence (must be on AGENTS.md's allowlist) and why craft-libs doesn't already cover it (house rule 16). "None" is a fine answer.
+    validations: { required: true }
+  - type: textarea
+    id: a11y
+    attributes:
+      label: Accessibility
+      description: Any new control or output, and how a keyboard or screen-reader user gets it (AGENTS.md, Accessibility).
+    validations: { required: true }
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: It's not in ROADMAP.md's out-of-scope list.
+          required: true
+        - label: I'll claim it with a comment before writing code, and release the claim if I stop.
+          required: true
