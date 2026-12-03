@@ -9,6 +9,8 @@ rust-version.workspace = true
 [dependencies]
 webcraft-model = { workspace = true }
 webcraft-export = { workspace = true }
+# The Status tab's check of a live site runs on this crate's worker (WC-22b); no network code of its own here.
+webcraft-check = { workspace = true }
 craft-suite-account = { workspace = true }
 craft-atomic = { workspace = true }
 ureq = { workspace = true }
