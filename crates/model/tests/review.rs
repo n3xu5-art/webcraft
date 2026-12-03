@@ -11,6 +11,7 @@ fn site_with(body: Vec<Element>) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Review".into(),
         lang: "en".into(),

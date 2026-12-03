@@ -13,6 +13,7 @@ fn link(url: &str) -> Element {
 
 fn site(body: Vec<Element>) -> Site {
     Site {
+        backend: Default::default(),
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],

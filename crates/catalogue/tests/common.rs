@@ -10,6 +10,7 @@ pub fn site_of(body: Vec<Element>) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Rated".into(),
         lang: "en".into(),

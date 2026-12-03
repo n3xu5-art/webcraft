@@ -82,7 +82,7 @@ fn a_form_is_inserted_with_a_labelled_field_and_its_button() {
     }
     assert_eq!(forms.len(), 1);
     let form = forms[0];
-    assert_eq!(form.tag, Tag::Form { action: String::new() });
+    assert_eq!(form.tag, Tag::Form { action: String::new(), flow: None });
     // Its first part is a label that wraps a text field, and the last is the button.
     assert!(matches!(form.children[0].tag, Tag::Label { control: None }));
     assert!(matches!(form.children[0].children[0].tag, Tag::Input { kind: InputKind::Text, .. }));

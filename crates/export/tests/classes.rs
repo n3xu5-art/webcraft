@@ -16,6 +16,7 @@ fn files(body: Vec<Element>) -> (String, String) {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Classes".into(),
         lang: "en".into(),

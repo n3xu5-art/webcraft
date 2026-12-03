@@ -409,6 +409,20 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::SetReviewMark { path, .. } => format!("{} {}", tr("Changed the review mark of"), of(path)),
         Command::SetRole { .. } | Command::SetTokenRole { .. } | Command::SetHandover { .. } => tr("Changed who may change what.").to_owned(),
         Command::SetDesigner { .. } | Command::SetHandoverNote { .. } => tr("Changed who to ask or the note to the client.").to_owned(),
+        // The backend has no editor yet (WC-13b2); until it does, an agent's change to it is only named.
+        Command::AddCollection { .. }
+        | Command::RenameCollection { .. }
+        | Command::RemoveCollection { .. }
+        | Command::AddField { .. }
+        | Command::RenameField { .. }
+        | Command::RemoveField { .. }
+        | Command::AddFlow { .. }
+        | Command::RemoveFlow { .. }
+        | Command::AddNode { .. }
+        | Command::RemoveNode { .. }
+        | Command::WireInput { .. }
+        | Command::SetNext { .. }
+        | Command::SetStart { .. } => tr("Changed the backend.").to_owned(),
     }
 }
 

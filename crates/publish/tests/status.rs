@@ -8,6 +8,7 @@ use webcraft_publish::{Approve, Memory, approval_words, make_draft};
 
 fn site(name: &str) -> Site {
     Site {
+        backend: Default::default(),
         name: name.into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Main").with_text("Chairs")], code: None }],

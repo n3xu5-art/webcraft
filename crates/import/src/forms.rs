@@ -65,7 +65,7 @@ fn form(el: &HtmlEl, say: Say<'_>) -> Tag {
             }
         },
     };
-    Tag::Form { action }
+    Tag::Form { action, flow: None }
 }
 
 fn label(el: &HtmlEl, say: Say<'_>) -> Tag {

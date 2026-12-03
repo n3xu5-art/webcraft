@@ -340,6 +340,8 @@ pub(crate) fn script_files(ir: &SiteIr, style_path: &str) -> Vec<OutFile> {
     if !ir.video_js.is_empty() {
         out.push(file(beside(crate::video::VIDEO_JS), ir.video_js.clone()));
     }
+    // The backend's description of itself (`openapi.json`, its schemas and its migration) goes beside the stylesheet too.
+    out.extend(ir.backend_files.iter().map(|f| file(beside(&f.path), f.contents.clone())));
     out
 }
 

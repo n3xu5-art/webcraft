@@ -53,11 +53,19 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     out.push(stylesheet(ir, "style.css"));
     out.extend(super::script_files(ir, "style.css"));
     let mut config = CONFIG.to_owned();
+    let mut copied: Vec<&str> = Vec::new();
     for (script, name) in [(&ir.mode_js, crate::MODE_JS), (&ir.video_js, crate::video::VIDEO_JS)] {
         if !script.is_empty() {
-            // A site's scripts are copied through like the stylesheet.
-            config = config.replace("  return {", &format!("  eleventyConfig.addPassthroughCopy(\"{name}\");\n  return {{"));
+            copied.push(name);
         }
+    }
+    if !ir.backend_files.is_empty() {
+        // The backend's description of itself is data to Eleventy, not a page: copy it through as it is.
+        copied.extend([crate::backend::OPENAPI, crate::backend::SCHEMAS, "migrations"]);
+    }
+    for name in copied {
+        // A site's scripts and data are copied through like the stylesheet.
+        config = config.replace("  return {", &format!("  eleventyConfig.addPassthroughCopy(\"{name}\");\n  return {{"));
     }
     out.push(file("eleventy.config.mjs", config));
     Ok(out)

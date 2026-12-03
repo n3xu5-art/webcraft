@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "email": {
+      "format": "email",
+      "maxLength": 254,
+      "minLength": 1,
+      "type": "string"
+    },
+    "id": {
+      "description": "Made by the server.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "message": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    },
+    "topic": {
+      "enum": [
+        "general",
+        "press"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "email",
+    "message"
+  ],
+  "title": "messages",
+  "type": "object"
+}

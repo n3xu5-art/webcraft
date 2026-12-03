@@ -303,7 +303,7 @@ fn form(env: &Env) -> BoxedStrategy<Element> {
     let (t, b) = (env.tokens.clone(), env.bps.clone());
     let fields = prop::collection::vec((0usize..9, any::<bool>(), text()), 1..4);
     let action = select(vec!["", "/contact", "/api/send"]);
-    (action, fields, any::<bool>(), any::<bool>(), text(), decorated(Tag::Form { action: String::new() }, None, t, b))
+    (action, fields, any::<bool>(), any::<bool>(), text(), decorated(Tag::Form { action: String::new(), flow: None }, None, t, b))
         .prop_map(|(action, fields, radios, hidden, send, mut form)| {
             let mut kids = Vec::new();
             let mut all: Vec<(Tag, bool, String)> = Vec::new();
@@ -360,7 +360,7 @@ fn form(env: &Env) -> BoxedStrategy<Element> {
                 ));
             }
             kids.push(Element::new(Tag::Submit, "").with_text(send));
-            form.tag = Tag::Form { action: action.to_owned() };
+            form.tag = Tag::Form { action: action.to_owned(), flow: None };
             form.children = kids;
             form
         })
@@ -463,6 +463,7 @@ pub fn site() -> impl Strategy<Value = Site> {
                     handover: false,
                     designer: None,
                     handover_note: None,
+                    backend: Default::default(),
                     host: None,
                     name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
                     lang: lang.to_owned(),
@@ -507,6 +508,7 @@ pub fn site_with_colours() -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: String::new(),
         lang: "en".into(),

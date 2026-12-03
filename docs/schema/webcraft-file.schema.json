@@ -43,6 +43,27 @@
         }
       ]
     },
+    "backend": {
+      "additionalProperties": false,
+      "description": "What the site's server holds and does. Left out when there is nothing.",
+      "properties": {
+        "collections": {
+          "items": {
+            "$ref": "#/$defs/collection"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "$ref": "#/$defs/flow"
+          },
+          "maxItems": 256,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "breakpoint": {
       "additionalProperties": false,
       "description": "One width from which overrides apply.",
@@ -71,6 +92,29 @@
         "capitalize"
       ],
       "type": "string"
+    },
+    "collection": {
+      "additionalProperties": false,
+      "description": "A table of rows of the same fields.",
+      "properties": {
+        "fields": {
+          "description": "Every row also has an id the server makes.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "maxItems": 128,
+          "type": "array"
+        },
+        "name": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
     },
     "colour": {
       "description": "A colour as #rrggbb, or #rrggbbaa when it is not opaque.",
@@ -195,6 +239,256 @@
       "required": [
         "id",
         "hash"
+      ],
+      "type": "object"
+    },
+    "field": {
+      "additionalProperties": false,
+      "description": "One named, typed value.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/fieldKind"
+        },
+        "name": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. Not id: that is the row's own.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "required": {
+          "description": "A value must be given (a text, not empty). Left out or false: it may be left out.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "fieldKind": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One line of text.",
+          "properties": {
+            "max": {
+              "description": "The most characters.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "const": "text"
+            }
+          },
+          "required": [
+            "type",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Several lines of text.",
+          "properties": {
+            "max": {
+              "description": "The most characters.",
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "const": "longText"
+            }
+          },
+          "required": [
+            "type",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An email address.",
+          "properties": {
+            "type": {
+              "const": "email"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An http or https address.",
+          "properties": {
+            "type": {
+              "const": "url"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "max": {
+              "description": "The largest.",
+              "type": "number"
+            },
+            "min": {
+              "description": "The smallest.",
+              "type": "number"
+            },
+            "type": {
+              "const": "number"
+            },
+            "whole": {
+              "description": "Whole numbers only. Left out or false: any number.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Yes or no.",
+          "properties": {
+            "type": {
+              "const": "bool"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A day, YYYY-MM-DD.",
+          "properties": {
+            "type": {
+              "const": "date"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A moment, RFC 3339.",
+          "properties": {
+            "type": {
+              "const": "dateTime"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One of these.",
+          "properties": {
+            "options": {
+              "description": "One line each, none twice.",
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            "type": {
+              "const": "choice"
+            }
+          },
+          "required": [
+            "type",
+            "options"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The id of a row of a collection.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection it refers to; it must exist.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "ref"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Several of one kind that is not itself a list.",
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/itemKind"
+            },
+            "type": {
+              "const": "list"
+            }
+          },
+          "required": [
+            "type",
+            "of"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "flow": {
+      "additionalProperties": false,
+      "description": "A trigger and the nodes that follow it.",
+      "properties": {
+        "id": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "nodes": {
+          "description": "The flow's nodes. Their next exits go among them and may only loop through a forEach's each.",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 512,
+          "type": "array"
+        },
+        "start": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. The first node to run. Left out: none yet.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/trigger"
+        }
+      },
+      "required": [
+        "id",
+        "trigger"
       ],
       "type": "object"
     },
@@ -791,6 +1085,33 @@
         }
       ]
     },
+    "input": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "A wire: another node's output, or a request value.",
+          "properties": {
+            "node": {
+              "description": "A node of the flow, or trigger for a value of the request.",
+              "type": "string"
+            },
+            "output": {
+              "description": "The output of that node.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node",
+            "output"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/literal"
+        }
+      ],
+      "description": "What is wired to an input: another node's output, or a literal."
+    },
     "islandSyntax": {
       "description": "The language a piece of code is written in.",
       "enum": [
@@ -807,6 +1128,184 @@
         "jinja"
       ],
       "type": "string"
+    },
+    "itemKind": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One line of text.",
+          "properties": {
+            "max": {
+              "description": "The most characters.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "const": "text"
+            }
+          },
+          "required": [
+            "type",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Several lines of text.",
+          "properties": {
+            "max": {
+              "description": "The most characters.",
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "const": "longText"
+            }
+          },
+          "required": [
+            "type",
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An email address.",
+          "properties": {
+            "type": {
+              "const": "email"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An http or https address.",
+          "properties": {
+            "type": {
+              "const": "url"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number.",
+          "properties": {
+            "max": {
+              "description": "The largest.",
+              "type": "number"
+            },
+            "min": {
+              "description": "The smallest.",
+              "type": "number"
+            },
+            "type": {
+              "const": "number"
+            },
+            "whole": {
+              "description": "Whole numbers only. Left out or false: any number.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Yes or no.",
+          "properties": {
+            "type": {
+              "const": "bool"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A day, YYYY-MM-DD.",
+          "properties": {
+            "type": {
+              "const": "date"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A moment, RFC 3339.",
+          "properties": {
+            "type": {
+              "const": "dateTime"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One of these.",
+          "properties": {
+            "options": {
+              "description": "One line each, none twice.",
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            "type": {
+              "const": "choice"
+            }
+          },
+          "required": [
+            "type",
+            "options"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The id of a row of a collection.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection it refers to; it must exist.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "ref"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "layout": {
       "oneOf": [
@@ -925,6 +1424,308 @@
           "required": [
             "type",
             "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "literal": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "maxLength": 10000,
+          "type": "string"
+        }
+      ],
+      "description": "A value written in the site: yes or no, a number, or text."
+    },
+    "node": {
+      "additionalProperties": false,
+      "description": "One step of a flow.",
+      "properties": {
+        "id": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. Not trigger.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/input"
+          },
+          "description": "Data into its inputs, by the input's name.",
+          "maxProperties": 128,
+          "type": "object"
+        },
+        "kind": {
+          "$ref": "#/$defs/nodeKind"
+        },
+        "next": {
+          "additionalProperties": false,
+          "description": "The node that runs after this one, by exit; only the exits the node's kind has.",
+          "properties": {
+            "done": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A forEach, after the last.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "each": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A forEach, for each item.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "else": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. An if, when it doesn't.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "next": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A node that doesn't branch.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "then": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. An if, when it holds.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "nodeKind": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Checks the values wired to it.",
+          "properties": {
+            "fields": {
+              "description": "Each is an input of that name and kind, and an output.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "type": {
+              "const": "validate"
+            }
+          },
+          "required": [
+            "type",
+            "fields"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stores a row.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; one input per field, and the output id.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "store"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Reads a row.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the input id, and the row's fields as outputs.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "get"
+            }
+          },
+          "required": [
+            "type",
+            "collection"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Reads rows.",
+          "properties": {
+            "collection": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection; the output items.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "filter": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. A field that must equal the input value. Left out: every row.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "limit": {
+              "description": "The most rows.",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "const": "list"
+            }
+          },
+          "required": [
+            "type",
+            "collection",
+            "limit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Answers the request and ends the flow.",
+          "properties": {
+            "response": {
+              "$ref": "#/$defs/response"
+            },
+            "type": {
+              "const": "respond"
+            }
+          },
+          "required": [
+            "type",
+            "response"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Emails the site's owner; the address is the server's configuration, never the site's file.",
+          "properties": {
+            "subject": {
+              "description": "One line. The input message is the body.",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "const": "notify"
+            }
+          },
+          "required": [
+            "type",
+            "subject"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Compares the inputs left and right.",
+          "properties": {
+            "op": {
+              "enum": [
+                "eq",
+                "ne",
+                "lt",
+                "le",
+                "gt",
+                "ge"
+              ],
+              "type": "string"
+            },
+            "type": {
+              "const": "if"
+            }
+          },
+          "required": [
+            "type",
+            "op"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Runs each once for every item of the input items; then done.",
+          "properties": {
+            "type": {
+              "const": "forEach"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A value; its output is value.",
+          "properties": {
+            "source": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "A value written here.",
+                  "properties": {
+                    "kind": {
+                      "$ref": "#/$defs/fieldKind"
+                    },
+                    "type": {
+                      "const": "literal"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/literal"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A field of the request.",
+                  "properties": {
+                    "field": {
+                      "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the flow's trigger.",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                      "type": "string"
+                    },
+                    "type": {
+                      "const": "request"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "field"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": {
+              "const": "value"
+            }
+          },
+          "required": [
+            "type",
+            "source"
           ],
           "type": "object"
         }
@@ -1061,6 +1862,68 @@
         "h"
       ],
       "type": "object"
+    },
+    "response": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A page of the site.",
+          "properties": {
+            "page": {
+              "description": "A page of the site, by its slug.",
+              "type": "string"
+            },
+            "type": {
+              "const": "page"
+            }
+          },
+          "required": [
+            "type",
+            "page"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A redirect.",
+          "properties": {
+            "to": {
+              "description": "A path on the site's server.",
+              "type": "string"
+            },
+            "type": {
+              "const": "redirect"
+            }
+          },
+          "required": [
+            "type",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A JSON object.",
+          "properties": {
+            "fields": {
+              "description": "One input each.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "type": {
+              "const": "json"
+            }
+          },
+          "required": [
+            "type",
+            "fields"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "reviewMark": {
       "oneOf": [
@@ -1209,6 +2072,9 @@
       "additionalProperties": false,
       "description": "A whole site.",
       "properties": {
+        "backend": {
+          "$ref": "#/$defs/backend"
+        },
         "breakpoints": {
           "items": {
             "$ref": "#/$defs/breakpoint"
@@ -1557,6 +2423,11 @@
                   "description": "A path on the site's own server, like /contact, or empty for not set (the check says so). It posts with method post and needs no script.",
                   "maxLength": 2048,
                   "pattern": "^(/[^\\s\"'<>\\\\?#`]*)?$",
+                  "type": "string"
+                },
+                "flow": {
+                  "description": "The flow of the site's backend this form sends to: its controls are the flow's fields, so each control's name is a field name (a-z, 0-9 and _). The flow must exist and be triggered by a form.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
                   "type": "string"
                 }
               },
@@ -2024,6 +2895,109 @@
           },
           "required": [
             "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "trigger": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A form of the site is sent. The forms that name the flow give its fields: their controls.",
+          "properties": {
+            "type": {
+              "const": "form"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An HTTP request.",
+          "properties": {
+            "fields": {
+              "description": "The query of a get, the JSON body of the rest.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "method": {
+              "enum": [
+                "get",
+                "post",
+                "put",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "description": "A path on the site's server, like /api/contact, with no query.",
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": {
+              "const": "request"
+            }
+          },
+          "required": [
+            "type",
+            "method",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A schedule.",
+          "properties": {
+            "every": {
+              "enum": [
+                "hour",
+                "day",
+                "week"
+              ],
+              "type": "string"
+            },
+            "type": {
+              "const": "schedule"
+            }
+          },
+          "required": [
+            "type",
+            "every"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A message from another flow.",
+          "properties": {
+            "fields": {
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "name": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. Another flow sends the message by this name.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "message"
+            }
+          },
+          "required": [
+            "type",
+            "name"
           ],
           "type": "object"
         }

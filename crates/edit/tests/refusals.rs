@@ -23,6 +23,7 @@ fn site() -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Test".into(),
         lang: "en".into(),
@@ -147,6 +148,7 @@ fn the_last_page_cannot_be_removed() {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "One".into(),
         lang: "en".into(),
@@ -741,7 +743,7 @@ fn contact_form() -> Element {
     if let Tag::Input { required, .. } = &mut email {
         *required = true;
     }
-    Element::new(Tag::Form { action: "/contact".into() }, "Contact").with_children(vec![
+    Element::new(Tag::Form { action: "/contact".into(), flow: None }, "Contact").with_children(vec![
         Element::new(Tag::Label { control: Some("email".into()) }, "Email label").with_text("Email"),
         Element::new(email, "Email"),
         Element::new(Tag::Submit, "Send").with_text("Send"),
@@ -753,8 +755,9 @@ fn a_form_is_added_and_its_fields_are_changed_by_set_tag() {
     let mut doc = Document::new(site());
     doc.apply(Command::Add { parent: vec![0], index: 0, element: contact_form() }).expect("a labelled form is added");
     // The action is a path.
-    doc.apply(Command::SetTag { path: vec![0, 0], tag: Tag::Form { action: "/send".into() } }).expect("a path is an action");
-    let why = refused_now(&mut doc, Command::SetTag { path: vec![0, 0], tag: Tag::Form { action: "https://elsewhere.example/".into() } }).to_string();
+    doc.apply(Command::SetTag { path: vec![0, 0], tag: Tag::Form { action: "/send".into(), flow: None } }).expect("a path is an action");
+    let why = refused_now(&mut doc, Command::SetTag { path: vec![0, 0], tag: Tag::Form { action: "https://elsewhere.example/".into(), flow: None } })
+        .to_string();
     assert!(why.contains("isn't a path on this site's server"), "{why}");
     // The label points at the field's id, so the id can't be taken from the field, or used by another, while it does.
     let mut email = doc.site().pages[0].body[0].children[0].children[1].tag.clone();
