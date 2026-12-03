@@ -47,7 +47,7 @@ pub(crate) fn facts(host: &HostRef, site_name: &str, versions: Option<&[Version]
 /// How the client approves a draft and puts the last version back, on `host`, in plain words. The first words follow "To approve
 /// this draft:" and "To put the last version back:".
 pub fn approval_words(host: &HostRef) -> (String, String) {
-    const ONLY_A_PERSON: &str = "Only a person can do this: nobody else, and not Claude, can approve a draft for you.";
+    const ONLY_A_PERSON: &str = "Only a person can do this: no one else, and no AI agent, can approve a draft for you.";
     let window = "in WebCraft, open Publish, choose this draft and press Make live, then confirm.";
     let back = "in WebCraft, open Publish, choose the earlier version that was live and press Put back, then confirm.";
     match host {
@@ -68,7 +68,7 @@ pub fn approval_words(host: &HostRef) -> (String, String) {
             format!("{back} WebCraft makes that version the one visitors get again."),
         ),
         HostRef::N3xu5 { .. } => (
-            "in WebCraft, open Publish, choose this draft and press Ask to make live. WebCraft then asks the site's owners on n3xu5, and the draft goes live only when an owner approves it on n3xu5's own go-live page, signed in as themselves. An editor can ask but cannot approve. Only a person can do this: nobody else, and not Claude, can approve a draft for you."
+            "in WebCraft, open Publish, choose this draft and press Ask to make live. WebCraft then asks the site's owners on n3xu5, and the draft goes live only when an owner approves it on n3xu5's own go-live page, signed in as themselves. An editor can ask but cannot approve. Only a person can do this: no one else, and no AI agent, can approve a draft for you."
                 .to_owned(),
             "in WebCraft, open Publish, choose the earlier version that was live and press Ask to put back. An owner approves that on n3xu5's go-live page the same way, and until they do the site stays as it is."
                 .to_owned(),
