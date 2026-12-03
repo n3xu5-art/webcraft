@@ -1,0 +1,6 @@
+{
+  "id": "select",
+  "kind": "element",
+  "name": "Choice list",
+  "pattern": "combobox"
+}

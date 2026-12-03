@@ -465,6 +465,7 @@ fn the_real_sftp_publishes_a_site_to_a_local_server() {
         let build = DraftBuild {
             live: vec![file("index.html", "<h1>one</h1>"), file("css/it's a \"quote\".css", "h1{}")],
             review: vec![file("index.html", "<h1>one</h1><script src=\"r.js\"></script>"), file("r.js", "//")],
+            ..DraftBuild::default()
         };
         let one = host.draft(&build).expect("draft");
         host.promote(&one.id).expect("promote");

@@ -1,0 +1,6 @@
+{
+  "id": "contact-form",
+  "kind": "widget",
+  "name": "Contact form",
+  "pattern": "form"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "option",
+  "kind": "element",
+  "name": "Choice",
+  "pattern": "option"
+}

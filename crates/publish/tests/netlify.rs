@@ -175,6 +175,7 @@ fn build(word: &str) -> DraftBuild {
             file("style.css", "body{}"),
             file("about/index.html", "<p>about</p>"),
         ],
+        ..DraftBuild::default()
     }
 }
 
@@ -432,4 +433,19 @@ fn an_address_netlify_reports_that_carries_a_login_is_not_used() {
         json_resp(200, &json!({"id": SITE_ID, "name": "chair-co", "ssl_url": "https://user:pass@evil.example/", "url": "javascript:alert(1)"}))
     });
     assert_eq!(host(&server).public_address(), None);
+}
+
+#[test]
+fn a_local_picture_is_in_both_deploys_and_uploaded_once_as_bytes() {
+    let (site, server) = pair();
+    let mut netlify = host(&server);
+    let bytes = vec![0x89, b'P', 0xff, 0x00, 0x80];
+    let mut with = build("one");
+    with.assets = vec![webcraft_publish::Asset { path: "images/chair.png".to_owned(), bytes: bytes.clone() }];
+    netlify.draft(&with).expect("draft");
+    let s = site.lock().expect("lock");
+    for created in &s.created {
+        assert_eq!(created["files"]["/images/chair.png"], json!(sha1(&bytes)), "in the review deploy and the plain deploy");
+    }
+    assert_eq!(s.uploaded.iter().filter(|(_, sha)| *sha == sha1(&bytes)).count(), 1, "the same bytes are sent once");
 }

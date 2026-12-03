@@ -274,7 +274,7 @@ struct Notes {
     items: Vec<(String, String)>,
 }
 
-fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes) -> Mapped {
+fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes, in_form: bool) -> Mapped {
     let mut note = |what: String, why: &str| notes.items.push((what, why.to_owned()));
     let name = el.name.as_str();
     if name == ISLAND_TAG {
@@ -291,6 +291,12 @@ fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes
     // A video is only what export writes, exactly; anything else with these names is read as it was before.
     if let Some(video) = crate::video::player(el).or_else(|| crate::video::poster_first(el)) {
         return Mapped::Tag(video);
+    }
+    if let Some(read) = crate::forms::read(el, in_form, &mut note) {
+        return match read {
+            Ok(tag) => Mapped::Tag(tag),
+            Err(why) => Mapped::Unwrap(why),
+        };
     }
     if let Some(tag) = tag_of(name) {
         return Mapped::Tag(tag);
@@ -361,6 +367,13 @@ fn written_attrs(tag: &Tag) -> &'static [&'static str] {
         Tag::Img { .. } => &["src", "alt"],
         Tag::Video { .. } => &["src", "title", "loading", "referrerpolicy", "allow", "allowfullscreen", "data-video"],
         Tag::Th { .. } => &["scope"],
+        Tag::Form { .. } => &["method", "action"],
+        Tag::Label { .. } => &["for"],
+        Tag::Input { .. } => &["type", "name", "id", "required", "placeholder", "value", "min", "max"],
+        Tag::Textarea { .. } => &["name", "id", "required", "placeholder"],
+        Tag::Select { .. } => &["name", "id", "required"],
+        Tag::SelectOption { .. } => &["value"],
+        Tag::Submit => &["type"],
         _ => &[],
     }
 }
@@ -579,7 +592,19 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             continue;
         }
         let mut notes = Notes { items: Vec::new() };
-        match map_element(el, cx, &mut main_seen, &mut notes) {
+        let in_form = {
+            let mut up = parent;
+            let mut found = false;
+            while let Some(p) = up.and_then(|p| nodes.get(p)) {
+                if matches!(p.tag, Tag::Form { .. }) {
+                    found = true;
+                    break;
+                }
+                up = p.parent;
+            }
+            found
+        };
+        match map_element(el, cx, &mut main_seen, &mut notes, in_form) {
             Mapped::Unwrap(why) => {
                 let what = match parent.and_then(|p| nodes.get(p)) {
                     Some(p) => format!("the `{}` inside {}", el.name, describe(p)),
@@ -625,7 +650,10 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                     }
                 };
                 let name = naming_class(el, cx.utilities, hook_class).or_else(|| el.attr(NAME_ATTR)).map(layer_name).unwrap_or_default();
-                let kept = Kept { el, tag, parent, path, pre, text: String::new(), kids: 0, name, mark };
+                // A submit button written as `<input type=submit value=…>` has its words in `value`.
+                let text =
+                    if el.name == "input" && matches!(tag, Tag::Submit) { el.attr("value").unwrap_or("Submit").to_owned() } else { String::new() };
+                let kept = Kept { el, tag, parent, path, pre, text, kids: 0, name, mark };
                 for (what, why) in notes.items {
                     report.add(file, &kept.path, what, why);
                 }
@@ -634,7 +662,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 for (n, v) in held {
                     let fine = n == "class"
                         || n == NAME_ATTR
-                        || allowed.contains(&n.as_str()) && !(n == "type" && v != "button")
+                        || allowed.contains(&n.as_str()) && !(n == "type" && matches!(kept.tag, Tag::Button) && v != "button")
+                        || (n == "value" && matches!(kept.tag, Tag::Submit) && el.name == "input")
                         || hooks && HOOK_ATTRS.contains(&n.as_str());
                     if n == "style" {
                         report.add(
@@ -835,8 +864,14 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
         }
         layouts.push(per.into_iter().map(|p| p.0).collect());
         let text = collapse(&k.text);
+        // A text area's text is its starting value, kept with its line breaks; the element has no text of its own.
+        let mut tag = k.tag.clone();
+        if let Tag::Textarea { value, .. } = &mut tag {
+            *value = crate::forms::textarea_value(&k.text);
+        }
+        let text = if matches!(tag, Tag::Textarea { .. } | Tag::Input { .. } | Tag::Select { .. }) { None } else { text };
         elements.push(Some(Element {
-            tag: k.tag.clone(),
+            tag,
             name: k.name.clone(),
             text: if matches!(k.tag, Tag::Img { .. }) { None } else { text },
             layout: base_layout,
@@ -868,6 +903,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     }
     roots.reverse();
     // Pass 5: every element where it may be (`content.rs`).
-    let roots = crate::content::enforce(file, roots, report);
+    let mut roots = crate::content::enforce(file, roots, report);
+    // And every form where its references hold (`forms.rs`).
+    crate::forms::repair(file, &mut roots, report);
     PageRead { page: Page { slug: slug.to_owned(), title: title.unwrap_or_default(), body: roots, code: None }, lang }
 }

@@ -19,6 +19,11 @@
 //! - **Disclosures:** a `details` starts with exactly one `summary` and then holds what a `section` holds; it has no
 //!   text of its own and can't be inside a link or button (it is interactive). A `summary` goes directly inside a
 //!   `details` and holds text and images (it is the toggle, so no link or button in it). `docs/design.md` §15, WC-17b.
+//! - **Forms** (WC-13a): a `form` holds what a `div` holds, and never another `form`. A `label`, a field (`input`,
+//!   `textarea`, `select`) and a submit button stand only inside a form, and not inside a link or button (they are
+//!   interactive); a label holds text, images and at most one field, text area or select; fields hold nothing and
+//!   have no text; a `select` holds only `option`s, which stand nowhere else. The values and the references between
+//!   them are `form.rs`.
 //! - **Videos** (WC-17c) hold nothing, no text. A video is flow content, so it stands where a `div` may, not in a
 //!   paragraph or heading (the poster-first form is a `figure`, which HTML would pull out of one), and never inside a
 //!   link (it has links and buttons of its own).
@@ -37,7 +42,7 @@
 
 use std::fmt;
 
-use crate::{Element, Page, Site, Tag};
+use crate::{Element, InputKind, Page, Site, Tag};
 
 /// A tag without its data, so rules can be written as plain matches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +76,16 @@ enum K {
     Details,
     Summary,
     Video,
+    Form,
+    Label,
+    /// An input a reader fills in.
+    Input,
+    /// A hidden input.
+    Hidden,
+    Textarea,
+    Select,
+    Option,
+    Submit,
     Island,
 }
 
@@ -105,6 +120,14 @@ fn kind(tag: &Tag) -> K {
         Tag::Details => K::Details,
         Tag::Summary => K::Summary,
         Tag::Video { .. } => K::Video,
+        Tag::Form { .. } => K::Form,
+        Tag::Label { .. } => K::Label,
+        Tag::Input { kind: InputKind::Hidden, .. } => K::Hidden,
+        Tag::Input { .. } => K::Input,
+        Tag::Textarea { .. } => K::Textarea,
+        Tag::Select { .. } => K::Select,
+        Tag::SelectOption { .. } => K::Option,
+        Tag::Submit => K::Submit,
         Tag::Island { .. } => K::Island,
     }
 }
@@ -140,6 +163,14 @@ fn phrase(k: K) -> &'static str {
         K::Details => "a details",
         K::Summary => "a summary",
         K::Video => "a video",
+        K::Form => "a form",
+        K::Label => "a label",
+        K::Input => "a field",
+        K::Hidden => "a hidden field",
+        K::Textarea => "a text area",
+        K::Select => "a select",
+        K::Option => "an option",
+        K::Submit => "a submit button",
         K::Island => "a piece of code",
     }
 }
@@ -176,6 +207,13 @@ fn word(k: K) -> &'static str {
         K::Details => "details",
         K::Summary => "summary",
         K::Video => "video",
+        K::Form => "form",
+        K::Label => "label",
+        K::Input | K::Hidden => "input",
+        K::Textarea => "textarea",
+        K::Select => "select",
+        K::Option => "option",
+        K::Submit => "button",
         K::Island => "code",
     }
 }
@@ -197,11 +235,21 @@ fn subject(name: &str, k: K) -> String {
 
 /// Flow content, as far as the model goes: everything but the parts that need their own parent.
 fn is_flow(k: K) -> bool {
-    !matches!(k, K::Li | K::Figcaption | K::Caption | K::Summary | K::Thead | K::Tbody | K::Tr | K::Th | K::Td)
+    !matches!(k, K::Li | K::Figcaption | K::Caption | K::Summary | K::Thead | K::Tbody | K::Tr | K::Th | K::Td | K::Option)
 }
 
 fn is_phrasing(k: K) -> bool {
-    matches!(k, K::A | K::Button | K::Img)
+    matches!(k, K::A | K::Button | K::Img | K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit)
+}
+
+/// A control a label can name: a field a reader fills in.
+fn is_control(k: K) -> bool {
+    matches!(k, K::Input | K::Textarea | K::Select)
+}
+
+/// What can't stand inside a link or a button: other interactive content.
+fn is_interactive(k: K) -> bool {
+    matches!(k, K::A | K::Button | K::Submit | K::Label | K::Input | K::Textarea | K::Select)
 }
 
 /// What an element holds directly.
@@ -215,6 +263,10 @@ enum Kids {
     Phrasing,
     /// Images only (a button: a link or button in it is refused here, with the sentence for it).
     Images,
+    /// Text, images and one control (a label).
+    Labelled,
+    /// Options.
+    Options,
     /// A summary first, then any flow element.
     Disclosure,
     /// List items.
@@ -246,6 +298,10 @@ enum Why {
     DetailsInInteractive(K),
     /// A video inside a link (the nearest one).
     VideoInLink(K),
+    /// A field, label or submit button outside a form.
+    OutsideForm,
+    /// A form inside a form.
+    FormInForm,
 }
 
 /// A place in a tree: what an element would sit in. It remembers the parts of its ancestors that
@@ -264,6 +320,8 @@ pub struct Place {
     banner: Option<K>,
     in_caption: bool,
     in_header_cell: bool,
+    /// Whether a `form` is above.
+    in_form: bool,
 }
 
 impl Place {
@@ -278,6 +336,7 @@ impl Place {
             banner: None,
             in_caption: false,
             in_header_cell: false,
+            in_form: false,
         }
     }
 
@@ -292,13 +351,18 @@ impl Place {
             K::Figure => Kids::Figure,
             K::Details => Kids::Disclosure,
             K::Summary => Kids::Images,
+            K::Form => Kids::Flow,
+            K::Label => Kids::Labelled,
+            K::Select => Kids::Options,
+            K::Input | K::Hidden | K::Textarea | K::Option => Kids::Nothing,
+            K::Submit => Kids::Images,
             K::Heading | K::P => Kids::Phrasing,
             K::Button => Kids::Images,
             // A link holds what the element it sits in holds, but never a part that needs its own parent.
             K::A => match self.kids {
                 Kids::Flow | Kids::Figure | Kids::Disclosure => Kids::Flow,
                 Kids::Phrasing => Kids::Phrasing,
-                Kids::Images | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
+                Kids::Images | Kids::Labelled | Kids::Options | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
             K::Ul | K::Ol => Kids::Items,
             K::Img | K::Video | K::Island => Kids::Nothing,
@@ -310,12 +374,13 @@ impl Place {
             kids,
             parent: Some(k),
             holder: if k == K::A { self.holder } else { Some(k) },
-            interactive: if matches!(k, K::A | K::Button) { Some(k) } else { self.interactive },
+            interactive: if matches!(k, K::A | K::Button | K::Submit) { Some(k) } else { self.interactive },
             // A main is "hierarchically correct" only with the page body and boxes (`div`) around it.
             no_main: if k == K::Div { self.no_main } else { Some(k) },
             banner: if matches!(k, K::Header | K::Footer) { Some(k) } else { self.banner },
             in_caption: self.in_caption || k == K::Caption,
             in_header_cell: self.in_header_cell || k == K::Th,
+            in_form: self.in_form || k == K::Form,
         }
     }
 
@@ -341,6 +406,8 @@ impl Place {
             // Code stands wherever an element does: what it makes is not for WebCraft to check.
             Kids::Phrasing => is_phrasing(c) || c == K::Island,
             Kids::Images => c == K::Img || c == K::Island,
+            Kids::Labelled => c == K::Img || is_control(c) || c == K::Island,
+            Kids::Options => c == K::Option || c == K::Island,
             Kids::Items => c == K::Li || c == K::Island,
             Kids::Table => matches!(c, K::Caption | K::Thead | K::Tbody | K::Tr | K::Island),
             Kids::Rows => matches!(c, K::Tr | K::Island),
@@ -350,10 +417,16 @@ impl Place {
         if !direct {
             return Some(Why::Direct);
         }
-        if matches!(c, K::A | K::Button)
+        if is_interactive(c)
             && let Some(outer) = self.interactive
         {
             return Some(Why::Interactive(outer));
+        }
+        if matches!(c, K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit) && !self.in_form {
+            return Some(Why::OutsideForm);
+        }
+        if c == K::Form && self.in_form {
+            return Some(Why::FormInForm);
         }
         if c == K::Details
             && let Some(outer) = self.interactive
@@ -406,6 +479,7 @@ impl Place {
                     K::Tr => "a table row goes inside a table, a table header or a table body",
                     K::Th | K::Td => "a table cell goes directly inside a table row",
                     K::Summary => "a summary goes directly inside a details",
+                    K::Option => "an option goes directly inside a select",
                     _ => self.holder.map_or("the page body holds only what a page holds", holds),
                 };
                 format!("{subject} can't be inside {}: {rule}", self.name())
@@ -425,6 +499,10 @@ impl Place {
             Why::InHeaderFooter(outer) => {
                 format!("{subject} can't be inside {}: a header or footer can't hold another header or footer", phrase(outer))
             }
+            Why::OutsideForm => {
+                format!("{subject} can't be here: fields, labels and submit buttons go inside a form, so there is something to send them to")
+            }
+            Why::FormInForm => format!("{subject} can't be inside a form: a form is never inside another form"),
             Why::TableInCaption => format!("{subject} can't be inside a table caption: a caption holds no table"),
             Why::InHeaderCell => {
                 format!(
@@ -448,6 +526,10 @@ fn holds(k: K) -> &'static str {
         K::Tr => "a table row holds only table cells",
         K::Img => "an image holds nothing",
         K::Summary => "a summary holds only text and images",
+        K::Submit => "a submit button holds only text and images",
+        K::Label => "a label holds only text, images and one field, text area or select",
+        K::Select => "a select holds only options",
+        K::Input | K::Hidden | K::Textarea | K::Option => "it holds nothing",
         K::Island => "a piece of code holds nothing but its source",
         K::Video => "a video holds nothing",
         K::Header
@@ -466,7 +548,8 @@ fn holds(k: K) -> &'static str {
         | K::Details
         | K::Caption
         | K::Th
-        | K::Td => "it doesn't hold this",
+        | K::Td
+        | K::Form => "it doesn't hold this",
     }
 }
 
@@ -500,6 +583,7 @@ fn out_of_order(parent: Option<K>, before: &[Element], child: K) -> bool {
         (Some(K::Table), K::Thead) => matches!(last, Some(K::Thead | K::Tbody | K::Tr)),
         (Some(K::Table), K::Tbody) => last == Some(K::Tr),
         (Some(K::Table), K::Tr) => last == Some(K::Tbody),
+        (Some(K::Label), c) if is_control(c) => before.iter().any(|e| is_control(kind(&e.tag))),
         (Some(K::Details), K::Summary) => !before.is_empty(),
         (Some(K::Details), _) => before.is_empty(),
         (Some(K::Figure), K::Figcaption) => last == Some(K::Figcaption) || before.first().map(|e| kind(&e.tag)) == Some(K::Figcaption),
@@ -513,6 +597,7 @@ fn order_sentence(parent: K, subject: &str) -> String {
         K::Table => {
             format!("{subject} is out of place in its table: a table has one caption, then one header, then bodies or rows but not both")
         }
+        K::Label => format!("{subject} is out of place in its label: a label names one field, text area or select"),
         K::Details => format!("{subject} is out of place in its details: a details starts with exactly one summary, and has no other"),
         _ => format!("{subject} is out of place in its figure: a figure has at most one caption, first or last"),
     }
@@ -521,7 +606,23 @@ fn order_sentence(parent: K, subject: &str) -> String {
 /// Whether an element with this tag may have text of its own. A list, a table, its header, body
 /// and rows hold only elements, and an image holds nothing.
 pub fn may_have_text(tag: &Tag) -> bool {
-    !matches!(kind(tag), K::Details | K::Ul | K::Ol | K::Table | K::Thead | K::Tbody | K::Tr | K::Img | K::Video | K::Island)
+    !matches!(
+        kind(tag),
+        K::Details
+            | K::Ul
+            | K::Ol
+            | K::Table
+            | K::Thead
+            | K::Tbody
+            | K::Tr
+            | K::Img
+            | K::Video
+            | K::Island
+            | K::Input
+            | K::Hidden
+            | K::Textarea
+            | K::Select
+    )
 }
 
 /// Whether text is more than the spaces HTML ignores.

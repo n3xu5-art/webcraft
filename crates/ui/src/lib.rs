@@ -19,6 +19,8 @@ mod discard;
 mod drawing;
 mod export_dialog;
 mod files;
+#[cfg(feature = "publish")]
+mod files_area;
 mod fits;
 mod handover;
 mod i18n;
@@ -54,7 +56,7 @@ pub use canvas::CanvasColours;
 pub use control::{MAX_COMMANDS, TOOLS};
 pub use craft_keymap::{CommandRef, Platform};
 pub use export_dialog::ExportDialog;
-pub use files::{Answer, Ask, Choice, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
+pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
 pub use i18n::{stop, tr};
 pub use preferences::PrefsDialog;
 pub use prefs::Prefs;

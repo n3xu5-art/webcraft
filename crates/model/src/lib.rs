@@ -20,6 +20,7 @@ mod content;
 mod drawing;
 pub mod file;
 mod font;
+mod form;
 mod handover;
 mod host;
 mod review;
@@ -34,6 +35,11 @@ pub use code::{
 pub use font::{
     Case, Font, FontFile, Generic, MAX_FAMILIES, MAX_FAMILY_CHARS, MAX_FONT_FILES, MAX_REMEMBER_CHARS, MAX_SWITCH_LABEL_CHARS, TypeError, family_ok,
     font_format, font_ok, font_src_ok, has_mode_switch, letter_spacing_ok, line_height_ok, remember_ok, switch_labels_ok, type_ok, weight_ok,
+};
+
+pub use form::{
+    FormError, InputFields, InputKind, MAX_ACTION_BYTES, MAX_IDENT_CHARS, MAX_PLACEHOLDER_CHARS, MAX_VALUE_CHARS, action_ok, forms_ok, ident_ok,
+    input_error, label_error, option_error, page_forms_ok, select_error, textarea_error,
 };
 
 pub use handover::{HandoverError, MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, designer_ok, handover_note_ok, site_handover_ok};
@@ -297,6 +303,68 @@ pub enum Tag {
         poster: Option<String>,
         load: VideoLoad,
     },
+    /// A `<form>` that posts to `action`, a path on the site's own server (`/contact`), or `""` for "not set", which the
+    /// check reports. It posts with `method="post"` and needs no script. Controls and labels stand only inside one, and
+    /// a form never stands inside another (`docs/design.md` §16.2, WC-13a). Its fields are judged by [`forms_ok`].
+    Form {
+        #[serde(default)]
+        action: String,
+    },
+    /// A `<label>`: the words that name a control. It either wraps its control (the control is its child) or points at
+    /// one of its form by the control's `id` (`for`), never free text: [`forms_ok`] refuses a `for` that names nothing.
+    Label {
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        control: Option<String>,
+    },
+    /// An `<input>` of a [`InputKind`]. `name` is what the form sends it as; `id` is there only for a label to point at.
+    /// Which of the other fields apply depends on the kind ([`input_error`]); the rest are always left out.
+    Input {
+        kind: InputKind,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        required: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placeholder: Option<String>,
+        /// The starting value; what a radio or hidden field sends; what a checkbox sends when ticked (`on` if left out).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        /// The smallest number or day.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<String>,
+        /// The largest number or day.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<String>,
+    },
+    /// A `<textarea>`: several lines of text. Its starting text is `value`; the element has no text of its own.
+    Textarea {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        required: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placeholder: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+    },
+    /// A `<select>`: a choice among its `option` children.
+    Select {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        required: bool,
+    },
+    /// An `<option>` of its parent `select`: the words a reader sees are the element's text, and `value` is what the form
+    /// sends.
+    #[serde(rename = "option")]
+    SelectOption {
+        value: String,
+    },
+    /// A `<button type="submit">`: sends its form. It stands only inside one and holds text and images.
+    Submit,
     /// Code WebCraft can't draw (a loop, a condition, a component with props), kept as the source
     /// text of a framework. It holds no children and no text: its `source` is all of it. It is
     /// never parsed or run here; see [`IslandSyntax`] and `docs/design.md` §12.5.

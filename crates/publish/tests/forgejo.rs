@@ -44,6 +44,7 @@ fn build(word: &str) -> DraftBuild {
     DraftBuild {
         live: vec![file("index.html", &format!("<h1>{word}</h1>")), file("style.css", "body{}")],
         review: vec![file("index.html", &format!("<h1>{word}</h1><script>review</script>")), file("style.css", "body{}")],
+        ..DraftBuild::default()
     }
 }
 

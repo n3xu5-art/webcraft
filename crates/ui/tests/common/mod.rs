@@ -77,6 +77,10 @@ pub struct Log {
     /// Ask about unsaved changes in the editor's own window, as the web build does, and take the choice through
     /// `answer_discard` instead of from the script.
     pub in_window: bool,
+    /// The files in the site's folder, by relative path (`images/hero.png`, `style.css`), for the Files area: what it lists,
+    /// reads and, when a Get writes one, what it wrote: the path, the number of bytes and whether it replaced one.
+    pub site_folder: HashMap<String, Vec<u8>>,
+    pub site_writes: Vec<(String, usize, bool)>,
     /// Make `write` fail with this.
     pub write_fails: Option<String>,
     /// Declarations with no utility class, added to the report of every plan (the table has a
@@ -204,6 +208,35 @@ impl Files for Fake {
         log.images.push((dir.to_owned(), name.clone(), bytes.len()));
         Ok(name)
     }
+    fn site_images(&mut self, _dir: &Path) -> Result<Vec<(String, webcraft_ui::FileInfo)>, String> {
+        let log = self.0.borrow();
+        let mut found: Vec<_> = log
+            .site_folder
+            .iter()
+            .filter(|(path, _)| path.starts_with("images/"))
+            .map(|(path, bytes)| (path.clone(), webcraft_ui::FileInfo { size: bytes.len() as u64, modified: Some(1_700_000_000) }))
+            .collect();
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(found)
+    }
+    fn site_file_info(&mut self, _dir: &Path, rel: &str) -> Result<Option<webcraft_ui::FileInfo>, String> {
+        Ok(self.0.borrow().site_folder.get(rel).map(|b| webcraft_ui::FileInfo { size: b.len() as u64, modified: Some(1_700_000_000) }))
+    }
+    fn site_file_read(&mut self, _dir: &Path, rel: &str) -> Result<Vec<u8>, String> {
+        self.0.borrow().site_folder.get(rel).cloned().ok_or_else(|| "no such file".to_owned())
+    }
+    fn site_asset_read(&mut self, _dir: &Path, rel: &str) -> Result<Vec<u8>, webcraft_export::FileFault> {
+        self.0.borrow().site_folder.get(rel).cloned().ok_or(webcraft_export::FileFault::Missing)
+    }
+    fn site_file_write(&mut self, _dir: &Path, rel: &str, bytes: &[u8], replace: bool) -> Result<(), String> {
+        let mut log = self.0.borrow_mut();
+        if log.site_folder.contains_key(rel) && !replace {
+            return Err("a file of that name is there".to_owned());
+        }
+        log.site_writes.push((rel.to_owned(), bytes.len(), replace));
+        log.site_folder.insert(rel.to_owned(), bytes.to_vec());
+        Ok(())
+    }
     fn host_folder(&mut self) -> Option<Ask> {
         Some(self.ask("host_folder", ""))
     }
@@ -236,6 +269,9 @@ impl Files for Fake {
             R::Decision { .. } => "decision",
             R::SignIn { .. } => "sign_in",
             R::Check { .. } => "check",
+            R::HostFiles { .. } => "host_files",
+            R::HostGet { .. } => "host_get",
+            R::HostPut { .. } => "host_put",
         };
         let mut log = self.0.borrow_mut();
         log.next += 1;
@@ -267,6 +303,7 @@ impl Files for Fake {
             R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => real(host),
             R::Restore { host, .. } | R::SetUp { host } | R::Decision { host, .. } | R::SignIn { host } => real(host),
             R::Disconnect { .. } | R::Check { .. } => false,
+            R::HostFiles { host } | R::HostGet { host, .. } | R::HostPut { host, .. } => real(host),
         };
         let reply = if cloudflare && log.endpoints.is_none() {
             webcraft_publish::Reply::Failed(webcraft_publish::PublishError::new("The test refused to reach a real service."))

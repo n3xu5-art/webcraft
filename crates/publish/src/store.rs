@@ -99,6 +99,49 @@ pub trait Store {
     }
 }
 
+/// A store behind a pointer is a store, so the one host a window opened can be held without naming its kind.
+impl<S: Store + ?Sized> Store for Box<S> {
+    fn describe(&self) -> String {
+        (**self).describe()
+    }
+    fn noun(&self) -> &'static str {
+        (**self).noun()
+    }
+    fn address(&self, path: &str) -> String {
+        (**self).address(path)
+    }
+    fn list(&mut self, prefix: &str) -> Result<Vec<Listed>, PublishError> {
+        (**self).list(prefix)
+    }
+    fn get(&mut self, path: &str) -> Result<Option<Vec<u8>>, PublishError> {
+        (**self).get(path)
+    }
+    fn put(&mut self, path: &str, bytes: &[u8]) -> Result<(), PublishError> {
+        (**self).put(path, bytes)
+    }
+    fn delete(&mut self, path: &str) -> Result<(), PublishError> {
+        (**self).delete(path)
+    }
+    fn exists(&mut self, path: &str) -> Result<bool, PublishError> {
+        (**self).exists(path)
+    }
+    fn note(&mut self, message: &str) {
+        (**self).note(message);
+    }
+    fn check(&mut self) -> Result<Option<String>, PublishError> {
+        (**self).check()
+    }
+    fn put_many(&mut self, files: &[(String, Vec<u8>)]) -> Result<(), PublishError> {
+        (**self).put_many(files)
+    }
+    fn delete_many(&mut self, paths: &[String]) -> Result<(), PublishError> {
+        (**self).delete_many(paths)
+    }
+    fn get_many(&mut self, paths: &[String]) -> Result<Vec<Option<Vec<u8>>>, PublishError> {
+        (**self).get_many(paths)
+    }
+}
+
 /// `path` as a path WebCraft may give a store, or the sentence that says why not.
 pub fn path_ok(path: &str) -> Result<(), PublishError> {
     if relative_path_ok(path) { Ok(()) } else { Err(PublishError::new(format!("A file was named {path:?}, which can't be written to a host."))) }

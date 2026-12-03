@@ -5302,6 +5302,7 @@ dependencies = [
 name = "webcraft-model"
 version = "0.0.1"
 dependencies = [
+ "chrono",
  "craft-color",
  "serde",
  "serde_json",

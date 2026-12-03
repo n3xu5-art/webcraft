@@ -4527,6 +4527,15 @@ put asks before replacing, get writes beside the site; a kittest drives the area
 **Done when:** `just check` passes; the real-window check (connect a folder host, put one file, see it listed)
 is in the PR.
 
+**Built (branch `wc-19-files`):** View, Files (no shortcut; hidden in simple mode and absent from the web build, where it says so). The area
+works on the host's *live site*: the files under `live/`, or the folder itself when the live site is at the top, with the marker and
+`_webcraft/` never listed or touched. This is a choice the brief left open (it says `list("")`): a file put at the base of a host that keeps
+its live site under `live/` would not be on the website. Get and Put always ask, and say whether the file replaces one; a Put's request
+carries `replace` only when the person confirmed it, and the host side refuses to write over a file it finds that the person wasn't asked about.
+`Request::HostFiles`, `HostGet` and `HostPut` run on the Publish area's worker thread. n3xu5, Cloudflare and Netlify say they hold no files.
+**Known limit, shown in the area:** a host that keeps its live site under `live/` replaces everything in it on the next "make live", so a file
+put by hand there (a picture, since a draft carries no `images/`) is removed by it; with the live site at the top, WebCraft only removes what it wrote.
+
 ### WC-23a: editing text on the canvas · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
 
 `docs/design.md` §16.1. On a selected element that holds text (headings, paragraphs, list items, links,
@@ -4544,7 +4553,7 @@ Esc leaves the text unchanged; undo restores; an element without text doesn't op
 inside a paragraph (the model has no inline content yet), editing in the web build's live preview (WC-20).
 **Done when:** `just check` passes and the PR says how it was tried in the real window.
 
-### WC-13a: forms in the model, export and import · Sonnet (the model and export changes reviewed by the strongest model) · brief (C, 2026-12-03)
+### WC-13a: forms in the model, export and import · Sonnet (the model and export changes reviewed by the strongest model) · **built, awaiting review** (branch `wc-13a-forms`)
 
 `docs/design.md` §11.4 and §16.2. **Model:** tags `form`, `label`, `input` with a `type` (text, email, url,
 tel, number, date, checkbox, radio, hidden), `textarea`, `select` with `option` children, and a submit
@@ -4557,6 +4566,16 @@ check says so). **Import:** the importer reads them back; the round-trip propert
 Insert › Element offers them; Properties edits their fields. **Catalogue:** a `contact-form` entry, rated.
 **Tests:** golden files for the export; the content rules; import round trip; a kittest inserting a form by
 keyboard. **Not:** endpoints and storing submissions (WC-13b, WC-13c). **Done when:** `just check` passes.
+
+**As built.** Tags `form` (`action`), `label` (`for`), `input` (`kind`, `name`, `id`, `required`, `placeholder`, `value`, `min`,
+`max`), `textarea`, `select`, `option` and `submit`, with `crates/model/src/form.rs` judging fields and the references between
+elements (`forms_ok`, run by file open, every edit command and export). Refused by the content rules: a field, label or submit
+button outside a form, a form in a form, a control in a link or button, an option outside a select, a second control in a label.
+Refused by `forms_ok`: bad names and ids, a `for` that names no control of its form (so a referenced control can't be deleted until
+the label is changed), an id twice on a page, fields that don't belong to their kind, a name two controls may not share. Reported as
+Problems: an unlabelled control, an empty label, an empty select, a form with no action, a form with no send button. The file
+format version stays 1: the tags are new variants, so no existing file reads differently. The `contact-form` widget and seven
+element entries are rated AS50: the security digit waits on a run that fuzzes what a reader types (`s1-escaped`, undecided by design).
 
 ### WC-22a: `webcraft-cli check <url>`, a live site's health · Sonnet · brief (C, 2026-12-03)
 

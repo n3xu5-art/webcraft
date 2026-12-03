@@ -753,6 +753,13 @@ fn live_region(f: &Facts<'_>) -> Outcome {
                 "rowgroup",
                 "disclosure",
                 "article",
+                // A form without script (WC-13a): a field's value and a choice change on the control that has focus, and a
+                // refused send is the browser's own message, on the field. Nothing changes away from focus.
+                "form",
+                "label",
+                "textbox",
+                "combobox",
+                "option",
             ]
             .contains(&p) =>
         {

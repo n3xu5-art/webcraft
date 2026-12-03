@@ -12,6 +12,7 @@
 
 mod content;
 mod folder;
+mod forms;
 mod jsx;
 mod page;
 pub mod project;
@@ -28,7 +29,7 @@ pub use project::{MAX_PROJECT_FILE_BYTES, MAX_PROJECT_FILES, Opened, open_folder
 use std::collections::BTreeSet;
 
 use webcraft_htmlread::{Limits, Tree, parse};
-use webcraft_model::{Breakpoint, PageCode, Site, page_code_error, page_content_ok, valid_slug};
+use webcraft_model::{Breakpoint, PageCode, Site, page_code_error, page_content_ok, page_forms_ok, valid_slug};
 
 use report::Report;
 
@@ -151,6 +152,11 @@ pub(crate) fn assemble(
     // left empty and says so: what is returned always passes `content_ok`.
     for page in &mut out_pages {
         if let Err(e) = page_content_ok(page) {
+            report.add(&format!("{}.html", page.slug), &[], "the whole page".to_owned(), format!("{e}; the page was left empty"));
+            page.body.clear();
+        }
+        // The same for forms: `forms::repair` leaves every page obeying `forms_ok`.
+        if let Err(e) = page_forms_ok(page) {
             report.add(&format!("{}.html", page.slug), &[], "the whole page".to_owned(), format!("{e}; the page was left empty"));
             page.body.clear();
         }

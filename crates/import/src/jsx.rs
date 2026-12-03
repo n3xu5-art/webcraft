@@ -619,6 +619,8 @@ fn attr_name(name: &JSXAttributeName<'_>) -> String {
     match raw.as_str() {
         "className" => "class".to_owned(),
         "htmlFor" => "for".to_owned(),
+        // What React calls a field's starting value (export writes `value` that way in a React project).
+        "defaultValue" => "value".to_owned(),
         _ => raw.to_ascii_lowercase(),
     }
 }

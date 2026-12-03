@@ -29,7 +29,7 @@ use crate::api::{Api, Body, MAX_JSON, Service, message_of, text_at};
 use crate::secrets::{self, redact};
 use crate::store::{MAX_FILE_BYTES, MAX_SITE_FILES};
 use crate::web::Reply;
-use crate::{Addresses, Approve, Can, Decision, Draft, DraftBuild, Host, NoteFile, OutFile, Outcome, PublishError, Version};
+use crate::{Addresses, Approve, Asset, Can, Decision, Draft, DraftBuild, Host, NoteFile, Outcome, PublishError, Version};
 
 /// What a person is told when the token is gone or ended.
 pub const SIGN_IN_AGAIN: &str = "Your n3xu5 sign-in has ended. Sign in again from WebCraft's window.";
@@ -197,7 +197,7 @@ impl N3xu5 {
     }
 
     /// WebCraft's limits and n3xu5's, whichever is lower, before anything is sent.
-    fn check_files(files: &[OutFile], info: &SiteInfo) -> Result<(), PublishError> {
+    fn check_files(files: &[Asset], info: &SiteInfo) -> Result<(), PublishError> {
         if files.len() > info.max_files {
             return Err(PublishError::new(format!("The site has {} files; n3xu5 takes at most {} for this site.", files.len(), info.max_files)));
         }
@@ -205,11 +205,11 @@ impl N3xu5 {
             if !crate::relative_path_ok(&file.path) || file.path.len() > 255 || file.path == "_n3xu5" || file.path.starts_with("_n3xu5/") {
                 return Err(PublishError::new(format!("A file was named {:?}, which n3xu5 can't take.", file.path)));
             }
-            if u64::try_from(file.contents.len()).unwrap_or(u64::MAX) > info.max_file_bytes {
+            if u64::try_from(file.bytes.len()).unwrap_or(u64::MAX) > info.max_file_bytes {
                 return Err(PublishError::new(format!(
                     "{} is {} MB; n3xu5 takes files of at most {} MB for this site.",
                     file.path,
-                    file.contents.len() / 1_000_000 + 1,
+                    file.bytes.len() / 1_000_000 + 1,
                     info.max_file_bytes / 1_000_000
                 )));
             }
@@ -318,14 +318,16 @@ impl Host for N3xu5 {
 
     fn draft(&mut self, build: &DraftBuild) -> Result<Draft, PublishError> {
         let info = self.info()?;
-        N3xu5::check_files(&build.live, &info)?;
-        N3xu5::check_files(&build.review, &info)?;
-        let entry = |f: &OutFile| json!({ "path": f.path, "sha256": sha256_hex(f.contents.as_bytes()), "size": f.contents.len() });
+        build.check_assets()?;
+        let (live, review) = (build.live_blobs(), build.review_blobs());
+        N3xu5::check_files(&live, &info)?;
+        N3xu5::check_files(&review, &info)?;
+        let entry = |f: &Asset| json!({ "path": f.path, "sha256": sha256_hex(&f.bytes), "size": f.bytes.len() });
         let label = format!("WebCraft draft, {}", crate::now_rfc3339().get(..10).unwrap_or_default());
         let body = json!({
             "label": label,
-            "files": build.live.iter().map(entry).collect::<Vec<_>>(),
-            "review": build.review.iter().map(entry).collect::<Vec<_>>(),
+            "files": live.iter().map(entry).collect::<Vec<_>>(),
+            "review": review.iter().map(entry).collect::<Vec<_>>(),
         });
         let made = self.json("POST", "/drafts", Body::Json(&body), "making the draft")?;
         let version = made.get("version").and_then(Value::as_u64).filter(|v| *v > 0);
@@ -341,9 +343,9 @@ impl Host for N3xu5 {
                 continue;
             }
             sent.push(sha);
-            let file = build.live.iter().chain(build.review.iter()).find(|f| sha256_hex(f.contents.as_bytes()) == sha);
+            let file = live.iter().chain(review.iter()).find(|f| sha256_hex(&f.bytes) == sha);
             let Some(file) = file else { continue };
-            self.call("PUT", &format!("/blobs/{sha}"), Body::Raw(file.contents.as_bytes()), MAX_JSON, "uploading a file")?;
+            self.call("PUT", &format!("/blobs/{sha}"), Body::Raw(&file.bytes), MAX_JSON, "uploading a file")?;
         }
         let done = self.json("POST", &format!("/drafts/{version}/finish"), Body::None, "finishing the draft")?;
         let url = text_at(&done, &["url"]);

@@ -339,18 +339,18 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
         listed["widgets"].as_array().expect("a list").iter().map(|w| w["id"].as_str().expect("an id").to_owned()).collect::<Vec<_>>()
     };
     let all = client.call_json("list_widgets", json!({}));
-    assert_eq!(ids(&all), ["card", "navigation-bar", "questions"]);
-    let nav = &all["widgets"][1];
+    assert_eq!(ids(&all), ["card", "contact-form", "navigation-bar", "questions"]);
+    let nav = &all["widgets"][2];
     assert_eq!((nav["name"].as_str(), nav["code"].as_str()), (Some("Navigation bar"), Some("AS54")));
     assert!(nav["meaning"].as_str().is_some_and(|m| m.contains("keyboard and screen reader names checked")), "{nav}");
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10), "the day it was rated: {nav}");
     assert_eq!(
         ids(&client.call_json("list_widgets", json!({"min": "AS54"}))),
         ["card", "navigation-bar", "questions"],
-        "min keeps those at or above it on both digits (every widget rates AS54)"
+        "min keeps those at or above it on both digits (the contact form rates AS50)"
     );
     assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "AS34"}))), ["card", "navigation-bar", "questions"]);
-    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), 3, "nothing asked of either digit");
+    assert_eq!(ids(&client.call_json("list_widgets", json!({"min": "ASXX"}))).len(), 4, "nothing asked of either digit");
     let (is_error, text) = client.call("list_widgets", json!({"min": "AS55"}));
     assert!(is_error && text.contains("min is a code"), "{text}");
 
