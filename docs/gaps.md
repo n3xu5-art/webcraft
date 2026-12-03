@@ -4572,6 +4572,33 @@ hosts): a good site, a broken link, a missing image, a redirect, a 500, `robots.
 validates against its schema. **Not:** ratings of live pages (later, with the catalogue's rater), the Status
 tab and the client page (WC-22b, WC-22c), schedules. **Done when:** `just check` passes.
 
+### WC-22b: the Status tab · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §16.3 and §17.4; GitHub issue #26. The designer's view of the live site: a **Status** tab in
+the Publish area, beside the existing Publish view, that runs WC-22a's `webcraft_check` against the live
+address and shows what it found. **The tab:** two tabs (Publish, Status) once a host is connected; with no host
+the area is as it was. Left and Right move between the tabs, Enter or Space chooses one. **The address:** the one
+the Publish area already knows for the connected host (today a GitHub Pages branch's address, and any address a
+host reports later); with none, the tab says in a sentence that nothing is live yet, and Check now stays off.
+**Check now** sends a new `Request::Check { address }` to the Publish worker (`Files::publish`, the same
+thread and answers as drafts and versions; never the UI thread). While it runs the window keeps drawing, the
+status line says "Checking the site…", and the button and the other Publish buttons are off. The report stays on
+screen until the next check, and a failed check says why in the status line. **Shown:** one summary line first
+("Your site is up. 12 pages, all loaded. 1 broken link."; "3 pages didn't load. 9 of 12 loaded."); a **Pages**
+list, one row per page with its status and time; a **Problems** list, one row per broken link, broken image,
+page that didn't load, page without a `main` landmark and page without a title; the time it was checked; the
+certificate as `webcraft-check` reports it (a plain sentence, "not available" included); and one line saying
+which version is live, from the versions list the area already holds ("Version 4 is live, made 2 Dec."; a
+sentence pointing at Refresh versions when the list is empty). **Accessibility:** a tab list with tabs that
+carry their selected state; each list a list box whose rows are reached by keyboard; names start with their
+visible labels; a finished check is said in the status line, which is a live region. **Not:** the web build
+(the publish feature is off there, `just check`'s wasm32 check stays green); schedules (a later slice); the
+client's status page (WC-22c); anything that tracks visitors; the rating of live pages. **No new crates:**
+`webcraft-publish` now depends on `webcraft-check`, both already in the workspace. **Tests:** kittests driving
+the tab by keyboard against a local server (copied from `crates/check`'s tests): nothing live, a good site, a
+broken link, a page that fails, the Check now button off while a check runs. **Done when:** `just check`
+passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

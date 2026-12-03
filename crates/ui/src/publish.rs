@@ -19,6 +19,8 @@ use webcraft_model::HostRef;
 
 use webcraft_publish::{Can, Decision, Draft, Outcome, Reply, Request, Secret, Setup, Version, capabilities_of};
 
+mod status;
+
 use crate::files::{Answer, Ask};
 use crate::listbox::{Event, ListBox};
 use crate::notes::Said;
@@ -33,6 +35,8 @@ enum Job {
     /// The list of versions; the flag says whether a person asked for it (so the status line says how many).
     Versions(bool),
     Notes,
+    /// A check of the live site (the Status tab, WC-22b).
+    Check,
     Promote(String),
     Restore(String),
     SetUp,
@@ -215,6 +219,9 @@ pub(crate) struct PublishState {
     waiting: Option<Waiting>,
     /// How often that request is looked at (tests shorten it).
     decision_every: Option<Duration>,
+    /// Which view of the area shows, and the Status tab's check.
+    tab: status::Tab,
+    status: status::StatusState,
 }
 
 /// Overwrites a typed secret's bytes in place, then empties it. Best effort: a `String` that grew may have left older copies.
@@ -419,6 +426,7 @@ impl App {
                 }
                 self.publish.versions = versions;
             }
+            (Job::Check, reply @ Reply::Checked { .. }) => self.check_answered(reply),
             (Job::Notes, Reply::Notes { files, said: told }) => {
                 let mut said = Said::default();
                 said.skipped.extend(told);
@@ -497,6 +505,7 @@ impl App {
                     Job::Draft => tr("Couldn't make the draft"),
                     Job::Versions(_) => tr("Couldn't list the versions"),
                     Job::Notes => tr("Couldn't get the notes"),
+                    Job::Check => tr("Couldn't check the site"),
                     Job::Promote(_) => tr("Couldn't make it live"),
                     Job::Restore(_) => tr("Couldn't put it back"),
                     Job::SetUp => tr("Couldn't make the Worker"),
@@ -712,6 +721,11 @@ impl App {
         };
         let can = capabilities_of(&host);
         let busy = self.publish_busy();
+        self.publish_tabs(ui);
+        if self.publish.tab == status::Tab::Status {
+            self.status_tab(ui, &host);
+            return;
+        }
         ScrollArea::vertical().id_salt("webcraft-publish-scroll").auto_shrink([false, true]).show(ui, |ui| {
             // Left-aligned and not justified: a long path that can't wrap would otherwise be spread out letter by letter.
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {

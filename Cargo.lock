@@ -5335,6 +5335,7 @@ dependencies = [
  "sha2 0.10.9",
  "ureq",
  "url",
+ "webcraft-check",
  "webcraft-export",
  "webcraft-model",
 ]

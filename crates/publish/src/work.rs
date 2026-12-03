@@ -210,6 +210,11 @@ pub enum Request {
     SignIn {
         host: HostRef,
     },
+    /// Checks the live site at `address` (`webcraft_check::check`, WC-22b): fetches its pages one at a time. It reads; it changes
+    /// nothing, and needs no keychain.
+    Check {
+        address: String,
+    },
     /// Removes the host's secrets from the keychain.
     Disconnect {
         host: HostRef,
@@ -238,6 +243,11 @@ pub enum Reply {
     /// The person signed in to the host again.
     SignedIn(String),
     SetUp,
+    /// What a check of the live site found, and when it finished (RFC 3339, UTC).
+    Checked {
+        report: Box<webcraft_check::Report>,
+        at: String,
+    },
     Disconnected,
     Failed(PublishError),
 }
@@ -337,6 +347,10 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
         Request::Draft { host, site } => {
             let mut opened = open(&host, store, endpoints)?;
             Reply::Drafted(make_draft(&mut *opened, store, &host, &site)?)
+        }
+        Request::Check { address } => {
+            let report = webcraft_check::check(&address, webcraft_check::Options::default()).map_err(PublishError::new)?;
+            Reply::Checked { report: Box::new(report), at: crate::now_rfc3339() }
         }
         Request::Versions { host } => Reply::Versions(open(&host, store, endpoints)?.versions()?),
         Request::Notes { host, since } => {
