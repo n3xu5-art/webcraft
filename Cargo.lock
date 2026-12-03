@@ -5199,6 +5199,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-check"
+version = "0.0.1"
+dependencies = [
+ "craft-xml",
+ "serde",
+ "serde_json",
+ "ureq",
+ "url",
+ "webcraft-htmlread",
+ "webcraft-mcp",
+]
+
+[[package]]
 name = "webcraft-cli"
 version = "0.0.1"
 dependencies = [
@@ -5206,6 +5219,7 @@ dependencies = [
  "craft-control",
  "serde_json",
  "webcraft-catalogue",
+ "webcraft-check",
  "webcraft-edit",
  "webcraft-export",
  "webcraft-import",
