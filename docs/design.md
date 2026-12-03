@@ -1538,3 +1538,61 @@ The canvas as editor (WC-23), the backend's first slice (WC-13a–c) and the hea
 Next in each: the node and block views over `Site.backend` (WC-13d, design first, both views at once), the
 Status tab (WC-22b), moving on the canvas (WC-23b). Tier 3's sign-in and roles, and tier 4's onion profile,
 are designed next, after tier 2 runs end to end.
+
+## 18. The backend model (WC-13b, decided 2026-12-03 by C)
+
+The data both backend views edit (§17.1), and what `serve` runs (WC-13c). It must reach tier 5 without a
+rewrite (§17.3), so it is a graph from the first slice, even when the first slice only stores a form.
+
+### 18.1 Fields, not free-form schemas
+
+A collection is a list of **fields**, each a `name` and a **kind** from a fixed set: `Text { max }`,
+`LongText { max }`, `Email`, `Url`, `Number { min, max, whole }`, `Bool`, `Date`, `DateTime`,
+`Choice { options }`, `Ref { collection }`, `List { of }`, plus `required`. Not free-form JSON Schema in the
+site file: a fixed set is editable by hand and by agents without mistakes, every kind has a control in the
+editor and a socket colour in the node view, and **export generates the JSON Schema** (draft 2020-12) and
+the SQL table from it. New kinds are added to the set, never typed in by a site.
+
+### 18.2 Flows: one graph, two views
+
+`Site.backend` holds `collections` and **flows**. A flow starts from one **trigger** (a form sent, an HTTP
+request at a method and path, a schedule, a message from another flow) and is a list of **nodes**:
+
+- each node has an `id`, a `kind` from the node library, **data inputs** (each wired to another node's output
+  by `{ node, output }`, or a literal), and an optional **`next`** (the node that runs after it);
+- data outputs are typed by the field model (§18.1), so a wire is valid only between matching kinds;
+- branching nodes (`If`, `ForEach`) have named `next`s (`then`, `else`, `each`, `done`).
+
+The **block view** (Scratch-like) shows a flow by following `next` from the trigger: each node a block, its
+data inputs as slots inside it (a wired input shows the block it comes from, as Scratch's reporter blocks do),
+branches as C-shaped blocks. The **node view** (Blender-like) shows every node with its data wires and its
+`next` as a separate control wire. Both edit the same nodes; nothing exists in one view only. A flow with a
+data node no `next` chain reaches is drawn in the block view as a loose reporter beside the stack.
+
+### 18.3 The first node library (tier 2)
+
+`Validate` (input against a field set), `Store` (into a collection), `Get`, `List` (with a filter of field =
+value and a limit), `Respond` (a page, a redirect, or JSON), `Notify` (email the site's owner, the address in
+`serve`'s config, never in the site file), `If` (a comparison of two values), `Value` (a literal or a request
+value). Tier 3 adds sign-in, roles and jobs; tier 4 the onion profile's guards; tier 5 events between
+services (§17.2). A **subgraph** collapses into a node of its own kind with typed inputs and outputs (§17.3).
+
+### 18.4 Limits and safety
+
+At most 64 collections, 128 fields each, 256 flows, 512 nodes a flow; ids and names `[a-z][a-z0-9_]{0,31}`;
+a flow must be acyclic in `next` except through `ForEach`; every wire's kinds must match; unknown node kinds
+are refused on load (a newer file says which version it needs). `serve` validates every request against the
+trigger's fields before any node runs, and nodes see only the values wired to them.
+
+### 18.5 Out
+
+`openapi.json` (OpenAPI 3.1) for the request triggers, a JSON Schema per collection, and SQL migrations
+(`CREATE TABLE` per collection, `ALTER` when fields are added; a removed field is kept until the designer
+drops it, with a Problem saying so). A form names its flow; its fields become the trigger's fields.
+
+### 18.6 Briefs
+
+WC-13b1: §18.1 and §18.2 in `crates/model` (types, load checks, a version bump), the commands to add and change
+collections, fields, flows and nodes in `crates/edit`, and the exports of §18.5 in `crates/export`. No editor
+UI yet: agents and the CLI drive it. WC-13b2: a minimal Backend area listing collections and flows as text
+(both views come in WC-13d). WC-13c: `serve`.
