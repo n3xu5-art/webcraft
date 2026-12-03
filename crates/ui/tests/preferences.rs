@@ -9,7 +9,7 @@ use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use webcraft_ui::App;
+use webcraft_ui::{App, Prefs};
 
 const EDIT: usize = 1;
 
@@ -111,4 +111,74 @@ fn close_button_closes_it() {
     harness.get_by_role_and_label(Role::Button, "Close").click();
     harness.run();
     assert!(!harness.state().dialog_open());
+}
+
+/// What the desktop does at start when nobody has answered yet: WebCraft's own defaults (agents off)
+/// and the question. A plain `editor()` is also how the web build starts, and it never asks.
+fn first_run(harness: &mut Harness<'_, App>) {
+    let prefs = Prefs::default();
+    assert!(!prefs.agents.allow_agent_control && !prefs.agents_asked);
+    harness.state_mut().set_agent_settings(prefs.agents);
+    harness.state_mut().consider_agents_question(false);
+    harness.run();
+}
+
+#[test]
+fn the_question_appears_on_a_fresh_start_and_enter_is_no_and_it_does_not_come_back() {
+    let (mut harness, _log) = editor();
+    assert!(
+        harness.query_by_role_and_label(Role::Dialog, "Let AI agents use WebCraft?").is_none(),
+        "until the desktop asks, and on the web build, there is no question"
+    );
+    first_run(&mut harness);
+    harness.get_by_role_and_label(Role::Dialog, "Let AI agents use WebCraft?");
+    harness.get_by_label("Agents connect only from this computer. You can change this later in Preferences.");
+    assert_eq!(focused_role(&harness), Some((Role::Button, "No".to_owned())), "No is the default and has the keyboard");
+    press(&mut harness, Key::Enter);
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Let AI agents use WebCraft?").is_none());
+    assert!(!harness.state().agent_settings().allow_agent_control, "No leaves the control server with nothing to listen for");
+    assert!(harness.state().agents_asked());
+    let change = harness.state_mut().take_agent_settings_change().expect("the answer is saved the way a Preferences change is");
+    assert!(!change.allow_agent_control);
+    assert!(harness.state_mut().take_agent_settings_change().is_none(), "once");
+
+    let (mut again, _log) = editor();
+    again.state_mut().set_agent_settings(change);
+    again.state_mut().consider_agents_question(true);
+    again.run();
+    assert!(again.query_by_role(Role::Dialog).is_none(), "a saved answer is not asked again");
+    assert!(!again.state().dialog_open());
+}
+
+#[test]
+fn escape_is_no_and_the_keyboard_returns_to_the_pages() {
+    let (mut harness, _log) = editor();
+    first_run(&mut harness);
+    assert_eq!(focused_role(&harness), Some((Role::Button, "No".to_owned())), "the dialog takes the keyboard");
+    press(&mut harness, Key::Escape);
+    assert!(!harness.state().dialog_open());
+    assert!(!harness.state().agent_settings().allow_agent_control);
+    assert!(harness.state().agents_asked());
+    let (_, name) = focused_role(&harness).expect("the keyboard went back to the pages");
+    assert!(name.contains("Home"), "the Pages list, on the open page: {name}");
+}
+
+#[test]
+fn yes_then_no_round_trips_through_preferences() {
+    let (mut harness, _log) = editor();
+    first_run(&mut harness);
+    harness.get_by_role_and_label(Role::Button, "Yes, on this computer only").click();
+    harness.run();
+    assert!(harness.state().agent_settings().allow_agent_control);
+    assert!(harness.state().agents_asked());
+    let yes = harness.state_mut().take_agent_settings_change().expect("Yes is a change");
+    assert!(yes.allow_agent_control);
+
+    open_preferences(&mut harness);
+    let allow = harness.get_by_role_and_label(Role::CheckBox, "Let agents use this window");
+    assert_eq!(allow.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "Preferences shows the Yes");
+    press(&mut harness, Key::Space);
+    assert!(!harness.state().agent_settings().allow_agent_control);
+    let no = harness.state_mut().take_agent_settings_change().expect("turning it off in Preferences is a change");
+    assert!(!no.allow_agent_control);
 }

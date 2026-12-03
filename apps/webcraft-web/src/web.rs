@@ -67,6 +67,7 @@ pub fn start() {
                     });
                     app.set_area_sizes(prefs.get().area_sizes());
                     app.set_simple_mode(prefs.get().simple);
+                    // The first-run agents question is desktop only (WC-21). This build has no control server, so it never asks.
                     if let Some(host) = &shell_host {
                         listen(host, state.clone(), cc.egui_ctx.clone());
                         // The editor is listening: the host may send a site now. It reads bytes, not a `File`.

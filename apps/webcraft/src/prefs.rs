@@ -1,5 +1,6 @@
 //! What WebCraft remembers between runs. The settings type itself is `webcraft_ui::Prefs`, shared with the web build
 //! (which keeps the same TOML in the browser's storage); this file keeps what only the desktop does with it.
+//! `agents_asked` on that type is the desktop's first-run question (WC-21). The web build never asks.
 
 pub use webcraft_ui::Prefs;
 
@@ -68,5 +69,26 @@ mod tests {
         let text = std::fs::read_to_string(dir.join("config.toml")).unwrap();
         assert!(text.contains("[agents]") && text.contains("allowAgentControl = true") && text.contains("whenAppClosed = \"error\""), "{text}");
         assert_eq!(<Prefs as Settings>::APP_ID, webcraft_mcp::APP_ID, "one folder for both");
+    }
+
+    #[test]
+    fn an_older_file_keeps_its_agent_choice_and_still_needs_the_question() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch/prefs-asked");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        // A file from before the question: the agent's switch stays, and the question is still to come.
+        let older = "schema_version = 1\n[agents]\nallowAgentControl = true\n";
+        assert!(std::fs::write(dir.join("config.toml"), older).is_ok());
+        let (mut store, _) = SettingsStore::<Prefs>::open_at(&dir);
+        assert!(store.get().agents.allow_agent_control, "an existing file keeps what it says");
+        assert!(!store.get().agents_asked, "no agents_asked key: the desktop still asks");
+
+        store.update(|p| p.agents_asked = true);
+        assert!(store.flush().is_ok());
+        let text = std::fs::read_to_string(dir.join("config.toml")).unwrap_or_default();
+        assert!(text.contains("agents_asked = true") && text.contains("allowAgentControl = true"), "{text}");
+        let (again, _) = SettingsStore::<Prefs>::open_at(&dir);
+        assert!(again.get().agents_asked);
+        assert!(again.get().agents.allow_agent_control);
     }
 }
