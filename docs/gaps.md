@@ -2933,7 +2933,7 @@ you start, re-read the queue row.
 - The reviewer has read every line outside tests, timed the hostile files, and opened the Hugo fixture in
   the editor.
 
-### WC-14e3: pages with both a layout and code, in every template target · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`f1ec9e4`; built pages read: one header, title, stylesheet in Astro, Eleventy, Hugo and Jekyll)
+### WC-14e3: pages with both a layout and code, in every template target · Sonnet (every line outside tests reviewed by the strongest model) · **done** (`f1be5cf`; built pages read: one header, title, stylesheet in Astro, Eleventy, Hugo and Jekyll)
 
 **Why.** A page with code is exported as its code with the page's *whole* body at the marker, including the
 shared parts, and with no layout around it. In the template targets that breaks pages that have both a
@@ -3052,7 +3052,7 @@ design, in this order, each as a decided section in `docs/design.md` and briefs 
 6. **New from preset** in the editor and the CLI (`webcraft-cli new --preset blueprint`), the
    presets embedded in the binaries.
 
-### WC-15a: fonts and text properties in the core crates · done by the strongest model on Nova's go (11-28), with the font files and the light/dark switch · **done** (see the commits after `ebd453b`)
+### WC-15a: fonts and text properties in the core crates · done by the strongest model on Nova's go (11-28), with the font files and the light/dark switch · **done** (see the commits after `2df445b`)
 
 **Follow-ups found doing it:** the browser's own `button` background isn't reset by the base rules,
 so a switch or button with no background of its own shows the browser's (light grey) behind the
@@ -3240,7 +3240,7 @@ WebCraft) as non-technical people. Drafts come first and the client approves; ho
 n3xu5 and grows to as many hosts as possible. §14.7 has the order. Each brief is written when the one before
 lands.
 
-### WC-16a: review marks and edit roles in the core crates · Sonnet (the model and `Document::apply` changes reviewed by the strongest model) · **done** (`5c0a335`)
+### WC-16a: review marks and edit roles in the core crates · Sonnet (the model and `Document::apply` changes reviewed by the strongest model) · **done** (`f6b6134`)
 
 `docs/design.md` §14.3 and §14.6, "Who may change what": the data everything else in WC-16 stands on. Nothing
 here touches the editor beyond compiling, writes a review build, or publishes.
@@ -3304,7 +3304,7 @@ schema; add a crate.
 **Done when:** `cargo xtask ci` passes with every golden unchanged, and the reviewer has read every line of the
 model and `Document::apply` changes.
 
-### WC-16b: the review build and the feedback layer · Sonnet (every line outside tests reviewed by the strongest model; the reviewer drives the draft in a browser) · **done** (`487ebe8`; driven in the browser: gate, blank, answer, comment, upload, send and save, by keyboard; snapshots validate). **Follow-up:** the prototype's blanks are inline `span`s, which the model can't hold until it has inline content (§7), so they don't come back as marks
+### WC-16b: the review build and the feedback layer · Sonnet (every line outside tests reviewed by the strongest model; the reviewer drives the draft in a browser) · **done** (`9a19323`; driven in the browser: gate, blank, answer, comment, upload, send and save, by keyboard; snapshots validate). **Follow-up:** the prototype's blanks are inline `span`s, which the model can't hold until it has inline content (§7), so they don't come back as marks
 
 `docs/design.md` §14.3–§14.4: a site with review marks (WC-16a) exported as a **review draft**. The draft is
 plain pages with the marks as hooks, a gate, and a feedback layer that sends notes to a host or saves them as a
@@ -3430,7 +3430,7 @@ or build step; change live export or any existing golden; copy the family's page
 - The reviewer has read every line outside tests (the layer's JavaScript and CSS included), driven the draft in a
   browser by keyboard and by pointer, and the recorded and saved snapshots validate.
 
-### WC-16c: notes coming back, as proposals · Sonnet (every line outside tests reviewed by the strongest model; the reviewer accepts notes in the real editor) · **done** (`4006c4b`; in the real editor: opened a notes folder, accepted two blanks and two photos, dismissed the rest by keyboard, undid; an agent listed and accepted a photo through `webcraft-cli mcp`). **Follow-ups:** `accept_note` answers `noteId` where `review_notes` says `note_id`; the editor's menus don't take Home and End; an undone photo's file stays in `images/`
+### WC-16c: notes coming back, as proposals · Sonnet (every line outside tests reviewed by the strongest model; the reviewer accepts notes in the real editor) · **done** (`d6d8a79`; in the real editor: opened a notes folder, accepted two blanks and two photos, dismissed the rest by keyboard, undid; an agent listed and accepted a photo through `webcraft-cli mcp`). **Follow-ups:** `accept_note` answers `noteId` where `review_notes` says `note_id`; the editor's menus don't take Home and End; an undone photo's file stays in `images/`
 
 `docs/design.md` §14.4, "Reading notes back": the snapshots a review draft sends or saves (WC-16b's
 `docs/schema/review-notes.schema.json`) open in the editor as a **Notes** list. Each blank and each photo is a
@@ -3532,7 +3532,7 @@ element. Nothing is applied on its own. Notes from a host are WC-16d's.
   photo, dismissed a comment, and undone a step.
 - The reviewer has also asked an agent through MCP to list and accept a note.
 
-### WC-16d: publishing (drafts, approval, versions), with a folder and a Cloudflare provider · Sonnet (the `Host` interface, the credential handling and the Cloudflare provider reviewed by the strongest model) · **done** (`1906ac2`; review fix: a folder host writes only to a folder Connect marked as its own. the real-window folder run done after WC-16d1 (`363b232`): connect, draft, make live, a second draft live, put version 1 back, get notes; still waiting: the real Cloudflare check (Nova's go and token)). **Small follow-ups:** the folder test says "0 draft or versions"; the Publish area's "Published to the folder <path>" line is justified, so a long path spreads its words letter by letter. **Fixed in WC-16x:** both ("0 drafts or versions"; the line is left-aligned, not justified). **Follow-up (WC-16d1, done):** a keychain that doesn't answer (locked, no prompt shown) left "Testing the connection…" waiting for ever; every keychain call now has a 15-second limit and a plain sentence, and a folder host with no shared word makes no keychain call
+### WC-16d: publishing (drafts, approval, versions), with a folder and a Cloudflare provider · Sonnet (the `Host` interface, the credential handling and the Cloudflare provider reviewed by the strongest model) · **done** (`fd72c81`; review fix: a folder host writes only to a folder Connect marked as its own. the real-window folder run done after WC-16d1 (`4d0c25a`): connect, draft, make live, a second draft live, put version 1 back, get notes; still waiting: the real Cloudflare check (Nova's go and token)). **Small follow-ups:** the folder test says "0 draft or versions"; the Publish area's "Published to the folder <path>" line is justified, so a long path spreads its words letter by letter. **Fixed in WC-16x:** both ("0 drafts or versions"; the line is left-aligned, not justified). **Follow-up (WC-16d1, done):** a keychain that doesn't answer (locked, no prompt shown) left "Testing the connection…" waiting for ever; every keychain call now has a 15-second limit and a plain sentence, and a folder host with no shared word makes no keychain call
 
 `docs/design.md` §14.5: a site goes out as a **draft** (a private link with the review layer, WC-16b), a person
 **promotes** it, every promoted version is kept, and any can be **restored**. Notes the draft collects come
@@ -3663,7 +3663,7 @@ host that syncs a folder) and Cloudflare. n3xu5 is WC-16g; the client's simple m
   older version back, and get notes.
 - The stand-in Cloudflare tests pass. The real Cloudflare check waits for Nova's go and a token she gives.
 
-### WC-16e: handing over, simple mode, and the client's Claude · Sonnet (the agent tools and anything near `designer` or promote reviewed by the strongest model; the reviewer drives simple mode and an agent in the real editor) · **done** (`537a2bc`; in the real editor: locked Hero, handed over, read SITE-GUIDE.md, simple mode; an agent through `webcraft-cli mcp` changed words, was refused on Hero and on every unlock attempt, made a draft and asked to publish, approved by a click). **Small follow-ups:** "1 versions", "make the draft 1" and "Chair Co.." in sayings; the guide's "the language tagged en" (fixed in WC-16x: plurals, "make draft N the live site", no second stop after a name, and the language said in words)
+### WC-16e: handing over, simple mode, and the client's Claude · Sonnet (the agent tools and anything near `designer` or promote reviewed by the strongest model; the reviewer drives simple mode and an agent in the real editor) · **done** (`cadbaf7`; in the real editor: locked Hero, handed over, read SITE-GUIDE.md, simple mode; an agent through `webcraft-cli mcp` changed words, was refused on Hero and on every unlock attempt, made a draft and asked to publish, approved by a click). **Small follow-ups:** "1 versions", "make the draft 1" and "Chair Co.." in sayings; the guide's "the language tagged en" (fixed in WC-16x: plurals, "make draft N the live site", no second stop after a name, and the language said in words)
 
 `docs/design.md` §14.6: the designer hands a site over, and the client keeps it up with their own Claude (Claude
 Desktop with WebCraft beside it, `webcraft-cli mcp` to the open window, WC-11b). WC-16a built roles and handover in
@@ -3780,7 +3780,7 @@ client's words.
   and ask to publish, then approved it with a click.
 - Agent control is turned back off afterwards.
 
-### WC-16f1: more hosts that hold files: SFTP, WebDAV and S3-style buckets, on one shared layout · Sonnet (the `Store` layout, the SFTP command handling and the S3 signing reviewed by the strongest model) · **done** (`53f5b87`; the real-sftp check against a local sftp-server passed; the folder provider, rebuilt on `FilesHost`, made a draft live in the real editor; WebDAV and S3 tested against stand-ins only (no local WebDAV server or MinIO here)). **Follow-ups:** in the Publish area, Enter on a version row didn't open the confirmation for me ("Cancelled."), check the keyboard path; the empty Publish line still says "a folder, or Cloudflare"; the folder's help says drafts get a random name, which only non-folder hosts and live-at-top folders do; **Fixed in WC-16x** (all but the `rusty-s3` duplicate): a click on a version row had opened the confirmation at once, so the next Enter pressed Cancel (now a click only chooses the row and keeps the keyboard on it); the empty line names every host kind; the folder help says what is true of the choice made; `rusty-s3` brings a second sha2/hmac (0.11 beside 0.10)
+### WC-16f1: more hosts that hold files: SFTP, WebDAV and S3-style buckets, on one shared layout · Sonnet (the `Store` layout, the SFTP command handling and the S3 signing reviewed by the strongest model) · **done** (`045b122`; the real-sftp check against a local sftp-server passed; the folder provider, rebuilt on `FilesHost`, made a draft live in the real editor; WebDAV and S3 tested against stand-ins only (no local WebDAV server or MinIO here)). **Follow-ups:** in the Publish area, Enter on a version row didn't open the confirmation for me ("Cancelled."), check the keyboard path; the empty Publish line still says "a folder, or Cloudflare"; the folder's help says drafts get a random name, which only non-folder hosts and live-at-top folders do; **Fixed in WC-16x** (all but the `rusty-s3` duplicate): a click on a version row had opened the confirmation at once, so the next Enter pressed Cancel (now a click only chooses the row and keeps the keyboard on it); the empty line names every host kind; the folder help says what is true of the choice made; `rusty-s3` brings a second sha2/hmac (0.11 beside 0.10)
 
 `docs/design.md` §14.5, "then as many as can be added": Nova wants the widest range of hosts. Most hosts just hold
 files, so they share the folder provider's way of working, under one interface.
@@ -3875,7 +3875,7 @@ files, so they share the folder provider's way of working, under one interface.
 - In the real editor, the reviewer has published through the folder (still working) and one other store against a
   local stand-in (SFTP to `localhost` or a local WebDAV), if one is available on this machine.
 
-### WC-16f2: git pages and deploy APIs · Sonnet (the git stores, the deploy host and the token handling reviewed by the strongest model) · **done** (`6124482`; stand-in tests only; the three real checks wait for Nova's go and tokens). **Open points from the first real run:** GitHub's status for a refused non-fast-forward; Netlify's `title` on a file-digest deploy and restore publishing a draft deploy; Forgejo's `permissions.push` for a repository-scoped token. **Follow-ups:** a draft or going live makes 3–4 commits on a branch (one Pages build each), worth folding into one; a draft that fails part-way blocks its number until moved; a Netlify draft is two deploys (review and plain), halving the draft rate
+### WC-16f2: git pages and deploy APIs · Sonnet (the git stores, the deploy host and the token handling reviewed by the strongest model) · **done** (`4a16113`; stand-in tests only; the three real checks wait for Nova's go and tokens). **Open points from the first real run:** GitHub's status for a refused non-fast-forward; Netlify's `title` on a file-digest deploy and restore publishing a draft deploy; Forgejo's `permissions.push` for a repository-scoped token. **Follow-ups:** a draft or going live makes 3–4 commits on a branch (one Pages build each), worth folding into one; a draft that fails part-way blocks its number until moved; a Netlify draft is two deploys (review and plain), halving the draft rate
 
 The rest of §14.5's hosts, after WC-16f1:
 - sites served from a git branch: GitHub Pages, and Forgejo or Gitea Pages (Codeberg, or Nova's own Gitea);
@@ -3959,7 +3959,7 @@ The rest of §14.5's hosts, after WC-16f1:
 - The stand-in tests pass.
 - The real checks are written and wait for Nova's go and tokens.
 
-### WC-16g: n3xu5 member sites as a host · Sonnet (the sign-in, the token handling and the change to `Approve` reviewed line by line by the strongest model; the reviewer publishes through a local n3xu5d) · **done** (`f90ecd0`; reviewed line by line, and the five browser checks passed on 2026-12-02 against a local n3xu5d on `*.localhost` names, n3xu5-rs `c388cf3`: the browser pane signed in as a seeded account and made the site; a draft's link showed the review layer; a section comment with a photo came back through `notes`; going live and putting version 2 back were each `Asked`, approved on the local n3xu5 page, and read back as `Approved`. The requests went through `work::perform`, the editor's own path, from a scratch driver: no tool here clicks the native window, whose part the kittests cover. A local n3xu5d listening only on `[::1]` needs an IPv4 forward, because `ureq` tries `127.0.0.1` for a `.localhost` name)
+### WC-16g: n3xu5 member sites as a host · Sonnet (the sign-in, the token handling and the change to `Approve` reviewed line by line by the strongest model; the reviewer publishes through a local n3xu5d) · **done** (`c41c7e4`; reviewed line by line, and the five browser checks passed on 2026-12-02 against a local n3xu5d on `*.localhost` names, n3xu5-rs `c388cf3`: the browser pane signed in as a seeded account and made the site; a draft's link showed the review layer; a section comment with a photo came back through `notes`; going live and putting version 2 back were each `Asked`, approved on the local n3xu5 page, and read back as `Approved`. The requests went through `work::perform`, the editor's own path, from a scratch driver: no tool here clicks the native window, whose part the kittests cover. A local n3xu5d listening only on `[::1]` needs an IPv4 forward, because `ureq` tries `127.0.0.1` for a `.localhost` name)
 
 `docs/design.md` §14.5 put n3xu5 first beside Cloudflare. n3xu5 builds the other side: member sites, D-53,
 designed in n3xu5-rs `docs/design/MEMBER-SITES.md` (§11 maps WebCraft's `Host` onto it), and built in RS-118 to
@@ -4093,7 +4093,7 @@ rated. Three briefs: WC-17a (the catalogue and the rating run), WC-17b (widgets,
 for agents), WC-17c (third-party features). The levels, the letters and the worked examples are §15.2 and §15.6;
 this brief doesn't repeat them.
 
-### WC-17a: the catalogue and the rating run · Sonnet (the S-level checks and the CSP serving reviewed line by line by the strongest model; the reviewer runs the rating and reads two records) · **done** (`31b7da7`; 26 elements `AS54`; the light/dark switch `AS52-JD` before, `AS53-JD` after its script moved to `mode.js`; review: "needs script" is observed, not assumed, and S2's "names where it goes" is decided by machine)
+### WC-17a: the catalogue and the rating run · Sonnet (the S-level checks and the CSP serving reviewed line by line by the strongest model; the reviewer runs the rating and reads two records) · **done** (`bea9918`; 26 elements `AS54`; the light/dark switch `AS52-JD` before, `AS53-JD` after its script moved to `mode.js`; review: "needs script" is observed, not assumed, and S2's "names where it goes" is decided by machine)
 
 **Before you start:**
 - Re-read the queue row, and claim it if no one has.
@@ -4174,7 +4174,7 @@ this brief doesn't repeat them.
   the checks that made them: the switch's, and one that fails a level.
 - The queue row says which elements reached which codes, and which checks came back `undecided` most often.
 
-### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (the new tags, the `entry` field, the structural signature and the plain-element rule reviewed line by line by the strongest model; the reviewer uses Insert → Widget… by keyboard in the real editor) · **done** (`caba56d`; the three widgets and `details`/`summary` rate AS54 after review taught the live-region check the disclosure and article patterns; Insert → Widget… covered by kittests, not yet driven in a real window)
+### WC-17b: widgets, and the rating in the editor and for agents · Sonnet (the new tags, the `entry` field, the structural signature and the plain-element rule reviewed line by line by the strongest model; the reviewer uses Insert → Widget… by keyboard in the real editor) · **done** (`5cf2048`; the three widgets and `details`/`summary` rate AS54 after review taught the live-region check the disclosure and article patterns; Insert → Widget… covered by kittests, not yet driven in a real window)
 
 WC-17a rated every element. This brief adds the first widgets, and shows ratings where a designer or an agent
 picks something: `docs/design.md` §15.4 (amended 12-01: the structural signature and how plain elements rate) and
@@ -4282,7 +4282,7 @@ picks something: `docs/design.md` §15.4 (amended 12-01: the structural signatur
   "changed since it was rated"), and read the site's line in Problems; and an agent through `webcraft-cli mcp` has
   listed widgets with a minimum and inserted one.
 
-### WC-17c: third-party features · Sonnet (the new tag's export and its URL building, the designer-only gate, `video.js` and the confirmation reviewed line by line by the strongest model; the reviewer adds a video through the confirmation in the real editor) · **done** (`d7ea57f`; `youtube-player` AS11-JTD, `youtube-poster-first` AS12-JTD after §15.2's 12-02 amendment; what the runs found is `docs/design.md` §15.7b; the confirmation covered by kittests, not yet driven in a real window)
+### WC-17c: third-party features · Sonnet (the new tag's export and its URL building, the designer-only gate, `video.js` and the confirmation reviewed line by line by the strongest model; the reviewer adds a video through the confirmation in the real editor) · **done** (`c4f3bef`; `youtube-player` AS11-JTD, `youtube-poster-first` AS12-JTD after §15.2's 12-02 amendment; what the runs found is `docs/design.md` §15.7b; the confirmation covered by kittests, not yet driven in a real window)
 
 The first feature that brings another party in: a YouTube video, both ways, rated, and added only after the designer
 confirms what it sends. `docs/design.md` §15.6 is the design, and its worked example predicts the codes.
