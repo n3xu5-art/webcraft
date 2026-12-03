@@ -219,6 +219,21 @@ fn a_draft_is_two_unpublished_deploys_and_only_what_netlify_asks_for_is_uploaded
 }
 
 #[test]
+fn the_status_page_of_a_netlify_draft_says_which_draft_it_is() {
+    let (site, server) = pair();
+    let mut netlify = host(&server);
+    let mut with_status = build("one");
+    with_status.review.push(file("review/status.html", "<p>This is a draft, made 3 December 2026.</p>"));
+    netlify.draft(&with_status).expect("draft");
+    netlify.draft(&with_status).expect("draft two");
+    let s = site.lock().expect("lock");
+    let sent: Vec<&String> = s.uploaded.iter().map(|(_, sha)| sha).collect();
+    assert!(sent.contains(&&sha1(b"<p>This is draft 1, made 3 December 2026.</p>")), "{sent:?}");
+    assert!(sent.contains(&&sha1(b"<p>This is draft 2, made 3 December 2026.</p>")), "{sent:?}");
+    assert!(!sent.contains(&&sha1(b"<p>This is a draft, made 3 December 2026.</p>")), "the unnumbered page is never sent");
+}
+
+#[test]
 fn going_live_restores_the_plain_deploy_and_putting_back_restores_an_earlier_one() {
     let (site, server) = pair();
     let mut netlify = host(&server);

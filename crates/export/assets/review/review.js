@@ -5,7 +5,7 @@
 //   data-review="ask" data-review-id                      a question, which gets an answer box
 //   data-review-note="<label>"                            a section, which gets a comment button
 //   data-review="slot" data-review-id data-review-label [data-review-ratio="4/5"]   a photo or video
-//   <body data-review-site data-review-page [data-review-notes] [data-review-uploads] [data-review-gate]>
+//   <body data-review-site data-review-page [data-review-notes] [data-review-uploads] [data-review-gate] [data-review-status]>
 //
 // Everything typed is kept in this browser as it is typed. Notes go to the notes address as one JSON
 // snapshot (each send is a whole snapshot, newest wins), or, with no notes address, are saved as a file.
@@ -23,6 +23,7 @@
     gateWrong: "That isn't the word. Try again.",
     dock: "Draft feedback",
     help: "Help",
+    status: "Status",
     preview: "Preview",
     send: "Send my notes",
     save: "Save my notes",
@@ -125,6 +126,8 @@
     notes: address(body.dataset.reviewNotes || ""),
     uploads: address(body.dataset.reviewUploads || ""),
     gate: body.dataset.reviewGate || "",
+    // Only the page the draft itself wrote: a plain link, never an address from anywhere else.
+    status: body.dataset.reviewStatus === "review/status.html" ? "review/status.html" : "",
   };
   if (!cfg.notes) cfg.uploads = "";
 
@@ -683,6 +686,7 @@
       h("div", { class: "wcr-dock", role: "region", "aria-label": T.dock },
         countEl,
         h("button", { type: "button", "aria-haspopup": "dialog", onclick: showHelp }, T.help),
+        ...(cfg.status ? [h("a", { href: cfg.status }, T.status)] : []),
         preview,
         h("button", { type: "button", class: "wcr-primary", "aria-haspopup": "dialog", onclick: showSend }, cfg.notes ? T.send : T.save)),
       h("div", { class: "wcr-dock-space", "aria-hidden": "true" }));

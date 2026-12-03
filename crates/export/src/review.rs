@@ -9,7 +9,7 @@
 
 use webcraft_model::{ReviewMark, Site};
 
-use crate::{ExportError, OutFile, html, ir, site_ir_for};
+use crate::{ExportError, OutFile, STATUS_PATH, StatusFacts, html, ir, site_ir_for, status_file};
 
 /// The stylesheet of the feedback layer, as it is written to `review/review.css`.
 pub const LAYER_CSS: &str = include_str!("../assets/review/review.css");
@@ -47,6 +47,16 @@ pub struct ReviewOptions {
 /// path on the draft's own site (`/…`); `uploads` needs `notes`; a shared word is 1 to 64 printable ASCII
 /// characters with no space at either end. Anything else is an [`ExportError::Review`].
 pub fn review(site: &Site, options: &ReviewOptions) -> Result<Vec<OutFile>, ExportError> {
+    build(site, options, None)
+}
+
+/// [`review`], with the client's status page (`review/status.html`, see [`StatusFacts`]) written last and linked from the
+/// layer's bar through `data-review-status` on every page's `<body>`.
+pub fn review_with_status(site: &Site, options: &ReviewOptions, status: &StatusFacts) -> Result<Vec<OutFile>, ExportError> {
+    build(site, options, Some(status))
+}
+
+fn build(site: &Site, options: &ReviewOptions, status: Option<&StatusFacts>) -> Result<Vec<OutFile>, ExportError> {
     let gate = options.gate.as_deref().map(gate_ok).transpose()?;
     let notes = options.notes.as_deref().map(|a| address_ok("notes", a)).transpose()?;
     let uploads = options.uploads.as_deref().map(|a| address_ok("uploads", a)).transpose()?;
@@ -57,21 +67,28 @@ pub fn review(site: &Site, options: &ReviewOptions) -> Result<Vec<OutFile>, Expo
     draft.head.push_str(&format!("<link rel=\"stylesheet\" href=\"{LAYER_CSS_PATH}\">\n<script defer src=\"{LAYER_JS_PATH}\"></script>\n"));
     let slug = site_slug(&site.name);
     for page in &mut draft.pages {
-        page.body_attrs = body_attrs(&slug, page, gate, notes, uploads);
+        page.body_attrs = body_attrs(&slug, page, gate, notes, uploads, status.is_some());
     }
     let (mut files, _) = html::render(&draft)?;
     files.push(OutFile { path: LAYER_CSS_PATH.to_owned(), contents: LAYER_CSS.to_owned() });
     files.push(OutFile { path: LAYER_JS_PATH.to_owned(), contents: LAYER_JS.to_owned() });
+    if let Some(facts) = status {
+        let page = status_file(facts, &files)?;
+        files.push(page);
+    }
     Ok(files)
 }
 
 /// The attributes of a page's `<body>`: which site and page it is, and where its notes go.
-fn body_attrs(site: &str, page: &ir::PageIr, gate: Option<&str>, notes: Option<&str>, uploads: Option<&str>) -> Vec<(String, String)> {
+fn body_attrs(site: &str, page: &ir::PageIr, gate: Option<&str>, notes: Option<&str>, uploads: Option<&str>, status: bool) -> Vec<(String, String)> {
     let mut attrs = vec![("data-review-site".to_owned(), site.to_owned()), ("data-review-page".to_owned(), page.slug.clone())];
     for (name, value) in [("data-review-notes", notes), ("data-review-uploads", uploads), ("data-review-gate", gate)] {
         if let Some(value) = value {
             attrs.push((name.to_owned(), value.to_owned()));
         }
+    }
+    if status {
+        attrs.push(("data-review-status".to_owned(), STATUS_PATH.to_owned()));
     }
     attrs
 }

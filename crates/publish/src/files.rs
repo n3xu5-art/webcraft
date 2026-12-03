@@ -472,7 +472,7 @@ impl<S: Store> Host for FilesHost<S> {
         self.store.note(&format!("WebCraft: draft {n}"));
         self.put_tree(&staged_dir, &build.live, &build.assets)?;
         self.store.note(&format!("WebCraft: draft {n}"));
-        self.put_tree(&draft_dir, &build.review, &build.assets)?;
+        self.put_tree(&draft_dir, &build.review_numbered(&n.to_string()), &build.assets)?;
         index.next = n + 1;
         index.entries.push(entry);
         self.store.note(&format!("WebCraft: draft {n}"));
