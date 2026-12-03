@@ -5364,6 +5364,7 @@ dependencies = [
  "craft-control",
  "craft-keymap",
  "craft-menu",
+ "craft-settings",
  "craft-ui",
  "egui",
  "egui_kittest",
@@ -5386,10 +5387,13 @@ dependencies = [
 name = "webcraft-web"
 version = "0.0.1"
 dependencies = [
+ "craft-settings",
  "craft-web-host",
  "eframe",
  "egui",
+ "egui_kittest",
  "js-sys",
+ "serde",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
