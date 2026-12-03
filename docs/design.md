@@ -1420,3 +1420,64 @@ What the first third-party feature measured, and where the build settled what §
   ways).
 
 17a first; each brief is written in full when the one before lands.
+
+## 16. Breadth before depth (Nova, 2026-12-03)
+
+"Expand features horizontally before getting too vertical on one slice." Three areas a person needs had
+nothing built: editing on the canvas itself, the backend, and watching and steering a site after it's
+live. Each gets a design here and a thin first slice that works end to end; polish in areas that already
+work goes to contributor issues (`ROADMAP.md`).
+
+### 16.1 The canvas is the editor (WC-23)
+
+Today the canvas (WC-07g) shows the page laid out as the export will be, and selects; every change goes
+through Properties or the layer tree. A designer expects to work on the page itself.
+
+- **Text in place (first slice, WC-23a):** double-click (or Enter) on a selected text element edits its text
+  right on the canvas: a caret, typing, Backspace, arrows, Home/End, Enter to finish, Esc to cancel. Each
+  finished edit is one command (`SetText`), one undo step, the same command Properties sends. Rich text
+  inside a paragraph waits for inline content in the model (§7).
+- **Moving in the flow (WC-23b):** drag a selected element to a new place among its siblings or into another
+  container the content rules allow (WC-10); a drop line shows where it lands; the move is the existing
+  `Move` command. Keyboard equivalent: Alt+Up/Down, Alt+Left/Right out of or into a container (house rule:
+  nothing is drag-only).
+- **Sizes and spacing on the canvas (WC-23c):** handles on the selected box for width and for padding and
+  margin, writing the same `Size` and spacing values Properties writes, at the breakpoint being viewed.
+- **Insert by placing (WC-23d):** Insert › Element or Widget puts the new element where the selection is, and
+  dragging an entry from Insert onto the canvas places it at the drop line.
+- **What it never does:** absolute positions, or styles the designer didn't choose (§2–§3 hold). The canvas
+  keeps telling the truth: it edits the model, and the model is what's exported.
+
+### 16.2 The backend, first slice (WC-13a, WC-13b, WC-13c)
+
+§11.4 holds. The thinnest slice that works end to end is a contact form that stores what people send:
+- **WC-13a forms in the model:** `form`, `label`, `input` (text, email, url, tel, number, date, checkbox,
+  radio, hidden), `textarea`, `select`/`option`, a submit `button`; content rules (every control labelled,
+  one form not inside another); export as plain HTML that posts without script; the importer reads them back;
+  Insert › Element offers them; rated in the catalogue.
+- **WC-13b the backend as data:** `Site.backend`: collections (a name and a JSON Schema) and endpoints
+  (method, path, input schema, one action from a fixed set: `store`, `list`, `notify`, `redirect`). A form
+  can name an endpoint; the endpoint's input schema is made from the form's controls. Export writes
+  `openapi.json` (OpenAPI 3.1) and each collection's JSON Schema beside the pages.
+- **WC-13c `webcraft-cli serve`:** reads a site, serves its pages and endpoints with axum, stores collections
+  in SQLite through sqlx, and validates every request against its schema. No code from the site file runs.
+- **Then the node graph** (WC-13d, design first): the same `Site.backend` shown and edited as a graph, a
+  second view of the data, never a second format.
+
+### 16.3 After it's live: watching and steering a site (WC-22)
+
+For three kinds of people, one panel with three depths. Nothing tracks visitors: what's measured is the
+site, not the people reading it.
+- **The designer** (Publish area grows a **Status** tab): is each page up, how fast, are links and images
+  whole, is the certificate near expiry, does the live version still rate as built (WC-17), and which version
+  is live where. Checked by WebCraft fetching the live site itself (`webcraft-cli check <url>`), on demand and
+  on a schedule the designer sets.
+- **The client** (the review layer, WC-16b, gains a **status** page on the draft host): a plain summary they
+  can read ("Your site is up. Last checked 10 minutes ago. 2 notes waiting.") and the controls they hold:
+  approve a draft, put the last version back. Nothing else.
+- **The operator** (whoever runs `webcraft-cli serve` or a host): the same checks as a machine-readable status
+  (`/.well-known/webcraft-status`, JSON), form submissions waiting (WC-13), and storage used; alerts through
+  the operator's own channel (an ntfy topic or email), never a third-party tracker.
+- **First slice (WC-22a):** `webcraft-cli check <url>`: fetch a live site's pages from its sitemap or its
+  links, report status, time, broken links and images, certificate expiry, and whether each page's rating
+  still holds; as text and as JSON. The Status tab and the client page come after (WC-22b, WC-22c).
