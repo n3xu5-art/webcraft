@@ -41,10 +41,10 @@ text doesn't settle, stop and ask on the issue rather than deciding.
 
 | Brief | What | Size | Notes |
 |---|---|---|---|
-| WC-18a2 | The web app on ArtCraft's host bridge (`craft-web-host`) | M | After WC-18a1, which is in progress |
-| WC-19 | A Files area: the site's own files and a host's remote files | M | Brief to be written; ask on the issue |
+| — | Web build follow-ups: wasm-opt, asking before discarding, preferences | S each | #7, #8, #9 |
+| WC-19 | A Files area: the site's own files and a host's remote files | M | #2 |
 | WC-20 | Editing text directly in the live preview | design | Needs a design before code |
-| WC-21 | First run asks which AI may connect, or none (the default) | S | |
+| WC-21 | First run asks whether an AI agent may use WebCraft; off by default | S | #4, a good first one |
 
 `docs/gaps.md` has every brief, done and open; the open ones are also GitHub issues.
 
