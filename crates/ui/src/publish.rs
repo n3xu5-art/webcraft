@@ -26,7 +26,7 @@ use crate::{App, tr};
 
 /// What a request in flight is for, so its answer is told right.
 #[derive(Clone, Debug)]
-enum Job {
+pub(crate) enum Job {
     /// The Connect dialog's test.
     Connect,
     Draft,
@@ -41,6 +41,14 @@ enum Job {
     /// Signing in to n3xu5 again.
     SignIn,
     Disconnect,
+    /// The Files area's list of the host's files, and the one file it was asked to read or write.
+    FilesList,
+    FilesGet {
+        path: String,
+        /// The person was asked about replacing the file in the site's folder.
+        replace: bool,
+    },
+    FilesPut(String),
     /// A secret removed that nothing waits for (a test that was left, an old host replaced), or a Connect test whose
     /// dialog was cancelled while it waited: if it comes back connected, what it kept is removed again.
     Forget,
@@ -200,7 +208,9 @@ pub(crate) use crate::asked::{AgentVersion, AskAnswer, Asked};
 /// The Publish area's own state.
 #[derive(Default)]
 pub(crate) struct PublishState {
-    jobs: Vec<(Ask, Job)>,
+    pub(crate) jobs: Vec<(Ask, Job)>,
+    /// The Files area's own state.
+    pub(crate) files: crate::files_area::FilesState,
     /// The folder picker's question, while it is open.
     picking: Option<Ask>,
     versions: Vec<Version>,
@@ -225,7 +235,7 @@ fn scrub(text: &mut String) {
 }
 
 /// What a host is, in words a person reads. No secret is in a `HostRef`.
-fn describe(host: &HostRef) -> String {
+pub(crate) fn describe(host: &HostRef) -> String {
     match host {
         HostRef::Folder { path, .. } => format!("{} {path}", tr("the folder")),
         HostRef::Cloudflare { worker, .. } => format!("{} {worker}", tr("Cloudflare, Worker")),
@@ -295,7 +305,7 @@ impl App {
 
     /// Whether a Publish dialog is open.
     pub(crate) fn publish_dialog_open(&self) -> bool {
-        self.publish.connect.is_some() || self.publish.confirm.is_some()
+        self.publish.connect.is_some() || self.publish.confirm.is_some() || self.publish.files.confirm.is_some()
     }
 
     fn running(&self, wanted: fn(&Job) -> bool) -> bool {
@@ -303,7 +313,7 @@ impl App {
     }
 
     /// Starts a request and says what is being done.
-    fn publish_start(&mut self, request: Request, job: Job, saying: &str) -> bool {
+    pub(crate) fn publish_start(&mut self, request: Request, job: Job, saying: &str) -> bool {
         match self.files.publish(request) {
             Some(ask) => {
                 self.publish.jobs.push((ask, job));
@@ -456,11 +466,15 @@ impl App {
                 if self.doc.set_host(None).is_ok() {
                     self.publish.versions.clear();
                     self.publish.draft = None;
+                    self.publish.files.forget_host();
                     self.status = tr("Disconnected. The host's password and token are removed from this computer's keychain.").to_owned();
                 } else {
                     self.status = tr("Couldn't disconnect.").to_owned();
                 }
             }
+            (Job::FilesList, Reply::HostFiles(files)) => self.files_listed(files),
+            (Job::FilesGet { path, replace }, Reply::HostGot { bytes, .. }) => self.files_got(path, replace, bytes),
+            (Job::FilesPut(path), Reply::HostPut { replaced, .. }) => self.files_put_done(path, replaced),
             (Job::Forget, Reply::Connected { host, .. }) => {
                 // A test that was cancelled while it waited has come back with a host it kept: remove what it kept.
                 if let Some(ask) = self.files.publish(Request::Disconnect { host }) {
@@ -502,8 +516,14 @@ impl App {
                     Job::SetUp => tr("Couldn't make the Worker"),
                     Job::SignIn => tr("Couldn't sign in to n3xu5"),
                     Job::Disconnect => tr("Couldn't disconnect"),
+                    Job::FilesList => tr("Couldn't list the host's files"),
+                    Job::FilesGet { .. } => tr("Couldn't get the file"),
+                    Job::FilesPut(_) => tr("Couldn't put the file"),
                     Job::Connect | Job::Forget | Job::Decision => tr("Couldn't publish"),
                 };
+                if matches!(job, Job::FilesList) {
+                    self.files_list_failed(e.sentence());
+                }
                 if matches!(job, Job::Promote(_) | Job::Restore(_)) {
                     self.tell_asker(format!("{what}: {}", e.sentence()));
                 }
@@ -595,7 +615,46 @@ impl App {
     pub(crate) fn make_draft(&mut self) {
         let Some(host) = self.doc.site().host.clone() else { return };
         let site = Box::new(self.doc.site().clone());
-        self.publish_start(Request::Draft { host, site }, Job::Draft, tr("Making the draft…"));
+        let assets = match self.draft_assets(&site) {
+            Ok(assets) => assets,
+            Err(why) => return self.fail(tr("Can't make the draft yet"), why),
+        };
+        self.publish_start(Request::Draft { host, site, assets }, Job::Draft, tr("Making the draft…"));
+    }
+
+    /// Reads the local files the site's pages refer to (pictures, a video's poster, font files, files a link points at) from the
+    /// site's folder, through `Files`, so the draft carries them. A file that can't be used is a Problem, named by its page, and
+    /// nothing is sent. A site that refers to no local file needs no folder.
+    fn draft_assets(&mut self, site: &webcraft_model::Site) -> Result<Vec<webcraft_publish::Asset>, String> {
+        if webcraft_export::local_refs(site).is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(dir) = self.site_dir() else {
+            return Err(tr("The pages refer to files in the site's folder. Save the site first, so it has a folder.").to_owned());
+        };
+        let files = &mut self.files;
+        webcraft_publish::assets_of(site, |rel| files.site_asset_read(&dir, rel)).map_err(|problems| {
+            let mut lines: Vec<String> = problems
+                .iter()
+                .take(5)
+                .map(|problem| {
+                    let title = match problem {
+                        webcraft_export::Problem::FileUnusable { page, .. } => site
+                            .pages
+                            .iter()
+                            .find(|p| p.slug == *page)
+                            .map(|p| if p.title.trim().is_empty() { p.slug.clone() } else { p.title.clone() })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    crate::problems::sentence(&title, problem)
+                })
+                .collect();
+            if problems.len() > 5 {
+                lines.push(format!("{} {}", problems.len() - 5, tr("more.")));
+            }
+            lines.join("\n")
+        })
     }
 
     // -----------------------------------------------------------------------------------------
@@ -875,6 +934,7 @@ impl App {
     pub(crate) fn publish_modals(&mut self, ctx: &Context) {
         self.connect_modal(ctx);
         self.confirm_modal(ctx);
+        self.files_modal(ctx);
     }
 
     fn connect_modal(&mut self, ctx: &Context) {
@@ -1210,6 +1270,7 @@ impl App {
         dialog.scrub_all();
         self.scrub_token_field(ctx, token_id);
         let old = self.doc.site().host.clone();
+        self.publish.files.forget_host();
         match self.doc.set_host(Some(host.clone())) {
             Ok(()) => {
                 if let Some(old) = old

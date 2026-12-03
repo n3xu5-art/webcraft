@@ -21,6 +21,7 @@ use webcraft_style::{
     number, resolve,
 };
 
+pub mod assets;
 pub mod backend;
 pub mod check;
 pub mod html;
@@ -30,6 +31,7 @@ mod review;
 pub mod tailwind;
 pub mod targets;
 pub mod video;
+pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_files, local_file, local_refs};
 pub use check::{MarkKind, Problem, check};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review};
 pub use tailwind::Styles;

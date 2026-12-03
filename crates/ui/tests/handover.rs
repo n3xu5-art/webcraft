@@ -431,7 +431,7 @@ fn simple_mode_leaves_out_the_designers_menu_items() {
         }
     }
     press(&mut harness, Key::Escape);
-    assert!(Region::ALL.len() == 8);
+    assert!(Region::ALL.len() == 9);
 }
 
 // ---- Replace picture --------------------------------------------------------------------------------------------

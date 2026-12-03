@@ -35,6 +35,7 @@ fn a_local_n3xu5d_takes_a_draft_and_is_only_asked_to_make_it_live() {
     let build = DraftBuild {
         live: vec![file("index.html", "<!doctype html><title>Real check</title><h1>Real check</h1>")],
         review: vec![file("index.html", "<!doctype html><title>Real check</title><h1>Real check</h1><p>review layer</p>")],
+        ..DraftBuild::default()
     };
     let draft = n.draft(&build).expect("draft");
     eprintln!("draft {} at {}", draft.label, draft.url);

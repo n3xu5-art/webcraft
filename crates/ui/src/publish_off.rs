@@ -43,6 +43,14 @@ impl App {
         Err(unavailable())
     }
 
+    /// Nothing to list.
+    pub(crate) fn files_opened(&mut self) {}
+
+    /// The Files area's contents: a sentence saying so.
+    pub(crate) fn files_panel(&mut self, ui: &mut Ui) {
+        ui.label(unavailable());
+    }
+
     /// The Publish area's contents: a sentence saying so.
     pub(crate) fn publish_panel(&mut self, ui: &mut Ui) {
         ui.label(unavailable());

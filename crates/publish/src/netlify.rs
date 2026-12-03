@@ -37,7 +37,7 @@ use crate::api::{Api, Body, Service, text_at};
 use crate::cloudflare::Endpoints;
 use crate::store::{MAX_FILE_BYTES, MAX_SITE_FILES};
 use crate::web::encode_path;
-use crate::{Addresses, Approve, Can, Draft, DraftBuild, Host, NoteFile, OutFile, PublishError, Version};
+use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, PublishError, Version};
 
 const API: &str = "https://api.netlify.com/api/v1";
 /// The most pages of deploys read, 100 each.
@@ -185,7 +185,7 @@ impl Netlify {
         Ok(read)
     }
 
-    fn check_files(files: &[OutFile]) -> Result<(), PublishError> {
+    fn check_files(files: &[Asset]) -> Result<(), PublishError> {
         if files.len() > MAX_SITE_FILES {
             return Err(PublishError::new(format!("The site has {} files; a host can take at most {MAX_SITE_FILES}.", files.len())));
         }
@@ -193,20 +193,18 @@ impl Netlify {
             if !crate::relative_path_ok(&file.path) || file.path.contains(['#', '?', '%']) {
                 return Err(PublishError::new(format!("A file was named {:?}, which can't be sent to Netlify.", file.path)));
             }
-            if u64::try_from(file.contents.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(crate::store::too_large(&file.path, file.contents.len()));
+            if u64::try_from(file.bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
+                return Err(crate::store::too_large(&file.path, file.bytes.len()));
             }
         }
         Ok(())
     }
 
     /// Makes one draft deploy of `files` and waits until it is ready; the answer is the deploy.
-    fn make_deploy(&mut self, files: &[OutFile], title: &str) -> Result<Deploy, PublishError> {
+    fn make_deploy(&mut self, files: &[Asset], title: &str) -> Result<Deploy, PublishError> {
         let site = self.site_id()?;
-        let digests: Vec<(String, String)> = files
-            .iter()
-            .map(|f| (f.path.clone(), Sha1::digest(f.contents.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>()))
-            .collect();
+        let digests: Vec<(String, String)> =
+            files.iter().map(|f| (f.path.clone(), Sha1::digest(&f.bytes).iter().map(|b| format!("{b:02x}")).collect::<String>())).collect();
         let manifest: serde_json::Map<String, Value> = digests.iter().map(|(p, d)| (format!("/{p}"), Value::String(d.clone()))).collect();
         let body = json!({"files": manifest, "draft": true, "async": true});
         let url = self.url(&format!("/sites/{site}/deploys?title={}", encode_title(title)));
@@ -228,7 +226,7 @@ impl Netlify {
             let Some((path, _)) = digests.iter().find(|(_, d)| d == sha) else { continue };
             let Some(file) = files.iter().find(|f| &f.path == path) else { continue };
             let url = self.url(&format!("/deploys/{id}/files/{}", encode_path(path)));
-            let reply = self.api.send("PUT", &url, Body::Raw(file.contents.as_bytes()), crate::api::MAX_JSON, "uploading a file")?;
+            let reply = self.api.send("PUT", &url, Body::Raw(&file.bytes), crate::api::MAX_JSON, "uploading a file")?;
             self.api.ok(&reply, "uploading a file")?;
         }
         let done = self.wait(&site, &id, &["ready", "current"], "finishing the deploy")?;
@@ -302,13 +300,15 @@ impl Host for Netlify {
     }
 
     fn draft(&mut self, build: &DraftBuild) -> Result<Draft, PublishError> {
-        Netlify::check_files(&build.live)?;
-        Netlify::check_files(&build.review)?;
+        build.check_assets()?;
+        let (live, review) = (build.live_blobs(), build.review_blobs());
+        Netlify::check_files(&live)?;
+        Netlify::check_files(&review)?;
         let existing = self.deploys()?;
         let n = existing.iter().filter_map(|d| d.plain().into_iter().chain(d.review()).max()).max().unwrap_or(0) + 1;
         // The review copy first: if the plain copy then fails, what is left is a deploy nothing points at.
-        let review = self.make_deploy(&build.review, &format!("{TITLE}{n}{REVIEW}"))?;
-        let plain = self.make_deploy(&build.live, &format!("{TITLE}{n}"))?;
+        let review = self.make_deploy(&review, &format!("{TITLE}{n}{REVIEW}"))?;
+        let plain = self.make_deploy(&live, &format!("{TITLE}{n}"))?;
         if review.link.is_empty() {
             return Err(PublishError::new("Netlify made the draft but gave no address for it. Look at the site's Deploys page in Netlify."));
         }

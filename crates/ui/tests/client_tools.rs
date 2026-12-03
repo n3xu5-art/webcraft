@@ -348,7 +348,12 @@ fn with_folder(name: &str) -> (Harness<'static, App>, Rc<RefCell<Log>>, PathBuf)
     let dir = scratch(name);
     let mut site = handed_over();
     site.host = Some(folder_host(&dir));
+    let files = webcraft_export::local_refs(&site);
     let (harness, log) = open_with(site);
+    // The pictures the slice's pages name are in the site's folder, as a draft carries them.
+    for file in files {
+        log.borrow_mut().site_folder.insert(file.file, vec![0x89, b'P', 0xff]);
+    }
     (harness, log, dir)
 }
 
