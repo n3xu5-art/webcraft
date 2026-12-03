@@ -20,6 +20,7 @@ fn build(word: &str) -> DraftBuild {
             file("review/review.js", "// layer"),
             file("style.css", "h1{color:red}"),
         ],
+        ..DraftBuild::default()
     }
 }
 
@@ -326,4 +327,17 @@ fn real_cloudflare_draft_and_versions() {
     let draft = cf.draft(&build("real check")).expect("draft");
     eprintln!("draft {} at {}", draft.label, draft.url);
     eprintln!("{} versions", cf.versions().expect("versions").len());
+}
+
+#[test]
+fn a_local_picture_is_uploaded_with_the_site_and_the_review_copy() {
+    let server = StandIn::start();
+    let (_store, _host, mut cf) = connected(&server);
+    let mut with = build("one");
+    with.assets = vec![webcraft_publish::Asset { path: "images/chair.png".to_owned(), bytes: vec![0x89, b'P', 0xff, 0x00] }];
+    cf.draft(&with).expect("draft");
+    let all = server.requests();
+    let session = find(&all, "POST", "/assets-upload-session");
+    let body = session[0].body_text();
+    assert!(body.contains("\"/images/chair.png\"") && body.contains("\"/_draft/images/chair.png\""), "{body}");
 }

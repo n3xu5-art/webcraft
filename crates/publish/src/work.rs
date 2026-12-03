@@ -11,7 +11,7 @@ use crate::s3::S3;
 use crate::sftp::Sftp;
 use crate::store::Store;
 use crate::webdav::WebDav;
-use crate::{Approve, Decision, Draft, DraftBuild, Host, NoteFile, Outcome, PublishError, Version, cloudflare, n3xu5, notes, oidc, secrets};
+use crate::{Approve, Asset, Decision, Draft, DraftBuild, Host, NoteFile, Outcome, PublishError, Version, cloudflare, n3xu5, notes, oidc, secrets};
 use craft_suite_account::{Secret, TokenStore};
 
 /// Opens the host with every power: only the window's confirmed button holds the result.
@@ -223,6 +223,8 @@ pub enum Request {
     Draft {
         host: HostRef,
         site: Box<Site>,
+        /// The local files the pages refer to, read from the site's folder by the window ([`assets_of`]).
+        assets: Vec<Asset>,
     },
     Versions {
         host: HostRef,
@@ -406,9 +408,9 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
             }
         }
         Request::Test { host } => Reply::Tested(open(&host, store, endpoints)?.test()?),
-        Request::Draft { host, site } => {
+        Request::Draft { host, site, assets } => {
             let mut opened = open(&host, store, endpoints)?;
-            Reply::Drafted(make_draft(&mut *opened, store, &host, &site)?)
+            Reply::Drafted(make_draft(&mut *opened, store, &host, &site, assets)?)
         }
         Request::Versions { host } => Reply::Versions(open(&host, store, endpoints)?.versions()?),
         Request::Notes { host, since } => {
@@ -529,9 +531,24 @@ fn claim_kept(host: &HostRef, store: &dyn TokenStore) -> Result<(), PublishError
     })
 }
 
+/// Reads the local files the site's pages and fonts name (pictures, a video's poster, font files, files a link points at) with
+/// `read`, which is given a plain relative path of the site's folder and gives the file's bytes or why not (the window reads
+/// through `Files`, the command line through [`crate::read_site_file`]). What export writes itself is not read. Remote addresses
+/// are never read. The answer is the files to give [`make_draft`], or a Problem for each file that can't be used, so it is
+/// shown before anything is sent.
+pub fn assets_of(
+    site: &Site,
+    read: impl FnMut(&str) -> Result<Vec<u8>, webcraft_export::FileFault>,
+) -> Result<Vec<Asset>, Vec<webcraft_export::Problem>> {
+    let generated: Vec<String> = webcraft_export::export(site).map(|files| files.into_iter().map(|f| f.path).collect()).unwrap_or_default();
+    let (files, problems) = webcraft_export::check_files(site, &generated, read);
+    if problems.is_empty() { Ok(files.into_iter().map(|(path, bytes)| Asset { path, bytes }).collect()) } else { Err(problems) }
+}
+
 /// Builds the site for the host and makes a draft: the plain export (what goes live) and the review build (what the person is
-/// shown), with the host's notes addresses and the site's shared word from the keychain.
-pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRef, site: &Site) -> Result<Draft, PublishError> {
+/// shown), with the host's notes addresses and the site's shared word from the keychain, and the local files the pages refer to
+/// (`assets`, from [`assets_of`]) beside them in both.
+pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRef, site: &Site, assets: Vec<Asset>) -> Result<Draft, PublishError> {
     if !host.capabilities().draft {
         return Err(PublishError::new("This host can't make drafts."));
     }
@@ -542,5 +559,5 @@ pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRe
         webcraft_export::ReviewOptions { gate: gate.as_ref().map(|g| g.expose().to_owned()), notes: addresses.notes, uploads: addresses.uploads };
     let live = webcraft_export::export(site).map_err(|e| PublishError::new(format!("The site can't be exported: {e}")))?;
     let review = webcraft_export::review(site, &options).map_err(|e| PublishError::new(format!("The review draft can't be built: {e}")))?;
-    host.draft(&DraftBuild { live, review })
+    host.draft(&DraftBuild { live, review, assets })
 }

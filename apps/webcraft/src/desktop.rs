@@ -362,6 +362,10 @@ impl Files for Desktop {
         fs::read(&path).map_err(|e| e.to_string())
     }
 
+    fn site_asset_read(&mut self, dir: &Path, rel: &str) -> Result<Vec<u8>, webcraft_export::FileFault> {
+        webcraft_publish::read_site_file(dir, rel)
+    }
+
     /// Writes into the site's folder through a temporary file and a rename, never through a link, and over a file that is there
     /// only when `replace` is true (a file that is there while it is false, or that turns up meanwhile, is left as it is).
     fn site_file_write(&mut self, dir: &Path, rel: &str, bytes: &[u8], replace: bool) -> Result<(), String> {

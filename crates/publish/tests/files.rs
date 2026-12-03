@@ -13,6 +13,7 @@ fn build(word: &str) -> DraftBuild {
     DraftBuild {
         live: vec![file("index.html", &format!("<h1>{word}</h1>")), file("style.css", "h1{}")],
         review: vec![file("index.html", &format!("<h1>{word}</h1><script src=\"review/review.js\"></script>")), file("review/review.js", "// layer")],
+        ..DraftBuild::default()
     }
 }
 

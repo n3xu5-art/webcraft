@@ -187,6 +187,12 @@ pub trait Files {
     fn site_file_read(&mut self, _dir: &Path, _rel: &str) -> Result<Vec<u8>, String> {
         Err(tr("Reading the site's folder isn't available here.").to_owned())
     }
+    /// Reads a local file the site's pages refer to (`images/hero.png`, `fonts/Barlow-400.woff2`, `files/menu.pdf`) from the site's
+    /// folder `dir`, to publish it with the site. Same rules as the Files area: `rel` is a plain relative path (no `..`), nothing
+    /// is read through a link or a link on the way, and a file over 25 MB is refused. The default says it can't be done here.
+    fn site_asset_read(&mut self, _dir: &Path, _rel: &str) -> Result<Vec<u8>, webcraft_export::FileFault> {
+        Err(webcraft_export::FileFault::Unreadable(tr("reading the site's folder isn't available here").to_owned()))
+    }
     /// Writes `bytes` at `rel` in the site's folder, making the folders above it, never through a link. A file that is there is
     /// replaced only when `replace` is true (the person was asked); with `replace` false it is left as it is and this fails.
     /// The default says it can't be done here.

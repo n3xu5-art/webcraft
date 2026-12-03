@@ -183,7 +183,9 @@ fn a_folder_with_no_shared_word_never_touches_the_keychain() {
     assert!(matches!(connect(&other, Some(""), &store), Reply::Connected { host: HostRef::Folder { gate: false, .. }, .. }));
 
     assert!(matches!(perform(Request::Test { host: host.clone() }, &store, None), Reply::Tested(_)));
-    let Reply::Drafted(draft) = perform(Request::Draft { host: host.clone(), site: Box::new(site(Some(host.clone()))) }, &store, None) else {
+    let Reply::Drafted(draft) =
+        perform(Request::Draft { host: host.clone(), site: Box::new(site(Some(host.clone()))), assets: Vec::new() }, &store, None)
+    else {
         panic!("draft")
     };
     assert!(matches!(
@@ -217,7 +219,9 @@ fn a_folder_with_a_shared_word_does_use_the_keychain() {
     assert!(matches!(host, HostRef::Folder { gate: true, .. }), "{host:?}");
     assert_eq!(store.0.count(), 1);
     let before = store.1.load(Ordering::SeqCst);
-    let Reply::Drafted(_) = perform(Request::Draft { host: host.clone(), site: Box::new(site(Some(host.clone()))) }, &store, None) else {
+    let Reply::Drafted(_) =
+        perform(Request::Draft { host: host.clone(), site: Box::new(site(Some(host.clone()))), assets: Vec::new() }, &store, None)
+    else {
         panic!("draft")
     };
     assert!(store.1.load(Ordering::SeqCst) > before, "the draft asked the keychain for the word");
