@@ -25,6 +25,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-third-party-dialog", "egui id"),
     ("{} ({terms})", "format template of tr(…) words and the provider's address"),
     ("webcraft-widget-list", "egui id"),
+    ("webcraft-discard-dialog", "egui id"),
     ("webcraft-party-list", "egui id"),
     // Command ids (commands.rs).
     ("webcraft-simple", "egui id"),

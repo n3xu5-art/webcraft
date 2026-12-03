@@ -15,6 +15,7 @@ mod colours;
 mod columns;
 mod commands;
 mod control;
+mod discard;
 mod drawing;
 mod export_dialog;
 mod files;
