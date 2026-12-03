@@ -4475,6 +4475,43 @@ desktop is unchanged.
 The editor at phone width and by touch: which panels collapse, how the canvas takes a finger. Written in
 `docs/editor.md` before a brief.
 
+### WC-21: first run asks whether an AI agent may use WebCraft · any · brief (C, 2026-12-03) · issue #4
+
+**Why:** craft-libs' `AgentSettings::default()` has `allow_agent_control: true`, so today a fresh install lets
+any local agent connect until the person turns it off in Edit → Preferences → Agents. Asked on
+storytold/artcraft#2220: "on setup it asks which AI you want to use or none".
+1. WebCraft's own default becomes **off** (app policy, kept local; craft-libs' default is unchanged): a fresh
+   preferences file has `allow_agent_control: false`. An existing file keeps what it says.
+2. **First run** (no preferences file yet, or one without a new `agents_asked: true` flag in WebCraft's own
+   prefs, `apps/webcraft/src/prefs.rs`): a dialog over the empty editor, "Let AI agents use WebCraft?", with
+   *No* (default, focused) and *Yes, on this computer only*, and one line saying agents connect only from this
+   computer and can be changed in Preferences. The answer sets `allow_agent_control` through the same path
+   Preferences uses (`take_agent_settings_change`), and sets `agents_asked`.
+3. With No, nothing listens: `serve_agents` already starts and stops listening from the settings; check that
+   `webcraft-cli mcp` gets a plain refusal, not a hang.
+4. The web build (no agents there) never shows it.
+**Tests:** kittests: the dialog appears on a fresh start and not again; Enter takes No; Yes then No round-trips
+through Preferences; with No the control server isn't listening. Accessibility per AGENTS.md (dialog takes and
+returns focus, Esc is No). **Done when:** `just check` passes.
+
+### WC-19: a Files area for the site's own files and a host's · Sonnet (the host side reviewed by the strongest model) · brief (C, 2026-12-03) · issue #2
+
+**Why:** Dreamweaver's Files panel, asked for on artcraft#2220. Every host that holds files already speaks
+`webcraft_publish::store::Store` (`list`, `get`, `put`, `delete`, `exists`; folder, SFTP, WebDAV, S3, git).
+1. A **Files** area (`crates/ui`, beside Pages and Layers): two lists, *This site* (what an export would write,
+   from `webcraft_export`, plus the site file's `images/`) and *On the host* (the connected host's `list("")`,
+   read through the Publish area's existing connection and credentials, never a second way to sign in).
+2. Per file: **Get** (host → the site's folder, desktop only) and **Put** (site → host), one file at a time.
+   Before either writes, it says what would be replaced ("Replaces index.html on the host, changed …") and
+   asks. Nothing deletes on the host from here.
+3. The host side runs through the same worker thread and `Files::publish`-style request/answer the Publish
+   area uses, so the window never blocks; errors read as the Publish area's do.
+4. Not on the web build, and not for the n3xu5 host (its files are versions, not a folder).
+**Tests:** against the folder store and the existing stand-ins (as `crates/publish/tests` do): list both sides,
+put asks before replacing, get writes beside the site; a kittest drives the area by keyboard.
+**Done when:** `just check` passes; the real-window check (connect a folder host, put one file, see it listed)
+is in the PR.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
