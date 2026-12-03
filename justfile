@@ -1,9 +1,13 @@
-# The gate is `cargo xtask ci` (the Craft apps' convention); `just check` runs the same thing.
+# The gate is `cargo xtask ci` (the Craft apps' convention); `just check` runs the same thing, wasm32 check included.
 
 default: check
 
 check:
     cargo xtask ci
+
+# The core crates built for the browser (WC-18a1). `just check` runs it too, as a step of `cargo xtask ci`.
+check-wasm:
+    cargo xtask check-wasm
 
 # The Blueprint preset's demo fonts (OFL-1.1, from google/fonts at a pinned commit, each checked
 # against its git blob hash) into presets/blueprint/demo/fonts/, which is gitignored: font files

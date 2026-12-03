@@ -20,9 +20,10 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("ci") => ci(),
+        Some("check-wasm") => check_wasm(),
         Some("rate") => rate(&args.collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: cargo xtask ci | cargo xtask rate [--third-party] [id…]");
+            eprintln!("usage: cargo xtask ci | cargo xtask check-wasm | cargo xtask rate [--third-party] [id…]");
             ExitCode::from(2)
         }
     }
@@ -39,6 +40,10 @@ fn ci() -> ExitCode {
             eprintln!("xtask: FAIL");
             return ExitCode::FAILURE;
         }
+    }
+    if !wasm_ok() {
+        eprintln!("xtask: FAIL");
+        return ExitCode::FAILURE;
     }
     // The catalogue's records: no browser, so only what can be re-decided without one.
     eprintln!("xtask: catalogue records");
@@ -64,6 +69,31 @@ fn ci() -> ExitCode {
     eprintln!("xtask: {} catalogue record(s) match their entries", folders.len());
     eprintln!("xtask: PASS");
     ExitCode::SUCCESS
+}
+
+/// The crates the web build is made of (WC-18a1), checked for the browser's target. `webcraft-ui` is checked without its
+/// default features: `publish` (the keychain, `ureq` and `rustls`) and the desktop's other native parts don't come along.
+const WASM_CRATES: [&str; 8] = ["model", "style", "reflow", "edit", "preview", "export", "import", "ui"];
+
+fn wasm_ok() -> bool {
+    let mut args = vec!["check", "--target", "wasm32-unknown-unknown", "--locked"];
+    let packages: Vec<String> = WASM_CRATES.iter().map(|c| format!("webcraft-{c}")).collect();
+    for p in &packages {
+        args.extend(["-p", p]);
+    }
+    args.push("--no-default-features");
+    run(&args)
+}
+
+/// `cargo xtask check-wasm`: only the web build's check (needs `rustup target add wasm32-unknown-unknown`).
+fn check_wasm() -> ExitCode {
+    if wasm_ok() {
+        eprintln!("xtask: PASS");
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("xtask: FAIL (is the wasm32-unknown-unknown target installed?)");
+        ExitCode::FAILURE
+    }
 }
 
 /// The commit the run is made at, with `+dirty` when the tree has changes outside the catalogue.

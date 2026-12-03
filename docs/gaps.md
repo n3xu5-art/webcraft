@@ -4433,6 +4433,26 @@ First half of the web build (`docs/editor.md` §9; asked on artcraft#2220 for mo
 **Done when:** `just check` (with `check-wasm`) passes; the desktop app and every kittest unchanged.
 No new crates.
 
+**Step 1 result (2026-12-03, `cargo check --target wasm32-unknown-unknown --locked -p webcraft-<crate>`):**
+- `model`, `style`, `reflow`, `edit`, `preview`, `import`: build as they are. No blocker.
+- `export`: builds (`std::fs` compiles for wasm32 and only fails when called), but `write_to` (`lib.rs:319`) and the
+  `into` module (`into.rs`, symlink checks, `File::open`, `create_dir_all`) would fail at run time in a browser.
+  Blocker is semantic, not a build error: put them behind `cfg(not(target_arch = "wasm32"))`.
+- `ui`: does not build. The one build error is `webcraft-publish` (a dependency of `ui`: `app.rs`, `files.rs`,
+  `publish.rs`, `lib.rs`) pulling `ureq` -> `rustls` -> `ring 0.17` (its build script refuses wasm32-unknown-unknown),
+  and `getrandom 0.2` without its `js` feature. Neither can be fixed from here without a new crate or feature, so the
+  whole `publish` crate stays out of the web graph (step 3).
+- `craft-control` (`ui`'s agent tools and Preferences): builds for wasm32 (checked inside `ui` once `publish` was out), so it stays.
+- No `std::thread` or `std::process` use in these crates. `Instant::now` (`ui/src/publish.rs`) is inside the
+  publish module that leaves; `SystemTime::now` (`ui/src/third_party.rs:64`) panics at run time on wasm32 (compiles).
+
+**What was changed (WC-18a1):** `export`'s `write_to`, `write_target_to`, `write_styled_to`, `write_review_to` and `into`'s
+file-system functions (`plan`, `plan_project`, `plan_site`, `apply`, `read_manifest` and their helpers) are
+`#[cfg(not(target_arch = "wasm32"))]`; `ui` has a default-on `publish` feature (`webcraft-publish` optional), and without it
+`publish_off.rs` stands in for the Publish area ("Publishing isn't available here."); `cargo xtask ci` (so `just check`) and
+`just check-wasm` run the wasm32 check. Left for WC-18a2: `ui/src/third_party.rs` `today()` uses `SystemTime::now`, which
+panics in a browser (it needs the host's clock).
+
 ### WC-18a2: the web app on the host bridge · Sonnet (the bridge and packaging reviewed by the strongest model) · after WC-18a1
 
 `apps/webcraft-web`: eframe's web runner, the same `ui` as the desktop, `craft-web-host` (craft-libs, the

@@ -15,7 +15,8 @@ webcraft-import = { workspace = true }
 webcraft-style = { workspace = true }
 webcraft-preview = { workspace = true }
 webcraft-reflow = { workspace = true }
-webcraft-publish = { workspace = true }
+# Publishing (keychain, ureq, rustls) cannot be part of the web build (WC-18a1): the desktop app keeps it on.
+webcraft-publish = { workspace = true, optional = true }
 egui = { workspace = true }
 craft-menu = { workspace = true }
 craft-keymap = { workspace = true }
@@ -25,6 +26,11 @@ craft-control = { workspace = true }
 chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[features]
+default = ["publish"]
+# The Publish area and its agent tools; off for the web build.
+publish = ["dep:webcraft-publish"]
 
 [dev-dependencies]
 base64 = { workspace = true }
