@@ -73,6 +73,14 @@ pub struct OpenedSite {
     pub skipped: Vec<String>,
 }
 
+/// What the Files area knows of a file in the site's folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileInfo {
+    pub size: u64,
+    /// When it was last changed, as seconds since 1970, when the file system says.
+    pub modified: Option<i64>,
+}
+
 /// File actions that don't block: a request is made now and answered on a later frame, as
 /// `craft-dialogs` does.
 pub trait Files {
@@ -164,6 +172,26 @@ pub trait Files {
     /// (`webcraft_edit::guide::may_replace`). The default says it can't be done here.
     fn write_guide(&mut self, _site_file: &Path, _text: &str) -> Result<PathBuf, String> {
         Err(tr("Writing the guide isn't available here.").to_owned())
+    }
+    /// The pictures and other files under `images/` in the site's folder `dir` (relative paths with `/`, at most 2,000, links
+    /// left out), or why they can't be listed. A folder with no `images/` has none. The default says it can't be done here.
+    fn site_images(&mut self, _dir: &Path) -> Result<Vec<(String, FileInfo)>, String> {
+        Err(tr("Listing the site's folder isn't available here.").to_owned())
+    }
+    /// What is at `rel` (a relative path with `/`) in the site's folder, or `None` when nothing is. A link counts as a file that
+    /// is there, so it is never written over. The default says it can't be done here.
+    fn site_file_info(&mut self, _dir: &Path, _rel: &str) -> Result<Option<FileInfo>, String> {
+        Err(tr("Reading the site's folder isn't available here.").to_owned())
+    }
+    /// Reads a file under `images/` in the site's folder, at most 25 MB, never through a link. The default says it can't be done here.
+    fn site_file_read(&mut self, _dir: &Path, _rel: &str) -> Result<Vec<u8>, String> {
+        Err(tr("Reading the site's folder isn't available here.").to_owned())
+    }
+    /// Writes `bytes` at `rel` in the site's folder, making the folders above it, never through a link. A file that is there is
+    /// replaced only when `replace` is true (the person was asked); with `replace` false it is left as it is and this fails.
+    /// The default says it can't be done here.
+    fn site_file_write(&mut self, _dir: &Path, _rel: &str, _bytes: &[u8], _replace: bool) -> Result<(), String> {
+        Err(tr("Writing into the site's folder isn't available here.").to_owned())
     }
     /// Asks which folder to publish into (the folder host, WC-16d). Answered with [`Answer::Path`] or [`Answer::Cancelled`].
     /// `None` when the person can't be asked here.

@@ -12,13 +12,48 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
 use webcraft_publish::{Keychain, TokenStore};
-use webcraft_ui::{Answer, Ask, Choice, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr};
+use webcraft_ui::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
 
 /// The answer to messages that only tell something: nothing waits for them.
 const TOLD: Ask = Ask(0);
+
+/// The most files and the most folders deep the site's `images/` is read, so a hostile folder can't use all the memory.
+const MAX_IMAGE_FILES: usize = 2_000;
+const MAX_IMAGE_DEPTH: usize = 6;
+
+fn already_there() -> String {
+    tr("A file of that name is in the site's folder now, and you haven't been asked about replacing it. Refresh the list and choose Get again.")
+        .to_owned()
+}
+
+/// What a file system entry tells the Files area.
+fn info_of(meta: &fs::Metadata) -> FileInfo {
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).and_then(|d| i64::try_from(d.as_secs()).ok());
+    FileInfo { size: meta.len(), modified }
+}
+
+/// `rel` inside `dir`, when it is a plain relative path and none of the folders above it is a link; with `make` the folders that
+/// aren't there are made.
+fn site_path(dir: &Path, rel: &str, make: bool) -> Result<PathBuf, String> {
+    webcraft_publish::store::path_ok(rel).map_err(|e| e.sentence().to_owned())?;
+    let mut path = dir.to_owned();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        path.push(part);
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(tr("A folder on the way is a link or a file, so nothing is written there.").to_owned()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && make => fs::create_dir(&path).map_err(|e| e.to_string())?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(path.join(parts.last().copied().unwrap_or(""))),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    path.push(parts.last().copied().unwrap_or(""));
+    Ok(path)
+}
 
 /// The most a site file may be, so that a hostile or damaged file can't use all the memory.
 const MAX_SITE_BYTES: u64 = 64 * 1024 * 1024;
@@ -271,6 +306,77 @@ impl Files for Desktop {
         }
         craft_atomic::atomic_write(&target, text.as_bytes()).map_err(|e| e.to_string())?;
         Ok(target)
+    }
+
+    fn site_images(&mut self, dir: &Path) -> Result<Vec<(String, FileInfo)>, String> {
+        let images = dir.join("images");
+        match fs::symlink_metadata(&images) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(tr("“images” in the site's folder isn't a folder, so its pictures aren't listed.").to_owned()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.to_string()),
+        }
+        let mut found = Vec::new();
+        let mut pending = vec![(images, "images".to_owned(), 0usize)];
+        while let Some((folder, rel, depth)) = pending.pop() {
+            for entry in fs::read_dir(&folder).map_err(|e| e.to_string())?.flatten() {
+                // A link is never followed, and a name that isn't plain text can't be put on a host.
+                let (Ok(kind), Some(name)) = (entry.file_type(), entry.file_name().to_str().map(str::to_owned)) else { continue };
+                let rel = format!("{rel}/{name}");
+                if kind.is_dir() && depth < MAX_IMAGE_DEPTH {
+                    pending.push((entry.path(), rel, depth.saturating_add(1)));
+                } else if kind.is_file() && webcraft_publish::store::path_ok(&rel).is_ok() {
+                    if found.len() >= MAX_IMAGE_FILES {
+                        return Err(tr("The site's images folder has too many files to list.").to_owned());
+                    }
+                    if let Ok(meta) = entry.metadata() {
+                        found.push((rel, info_of(&meta)));
+                    }
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(found)
+    }
+
+    fn site_file_info(&mut self, dir: &Path, rel: &str) -> Result<Option<FileInfo>, String> {
+        let path = site_path(dir, rel, false)?;
+        match fs::symlink_metadata(&path) {
+            Ok(meta) => Ok(Some(info_of(&meta))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn site_file_read(&mut self, dir: &Path, rel: &str) -> Result<Vec<u8>, String> {
+        if !rel.starts_with("images/") {
+            return Err(tr("Only files in the site's images folder are read from there.").to_owned());
+        }
+        let path = site_path(dir, rel, false)?;
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_file() && meta.len() <= webcraft_publish::store::MAX_FILE_BYTES => {}
+            Ok(meta) if meta.is_file() => return Err(tr("That file is too big to put on a host (25 MB at most).").to_owned()),
+            Ok(_) => return Err(tr("That isn't a plain file, so it is left alone.").to_owned()),
+            Err(e) => return Err(e.to_string()),
+        }
+        fs::read(&path).map_err(|e| e.to_string())
+    }
+
+    /// Writes into the site's folder through a temporary file and a rename, never through a link, and over a file that is there
+    /// only when `replace` is true (a file that is there while it is false, or that turns up meanwhile, is left as it is).
+    fn site_file_write(&mut self, dir: &Path, rel: &str, bytes: &[u8], replace: bool) -> Result<(), String> {
+        let path = site_path(dir, rel, true)?;
+        let existing = fs::symlink_metadata(&path);
+        match (&existing, replace) {
+            (Ok(meta), true) if meta.is_file() => craft_atomic::atomic_write(&path, bytes).map_err(|e| e.to_string()),
+            (Ok(_), true) => Err(tr("That isn't a plain file, so it is left alone.").to_owned()),
+            (Ok(_), false) => Err(already_there()),
+            (Err(e), _) if e.kind() == std::io::ErrorKind::NotFound => match craft_atomic::write_new(&path, bytes) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(already_there()),
+                other => other.map_err(|e| e.to_string()),
+            },
+            (Err(e), _) => Err(e.to_string()),
+        }
     }
 
     fn host_folder(&mut self) -> Option<Ask> {
@@ -608,6 +714,47 @@ mod tests {
         assert_eq!(answers[0].0, ask);
         assert!(matches!(answers[0].1, PublishReply::Connected { .. }));
         assert_eq!(store.count(), 1, "the shared word went to the keychain it was given");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_sites_folder_is_listed_read_and_written_only_as_asked_and_never_through_a_link() {
+        let dir = std::env::temp_dir().join(format!("webcraft-desktop-files-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir_all(dir.join("images/gallery")).is_ok());
+        let mut files = desktop();
+        assert!(fs::write(dir.join("images/b.png"), [1, 2, 3]).is_ok());
+        assert!(fs::write(dir.join("images/gallery/a.jpg"), [4]).is_ok());
+        let listed = files.site_images(&dir).unwrap_or_default();
+        assert_eq!(listed.iter().map(|(p, i)| (p.as_str(), i.size)).collect::<Vec<_>>(), [("images/b.png", 3), ("images/gallery/a.jpg", 1)]);
+        assert_eq!(files.site_file_read(&dir, "images/b.png").ok(), Some(vec![1, 2, 3]));
+        assert!(files.site_file_read(&dir, "style.css").is_err(), "only the images folder is read");
+
+        // Nothing is replaced unless asked, and what is asked for is replaced whole.
+        assert_eq!(files.site_file_info(&dir, "about.html"), Ok(None));
+        assert!(files.site_file_write(&dir, "pages/about.html", b"one", false).is_ok());
+        assert_eq!(fs::read(dir.join("pages/about.html")).ok(), Some(b"one".to_vec()));
+        assert!(files.site_file_write(&dir, "pages/about.html", b"two", false).is_err());
+        assert_eq!(fs::read(dir.join("pages/about.html")).ok(), Some(b"one".to_vec()));
+        assert!(files.site_file_write(&dir, "pages/about.html", b"two", true).is_ok());
+        assert_eq!(fs::read(dir.join("pages/about.html")).ok(), Some(b"two".to_vec()));
+        assert_eq!(files.site_file_info(&dir, "pages/about.html").ok().flatten().map(|i| i.size), Some(3));
+
+        // Hostile names and links are refused.
+        for bad in ["../x", "/etc/x", "a//b", "a\\b", ""] {
+            assert!(files.site_file_write(&dir, bad, b"x", true).is_err(), "{bad:?}");
+        }
+        #[cfg(unix)]
+        {
+            let outside = dir.join("outside");
+            assert!(fs::create_dir_all(&outside).is_ok());
+            assert!(std::os::unix::fs::symlink(&outside, dir.join("linked")).is_ok());
+            assert!(std::os::unix::fs::symlink(dir.join("pages/about.html"), dir.join("alias.html")).is_ok());
+            assert!(files.site_file_write(&dir, "linked/x.html", b"x", false).is_err(), "a folder that is a link is not written through");
+            assert!(!outside.join("x.html").exists());
+            assert!(files.site_file_write(&dir, "alias.html", b"x", true).is_err(), "a link is not written over");
+            assert_eq!(fs::read(dir.join("pages/about.html")).ok(), Some(b"two".to_vec()));
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

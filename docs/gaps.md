@@ -4527,6 +4527,15 @@ put asks before replacing, get writes beside the site; a kittest drives the area
 **Done when:** `just check` passes; the real-window check (connect a folder host, put one file, see it listed)
 is in the PR.
 
+**Built (branch `wc-19-files`):** View, Files (no shortcut; hidden in simple mode and absent from the web build, where it says so). The area
+works on the host's *live site*: the files under `live/`, or the folder itself when the live site is at the top, with the marker and
+`_webcraft/` never listed or touched. This is a choice the brief left open (it says `list("")`): a file put at the base of a host that keeps
+its live site under `live/` would not be on the website. Get and Put always ask, and say whether the file replaces one; a Put's request
+carries `replace` only when the person confirmed it, and the host side refuses to write over a file it finds that the person wasn't asked about.
+`Request::HostFiles`, `HostGet` and `HostPut` run on the Publish area's worker thread. n3xu5, Cloudflare and Netlify say they hold no files.
+**Known limit, shown in the area:** a host that keeps its live site under `live/` replaces everything in it on the next "make live", so a file
+put by hand there (a picture, since a draft carries no `images/`) is removed by it; with the live site at the top, WebCraft only removes what it wrote.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
