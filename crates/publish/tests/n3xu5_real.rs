@@ -27,7 +27,7 @@ fn a_local_n3xu5d_takes_a_draft_and_is_only_asked_to_make_it_live() {
     assert!(api.starts_with("http://127.0.0.1:") && !api.contains("n3xu5.art"), "only a local n3xu5d: {api}");
     let site: u64 = env("N3XU5_LOCAL_SITE").parse().expect("a site number");
     let token = Secret::new(env("N3XU5_LOCAL_TOKEN"));
-    let host = HostRef::N3xu5 { id: "real-check".into(), issuer: api.clone(), api: api.clone(), site, name: String::new() };
+    let host = HostRef::N3xu5 { id: "real-check".into(), issuer: api.clone(), api: api.clone(), site, name: String::new(), public: None };
     let mut n = n3xu5::open(&host, token).expect("open");
     let said = n.test().expect("test");
     eprintln!("{said}");

@@ -345,7 +345,7 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                         secrets::require(store)?;
                     }
                     let id = secrets::new_host_id()?;
-                    let host = HostRef::Folder { id: id.clone(), path: path.clone(), gate: gate.is_some(), live_at_top };
+                    let host = HostRef::Folder { id: id.clone(), path: path.clone(), gate: gate.is_some(), live_at_top, public: None };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     // The person chose this folder: it is marked as this host's, and only then written to.
                     files_host(&host, store, true, None)?;
@@ -359,7 +359,16 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                 }
                 Setup::Sftp { host: server, user, port, path, gate, live_at_top } => {
                     let gate = gate.filter(|g| !g.is_empty());
-                    let host = HostRef::Sftp { id: secrets::new_host_id()?, host: server, user, port, path, gate: gate.is_some(), live_at_top };
+                    let host = HostRef::Sftp {
+                        id: secrets::new_host_id()?,
+                        host: server,
+                        user,
+                        port,
+                        path,
+                        gate: gate.is_some(),
+                        live_at_top,
+                        public: None,
+                    };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     if let Some(gate) = gate {
                         secrets::put(store, &host, secrets::GATE, &gate)?;
@@ -370,7 +379,7 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                 Setup::WebDav { url, user, password, gate, live_at_top } => {
                     let gate = gate.filter(|g| !g.is_empty());
                     let password = password.filter(|p| !p.is_empty());
-                    let host = HostRef::WebDav { id: secrets::new_host_id()?, url, user, gate: gate.is_some(), live_at_top };
+                    let host = HostRef::WebDav { id: secrets::new_host_id()?, url, user, gate: gate.is_some(), live_at_top, public: None };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     keep(store, &host, &[(secrets::PASSWORD, password.as_ref()), (secrets::GATE, gate.as_ref())])?;
                     claim_kept(&host, store)?;
@@ -378,27 +387,37 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                 }
                 Setup::GitHub { owner, repo, branch, folder, token, gate } => {
                     let gate = gate.filter(|g| !g.is_empty());
-                    let host = HostRef::GitHub { id: secrets::new_host_id()?, owner, repo, branch, folder, gate: gate.is_some() };
+                    let host = HostRef::GitHub { id: secrets::new_host_id()?, owner, repo, branch, folder, gate: gate.is_some(), public: None };
                     kept_token(store, &host, token, gate.as_ref())?;
                     host
                 }
                 Setup::Forgejo { base, owner, repo, branch, folder, token, gate } => {
                     let gate = gate.filter(|g| !g.is_empty());
-                    let host = HostRef::Forgejo { id: secrets::new_host_id()?, base, owner, repo, branch, folder, gate: gate.is_some() };
+                    let host =
+                        HostRef::Forgejo { id: secrets::new_host_id()?, base, owner, repo, branch, folder, gate: gate.is_some(), public: None };
                     kept_token(store, &host, token, gate.as_ref())?;
                     host
                 }
                 Setup::Netlify { site, token, gate } => {
                     let gate = gate.filter(|g| !g.is_empty());
-                    let host = HostRef::Netlify { id: secrets::new_host_id()?, site, gate: gate.is_some() };
+                    let host = HostRef::Netlify { id: secrets::new_host_id()?, site, gate: gate.is_some(), public: None };
                     kept_token(store, &host, token, gate.as_ref())?;
                     host
                 }
                 Setup::N3xu5 { issuer, api } => connect_n3xu5(store, &issuer, &api, endpoints.as_ref())?,
                 Setup::S3 { endpoint, region, bucket, prefix, path_style, key_id, secret, gate, live_at_top } => {
                     let gate = gate.filter(|g| !g.is_empty());
-                    let host =
-                        HostRef::S3 { id: secrets::new_host_id()?, endpoint, region, bucket, prefix, path_style, gate: gate.is_some(), live_at_top };
+                    let host = HostRef::S3 {
+                        id: secrets::new_host_id()?,
+                        endpoint,
+                        region,
+                        bucket,
+                        prefix,
+                        path_style,
+                        gate: gate.is_some(),
+                        live_at_top,
+                        public: None,
+                    };
                     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
                     keep(
                         store,
@@ -409,8 +428,21 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
                     host
                 }
             };
-            match open(&host, store, endpoints).and_then(|mut h| h.test()) {
-                Ok(said) => Reply::Connected { host, said },
+            // The check also asks the provider where people see the site (Netlify, n3xu5, Cloudflare); a git host's pages address is
+            // worked out from its settings. A folder, SFTP, WebDAV or S3 host can't know: the person types it, or it stays empty.
+            let checked = open(&host, store, endpoints).and_then(|mut h| {
+                let said = h.test()?;
+                Ok((said, h.public_address()))
+            });
+            match checked {
+                Ok((said, found)) => {
+                    let mut host = host;
+                    if host.public().is_none() {
+                        let known = found.filter(|a| webcraft_model::public_address_ok(a)).or_else(|| host.derived_public());
+                        host.set_public(known);
+                    }
+                    Reply::Connected { host, said }
+                }
                 Err(e) => {
                     let _ = secrets::forget(store, &host);
                     return Err(e);
@@ -475,7 +507,7 @@ fn browser_of(endpoints: Option<&cloudflare::Endpoints>) -> Box<crate::oidc::Ope
 fn connect_n3xu5(store: &dyn TokenStore, issuer: &str, api: &str, endpoints: Option<&cloudflare::Endpoints>) -> Result<HostRef, PublishError> {
     let (issuer, api) = (issuer.trim().trim_end_matches('/').to_owned(), api.trim().trim_end_matches('/').to_owned());
     // The addresses are checked before the person is sent anywhere.
-    let probe = HostRef::N3xu5 { id: "probe".to_owned(), issuer: issuer.clone(), api: api.clone(), site: 1, name: String::new() };
+    let probe = HostRef::N3xu5 { id: "probe".to_owned(), issuer: issuer.clone(), api: api.clone(), site: 1, name: String::new(), public: None };
     webcraft_model::host_ref_ok(&probe).map_err(|e| PublishError::new(e.to_string()))?;
     secrets::require(store)?;
     let wait = endpoints.and_then(cloudflare::Endpoints::sign_in_wait).unwrap_or(oidc::WAIT);
@@ -483,7 +515,7 @@ fn connect_n3xu5(store: &dyn TokenStore, issuer: &str, api: &str, endpoints: Opt
     let Some(site) = oidc::site_of(&signed.scope) else {
         return Err(PublishError::new("n3xu5 signed you in but didn't say which site you chose. Sign in again and choose one on n3xu5's page."));
     };
-    let mut host = HostRef::N3xu5 { id: secrets::new_host_id()?, issuer, api, site, name: String::new() };
+    let mut host = HostRef::N3xu5 { id: secrets::new_host_id()?, issuer, api, site, name: String::new(), public: None };
     // The name is read once, with the token in hand, so the site file can say which site this is.
     let name = n3xu5::open(&host, signed.token.clone())?.info()?.name;
     if let HostRef::N3xu5 { name: kept, .. } = &mut host {

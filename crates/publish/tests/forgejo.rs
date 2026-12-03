@@ -24,6 +24,7 @@ fn host_ref(server: &Server, folder: &str) -> HostRef {
         branch: "main".into(),
         folder: folder.into(),
         gate: false,
+        public: None,
     }
 }
 
@@ -243,6 +244,7 @@ fn a_server_address_with_http_is_only_for_this_computer() {
             branch: "main".into(),
             folder: String::new(),
             gate: false,
+            public: None,
         };
         assert!(fj::open(&h, Secret::new(TOKEN)).is_err(), "{base}");
     }
@@ -270,6 +272,7 @@ fn a_real_throwaway_repository() {
         branch: std::env::var("WEBCRAFT_TEST_FORGEJO_BRANCH").unwrap_or_else(|_| "main".into()),
         folder: format!("webcraft-test-{}", std::process::id()),
         gate: false,
+        public: None,
     };
     let mut host = FilesHost::open_lazily(fj::open(&host, Secret::new(token)).expect("settings"), Layout::for_remote(true), "h1").expect("host");
     assert!(host.test().expect("test").contains("can be read and written"));

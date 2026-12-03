@@ -344,6 +344,13 @@
             },
             "provider": {
               "const": "folder"
+            },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
             }
           },
           "required": [
@@ -389,6 +396,13 @@
             "provider": {
               "const": "sftp"
             },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
+            },
             "user": {
               "description": "The user name: letters, digits, . - and _, not starting with -.",
               "type": "string"
@@ -423,6 +437,13 @@
             },
             "provider": {
               "const": "webdav"
+            },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
             },
             "url": {
               "description": "The folder's address: https://, or http:// only to this computer. No user name, spaces, ? or #.",
@@ -478,6 +499,13 @@
             "provider": {
               "const": "s3"
             },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
+            },
             "region": {
               "description": "1 to 64 characters of a-z, 0-9 and -.",
               "type": "string"
@@ -521,6 +549,13 @@
             },
             "provider": {
               "const": "github"
+            },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
             },
             "repo": {
               "description": "The repository's name: 1 to 100 characters of letters, digits, - . and _.",
@@ -570,6 +605,13 @@
             "provider": {
               "const": "forgejo"
             },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
+            },
             "repo": {
               "description": "The repository's name: 1 to 100 characters of letters, digits, - . and _.",
               "type": "string"
@@ -602,6 +644,13 @@
             },
             "provider": {
               "const": "netlify"
+            },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
             },
             "site": {
               "description": "The Netlify site's id or name: letters, digits, - and ., at most 253, not starting with - or ..",
@@ -641,6 +690,13 @@
             "provider": {
               "const": "n3xu5"
             },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
+            },
             "site": {
               "description": "n3xu5's number for the site.",
               "maximum": 9007199254740991,
@@ -674,6 +730,13 @@
             },
             "provider": {
               "const": "cloudflare"
+            },
+            "public": {
+              "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings).",
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https?://[^@?#\\s\\\\]+$",
+              "type": "string"
             },
             "worker": {
               "description": "The Worker's name: 1 to 63 characters of a-z, 0-9 and -, not starting or ending with -.",

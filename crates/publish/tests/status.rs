@@ -23,7 +23,7 @@ fn site(name: &str) -> Site {
 }
 
 fn folder() -> HostRef {
-    HostRef::Folder { id: "h1".into(), path: "/unused".into(), gate: false, live_at_top: false }
+    HostRef::Folder { id: "h1".into(), path: "/unused".into(), gate: false, live_at_top: false, public: None }
 }
 
 fn status_of(store: &MemoryStore, n: u32) -> String {
@@ -85,15 +85,28 @@ fn a_site_name_is_escaped_on_the_page() {
 fn all_hosts() -> Vec<(&'static str, HostRef)> {
     let id = || "h".to_owned();
     vec![
-        ("folder", HostRef::Folder { id: id(), path: "/x".into(), gate: false, live_at_top: false }),
+        ("folder", HostRef::Folder { id: id(), path: "/x".into(), gate: false, live_at_top: false, public: None }),
         (
             "sftp",
-            HostRef::Sftp { id: id(), host: "h.example".into(), user: "u".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
+            HostRef::Sftp {
+                id: id(),
+                host: "h.example".into(),
+                user: "u".into(),
+                port: 22,
+                path: String::new(),
+                gate: false,
+                live_at_top: false,
+                public: None,
+            },
         ),
-        ("webdav", HostRef::WebDav { id: id(), url: "https://dav.example/".into(), user: String::new(), gate: false, live_at_top: false }),
+        (
+            "webdav",
+            HostRef::WebDav { id: id(), url: "https://dav.example/".into(), user: String::new(), gate: false, live_at_top: false, public: None },
+        ),
         (
             "s3",
             HostRef::S3 {
+                public: None,
                 id: id(),
                 endpoint: "https://s3.example".into(),
                 region: "r".into(),
@@ -104,10 +117,22 @@ fn all_hosts() -> Vec<(&'static str, HostRef)> {
                 live_at_top: false,
             },
         ),
-        ("github", HostRef::GitHub { id: id(), owner: "o".into(), repo: "r".into(), branch: "gh-pages".into(), folder: String::new(), gate: false }),
+        (
+            "github",
+            HostRef::GitHub {
+                id: id(),
+                owner: "o".into(),
+                repo: "r".into(),
+                branch: "gh-pages".into(),
+                folder: String::new(),
+                gate: false,
+                public: None,
+            },
+        ),
         (
             "forgejo",
             HostRef::Forgejo {
+                public: None,
                 id: id(),
                 base: "https://codeberg.org".into(),
                 owner: "o".into(),
@@ -117,11 +142,18 @@ fn all_hosts() -> Vec<(&'static str, HostRef)> {
                 gate: false,
             },
         ),
-        ("netlify", HostRef::Netlify { id: id(), site: "s".into(), gate: false }),
-        ("cloudflare", HostRef::Cloudflare { id: id(), account: "a".into(), worker: "w".into() }),
+        ("netlify", HostRef::Netlify { id: id(), site: "s".into(), gate: false, public: None }),
+        ("cloudflare", HostRef::Cloudflare { id: id(), account: "a".into(), worker: "w".into(), public: None }),
         (
             "n3xu5",
-            HostRef::N3xu5 { id: id(), issuer: "https://sso.example".into(), api: "https://n3.example".into(), site: 7, name: "Chair Co.".into() },
+            HostRef::N3xu5 {
+                id: id(),
+                issuer: "https://sso.example".into(),
+                api: "https://n3.example".into(),
+                site: 7,
+                name: "Chair Co.".into(),
+                public: None,
+            },
         ),
     ]
 }

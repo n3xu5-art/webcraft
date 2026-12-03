@@ -26,6 +26,8 @@ fn a_github_branch_is_connected_with_its_token_in_the_keychain_and_no_commit() {
     let HostRef::GitHub { id, folder, gate, .. } = &host else { panic!("a github host") };
     assert_eq!((folder.as_str(), *gate), ("docs", false));
     assert_eq!(repo.lock().expect("lock").commits.len(), 1, "connecting commits nothing");
+    // GitHub Pages' address is worked out from the settings and kept.
+    assert_eq!(host.public(), Some("https://doug.github.io/site/"));
     assert!(server.seen().iter().all(|r| r.method == "GET"));
     // The keychain has the token under the host's handle, and the site file's text has no token.
     use webcraft_publish::TokenStore as _;
@@ -88,13 +90,15 @@ fn a_forgejo_branch_and_a_shared_word_are_kept_under_the_providers_handles() {
     assert!(said.contains("can be read and written"), "{said}");
     assert_eq!(secrets::kept(&host), ["token", "gate"]);
     assert_eq!(keychain.count(), 2);
+    // A server that isn't one whose pages address is known (Codeberg) has none to report: the person types it.
+    assert_eq!(host.public(), None);
     assert!(matches!(perform(Request::Disconnect { host }, &keychain, None), Reply::Disconnected));
     assert_eq!(keychain.count(), 0);
 }
 
 #[test]
 fn what_each_new_kind_keeps() {
-    let nl = HostRef::Netlify { id: "n1".into(), site: "chair-co".into(), gate: true };
+    let nl = HostRef::Netlify { id: "n1".into(), site: "chair-co".into(), gate: true, public: None };
     assert_eq!(secrets::kept(&nl), ["token", "gate"]);
     assert_eq!(secrets::handle(&nl, "token"), "webcraft-host:n1:netlify:token");
     let fj = HostRef::Forgejo {
@@ -105,6 +109,7 @@ fn what_each_new_kind_keeps() {
         branch: "pages".into(),
         folder: String::new(),
         gate: false,
+        public: None,
     };
     assert_eq!(secrets::kept(&fj), ["token"]);
     assert!(!webcraft_publish::capabilities_of(&nl).notes);

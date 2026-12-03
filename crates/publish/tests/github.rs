@@ -17,7 +17,15 @@ use webcraft_publish::store::Store;
 use webcraft_publish::{Approve, DraftBuild, Host, OutFile, Secret};
 
 fn host_ref(folder: &str) -> HostRef {
-    HostRef::GitHub { id: "h1".into(), owner: "doug".into(), repo: "site".into(), branch: "main".into(), folder: folder.into(), gate: false }
+    HostRef::GitHub {
+        id: "h1".into(),
+        owner: "doug".into(),
+        repo: "site".into(),
+        branch: "main".into(),
+        folder: folder.into(),
+        gate: false,
+        public: None,
+    }
 }
 
 fn store(server: &Server, folder: &str) -> GitStore<GitHub> {
@@ -387,6 +395,7 @@ fn a_real_throwaway_repository() {
         branch: std::env::var("WEBCRAFT_TEST_GITHUB_BRANCH").unwrap_or_else(|_| "main".into()),
         folder: format!("webcraft-test-{}", std::process::id()),
         gate: false,
+        public: None,
     };
     let store = gh::open(&host, Secret::new(token), None).expect("settings");
     let mut host = FilesHost::open_lazily(store, Layout::for_remote(true), "h1").expect("host");

@@ -1596,3 +1596,72 @@ WC-13b1: §18.1 and §18.2 in `crates/model` (types, load checks, a version bump
 collections, fields, flows and nodes in `crates/edit`, and the exports of §18.5 in `crates/export`. No editor
 UI yet: agents and the CLI drive it. WC-13b2: a minimal Backend area listing collections and flows as text
 (both views come in WC-13d). WC-13c: `serve`.
+
+## 19. The node and block editor (WC-13d, designed 2026-12-03 by C)
+
+One Backend area with two views of the same flow (§17.1, §18.2). Both views are drawn by egui, both are
+fully usable by keyboard and by screen reader (AGENTS.md Accessibility: nothing is drag-only), and both
+edit through the commands of §18 (WC-13b1), so every change is one undo step and an agent can do the same.
+
+### 19.1 The area
+
+The Backend area (a region like Pages and Layers, toggled from View) has three parts:
+- **a list** of collections and flows on the left (a tree: Collections › fields; Flows › nodes), the way
+  Layers lists elements: arrows move, Enter opens, F2 renames, Delete removes (refused while used);
+- **the view** in the middle, switched with **Tab-able toggle buttons "Blocks" and "Nodes"** (and Ctrl+1 /
+  Ctrl+2), remembered per flow;
+- **the inspector** on the right for the selected node, collection or field: its kind and settings as
+  ordinary controls (the same fields Properties uses for elements).
+
+### 19.2 The block view (Scratch-like)
+
+- The flow reads top to bottom from its **trigger hat** ("When the contact form is sent"). Each node is a
+  block in its `next` order; `If` and `ForEach` are C-shaped with their branches inside.
+- A node's data inputs are **slots** inside the block: a literal shows as a small field; a wired input shows the
+  source as a nested **reporter** (a rounded block), the way Scratch nests reporters. A reporter used by more
+  than one block shows in each place as a link to its one node (one node, several uses).
+- **Palette** on the left of the view: the node library grouped (Data, Logic, Respond, Notify), each a block
+  to drag in, or to place by keyboard (§19.4). Sockets are coloured by kind (§19.5); a slot only accepts a
+  reporter whose kind fits (`assignable`), and the palette greys out what can't go where the caret is.
+
+### 19.3 The node view (Blender-like)
+
+- Every node is a box: title (kind and name), **input sockets on the left, output sockets on the right**, and a
+  **control strip** on top (in) and bottom (out, one per exit: `next`, `then`/`else`, `each`/`done`).
+- **Data wires** are curves from an output to an input, coloured by kind; **control wires** are straight,
+  neutral, and drawn behind. A wire can only be dropped on a socket whose kind fits; while dragging, fitting
+  sockets glow and the rest dim.
+- Layout is **saved per flow** (node positions are view data in the site file, not part of the backend
+  model, so a flow edited in the block view or by an agent gets positions laid out automatically:
+  left-to-right by `next` depth, data sources to the left of their users). Pan with Space+drag or the
+  scroll wheel, zoom with Ctrl+wheel or Ctrl+=/−, fit with F.
+- **Frames**: select nodes and press Ctrl+G to collapse them into a subgraph node (§17.3); Tab enters it,
+  Shift+Tab leaves.
+
+### 19.4 Keyboard and screen readers (both views)
+
+- **Focus moves along the graph, not the screen**: in the block view, Up/Down move through the stack and
+  into/out of C-blocks, Right moves into a block's slots and Left back out. In the node view, arrows move
+  between nodes by `next` (Down/Up) and by data (Left to a source, Right to a user); Tab moves through a
+  node's sockets.
+- **Wiring by keyboard**: on a socket, Enter starts a wire; arrows (or typing a name) move through the sockets
+  that fit, listed in the status line ("3 places this fits: Store › email, Notify › reply-to, …"); Enter
+  connects, Esc cancels. The same in the block view, where Enter on a slot offers the fitting reporters.
+- **Placing by keyboard**: Insert (or `/`) opens the palette as a search list at the focused place;
+  Enter places the chosen node there (after the focused block, or wired to the focused socket).
+- **Every node and socket is an accessibility node** with a role (group for a node, button for a socket)
+  and a name that says what it is and what it's wired to ("Store into messages: email, from Validate's
+  email"); changes are announced through the status line's live region. A kittest drives each path.
+
+### 19.5 Kinds as colours and shapes
+
+Each field kind (§18.1) has one colour and one socket shape (circle text, diamond number, square yes/no,
+hexagon date, rounded rect reference, double for lists), so kind is never shown by colour alone (AGENTS.md
+Accessibility rule 5). The same colour and shape mark the kind in the block view's slots.
+
+### 19.6 Briefs, in order
+
+- **WC-13b2**: the Backend area's list and inspector (§19.1), no view yet. Thin, and useful on its own.
+- **WC-13d1**: the block view (§19.2, §19.4 for blocks).
+- **WC-13d2**: the node view (§19.3, §19.4 for nodes), with saved positions and automatic layout.
+- **WC-13d3**: frames and subgraphs.

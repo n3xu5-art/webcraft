@@ -116,11 +116,11 @@ fn producing_the_text_does_not_mark_the_document_saved() {
 fn a_host_is_set_checked_saved_and_left_alone_by_undo() {
     use webcraft_model::HostRef;
     let mut doc = Document::new(site());
-    let host = HostRef::Folder { id: "chairs".into(), path: "/tmp/chairs".into(), gate: false, live_at_top: false };
+    let host = HostRef::Folder { id: "chairs".into(), path: "/tmp/chairs".into(), gate: false, live_at_top: false, public: None };
     doc.set_host(Some(host.clone())).unwrap();
     assert!(doc.is_dirty());
     assert_eq!(Document::open_json(&doc.to_json().unwrap()).unwrap().site().host, Some(host.clone()));
-    assert!(doc.set_host(Some(HostRef::Folder { id: "BAD".into(), path: "/x".into(), gate: false, live_at_top: false })).is_err());
+    assert!(doc.set_host(Some(HostRef::Folder { id: "BAD".into(), path: "/x".into(), gate: false, live_at_top: false, public: None })).is_err());
     assert_eq!(doc.site().host, Some(host.clone()));
     // An edit, then undo and redo: the host stays connected.
     doc.apply(Command::EditSite { name: "Other".into(), lang: "en".into() }).unwrap();

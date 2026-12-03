@@ -4615,6 +4615,28 @@ that arrive later (they need the page to change after the draft is made: WC-22b'
 changing page), the gate's shared word on this page (the page holds only plain facts the client already knows), the Status
 tab for the designer (WC-22b), and the operator's machine-readable status. **Done when:** `just check` passes.
 
+### WC-23b: moving elements on the canvas · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §16.1 and §17.1 (the feel of an image editor), `docs/editor.md` §3. Moving is reordering in the
+flow (§2-§3): no absolute positions, no new styles, and no change to `crates/edit` or the model (`Move` expresses
+every move here).
+1. **Drag.** Press on the selected element (or on what is inside it, but not inside a drawing, whose boxes are drawn and dragged as WC-07k does) and drag. Where it would land is found from the preview's `Placed`
+   boxes and shown: a **drop line** between siblings (horizontal in a column, vertical where siblings sit side by
+   side), and an outline round the **container** it would go into (an empty container shows the outline alone).
+   The deepest box under the pointer that may hold the element (not too near its edge, which means "beside it") takes
+   it; otherwise the box around it, at last the page. Only places the content rules (WC-10) allow are offered. Release
+   sends one `Move`: one undo step. **Esc** while dragging cancels (the selection stays). A drag shorter than 8 CSS px
+   is a click. A drag of a drawn box stays the drawing's (WC-07k).
+2. **Keyboard, the same moves (house rule: nothing is drag-only).** With an element selected on the canvas,
+   **Alt+Up/Down** moves it before/after its previous/next sibling, **Alt+Left** out of its container (after the
+   container), **Alt+Right** into the previous sibling as its last child, if that may hold it. These are the layer
+   tree's moves (one function, `shift_command`). A refused move says why in the status line, a polite live region.
+3. The canvas lays out again and keeps the element selected; the layer tree follows.
+**Tests:** kittests for every keyboard move and each refusal, a drag simulated with pointer events (into a
+container, below a sibling), Esc cancelling, a too-short drag being a click, a drop nothing takes, one undo step;
+unit tests for where the line goes. **Not:** sizes and spacing handles (WC-23c), insert by placing (WC-23d).
+**Done when:** `just check` passes and the PR says how it was tried in the real window.
+
 ### WC-22b: the Status tab · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
 
 `docs/design.md` §16.3 and §17.4; GitHub issue #26. The designer's view of the live site: a **Status** tab in
@@ -4641,6 +4663,21 @@ client's status page (WC-22c); anything that tracks visitors; the rating of live
 the tab by keyboard against a local server (copied from `crates/check`'s tests): nothing live, a good site, a
 broken link, a page that fails, the Check now button off while a check runs. **Done when:** `just check`
 passes.
+
+### WC-22b2: each host knows its public address · Sonnet · brief (C, 2026-12-03)
+
+Follow-up to WC-22b: the Status tab knew a live address only for GitHub Pages. **The model:** `HostRef` gains an optional
+`public` (an `https://` or `http://` address, checked by `webcraft_model::public_address_ok` and by `host_ref_ok`: no user
+name or password, no spaces, `?` or `#`); a file without it opens unchanged and one with none writes none, so no version
+bump. `HostRef::public_address()` is the stored address, else what the settings alone give (a GitHub Pages branch, a
+Codeberg pages branch). **Where the provider knows it, Connect fills it in and shows it, read-only unless the person
+chooses "Use another address":** GitHub and Forgejo pages from the settings (as before), Netlify from the site record the
+deploy API already returns (`ssl_url`, else `url`), n3xu5 from the member site's address n3xu5 reports, Cloudflare as the
+Worker's `workers.dev` address (all the token can know; a custom domain is typed). **Where it can't (folder, SFTP, WebDAV,
+S3):** Connect has an optional **Public address** field and a sentence saying what it is for. **Status** uses it and the
+hidden `set_live_address` hook is gone. **Editing later:** Publish area, **Host details…**, the same field. **No new
+crates.** **Tests:** each provider's address source, the validation, an old file, the Status tab checking an address typed
+in the host details. **Done when:** `just check` passes.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
