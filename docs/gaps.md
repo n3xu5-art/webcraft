@@ -4417,6 +4417,44 @@ Six comments after ours of 11-18; no maintainer reply yet. What was asked, and w
 - **Noted, not taken:** links to listmonk and two other SaaS alternatives (outside WebCraft); Servo, as an engine
   for the preview, is worth a look once WC-20 is designed.
 
+### WC-18a1: the core crates build for the browser · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+First half of the web build (`docs/editor.md` §9; asked on artcraft#2220 for mobile and live-site editing).
+**Goal:** `cargo check --target wasm32-unknown-unknown` passes for `webcraft-model`, `-style`, `-reflow`,
+`-edit`, `-preview`, `-export`, `-import` and `-ui`, with behaviour on the desktop unchanged.
+1. Run the check crate by crate and list each blocker (file system, threads, processes, a dependency
+   that doesn't build for wasm32) in this section before changing anything.
+2. Move file-system work behind what already exists: `ui` goes through its `Files` trait
+   (`crates/ui/src/files.rs`); `export`'s `write_to`/`into` (`std::fs`, `lib.rs:319`) stay, behind
+   `#[cfg(not(target_arch = "wasm32"))]`, with the in-memory `Vec<File>` API as the one both use.
+3. Crates that can't come (`publish`: keychain and `ureq`; `mcp`: `craft-control`) stay out of the web
+   graph: `ui` takes them through features the desktop app turns on, default on, so nothing changes there.
+4. `just check` gains `check-wasm` running step 1's command, so the web build can't silently break.
+**Done when:** `just check` (with `check-wasm`) passes; the desktop app and every kittest unchanged.
+No new crates.
+
+### WC-18a2: the web app on the host bridge · Sonnet (the bridge and packaging reviewed by the strongest model) · after WC-18a1
+
+`apps/webcraft-web`: eframe's web runner, the same `ui` as the desktop, `craft-web-host` (craft-libs, the
+pinned rev) for files, as every Craft web build does now (storytold/craft-libs#358).
+1. A web `Files`: `open` asks the host (`webcraft:ready`, then the host's `open` gives the bytes of a
+   `.webcraft` file); Save sends `webcraft:save` with an `id` and clears dirty on `saved`; `dirty` is posted
+   when unsaved changes appear or go. Anything else (folders, export, review drafts, publishing, agents)
+   answers with the trait's existing "isn't available here" sentences.
+2. Running unframed (no host), a small built-in page lets a person open a `.webcraft` file from disk and
+   download it again, so the build is usable on its own.
+3. Packaging the way storytold's apps do: `packaging/web/package.sh` writing `webcraft-web-<ver>.zip` with
+   `index.html`, the hashed `.js`/`.wasm`, `HOSTING.md` (the contract version, `?host=parent` and
+   `data-host="page"`, what's not available on the web), the licences, and `SHA256SUMS.txt`. Copy FigCraft's
+   layout (`static/office/figcraft/0.19.0/` in n3xu5-rs shows the result).
+**Done when:** the zip builds; opened locally it draws with no console errors; a page host opens a
+`.webcraft` file into it and gets the save back (a test page under `apps/webcraft-web/test/`); the
+desktop is unchanged.
+
+### WC-18b: narrow and touch · design first · after WC-18a2
+The editor at phone width and by touch: which panels collapse, how the canvas takes a finger. Written in
+`docs/editor.md` before a brief.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
