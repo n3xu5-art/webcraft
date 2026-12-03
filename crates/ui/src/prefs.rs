@@ -27,6 +27,9 @@ pub struct Prefs {
     /// Whether agents may use the window and what to do when it is closed: the `[agents]` section,
     /// in the camelCase craft-control writes it. `webcraft-cli mcp` reads this one section.
     pub agents: AgentSettings,
+    /// The person has answered the first-run question about agents (WC-21). Missing, or false, the
+    /// desktop asks again. The web build keeps the key and never asks: it has no agents.
+    pub agents_asked: bool,
 }
 
 /// WebCraft's agent settings before the person chooses: agents off (craft-control's own default lets them in; WebCraft asks
@@ -39,7 +42,15 @@ fn agent_defaults() -> AgentSettings {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { recent: Vec::new(), left_width: None, right_width: None, bottom_height: None, simple: false, agents: agent_defaults() }
+        Prefs {
+            recent: Vec::new(),
+            left_width: None,
+            right_width: None,
+            bottom_height: None,
+            simple: false,
+            agents: agent_defaults(),
+            agents_asked: false,
+        }
     }
 }
 

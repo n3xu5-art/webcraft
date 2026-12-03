@@ -67,7 +67,14 @@ impl Editor {
     /// thread, through the editor's own `App::control`.
     fn serve_agents(&mut self, ctx: &egui::Context) {
         if let Some(change) = self.app.take_agent_settings_change() {
-            self.prefs.update(|p| p.agents = change);
+            let asked = self.app.agents_asked();
+            self.prefs.update(|p| {
+                p.agents = change;
+                // Only ever set, so a later change in Preferences does not ask the question again.
+                if asked {
+                    p.agents_asked = true;
+                }
+            });
             // At once, not after the debounce: `webcraft-cli mcp` reads the file before each call.
             if let Err(why) = self.prefs.flush() {
                 eprintln!("{}: {why}", tr("WebCraft couldn't remember the agent settings"));
@@ -199,6 +206,8 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
     app.set_area_sizes(prefs.area_sizes());
     app.set_simple_mode(prefs.simple);
     app.set_agent_settings(prefs.agents.clone());
+    // No saved answer yet: ask. The web build never calls this (it has no agents).
+    app.consider_agents_question(prefs.agents_asked);
     if let Some(path) = open {
         app.open_file(path);
     }
@@ -305,6 +314,16 @@ mod tests {
 
         let app = start(desktop(), &Prefs::default(), None, None, None);
         assert_eq!(app.status(), "Ready.");
+        assert!(app.dialog_open(), "a first run asks whether an agent may connect");
+        assert!(!app.agents_asked());
+    }
+
+    #[test]
+    fn a_saved_answer_about_agents_is_not_asked_again() {
+        let saved = Prefs { agents_asked: true, ..Prefs::default() };
+        let app = start(desktop(), &saved, None, None, None);
+        assert!(!app.dialog_open(), "the answer is remembered");
+        assert!(app.agents_asked());
     }
 
     #[test]

@@ -25,6 +25,16 @@ pub(crate) struct AgentsState {
     pub(crate) switch_on: bool,
     /// An agent has used the window lately.
     pub(crate) connected: bool,
+    /// The first-run question, while it is open. The desktop shows it; the web build never does.
+    pub(crate) question: Option<AgentsQuestion>,
+    /// The person has answered the first-run question, in this visit or before.
+    asked: bool,
+}
+
+/// The first-run question, while it is open.
+pub(crate) struct AgentsQuestion {
+    /// The No button has not had the keyboard yet.
+    fresh: bool,
 }
 
 /// The Preferences dialog, while it is open.
@@ -69,9 +79,76 @@ impl App {
         self.status = sentence.to_owned();
     }
 
+    /// On the desktop, when `agents_asked` is false: asks whether an AI agent may use WebCraft.
+    /// The web build never calls this. It has no control server, so the question never appears there.
+    pub fn consider_agents_question(&mut self, agents_asked: bool) {
+        self.agents.asked = agents_asked;
+        if agents_asked {
+            self.agents.question = None;
+        } else if self.agents.question.is_none() {
+            self.agents.question = Some(AgentsQuestion { fresh: true });
+        }
+    }
+
+    /// Whether the person has answered the first-run question.
+    pub fn agents_asked(&self) -> bool {
+        self.agents.asked
+    }
+
     /// Opens the Preferences dialog.
     pub(crate) fn open_preferences(&mut self) {
         self.prefs_dialog = Some(PrefsDialog { fresh: true });
+    }
+
+    /// The first-run question. No is the default: it has the keyboard, Enter activates it, and Esc
+    /// is No too. Either answer is a change Preferences would save, and the keyboard goes back to
+    /// the Pages list.
+    pub(crate) fn agents_question_modal(&mut self, ctx: &Context) {
+        let Some(mut dialog) = self.agents.question.take() else { return };
+        let mut choice = None;
+        egui::Modal::new(Id::unique("webcraft-agents-dialog")).show(ctx, |ui| {
+            let title = tr("Let AI agents use WebCraft?");
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(Role::Dialog);
+                node.set_modal();
+                node.set_label(title);
+            });
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                choice = Some(false);
+            }
+            ui.heading(title);
+            ui.add_space(4.0);
+            ui.label(tr("Agents connect only from this computer. You can change this later in Preferences."));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let no = ui.button(tr("No"));
+                if std::mem::take(&mut dialog.fresh) {
+                    no.request_focus();
+                }
+                if no.clicked() {
+                    choice = Some(false);
+                }
+                if ui.button(tr("Yes, on this computer only")).clicked() {
+                    choice = Some(true);
+                }
+            });
+        });
+        if let Some(allow) = choice {
+            self.finish_agents_question(allow);
+        } else {
+            self.agents.question = Some(dialog);
+        }
+    }
+
+    /// Records the first-run answer. Always a change, even when the switch was already that way,
+    /// so the desktop can remember that the question was answered.
+    fn finish_agents_question(&mut self, allow: bool) {
+        self.agents.settings.allow_agent_control = allow;
+        self.agents.changed = true;
+        self.agents.asked = true;
+        self.agents.question = None;
+        self.focus_pages();
+        self.status = if allow { tr("Agents may use this window.").to_owned() } else { tr("Agents may not use this window.").to_owned() };
     }
 
     /// The Preferences dialog, while it is open. Esc or Close closes it and gives the keyboard
