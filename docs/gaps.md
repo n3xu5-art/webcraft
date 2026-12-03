@@ -4391,6 +4391,32 @@ confirms what it sends. `docs/design.md` §15.6 is the design, and its worked ex
   works) and on (Play here puts the player in), and seen an agent refused when it tries to add one.
 - The queue row records both codes and every origin the run saw.
 
+### WC-18 to WC-21: from the artcraft#2220 comments of 11-24 to 11-30 · sorted 2026-12-02 (the strongest model)
+
+Six comments after ours of 11-18; no maintainer reply yet. What was asked, and where it goes:
+
+- **A mobile app** (asked twice). WebCraft runs only on the desktop. The web build (`docs/editor.md` §9) comes
+  first, since it is also what live-site editing (the 11-18 ask, `docs/design.md` §7) stands on; a narrow, touch
+  layout of the editor follows it. → **WC-18a** the web build, **WC-18b** narrow and touch.
+- **A file and FTP manager**, as Dreamweaver's Files panel: the site's own files beside the canvas, and the remote
+  side of a host. The hosts that hold files exist (WC-16f1: folder, SFTP, WebDAV, S3; WC-16f2: git); nothing lists
+  them as files. → **WC-19** a Files area: local tree, the host's tree read through `FilesHost`, put and get of
+  single files, with what would be overwritten said first.
+- **Editing in the live preview** (WYSIWYG "Live View", and switching code and visual). The code view (WC-07h) and
+  the preview (WC-07c) exist; text can't be changed in the rendered page. The review layer (WC-16b) already runs
+  in a real browser and posts back to the editor, so an edit layer on the same path is the likely route, with
+  edits coming back as commands, not as HTML. → **WC-20** design first (the strongest model), then briefs.
+- **Choosing an AI, or none, on first run** (from a community fork adding MCP to an open editor). WebCraft has its
+  MCP server (WC-11b) and the client's agent (WC-16e), and nothing asks. → **WC-21** first run asks: no agent (the
+  default), or which agent may connect; the choice is a setting, changeable later, and with "none" the control
+  channel doesn't open.
+- **Already there:** clicking components to add them (Insert → Widget…, WC-17b), drag and drop on the canvas
+  (WC-07g, WC-07k), the code view, SFTP publishing (WC-16f1).
+- **Later:** a community catalogue of parts and plugins, as Open Element had: WC-17's ratings are its ground (a
+  shared part gets rated before it can be added); nothing to brief until WC-17 has been used.
+- **Noted, not taken:** links to listmonk and two other SaaS alternatives (outside WebCraft); Servo, as an engine
+  for the preview, is worth a look once WC-20 is designed.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
