@@ -1,7 +1,7 @@
 //! The tags a person can choose, in plain words: the list behind both the Insert menu and the
 //! Tag box of the properties. One list, so the two never disagree.
 
-use webcraft_model::{Alt, Element, Href, IslandSyntax, Scope, Tag};
+use webcraft_model::{Alt, Direction, Element, Href, InputKind, IslandSyntax, Layout, Scope, Stack, Tag};
 
 use crate::tr;
 
@@ -44,17 +44,66 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Cell"), Tag::Td),
         (tr("Disclosure"), Tag::Details),
         (tr("Disclosure label"), Tag::Summary),
+        (tr("Form"), Tag::Form { action: String::new() }),
+        (tr("Label"), Tag::Label { control: None }),
+        (tr("Field"), field()),
+        (tr("Text area"), Tag::Textarea { name: "message".to_owned(), id: None, required: false, placeholder: None, value: None }),
+        (tr("Choice list"), Tag::Select { name: "choice".to_owned(), id: None, required: false }),
+        (tr("Choice"), Tag::SelectOption { value: "choice".to_owned() }),
+        (tr("Send button"), Tag::Submit),
     ]
+}
+
+/// A single-line text field, which a person then gives another type under Properties.
+fn field() -> Tag {
+    Tag::Input { kind: InputKind::Text, name: "field".to_owned(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
 }
 
 /// The element Insert places for an entry of [`all`]: named after it, and a disclosure with the label it must
 /// start with (a `details` without one is refused), so the label is there to be typed over.
 pub fn fresh(label: &str, tag: Tag) -> Element {
     let mut element = Element::new(tag, label);
-    if element.tag == Tag::Details {
-        element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details")));
+    if matches!(element.tag, Tag::Form { .. }) {
+        // Fields one above the next, which is how a form is read and tabbed through.
+        element.layout = Layout::Stack(Stack { direction: Direction::Column, gap: 12.0, ..Stack::default() });
+    }
+    match element.tag {
+        Tag::Details => element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details"))),
+        // A form starts as one that can be filled in and sent: a labelled field and its button. Its action is for the designer
+        // to set, and the check says so until they do.
+        Tag::Form { .. } => {
+            element.children.push(labelled(tr("Your name"), tr("Your name"), field()));
+            element.children.push(Element::new(Tag::Submit, tr("Send button")).with_text(tr("Send")));
+        }
+        // A control starts inside the label that names it, so the page it is put on is labelled by construction.
+        Tag::Label { .. } => element.children.push(Element::new(field(), tr("Field"))),
+        Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } => {
+            let (name, tag) = (element.name.clone(), element.tag.clone());
+            element = labelled(&name, tr("Label"), tag);
+        }
+        _ => {}
+    }
+    if let Tag::Label { .. } = element.tag {
+        element.text = Some(tr("Label").to_owned());
+    }
+    if matches!(element.tag, Tag::SelectOption { .. }) {
+        element.text = Some(tr("Choice").to_owned());
+    }
+    if element.tag == Tag::Submit {
+        element.text = Some(tr("Send").to_owned());
     }
     element
+}
+
+/// A label with these words that wraps `control`: what a labelled field is. A choice list gets two choices to start from.
+fn labelled(name: &str, words: &str, control: Tag) -> Element {
+    let mut inner = Element::new(control, name);
+    if matches!(inner.tag, Tag::Select { .. }) {
+        for choice in [tr("First choice"), tr("Second choice")] {
+            inner.children.push(Element::new(Tag::SelectOption { value: choice.to_lowercase().replace(' ', "-") }, choice).with_text(choice));
+        }
+    }
+    Element::new(Tag::Label { control: None }, name).with_text(words).with_children(vec![inner])
 }
 
 /// Whether two tags are the same kind of element: the same variant, and for a heading the same

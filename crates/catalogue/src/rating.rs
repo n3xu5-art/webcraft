@@ -132,7 +132,13 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::EmptyButton { page, path }
         | Problem::BlankAlt { page, path }
         | Problem::VagueLink { page, path }
-        | Problem::EmptySummary { page, path } => (zero, Some((page, path))),
+        | Problem::EmptySummary { page, path }
+        // A form that can't be filled in or sent, or a field no one can name, fails the reader at the first level.
+        | Problem::UnlabelledControl { page, path }
+        | Problem::EmptyLabel { page, path }
+        | Problem::EmptySelect { page, path }
+        | Problem::FormNoAction { page, path }
+        | Problem::FormNoSubmit { page, path } => (zero, Some((page, path))),
         Problem::LowContrast { page, path, .. } => (Caps { contrast: true, ..Caps::default() }, Some((page, path))),
         Problem::TooWide { page, path, .. } => (Caps { wide: true, ..Caps::default() }, Some((page, path))),
         // Whole-page facts, code (rated `X` by what it is), review marks (not part of the live site) and a drawing that

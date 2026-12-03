@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use webcraft_model::file::to_json;
-use webcraft_model::{Alt, Element, Href, Page, Scope, Site, Tag, Theme, VideoHost, VideoLoad};
+use webcraft_model::{Alt, Direction, Element, Href, InputKind, Layout, Page, Scope, Site, Stack, Tag, Theme, VideoHost, VideoLoad};
 use webcraft_rate::catalogue::{self, Entry, Kind, Origin, Store, catalogue_dir, element_id};
 
 const CARD_PHOTO: &str = "photo.svg";
@@ -57,6 +57,44 @@ fn table() -> Element {
 
 fn figure() -> Element {
     el(Tag::Figure, "Figure").with_children(vec![picture(), text(Tag::Figcaption, "Caption", "A blue square with a yellow disc")])
+}
+
+/// A field of a form, as the entries place it: named by a label that wraps it.
+fn input(kind: InputKind, name: &str) -> Tag {
+    Tag::Input { kind, name: name.into(), id: None, required: false, placeholder: None, value: None, min: None, max: None }
+}
+
+/// A field the reader must fill in.
+fn required_input(kind: InputKind, name: &str) -> Tag {
+    Tag::Input { kind, name: name.into(), id: None, required: true, placeholder: None, value: None, min: None, max: None }
+}
+
+fn labelled(words: &str, control: Element) -> Element {
+    el(Tag::Label { control: None }, &format!("{words} label")).with_text(words).with_children(vec![control])
+}
+
+/// A form that can be filled in and sent: a labelled field and its button, and an action to post to.
+fn form_of(fields: Vec<Element>) -> Element {
+    let mut kids = fields;
+    kids.push(text(Tag::Submit, "Send button", "Send"));
+    column(el(Tag::Form { action: "/contact".into() }, "Form")).with_children(kids)
+}
+
+/// The fields of a form stand one above the next, as a designer lays one out.
+fn column(el: Element) -> Element {
+    el.with_layout(Layout::Stack(Stack { direction: Direction::Column, gap: 12.0, ..Stack::default() }))
+}
+
+fn choice_list() -> Element {
+    let choices = [("tea", "Tea"), ("cake", "Cake")]
+        .map(|(value, words)| text(Tag::SelectOption { value: value.into() }, &format!("{words} choice"), words))
+        .to_vec();
+    el(Tag::Select { name: "order".into(), id: None, required: false }, "Order").with_children(choices)
+}
+
+/// A script for a form: Tab to the first field and read what it is called.
+fn drive_field(name: &str, role: &str) -> Vec<String> {
+    steps(&["press Tab", &format!("expect focus \"{name}\""), &format!("expect role {role}"), &format!("expect name \"{name}\"")])
 }
 
 /// What an entry is, as the table says it: its fragment, what it follows and how it is driven.
@@ -237,6 +275,53 @@ fn rows() -> Vec<Row> {
             drive: drive_disclosure("When do you open?"),
             ..quiet("summary", "Disclosure label", Some("disclosure"), vec![disclosure("When do you open?", "We open at nine.")])
         },
+        // The form elements (WC-13a). Each is placed in a form that can be filled in, and driven by keyboard to the field.
+        Row {
+            drive: drive_field("Your name", "textbox"),
+            ..quiet("form", "Form", Some("form"), vec![form_of(vec![labelled("Your name", el(input(InputKind::Text, "name"), "Name field"))])])
+        },
+        Row {
+            drive: drive_field("Your name", "textbox"),
+            ..quiet("label", "Label", Some("label"), vec![form_of(vec![labelled("Your name", el(input(InputKind::Text, "name"), "Name field"))])])
+        },
+        Row {
+            drive: drive_field("Email address", "textbox"),
+            ..quiet(
+                "input",
+                "Field",
+                Some("textbox"),
+                vec![form_of(vec![labelled("Email address", el(input(InputKind::Email, "email"), "Email field"))])],
+            )
+        },
+        Row {
+            drive: drive_field("Message", "textbox"),
+            ..quiet(
+                "textarea",
+                "Text area",
+                Some("textbox"),
+                vec![form_of(vec![labelled(
+                    "Message",
+                    el(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None }, "Message field"),
+                )])],
+            )
+        },
+        Row {
+            drive: drive_field("Order", "combobox"),
+            ..quiet("select", "Choice list", Some("combobox"), vec![form_of(vec![labelled("Order", choice_list())])])
+        },
+        Row {
+            drive: drive_field("Order", "combobox"),
+            ..quiet("option", "Choice", Some("option"), vec![form_of(vec![labelled("Order", choice_list())])])
+        },
+        Row {
+            drive: steps(&["press Tab", "press Tab", "expect focus \"Send\"", "expect role button", "expect name \"Send\""]),
+            ..quiet(
+                "submit",
+                "Send button",
+                Some("button"),
+                vec![form_of(vec![labelled("Your name", el(input(InputKind::Text, "name"), "Name field"))])],
+            )
+        },
         // The widgets (WC-17b).
         widget(
             "navigation-bar",
@@ -275,6 +360,37 @@ fn rows() -> Vec<Row> {
                 text(Tag::P, "Summary", "Loose leaf teas, brewed to order, and cake."),
             ])],
             steps(&["press Tab", "expect focus \"Tea at the shop\"", "expect role link", "expect name \"Tea at the shop\""]),
+        ),
+        widget(
+            "contact-form",
+            "Contact form",
+            Some("form"),
+            vec![el(Tag::Section, "Contact").with_children(vec![
+                text(Tag::Heading(2), "Contact heading", "Contact us"),
+                column(el(Tag::Form { action: "/contact".into() }, "Contact form")).with_children(vec![
+                    labelled("Name", el(required_input(InputKind::Text, "name"), "Name field")),
+                    labelled("Email address", el(required_input(InputKind::Email, "email"), "Email field")),
+                    labelled(
+                        "Message",
+                        el(Tag::Textarea { name: "message".into(), id: None, required: true, placeholder: None, value: None }, "Message field"),
+                    ),
+                    text(Tag::Submit, "Send button", "Send message"),
+                ]),
+            ])],
+            steps(&[
+                "press Tab",
+                "expect focus \"Name\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Email address\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Message\"",
+                "expect role textbox",
+                "press Tab",
+                "expect focus \"Send message\"",
+                "expect role button",
+            ]),
         ),
         widget(
             "questions",
@@ -395,6 +511,13 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::Td,
         Tag::Details,
         Tag::Summary,
+        Tag::Form { action: String::new() },
+        Tag::Label { control: None },
+        input(InputKind::Text, "a"),
+        Tag::Textarea { name: "a".into(), id: None, required: false, placeholder: None, value: None },
+        Tag::Select { name: "a".into(), id: None, required: false },
+        Tag::SelectOption { value: "a".into() },
+        Tag::Submit,
     ];
     let mut ids: Vec<&str> = tags.iter().filter_map(element_id).collect();
     assert_eq!(ids.len(), tags.len(), "every element tag has an id");

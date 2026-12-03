@@ -1,0 +1,230 @@
+//! The Properties of a form and what is in it (WC-13a): a form's action, a label and the control it points at, a field's type,
+//! name, id and the rest of what its type has, a text area, a choice list and a choice. Every change is a `SetTag` with the
+//! tag changed, so the document judges it (`webcraft_model::forms_ok`) and it undoes; the fields apply when they are left, so
+//! a half-typed name is never a refusal.
+
+use egui::Ui;
+use webcraft_model::{Element, InputKind, Tag};
+
+use super::{Edit, Facts, PropertiesState, note, text_on_leave};
+use crate::tr;
+
+/// What a type of field is called.
+pub(crate) fn kind_name(kind: InputKind) -> &'static str {
+    match kind {
+        InputKind::Text => tr("Text"),
+        InputKind::Email => tr("Email address"),
+        InputKind::Url => tr("Web address"),
+        InputKind::Tel => tr("Phone number"),
+        InputKind::Number => tr("Number"),
+        InputKind::Date => tr("Date"),
+        InputKind::Checkbox => tr("Checkbox"),
+        InputKind::Radio => tr("Radio button"),
+        InputKind::Hidden => tr("Hidden value"),
+    }
+}
+
+/// `text` as the model keeps an optional field: nothing when it is empty.
+fn some(text: String) -> Option<String> {
+    let kept = text.trim().to_owned();
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// A field of one line that applies when it is left; `Some` is what was typed, once.
+fn line(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label: &'static str, current: &str) -> Option<String> {
+    text_on_leave(state, ui, key, label, current, true).commit
+}
+
+/// A box that is ticked or not; `Some` is the new state, once.
+fn tick(ui: &mut Ui, label: &'static str, on: bool) -> Option<bool> {
+    let mut now = on;
+    ui.checkbox(&mut now, label).changed().then_some(now)
+}
+
+/// The field changed to another type: what the new type doesn't have is dropped, and a radio or hidden field, which must have
+/// a value, gets one.
+pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
+    let Tag::Input { name, id, required, placeholder, value, min, max, .. } = tag else { return tag.clone() };
+    let value = match to {
+        InputKind::Radio | InputKind::Hidden => Some(value.clone().filter(|v| !v.is_empty()).unwrap_or_else(|| "on".to_owned())),
+        InputKind::Number | InputKind::Date => None,
+        _ => value.clone(),
+    };
+    Tag::Input {
+        kind: to,
+        name: name.clone(),
+        id: if to.is_visible() { id.clone() } else { None },
+        required: *required && to.is_visible(),
+        placeholder: placeholder.clone().filter(|_| to.has_placeholder()),
+        value,
+        min: min.clone().filter(|_| to.has_range()),
+        max: max.clone().filter(|_| to.has_range()),
+    }
+}
+
+/// The fields for the selected element, when it is one of the form's.
+pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>, edits: &mut Vec<Edit>) {
+    match &facts.element.tag {
+        Tag::Form { action } => {
+            if let Some(typed) = line(state, ui, "form-action", tr("Action (a path like /contact)"), action) {
+                edits.push(Edit::Tag(Tag::Form { action: typed.trim().to_owned() }));
+            }
+            if action.is_empty() {
+                note(ui, tr("Not set. Until it is, the form posts to the page it is on, and Problems says so."));
+            }
+        }
+        Tag::Label { control } => label_fields(ui, facts, control.as_deref(), edits),
+        Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
+            let kinds: Vec<&'static str> = InputKind::ALL.iter().map(|k| kind_name(*k)).collect();
+            let before = InputKind::ALL.iter().position(|k| k == kind).unwrap_or(0);
+            let mut chosen = before;
+            let response = craft_ui::ComboBox::new("webcraft-field-type", tr("Type of field"))
+                .show_index(ui, &mut chosen, kinds.len(), |i| kinds.get(i).copied().unwrap_or_default());
+            if response.changed()
+                && chosen != before
+                && let Some(to) = InputKind::ALL.get(chosen)
+            {
+                edits.push(Edit::Tag(with_kind(&facts.element.tag, *to)));
+            }
+            let rebuilt = |name: String, id: Option<String>, required: bool, placeholder: Option<String>, value: Option<String>, min, max| {
+                Tag::Input { kind: *kind, name, id, required, placeholder, value, min, max }
+            };
+            if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
+                edits.push(Edit::Tag(rebuilt(
+                    typed.trim().to_owned(),
+                    id.clone(),
+                    *required,
+                    placeholder.clone(),
+                    value.clone(),
+                    min.clone(),
+                    max.clone(),
+                )));
+            }
+            if kind.is_visible() {
+                if let Some(typed) = line(state, ui, "field-id", tr("Id (for a label to point at)"), id.as_deref().unwrap_or_default()) {
+                    edits.push(Edit::Tag(rebuilt(
+                        name.clone(),
+                        some(typed),
+                        *required,
+                        placeholder.clone(),
+                        value.clone(),
+                        min.clone(),
+                        max.clone(),
+                    )));
+                }
+                if let Some(on) = tick(ui, tr("Required"), *required) {
+                    edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), on, placeholder.clone(), value.clone(), min.clone(), max.clone())));
+                }
+            }
+            if kind.has_placeholder()
+                && let Some(typed) = line(state, ui, "field-placeholder", tr("Placeholder"), placeholder.as_deref().unwrap_or_default())
+            {
+                edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, some(typed), value.clone(), min.clone(), max.clone())));
+            }
+            let value_label = match kind {
+                InputKind::Radio | InputKind::Checkbox => tr("Value sent when chosen"),
+                InputKind::Hidden => tr("Value sent"),
+                _ => tr("Starting value"),
+            };
+            if let Some(typed) = line(state, ui, "field-value", value_label, value.as_deref().unwrap_or_default()) {
+                edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed), min.clone(), max.clone())));
+            }
+            if kind.has_range() {
+                let (low, high) = if *kind == InputKind::Date {
+                    (tr("Earliest day (YYYY-MM-DD)"), tr("Latest day (YYYY-MM-DD)"))
+                } else {
+                    (tr("Smallest number"), tr("Largest number"))
+                };
+                if let Some(typed) = line(state, ui, "field-min", low, min.as_deref().unwrap_or_default()) {
+                    edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), value.clone(), some(typed), max.clone())));
+                }
+                if let Some(typed) = line(state, ui, "field-max", high, max.as_deref().unwrap_or_default()) {
+                    edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), value.clone(), min.clone(), some(typed))));
+                }
+            }
+            if kind.is_visible() && id.is_none() {
+                note(ui, tr("A label names this field by wrapping it, or by pointing at its id."));
+            }
+        }
+        Tag::Textarea { name, id, required, placeholder, value } => {
+            let rebuilt = |name: String, id: Option<String>, required: bool, placeholder: Option<String>, value: Option<String>| Tag::Textarea {
+                name,
+                id,
+                required,
+                placeholder,
+                value,
+            };
+            if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
+                edits.push(Edit::Tag(rebuilt(typed.trim().to_owned(), id.clone(), *required, placeholder.clone(), value.clone())));
+            }
+            if let Some(typed) = line(state, ui, "field-id", tr("Id (for a label to point at)"), id.as_deref().unwrap_or_default()) {
+                edits.push(Edit::Tag(rebuilt(name.clone(), some(typed), *required, placeholder.clone(), value.clone())));
+            }
+            if let Some(on) = tick(ui, tr("Required"), *required) {
+                edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), on, placeholder.clone(), value.clone())));
+            }
+            if let Some(typed) = line(state, ui, "field-placeholder", tr("Placeholder"), placeholder.as_deref().unwrap_or_default()) {
+                edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, some(typed), value.clone())));
+            }
+            if let Some(typed) = line(state, ui, "field-value", tr("Starting text"), value.as_deref().unwrap_or_default()) {
+                edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed))));
+            }
+        }
+        Tag::Select { name, id, required } => {
+            if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
+                edits.push(Edit::Tag(Tag::Select { name: typed.trim().to_owned(), id: id.clone(), required: *required }));
+            }
+            if let Some(typed) = line(state, ui, "field-id", tr("Id (for a label to point at)"), id.as_deref().unwrap_or_default()) {
+                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: some(typed), required: *required }));
+            }
+            if let Some(on) = tick(ui, tr("Required"), *required) {
+                edits.push(Edit::Tag(Tag::Select { name: name.clone(), id: id.clone(), required: on }));
+            }
+            note(ui, tr("Add choices with Insert, Element, Choice."));
+        }
+        Tag::SelectOption { value } => {
+            if let Some(typed) = line(state, ui, "option-value", tr("Value sent when chosen"), value) {
+                edits.push(Edit::Tag(Tag::SelectOption { value: typed.trim().to_owned() }));
+            }
+            note(ui, tr("The words a reader sees are this element's Text."));
+        }
+        _ => {}
+    }
+}
+
+/// A label points at a control of the page by its id, or at nothing because it wraps its control.
+fn label_fields(ui: &mut Ui, facts: &Facts<'_>, control: Option<&str>, edits: &mut Vec<Edit>) {
+    let mut entries: Vec<String> = vec![tr("Nothing: it wraps its control").to_owned()];
+    entries.extend(facts.control_ids.iter().cloned());
+    // A reference to an id that is gone still shows where it points.
+    if let Some(c) = control
+        && !entries.iter().any(|e| e == c)
+    {
+        entries.push(c.to_owned());
+    }
+    let before = control.and_then(|c| entries.iter().position(|e| e == c)).unwrap_or(0);
+    let mut chosen = before;
+    let response =
+        craft_ui::ComboBox::new("webcraft-label-for", tr("Points at the control with id"))
+            .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str));
+    if response.changed() && chosen != before {
+        let to = if chosen == 0 { None } else { entries.get(chosen).cloned() };
+        edits.push(Edit::Tag(Tag::Label { control: to }));
+    }
+    if facts.control_ids.is_empty() {
+        note(ui, tr("No control has an id yet: give a field an id to point a label at it, or put the field inside the label."));
+    }
+}
+
+/// The ids of the controls of a page, in document order: what a label can point at.
+pub(crate) fn control_ids(body: &[Element]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut todo: Vec<&Element> = body.iter().rev().collect();
+    while let Some(el) = todo.pop() {
+        if let Tag::Input { id: Some(id), .. } | Tag::Textarea { id: Some(id), .. } | Tag::Select { id: Some(id), .. } = &el.tag {
+            out.push(id.clone());
+        }
+        todo.extend(el.children.iter().rev());
+    }
+    out
+}

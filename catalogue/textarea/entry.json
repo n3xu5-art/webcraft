@@ -1,0 +1,6 @@
+{
+  "id": "textarea",
+  "kind": "element",
+  "name": "Text area",
+  "pattern": "textbox"
+}

@@ -27,6 +27,8 @@ use crate::layers::{ImageDialog, element_at};
 use crate::layout_dialog::Back;
 use crate::{App, tags, tr};
 
+mod form_fields;
+
 /// The largest gap, padding or size a field takes, in px.
 const MAX_PX: f64 = 10_000.0;
 /// The range of a font size, in px.
@@ -195,6 +197,8 @@ struct Facts<'a> {
     scope: Option<usize>,
     /// For each of [`tags::all`], whether the element can become it, or why not. Empty: all can.
     tag_fits: &'a [Result<(), String>],
+    /// The ids of the controls of the open page, which a label can point at.
+    control_ids: &'a [String],
 }
 
 impl Facts<'_> {
@@ -274,7 +278,16 @@ impl App {
         let pages: Vec<(String, String)> = self.doc.site().pages.iter().map(|p| (p.slug.clone(), p.title.clone())).collect();
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let fits = self.fits();
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &pages, open_slug: &open_slug, scope, tag_fits: &fits.tags };
+        let control_ids = self.doc.open_page().map(|p| form_fields::control_ids(&p.body)).unwrap_or_default();
+        let facts = Facts {
+            element: &element,
+            breakpoints: &breakpoints,
+            pages: &pages,
+            open_slug: &open_slug,
+            scope,
+            tag_fits: &fits.tags,
+            control_ids: &control_ids,
+        };
         let mode = self.canvas_mode();
         let mut rating_line = self.element_rating_line(&path);
         // A third-party record ages: its line says how long ago it was rated (`docs/design.md` §15.3).
@@ -411,7 +424,7 @@ impl App {
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
         let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[] };
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[], control_ids: &[] };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
         let mut replaced = None;
@@ -774,8 +787,10 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         if let Some(name) = text_as_typed(state, ui, "name", tr("Name"), &element.name, 1) {
             edits.push(Edit::Name(name, state.group));
         }
-        if !matches!(element.tag, Tag::Img { .. } | Tag::Island { .. } | Tag::Video { .. })
-            && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
+        if !matches!(
+            element.tag,
+            Tag::Img { .. } | Tag::Island { .. } | Tag::Video { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. }
+        ) && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
         }
@@ -806,6 +821,9 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 }
             }
             Tag::A { href } => link_fields(ui, state, facts, href, edits),
+            Tag::Form { .. } | Tag::Label { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } => {
+                form_fields::fields(ui, state, facts, edits)
+            }
             Tag::Th { scope } => {
                 let heads = [tr("A column"), tr("A row")];
                 let selected = usize::from(*scope == Scope::Row);
@@ -862,7 +880,7 @@ impl App {
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let change = change_of(self.doc.site(), &element);
         let designer = self.designer_name();
-        let facts = Facts { element: &element, breakpoints: &[], pages: &pages, open_slug: &open_slug, scope: None, tag_fits: &[] };
+        let facts = Facts { element: &element, breakpoints: &[], pages: &pages, open_slug: &open_slug, scope: None, tag_fits: &[], control_ids: &[] };
         let mut edits = Vec::new();
         let state = &mut self.props;
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

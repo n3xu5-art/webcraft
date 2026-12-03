@@ -66,6 +66,18 @@ pub enum Problem {
     /// 320 px that gives it another: it can't reflow (WCAG 1.4.10, which `docs/design.md` §15.4 uses to cap its
     /// rating at A3). `px` is the width, rounded down.
     TooWide { page: String, path: Vec<usize>, px: u32 },
+    /// A field, text area or select that no label names: not wrapped by a label and pointed at by none. A placeholder is not a
+    /// label. AX-13 (a control needs a name). Hidden fields are never reported.
+    UnlabelledControl { page: String, path: Vec<usize> },
+    /// A label with no text: it names nothing. AX-13.
+    EmptyLabel { page: String, path: Vec<usize> },
+    /// A `select` with no `option`: there is nothing to choose.
+    EmptySelect { page: String, path: Vec<usize> },
+    /// A form with no action: it posts to the page it is on, which a plain server doesn't take. Set its action (a path like
+    /// `/contact`).
+    FormNoAction { page: String, path: Vec<usize> },
+    /// A form with no submit button: without script it can't be sent (a lone text field can, with Enter, which nobody is told).
+    FormNoSubmit { page: String, path: Vec<usize> },
     /// A local file a page (or the site's fonts) names can't be published with the site: it isn't in the site's folder, it
     /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
     /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
@@ -88,7 +100,7 @@ impl Problem {
             Problem::BlankAlt { .. } => Some("AX-12"),
             Problem::EmptyLink { .. } | Problem::VagueLink { .. } => Some("AX-14"),
             Problem::LowContrast { .. } => Some("AX-03"),
-            Problem::EmptySummary { .. } => Some("AX-13"),
+            Problem::EmptySummary { .. } | Problem::UnlabelledControl { .. } | Problem::EmptyLabel { .. } => Some("AX-13"),
             Problem::NoMain { .. }
             | Problem::EmptyButton { .. }
             | Problem::NotLaidOut { .. }
@@ -97,6 +109,9 @@ impl Problem {
             | Problem::MarkMisplaced { .. }
             | Problem::NoteLabelRepeated { .. }
             | Problem::TooWide { .. }
+            | Problem::EmptySelect { .. }
+            | Problem::FormNoAction { .. }
+            | Problem::FormNoSubmit { .. }
             | Problem::FileUnusable { .. } => None,
         }
     }
@@ -160,6 +175,15 @@ impl std::fmt::Display for Problem {
             Problem::EmptySummary { page, .. } => {
                 write!(f, "page {page:?} has a disclosure whose summary has no text; it is the control that opens it, so it needs a name")
             }
+            Problem::UnlabelledControl { page, .. } => {
+                write!(f, "page {page:?} has a form field with no label; a placeholder isn't one, so put it in a label or point a label at it")
+            }
+            Problem::EmptyLabel { page, .. } => write!(f, "page {page:?} has a label with no text, so it names nothing"),
+            Problem::EmptySelect { page, .. } => write!(f, "page {page:?} has a choice list with no choices"),
+            Problem::FormNoAction { page, .. } => {
+                write!(f, "page {page:?} has a form with no action; it posts to the page it is on. Set its action, a path like /contact")
+            }
+            Problem::FormNoSubmit { page, .. } => write!(f, "page {page:?} has a form with no send button; without script it can't be sent"),
             Problem::TooWide { page, px, .. } => write!(
                 f,
                 "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
@@ -214,7 +238,18 @@ pub fn check(site: &Site) -> Vec<Problem> {
 }
 
 fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
-    let mut walk = Walk { site, page: &page.slug, mains: 0, h1s: 0, second_h1: None, previous: None, labels: BTreeSet::new(), found: Vec::new() };
+    let mut walk = Walk {
+        site,
+        page: &page.slug,
+        mains: 0,
+        h1s: 0,
+        second_h1: None,
+        previous: None,
+        labels: BTreeSet::new(),
+        pointed_at: pointed_at(&page.body),
+        in_label: 0,
+        found: Vec::new(),
+    };
     // Light mode always; dark mode when the site has it. Each starts from the theme.
     let modes: &[Mode] = if site.has_dark_mode() { &[Mode::Light, Mode::Dark] } else { &[Mode::Light] };
     let root = Inherited {
@@ -273,6 +308,10 @@ struct Walk<'a> {
     previous: Option<u8>,
     /// The labels of the comment buttons seen so far on the page.
     labels: BTreeSet<&'a str>,
+    /// The ids of the controls a label on the page points at.
+    pointed_at: BTreeSet<&'a str>,
+    /// How many labels the element being visited is inside.
+    in_label: usize,
     found: Vec<Problem>,
 }
 
@@ -335,19 +374,52 @@ impl<'a> Walk<'a> {
             Tag::Img { alt: Alt::Text(t), .. } if t.trim().is_empty() => {
                 self.found.push(Problem::BlankAlt { page: self.page.to_owned(), path: path.clone() });
             }
-            Tag::Button if !has_name(el, false, depth) => {
+            Tag::Button | Tag::Submit if !has_name(el, false, depth) => {
                 self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
             }
             Tag::Summary if !has_name(el, true, depth) => {
                 self.found.push(Problem::EmptySummary { page: self.page.to_owned(), path: path.clone() });
             }
+            Tag::Label { .. } if !names_itself(el) => {
+                self.found.push(Problem::EmptyLabel { page: self.page.to_owned(), path: path.clone() });
+            }
+            Tag::Input { kind, id, .. } if kind.is_visible() && !self.labelled(id.as_deref()) => {
+                self.found.push(Problem::UnlabelledControl { page: self.page.to_owned(), path: path.clone() });
+            }
+            Tag::Textarea { id, .. } if !self.labelled(id.as_deref()) => {
+                self.found.push(Problem::UnlabelledControl { page: self.page.to_owned(), path: path.clone() });
+            }
+            Tag::Select { id, .. } => {
+                if !self.labelled(id.as_deref()) {
+                    self.found.push(Problem::UnlabelledControl { page: self.page.to_owned(), path: path.clone() });
+                }
+                if !el.children.iter().any(|c| matches!(c.tag, Tag::SelectOption { .. })) {
+                    self.found.push(Problem::EmptySelect { page: self.page.to_owned(), path: path.clone() });
+                }
+            }
+            Tag::Form { action } => {
+                if action.is_empty() {
+                    self.found.push(Problem::FormNoAction { page: self.page.to_owned(), path: path.clone() });
+                }
+                if !holds_submit(el, depth) {
+                    self.found.push(Problem::FormNoSubmit { page: self.page.to_owned(), path: path.clone() });
+                }
+            }
             _ => {}
         }
+        let in_label = matches!(el.tag, Tag::Label { .. });
+        self.in_label = self.in_label.saturating_add(usize::from(in_label));
         for (index, child) in el.children.iter().enumerate() {
             path.push(index);
             self.element(child, depth.saturating_add(1), path, &here);
             path.pop();
         }
+        self.in_label = self.in_label.saturating_sub(usize::from(in_label));
+    }
+
+    /// Whether a control with this `id` is named by a label: it is inside one, or a label on the page points at its id.
+    fn labelled(&self, id: Option<&str>) -> bool {
+        self.in_label > 0 || id.is_some_and(|id| self.pointed_at.contains(id))
     }
 
     /// The element's fixed width when it is over [`SMALLEST_SCREEN`] at the smallest screen: its own width, as the
@@ -422,6 +494,31 @@ fn misplaced(el: &Element, mark: &ReviewMark) -> Option<MarkKind> {
         }
         _ => None,
     }
+}
+
+/// Whether a label has words of its own, or an image with alt text: what is inside a control it wraps (the choices of a select)
+/// doesn't name the label.
+fn names_itself(label: &Element) -> bool {
+    label.text.as_deref().is_some_and(|t| !t.trim().is_empty())
+        || label.children.iter().any(|c| matches!(&c.tag, Tag::Img { alt: Alt::Text(t), .. } if !t.trim().is_empty()))
+}
+
+/// The ids the labels of a page point at.
+fn pointed_at(body: &[Element]) -> BTreeSet<&str> {
+    let mut out = BTreeSet::new();
+    let mut todo: Vec<&Element> = body.iter().collect();
+    while let Some(el) = todo.pop() {
+        if let Tag::Label { control: Some(id) } = &el.tag {
+            out.insert(id.as_str());
+        }
+        todo.extend(el.children.iter());
+    }
+    out
+}
+
+/// Whether `el` or anything inside it (up to [`MAX_DEPTH`]) is a submit button.
+fn holds_submit(el: &Element, depth: usize) -> bool {
+    depth <= MAX_DEPTH && (matches!(el.tag, Tag::Submit) || el.children.iter().any(|c| holds_submit(c, depth.saturating_add(1))))
 }
 
 /// Whether `el` or anything inside it (up to [`MAX_DEPTH`]) has text, or an image with alt text

@@ -303,6 +303,14 @@ fn old_tag(el: &Element) -> (String, String) {
         Tag::Td => "td",
         Tag::Details => "details",
         Tag::Summary => "summary",
+        // The sites this test builds hold no form: the form tags are written by `tests/forms.rs`.
+        Tag::Form { .. }
+        | Tag::Label { .. }
+        | Tag::Input { .. }
+        | Tag::Textarea { .. }
+        | Tag::Select { .. }
+        | Tag::SelectOption { .. }
+        | Tag::Submit => "div",
         Tag::Island { .. } => "code",
     };
     (name.to_owned(), String::new())

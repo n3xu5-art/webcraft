@@ -202,6 +202,13 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::Td => tr("cell"),
         Tag::Details => tr("disclosure"),
         Tag::Summary => tr("disclosure label"),
+        Tag::Form { .. } => tr("form"),
+        Tag::Label { .. } => tr("label"),
+        Tag::Input { .. } => tr("field"),
+        Tag::Textarea { .. } => tr("text area"),
+        Tag::Select { .. } => tr("choice list"),
+        Tag::SelectOption { .. } => tr("choice"),
+        Tag::Submit => tr("submit button"),
         Tag::Video { .. } => tr("video"),
         Tag::Island { .. } => tr("code island"),
     }

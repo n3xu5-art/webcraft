@@ -1,0 +1,13 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Your name\"",
+    "expect role textbox",
+    "expect name \"Your name\"",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

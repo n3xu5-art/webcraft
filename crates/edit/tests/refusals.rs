@@ -714,3 +714,87 @@ fn the_summary_cannot_be_deleted_moved_or_retagged_away_from_the_start_of_its_de
     let why = refused(&mut doc, Command::Move { path: vec![0, 0, 1], parent: vec![0, 0], index: 0 }).to_string();
     assert!(why.contains("doesn't start with a summary"), "{why}");
 }
+
+// ---- WC-13a: forms ----
+
+/// Like `refused`, for a document that has been changed already: the refusal changes nothing more.
+fn refused_now(doc: &mut Document, command: Command) -> EditError {
+    let before = doc.site().clone();
+    let revision = doc.revision();
+    let err = doc.apply(command).expect_err("the command should be refused");
+    assert_eq!(doc.site(), &before, "a refused command changed the site");
+    assert_eq!(doc.revision(), revision, "a refused command changed the revision");
+    err
+}
+
+fn contact_form() -> Element {
+    let mut email = Tag::Input {
+        kind: webcraft_model::InputKind::Email,
+        name: "email".into(),
+        id: Some("email".into()),
+        required: false,
+        placeholder: None,
+        value: None,
+        min: None,
+        max: None,
+    };
+    if let Tag::Input { required, .. } = &mut email {
+        *required = true;
+    }
+    Element::new(Tag::Form { action: "/contact".into() }, "Contact").with_children(vec![
+        Element::new(Tag::Label { control: Some("email".into()) }, "Email label").with_text("Email"),
+        Element::new(email, "Email"),
+        Element::new(Tag::Submit, "Send").with_text("Send"),
+    ])
+}
+
+#[test]
+fn a_form_is_added_and_its_fields_are_changed_by_set_tag() {
+    let mut doc = Document::new(site());
+    doc.apply(Command::Add { parent: vec![0], index: 0, element: contact_form() }).expect("a labelled form is added");
+    // The action is a path.
+    doc.apply(Command::SetTag { path: vec![0, 0], tag: Tag::Form { action: "/send".into() } }).expect("a path is an action");
+    let why = refused_now(&mut doc, Command::SetTag { path: vec![0, 0], tag: Tag::Form { action: "https://elsewhere.example/".into() } }).to_string();
+    assert!(why.contains("isn't a path on this site's server"), "{why}");
+    // The label points at the field's id, so the id can't be taken from the field, or used by another, while it does.
+    let mut email = doc.site().pages[0].body[0].children[0].children[1].tag.clone();
+    if let Tag::Input { id, .. } = &mut email {
+        *id = None;
+    }
+    let why = refused_now(&mut doc, Command::SetTag { path: vec![0, 0, 1], tag: email }).to_string();
+    assert!(why.contains("no control of its form"), "{why}");
+    // Nor can the field be deleted out from under the label: the label is changed first.
+    let why = refused_now(&mut doc, Command::Delete { path: vec![0, 0, 1] }).to_string();
+    assert!(why.contains("no control of its form"), "{why}");
+    doc.apply(Command::SetTag { path: vec![0, 0, 0], tag: Tag::Label { control: None } }).expect("the label stops pointing");
+    doc.apply(Command::Delete { path: vec![0, 0, 1] }).expect("and then the field goes");
+}
+
+#[test]
+fn a_form_cannot_be_put_inside_a_form_and_a_field_cannot_leave_its_form() {
+    let mut with = site();
+    with.pages[0].body[0].children.insert(0, contact_form());
+    let mut doc = Document::new(with);
+    let why = refused(&mut doc, Command::Add { parent: vec![0, 0], index: 0, element: contact_form() }).to_string();
+    assert!(why.contains("never inside another form"), "{why}");
+    let why = refused(&mut doc, Command::Move { path: vec![0, 0, 1], parent: vec![0], index: 0 }).to_string();
+    assert!(why.contains("inside a form") || why.contains("no control of its form"), "{why}");
+    // A second field with the same name, or the same id, is refused with the reason.
+    let field = |id: Option<&str>| {
+        Element::new(
+            Tag::Input {
+                kind: webcraft_model::InputKind::Text,
+                name: "email".into(),
+                id: id.map(str::to_owned),
+                required: false,
+                placeholder: None,
+                value: None,
+                min: None,
+                max: None,
+            },
+            "Again",
+        )
+    };
+    let why = refused(&mut doc, Command::Add { parent: vec![0, 0], index: 0, element: field(None) }).to_string();
+    assert!(why.contains("only radios, or only checkboxes"), "{why}");
+}

@@ -3,7 +3,7 @@
 use std::fmt;
 
 use webcraft_model::file::FileError;
-use webcraft_model::{CodeError, ContentError, DrawingError, MAX_DRAWN, ReviewError, TokenError, TypeError, VideoError};
+use webcraft_model::{CodeError, ContentError, DrawingError, FormError, MAX_DRAWN, ReviewError, TokenError, TypeError, VideoError};
 
 use crate::ElementPath;
 
@@ -97,6 +97,9 @@ pub enum EditError {
     Handover(String),
     /// The command would leave a video that breaks its rule (its id, title or poster).
     Video(VideoError),
+    /// A form, label or control breaks its rule (`webcraft_model::forms_ok`): a name or id that can't be used, a label that points
+    /// at no control, an id used twice, a name shared that may not be.
+    Form(FormError),
     /// The command would bring another party into the site, which only the designer, in WebCraft's window, may do;
     /// holds the sentence.
     ThirdParty(String),
@@ -162,6 +165,7 @@ impl fmt::Display for EditError {
             EditError::Review(err) => write!(f, "{err}"),
             EditError::Protected(why) | EditError::Handover(why) | EditError::ThirdParty(why) => f.write_str(why),
             EditError::Video(err) => write!(f, "{err}"),
+            EditError::Form(err) => write!(f, "{err}"),
             EditError::NotAVideo(path) => write!(f, "the element at {path:?} is not a video, so it has no video to set"),
             EditError::File(err) => write!(f, "{err}"),
         }

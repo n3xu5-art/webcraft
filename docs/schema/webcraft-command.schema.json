@@ -1567,7 +1567,8 @@
                 "tr",
                 "td",
                 "details",
-                "summary"
+                "summary",
+                "submit"
               ],
               "type": "string"
             }
@@ -1666,6 +1667,234 @@
               },
               "required": [
                 "scope"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "form"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A form. Fields, labels and the submit button stand only inside one; a form is never inside another.",
+              "properties": {
+                "action": {
+                  "description": "A path on the site's own server, like /contact, or empty for not set (the check says so). It posts with method post and needs no script.",
+                  "maxLength": 2048,
+                  "pattern": "^(/[^\\s\"'<>\\\\?#`]*)?$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "label"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "The words that name a control.",
+              "properties": {
+                "for": {
+                  "description": "The id of a field, text area or select of the same form this label names. Left out when the label wraps its control instead. Never free text: an id that names no control is refused.",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "input"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A field. It holds no children and no text. It needs a label (a wrapping one, or one that points at its id), or the check reports it.",
+              "properties": {
+                "id": {
+                  "description": "For a label to point at; unique on the page; not on a hidden field.",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The input's type.",
+                  "enum": [
+                    "text",
+                    "email",
+                    "url",
+                    "tel",
+                    "number",
+                    "date",
+                    "checkbox",
+                    "radio",
+                    "hidden"
+                  ],
+                  "type": "string"
+                },
+                "max": {
+                  "description": "The largest number, or the latest day as YYYY-MM-DD. Number and date only.",
+                  "type": "string"
+                },
+                "min": {
+                  "description": "The smallest number, or the earliest day as YYYY-MM-DD. Number and date only.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "What the form sends it as. Unique in its form, except radios (or checkboxes) with different values that share a name.",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "placeholder": {
+                  "description": "One line; text, email, url, tel and number only. Not a label.",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "required": {
+                  "description": "Not for a hidden field.",
+                  "type": "boolean"
+                },
+                "value": {
+                  "description": "The starting value; what a radio or hidden field sends (required for those); what a checkbox sends when ticked.",
+                  "maxLength": 1000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "textarea"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Several lines of text. It holds no children and no text of its own.",
+              "properties": {
+                "id": {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "name": {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "placeholder": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "value": {
+                  "description": "The starting text: no control characters but line breaks, and no line break first.",
+                  "maxLength": 1000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "select"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A choice among its option children, and nothing else.",
+              "properties": {
+                "id": {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "name": {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "option"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "One choice; only directly inside a select.",
+              "properties": {
+                "value": {
+                  "description": "What the form sends. The words a reader sees are the element's text: one line, no space at either end.",
+                  "maxLength": 1000,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value"
               ],
               "type": "object"
             }
