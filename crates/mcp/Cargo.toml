@@ -18,6 +18,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# The generated JSON Schemas of a site's collections are checked with this crate's validator (WC-13b1).
+webcraft-export = { workspace = true }
 webcraft-reflow = { workspace = true }
 proptest = { workspace = true }
 

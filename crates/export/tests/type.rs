@@ -15,6 +15,7 @@ fn site(fonts: Vec<Font>, theme: Theme, body: Vec<Element>) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Type".into(),
         lang: "en".into(),

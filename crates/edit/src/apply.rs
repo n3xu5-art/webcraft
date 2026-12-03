@@ -2,9 +2,9 @@
 
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
-    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, code_ok, content_ok, drawing_ok, font_ok,
-    forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, third_party_count, tokens_ok, type_ok, valid_slug as model_slug,
-    video_ok,
+    CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, backend_ok, code_ok, content_ok, drawing_ok,
+    font_ok, forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, third_party_count, tokens_ok, type_ok,
+    valid_slug as model_slug, video_ok,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -79,6 +79,9 @@ impl Document {
             .and_then(|()| video_ok(&self.site).map_err(EditError::Video))
             // And for forms: no command can leave a label pointing at nothing, an id used twice or a name a form can't send.
             .and_then(|()| forms_ok(&self.site).map_err(EditError::Form))
+            // And for the backend: no command can leave a node wired to a kind it can't fill, a loop that isn't a forEach, a
+            // collection a node still uses, or a form naming a flow that isn't there.
+            .and_then(|()| backend_ok(&self.site).map_err(EditError::Backend))
             // And the one gate: whatever the command is, the site doesn't end up holding more third-party elements than
             // it did, unless it was the designer's own `AddThirdParty`, which adds exactly one. Removing one is always
             // allowed.
@@ -135,6 +138,9 @@ fn typing_of(command: &Command) -> Option<Typing> {
 
 /// Every check a command can fail. Nothing is changed here.
 fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
+    if crate::backend::is_backend(command) {
+        return crate::backend::validate(doc, command);
+    }
     match command {
         Command::Add { parent, index, .. } => {
             let children = children_of(doc.body()?, parent).ok_or_else(|| missing(parent))?;
@@ -335,12 +341,29 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
                 None => Ok(()),
             }
         }
+        // The backend's commands were judged above, by `backend::validate`.
+        Command::AddCollection { .. }
+        | Command::RenameCollection { .. }
+        | Command::RemoveCollection { .. }
+        | Command::AddField { .. }
+        | Command::RenameField { .. }
+        | Command::RemoveField { .. }
+        | Command::AddFlow { .. }
+        | Command::RemoveFlow { .. }
+        | Command::AddNode { .. }
+        | Command::RemoveNode { .. }
+        | Command::WireInput { .. }
+        | Command::SetNext { .. }
+        | Command::SetStart { .. } => Ok(()),
     }
 }
 
 /// The change itself. Called only after `validate` has passed; it still checks each index it
 /// uses, so it never panics.
 fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
+    if crate::backend::is_backend(&command) {
+        return crate::backend::perform(doc, command);
+    }
     match command {
         Command::AddThirdParty { parent, index, element, .. } => return perform(doc, Command::Add { parent, index, element }),
         Command::SetVideo { path, host, id, title, poster, load, .. } => {
@@ -573,6 +596,20 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
             let index = doc.site.breakpoints.iter().position(|b| b.id == id).ok_or_else(|| EditError::NoBreakpoint(id.clone()))?;
             doc.site.breakpoints.remove(index);
         }
+        // The backend's commands were performed above, by `backend::perform`.
+        Command::AddCollection { .. }
+        | Command::RenameCollection { .. }
+        | Command::RemoveCollection { .. }
+        | Command::AddField { .. }
+        | Command::RenameField { .. }
+        | Command::RemoveField { .. }
+        | Command::AddFlow { .. }
+        | Command::RemoveFlow { .. }
+        | Command::AddNode { .. }
+        | Command::RemoveNode { .. }
+        | Command::WireInput { .. }
+        | Command::SetNext { .. }
+        | Command::SetStart { .. } => {}
     }
     Ok(())
 }

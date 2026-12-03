@@ -1,0 +1,411 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Contact",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Contact",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "form",
+                  "value": {
+                    "action": "/contact",
+                    "flow": "contact"
+                  }
+                },
+                "name": "Contact form",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Your name",
+                    "text": "Your name",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "text",
+                            "name": "name",
+                            "required": true
+                          }
+                        },
+                        "name": "Field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Your email",
+                    "text": "Your email",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "email",
+                            "name": "email",
+                            "required": true
+                          }
+                        },
+                        "name": "Field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Message",
+                    "text": "Message",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "textarea",
+                          "value": {
+                            "name": "message",
+                            "required": true
+                          }
+                        },
+                        "name": "Field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "submit"
+                    },
+                    "name": "Send",
+                    "text": "Send",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "thanks",
+        "title": "Thanks",
+        "body": []
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    },
+    "backend": {
+      "collections": [
+        {
+          "name": "messages",
+          "fields": [
+            {
+              "name": "name",
+              "kind": {
+                "type": "text",
+                "max": 100
+              },
+              "required": true
+            },
+            {
+              "name": "email",
+              "kind": {
+                "type": "email"
+              },
+              "required": true
+            },
+            {
+              "name": "message",
+              "kind": {
+                "type": "longText",
+                "max": 5000
+              },
+              "required": true
+            },
+            {
+              "name": "topic",
+              "kind": {
+                "type": "choice",
+                "options": [
+                  "general",
+                  "press"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "id": "contact",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "validate",
+          "nodes": [
+            {
+              "id": "validate",
+              "kind": {
+                "type": "validate",
+                "fields": [
+                  {
+                    "name": "name",
+                    "kind": {
+                      "type": "text",
+                      "max": 100
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "email",
+                    "kind": {
+                      "type": "email"
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "message",
+                    "kind": {
+                      "type": "longText",
+                      "max": 5000
+                    },
+                    "required": true
+                  }
+                ]
+              },
+              "inputs": {
+                "email": {
+                  "node": "trigger",
+                  "output": "email"
+                },
+                "message": {
+                  "node": "trigger",
+                  "output": "message"
+                },
+                "name": {
+                  "node": "trigger",
+                  "output": "name"
+                }
+              },
+              "next": {
+                "next": "store"
+              }
+            },
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "messages"
+              },
+              "inputs": {
+                "email": {
+                  "node": "validate",
+                  "output": "email"
+                },
+                "message": {
+                  "node": "validate",
+                  "output": "message"
+                },
+                "name": {
+                  "node": "validate",
+                  "output": "name"
+                }
+              },
+              "next": {
+                "next": "notify"
+              }
+            },
+            {
+              "id": "notify",
+              "kind": {
+                "type": "notify",
+                "subject": "New message from the contact form"
+              },
+              "inputs": {
+                "message": {
+                  "node": "validate",
+                  "output": "message"
+                }
+              },
+              "next": {
+                "next": "respond"
+              }
+            },
+            {
+              "id": "respond",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "thanks"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

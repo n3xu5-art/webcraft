@@ -381,7 +381,7 @@ impl<'a> Walk<'a> {
                     self.found.push(Problem::EmptySelect { page: self.page.to_owned(), path: path.clone() });
                 }
             }
-            Tag::Form { action } => {
+            Tag::Form { action, .. } => {
                 if action.is_empty() {
                     self.found.push(Problem::FormNoAction { page: self.page.to_owned(), path: path.clone() });
                 }

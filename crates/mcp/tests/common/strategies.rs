@@ -310,6 +310,7 @@ pub fn site() -> impl Strategy<Value = Site> {
             handover,
             designer: None,
             handover_note: None,
+            backend: Default::default(),
             host,
             name,
             lang,

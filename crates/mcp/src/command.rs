@@ -215,6 +215,79 @@ pub fn command_schema() -> Value {
             &[],
             "Sets the designer's note to the client, or clears it with null. Only the designer at the window can do this: it is refused here.",
         ),
+        command(
+            "addCollection",
+            json!({"collection": def("collection")}),
+            &["collection"],
+            "Adds a collection to the site's backend; refused when its name is used or a field kind isn't valid.",
+        ),
+        command(
+            "renameCollection",
+            json!({"from": string("The collection."), "to": string("The new name.")}),
+            &["from", "to"],
+            "Renames a collection, and every reference and node that named it.",
+        ),
+        command(
+            "removeCollection",
+            json!({"name": string("The collection.")}),
+            &["name"],
+            "Removes a collection; refused while a reference or a node names it.",
+        ),
+        command(
+            "addField",
+            json!({"collection": string("The collection."), "field": def("field")}),
+            &["collection", "field"],
+            "Adds a field to the end of a collection.",
+        ),
+        command(
+            "renameField",
+            json!({"collection": string("The collection."), "from": string("The field."), "to": string("The new name.")}),
+            &["collection", "from", "to"],
+            "Renames a field, and the filters, inputs and wires that named it.",
+        ),
+        command(
+            "removeField",
+            json!({"collection": string("The collection."), "name": string("The field.")}),
+            &["collection", "name"],
+            "Removes a field; refused while a node's input names it.",
+        ),
+        command("addFlow", json!({"flow": def("flow")}), &["flow"], "Adds a flow: a trigger and, optionally, its nodes."),
+        command("removeFlow", json!({"id": string("The flow.")}), &["id"], "Removes a flow; refused while a form names it."),
+        command(
+            "addNode",
+            json!({"flow": string("The flow."), "node": def("node")}),
+            &["flow", "node"],
+            "Adds a node to a flow. Its wires and exits must name nodes the flow already has.",
+        ),
+        command(
+            "removeNode",
+            json!({"flow": string("The flow."), "node": string("The node.")}),
+            &["flow", "node"],
+            "Removes a node; refused while the flow starts at it or a node goes on to it or reads from it.",
+        ),
+        command(
+            "wireInput",
+            json!({"flow": string("The flow."), "node": string("The node."), "input": string("The node's input."), "from": nullable(def("input"))}),
+            &["flow", "node", "input"],
+            "Wires an input from another node's output or a literal, or clears it with null; refused unless the kinds match.",
+        ),
+        command(
+            "setNext",
+            json!({
+                "flow": string("The flow."),
+                "node": string("The node."),
+                "port": json!({"type": "string", "enum": ["next", "then", "else", "each", "done"], "description": "The exit; only the exits the node's kind has."}),
+                "to": nullable(string("The node that runs after, or null for none.")),
+            }),
+            &["flow", "node", "port"],
+            "Sets which node runs after a node at an exit; refused when the nodes would run in a circle that isn't a forEach's each.",
+        ),
+        command(
+            "setStart",
+            json!({"flow": string("The flow."), "to": nullable(string("The first node, or null for none."))}),
+            &["flow"],
+            "Sets the first node a flow runs.",
+        ),
     ];
     let mut defs_list = model_defs();
     defs_list.extend(proposal_defs());

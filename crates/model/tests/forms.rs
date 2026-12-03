@@ -12,6 +12,7 @@ fn site(body: Vec<Element>) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "S".into(),
         lang: "en".into(),
@@ -34,7 +35,7 @@ fn with_id(mut tag: Tag, to: &str) -> Tag {
 }
 
 fn form(kids: Vec<Element>) -> Element {
-    Element::new(Tag::Form { action: "/contact".into() }, "Form").with_children(kids)
+    Element::new(Tag::Form { action: "/contact".into(), flow: None }, "Form").with_children(kids)
 }
 
 fn label(words: &str, kids: Vec<Element>) -> Element {
@@ -98,7 +99,7 @@ fn fields_labels_and_buttons_stand_only_inside_a_form() {
         assert!(sentence.contains("inside a form"), "{sentence}");
     }
     assert!(!may_hold(None, &input(InputKind::Text, "a")));
-    assert!(Place::body().inside(&Tag::Form { action: String::new() }).holds(&input(InputKind::Text, "a")));
+    assert!(Place::body().inside(&Tag::Form { action: String::new(), flow: None }).holds(&input(InputKind::Text, "a")));
 }
 
 #[test]

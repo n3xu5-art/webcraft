@@ -5294,6 +5294,7 @@ dependencies = [
  "serde",
  "serde_json",
  "webcraft-edit",
+ "webcraft-export",
  "webcraft-model",
  "webcraft-reflow",
 ]

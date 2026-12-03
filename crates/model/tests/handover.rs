@@ -21,6 +21,7 @@ fn site(designer: Option<&str>, note: Option<&str>) -> Site {
         handover: true,
         designer: designer.map(str::to_owned),
         handover_note: note.map(str::to_owned),
+        backend: Default::default(),
         host: None,
     }
 }

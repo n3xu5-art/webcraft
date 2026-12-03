@@ -5,14 +5,14 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Site, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_handover_ok, site_host_ok, tokens_ok, type_ok, video_ok};
+use crate::{Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_handover_ok, site_host_ok, tokens_ok, type_ok, video_ok};
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
 /// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free`,
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
-/// `submit`) were added: no WebCraft file exists outside this repository yet, every one of
+/// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` were added: no WebCraft file exists outside this repository yet, every one of
 /// these is optional and left out when empty, so a file without them is byte for byte what it was and
 /// an older file opens unchanged.
 pub const VERSION: u32 = 1;
@@ -64,6 +64,9 @@ pub enum FileError {
     BadVideo(String),
     /// A form, label or control breaks its rule ([`forms_ok`]); holds the sentence.
     BadForm(String),
+    /// The backend breaks a rule ([`backend_ok`]), or names a kind this release doesn't know ([`crate::unknown_kind`]);
+    /// holds the sentence.
+    BadBackend(String),
 }
 
 impl fmt::Display for FileError {
@@ -83,6 +86,7 @@ impl fmt::Display for FileError {
             FileError::BadHandover(why) => write!(f, "the file's handover details can't be used: {why}"),
             FileError::BadVideo(why) => write!(f, "the file has a video that can't be used: {why}"),
             FileError::BadForm(why) => write!(f, "the file has a form that can't be used: {why}"),
+            FileError::BadBackend(why) => write!(f, "the file has a backend that can't be used: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -121,6 +125,10 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     if version > u64::from(VERSION) {
         return Err(FileError::TooNew(version));
     }
+    // A kind this release doesn't know is said so, with the version the file is, before serde's own words for it.
+    if let Some(why) = value.get("site").and_then(|site| crate::unknown_kind(site, version)) {
+        return Err(FileError::BadBackend(why));
+    }
     let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
     drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;
     tokens_ok(&file.site).map_err(|e| FileError::BadColours(e.to_string()))?;
@@ -132,5 +140,6 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     site_handover_ok(&file.site).map_err(|e| FileError::BadHandover(e.to_string()))?;
     video_ok(&file.site).map_err(|e| FileError::BadVideo(e.to_string()))?;
     forms_ok(&file.site).map_err(|e| FileError::BadForm(e.to_string()))?;
+    backend_ok(&file.site).map_err(|e| FileError::BadBackend(e.to_string()))?;
     Ok(file.site)
 }

@@ -25,6 +25,7 @@ fn site_with(body: Vec<Element>) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Catalogue fragment".into(),
         lang: "en".into(),
@@ -77,7 +78,7 @@ fn labelled(words: &str, control: Element) -> Element {
 fn form_of(fields: Vec<Element>) -> Element {
     let mut kids = fields;
     kids.push(text(Tag::Submit, "Send button", "Send"));
-    column(el(Tag::Form { action: "/contact".into() }, "Form")).with_children(kids)
+    column(el(Tag::Form { action: "/contact".into(), flow: None }, "Form")).with_children(kids)
 }
 
 /// The fields of a form stand one above the next, as a designer lays one out.
@@ -367,7 +368,7 @@ fn rows() -> Vec<Row> {
             Some("form"),
             vec![el(Tag::Section, "Contact").with_children(vec![
                 text(Tag::Heading(2), "Contact heading", "Contact us"),
-                column(el(Tag::Form { action: "/contact".into() }, "Contact form")).with_children(vec![
+                column(el(Tag::Form { action: "/contact".into(), flow: None }, "Contact form")).with_children(vec![
                     labelled("Name", el(required_input(InputKind::Text, "name"), "Name field")),
                     labelled("Email address", el(required_input(InputKind::Email, "email"), "Email field")),
                     labelled(
@@ -511,7 +512,7 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::Td,
         Tag::Details,
         Tag::Summary,
-        Tag::Form { action: String::new() },
+        Tag::Form { action: String::new(), flow: None },
         Tag::Label { control: None },
         input(InputKind::Text, "a"),
         Tag::Textarea { name: "a".into(), id: None, required: false, placeholder: None, value: None },

@@ -158,6 +158,20 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetHandover { .. }
         | Command::SetDesigner { .. }
         | Command::SetHandoverNote { .. } => Ok(()),
+        // The backend is the designer's, as code is: a locked design can't have a server grown under it.
+        Command::AddCollection { .. }
+        | Command::RenameCollection { .. }
+        | Command::RemoveCollection { .. }
+        | Command::AddField { .. }
+        | Command::RenameField { .. }
+        | Command::RemoveField { .. }
+        | Command::AddFlow { .. }
+        | Command::RemoveFlow { .. }
+        | Command::AddNode { .. }
+        | Command::RemoveNode { .. }
+        | Command::WireInput { .. }
+        | Command::SetNext { .. }
+        | Command::SetStart { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
     }
 }
 

@@ -48,6 +48,7 @@ fn site() -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Chairs".into(),
         lang: "en".into(),

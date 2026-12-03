@@ -30,6 +30,7 @@ fn site_with_islands() -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Islands".into(),
         lang: "en".into(),

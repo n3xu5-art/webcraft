@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+mod backend;
 mod code;
 mod colour;
 mod content;
@@ -25,6 +26,14 @@ mod handover;
 mod host;
 mod review;
 mod video;
+
+pub use backend::{
+    Backend, BackendError, Collection, Compare, EMAIL_BOUND, Every, FIELD_KINDS, Field, FieldKind, Flow, Input, Literal, MAX_BACKEND_NAME,
+    MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_LITERAL_CHARS, MAX_LONG_TEXT, MAX_NODES, MAX_OPTION_CHARS, MAX_OPTIONS,
+    MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, Port, Response, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, ValueSource,
+    Want, assignable, backend_ok, checkable, form_fields, forms_naming, inputs_of, kind_word, literal_ok, name_ok, output_kind, trigger_fields,
+    unknown_kind,
+};
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
@@ -96,6 +105,10 @@ pub struct Site {
     /// Never a credential: those live in the keychain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<HostRef>,
+    /// What the site's server holds and does: collections of fields and flows of nodes (`docs/design.md` §18). Left out of
+    /// the file when empty, so a site without one is written as it always was.
+    #[serde(default, skip_serializing_if = "Backend::is_empty")]
+    pub backend: Backend,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -309,6 +322,10 @@ pub enum Tag {
     Form {
         #[serde(default)]
         action: String,
+        /// The flow of the site's backend this form sends to (`docs/design.md` §18.5): its controls are the flow's trigger
+        /// fields. Judged by [`backend_ok`]: it must exist, and be triggered by a form.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        flow: Option<String>,
     },
     /// A `<label>`: the words that name a control. It either wraps its control (the control is its child) or points at
     /// one of its form by the control's `id` (`for`), never free text: [`forms_ok`] refuses a `for` that names nothing.

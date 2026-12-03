@@ -26,6 +26,11 @@ const STEP_VERBS: [&str; 13] = [
     "text-zoom ",
 ];
 const DATA_PATTERN: &str = "^data:";
+// A form's control name or id (`webcraft_model::ident_ok`) and a form's action (`webcraft_model::action_ok`).
+const IDENT_PATTERN: &str = "^[A-Za-z0-9_-]{1,64}$";
+const ACTION_PATTERN: &str = "^(/[^\\s\"'<>\\\\?#`]*)?$";
+// A backend name: a collection, field, flow or node (`webcraft_model::name_ok`).
+const NAME_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
 // An element's `entry.hash`: a SHA-256 in lowercase hex.
 const HASH_PATTERN: &str = "^[0-9a-f]{64}$";
 
@@ -109,6 +114,34 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                     return Err(format!("{at}: not a signature"));
                 }
             }
+            "pattern" if rule == NAME_PATTERN => {
+                let ok = v.as_str().is_some_and(|s| {
+                    s.len() <= 32
+                        && s.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+                        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                });
+                if !ok {
+                    return Err(format!("{at}: not a backend name"));
+                }
+            }
+            "pattern" if rule == IDENT_PATTERN => {
+                if !v.as_str().is_some_and(|s| (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+                {
+                    return Err(format!("{at}: not a name or id"));
+                }
+            }
+            "pattern" if rule == ACTION_PATTERN => {
+                let fine = |s: &str| {
+                    s.is_empty()
+                        || (s.len() <= 2048
+                            && s.starts_with('/')
+                            && !s.starts_with("//")
+                            && !s.chars().any(|c| c.is_control() || c.is_whitespace() || "\"'<>\\?#`".contains(c)))
+                };
+                if !v.as_str().is_some_and(fine) {
+                    return Err(format!("{at}: not an action"));
+                }
+            }
             "pattern" if rule == DATA_PATTERN => {
                 if !v.as_str().is_some_and(|s| s.starts_with("data:")) {
                     return Err(format!("{at}: not a data URL"));
@@ -118,6 +151,18 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                 if rule == "uri" {
                     if !v.as_str().is_some_and(|s| s.starts_with("https://") || s.starts_with("http://")) {
                         return Err(format!("{at}: not an address"));
+                    }
+                    continue;
+                }
+                if rule == "email" {
+                    if !v.as_str().is_some_and(|s| s.split_once('@').is_some_and(|(l, d)| !l.is_empty() && d.contains('.'))) {
+                        return Err(format!("{at}: not an email address"));
+                    }
+                    continue;
+                }
+                if rule == "date" {
+                    if !v.as_str().is_some_and(|s| s.len() == 10 && date_time(&format!("{s}T00:00:00Z"))) {
+                        return Err(format!("{at}: not a date"));
                     }
                     continue;
                 }

@@ -21,6 +21,7 @@ fn site(body: Vec<Element>) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Contact".into(),
         lang: "en".into(),
@@ -32,7 +33,7 @@ fn site(body: Vec<Element>) -> Site {
 }
 
 fn form(action: &str, kids: Vec<Element>) -> Element {
-    Element::new(Tag::Form { action: action.into() }, "Contact form").with_children(kids)
+    Element::new(Tag::Form { action: action.into(), flow: None }, "Contact form").with_children(kids)
 }
 
 fn page_of(form_el: Element) -> Site {
