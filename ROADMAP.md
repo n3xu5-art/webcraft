@@ -1,5 +1,10 @@
 # WebCraft roadmap: where help is wanted
 
+**Where it's going:** the front end should feel like an image editor that writes clean code; the backend like
+a node editor (or snap-together blocks) over one typed graph; and it should be possible to build anything from
+a one-page site to a service platform, a hidden service with no JavaScript, or a platform at very large scale
+(`docs/design.md` §17). Proposals that move toward that range, a thin slice at a time, are the most welcome.
+
 What WebCraft is for: draw pages and get plain, semantic, responsive, accessible HTML and CSS you own
 (`docs/design.md` §1). This page says where it's going, what's open for anyone to pick up or propose, and
 what's out of scope, so you can write an issue we can say yes to.
@@ -8,6 +13,15 @@ what's out of scope, so you can write an issue we can say yes to.
 approves a brief in `docs/gaps.md` (label `brief`), someone claims it with a comment, and a pull request lands
 it after `just check` passes in CI and a maintainer reads every line. Small, clear fixes can go straight to a
 pull request; anything that adds a feature, a dependency or a new file format starts as an issue.
+
+## The three areas being opened now (2026-12-03)
+
+So WebCraft is useful end to end before any one part goes deep (`docs/design.md` §16):
+**the canvas as the editor** (WC-23: text in place first, then moving, sizes, placing), **the backend**
+(WC-13: forms, then data and endpoints, then `webcraft-cli serve`, then the node graph), and **watching and
+steering a live site** (WC-22: a health check first, then a Status tab for designers, a status page for
+clients, and a status endpoint for operators). Their later slices will become issues here; ideas for them are
+welcome as Proposals now.
 
 ## Now (claim these)
 
