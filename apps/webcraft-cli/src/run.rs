@@ -175,6 +175,18 @@ pub fn check(site: &Path, json: bool, strict: bool) -> Outcome {
     Ok(if strict && !problems.is_empty() { ExitCode::from(1) } else { ExitCode::SUCCESS })
 }
 
+/// `check <URL>`: a live site's health, as lines or as the JSON `schema site-check` describes.
+pub fn check_live(address: &str, json: bool, strict: bool, external: bool) -> Outcome {
+    let report = webcraft_check::check(address, webcraft_check::Options { external })?;
+    if json {
+        say(&serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?)?;
+    } else {
+        let text = report.text();
+        say(text.trim_end())?;
+    }
+    Ok(if strict && report.has_problems() { ExitCode::from(1) } else { ExitCode::SUCCESS })
+}
+
 /// How the site rates, in words (the same words as the editor's Problems area), or as JSON.
 pub fn rating(site: &Path, json: bool) -> Outcome {
     use webcraft_catalogue::{Part, PartKind, rate_site, words};
@@ -283,6 +295,7 @@ pub fn schema(which: Which) -> Outcome {
         Which::Command => webcraft_mcp::command_schema(),
         Which::File => webcraft_mcp::file_schema(),
         Which::Notes => webcraft_mcp::review_notes_schema(),
+        Which::SiteCheck => webcraft_mcp::site_check_schema(),
     };
     say(&serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?)?;
     Ok(ExitCode::SUCCESS)
