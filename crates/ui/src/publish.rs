@@ -615,7 +615,46 @@ impl App {
     pub(crate) fn make_draft(&mut self) {
         let Some(host) = self.doc.site().host.clone() else { return };
         let site = Box::new(self.doc.site().clone());
-        self.publish_start(Request::Draft { host, site }, Job::Draft, tr("Making the draft…"));
+        let assets = match self.draft_assets(&site) {
+            Ok(assets) => assets,
+            Err(why) => return self.fail(tr("Can't make the draft yet"), why),
+        };
+        self.publish_start(Request::Draft { host, site, assets }, Job::Draft, tr("Making the draft…"));
+    }
+
+    /// Reads the local files the site's pages refer to (pictures, a video's poster, font files, files a link points at) from the
+    /// site's folder, through `Files`, so the draft carries them. A file that can't be used is a Problem, named by its page, and
+    /// nothing is sent. A site that refers to no local file needs no folder.
+    fn draft_assets(&mut self, site: &webcraft_model::Site) -> Result<Vec<webcraft_publish::Asset>, String> {
+        if webcraft_export::local_refs(site).is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(dir) = self.site_dir() else {
+            return Err(tr("The pages refer to files in the site's folder. Save the site first, so it has a folder.").to_owned());
+        };
+        let files = &mut self.files;
+        webcraft_publish::assets_of(site, |rel| files.site_asset_read(&dir, rel)).map_err(|problems| {
+            let mut lines: Vec<String> = problems
+                .iter()
+                .take(5)
+                .map(|problem| {
+                    let title = match problem {
+                        webcraft_export::Problem::FileUnusable { page, .. } => site
+                            .pages
+                            .iter()
+                            .find(|p| p.slug == *page)
+                            .map(|p| if p.title.trim().is_empty() { p.slug.clone() } else { p.title.clone() })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    crate::problems::sentence(&title, problem)
+                })
+                .collect();
+            if problems.len() > 5 {
+                lines.push(format!("{} {}", problems.len() - 5, tr("more.")));
+            }
+            lines.join("\n")
+        })
     }
 
     // -----------------------------------------------------------------------------------------

@@ -66,6 +66,10 @@ pub enum Problem {
     /// 320 px that gives it another: it can't reflow (WCAG 1.4.10, which `docs/design.md` §15.4 uses to cap its
     /// rating at A3). `px` is the width, rounded down.
     TooWide { page: String, path: Vec<usize>, px: u32 },
+    /// A local file a page (or the site's fonts) names can't be published with the site: it isn't in the site's folder, it
+    /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
+    /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
+    FileUnusable { page: String, path: Vec<usize>, file: String, fault: crate::FileFault },
 }
 
 impl Problem {
@@ -92,7 +96,8 @@ impl Problem {
             | Problem::CodeRuns { .. }
             | Problem::MarkMisplaced { .. }
             | Problem::NoteLabelRepeated { .. }
-            | Problem::TooWide { .. } => None,
+            | Problem::TooWide { .. }
+            | Problem::FileUnusable { .. } => None,
         }
     }
 }
@@ -159,6 +164,17 @@ impl std::fmt::Display for Problem {
                 f,
                 "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
             ),
+            Problem::FileUnusable { page, file, fault, .. } => {
+                let whose = if page.is_empty() { "the site's fonts".to_owned() } else { format!("page {page:?}") };
+                let why = match fault {
+                    crate::FileFault::Missing => "which isn't in the site's folder; add it there, or change the reference".to_owned(),
+                    crate::FileFault::Outside => "which is outside the site's folder; only files inside it are published".to_owned(),
+                    crate::FileFault::NotPlain => "which isn't a plain file (a link or a folder, which WebCraft doesn't follow)".to_owned(),
+                    crate::FileFault::TooBig => "which is too big to publish (25 MB at most)".to_owned(),
+                    crate::FileFault::Unreadable(why) => format!("which can't be read: {why}"),
+                };
+                write!(f, "{whose} refers to the file {file}, {why}")
+            }
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
                     Mode::Light => "light",

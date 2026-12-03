@@ -28,7 +28,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_SITE_BYTES, MAX_SITE_FILES, Store, path_ok, too_large};
-use crate::{Addresses, Approve, Can, Draft, DraftBuild, Host, NoteFile, OutFile, PublishError, Version, now_rfc3339, random_hex};
+use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, OutFile, PublishError, Version, now_rfc3339, random_hex};
 
 /// The most snapshot files `notes` reads in one go.
 pub const MAX_NOTE_FILES: usize = 100;
@@ -291,9 +291,12 @@ impl<S: Store> FilesHost<S> {
     }
 
     /// Checks a build's files before any is written.
-    fn check_files(files: &[OutFile]) -> Result<(), PublishError> {
-        if files.len() > MAX_SITE_FILES {
-            return Err(PublishError::new(format!("The site has {} files; a host can take at most {MAX_SITE_FILES}.", files.len())));
+    fn check_files(files: &[OutFile], assets: usize) -> Result<(), PublishError> {
+        if files.len().saturating_add(assets) > MAX_SITE_FILES {
+            return Err(PublishError::new(format!(
+                "The site has {} files; a host can take at most {MAX_SITE_FILES}.",
+                files.len().saturating_add(assets)
+            )));
         }
         for file in files {
             path_ok(&file.path)?;
@@ -304,8 +307,10 @@ impl<S: Store> FilesHost<S> {
         Ok(())
     }
 
-    fn put_tree(&mut self, dir: &str, files: &[OutFile]) -> Result<(), PublishError> {
-        let batch: Vec<(String, Vec<u8>)> = files.iter().map(|f| (format!("{dir}/{}", f.path), f.contents.clone().into_bytes())).collect();
+    /// Writes the build's pages and the assets under `dir`.
+    fn put_tree(&mut self, dir: &str, files: &[OutFile], assets: &[Asset]) -> Result<(), PublishError> {
+        let pages = files.iter().map(|f| (format!("{dir}/{}", f.path), f.contents.clone().into_bytes()));
+        let batch: Vec<(String, Vec<u8>)> = pages.chain(assets.iter().map(|a| (format!("{dir}/{}", a.path), a.bytes.clone()))).collect();
         self.store.put_many(&batch)
     }
 
@@ -444,8 +449,9 @@ impl<S: Store> Host for FilesHost<S> {
     }
 
     fn draft(&mut self, build: &DraftBuild) -> Result<Draft, PublishError> {
-        FilesHost::<S>::check_files(&build.live)?;
-        FilesHost::<S>::check_files(&build.review)?;
+        build.check_assets()?;
+        FilesHost::<S>::check_files(&build.live, build.assets.len())?;
+        FilesHost::<S>::check_files(&build.review, build.assets.len())?;
         let mut index = self.read_index()?;
         let n = index.next.max(index.entries.iter().map(|e| e.id + 1).max().unwrap_or(1)).max(1);
         if index.entries.len() >= MAX_ENTRIES {
@@ -464,9 +470,9 @@ impl<S: Store> Host for FilesHost<S> {
         }
         self.mark()?;
         self.store.note(&format!("WebCraft: draft {n}"));
-        self.put_tree(&staged_dir, &build.live)?;
+        self.put_tree(&staged_dir, &build.live, &build.assets)?;
         self.store.note(&format!("WebCraft: draft {n}"));
-        self.put_tree(&draft_dir, &build.review)?;
+        self.put_tree(&draft_dir, &build.review, &build.assets)?;
         index.next = n + 1;
         index.entries.push(entry);
         self.store.note(&format!("WebCraft: draft {n}"));

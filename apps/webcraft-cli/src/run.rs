@@ -151,6 +151,7 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::EmptySummary { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
+        Problem::FileUnusable { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
         Problem::CodeRuns { .. } => ("", None),
     }
 }
@@ -291,6 +292,7 @@ pub fn schema(which: Which) -> Outcome {
 /// `open_for_reading`, whose result has no way to go live or put a version back, and the keychain is the system's: a machine with
 /// none is told so, and nothing is read from the command line or the environment.
 pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Option<&Path>) -> Outcome {
+    let site_file = site;
     let document = open(site)?;
     let site = document.site();
     let Some(host_ref) = site.host.clone() else {
@@ -301,7 +303,11 @@ pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Opt
     let mut host = webcraft_publish::open_for_reading(&host_ref, &store, None).map_err(|e| e.to_string())?;
     match action {
         PublishAction::Draft => {
-            let draft = webcraft_publish::make_draft(&mut *host, &store, &host_ref, site).map_err(|e| e.to_string())?;
+            // The files the pages refer to are read from the folder the site file is in, with the rules of the editor's Files area.
+            let folder = site_file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            let assets = webcraft_publish::assets_of(site, |rel| webcraft_publish::read_site_file(folder, rel))
+                .map_err(|problems| problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))?;
+            let draft = webcraft_publish::make_draft(&mut *host, &store, &host_ref, site, assets).map_err(|e| e.to_string())?;
             say(&format!("Draft {}: {}", draft.label, draft.url))?;
         }
         PublishAction::Versions => {

@@ -13,6 +13,9 @@ fn site_file(dir: &Path, host: Option<HostRef>) -> std::path::PathBuf {
     let mut site = common::site();
     site.host = host;
     let path = dir.join("site.webcraft");
+    // The pictures the site's pages refer to, beside the site file, as a draft carries them.
+    std::fs::write(dir.join("hero.png"), [0x89, b'P', 0xff, 0x00]).expect("picture");
+    std::fs::write(dir.join("rule.png"), [1u8, 2, 3]).expect("picture");
     std::fs::write(&path, webcraft_model::file::to_json(&site).expect("json")).expect("write");
     path
 }
@@ -72,6 +75,28 @@ fn a_folder_with_no_shared_word_drafts_on_a_machine_with_no_keychain() {
         .expect("runs");
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     assert!(published.join("drafts/1/index.html").exists(), "the draft was made without a keychain");
+    assert_eq!(std::fs::read(published.join("drafts/1/hero.png")).expect("picture"), [0x89, b'P', 0xff, 0x00], "and carries the pictures");
+    assert_eq!(std::fs::read(published.join("staged/1/rule.png")).expect("picture"), [1u8, 2, 3]);
+}
+
+#[test]
+fn a_missing_picture_stops_the_draft_with_the_problem_and_writes_nothing() {
+    let dir = fresh_folder("publish-missing-picture");
+    let published = dir.join("published");
+    std::fs::create_dir(&published).expect("mkdir");
+    std::fs::write(published.join(".webcraft-host"), "chairs\n").expect("marker");
+    let site = site_file(&dir, Some(HostRef::Folder { id: "chairs".into(), path: published.display().to_string(), gate: false, live_at_top: false }));
+    std::fs::remove_file(dir.join("hero.png")).expect("remove");
+    let out = Command::new(env!("CARGO_BIN_EXE_webcraft-cli"))
+        .args(["publish", "draft"])
+        .arg(&site)
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("XDG_RUNTIME_DIR", dir.join("nowhere"))
+        .output()
+        .expect("runs");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).contains("refers to the file hero.png, which isn't in the site's folder"), "{}", text(&out.stderr));
+    assert!(!published.join("drafts").exists(), "nothing was written");
 }
 
 #[test]

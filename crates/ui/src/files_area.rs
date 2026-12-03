@@ -119,7 +119,7 @@ fn describe_file(size: Option<u64>, modified: Option<i64>) -> String {
 
 impl App {
     /// The folder of the site file, which is where the site's own files are.
-    fn site_dir(&self) -> Option<std::path::PathBuf> {
+    pub(crate) fn site_dir(&self) -> Option<std::path::PathBuf> {
         self.path.as_deref().and_then(std::path::Path::parent).map(std::path::Path::to_path_buf)
     }
 
