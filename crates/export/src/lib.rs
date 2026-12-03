@@ -27,12 +27,14 @@ pub mod html;
 pub mod into;
 pub mod ir;
 mod review;
+mod status;
 pub mod tailwind;
 pub mod targets;
 pub mod video;
 pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_files, local_file, local_refs};
 pub use check::{MarkKind, Problem, check};
-pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review};
+pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review, review_with_status};
+pub use status::{LiveState, STATUS_PATH, StatusFacts, number_status, status_file};
 pub use tailwind::Styles;
 
 /// The deepest element tree that is exported (defined in `webcraft_style`, shared with the preview).

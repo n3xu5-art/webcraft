@@ -307,6 +307,7 @@ impl Host for Netlify {
         let existing = self.deploys()?;
         let n = existing.iter().filter_map(|d| d.plain().into_iter().chain(d.review()).max()).max().unwrap_or(0) + 1;
         // The review copy first: if the plain copy then fails, what is left is a deploy nothing points at.
+        let review = build.review_blobs_numbered(&n.to_string());
         let review = self.make_deploy(&review, &format!("{TITLE}{n}{REVIEW}"))?;
         let plain = self.make_deploy(&live, &format!("{TITLE}{n}"))?;
         if review.link.is_empty() {

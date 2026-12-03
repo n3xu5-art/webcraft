@@ -4581,6 +4581,30 @@ hosts): a good site, a broken link, a missing image, a redirect, a 500, `robots.
 validates against its schema. **Not:** ratings of live pages (later, with the catalogue's rater), the Status
 tab and the client page (WC-22b, WC-22c), schedules. **Done when:** `just check` passes.
 
+### WC-22c: a status page for the client · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §16.3 (the client's depth: "a plain summary they can read and the controls they hold: approve a draft,
+put the last version back. Nothing else.") and §14.4 to §14.6. **First slice:** the review build gains a status page,
+`review/status.html`, in the review layer's own folder (on Cloudflare that is `/_draft/review/status.html`), written when
+the draft is made from what the publishing side knows then, in plain words, with no script, no form, nothing that tracks
+the reader and nothing from another site. It says: the site's name; "This is draft N, made <date>" (where a host only
+learns the number after it has uploaded, "This is a draft, made <date>"); which version is live and since when, or
+"Nothing is live yet", or, when the host could not say, that the page does not know; how many notes the draft has had so far
+(0 at creation, and that notes appear on the designer's side); and the client's two controls, each in the words of the
+host: how to approve this draft and how to put the last version back (there is no link, because approval is the Publish
+area's own confirmed button, or on n3xu5 an owner's approval on n3xu5's go-live page). The layer's bar gets a **Status**
+link to it, only when the draft has one. **Export:** `webcraft_export::review_with_status` and `StatusFacts`, values escaped
+with `craft-html`, styled by the layer's `review.css` in both themes at 4.5:1 or better, landmarks (`nav`, `main`), one
+`h1`, a list. **Publish:** `make_draft` reads the host's versions, builds the facts and the per-host words
+(`webcraft_publish::approval_words`), and a host that knows the number when it writes (the hosts of files, which is folder,
+SFTP, WebDAV, S3, GitHub and Forgejo; and Netlify) numbers the page. **Tests:** golden files for a draft with nothing live
+and with a live version; a draft made with nothing live and one made beside a live version through a real files host; the
+words for every kind of host; escaping; no script or outside address in the page; the bar's link only when the page exists;
+contrast of the page's colours in both themes. **Not:** the live "your site is up, last checked" line and the count of notes
+that arrive later (they need the page to change after the draft is made: WC-22b's checks and a host that serves a
+changing page), the gate's shared word on this page (the page holds only plain facts the client already knows), the Status
+tab for the designer (WC-22b), and the operator's machine-readable status. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

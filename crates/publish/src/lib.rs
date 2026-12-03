@@ -32,6 +32,8 @@ pub mod oidc;
 pub mod s3;
 pub mod secrets;
 pub mod sftp;
+mod status;
+pub use status::approval_words;
 pub mod store;
 mod web;
 pub mod webdav;
@@ -131,6 +133,16 @@ impl DraftBuild {
     /// Every file of the review build, pages and assets, as bytes.
     pub(crate) fn review_blobs(&self) -> Vec<Asset> {
         self.blobs(&self.review)
+    }
+
+    /// The review build with its status page (if it has one) saying which draft it is, for a host that has chosen the number.
+    pub(crate) fn review_numbered(&self, label: &str) -> Vec<OutFile> {
+        webcraft_export::number_status(&self.review, label)
+    }
+
+    /// [`DraftBuild::review_blobs`] for a draft that has been numbered.
+    pub(crate) fn review_blobs_numbered(&self, label: &str) -> Vec<Asset> {
+        self.blobs(&self.review_numbered(label))
     }
 
     fn blobs(&self, pages: &[OutFile]) -> Vec<Asset> {

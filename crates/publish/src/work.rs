@@ -558,6 +558,19 @@ pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRe
     let options =
         webcraft_export::ReviewOptions { gate: gate.as_ref().map(|g| g.expose().to_owned()), notes: addresses.notes, uploads: addresses.uploads };
     let live = webcraft_export::export(site).map_err(|e| PublishError::new(format!("The site can't be exported: {e}")))?;
-    let review = webcraft_export::review(site, &options).map_err(|e| PublishError::new(format!("The review draft can't be built: {e}")))?;
+    // The client's status page: what the host says now about its versions (it is not asked when it can't list them, and a host that
+    // fails to answer is not guessed at), and how approval works on this kind of host.
+    let versions = if host.capabilities().versions {
+        match host.versions() {
+            Ok(list) => Some(list),
+            Err(e) if e.needs_set_up() => Some(Vec::new()),
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    let facts = crate::status::facts(host_ref, &site.name, versions.as_deref());
+    let review = webcraft_export::review_with_status(site, &options, &facts)
+        .map_err(|e| PublishError::new(format!("The review draft can't be built: {e}")))?;
     host.draft(&DraftBuild { live, review, assets })
 }

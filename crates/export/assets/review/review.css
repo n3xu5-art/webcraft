@@ -95,6 +95,8 @@
 .wcr-note-btn:focus-visible,
 .wcr-slot-btn:focus-visible,
 .wcr-dock button:focus-visible,
+.wcr-dock a:focus-visible,
+.wcr-status-page a:focus-visible,
 .wcr-dialog :focus-visible,
 .wcr-gate :focus-visible {
   outline: 3px solid var(--wcr-focus);
@@ -185,6 +187,11 @@
   font: inherit; font-weight: 600; color: var(--wcr-dock-ink); background: var(--wcr-dock-btn);
   border: 1px solid var(--wcr-dock-ink); border-radius: 999px; padding: 9px 16px; cursor: pointer; white-space: nowrap;
 }
+.wcr-dock a {
+  font: inherit; font-weight: 600; color: var(--wcr-dock-ink); background: var(--wcr-dock-btn);
+  border: 1px solid var(--wcr-dock-ink); border-radius: 999px; padding: 9px 16px; white-space: nowrap; text-decoration: none;
+}
+.wcr-dock a:hover { text-decoration: underline; }
 .wcr-dock button[aria-pressed="true"] { color: var(--wcr-accent-ink); background: var(--wcr-accent); border-color: var(--wcr-accent); text-decoration: underline; }
 .wcr-dock button.wcr-primary { color: var(--wcr-accent-ink); background: var(--wcr-accent); border-color: var(--wcr-accent); }
 
@@ -249,3 +256,15 @@ body.wcr-preview .wcr-slot-img { outline: 0; }
   .wcr-blank:focus-visible, .wcr-note-btn:focus-visible, .wcr-slot-btn:focus-visible, .wcr-dock button:focus-visible,
   .wcr-ask textarea:focus-visible, .wcr-dialog :focus-visible, .wcr-gate :focus-visible { outline: 3px solid Highlight; box-shadow: none; }
 }
+
+/* ---------- the status page (review/status.html): plain words, in both themes, no script ---------- */
+.wcr-status-page {
+  margin: 0; font-family: var(--wcr-font); font-size: 1.0625rem; line-height: 1.6; color: var(--wcr-ink); background: var(--wcr-paper);
+}
+.wcr-status-page nav, .wcr-status-page main { max-width: 40rem; margin: 0 auto; padding: 16px 20px; box-sizing: border-box; }
+.wcr-status-page a { color: var(--wcr-accent); text-decoration: underline; }
+.wcr-status-page h1 { font-size: 1.75rem; line-height: 1.25; margin: 0.5rem 0 1rem; }
+.wcr-status-page h2 { font-size: 1.25rem; margin: 1.5rem 0 0.25rem; }
+.wcr-status-page p, .wcr-status-page ul { margin: 0.25rem 0; }
+.wcr-status-page li { margin: 0.5rem 0; }
+.wcr-status-page .wcr-status-foot { margin-top: 2rem; color: var(--wcr-muted); font-size: 0.9375rem; }
