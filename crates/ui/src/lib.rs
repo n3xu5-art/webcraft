@@ -8,6 +8,7 @@
 
 mod app;
 mod areas;
+mod asked;
 mod canvas;
 mod code;
 mod colours;
@@ -31,6 +32,10 @@ mod picture;
 mod preferences;
 mod problems;
 mod properties;
+#[cfg(feature = "publish")]
+mod publish;
+#[cfg(not(feature = "publish"))]
+#[path = "publish_off.rs"]
 mod publish;
 mod rating;
 mod regions;
@@ -54,4 +59,5 @@ pub use regions::Region;
 pub use site::blank_site;
 pub use webcraft_export::targets::Target;
 pub use webcraft_export::{ReviewOptions, Styles};
+#[cfg(feature = "publish")]
 pub use webcraft_publish::{Reply as PublishReply, Request as PublishRequest};

@@ -195,37 +195,7 @@ struct Confirm {
     by_claude: bool,
 }
 
-/// Where the last question an agent asked stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AskAnswer {
-    /// The question is open in the window.
-    Waiting,
-    /// The person confirmed it, with the confirm button.
-    Confirmed,
-    /// The person confirmed it and the host asked an owner (n3xu5): it is not live until the owner decides.
-    Requested,
-    /// The person closed it: Cancel or Esc. Nothing was changed.
-    Declined,
-}
-
-/// The last question an agent asked, for `publish_status`.
-#[derive(Clone, Debug)]
-pub(crate) struct Asked {
-    pub(crate) answer: AskAnswer,
-    /// What it asked, in words ("make draft 4 the live site").
-    pub(crate) what: String,
-    /// What came of it once the person confirmed: the host's answer, or why it failed.
-    pub(crate) outcome: Option<String>,
-}
-
-/// A version, as an agent is told of it.
-pub(crate) struct AgentVersion {
-    pub(crate) id: String,
-    pub(crate) label: String,
-    /// `live`, `was_live` or `draft`.
-    pub(crate) state: &'static str,
-    pub(crate) when: String,
-}
+pub(crate) use crate::asked::{AgentVersion, AskAnswer, Asked};
 
 /// The Publish area's own state.
 #[derive(Default)]
@@ -311,6 +281,11 @@ impl App {
             self.forget_tested();
         }
         self.publish = PublishState::default();
+    }
+
+    /// The last question an agent asked, and the draft's label and address, for `publish_status`.
+    pub(crate) fn publish_status_parts(&self) -> (Option<Asked>, Option<(String, String)>) {
+        (self.publish.asked.clone(), self.publish.draft.as_ref().map(|d| (d.label.clone(), d.url.clone())))
     }
 
     /// Whether publishing work is in flight.

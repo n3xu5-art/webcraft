@@ -20,17 +20,24 @@
 //! written outside the project, and no symbolic link is followed (see [`look`]). The manifest is
 //! written last. A manifest that can't be read is an error, never a fresh start.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::Site;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::tailwind::Styles;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::targets::{Report, Target, export_report};
-use crate::{ExportError, OutFile, Site};
+use crate::{ExportError, OutFile};
 
 /// The folder in the project that is WebCraft's own.
 pub const MANIFEST_DIR: &str = ".webcraft";
@@ -43,8 +50,10 @@ pub const FORMAT: &str = "webcraft-manifest";
 /// The manifest's `version`.
 pub const VERSION: u32 = 1;
 /// The largest manifest that is read.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_MANIFEST: u64 = 4 << 20;
 /// The largest file that is hashed; a larger one counts as changed.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_HASHED: u64 = 64 << 20;
 
 /// What a project's `.webcraft/manifest.json` holds.
@@ -120,6 +129,7 @@ impl From<ExportError> for IntoError {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn io(path: &str, e: &std::io::Error) -> IntoError {
     IntoError::Io { path: path.to_owned(), why: e.to_string() }
 }
@@ -289,6 +299,7 @@ pub fn check_path(path: &str) -> Result<(), IntoError> {
 }
 
 /// What is on disk at a path.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Found {
     Missing,
@@ -300,6 +311,7 @@ enum Found {
 /// Looks at `rel` below `root`, one part at a time, without following anything: a symbolic link at
 /// any part (the last one included, inside the project or out of it) is an error, and so is a file
 /// where a folder is needed. Parts that don't exist yet can't be links, so the walk stops there.
+#[cfg(not(target_arch = "wasm32"))]
 fn look(root: &Path, rel: &str) -> Result<Found, IntoError> {
     check_syntax(rel)?;
     let mut here = root.to_path_buf();
@@ -333,6 +345,7 @@ fn look(root: &Path, rel: &str) -> Result<Found, IntoError> {
 
 /// The SHA-256 of an ordinary file's bytes, or `None` when it is larger than [`MAX_HASHED`] (which
 /// counts as changed). Call it only after [`look`] said `File`.
+#[cfg(not(target_arch = "wasm32"))]
 fn hash_file(root: &Path, rel: &str) -> Result<Option<String>, IntoError> {
     let path = root.join(rel);
     let mut file = std::fs::File::open(&path).map_err(|e| io(rel, &e))?;
@@ -360,6 +373,7 @@ fn hash_file(root: &Path, rel: &str) -> Result<Option<String>, IntoError> {
 /// Reads the project's manifest: `None` when there is none yet. A manifest that is there and can't be
 /// read (not JSON, the wrong format or version, a path outside the project, a bad hash, too large, a
 /// folder, a symbolic link) is an error.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn read_manifest(project: &Path) -> Result<Option<Manifest>, IntoError> {
     let bad = |why: &str| IntoError::Manifest(why.to_owned());
     match look(project, MANIFEST_PATH) {
@@ -396,6 +410,7 @@ pub fn read_manifest(project: &Path) -> Result<Option<Manifest>, IntoError> {
 
 /// Works out what exporting `files` into `project` would do, given the manifest the project has (from
 /// [`read_manifest`]). Writes nothing.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn plan(project: &Path, files: &[OutFile], meta: &Meta, previous: Option<&Manifest>) -> Result<Plan, IntoError> {
     // The project itself is the person's choice and may be reached through a link; everything below it
     // is checked.
@@ -506,12 +521,14 @@ pub fn plan(project: &Path, files: &[OutFile], meta: &Meta, previous: Option<&Ma
 
 /// Whether `path` is the `.webcraft-new` of a file in `entries` that is being kept (so it is part of
 /// this export, not a leftover).
+#[cfg(not(target_arch = "wasm32"))]
 fn beside_of_written(entries: &[Entry], path: &str) -> bool {
     path.strip_suffix(BESIDE)
         .is_some_and(|name| entries.iter().any(|e| e.path == name && matches!(e.action, Action::KeepEdited(_) | Action::KeepExisting(_))))
 }
 
 /// What happens to the new version written beside a file that is left alone.
+#[cfg(not(target_arch = "wasm32"))]
 fn beside_state(root: &Path, path: &str, hash: &str, owned: Option<&str>) -> Result<Beside, IntoError> {
     Ok(match look(root, path)? {
         Found::Missing => Beside::Create,
@@ -530,6 +547,7 @@ fn beside_state(root: &Path, path: &str, hash: &str, owned: Option<&str>) -> Res
 }
 
 /// Reads the project's manifest and works out the plan for `files` ([`read_manifest`], then [`plan`]).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn plan_project(project: &Path, files: &[OutFile], meta: &Meta) -> Result<Plan, IntoError> {
     let previous = read_manifest(project)?;
     plan(project, files, meta, previous.as_ref())
@@ -538,6 +556,7 @@ pub fn plan_project(project: &Path, files: &[OutFile], meta: &Meta) -> Result<Pl
 /// Exports `site` as `target` with `styles` and plans writing it into `project`. Also returns the
 /// export's report: what the table of utility classes had no row for, and the code the target did
 /// not write.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn plan_site(site: &Site, project: &Path, target: Target, styles: Styles) -> Result<(Plan, Report), IntoError> {
     let (files, report) = export_report(site, target, styles)?;
     let meta = Meta { site: site.name.clone(), target: target.id().to_owned(), styles: styles.id().to_owned() };
@@ -556,6 +575,7 @@ pub struct Written {
 /// written the plan is worked out again; if the project is no longer as the plan saw it, nothing is
 /// written and the error is [`IntoError::Changed`]. If a write fails part-way, what was written is
 /// recorded in the manifest on a best-effort basis and the error is returned.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn apply(plan: &Plan) -> Result<Written, IntoError> {
     let again = self::plan(&plan.project, &plan.files, &plan.meta, read_manifest(&plan.project)?.as_ref())?;
     if again.entries != plan.entries {
@@ -580,6 +600,7 @@ pub fn apply(plan: &Plan) -> Result<Written, IntoError> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn write_files(plan: &Plan, written: &mut Written, recorded: &mut BTreeMap<String, String>) -> Result<(), IntoError> {
     let contents: BTreeMap<&str, &str> = plan.files.iter().map(|f| (f.path.as_str(), f.contents.as_str())).collect();
     for entry in &plan.entries {
@@ -602,6 +623,7 @@ fn write_files(plan: &Plan, written: &mut Written, recorded: &mut BTreeMap<Strin
 }
 
 /// Writes one file: its folders first, after looking once more at every part of its path.
+#[cfg(not(target_arch = "wasm32"))]
 fn write_one(root: &Path, rel: &str, text: &str, replace: bool) -> Result<(), IntoError> {
     let found = look(root, rel)?;
     let exists = match found {
@@ -621,12 +643,14 @@ fn write_one(root: &Path, rel: &str, text: &str, replace: bool) -> Result<(), In
 }
 
 /// The manifest as it is written: sorted, indented, ending in a newline.
+#[cfg(not(target_arch = "wasm32"))]
 fn manifest_text(manifest: &Manifest) -> Result<String, IntoError> {
     let mut text = serde_json::to_string_pretty(manifest).map_err(|e| IntoError::Manifest(e.to_string()))?;
     text.push('\n');
     Ok(text)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn write_manifest(root: &Path, manifest: &Manifest) -> Result<(), IntoError> {
     let text = manifest_text(manifest)?;
     let exists = match look(root, MANIFEST_PATH)? {

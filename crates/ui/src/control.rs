@@ -900,8 +900,8 @@ impl App {
     }
 
     fn tool_publish_status(&mut self) -> Result<Value, String> {
-        use crate::publish::AskAnswer;
-        let asked = self.publish.asked.clone();
+        use crate::asked::AskAnswer;
+        let (asked, draft) = self.publish_status_parts();
         let (status, outcome) = match &asked {
             None => ("none", None),
             Some(a) => (
@@ -924,7 +924,7 @@ impl App {
             "declined" => outcome.clone().unwrap_or_else(|| tr("The person said no. Nothing was changed.").to_owned()),
             _ => tr("Nothing has been asked yet.").to_owned(),
         };
-        let draft = self.publish.draft.as_ref().map(|d| DraftOut { label: d.label.clone(), url: d.url.clone() });
+        let draft = draft.map(|(label, url)| DraftOut { label, url });
         json(StatusOut { asked: status, what: asked.map(|a| a.what), outcome, draft, working: self.publish_busy(), said })
     }
 

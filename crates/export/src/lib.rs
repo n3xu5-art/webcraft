@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 use webcraft_model::{
@@ -288,12 +289,14 @@ fn mode_script(site: &Site) -> String {
 }
 
 /// Exports the site into `dir`, creating it if needed, and returns the files written.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_to(site: &Site, dir: &Path) -> Result<Vec<OutFile>, WriteError> {
     write_target_to(site, dir, targets::Target::Html)
 }
 
 /// Exports the site as a project for `target` into `dir`, creating it and the folders of the files if
 /// needed, and returns the files written.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Result<Vec<OutFile>, WriteError> {
     write_styled_to(site, dir, target, Styles::Plain).map(|(files, _)| files)
 }
@@ -301,6 +304,7 @@ pub fn write_target_to(site: &Site, dir: &Path, target: targets::Target) -> Resu
 /// [`write_target_to`] with the classes written as `styles` say, and the declarations that had no
 /// Tailwind utility ([`tailwind::Unmapped`]; none for plain styles) and the code the target did not
 /// write ([`targets::KeptCode`]), as the export's [`targets::Report`].
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_styled_to(site: &Site, dir: &Path, target: targets::Target, styles: Styles) -> Result<(Vec<OutFile>, targets::Report), WriteError> {
     let (files, report) = targets::export_report(site, target, styles).map_err(WriteError::Export)?;
     write_files(dir, &files)?;
@@ -309,12 +313,14 @@ pub fn write_styled_to(site: &Site, dir: &Path, target: targets::Target, styles:
 
 /// Exports the site as a review draft ([`review`]) into `dir`, creating it and the folders of the files
 /// if needed, and returns the files written.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_review_to(site: &Site, dir: &Path, options: &ReviewOptions) -> Result<Vec<OutFile>, WriteError> {
     let files = review(site, options).map_err(WriteError::Export)?;
     write_files(dir, &files)?;
     Ok(files)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn write_files(dir: &Path, files: &[OutFile]) -> Result<(), WriteError> {
     std::fs::create_dir_all(dir).map_err(WriteError::Io)?;
     for f in files {

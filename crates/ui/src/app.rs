@@ -67,6 +67,7 @@ pub(crate) enum Pending {
     ExportReview(ReviewOptions),
     Discard(After),
     /// The folder a host publishes into, for the Connect dialog (WC-16d).
+    #[cfg(feature = "publish")]
     HostFolder,
     /// The picture the person chose for the Replace picture dialog (WC-16e).
     Picture,
@@ -116,6 +117,7 @@ pub struct App {
     /// The Notes area's own state: its active row, refusals, and what it lists.
     pub(crate) notes_state: NotesState,
     /// The Publish area's own state, its dialogs and the work in flight (WC-16d).
+    #[cfg(feature = "publish")]
     pub(crate) publish: crate::publish::PublishState,
     keymap: Option<Keymap>,
     dispatcher: Dispatcher,
@@ -199,6 +201,7 @@ impl App {
             problem_state: ProblemsState::default(),
             notes: OpenNotes::new(),
             notes_state: NotesState::default(),
+            #[cfg(feature = "publish")]
             publish: crate::publish::PublishState::default(),
             keymap: None,
             dispatcher: Dispatcher::new(),
@@ -851,6 +854,7 @@ impl App {
     fn answered(&mut self, ctx: &Context, what: Pending, answer: Answer) {
         match (what, answer) {
             (_, Answer::Failed(why)) => self.fail(tr("Couldn't ask"), why),
+            #[cfg(feature = "publish")]
             (Pending::HostFolder, answer) => self.host_folder_answered(answer),
             (Pending::Picture, answer) => self.picture_answered(answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),

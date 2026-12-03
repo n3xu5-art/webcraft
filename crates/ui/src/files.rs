@@ -166,10 +166,12 @@ pub trait Files {
     /// the keychain, and its [`PublishReply`](webcraft_publish::Reply) comes back through [`Files::publish_answers`].
     /// `None` when publishing can't be done here. Which requests are made, and when, is the window's business: the
     /// Publish area asks for going live and putting back only after its confirmation.
+    #[cfg(feature = "publish")]
     fn publish(&mut self, _request: webcraft_publish::Request) -> Option<Ask> {
         None
     }
     /// The publishing answers that came in since the last call, each with the [`Ask`] it answers.
+    #[cfg(feature = "publish")]
     fn publish_answers(&mut self) -> Vec<(Ask, webcraft_publish::Reply)> {
         Vec::new()
     }

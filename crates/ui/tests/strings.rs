@@ -10,6 +10,10 @@ use std::path::Path;
 
 /// Literals that are not user-visible text, each with why.
 const NOT_SHOWN: &[(&str, &str)] = &[
+    // The web build (WC-18a1).
+    ("publish", "a Cargo feature name in a cfg"),
+    ("publish_off.rs", "a module's file name"),
+    ("only the Publish area asks questions", "the reason of a lint expectation"),
     // The third-party features (WC-17c).
     ("iframe", "an HTML element name, as the layer tree's tag column writes every other one"),
     ("youtube-player", "a catalogue entry id"),
