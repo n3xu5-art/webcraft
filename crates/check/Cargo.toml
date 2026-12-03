@@ -1,0 +1,25 @@
+[package]
+name = "webcraft-check"
+description = "Checks a live site: finds its pages, fetches them one at a time and says how each answers, whether its links and images are whole, and what the certificate says."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-htmlread = { workspace = true }
+# The one HTTP crate the publishing hosts use; `Agent` with the operating system's certificate check.
+ureq = { workspace = true }
+# Sitemaps: craft-libs' bounded XML reader, as the S3 listing reader uses it (no second XML reader).
+craft-xml = { workspace = true }
+# Resolving a link against its page, and telling origins apart.
+url = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# The published schema the report is validated against.
+webcraft-mcp = { workspace = true }
+
+[lints]
+workspace = true
