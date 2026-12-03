@@ -1048,7 +1048,12 @@ impl App {
         for hit in hits {
             self.run_command(ctx, &hit.command);
         }
-        if self.focus == Some(Region::Canvas) && !typing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        // Escape in the text editor on the page cancels that edit (the canvas takes it), not the selection.
+        if self.focus == Some(Region::Canvas)
+            && !typing
+            && self.canvas.editing.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
             // Clearing a selection that exists can't fail; there is nothing to say if it does.
             let _ = self.doc.select(None);
             self.pending_focus = Some(Region::Layers);
