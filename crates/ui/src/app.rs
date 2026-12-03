@@ -1075,6 +1075,10 @@ impl App {
         for hit in hits {
             self.run_command(ctx, &hit.command);
         }
+        // Escape while an element is being dragged on the page puts it back: nothing else takes that key.
+        if self.canvas.moving.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.cancel_move();
+        }
         // Escape in the text editor on the page cancels that edit (the canvas takes it), not the selection.
         if self.focus == Some(Region::Canvas)
             && !typing

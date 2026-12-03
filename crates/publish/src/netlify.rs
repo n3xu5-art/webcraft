@@ -55,6 +55,8 @@ pub struct Netlify {
     site: String,
     /// The id Netlify gave it, once read.
     id: Option<String>,
+    /// The site's own address (`ssl_url`, else `url`), once read and found fit to show.
+    public: Option<String>,
     poll: Duration,
 }
 
@@ -70,7 +72,7 @@ pub fn open(host: &HostRef, token: Secret, endpoints: Option<&Endpoints>) -> Res
     };
     let named = if site.contains('.') || looks_like_id(site) { site.clone() } else { format!("{site}.netlify.app") };
     let api = Api::new(Service::Netlify, "Bearer", token, vec![("Accept", "application/json".to_owned()), ("User-Agent", "WebCraft".to_owned())]);
-    Ok(Netlify { api, base, site: named, id: None, poll })
+    Ok(Netlify { api, base, site: named, id: None, public: None, poll })
 }
 
 fn looks_like_id(text: &str) -> bool {
@@ -140,6 +142,11 @@ impl Netlify {
             return Err(PublishError::new("Netlify's answer about the site wasn't one WebCraft can read."));
         }
         self.id = Some(id.to_owned());
+        self.public = ["ssl_url", "url"]
+            .iter()
+            .map(|key| text_at(&found, &[key]))
+            .find(|address| webcraft_model::public_address_ok(address))
+            .map(str::to_owned);
         let name: String = text_at(&found, &["name"]).chars().filter(|c| !c.is_control()).take(100).collect();
         Ok((id.to_owned(), text_at(&found, &["published_deploy", "id"]).to_owned(), name))
     }
@@ -286,6 +293,15 @@ impl Host for Netlify {
 
     fn addresses(&self) -> Addresses {
         Addresses::default()
+    }
+
+    /// The site's own address from the deploy API's site record (`ssl_url`, else `url`); a custom domain Netlify has made primary is in
+    /// those fields too.
+    fn public_address(&mut self) -> Option<String> {
+        if self.id.is_none() {
+            self.site_info().ok()?;
+        }
+        self.public.clone()
     }
 
     fn test(&mut self) -> Result<String, PublishError> {

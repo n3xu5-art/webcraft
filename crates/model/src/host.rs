@@ -41,9 +41,19 @@ pub enum HostRef {
         gate: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         live_at_top: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// One Cloudflare Worker for the site, on the account the token can reach.
-    Cloudflare { id: String, account: String, worker: String },
+    Cloudflare {
+        id: String,
+        account: String,
+        worker: String,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
+    },
     /// A folder on a server reached with the computer's own `sftp` program and the person's own SSH keys and settings
     /// (WC-16f1). No secret is kept for it except an optional shared word (`gate`). `path` is the folder on the server;
     /// empty means the login folder.
@@ -59,6 +69,9 @@ pub enum HostRef {
         gate: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         live_at_top: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// A folder on a WebDAV server. The password, when there is a user name, is in the keychain.
     #[serde(rename = "webdav")]
@@ -71,6 +84,9 @@ pub enum HostRef {
         gate: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         live_at_top: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// An S3-compatible bucket. The access key id and secret are in the keychain.
     S3 {
@@ -86,6 +102,9 @@ pub enum HostRef {
         gate: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         live_at_top: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// A branch of a GitHub repository that GitHub Pages serves (WC-16f2). The site is at the top of `folder` (empty: the
     /// repository's top; GitHub Pages serves the top or `docs`). The access token is in the keychain. Always live at the top.
@@ -99,6 +118,9 @@ pub enum HostRef {
         folder: String,
         #[serde(default, skip_serializing_if = "is_false")]
         gate: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// A branch of a repository on a Forgejo or Gitea server (Codeberg, or one's own), which its pages feature serves
     /// (WC-16f2). `base` is the server's address. The access token is in the keychain. Always live at the top.
@@ -112,6 +134,9 @@ pub enum HostRef {
         folder: String,
         #[serde(default, skip_serializing_if = "is_false")]
         gate: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// A Netlify site (WC-16f2). `site` is its id or its name as Netlify accepts it. Netlify's deploys are its versions. The
     /// personal access token is in the keychain.
@@ -120,6 +145,9 @@ pub enum HostRef {
         site: String,
         #[serde(default, skip_serializing_if = "is_false")]
         gate: bool,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
     /// A member site on n3xu5 (WC-16g, n3xu5-rs `docs/design/MEMBER-SITES.md`). `issuer` is the sign-in server (`https://sso.n3xu5.art`),
     /// `api` the co-op's address (`https://n3xu5.art`), `site` n3xu5's number for the site and `name` its name, for people to read.
@@ -133,6 +161,9 @@ pub enum HostRef {
         site: u64,
         #[serde(default)]
         name: String,
+        /// Where people see the live site (WC-22b2); `None` when not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<String>,
     },
 }
 
@@ -188,6 +219,70 @@ impl HostRef {
         }
     }
 
+    /// The address people see the live site at, as the site file holds it: set when the provider reported it or the person typed it.
+    pub fn public(&self) -> Option<&str> {
+        match self {
+            HostRef::Folder { public, .. }
+            | HostRef::Cloudflare { public, .. }
+            | HostRef::Sftp { public, .. }
+            | HostRef::WebDav { public, .. }
+            | HostRef::S3 { public, .. }
+            | HostRef::GitHub { public, .. }
+            | HostRef::Forgejo { public, .. }
+            | HostRef::Netlify { public, .. }
+            | HostRef::N3xu5 { public, .. } => public.as_deref(),
+        }
+    }
+
+    /// Replaces the public address (not checked here; [`host_ref_ok`] and [`public_address_ok`] check it).
+    pub fn set_public(&mut self, address: Option<String>) {
+        match self {
+            HostRef::Folder { public, .. }
+            | HostRef::Cloudflare { public, .. }
+            | HostRef::Sftp { public, .. }
+            | HostRef::WebDav { public, .. }
+            | HostRef::S3 { public, .. }
+            | HostRef::GitHub { public, .. }
+            | HostRef::Forgejo { public, .. }
+            | HostRef::Netlify { public, .. }
+            | HostRef::N3xu5 { public, .. } => *public = address,
+        }
+    }
+
+    /// The address a provider's settings alone give, with nothing asked of the network: a GitHub Pages branch is at
+    /// `owner.github.io`, and a branch on Codeberg's pages at `owner.codeberg.page`. Every other provider returns `None`
+    /// (Netlify, n3xu5 and Cloudflare report theirs when connected; a folder, SFTP, WebDAV or S3 can't know it).
+    pub fn derived_public(&self) -> Option<String> {
+        match self {
+            HostRef::GitHub { owner, repo, .. } if !owner.is_empty() && !repo.is_empty() => {
+                if repo.eq_ignore_ascii_case(&format!("{owner}.github.io")) {
+                    Some(format!("https://{owner}.github.io/"))
+                } else {
+                    Some(format!("https://{owner}.github.io/{repo}/"))
+                }
+            }
+            HostRef::Forgejo { base, owner, repo, branch, .. }
+                if !owner.is_empty() && base.trim_end_matches('/').eq_ignore_ascii_case("https://codeberg.org") =>
+            {
+                // Codeberg Pages: a repository named `pages` is the owner's top; any other repository's `pages` branch is under its name.
+                if repo == "pages" {
+                    Some(format!("https://{}.codeberg.page/", owner.to_ascii_lowercase()))
+                } else if branch == "pages" {
+                    Some(format!("https://{}.codeberg.page/{repo}/", owner.to_ascii_lowercase()))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Where people see the live site: the stored address, else what the settings give ([`HostRef::derived_public`]), so a site file
+    /// made before addresses were kept still has a GitHub Pages address.
+    pub fn public_address(&self) -> Option<String> {
+        self.public().map(str::to_owned).or_else(|| self.derived_public())
+    }
+
     /// The provider's short name, used in keychain handles.
     pub fn provider(&self) -> &'static str {
         match self {
@@ -226,6 +321,11 @@ pub fn host_ref_ok(host: &HostRef) -> Result<(), HostError> {
     let id = host.id();
     if id.is_empty() || id.chars().count() > MAX_HOST_ID_CHARS || !lower_dash(id) {
         return Err(HostError(format!("the host's id must be 1 to {MAX_HOST_ID_CHARS} characters of a-z, 0-9 and -")));
+    }
+    if let Some(public) = host.public()
+        && !public_address_ok(public)
+    {
+        return Err(HostError(PUBLIC_ADDRESS_SENTENCE.to_owned()));
     }
     match host {
         HostRef::Folder { path, .. } => {
@@ -339,6 +439,36 @@ pub fn host_ref_ok(host: &HostRef) -> Result<(), HostError> {
         }
     }
     Ok(())
+}
+
+/// Said when a public address is refused.
+pub const PUBLIC_ADDRESS_SENTENCE: &str =
+    "the public address must start with https:// or http://, with a name after it and no user name, password, spaces, ? or #";
+
+/// `text` can be a site's public address: `https://` or `http://`, a host name or address, an optional port and path, and no user
+/// name or password (so no `@`), spaces, control characters, query or fragment. It is only ever read, never signed in to.
+pub fn public_address_ok(text: &str) -> bool {
+    if text.is_empty() || text.chars().count() > MAX_HOST_URL_CHARS || text.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    if text.contains(['?', '#', '\\', '@']) {
+        return false;
+    }
+    let Some(rest) = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")) else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
+        let Some((inside, after)) = v6.split_once(']') else { return false };
+        (inside, after.strip_prefix(':').unwrap_or(after))
+    } else {
+        authority.split_once(':').unwrap_or((authority, ""))
+    };
+    !host.is_empty()
+        && host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':'))
+        && !host.starts_with(['-', '.'])
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.len() <= 5
 }
 
 fn check_repo_branch_folder(repo: &str, branch: &str, folder: &str) -> Result<(), HostError> {

@@ -50,15 +50,13 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// A folder host, and the Publish area showing. `address` is where its live site is.
+/// A folder host, and the Publish area showing. `address` is the host's public address.
 fn open(dir: &Path, address: Option<&str>) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
     webcraft_publish::folder::Folder::claim(dir, "chairs").expect("claim the folder");
-    let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false };
+    let host =
+        HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false, public: address.map(str::to_owned) };
     let (mut harness, log) = editor();
     harness.state_mut().open_document(Document::new(site(Some(host))), None);
-    if let Some(address) = address {
-        harness.state_mut().set_live_address(address);
-    }
     harness.run();
     let ctx = harness.ctx.clone();
     harness.state_mut().run_command(&ctx, &CommandRef::new("view.publish"));
@@ -161,7 +159,7 @@ fn with_nothing_live_the_tab_says_so_and_offers_no_check() {
     assert!(harness.get_by_role_and_label(Role::Tab, "Publish").accesskit_node().is_selected() == Some(true));
     open_status_tab(&mut harness);
     assert!(harness.get_by_role_and_label(Role::Tab, "Status").accesskit_node().is_selected() == Some(true));
-    assert!(label_starting(&harness, "Nothing is live yet").contains("Once it does"));
+    assert!(label_starting(&harness, "Nothing is live yet").contains("public address"));
     assert!(harness.query_by_role_and_label(Role::Button, "Check now").is_none());
     assert!(label_starting(&harness, "Which version is live isn't known yet").contains("Refresh versions"));
     assert!(!log.borrow().published.contains(&"check"));
@@ -288,5 +286,36 @@ fn check_now_is_off_while_a_check_runs_and_the_window_goes_on() {
     assert!(status_line(&harness).starts_with("Your site is up. 1 page, all loaded."), "{}", status_line(&harness));
     open_status_tab(&mut harness);
     assert!(!harness.get_by_role_and_label(Role::Button, "Check now").accesskit_node().is_disabled());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_status_tab_checks_the_address_typed_in_the_host_details() {
+    let server = Server::start(|base, _m, path| match path {
+        "/sitemap.xml" => Resp::xml(&sitemap(base, &["/"])),
+        "/" => Resp::html(&doc("Home", "<p>hi</p>")),
+        _ => Resp::status(404),
+    });
+    let dir = scratch("typed");
+    let (mut harness, log) = open(&dir, None);
+    // No address yet: the Status tab says where to type one, and offers no check.
+    open_status_tab(&mut harness);
+    assert!(label_starting(&harness, "Nothing is live yet").contains("host details"));
+    assert!(harness.query_by_role_and_label(Role::Button, "Check now").is_none());
+    // Back on the Publish tab, the host details take the address by keyboard.
+    press(&mut harness, Key::ArrowLeft);
+    harness.get_by_role_and_label(Role::Button, "Host details…").click();
+    harness.run_steps(3);
+    assert_eq!(focused_role(&harness), Some((Role::TextInput, "Public address (optional)".to_owned())));
+    harness.event(egui::Event::Text(server.base.clone()));
+    harness.run();
+    press(&mut harness, Key::Enter);
+    harness.run_steps(2);
+    assert!(status_line(&harness).starts_with("Saved the public address."), "{}", status_line(&harness));
+    open_status_tab(&mut harness);
+    label_starting(&harness, "Live address: http://127.0.0.1:");
+    check_now(&mut harness);
+    assert_eq!(log.borrow().published.iter().filter(|k| **k == "check").count(), 1);
+    assert!(status_line(&harness).starts_with("Your site is up. 1 page, all loaded."), "{}", status_line(&harness));
     let _ = std::fs::remove_dir_all(&dir);
 }

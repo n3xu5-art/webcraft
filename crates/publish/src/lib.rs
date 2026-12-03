@@ -244,6 +244,12 @@ pub trait Host {
     fn describe(&self) -> String;
     /// Where the review layer of a draft sends notes and files.
     fn addresses(&self) -> Addresses;
+    /// Where people see the live site, when the provider itself can tell (WC-22b2): Netlify from its site, n3xu5 from the member
+    /// site, Cloudflare from the account's workers.dev name. A host that only holds files can't, and says `None`. The answer is
+    /// only ever a plain `https://` or `http://` address ([`webcraft_model::public_address_ok`]).
+    fn public_address(&mut self) -> Option<String> {
+        None
+    }
     /// Checks that the host can be reached and used; says what it found, in a sentence.
     fn test(&mut self) -> Result<String, PublishError>;
     /// Puts a draft up and gives its link. Changes nothing that is live.

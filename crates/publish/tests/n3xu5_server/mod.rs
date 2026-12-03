@@ -166,5 +166,5 @@ pub fn pair() -> (Shared, Server) {
 }
 
 pub fn host_ref(server: &Server) -> HostRef {
-    HostRef::N3xu5 { id: "abc123".into(), issuer: server.base.clone(), api: server.base.clone(), site: SITE, name: "Chair Co".into() }
+    HostRef::N3xu5 { id: "abc123".into(), issuer: server.base.clone(), api: server.base.clone(), site: SITE, name: "Chair Co".into(), public: None }
 }

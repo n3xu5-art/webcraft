@@ -296,6 +296,12 @@ impl Host for N3xu5 {
         Addresses { notes: Some("/_n3xu5/notes".to_owned()), uploads: Some("/_n3xu5/uploads".to_owned()) }
     }
 
+    /// The member site's own address, as n3xu5 reports it for the site.
+    fn public_address(&mut self) -> Option<String> {
+        let address = self.info().ok()?.address;
+        webcraft_model::public_address_ok(&address).then_some(address)
+    }
+
     fn test(&mut self) -> Result<String, PublishError> {
         let info = self.info()?;
         let name = if info.name.is_empty() { format!("number {}", self.site) } else { info.name.clone() };

@@ -35,27 +35,10 @@ pub(crate) struct Checked {
 #[derive(Default)]
 pub(crate) struct StatusState {
     pub(crate) checked: Option<Checked>,
-    /// The address of the live site when the host reported one (tests set it); otherwise it is worked out from the host.
-    pub(crate) address: Option<String>,
     page_row: usize,
     problem_row: usize,
     /// The keyboard goes back to Check now once a check has finished (the button was off while it ran).
     focus_check: bool,
-}
-
-/// The address a host's live site is at, when the Publish area can tell. A GitHub Pages branch is at `owner.github.io`; no other host
-/// says where its live site is yet, so the tab says so rather than guessing.
-fn address_from(host: &HostRef) -> Option<String> {
-    match host {
-        HostRef::GitHub { owner, repo, .. } if !owner.is_empty() && !repo.is_empty() => {
-            if repo.eq_ignore_ascii_case(&format!("{owner}.github.io")) {
-                Some(format!("https://{owner}.github.io/"))
-            } else {
-                Some(format!("https://{owner}.github.io/{repo}/"))
-            }
-        }
-        _ => None,
-    }
 }
 
 fn plural(n: usize, one: &'static str, many: &'static str) -> String {
@@ -190,17 +173,6 @@ fn version_line(versions: &[Version]) -> String {
 }
 
 impl App {
-    /// The live site's address, if the Publish area knows it.
-    fn live_address(&self, host: &HostRef) -> Option<String> {
-        self.publish.status.address.clone().or_else(|| address_from(host))
-    }
-
-    /// Tells the area the address its host's live site is at. Tests use it to point the check at a server on this machine.
-    #[doc(hidden)]
-    pub fn set_live_address(&mut self, address: &str) {
-        self.publish.status.address = Some(address.to_owned());
-    }
-
     fn check_running(&self) -> bool {
         self.publish.jobs.iter().any(|(_, job)| matches!(job, Job::Check))
     }
@@ -286,14 +258,14 @@ impl App {
     /// The Status tab's contents.
     pub(super) fn status_tab(&mut self, ui: &mut Ui, host: &HostRef) {
         let ctx = ui.ctx().clone();
-        let address = self.live_address(host);
+        let address = host.public_address();
         let running = self.check_running();
         let busy = self.publish_busy();
         ScrollArea::vertical().id_salt("webcraft-status-scroll").auto_shrink([false, true]).show(ui, |ui| {
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 let Some(address) = address else {
                     ui.label(tr(
-                        "Nothing is live yet, or WebCraft doesn't know where this host shows the live site. Once it does, its health shows here.",
+                        "Nothing is live yet, or WebCraft doesn't know where this host shows the live site. Type its public address in the host details on the Publish tab, and its health shows here.",
                     ));
                     self.version_summary(ui);
                     return;

@@ -50,7 +50,7 @@ fn scratch(name: &str) -> PathBuf {
 /// A folder host as Connect a host leaves it, with the live site under `live/`.
 fn folder_host(dir: &Path) -> HostRef {
     webcraft_publish::folder::Folder::claim(dir, "chairs").expect("claim the folder");
-    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false }
+    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false, public: None }
 }
 
 fn open(host: Option<HostRef>) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
@@ -327,8 +327,15 @@ fn hosts_that_hold_no_files_and_no_host_say_so_and_ask_nothing() {
     assert!(log.borrow().published.is_empty());
 
     for host in [
-        HostRef::N3xu5 { id: "n".into(), issuer: "https://sso.n3xu5.art".into(), api: "https://n3xu5.art".into(), site: 1, name: "Chairs".into() },
-        HostRef::Cloudflare { id: "c".into(), account: "a".repeat(32), worker: "chairs".into() },
+        HostRef::N3xu5 {
+            id: "n".into(),
+            issuer: "https://sso.n3xu5.art".into(),
+            api: "https://n3xu5.art".into(),
+            site: 1,
+            name: "Chairs".into(),
+            public: None,
+        },
+        HostRef::Cloudflare { id: "c".into(), account: "a".repeat(32), worker: "chairs".into(), public: None },
     ] {
         let (mut harness, log) = open(Some(host));
         view_files(&mut harness);
@@ -343,7 +350,7 @@ fn hosts_that_hold_no_files_and_no_host_say_so_and_ask_nothing() {
 fn the_window_does_not_wait_for_the_host_and_no_secret_is_shown() {
     let dir = scratch("busy");
     webcraft_publish::folder::Folder::claim(&dir, "chairs").expect("claim");
-    let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: true, live_at_top: true };
+    let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: true, live_at_top: true, public: None };
     let (mut harness, log) = open(Some(host.clone()));
     let secret = "blue-door-4711";
     secrets::put(&log.borrow().keychain, &host, secrets::GATE, &Secret::new(secret)).expect("kept");

@@ -161,7 +161,8 @@ fn connect_offers_n3xu5_with_the_sign_in_address_folded_under_advanced_and_signs
     click(&mut harness, "Connect");
     let host = harness.state().document().site().host.clone().expect("host");
     assert!(matches!(&host, HostRef::N3xu5 { site, name, .. } if *site == SITE && name == "Chair Co"), "{host:?}");
-    harness.get_by_label("Published to n3xu5, the site Chair Co");
+    assert_eq!(host.public(), Some("https://chair.doug.n3xu5.art/"), "n3xu5 says where the site is, and Connect keeps it");
+    harness.get_by_label_contains("Published to n3xu5, the site Chair Co");
     let file = harness.state().document().to_json().expect("json");
     assert!(!file.contains(TOKEN));
     // Typing in the dialog after the sign-in would have meant signing in again: Escape took none of it back.
