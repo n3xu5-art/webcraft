@@ -11,7 +11,7 @@ use crate::s3::S3;
 use crate::sftp::Sftp;
 use crate::store::Store;
 use crate::webdav::WebDav;
-use crate::{Approve, Decision, Draft, DraftBuild, Host, NoteFile, Outcome, PublishError, Version, cloudflare, n3xu5, notes, oidc, secrets};
+use crate::{Approve, Asset, Decision, Draft, DraftBuild, Host, NoteFile, Outcome, PublishError, Version, cloudflare, n3xu5, notes, oidc, secrets};
 use craft_suite_account::{Secret, TokenStore};
 
 /// Opens the host with every power: only the window's confirmed button holds the result.
@@ -36,8 +36,22 @@ fn files_host(
     claim: bool,
     endpoints: Option<&cloudflare::Endpoints>,
 ) -> Result<Box<dyn Approve>, PublishError> {
-    fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<Box<dyn Approve>, PublishError> {
-        Ok(if claim { Box::new(FilesHost::claim_store(files, layout, id)?) } else { Box::new(FilesHost::open_store(files, layout, id)?) })
+    Ok(Box::new(files_host_of(host, store, claim, endpoints)?))
+}
+
+/// [`files_host`], with the store under it still in reach (the Files area reads and writes single files through it).
+fn files_host_of(
+    host: &HostRef,
+    store: &dyn TokenStore,
+    claim: bool,
+    endpoints: Option<&cloudflare::Endpoints>,
+) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+    fn make<S: Store + 'static>(files: S, layout: Layout, id: &str, claim: bool) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+        let files: Box<dyn Store> = Box::new(files);
+        if claim { FilesHost::claim_store(files, layout, id) } else { FilesHost::open_store(files, layout, id) }
+    }
+    fn lazily<S: Store + 'static>(files: S, layout: Layout, id: &str) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+        FilesHost::open_lazily(Box::new(files) as Box<dyn Store>, layout, id)
     }
     let id = host.id();
     let top = host.live_at_top();
@@ -57,13 +71,32 @@ fn files_host(
         // A branch: every write is a commit, so the marker is written with the first write (connecting and testing commit nothing).
         HostRef::GitHub { .. } => {
             let token = secrets::need(store, host, secrets::TOKEN)?;
-            Ok(Box::new(FilesHost::open_lazily(crate::github::open(host, token, endpoints)?, Layout::for_remote(true), id)?))
+            lazily(crate::github::open(host, token, endpoints)?, Layout::for_remote(true), id)
         }
         HostRef::Forgejo { .. } => {
             let token = secrets::need(store, host, secrets::TOKEN)?;
-            Ok(Box::new(FilesHost::open_lazily(crate::forgejo::open(host, token)?, Layout::for_remote(true), id)?))
+            lazily(crate::forgejo::open(host, token)?, Layout::for_remote(true), id)
         }
         HostRef::Cloudflare { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. } => Err(PublishError::new("That host doesn't hold files.")),
+    }
+}
+
+/// Whether the host is a place that holds files, so the Files area can list and move them. Cloudflare and Netlify take a built
+/// site, and n3xu5 keeps versions: none of them is a folder.
+pub fn holds_files(host: &HostRef) -> bool {
+    !matches!(host, HostRef::Cloudflare { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. })
+}
+
+/// The host opened for the Files area, or the sentence that says it has no files.
+fn files_of(host: &HostRef, store: &dyn TokenStore, endpoints: Option<&cloudflare::Endpoints>) -> Result<FilesHost<Box<dyn Store>>, PublishError> {
+    match host {
+        HostRef::N3xu5 { .. } => {
+            Err(PublishError::new("n3xu5 keeps versions of a site, not a folder of files, so there are no files to list or move here."))
+        }
+        HostRef::Cloudflare { .. } | HostRef::Netlify { .. } => {
+            Err(PublishError::new("This host takes a built site, not a folder of files, so there are no files to list or move here."))
+        }
+        _ => files_host_of(host, store, false, endpoints),
     }
 }
 
@@ -165,6 +198,16 @@ pub fn capabilities_of(host: &HostRef) -> crate::Can {
     }
 }
 
+/// One file on a host's live site, as the Files area lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostFile {
+    /// Its path in the site, with `/`.
+    pub path: String,
+    pub size: Option<u64>,
+    /// When it was last changed, as seconds since 1970, when the host says.
+    pub modified: Option<i64>,
+}
+
 /// One thing the window asks. [`Request::Promote`], [`Request::Restore`] and [`Request::SetUp`] are made by the confirmed
 /// buttons of the Publish area and by nothing else.
 pub enum Request {
@@ -180,6 +223,8 @@ pub enum Request {
     Draft {
         host: HostRef,
         site: Box<Site>,
+        /// The local files the pages refer to, read from the site's folder by the window ([`assets_of`]).
+        assets: Vec<Asset>,
     },
     Versions {
         host: HostRef,
@@ -214,6 +259,23 @@ pub enum Request {
     Disconnect {
         host: HostRef,
     },
+    /// Lists the files of the live site on a host that holds files (the Files area). It reads; it changes nothing.
+    HostFiles {
+        host: HostRef,
+    },
+    /// Reads one file of the live site (the Files area's Get, after the person was asked where it goes).
+    HostGet {
+        host: HostRef,
+        path: String,
+    },
+    /// Writes one file of the live site (the Files area's Put). `replace` is true only when the person was asked about replacing
+    /// the file that is there; a file that is there while `replace` is false is not written over. Nothing is ever deleted.
+    HostPut {
+        host: HostRef,
+        path: String,
+        bytes: Vec<u8>,
+        replace: bool,
+    },
 }
 
 /// What came back.
@@ -239,6 +301,18 @@ pub enum Reply {
     SignedIn(String),
     SetUp,
     Disconnected,
+    /// The files of the live site, sorted by path.
+    HostFiles(Vec<HostFile>),
+    /// One file read from the host.
+    HostGot {
+        path: String,
+        bytes: Vec<u8>,
+    },
+    /// One file written to the host; whether it replaced one.
+    HostPut {
+        path: String,
+        replaced: bool,
+    },
     Failed(PublishError),
 }
 
@@ -334,9 +408,9 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
             }
         }
         Request::Test { host } => Reply::Tested(open(&host, store, endpoints)?.test()?),
-        Request::Draft { host, site } => {
+        Request::Draft { host, site, assets } => {
             let mut opened = open(&host, store, endpoints)?;
-            Reply::Drafted(make_draft(&mut *opened, store, &host, &site)?)
+            Reply::Drafted(make_draft(&mut *opened, store, &host, &site, assets)?)
         }
         Request::Versions { host } => Reply::Versions(open(&host, store, endpoints)?.versions()?),
         Request::Notes { host, since } => {
@@ -355,6 +429,18 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
         Request::Disconnect { host } => {
             secrets::forget(store, &host)?;
             Reply::Disconnected
+        }
+        Request::HostFiles { host } => {
+            let files = files_of(&host, store, endpoints.as_ref())?.live_files()?;
+            Reply::HostFiles(files.into_iter().map(|f| HostFile { path: f.path, size: f.size, modified: f.modified }).collect())
+        }
+        Request::HostGet { host, path } => {
+            let bytes = files_of(&host, store, endpoints.as_ref())?.live_get(&path)?;
+            Reply::HostGot { path, bytes }
+        }
+        Request::HostPut { host, path, bytes, replace } => {
+            let replaced = files_of(&host, store, endpoints.as_ref())?.live_put(&path, &bytes, replace)?;
+            Reply::HostPut { path, replaced }
         }
     })
 }
@@ -445,9 +531,24 @@ fn claim_kept(host: &HostRef, store: &dyn TokenStore) -> Result<(), PublishError
     })
 }
 
+/// Reads the local files the site's pages and fonts name (pictures, a video's poster, font files, files a link points at) with
+/// `read`, which is given a plain relative path of the site's folder and gives the file's bytes or why not (the window reads
+/// through `Files`, the command line through [`crate::read_site_file`]). What export writes itself is not read. Remote addresses
+/// are never read. The answer is the files to give [`make_draft`], or a Problem for each file that can't be used, so it is
+/// shown before anything is sent.
+pub fn assets_of(
+    site: &Site,
+    read: impl FnMut(&str) -> Result<Vec<u8>, webcraft_export::FileFault>,
+) -> Result<Vec<Asset>, Vec<webcraft_export::Problem>> {
+    let generated: Vec<String> = webcraft_export::export(site).map(|files| files.into_iter().map(|f| f.path).collect()).unwrap_or_default();
+    let (files, problems) = webcraft_export::check_files(site, &generated, read);
+    if problems.is_empty() { Ok(files.into_iter().map(|(path, bytes)| Asset { path, bytes }).collect()) } else { Err(problems) }
+}
+
 /// Builds the site for the host and makes a draft: the plain export (what goes live) and the review build (what the person is
-/// shown), with the host's notes addresses and the site's shared word from the keychain.
-pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRef, site: &Site) -> Result<Draft, PublishError> {
+/// shown), with the host's notes addresses and the site's shared word from the keychain, and the local files the pages refer to
+/// (`assets`, from [`assets_of`]) beside them in both.
+pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRef, site: &Site, assets: Vec<Asset>) -> Result<Draft, PublishError> {
     if !host.capabilities().draft {
         return Err(PublishError::new("This host can't make drafts."));
     }
@@ -458,5 +559,5 @@ pub fn make_draft(host: &mut dyn Host, store: &dyn TokenStore, host_ref: &HostRe
         webcraft_export::ReviewOptions { gate: gate.as_ref().map(|g| g.expose().to_owned()), notes: addresses.notes, uploads: addresses.uploads };
     let live = webcraft_export::export(site).map_err(|e| PublishError::new(format!("The site can't be exported: {e}")))?;
     let review = webcraft_export::review(site, &options).map_err(|e| PublishError::new(format!("The review draft can't be built: {e}")))?;
-    host.draft(&DraftBuild { live, review })
+    host.draft(&DraftBuild { live, review, assets })
 }

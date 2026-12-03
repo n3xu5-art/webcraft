@@ -28,7 +28,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_SITE_BYTES, MAX_SITE_FILES, Store, path_ok, too_large};
-use crate::{Addresses, Approve, Can, Draft, DraftBuild, Host, NoteFile, OutFile, PublishError, Version, now_rfc3339, random_hex};
+use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, OutFile, PublishError, Version, now_rfc3339, random_hex};
 
 /// The most snapshot files `notes` reads in one go.
 pub const MAX_NOTE_FILES: usize = 100;
@@ -188,6 +188,65 @@ impl<S: Store> FilesHost<S> {
         Ok(())
     }
 
+    /// The files of the live site, by their path in the site (no `live/`), for the Files area: links are left out and so are
+    /// WebCraft's own parts (the marker and `_webcraft/` when the live site is at the top).
+    pub fn live_files(&mut self) -> Result<Vec<Listed>, PublishError> {
+        let live = self.layout.live();
+        let listed = self.store.list(live.trim_end_matches('/'))?;
+        let mut out = Vec::new();
+        for file in listed {
+            if file.link {
+                continue;
+            }
+            let Some(path) = file.path.strip_prefix(live).map(str::to_owned) else { continue };
+            if self.is_own(&path) {
+                continue;
+            }
+            out.push(Listed { path, ..file });
+        }
+        Ok(out)
+    }
+
+    /// One file of the live site, by its path in the site.
+    pub fn live_get(&mut self, path: &str) -> Result<Vec<u8>, PublishError> {
+        self.live_path(path)?;
+        let full = format!("{}{path}", self.layout.live());
+        self.store.get(&full)?.ok_or_else(|| PublishError::new(format!("{path} isn't on the host any more.")))
+    }
+
+    /// Writes one file of the live site. A file that is there is replaced only when `replace` says so, because the person was
+    /// asked about it; if it turns up when they weren't, nothing is written. Whether it replaced one is the answer.
+    pub fn live_put(&mut self, path: &str, bytes: &[u8], replace: bool) -> Result<bool, PublishError> {
+        self.live_path(path)?;
+        if bytes.len() as u64 > MAX_FILE_BYTES {
+            return Err(too_large(path, bytes.len()));
+        }
+        let full = format!("{}{path}", self.layout.live());
+        let there = self.store.exists(&full)?;
+        if there && !replace {
+            return Err(PublishError::new(format!(
+                "{path} is on the host now, and you haven't been asked about replacing it. Refresh the list, then choose Put again."
+            )));
+        }
+        self.mark()?;
+        self.store.note(&format!("WebCraft: put {path}"));
+        self.store.put(&full, bytes)?;
+        Ok(there)
+    }
+
+    /// Whether `path` (in the live site) is one of WebCraft's own parts, which the Files area never lists or touches.
+    fn is_own(&self, path: &str) -> bool {
+        self.layout.live_at_top && (path == MARKER || path == META.trim_end_matches('/') || path.starts_with(META))
+    }
+
+    fn live_path(&self, path: &str) -> Result<(), PublishError> {
+        path_ok(path)?;
+        if self.is_own(path) {
+            return Err(PublishError::new(format!("{path} is one of WebCraft's own files on the host, so the Files area leaves it alone.")));
+        }
+        Ok(())
+    }
+
     /// The store under the host.
     pub fn store(&self) -> &S {
         &self.store
@@ -232,9 +291,12 @@ impl<S: Store> FilesHost<S> {
     }
 
     /// Checks a build's files before any is written.
-    fn check_files(files: &[OutFile]) -> Result<(), PublishError> {
-        if files.len() > MAX_SITE_FILES {
-            return Err(PublishError::new(format!("The site has {} files; a host can take at most {MAX_SITE_FILES}.", files.len())));
+    fn check_files(files: &[OutFile], assets: usize) -> Result<(), PublishError> {
+        if files.len().saturating_add(assets) > MAX_SITE_FILES {
+            return Err(PublishError::new(format!(
+                "The site has {} files; a host can take at most {MAX_SITE_FILES}.",
+                files.len().saturating_add(assets)
+            )));
         }
         for file in files {
             path_ok(&file.path)?;
@@ -245,8 +307,10 @@ impl<S: Store> FilesHost<S> {
         Ok(())
     }
 
-    fn put_tree(&mut self, dir: &str, files: &[OutFile]) -> Result<(), PublishError> {
-        let batch: Vec<(String, Vec<u8>)> = files.iter().map(|f| (format!("{dir}/{}", f.path), f.contents.clone().into_bytes())).collect();
+    /// Writes the build's pages and the assets under `dir`.
+    fn put_tree(&mut self, dir: &str, files: &[OutFile], assets: &[Asset]) -> Result<(), PublishError> {
+        let pages = files.iter().map(|f| (format!("{dir}/{}", f.path), f.contents.clone().into_bytes()));
+        let batch: Vec<(String, Vec<u8>)> = pages.chain(assets.iter().map(|a| (format!("{dir}/{}", a.path), a.bytes.clone()))).collect();
         self.store.put_many(&batch)
     }
 
@@ -385,8 +449,9 @@ impl<S: Store> Host for FilesHost<S> {
     }
 
     fn draft(&mut self, build: &DraftBuild) -> Result<Draft, PublishError> {
-        FilesHost::<S>::check_files(&build.live)?;
-        FilesHost::<S>::check_files(&build.review)?;
+        build.check_assets()?;
+        FilesHost::<S>::check_files(&build.live, build.assets.len())?;
+        FilesHost::<S>::check_files(&build.review, build.assets.len())?;
         let mut index = self.read_index()?;
         let n = index.next.max(index.entries.iter().map(|e| e.id + 1).max().unwrap_or(1)).max(1);
         if index.entries.len() >= MAX_ENTRIES {
@@ -405,9 +470,9 @@ impl<S: Store> Host for FilesHost<S> {
         }
         self.mark()?;
         self.store.note(&format!("WebCraft: draft {n}"));
-        self.put_tree(&staged_dir, &build.live)?;
+        self.put_tree(&staged_dir, &build.live, &build.assets)?;
         self.store.note(&format!("WebCraft: draft {n}"));
-        self.put_tree(&draft_dir, &build.review)?;
+        self.put_tree(&draft_dir, &build.review, &build.assets)?;
         index.next = n + 1;
         index.entries.push(entry);
         self.store.note(&format!("WebCraft: draft {n}"));

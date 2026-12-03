@@ -29,6 +29,7 @@ pub const VIEW_PROBLEMS: &str = "view.problems";
 pub const VIEW_NOTES: &str = "view.notes";
 pub const VIEW_SIMPLE: &str = "view.simple";
 pub const VIEW_PUBLISH: &str = "view.publish";
+pub const VIEW_FILES: &str = "view.files";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
 pub const VIEW_PREVIOUS_AREA: &str = "view.previous_area";
 pub const SITE_ADD_PAGE: &str = "site.add_page";
@@ -85,6 +86,7 @@ pub struct MenuState<'a> {
     pub show_problems: bool,
     pub show_notes: bool,
     pub show_publish: bool,
+    pub show_files: bool,
     /// Simple mode is on: the designer's menus and items are left out.
     pub simple: bool,
     /// The site has been handed over, so taking the design back means something.
@@ -136,6 +138,7 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NOTES, tr("Notes"), tr("View"), true, &[]);
     add(VIEW_PUBLISH, tr("Publish"), tr("View"), true, &[]);
+    add(VIEW_FILES, tr("Files"), tr("View"), true, &[]);
     add(VIEW_SIMPLE, tr("Simple mode"), tr("View"), true, &[]);
     add(SITE_HAND_OVER, tr("Hand over…"), tr("Site"), false, &[]);
     add(SITE_TAKE_BACK, tr("Take back the design"), tr("Site"), false, &[]);
@@ -277,6 +280,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(VIEW_PROBLEMS, tr("Problems")),
             item(VIEW_NOTES, tr("Notes")),
             item(VIEW_PUBLISH, tr("Publish")),
+            item(VIEW_FILES, tr("Files")),
             item(VIEW_SIMPLE, tr("Simple mode")),
             Node::Separator,
             item(VIEW_NEXT_AREA, tr("Next Area")),
@@ -332,6 +336,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             VIEW_PROBLEMS => s.checked = Some(state.show_problems),
             VIEW_NOTES => s.checked = Some(state.show_notes),
             VIEW_PUBLISH => s.checked = Some(state.show_publish),
+            VIEW_FILES => s.checked = Some(state.show_files),
             VIEW_SIMPLE => s.checked = Some(state.simple),
             SITE_TAKE_BACK => s.enabled = state.handed_over,
             _ => {}

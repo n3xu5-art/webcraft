@@ -24,6 +24,7 @@ pub mod folder;
 pub mod forgejo;
 pub mod git;
 pub mod github;
+pub mod local;
 pub mod n3xu5;
 pub mod netlify;
 pub mod notes;
@@ -39,10 +40,11 @@ mod work;
 use std::fmt;
 
 pub use craft_suite_account::{Keychain, Memory, Secret, TokenStore};
+pub use local::read_site_file;
 pub use secrets::Timed;
 pub use webcraft_export::OutFile;
 pub use webcraft_model::HostRef;
-pub use work::{Reply, Request, Setup, capabilities_of, make_draft, open, open_for_reading, perform};
+pub use work::{HostFile, Reply, Request, Setup, assets_of, capabilities_of, holds_files, make_draft, open, open_for_reading, perform};
 
 /// What a provider can do. The editor offers only these.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,13 +61,81 @@ pub struct Can {
     pub notes: bool,
 }
 
+/// A local file of the site's folder that the pages refer to (a picture, a video's poster, a font file, a file a link points at),
+/// read by the caller from the folder and so already vetted: `path` is relative to the site, with `/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asset {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
+
 /// What a draft is built from: the plain site (what goes live) and the review build (what the person is shown).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct DraftBuild {
     /// The plain HTML export: what the draft becomes when it is made live. Review marks are not in it.
     pub live: Vec<OutFile>,
     /// The review build (`webcraft_export::review`), with the addresses [`Host::addresses`] gave.
     pub review: Vec<OutFile>,
+    /// The local files the pages refer to. A host puts each beside the pages, at the same path, in both builds, so the draft
+    /// shows them and the live site keeps them.
+    pub assets: Vec<Asset>,
+}
+
+/// Where WebCraft's own parts live on a host: an asset may not be put there.
+const RESERVED: [&str; 4] = ["_webcraft", "_draft", "_n3xu5", ".webcraft-host"];
+
+impl DraftBuild {
+    /// Checks the assets before any host writes anything: at most [`webcraft_export::MAX_ASSET_FILES`] of them and
+    /// [`webcraft_export::MAX_ASSET_BYTES`] bytes, each a plain relative path of at most 25 MB, none twice, none with the name
+    /// of a page or WebCraft's own part of the host.
+    pub fn check_assets(&self) -> Result<(), PublishError> {
+        if self.assets.len() > webcraft_export::MAX_ASSET_FILES {
+            return Err(PublishError::new(format!(
+                "The site refers to {} files besides its pages; WebCraft carries at most {}.",
+                self.assets.len(),
+                webcraft_export::MAX_ASSET_FILES
+            )));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut total = 0u64;
+        for asset in &self.assets {
+            store::path_ok(&asset.path)?;
+            let len = u64::try_from(asset.bytes.len()).unwrap_or(u64::MAX);
+            if len > store::MAX_FILE_BYTES {
+                return Err(store::too_large(&asset.path, asset.bytes.len()));
+            }
+            total = total.saturating_add(len);
+            let first = asset.path.split('/').next().unwrap_or("");
+            let named = self.live.iter().chain(self.review.iter()).any(|f| f.path == asset.path);
+            if RESERVED.contains(&first) || named || !seen.insert(asset.path.as_str()) {
+                return Err(PublishError::new(format!(
+                    "The file {} has the name of one of WebCraft's own files, so it can't be published.",
+                    asset.path
+                )));
+            }
+        }
+        if total > webcraft_export::MAX_ASSET_BYTES {
+            return Err(PublishError::new(format!(
+                "The files the site refers to come to more than {} MB, which is more than WebCraft carries.",
+                webcraft_export::MAX_ASSET_BYTES / 1_000_000
+            )));
+        }
+        Ok(())
+    }
+
+    /// Every file of the plain build, pages and assets, as bytes.
+    pub(crate) fn live_blobs(&self) -> Vec<Asset> {
+        self.blobs(&self.live)
+    }
+
+    /// Every file of the review build, pages and assets, as bytes.
+    pub(crate) fn review_blobs(&self) -> Vec<Asset> {
+        self.blobs(&self.review)
+    }
+
+    fn blobs(&self, pages: &[OutFile]) -> Vec<Asset> {
+        pages.iter().map(|f| Asset { path: f.path.clone(), bytes: f.contents.clone().into_bytes() }).chain(self.assets.iter().cloned()).collect()
+    }
 }
 
 /// A draft that was made.
