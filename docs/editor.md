@@ -218,7 +218,7 @@ the HTML reader (WC-08).
   (`Max(drawn width)`, `Px(drawn height)`), because reflow sees neither tags nor content
   (`docs/reflow.md` §4; found in WC-07k's review, WC-07l).
 
-## 9. Later: the web build
+## 9. The web build
 
 Like the other Craft apps, WebCraft should run in the browser from the same Rust (a
 `apps/webcraft-web` with eframe's web runner and the suite's host bridge, `craft-web-host`, which

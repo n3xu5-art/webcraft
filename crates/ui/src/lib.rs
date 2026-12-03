@@ -57,6 +57,7 @@ pub use i18n::{stop, tr};
 pub use preferences::PrefsDialog;
 pub use regions::Region;
 pub use site::blank_site;
+pub use third_party::set_clock;
 pub use webcraft_export::targets::Target;
 pub use webcraft_export::{ReviewOptions, Styles};
 #[cfg(feature = "publish")]

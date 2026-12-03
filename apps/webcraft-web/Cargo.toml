@@ -1,0 +1,34 @@
+[package]
+name = "webcraft-web"
+description = "WebCraft in the browser: the editor window of webcraft-ui in eframe's web runner, with files through the Craft host bridge."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "webcraft-web"
+path = "src/main.rs"
+
+[dependencies]
+# No publishing in the browser (keychain, ureq, rustls don't build for wasm32; WC-18a1).
+webcraft-ui = { workspace = true, default-features = false }
+webcraft-edit = { workspace = true }
+webcraft-export = { workspace = true }
+webcraft-model = { workspace = true }
+egui = { workspace = true }
+# The host messages (storytold/craft-libs#358): one contract and one bridge for every Craft web build, at the workspace's revision.
+craft-web-host = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38" }
+
+# Everything below is the browser's own side. wasm-bindgen, js-sys, web-sys and wasm-bindgen-futures are already in the lockfile
+# through eframe and craft-web-host (the only new lines are this crate's own entries); web-sys's features are only the ones named.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { workspace = true }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlInputElement", "Event", "EventTarget", "File", "FileList", "Blob", "BlobPropertyBag", "Url", "console"] }
+
+[lints]
+workspace = true
