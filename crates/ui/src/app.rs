@@ -309,6 +309,7 @@ impl App {
             || self.remove_code_dialog.is_some()
             || self.discard_dialog.is_some()
             || self.prefs_dialog.is_some()
+            || self.agents.question.is_some()
             || self.export_dialog.is_some()
             || self.hand_over.is_some()
             || self.take_back.is_some()
@@ -952,6 +953,7 @@ impl App {
         self.remove_code_modal(&ctx);
         self.discard_modal(&ctx);
         self.preferences_modal(&ctx);
+        self.agents_question_modal(&ctx);
         self.export_modal(&ctx);
         self.hand_over_modal(&ctx);
         self.take_back_modal(&ctx);
