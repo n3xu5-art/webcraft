@@ -1,5 +1,10 @@
 # WebCraft roadmap: where help is wanted
 
+**Where it's going:** the front end should feel like an image editor that writes clean code; the backend like
+a node editor (or snap-together blocks) over one typed graph; and it should be possible to build anything from
+a one-page site to a service platform, a hidden service with no JavaScript, or a platform at very large scale
+(`docs/design.md` §17). Proposals that move toward that range, a thin slice at a time, are the most welcome.
+
 What WebCraft is for: draw pages and get plain, semantic, responsive, accessible HTML and CSS you own
 (`docs/design.md` §1). This page says where it's going, what's open for anyone to pick up or propose, and
 what's out of scope, so you can write an issue we can say yes to.
