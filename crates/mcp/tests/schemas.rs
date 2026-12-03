@@ -11,7 +11,7 @@ use common::validate::validate;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use webcraft_edit::Command;
-use webcraft_mcp::{catalogue_entry_schema, catalogue_script_schema, command_schema, file_schema, review_notes_schema};
+use webcraft_mcp::{catalogue_entry_schema, catalogue_script_schema, command_schema, file_schema, review_notes_schema, site_check_schema};
 use webcraft_model::file::{SiteFile, from_json, to_json};
 
 fn docs(name: &str) -> PathBuf {
@@ -52,6 +52,11 @@ fn the_file_schema_is_its_published_file() {
 #[test]
 fn the_review_notes_schema_is_its_published_file() {
     matches_file(&review_notes_schema(), "review-notes.schema.json");
+}
+
+#[test]
+fn the_site_check_schema_is_its_published_file() {
+    matches_file(&site_check_schema(), "webcraft-site-check.schema.json");
 }
 
 #[test]

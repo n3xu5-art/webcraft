@@ -1481,3 +1481,118 @@ site, not the people reading it.
 - **First slice (WC-22a):** `webcraft-cli check <url>`: fetch a live site's pages from its sitemap or its
   links, report status, time, broken links and images, certificate expiry, and whether each page's rating
   still holds; as text and as JSON. The Status tab and the client page come after (WC-22b, WC-22c).
+
+## 17. What it is for: the feel and the range (Nova, 2026-12-03)
+
+Nova: the front end should feel like Macaw did ("imagine if Dreamweaver felt like Photoshop"), the backend
+closer to Blender's nodes or Scratch, and it should be **theoretically possible to build anything** from a
+single static homepage to a service platform like n3xu5, a hidden service with restrictive needs like Dread,
+or a platform the size of Amazon or Google. This section is what every later brief is checked against.
+
+### 17.1 The feel
+
+- **Front end, an image editor that writes clean code** (n3xu5-rs `docs/design/WEBCRAFT-MACAW.md` holds the
+  clean-room notes; behaviour only, nothing copied). Tools you switch with a key (select, text, draw a box,
+  hand); direct manipulation on the canvas (§16.1); free drawing that becomes flow, stacks and grids on Lay out
+  (WC-06, WC-07k); layers, nudging with arrows, smart guides, and the code view showing which rule each
+  change wrote. What the designer draws is what's exported (§2–§3 hold): the feel is the image editor's, the
+  output is semantic HTML and CSS.
+- **Backend, two views of one graph.** A **node view** (Blender-like: boxes with typed sockets, data flowing
+  along wires: a form's fields into a validate node into a store node) and a **block view** (Scratch-like:
+  snap-together steps for what happens in order: when a form is sent, check it, store it, email the owner,
+  show a thank-you page). Both edit the same `Site.backend` data (§11.4): switching views never loses anything,
+  and an agent edits the same data through the same commands.
+- **Sockets are typed by JSON Schema,** so a wire that can't carry a value is refused while drawing, not at
+  run time; a node's inputs and outputs are its documentation.
+
+### 17.2 The range, as tiers
+
+No tier is built deep before the next one's first slice works (§16). Each adds node kinds and a target; none
+changes the format below it.
+
+| Tier | Example | What it adds | Runs as |
+|---|---|---|---|
+| 1 | a homepage | pages, styles, assets | static files, any host (today) |
+| 2 | a site with forms and data | forms, collections, endpoints (WC-13a–c) | `webcraft-cli serve`, or any host reading the OpenAPI |
+| 3 | a service platform (n3xu5-like) | sign-in (OIDC, §11.4), roles and groups, files, background jobs, moderation queues, the operator panels (WC-22) | `serve` with its database and job runner |
+| 4 | a hidden service (Dread-like) | an **onion profile**: no script in the output, no other origin, strict CSP, no IP kept, a queue or proof-of-work in front under load, signed canary and mirrors list | `serve` behind Tor, the profile enforced by checks |
+| 5 | a platform giant | the graph split into services along its subgraphs, queues and events between them, caches, search, payments as nodes | many `serve` processes or containers, with OpenAPI and AsyncAPI between them |
+
+### 17.3 What keeps the ceiling off
+
+- **One format, layered.** Tier 5's graph is tier 2's graph with more nodes; nothing is rewritten to grow.
+- **Subgraphs are nodes.** Any part of a graph can be collapsed into a reusable node with typed sockets: the
+  backend's components, as the catalogue's parts are the front end's.
+- **Profiles are data, enforced by checks.** `static`, `serve`, `onion`, `cluster`: each a list of what's
+  allowed (scripts, origins, logs, services), checked the way ratings are (WC-17), so "this must work over Tor
+  with no JavaScript" is a property the tool proves, not a promise.
+- **An escape hatch that stays safe.** When the node library lacks something, a node can be a WebAssembly
+  component (WASI) with declared capabilities (which collections, which hosts, nothing else), run sandboxed by
+  `serve`. No code from a site file ever runs outside such a sandbox.
+- **Standards out at every tier:** HTML and CSS, OpenAPI and JSON Schema, AsyncAPI for events, SQL migrations
+  for storage, OCI images for services, so a site can always leave WebCraft and run elsewhere.
+
+### 17.4 Order
+
+The canvas as editor (WC-23), the backend's first slice (WC-13a–c) and the health check (WC-22a) are under way.
+Next in each: the node and block views over `Site.backend` (WC-13d, design first, both views at once), the
+Status tab (WC-22b), moving on the canvas (WC-23b). Tier 3's sign-in and roles, and tier 4's onion profile,
+are designed next, after tier 2 runs end to end.
+
+## 18. The backend model (WC-13b, decided 2026-12-03 by C)
+
+The data both backend views edit (§17.1), and what `serve` runs (WC-13c). It must reach tier 5 without a
+rewrite (§17.3), so it is a graph from the first slice, even when the first slice only stores a form.
+
+### 18.1 Fields, not free-form schemas
+
+A collection is a list of **fields**, each a `name` and a **kind** from a fixed set: `Text { max }`,
+`LongText { max }`, `Email`, `Url`, `Number { min, max, whole }`, `Bool`, `Date`, `DateTime`,
+`Choice { options }`, `Ref { collection }`, `List { of }`, plus `required`. Not free-form JSON Schema in the
+site file: a fixed set is editable by hand and by agents without mistakes, every kind has a control in the
+editor and a socket colour in the node view, and **export generates the JSON Schema** (draft 2020-12) and
+the SQL table from it. New kinds are added to the set, never typed in by a site.
+
+### 18.2 Flows: one graph, two views
+
+`Site.backend` holds `collections` and **flows**. A flow starts from one **trigger** (a form sent, an HTTP
+request at a method and path, a schedule, a message from another flow) and is a list of **nodes**:
+
+- each node has an `id`, a `kind` from the node library, **data inputs** (each wired to another node's output
+  by `{ node, output }`, or a literal), and an optional **`next`** (the node that runs after it);
+- data outputs are typed by the field model (§18.1), so a wire is valid only between matching kinds;
+- branching nodes (`If`, `ForEach`) have named `next`s (`then`, `else`, `each`, `done`).
+
+The **block view** (Scratch-like) shows a flow by following `next` from the trigger: each node a block, its
+data inputs as slots inside it (a wired input shows the block it comes from, as Scratch's reporter blocks do),
+branches as C-shaped blocks. The **node view** (Blender-like) shows every node with its data wires and its
+`next` as a separate control wire. Both edit the same nodes; nothing exists in one view only. A flow with a
+data node no `next` chain reaches is drawn in the block view as a loose reporter beside the stack.
+
+### 18.3 The first node library (tier 2)
+
+`Validate` (input against a field set), `Store` (into a collection), `Get`, `List` (with a filter of field =
+value and a limit), `Respond` (a page, a redirect, or JSON), `Notify` (email the site's owner, the address in
+`serve`'s config, never in the site file), `If` (a comparison of two values), `Value` (a literal or a request
+value). Tier 3 adds sign-in, roles and jobs; tier 4 the onion profile's guards; tier 5 events between
+services (§17.2). A **subgraph** collapses into a node of its own kind with typed inputs and outputs (§17.3).
+
+### 18.4 Limits and safety
+
+At most 64 collections, 128 fields each, 256 flows, 512 nodes a flow; ids and names `[a-z][a-z0-9_]{0,31}`;
+a flow must be acyclic in `next` except through `ForEach`; every wire's kinds must match; unknown node kinds
+are refused on load (a newer file says which version it needs). `serve` validates every request against the
+trigger's fields before any node runs, and nodes see only the values wired to them.
+
+### 18.5 Out
+
+`openapi.json` (OpenAPI 3.1) for the request triggers, a JSON Schema per collection, and SQL migrations
+(`CREATE TABLE` per collection, `ALTER` when fields are added; a removed field is kept until the designer
+drops it, with a Problem saying so). A form names its flow; its fields become the trigger's fields.
+
+### 18.6 Briefs
+
+WC-13b1: §18.1 and §18.2 in `crates/model` (types, load checks, a version bump), the commands to add and change
+collections, fields, flows and nodes in `crates/edit`, and the exports of §18.5 in `crates/export`. No editor
+UI yet: agents and the CLI drive it. WC-13b2: a minimal Backend area listing collections and flows as text
+(both views come in WC-13d). WC-13c: `serve`.

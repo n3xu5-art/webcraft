@@ -55,6 +55,8 @@ pub struct State {
     unconfirmed: Vec<String>,
     /// The next write is Save As (the person chose a name), not Save.
     save_as: bool,
+    /// The question about unsaved changes the editor is asking in its own window, until the person chooses.
+    discarding: Option<Ask>,
 }
 
 pub type Shared = Rc<RefCell<State>>;
@@ -158,12 +160,25 @@ impl Files for WebFiles {
     }
 
     fn confirm_discard(&mut self, _name: &str) -> Ask {
-        // There is no dialog to ask with here, and nothing may be lost: the changes are saved (handed to the host, or
-        // downloaded) before the editor goes on.
+        // A browser has no message box to ask with: the editor draws the question in its own window
+        // (`discard_in_window`) and the person's choice comes back through `answer_discard`. Nothing is saved or
+        // dropped before then.
         let mut state = self.state.borrow_mut();
         let ask = state.ask();
-        state.answers.push_back((ask, Answer::Choice(Choice::Save)));
+        state.discarding = Some(ask);
         ask
+    }
+
+    fn discard_in_window(&self) -> bool {
+        true
+    }
+
+    fn answer_discard(&mut self, ask: Ask, choice: Choice) {
+        let mut state = self.state.borrow_mut();
+        if state.discarding == Some(ask) {
+            state.discarding = None;
+            state.answers.push_back((ask, Answer::Choice(choice)));
+        }
     }
 
     fn read(&mut self, path: &Path) -> Result<String, String> {
@@ -397,10 +412,97 @@ mod tests {
     }
 
     #[test]
-    fn unsaved_changes_are_saved_not_lost() {
-        let (mut files, _, _) = files(true);
+    fn unsaved_changes_are_asked_about_in_the_window_and_nothing_is_decided_for_the_person() {
+        let (mut files, _, page) = files(true);
+        assert!(files.discard_in_window());
         let ask = files.confirm_discard("Shop");
-        assert_eq!(files.answers(), vec![(ask, Answer::Choice(Choice::Save))]);
+        assert!(files.answers().is_empty(), "no answer until the person chooses");
+        assert!(page.saves.borrow().is_empty() && page.picks.get() == 0, "nothing saved or dropped by asking");
+        // A choice for another question is not this one's.
+        files.answer_discard(Ask(ask.0 + 1), Choice::DontSave);
+        assert!(files.answers().is_empty());
+        files.answer_discard(ask, Choice::Cancel);
+        assert_eq!(files.answers(), vec![(ask, Answer::Choice(Choice::Cancel))]);
+        files.answer_discard(ask, Choice::Save);
+        assert!(files.answers().is_empty(), "a question is answered once");
+    }
+
+    /// The editor, with unsaved changes, asked for New: the question is up, and what the page has seen so far.
+    fn asked(hosted: bool) -> (egui_kittest::Harness<'static, App>, Shared, Rc<Page>) {
+        let (files, state, page) = files(hosted);
+        let mut app = App::new(Box::new(files));
+        app.document_mut().apply(webcraft_edit::Command::SetName { path: vec![0], name: "Content".into(), group: None }).unwrap_or_default();
+        let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        harness.run();
+        harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::N);
+        harness.run_steps(3);
+        assert!(harness.state().dialog_open(), "the question is up");
+        assert!(page.saves.borrow().is_empty(), "asking saves nothing");
+        (harness, state, page)
+    }
+
+    fn body_name(harness: &egui_kittest::Harness<'_, App>) -> String {
+        harness.state().document().site().pages[0].body[0].name.clone()
+    }
+
+    #[test]
+    fn save_hands_the_site_on_and_then_goes_on() {
+        // Hosted: the page is posted the site, then New runs.
+        let (mut harness, _, page) = asked(true);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(4);
+        assert_eq!(page.saves.borrow().len(), 1, "posted once");
+        assert!(page.saves.borrow()[0].1.windows(7).any(|w| w == b"Content"), "with the changes in it");
+        assert_eq!(body_name(&harness), "", "then New ran");
+        assert!(!harness.state().dialog_open());
+        // Alone: the same call is the download.
+        let (mut harness, _, page) = asked(false);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(4);
+        assert_eq!(page.saves.borrow().len(), 1, "downloaded once");
+        assert_eq!(body_name(&harness), "");
+    }
+
+    #[test]
+    fn dont_save_goes_on_without_saving() {
+        let (mut harness, _, page) = asked(true);
+        harness.key_press(egui::Key::Tab);
+        harness.run();
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(4);
+        assert!(page.saves.borrow().is_empty());
+        assert_eq!(body_name(&harness), "");
+        assert!(!harness.state().dialog_open());
+    }
+
+    #[test]
+    fn cancel_does_nothing() {
+        let (mut harness, _, page) = asked(true);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(4);
+        assert!(page.saves.borrow().is_empty());
+        assert_eq!(body_name(&harness), "Content");
+        assert!(harness.state().is_edited());
+        assert!(!harness.state().dialog_open());
+    }
+
+    #[test]
+    fn open_asks_too_and_the_picker_waits_for_the_answer() {
+        let (files, _, page) = files(false);
+        let mut app = App::new(Box::new(files));
+        app.document_mut().apply(webcraft_edit::Command::SetName { path: vec![0], name: "Content".into(), group: None }).unwrap_or_default();
+        let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        harness.run();
+        harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::O);
+        harness.run_steps(3);
+        assert!(harness.state().dialog_open());
+        assert_eq!((page.picks.get(), page.saves.borrow().len()), (0, 0), "nothing yet");
+        harness.key_press(egui::Key::Tab);
+        harness.run();
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(4);
+        assert_eq!(page.picks.get(), 1, "Don't save, then the picker");
+        assert!(page.saves.borrow().is_empty());
     }
 
     #[test]

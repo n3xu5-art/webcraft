@@ -74,6 +74,9 @@ pub struct Log {
     /// While true, a publishing request waits (as if the host or the keychain were slow) until `release_publish`.
     pub hold_publish: bool,
     held: Vec<(Ask, webcraft_publish::Request)>,
+    /// Ask about unsaved changes in the editor's own window, as the web build does, and take the choice through
+    /// `answer_discard` instead of from the script.
+    pub in_window: bool,
     /// Make `write` fail with this.
     pub write_fails: Option<String>,
     /// Declarations with no utility class, added to the report of every plan (the table has a
@@ -126,6 +129,12 @@ impl Files for Fake {
     }
     fn confirm_discard(&mut self, name: &str) -> Ask {
         self.ask("confirm_discard", name)
+    }
+    fn discard_in_window(&self) -> bool {
+        self.0.borrow().in_window
+    }
+    fn answer_discard(&mut self, ask: Ask, choice: webcraft_ui::Choice) {
+        self.0.borrow_mut().ready.push((ask, Answer::Choice(choice)));
     }
     fn read(&mut self, path: &Path) -> Result<String, String> {
         self.0.borrow().files.get(path).cloned().ok_or_else(|| "no such file".to_owned())

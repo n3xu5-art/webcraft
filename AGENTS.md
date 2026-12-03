@@ -105,8 +105,9 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 | `crates/edit` (`webcraft-edit`) | The document being edited: the site, the open page, the selection, commands (`Command`, also JSON data) and undo. `Document::apply` judges every command. |
 | `crates/publish` (`webcraft-publish`) | Publishing: the `Host` trait, a folder provider and a Cloudflare provider (with its Worker). The only crate that does network and keychain work; secrets only through `craft-suite-account`. `Approve` (go live, put back) is named only by the editor window. |
 | `crates/mcp` (`webcraft-mcp`) | What agents are told: the JSON Schemas of a command and of a `.webcraft` file, built with `craft-mcp-server`'s helpers and published in `docs/schema/` (bless with `WEBCRAFT_BLESS=1 cargo test -p webcraft-mcp`). The MCP server comes in WC-11b. |
+| `crates/check` (`webcraft-check`) | A live site's health (WC-22a, `webcraft-cli check <url>`): finds pages (sitemap, else links, at most 500), fetches them one at a time with `robots.txt` obeyed, reports status, time, size, `main` and title, broken links and images; its JSON schema is `docs/schema/webcraft-site-check.schema.json` (built in `webcraft-mcp`). Network code, so it sits with `webcraft-publish` as the only crates that do any. Certificate expiry is "not available": `ureq` doesn't hand the certificate back. |
 | `apps/webcraft` | The desktop editor; its binary is `webcraft`. |
-| `apps/webcraft-cli` | The command line; its binary is `webcraft-cli`: `export`, `check`, `apply`, `import`, `schema`. |
+| `apps/webcraft-cli` | The command line; its binary is `webcraft-cli`: `export`, `check` (a site file, or a live site's address), `apply`, `import`, `schema`. |
 | `xtask` | `cargo xtask ci`, the gate. |
 
 ## Rules for this repository (stricter than, never weaker than, the blocks above)
