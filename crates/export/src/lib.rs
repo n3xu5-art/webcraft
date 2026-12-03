@@ -78,6 +78,8 @@ pub enum ExportError {
     Type(webcraft_model::TypeError),
     /// A video's id, title or poster breaks the model's rule (`video_ok`).
     Video(webcraft_model::VideoError),
+    /// A form, label or control breaks its rule (`webcraft_model::forms_ok`).
+    Form(webcraft_model::FormError),
     /// The options of a review draft are refused: an address that isn't one a draft may talk to, an
     /// uploads address with no notes address, a shared word that can't be typed. The sentence says which.
     Review(String),
@@ -100,6 +102,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Code(err) => write!(f, "{err}"),
             ExportError::Type(err) => write!(f, "{err}"),
             ExportError::Video(err) => write!(f, "{err}"),
+            ExportError::Form(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
@@ -196,6 +199,8 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::type_ok(site).map_err(ExportError::Type)?;
     // A video's id, title and poster: the model's rule, so the player's address is only ever fixed text and a checked id.
     webcraft_model::video_ok(site).map_err(ExportError::Video)?;
+    // A form's names, ids, values and the labels that point at its controls: the model's rule, so every `for` names a control.
+    webcraft_model::forms_ok(site).map_err(ExportError::Form)?;
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -472,9 +477,14 @@ impl PageBuild<'_> {
         if let Some(question) = question {
             return Ok(ir::ElementIr { tag, attrs, children: vec![ir::Node::Text(question.clone())], path, void: false });
         }
-        if tag == "img" {
-            // An image has no content: its text and children are not part of the page.
+        if tag == "img" || tag == "input" {
+            // An image or input has no content: its text and children are not part of the page.
             return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true });
+        }
+        if let Tag::Textarea { value, .. } = &el.tag {
+            // A text area's starting text is its content: the model gives it no text or children of its own.
+            let children = value.iter().map(|v| ir::Node::Text(v.clone())).collect();
+            return Ok(ir::ElementIr { tag, attrs, children, path, void: false });
         }
         if let Tag::Video { host, id, title, poster, load } = &el.tag {
             // A video holds nothing of the model's: a player is empty, and a poster-first figure holds fixed markup.
@@ -560,10 +570,56 @@ impl PageBuild<'_> {
             Tag::Td => "td",
             Tag::Details => "details",
             Tag::Summary => "summary",
+            Tag::Form { action } => {
+                // It posts with no script. With no action it posts to the page it is on, and the check says so.
+                let mut attrs = vec![("method".to_owned(), "post".to_owned())];
+                if !action.is_empty() {
+                    attrs.push(("action".to_owned(), action.clone()));
+                }
+                return Ok(("form", attrs));
+            }
+            Tag::Label { control } => return Ok(("label", control.iter().map(|id| ("for".to_owned(), id.clone())).collect())),
+            Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
+                let mut attrs = vec![("type".to_owned(), kind.html().to_owned()), ("name".to_owned(), name.clone())];
+                attrs.extend(self.control_attrs(id.as_deref(), *required));
+                for (word, attr) in [("placeholder", placeholder), ("value", value), ("min", min), ("max", max)] {
+                    if let Some(v) = attr {
+                        attrs.push((word.to_owned(), v.clone()));
+                    }
+                }
+                return Ok(("input", attrs));
+            }
+            Tag::Textarea { name, id, required, placeholder, .. } => {
+                let mut attrs = vec![("name".to_owned(), name.clone())];
+                attrs.extend(self.control_attrs(id.as_deref(), *required));
+                attrs.extend(placeholder.iter().map(|p| ("placeholder".to_owned(), p.clone())));
+                return Ok(("textarea", attrs));
+            }
+            Tag::Select { name, id, required } => {
+                let mut attrs = vec![("name".to_owned(), name.clone())];
+                attrs.extend(self.control_attrs(id.as_deref(), *required));
+                return Ok(("select", attrs));
+            }
+            Tag::SelectOption { value } => return Ok(("option", vec![("value".to_owned(), value.clone())])),
+            Tag::Submit => return Ok(("button", vec![("type".to_owned(), "submit".to_owned())])),
             // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
             Tag::Island { .. } => "code",
         };
         Ok((name, Vec::new()))
+    }
+
+    /// The `id` a label points at (written only when one does: the output has no id nothing uses) and `required`.
+    fn control_attrs(&self, id: Option<&str>, required: bool) -> Attrs {
+        let mut attrs = Vec::new();
+        if let Some(id) = id
+            && self.page.body.iter().any(|el| points_at(el, id))
+        {
+            attrs.push(("id".to_owned(), id.to_owned()));
+        }
+        if required {
+            attrs.push(("required".to_owned(), String::new()));
+        }
+        attrs
     }
 
     fn href(&self, href: &Href) -> Result<String, ExportError> {
@@ -989,8 +1045,27 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Td => "cell",
         Tag::Details => "details",
         Tag::Summary => "summary",
+        Tag::Form { .. } => "form",
+        Tag::Label { .. } => "label",
+        Tag::Input { .. } => "field",
+        Tag::Textarea { .. } => "text-area",
+        Tag::Select { .. } => "select",
+        Tag::SelectOption { .. } => "option",
+        Tag::Submit => "submit",
         Tag::Island { .. } => "code",
     }
+}
+
+/// Whether `el` or anything under it is a label pointing at `id`. Walks with its own stack.
+fn points_at(el: &Element, id: &str) -> bool {
+    let mut todo = vec![el];
+    while let Some(el) = todo.pop() {
+        if matches!(&el.tag, Tag::Label { control: Some(c) } if c == id) {
+            return true;
+        }
+        todo.extend(el.children.iter());
+    }
+    false
 }
 
 /// `lines`, in a text that has `before` lines ahead of the one it was counted in.

@@ -1,0 +1,137 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Catalogue fragment",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Catalogue fragment",
+        "body": [
+          {
+            "tag": {
+              "type": "form",
+              "value": {
+                "action": "/contact"
+              }
+            },
+            "name": "Form",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 12.0,
+                "wrap": false,
+                "padding": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "main": "start",
+                "cross": "stretch"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "label",
+                  "value": {}
+                },
+                "name": "Your name label",
+                "text": "Your name",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "input",
+                      "value": {
+                        "kind": "text",
+                        "name": "name"
+                      }
+                    },
+                    "name": "Name field",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "submit"
+                },
+                "name": "Send button",
+                "text": "Send",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    }
+  }
+}

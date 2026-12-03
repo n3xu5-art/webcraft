@@ -84,7 +84,8 @@ function LIBRARY() {
   };
   const describe = (el) => {
     const r = el.getBoundingClientRect();
-    const own = norm(el.innerText);
+    // What a field holds (a select's choices, a text area's text) is not a label shown on it: its name comes from outside.
+    const own = ["select", "textarea", "input"].includes(el.tagName.toLowerCase()) ? "" : norm(el.innerText);
     const parentText = el.parentElement ? norm(el.parentElement.innerText) : "";
     return {
       sel: pathOf(el), tag: el.tagName.toLowerCase(), native: nativeOf(el), tabIndex: el.tabIndex, tabindexAttr: el.getAttribute("tabindex"), label: own,
@@ -288,7 +289,8 @@ async function scenario(browser, sc) {
       for (const h of await page.$$("[data-wc-op]")) {
         const sel = await h.evaluate((e) => e.getAttribute("data-wc-op"));
         const tag = await h.evaluate((e) => e.tagName.toLowerCase());
-        const label = await h.evaluate((e) => (e.innerText || "").replace(/\s+/g, " ").trim());
+        // What a field holds (a select's choices) is not a label shown on it: its name comes from outside.
+        const label = await h.evaluate((e) => (["select", "textarea", "input"].includes(e.tagName.toLowerCase()) ? "" : (e.innerText || "")).replace(/\s+/g, " ").trim());
         const node = axSummary(await axNode(page, h));
         rows.push({ sel, tag, label, role: node ? node.role : null, name: node ? node.name : null, props: node ? node.props : {} });
         await h.dispose();

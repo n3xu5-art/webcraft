@@ -147,8 +147,8 @@ fn a_solid_app_is_solid_jsx_and_keeps_its_for() {
     assert_eq!(lines[0], "Main [Home]");
     assert_eq!(lines[2], "  Ul");
     assert_eq!(lines[3], "    island Solid JSX \"<For each={items()}>{(item) => <li>{item}</li>}</For>\"");
-    // `<label>` isn't in the model: the importer's own report, as for HTML.
-    assert!(whats(&report).iter().any(|w| w.contains("`label`")), "{:?}", whats(&report));
+    // `<label>` is in the model since WC-13a, but this one stands outside any form, so the importer leaves it out, as for HTML.
+    assert!(whats(&report).iter().any(|w| w.contains("a label inside")), "{:?}", whats(&report));
 }
 
 #[test]

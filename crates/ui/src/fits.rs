@@ -6,6 +6,7 @@
 //! revision, page and selection, and kept until one of them changes.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use webcraft_edit::{Command, Document, ElementPath};
@@ -61,6 +62,8 @@ impl Trial {
     /// children, else nowhere (the sentence of the first refusal). With nothing selected, at the
     /// end of the page.
     pub fn place(&mut self, element: &Element) -> Result<(Command, Where), String> {
+        // A field a person inserts is named so that no other field of the page has its name: a form sends fields by name.
+        let element = &self.with_free_names(element);
         let add = |parent: ElementPath, index: usize| Command::Add { parent, index, element: element.clone() };
         let candidates: Vec<(Command, Where)> = {
             let body = self.doc.open_page().map(|page| page.body.as_slice());
@@ -87,6 +90,34 @@ impl Trial {
             }
         }
         Err(first.unwrap_or_else(|| tr("Nothing is selected.").to_owned()))
+    }
+
+    /// `element` with each field's name made one the open page doesn't use yet (`field`, then `field-2`, and so on), so that
+    /// inserting two of the same kind never makes the second refused.
+    fn with_free_names(&self, element: &Element) -> Element {
+        let mut taken: BTreeSet<String> = BTreeSet::new();
+        let mut todo: Vec<&Element> = self.doc.open_page().map(|p| p.body.iter().collect()).unwrap_or_default();
+        while let Some(el) = todo.pop() {
+            if let Some(name) = field_name(&el.tag) {
+                taken.insert(name.to_owned());
+            }
+            todo.extend(el.children.iter());
+        }
+        let mut out = element.clone();
+        let mut todo: Vec<&mut Element> = vec![&mut out];
+        while let Some(el) = todo.pop() {
+            if let Some(name) = field_name_mut(&mut el.tag) {
+                let base = name.clone();
+                let mut n = 1usize;
+                while taken.contains(name.as_str()) {
+                    n = n.saturating_add(1);
+                    *name = format!("{base}-{n}");
+                }
+                taken.insert(name.clone());
+            }
+            todo.extend(el.children.iter_mut());
+        }
+        out
     }
 
     /// Where the video `element` can go, found as [`Trial::place`] finds a place for any element (after the selection when that
@@ -250,5 +281,20 @@ impl App {
     #[doc(hidden)]
     pub fn fits_runs(&self) -> u64 {
         self.fits.runs()
+    }
+}
+
+/// The name a form sends a field by.
+fn field_name(tag: &Tag) -> Option<&str> {
+    match tag {
+        Tag::Input { name, .. } | Tag::Textarea { name, .. } | Tag::Select { name, .. } => Some(name),
+        _ => None,
+    }
+}
+
+fn field_name_mut(tag: &mut Tag) -> Option<&mut String> {
+    match tag {
+        Tag::Input { name, .. } | Tag::Textarea { name, .. } | Tag::Select { name, .. } => Some(name),
+        _ => None,
     }
 }

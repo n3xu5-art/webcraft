@@ -14,6 +14,17 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("publish", "a Cargo feature name in a cfg"),
     ("publish_off.rs", "a module's file name"),
     ("only the Publish area asks questions", "the reason of a lint expectation"),
+    // Forms (WC-13a).
+    ("{base}-{n}", "format template of a field's name and a number, so two fields of a form never share a name"),
+    ("form", "an HTML element name"),
+    ("label", "an HTML element name"),
+    ("input", "an HTML element name"),
+    ("textarea", "an HTML element name"),
+    ("option", "an HTML element name"),
+    ("message", "the name a text area's data is sent under"),
+    ("choice", "the name a choice list's data is sent under, and the value a new choice sends"),
+    ("field", "the name a field's data is sent under"),
+    ("-", "the separator of a value made from a choice's words"),
     // The third-party features (WC-17c).
     ("iframe", "an HTML element name, as the layer tree's tag column writes every other one"),
     ("youtube-player", "a catalogue entry id"),

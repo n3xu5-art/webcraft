@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use proptest::sample::select;
 use webcraft_model::{
-    Align, Alt, Breakpoint, Case, Colour, Direction, Element, Font, FontFile, Generic, Grid, Href, Layout, Length, Overrides, Page, Paint, Scope,
-    Site, Stack, Style, Tag, Theme, Token, Track, paints,
+    Align, Alt, Breakpoint, Case, Colour, Direction, Element, Font, FontFile, Generic, Grid, Href, InputKind, Layout, Length, Overrides, Page, Paint,
+    Scope, Site, Stack, Style, Tag, Theme, Token, Track, paints,
 };
 
 /// The ids of the fonts every generated site has (and keeps, when the page or an element uses them). `bold` and
@@ -259,7 +259,146 @@ fn node(env: &Env, depth: u32, in_banner: bool) -> BoxedStrategy<Element> {
             })
         })
     };
-    prop_oneof![5 => base, 4 => block, 1 => list, 1 => disclosure].boxed()
+    prop_oneof![5 => base, 4 => block, 1 => list, 1 => disclosure, 1 => form(env)].boxed()
+}
+
+/// One field of a form, as a person draws it: its tag, and the words that name it.
+fn field_tag(variant: usize, i: usize) -> Tag {
+    #[allow(clippy::too_many_arguments)]
+    fn input(
+        kind: InputKind,
+        name: String,
+        required: bool,
+        placeholder: Option<&str>,
+        value: Option<&str>,
+        min: Option<&str>,
+        max: Option<&str>,
+    ) -> Tag {
+        let own = |s: Option<&str>| s.map(str::to_owned);
+        Tag::Input { kind, name, id: None, required, placeholder: own(placeholder), value: own(value), min: own(min), max: own(max) }
+    }
+    let name = format!("n{i}");
+    match variant {
+        0 => input(InputKind::Text, name, false, None, None, None, None),
+        1 => input(InputKind::Email, name, true, Some("Your <name> & more"), None, None, None),
+        2 => input(InputKind::Number, name, false, None, Some("1"), Some("0"), Some("2.5")),
+        3 => input(InputKind::Date, name, false, None, Some("2026-06-15"), Some("2026-01-01"), Some("2026-12-31")),
+        4 => input(InputKind::Checkbox, name, false, None, Some("yes"), None, None),
+        5 => input(InputKind::Tel, name, false, None, None, None, None),
+        6 => input(InputKind::Url, name, false, Some("https://"), None, None, None),
+        7 => Tag::Textarea {
+            name,
+            id: None,
+            required: i.is_multiple_of(2),
+            placeholder: Some("Say \"hi\"".into()),
+            value: Some("One line\nand a second".into()),
+        },
+        _ => Tag::Select { name, id: None, required: false },
+    }
+}
+
+/// A form with labelled fields, a radio group, maybe a hidden value, and a send button. Each field is named by a label that wraps
+/// it or by one that points at it; the ids are made unique for the page by [`unique_ids`].
+fn form(env: &Env) -> BoxedStrategy<Element> {
+    let (t, b) = (env.tokens.clone(), env.bps.clone());
+    let fields = prop::collection::vec((0usize..9, any::<bool>(), text()), 1..4);
+    let action = select(vec!["", "/contact", "/api/send"]);
+    (action, fields, any::<bool>(), any::<bool>(), text(), decorated(Tag::Form { action: String::new() }, None, t, b))
+        .prop_map(|(action, fields, radios, hidden, send, mut form)| {
+            let mut kids = Vec::new();
+            let mut all: Vec<(Tag, bool, String)> = Vec::new();
+            for (i, (variant, wrap, words)) in fields.into_iter().enumerate() {
+                all.push((field_tag(variant, i), wrap, words));
+            }
+            if radios {
+                for (i, v) in ["a", "b"].into_iter().enumerate() {
+                    let radio = Tag::Input {
+                        kind: InputKind::Radio,
+                        name: "grp".into(),
+                        id: None,
+                        required: false,
+                        placeholder: None,
+                        value: Some(v.into()),
+                        min: None,
+                        max: None,
+                    };
+                    all.push((radio, i == 0, format!("Choice {v}")));
+                }
+            }
+            for (tag, wrap, words) in all {
+                let mut control = Element::new(tag.clone(), "");
+                if matches!(tag, Tag::Select { .. }) {
+                    control.children = ["x", "y"]
+                        .into_iter()
+                        .map(|v| Element::new(Tag::SelectOption { value: v.into() }, "").with_text(format!("Option {v}")))
+                        .collect();
+                }
+                if wrap {
+                    kids.push(Element::new(Tag::Label { control: None }, "").with_text(words).with_children(vec![control]));
+                } else {
+                    // `p` marks the control to be pointed at; its id is made when the page is complete.
+                    if let Tag::Input { id, .. } | Tag::Textarea { id, .. } | Tag::Select { id, .. } = &mut control.tag {
+                        *id = Some("p".into());
+                    }
+                    kids.push(Element::new(Tag::Label { control: Some("p".into()) }, "").with_text(words));
+                    kids.push(control);
+                }
+            }
+            if hidden {
+                kids.push(Element::new(
+                    Tag::Input {
+                        kind: InputKind::Hidden,
+                        name: "source".into(),
+                        id: None,
+                        required: false,
+                        placeholder: None,
+                        value: Some("page".into()),
+                        min: None,
+                        max: None,
+                    },
+                    "",
+                ));
+            }
+            kids.push(Element::new(Tag::Submit, "").with_text(send));
+            form.tag = Tag::Form { action: action.to_owned() };
+            form.children = kids;
+            form
+        })
+        .boxed()
+}
+
+/// Gives every control a label points at an id no other control of the page has, and the label the same: `p` in a form becomes
+/// `f<number of the form>c<number of the control>`.
+fn unique_ids(page: &mut Page) {
+    let mut forms: Vec<&mut Element> = Vec::new();
+    let mut todo: Vec<&mut Element> = page.body.iter_mut().collect();
+    while let Some(el) = todo.pop() {
+        if matches!(el.tag, Tag::Form { .. }) {
+            forms.push(el);
+        } else {
+            todo.extend(el.children.iter_mut());
+        }
+    }
+    for (f, form) in forms.into_iter().enumerate() {
+        let mut n = 0usize;
+        let mut pending: Option<String> = None;
+        for kid in &mut form.children {
+            match &mut kid.tag {
+                Tag::Label { control: Some(id) } => {
+                    n += 1;
+                    let fresh = format!("f{f}c{n}");
+                    *id = fresh.clone();
+                    pending = Some(fresh);
+                }
+                Tag::Input { id: Some(id), .. } | Tag::Textarea { id: Some(id), .. } | Tag::Select { id: Some(id), .. } => {
+                    if let Some(p) = pending.take() {
+                        *id = p;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {
@@ -285,7 +424,9 @@ fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {
             if let Some((m, at)) = main {
                 body.insert(at.min(body.len()), m);
             }
-            Page { slug: slug.clone(), title, body, code: None }
+            let mut page = Page { slug: slug.clone(), title, body, code: None };
+            unique_ids(&mut page);
+            page
         })
         .boxed()
 }
