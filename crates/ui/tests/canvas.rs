@@ -799,6 +799,46 @@ fn dropping_where_it_already_is_changes_nothing() {
 }
 
 #[test]
+fn a_locked_element_on_a_handed_over_site_says_why_at_once_and_does_not_move() {
+    let mut harness = locked_title();
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowDown);
+    assert_eq!(harness.state().document().revision(), revision, "Alt+Down is refused before it is tried");
+    assert!(harness.state().status().contains("locked") && harness.state().status().contains("ask the designer"), "{}", harness.state().status());
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+
+    let mut harness = locked_title();
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Heading, TITLE);
+    let intro = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect();
+    let to = Pos2::new(intro.center().x, intro.bottom() - 3.0);
+    drag(&mut harness, from, to, |harness| {
+        let status = harness.state().status();
+        assert!(status.contains("locked") && status.contains("ask the designer"), "the reason is said while the pointer is still down: {status}");
+        assert!(!status.starts_with("Dragging"), "{status}");
+    });
+    assert_eq!(harness.state().document().revision(), revision, "letting go does not move it");
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+    assert_eq!(&main_order(&harness)[..2], [TITLE, INTRO_TEXT]);
+}
+
+/// The slice site handed over, with the title locked, on a wide canvas.
+fn locked_title() -> Harness<'static, App> {
+    let mut site = slice_site();
+    site.handover = true;
+    site.pages[0].body[1].children[0].role = webcraft_model::Role::Locked;
+    let (mut harness, _log) = editor();
+    harness.set_size(egui::vec2(2000.0, 1800.0));
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.state_mut().set_canvas_width("1024");
+    harness.run();
+    select(&mut harness, &H1);
+    harness.get_by_role_and_label(Role::Group, "Page at 1024 px").focus();
+    harness.run();
+    harness
+}
+
+#[test]
 fn the_layer_tree_follows_a_drag() {
     let mut harness = big(&H1);
     let from = centre(&harness, Role::Heading, TITLE);

@@ -10,8 +10,8 @@
 use std::collections::HashMap;
 
 use egui::{Color32, Pos2, Rect, Response, Stroke, StrokeKind, Ui, vec2};
-use webcraft_edit::ElementPath;
-use webcraft_model::{Element, Page as ModelPage, page_content_ok};
+use webcraft_edit::{Document, ElementPath};
+use webcraft_model::{Element, Page as ModelPage, Role, page_content_ok};
 
 use super::{Act, App, Item, Page, accent, tag_chip};
 use crate::layers::{children_at, element_at};
@@ -35,6 +35,8 @@ pub(crate) struct Moving {
     /// Where it would land if let go now, and why not where the pointer is, if that is a place it can't go.
     target: Option<Target>,
     why: Option<String>,
+    /// A handover locks this element (or something inside it): no drop line, and the reason was said when the drag started.
+    locked: bool,
 }
 
 /// A place to drop: the parent, and the position among its children once the element has left its old place (what `Move` takes).
@@ -87,6 +89,38 @@ fn refusal(body: &[Element], path: &[usize], parent: &[usize], index: usize) -> 
     }
     kids.insert(index, moved);
     page_content_ok(&ModelPage { slug: String::new(), title: String::new(), body: copy, code: None }).err().map(|e| e.why)
+}
+
+/// Whether `el` or anything inside it is locked. A role does not pass down, so the children are walked too.
+fn holds_locked(el: &Element) -> bool {
+    let mut stack = vec![el];
+    while let Some(element) = stack.pop() {
+        if element.role == Role::Locked {
+            return true;
+        }
+        stack.extend(element.children.iter());
+    }
+    false
+}
+
+/// Why moving the element at `path` is refused, when a handover locks it or something inside it.
+/// `None` when the move is not locked: the content rules still judge the landing place.
+/// The sentence is the document's own, from a move that is not applied to `doc`.
+pub(super) fn locked_move_reason(doc: &Document, path: &[usize]) -> Option<String> {
+    if !doc.site().handover {
+        return None;
+    }
+    let body = &doc.open_page()?.body;
+    if !element_at(body, path).is_some_and(holds_locked) {
+        return None;
+    }
+    let parent = path.split_last().map(|(_, parents)| parents.to_vec()).unwrap_or_default();
+    let index = path.last().copied().unwrap_or(0);
+    let mut probe = doc.clone();
+    match probe.apply(webcraft_edit::Command::Move { path: path.to_vec(), parent, index }) {
+        Err(why) => Some(format!("{} {why}", tr("Couldn't change the page:"))),
+        Ok(()) => None,
+    }
 }
 
 fn element_mut<'a>(body: &'a mut [Element], path: &[usize]) -> Option<&'a mut Element> {
@@ -195,8 +229,13 @@ impl App {
             && (!item.free || page.items.iter().rev().find(|i| inside(&i.placed, to_css(origin))).is_some_and(|i| i.placed.path == path))
         {
             let label = if item.name.is_empty() { item.kind.to_owned() } else { format!("{}: {}", item.kind, item.name) };
-            self.canvas.moving = Some(Moving { path, origin, label, target: None, why: None });
-            self.status = tr("Dragging. Let go to drop it, Escape cancels. Without a pointer: Alt with the arrow keys.").to_owned();
+            let reason = locked_move_reason(&self.doc, &path);
+            let locked = reason.is_some();
+            self.canvas.moving = Some(Moving { path, origin, label, target: None, why: None, locked });
+            self.status = match reason {
+                Some(reason) => reason,
+                None => tr("Dragging. Let go to drop it, Escape cancels. Without a pointer: Alt with the arrow keys.").to_owned(),
+            };
         }
         let now = ui.input(|i| i.pointer.latest_pos());
         let Some(moving) = self.canvas.moving.as_mut() else { return };
@@ -209,7 +248,8 @@ impl App {
             let (dx, dy) = (f64::from(p.x - origin.x) / f64::from(scale.max(0.01)), f64::from(p.y - origin.y) / f64::from(scale.max(0.01)));
             dx.abs().max(dy.abs()) >= CLICK
         };
-        if surface.dragged() || surface.drag_stopped() {
+        // A locked element never gets a landing place, so no drop line is drawn.
+        if !moving.locked && (surface.dragged() || surface.drag_stopped()) {
             match now.filter(|p| far(*p)) {
                 Some(p) => {
                     let (target, why) = drop_target(body, &page.items, &moving.path, to_css(p));
@@ -227,23 +267,26 @@ impl App {
         }
         let Some(done) = self.canvas.moving.take() else { return };
         let travelled = now.is_some_and(far);
-        if !travelled {
-            // A short drag is a click: it selects what is under the pointer, as a click does.
-            let to = to_css(done.origin);
-            let hit = page.items.iter().rev().find(|i| inside(&i.placed, to)).map(|i| i.placed.path.clone());
-            acts.push(Act::Select(hit));
-            self.status = String::new();
-        } else if let Some(target) = done.target {
-            if target.same {
-                self.status = tr("It stays where it was.").to_owned();
+        // A locked element was refused when the drag started. Letting go changes nothing.
+        if !done.locked {
+            if !travelled {
+                // A short drag is a click: it selects what is under the pointer, as a click does.
+                let to = to_css(done.origin);
+                let hit = page.items.iter().rev().find(|i| inside(&i.placed, to)).map(|i| i.placed.path.clone());
+                acts.push(Act::Select(hit));
+                self.status = String::new();
+            } else if let Some(target) = done.target {
+                if target.same {
+                    self.status = tr("It stays where it was.").to_owned();
+                } else {
+                    acts.push(Act::Move { path: done.path, parent: target.parent, index: target.index });
+                }
             } else {
-                acts.push(Act::Move { path: done.path, parent: target.parent, index: target.index });
+                self.status = match done.why {
+                    Some(why) => format!("{} {why}", tr("It can't go there:")),
+                    None => tr("It can't go there.").to_owned(),
+                };
             }
-        } else {
-            self.status = match done.why {
-                Some(why) => format!("{} {why}", tr("It can't go there:")),
-                None => tr("It can't go there.").to_owned(),
-            };
         }
     }
 
@@ -261,6 +304,13 @@ impl App {
         let Some(moving) = self.canvas.moving.as_ref() else { return };
         let accent = accent(ui);
         let at = |x: f64, y: f64| page_rect.min + vec2(x as f32 * scale, y as f32 * scale);
+        if moving.locked {
+            if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                let text = format!("{} ({})", moving.label, tr("locked"));
+                tag_chip(ui, painter, pos + vec2(12.0, 12.0), &text, Color32::from_gray(90));
+            }
+            return;
+        }
         if let Some(target) = &moving.target {
             let container = match target.container {
                 Some([x, y, w, h]) => Rect::from_min_max(at(x, y), at(x + w, y + h)),
