@@ -11,8 +11,13 @@ fn published(name: &str) -> String {
 }
 
 #[test]
-fn command_file_and_notes_print_the_published_schemas() {
-    for (which, file) in [("command", "webcraft-command.schema.json"), ("file", "webcraft-file.schema.json"), ("notes", "review-notes.schema.json")] {
+fn command_file_notes_and_site_check_print_the_published_schemas() {
+    for (which, file) in [
+        ("command", "webcraft-command.schema.json"),
+        ("file", "webcraft-file.schema.json"),
+        ("notes", "review-notes.schema.json"),
+        ("site-check", "webcraft-site-check.schema.json"),
+    ] {
         let out = run(&["schema".as_ref(), which.as_ref()]);
         assert_eq!(out.status.code(), Some(0));
         let text = String::from_utf8_lossy(&out.stdout).into_owned();

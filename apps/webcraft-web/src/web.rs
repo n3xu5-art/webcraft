@@ -5,10 +5,11 @@ use std::rc::Rc;
 
 use craft_web_host::web::{FileData, Host, Message};
 use wasm_bindgen::JsCast as _;
-use webcraft_ui::App;
+use webcraft_ui::{App, Prefs};
 
 use crate::browser::Browser;
 use crate::files::{MAX_SITE_BYTES, Shared, WebFiles};
+use crate::prefs::{Blocked, Local, Storage, WebStore};
 
 const CANVAS_ID: &str = "webcraft_canvas";
 const LOADING_ID: &str = "webcraft_loading";
@@ -57,13 +58,21 @@ pub fn start() {
                 Box::new(move |cc| {
                     let state = Shared::default();
                     let surface = Rc::new(Browser { host: shell_host.clone(), state: state.clone(), ctx: cc.egui_ctx.clone() });
-                    let app = App::new(Box::new(WebFiles::new(state.clone(), surface)));
+                    let mut app = App::new(Box::new(WebFiles::new(state.clone(), surface)));
+                    // What the person kept from earlier visits: the area sizes and simple mode. Recent files are left out:
+                    // a browser can't reopen a file by its name, so the menu would list entries that can't be opened.
+                    let prefs: WebStore<Prefs, Box<dyn Storage>> = WebStore::open(match Local::new() {
+                        Some(local) => Box::new(local),
+                        None => Box::new(Blocked),
+                    });
+                    app.set_area_sizes(prefs.get().area_sizes());
+                    app.set_simple_mode(prefs.get().simple);
                     if let Some(host) = &shell_host {
                         listen(host, state.clone(), cc.egui_ctx.clone());
                         // The editor is listening: the host may send a site now. It reads bytes, not a `File`.
                         let _ = host.post_ready(env!("CARGO_PKG_VERSION"), false);
                     }
-                    Ok(Box::new(Shell { app, state, host: shell_host }))
+                    Ok(Box::new(Shell { app, state, host: shell_host, prefs }))
                 }),
             )
             .await;
@@ -105,6 +114,37 @@ struct Shell {
     app: App,
     state: Shared,
     host: Option<Rc<Host>>,
+    prefs: WebStore<Prefs, Box<dyn Storage>>,
+}
+
+impl Shell {
+    /// Remembers the sizes of the areas and the person's own choice of simple mode (a handed-over site turning it on is not
+    /// a choice), and saves once the changes have settled.
+    fn keep_prefs(&mut self, ctx: &egui::Context) {
+        let now = js_sys::Date::now();
+        let sizes = self.app.area_sizes();
+        let chosen = self.app.simple_choice();
+        self.prefs.update(now, |p| {
+            if p.area_sizes() != sizes {
+                p.set_area_sizes(sizes);
+            }
+            if let Some(chosen) = chosen {
+                p.simple = chosen;
+            }
+        });
+        if let Some(wait) = self.prefs.tick(now) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(wait.max(1.0) as u64));
+        }
+    }
+}
+
+impl<T: Storage + ?Sized> Storage for Box<T> {
+    fn get(&self, key: &str) -> Result<Option<String>, ()> {
+        (**self).get(key)
+    }
+    fn set(&self, key: &str, text: &str) -> Result<(), ()> {
+        (**self).set(key, text)
+    }
 }
 
 impl eframe::App for Shell {
@@ -115,6 +155,8 @@ impl eframe::App for Shell {
             self.app.open_file(Path::new(&name));
         }
         self.app.ui(ui);
+        let ctx = ui.ctx().clone();
+        self.keep_prefs(&ctx);
         // The host hears of unsaved changes until it has stored the last save (`saved`); the crate sends a state only
         // when it changed.
         if let Some(host) = &self.host {

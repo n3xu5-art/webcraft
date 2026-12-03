@@ -33,6 +33,7 @@ mod notes;
 mod pages;
 mod picture;
 mod preferences;
+mod prefs;
 mod problems;
 mod properties;
 #[cfg(feature = "publish")]
@@ -58,6 +59,7 @@ pub use export_dialog::ExportDialog;
 pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
 pub use i18n::{stop, tr};
 pub use preferences::PrefsDialog;
+pub use prefs::Prefs;
 pub use regions::Region;
 pub use site::blank_site;
 pub use third_party::set_clock;

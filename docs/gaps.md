@@ -4536,6 +4536,51 @@ carries `replace` only when the person confirmed it, and the host side refuses t
 **Known limit, shown in the area:** a host that keeps its live site under `live/` replaces everything in it on the next "make live", so a file
 put by hand there (a picture, since a draft carries no `images/`) is removed by it; with the live site at the top, WebCraft only removes what it wrote.
 
+### WC-23a: editing text on the canvas · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §16.1. On a selected element that holds text (headings, paragraphs, list items, links,
+buttons, captions, labels), **double-click or Enter** opens an editor in place on the canvas: the text drawn
+where the layout put it (`crates/preview`'s `Placed` box), a caret, typing, Backspace/Delete, arrows, Home/End,
+Shift+arrows to select, Ctrl/Cmd+A, copy and paste as plain text. **Enter** finishes (Shift+Enter is a line
+break only where the element allows one), **Esc** cancels, clicking elsewhere finishes. A finished edit is one
+`SetText` command (the one Properties sends): one undo step, nothing written when the text didn't change.
+The layout follows as you type (re-laid out per change, as the canvas already does per revision). The layer
+tree and Properties show the new text at once.
+**Accessibility:** the editor is a text-input node with the element's name, the caret and selection exposed
+(AGENTS.md accessibility rule 3, "editable surfaces reported editable"); focus returns to the canvas
+selection after. **Tests:** kittests driving it by keyboard only (open with Enter, type, finish with Enter;
+Esc leaves the text unchanged; undo restores; an element without text doesn't open). **Not:** rich text
+inside a paragraph (the model has no inline content yet), editing in the web build's live preview (WC-20).
+**Done when:** `just check` passes and the PR says how it was tried in the real window.
+
+### WC-13a: forms in the model, export and import · Sonnet (the model and export changes reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §11.4 and §16.2. **Model:** tags `form`, `label`, `input` with a `type` (text, email, url,
+tel, number, date, checkbox, radio, hidden), `textarea`, `select` with `option` children, and a submit
+`button`; attributes as typed fields (`name`, `required`, `placeholder`, `value`, `min`/`max` where they apply,
+a label's `for` as a reference to the control, never free text). **Content rules (WC-10):** every control has
+a label (its own `label`, or a wrapping one); no `form` inside a `form`; `option` only in `select`; radios with
+one `name` form a group. Invalid states unrepresentable where the model can make them so, a Problem otherwise.
+**Export:** plain HTML that posts without script, to the form's `action` (a path, or empty for "not set": the
+check says so). **Import:** the importer reads them back; the round-trip property test covers them. **Editor:**
+Insert › Element offers them; Properties edits their fields. **Catalogue:** a `contact-form` entry, rated.
+**Tests:** golden files for the export; the content rules; import round trip; a kittest inserting a form by
+keyboard. **Not:** endpoints and storing submissions (WC-13b, WC-13c). **Done when:** `just check` passes.
+
+### WC-22a: `webcraft-cli check <url>`, a live site's health · Sonnet · brief (C, 2026-12-03)
+
+`docs/design.md` §16.3. Given a site's address: find its pages (its `sitemap.xml`, else by following its own
+links on its own origin, at most 500 pages), and for each report the status code, time to first byte and
+total, size, broken links and images (on the same origin; other origins only with `--external`), whether the
+page has a `main` landmark and a `title`, and the certificate's expiry for the origin. Output as readable text
+and, with `--json`, as a JSON document whose schema is published in `docs/schema/` like the others. Politeness:
+one request at a time, a `User-Agent` that names WebCraft and its version, `robots.txt` honoured, a 10-second
+timeout per request. **HTTP:** the crate the publishing hosts already use (`ureq`, `crates/publish`); no new
+HTTP crate. **Tests:** against a small local server started in the test (as `crates/publish/tests` do for
+hosts): a good site, a broken link, a missing image, a redirect, a 500, `robots.txt` refusing a path; the JSON
+validates against its schema. **Not:** ratings of live pages (later, with the catalogue's rater), the Status
+tab and the client page (WC-22b, WC-22c), schedules. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

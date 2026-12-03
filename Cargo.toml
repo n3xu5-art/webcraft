@@ -22,6 +22,7 @@ webcraft-mcp = { path = "crates/mcp" }
 webcraft-rate = { path = "crates/rate" }
 webcraft-catalogue = { path = "crates/catalogue" }
 webcraft-publish = { path = "crates/publish" }
+webcraft-check = { path = "crates/check" }
 # Layout of a page at one width (block, flexbox and grid), for the preview. Default features minus
 # `parse` (an MPL-2.0 CSS parser we don't need: styles are typed values, never CSS text).
 taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
