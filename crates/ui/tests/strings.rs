@@ -25,6 +25,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-third-party-dialog", "egui id"),
     ("{} ({terms})", "format template of tr(…) words and the provider's address"),
     ("webcraft-widget-list", "egui id"),
+    ("webcraft-discard-dialog", "egui id"),
     ("webcraft-party-list", "egui id"),
     // Command ids (commands.rs).
     ("webcraft-simple", "egui id"),
@@ -177,6 +178,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{sentence} {more} {}", "template; the words are tr() arguments"),
     ("webcraft-notes-scroll", "an egui id, not shown"),
     ("wasm32", "a cfg target name, not shown"),
+    ("webcraft", "the settings app id, not shown"),
     ("{}: {}.", "template; the words are tr() arguments"),
     ("{said} {next}", "template; the words are tr() arguments"),
     ("images/{}.{}", "template; the words are tr() arguments"),

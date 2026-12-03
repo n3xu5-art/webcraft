@@ -30,8 +30,8 @@ connection of its own:
 - **Publishing.** The Publish area says publishing isn't available here.
 - **Agents.** The control channel for agents doesn't open.
 - **Settings.** Preferences, recent files and the sizes of the areas are not kept between visits.
-- **Unsaved changes.** The web build has no question to ask about them: File, New and File, Open save the site
-  first (to the host, or as a download), so nothing is lost.
+- **Unsaved changes.** File, New and File, Open (and closing the window) ask in the editor's own dialog, as the desktop
+  does: Save (the default, which hands the site to the host or downloads it), Don't save, or Cancel. Esc is Cancel.
 
 ## Unframed (no host)
 

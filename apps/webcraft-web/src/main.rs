@@ -6,12 +6,15 @@
 //! `.webcraft` files into the editor (`webcraft:open`) and stores what it saves (`webcraft:save`, answered by
 //! `webcraft:saved`); `webcraft:dirty` tells it about unsaved changes. Without a host, File, Open is the browser's file
 //! picker and Save downloads the file. Folders, export, review drafts, publishing and agents are not part of the web build.
+//! The area sizes and simple mode are kept in the browser's `localStorage` (`prefs`); nothing is sent anywhere.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
 #[cfg(any(target_arch = "wasm32", test))]
 mod files;
+#[cfg(any(target_arch = "wasm32", test))]
+mod prefs;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
