@@ -380,6 +380,7 @@ fn another_document_opens_at_375_where_edits_apply_to_all_widths() {
 const SELECT_ALL: Modifiers = Modifiers { ctrl: true, command: true, alt: false, shift: false, mac_cmd: false };
 
 const TITLE: &str = "Plain files you own";
+const INTRO_TEXT: &str = "Draw a page, get HTML & CSS that reflows.";
 
 fn text_of(harness: &Harness<'_, App>, path: &[usize]) -> Option<String> {
     let mut element = harness.state().document().site().pages[0].body.get(path[0])?;
@@ -527,4 +528,283 @@ fn the_layer_tree_and_properties_show_the_new_text_at_once() {
     press(&mut harness, Key::Enter);
     harness.get_by_role_and_label(Role::Heading, "Plain files you own now");
     assert_eq!(harness.get_by_role_and_label(Role::MultilineTextInput, "Text").accesskit_node().value().as_deref(), Some("Plain files you own now"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Moving elements (WC-23b): by Alt and the arrows, and by dragging.
+
+fn body_of(harness: &Harness<'_, App>) -> Vec<Element> {
+    harness.state().document().open_page().unwrap().body.clone()
+}
+
+/// The text (or the name) of each child of the main, as a short list to compare.
+fn main_order(harness: &Harness<'_, App>) -> Vec<String> {
+    let body = body_of(harness);
+    let Some(main) = body.iter().find(|e| e.tag == Tag::Main) else { return Vec::new() };
+    main.children.iter().map(|e| e.text.clone().unwrap_or_else(|| e.name.clone())).collect()
+}
+
+fn alt(harness: &mut Harness<'_, App>, key: Key) {
+    press_with(harness, Modifiers::ALT, key);
+}
+
+#[test]
+fn alt_down_and_up_move_the_selected_element_past_its_sibling_and_keep_it_selected() {
+    let mut harness = on_page("1024", &H1);
+    let before = harness.state().document().site().clone();
+    alt(&mut harness, Key::ArrowDown);
+    assert_eq!(&main_order(&harness)[..2], [INTRO_TEXT, TITLE]);
+    assert_eq!(selection(&harness), Some(INTRO.to_vec()), "the heading is the second now, and still selected");
+    assert_eq!(harness.state().status(), "Moved down.");
+    // The canvas laid the page out again: the heading is below the paragraph.
+    assert!(top(&harness, Role::Heading, TITLE, 0) > top(&harness, Role::Paragraph, INTRO_TEXT, 0));
+    alt(&mut harness, Key::ArrowUp);
+    assert_eq!(harness.state().document().site(), &before, "up puts it back");
+    assert_eq!(harness.state().status(), "Moved up.");
+}
+
+#[test]
+fn a_move_by_key_is_one_undo_step() {
+    let mut harness = on_page("1024", &H1);
+    let before = harness.state().document().site().clone();
+    alt(&mut harness, Key::ArrowDown);
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before);
+}
+
+#[test]
+fn alt_up_on_the_first_and_alt_down_on_the_last_say_why_and_change_nothing() {
+    let mut harness = on_page("1024", &H1);
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowUp);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert!(harness.state().status().contains("already the first"), "{}", harness.state().status());
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+
+    let mut harness = on_page("1024", &[1, 3]);
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowDown);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert!(harness.state().status().contains("already the last"), "{}", harness.state().status());
+}
+
+#[test]
+fn alt_left_moves_the_element_out_of_its_container_to_just_after_it() {
+    let mut harness = on_page("1024", &H1);
+    alt(&mut harness, Key::ArrowLeft);
+    assert_eq!(harness.state().status(), "Moved out.");
+    assert_eq!(selection(&harness), Some(vec![2]), "it is on the page now, just after the main");
+    let body = body_of(&harness);
+    assert_eq!(body[2].text.as_deref(), Some(TITLE));
+    assert_eq!(body[1].children.len(), 3, "the main has one child fewer");
+}
+
+#[test]
+fn alt_left_at_the_top_level_says_so() {
+    let mut harness = on_page("1024", &[1]);
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowLeft);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert!(harness.state().status().contains("already at the top level"), "{}", harness.state().status());
+}
+
+#[test]
+fn alt_right_moves_the_element_into_the_one_before_it_as_its_last_child() {
+    // The footer goes into the main.
+    let mut harness = on_page("1024", &[2]);
+    alt(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.state().status(), "Moved in.");
+    assert_eq!(selection(&harness), Some(vec![1, 4]), "the last child of the main");
+    assert_eq!(body_of(&harness).len(), 2);
+    // And a card goes into the card before it.
+    let mut harness = on_page("1024", &[1, 3, 1]);
+    alt(&mut harness, Key::ArrowRight);
+    assert_eq!(selection(&harness), Some(vec![1, 3, 0, 2]));
+}
+
+#[test]
+fn alt_right_into_what_cannot_hold_it_says_why_and_changes_nothing() {
+    // The paragraph can't go into the heading before it: a heading holds only words.
+    let mut harness = on_page("1024", &INTRO);
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert!(harness.state().status().contains("can't"), "{}", harness.state().status());
+    assert_ne!(harness.state().status(), "Moved in.");
+    assert_eq!(selection(&harness), Some(INTRO.to_vec()));
+    // The cards can't go into the picture before them.
+    let mut harness = on_page("1024", &[1, 3]);
+    alt(&mut harness, Key::ArrowRight);
+    assert!(harness.state().status().contains("an image can't hold"), "{}", harness.state().status());
+    // Nothing before the first child to take it.
+    let mut harness = on_page("1024", &H1);
+    alt(&mut harness, Key::ArrowRight);
+    assert!(harness.state().status().contains("no element before it"), "{}", harness.state().status());
+}
+
+#[test]
+fn the_refusal_is_in_the_status_line_a_live_region() {
+    let mut harness = on_page("1024", &H1);
+    alt(&mut harness, Key::ArrowUp);
+    let status = harness.get_by_role(Role::Status);
+    assert!(status.accesskit_node().label().is_some_and(|l| l.contains("already the first")));
+    assert_eq!(status.accesskit_node().live(), egui::accesskit::Live::Polite);
+}
+
+#[test]
+fn nothing_is_moved_while_the_text_editor_is_open_or_without_a_selection() {
+    let mut harness = on_page("1024", &H1);
+    press(&mut harness, Key::Enter);
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowDown);
+    assert_eq!(harness.state().document().revision(), revision);
+    press(&mut harness, Key::Escape);
+
+    let mut harness = canvas("1024");
+    harness.state_mut().document_mut().select(None).unwrap();
+    harness.get_by_role_and_label(Role::Group, "Page at 1024 px").focus();
+    harness.run();
+    alt(&mut harness, Key::ArrowDown);
+    assert_eq!(harness.state().document().revision(), 0);
+}
+
+/// A drag with the pointer down from `from` to `to`, in steps, with `during` run at the end before the button goes up.
+fn drag(harness: &mut Harness<'_, App>, from: Pos2, to: Pos2, during: impl FnOnce(&mut Harness<'_, App>)) {
+    harness.hover_at(from);
+    harness.run();
+    harness.drag_at(from);
+    harness.run();
+    for step in 1..=6 {
+        harness.hover_at(from + (to - from) * (step as f32 / 6.0));
+        harness.run();
+    }
+    during(harness);
+    harness.drop_at(to);
+    harness.run();
+}
+
+/// A wide window, so the page at 1024 is not scaled down.
+fn big(path: &[usize]) -> Harness<'static, App> {
+    let (mut harness, _log) = editor();
+    harness.set_size(egui::vec2(2000.0, 1800.0));
+    harness.state_mut().open_document(Document::new(slice_site()), None);
+    harness.state_mut().set_canvas_width("1024");
+    harness.run();
+    select(&mut harness, path);
+    harness
+}
+
+fn centre(harness: &Harness<'_, App>, role: Role, label: &str) -> Pos2 {
+    harness.get_by_role_and_label(role, label).rect().center()
+}
+
+#[test]
+fn dragging_the_selected_heading_below_the_paragraph_moves_it_there_in_one_undo_step() {
+    let mut harness = big(&H1);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Heading, TITLE);
+    let intro = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect();
+    // The lower half of the paragraph: it can't hold a heading, so the main takes it, after the paragraph.
+    let to = Pos2::new(intro.center().x, intro.bottom() - 3.0);
+    drag(&mut harness, from, to, |_| {});
+    assert_eq!(&main_order(&harness)[..2], [INTRO_TEXT, TITLE]);
+    assert_eq!(selection(&harness), Some(INTRO.to_vec()), "still selected, in its new place");
+    assert_eq!(harness.state().document().revision(), revision + 1, "one command");
+    assert_eq!(harness.state().status(), "Moved.");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before, "one undo takes the drag back");
+}
+
+#[test]
+fn dragging_into_a_container_puts_the_element_among_its_children() {
+    let mut harness = big(&H1);
+    let from = centre(&harness, Role::Heading, TITLE);
+    // The first card's own paragraph can't hold a heading; the card (an article) can.
+    let card = harness.query_all_by_role_and_label(Role::Article, "Card").next().expect("a card").rect();
+    let to = Pos2::new(card.center().x, card.bottom() - 20.0);
+    drag(&mut harness, from, to, |_| {});
+    // The heading left the main, so the cards moved up one.
+    assert_eq!(selection(&harness), Some(vec![1, 2, 0, 2]), "the last child of the first card");
+    let body = body_of(&harness);
+    assert_eq!(body[1].children[2].children[0].children[2].text.as_deref(), Some(TITLE));
+}
+
+#[test]
+fn escape_while_dragging_cancels_and_letting_go_afterwards_changes_nothing() {
+    let mut harness = big(&H1);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Heading, TITLE);
+    let intro = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect();
+    let to = Pos2::new(intro.center().x, intro.bottom() - 3.0);
+    drag(&mut harness, from, to, |harness| {
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert_eq!(harness.state().status(), "Move cancelled.");
+    });
+    assert_eq!(harness.state().document().site(), &before);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert_eq!(selection(&harness), Some(H1.to_vec()), "Escape cancels the drag, not the selection");
+}
+
+#[test]
+fn a_drag_of_a_few_pixels_is_a_click_not_a_move() {
+    let mut harness = big(&H1);
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Heading, TITLE);
+    drag(&mut harness, from, from + egui::vec2(5.0, 3.0), |_| {});
+    assert_eq!(harness.state().document().revision(), revision, "nothing moved");
+    assert_eq!(selection(&harness), Some(H1.to_vec()), "it selects what is under the pointer, the heading");
+    // Past egui's own click distance but under ours: still a click.
+    let from = centre(&harness, Role::Heading, TITLE);
+    drag(&mut harness, from, from + egui::vec2(7.0, 0.0), |_| {});
+    assert_eq!(harness.state().document().revision(), revision);
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+}
+
+#[test]
+fn a_press_on_an_element_that_is_not_selected_does_not_move_it() {
+    let mut harness = big(&H1);
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Paragraph, INTRO_TEXT);
+    let to = from + egui::vec2(0.0, 200.0);
+    drag(&mut harness, from, to, |_| {});
+    assert_eq!(harness.state().document().revision(), revision);
+}
+
+#[test]
+fn dropping_where_nothing_takes_it_says_why_and_changes_nothing() {
+    // A list item goes only in a list; over the main, nothing on the page holds it.
+    let mut harness = big(&[0, 0, 0, 0]);
+    let revision = harness.state().document().revision();
+    let from = harness.get_by_role_and_label(Role::Link, "Home").rect().center();
+    let to = centre(&harness, Role::Heading, TITLE);
+    drag(&mut harness, from, to, |_| {});
+    assert_eq!(harness.state().document().revision(), revision);
+    assert!(harness.state().status().contains("It can't go there"), "{}", harness.state().status());
+    assert_eq!(selection(&harness), Some(vec![0, 0, 0, 0]));
+}
+
+#[test]
+fn dropping_where_it_already_is_changes_nothing() {
+    let mut harness = big(&H1);
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Heading, TITLE);
+    let intro = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect();
+    // The upper half of the paragraph: the main, before the paragraph, which is where the heading is.
+    drag(&mut harness, from, Pos2::new(intro.center().x, intro.top() + 3.0), |_| {});
+    assert_eq!(harness.state().document().revision(), revision);
+    assert_eq!(harness.state().status(), "It stays where it was.");
+}
+
+#[test]
+fn the_layer_tree_follows_a_drag() {
+    let mut harness = big(&H1);
+    let from = centre(&harness, Role::Heading, TITLE);
+    let intro = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect();
+    drag(&mut harness, from, Pos2::new(intro.center().x, intro.bottom() - 3.0), |_| {});
+    let rows = harness.query_all_by_role(Role::TreeItem).count();
+    assert!(rows > 0, "the tree is still there");
+    assert_eq!(selection(&harness), Some(INTRO.to_vec()));
 }

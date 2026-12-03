@@ -23,10 +23,13 @@ use crate::drawing::{self, Gesture, KeyRun, Tool};
 use crate::layers::{element_at, excerpt};
 use crate::measure::EguiMeasure;
 use crate::properties::number_text;
+use crate::tree::Shift;
 use crate::{App, tags, tr};
 
+mod moving;
 mod text;
 
+pub(crate) use moving::Moving;
 pub(crate) use text::Editing;
 
 /// The narrowest and widest page the canvas shows, in CSS px.
@@ -76,6 +79,8 @@ pub(crate) struct CanvasState {
     /// The text being edited on the page, if any (WC-23a), and the page laid out with it as typed.
     pub(crate) editing: Option<Editing>,
     edit_laid: Option<Laid>,
+    /// The drag of a flow element that is going on (WC-23b).
+    pub(crate) moving: Option<Moving>,
 }
 
 impl Default for CanvasState {
@@ -92,6 +97,7 @@ impl Default for CanvasState {
             locks: std::collections::HashSet::new(),
             editing: None,
             edit_laid: None,
+            moving: None,
         }
     }
 }
@@ -220,6 +226,14 @@ enum Act {
     Text {
         path: ElementPath,
         text: Option<String>,
+    },
+    /// Alt and an arrow: the element moves among its siblings, out of its container or into the sibling before it.
+    Shift(ElementPath, Shift),
+    /// A drag of an element ended over a place that takes it: one `Move`.
+    Move {
+        path: ElementPath,
+        parent: ElementPath,
+        index: usize,
     },
 }
 
@@ -515,6 +529,8 @@ impl App {
                 Act::Drawn { path, rect, group, keyed } => self.move_box(path, rect, group, keyed),
                 Act::Draw { parent, rect } => self.change(Command::Draw { parent, rect }, tr("Drew a box.")),
                 Act::Edit(path) => self.begin_text_edit(path),
+                Act::Shift(path, how) => self.shift(path, how),
+                Act::Move { path, parent, index } => self.change(Command::Move { path, parent, index }, tr("Moved.")),
                 Act::Text { path, text } => self.change(Command::SetText { path, text, group: None }, tr("Changed the text.")),
             }
         }
@@ -624,6 +640,19 @@ impl App {
                     _ => acts.push(Act::Properties),
                 }
             }
+            // Alt and the arrows move a flow element, as in the layer tree; on a drawn box they resize it.
+            if drawn_box.is_none()
+                && self.canvas.editing.is_none()
+                && let Some(path) = self.flow_selected()
+            {
+                for (key, how) in
+                    [(Key::ArrowUp, Shift::Up), (Key::ArrowDown, Shift::Down), (Key::ArrowLeft, Shift::Out), (Key::ArrowRight, Shift::In)]
+                {
+                    while ui.input_mut(|i| i.consume_key(Modifiers::ALT, key)) {
+                        acts.push(Act::Shift(path.clone(), how));
+                    }
+                }
+            }
             if let Some((path, rect)) = &drawn_box
                 && let Some(next) = ui.input_mut(|i| drawing::keys(i, rect))
             {
@@ -690,8 +719,10 @@ impl App {
                     }
                 }
             }
+            self.flow_drag(ui, page, &surface, page_rect, scale, acts);
         } else {
             self.canvas.gesture = None;
+            self.canvas.moving = None;
         }
 
         // Boxes and text.
@@ -755,6 +786,7 @@ impl App {
                 ui.scroll_to_rect(rect, None);
             }
         }
+        self.paint_move(ui, &painter, page_rect, scale);
         if let Some(rubber) = rubber {
             painter.rect_stroke(rubber, 0.0, Stroke::new(1.5, accent), StrokeKind::Inside);
         }

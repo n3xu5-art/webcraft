@@ -473,7 +473,7 @@ impl App {
 
     /// Moves the element within its siblings, out to its parent's level or into the sibling before
     /// it. When it can't go that way the status line says why and nothing changes.
-    fn shift(&mut self, path: ElementPath, how: Shift) {
+    pub(crate) fn shift(&mut self, path: ElementPath, how: Shift) {
         let Some(body) = self.doc.open_page().map(|p| p.body.clone()) else { return };
         match shift_command(&body, &path, how) {
             Ok((command, done)) => self.change(command, done),
