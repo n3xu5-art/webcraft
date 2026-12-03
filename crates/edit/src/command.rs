@@ -3,7 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Breakpoint, Element, Font, Layout, Length, Overrides, Page, PageCode, Rect, ReviewMark, Role, Style, Tag, Theme, Token, VideoHost, VideoLoad,
+    Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, Overrides, Page, PageCode, Port, Rect, ReviewMark, Role, Style,
+    Tag, Theme, Token, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -264,5 +265,74 @@ pub enum Command {
         note: Option<String>,
         #[serde(skip)]
         designer: bool,
+    },
+    /// Adds a collection to the end of the site's backend (`docs/design.md` §18.1). Refused when it breaks the backend's rules:
+    /// a name used, a field kind that isn't valid, a `Ref` to a collection that doesn't exist.
+    AddCollection {
+        collection: Collection,
+    },
+    /// Renames a collection, and every `Ref`, node and wire that named it, in one step.
+    RenameCollection {
+        from: String,
+        to: String,
+    },
+    /// Removes a collection, refused while a `Ref` or a node still names it.
+    RemoveCollection {
+        name: String,
+    },
+    /// Adds a field to the end of a collection.
+    AddField {
+        collection: String,
+        field: Field,
+    },
+    /// Renames a field, and the filters, inputs and wires that named it, in one step.
+    RenameField {
+        collection: String,
+        from: String,
+        to: String,
+    },
+    /// Removes a field, refused while a node's input still names it.
+    RemoveField {
+        collection: String,
+        name: String,
+    },
+    /// Adds a flow (`docs/design.md` §18.2): a trigger, and optionally its nodes.
+    AddFlow {
+        flow: Flow,
+    },
+    /// Removes a flow, refused while a form names it.
+    RemoveFlow {
+        id: String,
+    },
+    /// Adds a node to the end of a flow's nodes. Its wires and exits must name nodes the flow already has.
+    AddNode {
+        flow: String,
+        node: Node,
+    },
+    /// Removes a node, refused while the flow starts at it, or a node goes on to it or reads from it.
+    RemoveNode {
+        flow: String,
+        node: String,
+    },
+    /// Wires an input of a node from another node's output or a literal, or clears it with `null`. Refused unless the kinds
+    /// match.
+    WireInput {
+        flow: String,
+        node: String,
+        input: String,
+        from: Option<Input>,
+    },
+    /// Sets which node runs after `node` at `port`, or clears it with `null`. Refused for a port the node's kind doesn't have,
+    /// and when the nodes would run in a circle (only a `forEach`'s `each` may loop).
+    SetNext {
+        flow: String,
+        node: String,
+        port: Port,
+        to: Option<String>,
+    },
+    /// Sets the first node a flow runs, or clears it with `null`.
+    SetStart {
+        flow: String,
+        to: Option<String>,
     },
 }

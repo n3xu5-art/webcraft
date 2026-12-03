@@ -345,7 +345,7 @@ fn id_of(tag: &Tag) -> Option<&str> {
 /// The field error of one element, whatever its place.
 fn field_error(el: &Element) -> Option<String> {
     match &el.tag {
-        Tag::Form { action } => action_ok(action).err(),
+        Tag::Form { action, .. } => action_ok(action).err(),
         Tag::Label { control } => label_error(control.as_deref()),
         Tag::Input { kind, name, id, required, placeholder, value, min, max } => input_error(&InputFields {
             kind: *kind,

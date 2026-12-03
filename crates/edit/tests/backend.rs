@@ -1,0 +1,257 @@
+//! WC-13b1: the commands that change a site's backend. Each is shown applied (and undone), and refused (leaving the site, its
+//! history and its revision as they were) with its sentence. The example is `docs/examples/wc13b1/contact.webcraft`.
+
+use std::path::PathBuf;
+
+use serde_json::json;
+use webcraft_edit::{Command, Document, EditError};
+use webcraft_model::{Collection, Element, Field, FieldKind, Flow, Input, Literal, Node, NodeKind, Port, Response, Tag, Trigger, backend_ok};
+
+fn contact() -> Document {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/wc13b1/contact.webcraft");
+    Document::open_json(&std::fs::read_to_string(path).expect("the example")).expect("opens")
+}
+
+fn text(max: u32) -> FieldKind {
+    FieldKind::Text { max }
+}
+
+/// Applies the command, checks the backend is still valid, and that undo brings back exactly what was.
+fn done(doc: &mut Document, command: Command) {
+    let before = doc.site().clone();
+    doc.apply(command).expect("applied");
+    assert_eq!(backend_ok(doc.site()), Ok(()));
+    assert_ne!(*doc.site(), before, "it changed something");
+    assert!(doc.undo());
+    assert_eq!(*doc.site(), before, "undo brings back what was");
+    assert!(doc.redo());
+}
+
+/// Refuses the command with a sentence holding `says`, and changes nothing: not the site, not the history, not the revision.
+fn refused(doc: &mut Document, command: Command, says: &str) {
+    let (site, revision, undoable) = (doc.site().clone(), doc.revision(), doc.can_undo());
+    let err = doc.apply(command).expect_err("refused");
+    assert!(matches!(err, EditError::Backend(_)), "{err:?}");
+    assert!(err.to_string().contains(says), "{err} should say {says:?}");
+    assert_eq!(*doc.site(), site, "nothing changed");
+    assert_eq!((doc.revision(), doc.can_undo()), (revision, undoable), "no history was made");
+}
+
+fn flow_node<'a>(doc: &'a Document, id: &str) -> &'a Node {
+    doc.site().backend.flow("contact").and_then(|f| f.node(id)).expect("the node")
+}
+
+fn notes() -> Collection {
+    Collection { name: "notes".into(), fields: vec![Field::new("body", text(100)).required()] }
+}
+
+#[test]
+fn a_collection_is_added_renamed_and_removed() {
+    let mut doc = contact();
+    done(&mut doc, Command::AddCollection { collection: notes() });
+    refused(&mut doc, Command::AddCollection { collection: notes() }, "two collections are called");
+    refused(&mut doc, Command::AddCollection { collection: Collection { name: "Bad Name".into(), fields: vec![] } }, "collection name");
+    let refs = Collection { name: "tagged".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "ghost".into() })] };
+    refused(&mut doc, Command::AddCollection { collection: refs }, "no collection \"ghost\"");
+    done(&mut doc, Command::RemoveCollection { name: "notes".into() });
+    refused(&mut doc, Command::RemoveCollection { name: "ghost".into() }, "there is no collection \"ghost\"");
+}
+
+#[test]
+fn removing_a_collection_a_node_or_a_ref_uses_is_refused() {
+    let mut doc = contact();
+    refused(&mut doc, Command::RemoveCollection { name: "messages".into() }, "no collection \"messages\"");
+    doc.apply(Command::AddCollection { collection: notes() }).expect("added");
+    let by = Collection { name: "by".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "notes".into() })] };
+    doc.apply(Command::AddCollection { collection: by }).expect("added");
+    refused(&mut doc, Command::RemoveCollection { name: "notes".into() }, "no collection \"notes\" to refer to");
+}
+
+#[test]
+fn renaming_a_collection_reaches_every_ref_and_node() {
+    let mut doc = contact();
+    let by = Collection {
+        name: "by".into(),
+        fields: vec![
+            Field::new("note", FieldKind::Ref { collection: "messages".into() }),
+            Field::new("many", FieldKind::List { of: Box::new(FieldKind::Ref { collection: "messages".into() }) }),
+        ],
+    };
+    doc.apply(Command::AddCollection { collection: by }).expect("added");
+    done(&mut doc, Command::RenameCollection { from: "messages".into(), to: "inbox".into() });
+    assert!(matches!(&flow_node(&doc, "store").kind, NodeKind::Store { collection } if collection == "inbox"));
+    let by = doc.site().backend.collection("by").expect("by");
+    assert_eq!(by.fields[0].kind, FieldKind::Ref { collection: "inbox".into() });
+    assert_eq!(by.fields[1].kind, FieldKind::List { of: Box::new(FieldKind::Ref { collection: "inbox".into() }) });
+    refused(&mut doc, Command::RenameCollection { from: "inbox".into(), to: "by".into() }, "two collections are called");
+    refused(&mut doc, Command::RenameCollection { from: "inbox".into(), to: "Bad".into() }, "collection name");
+    refused(&mut doc, Command::RenameCollection { from: "ghost".into(), to: "x".into() }, "there is no collection");
+}
+
+#[test]
+fn a_field_is_added_renamed_and_removed() {
+    let mut doc = contact();
+    let add = |name: &str, kind| Command::AddField { collection: "messages".into(), field: Field::new(name, kind) };
+    done(&mut doc, add("phone", text(40)));
+    refused(&mut doc, add("name", text(10)), "is there twice");
+    refused(&mut doc, add("id", text(10)), "can't be called id");
+    refused(&mut doc, add("x", text(0)), "1 to 1000");
+    refused(&mut doc, Command::AddField { collection: "ghost".into(), field: Field::new("x", text(5)) }, "there is no collection");
+    // The topic isn't wired anywhere, so it can go; the message is wired from the store's input.
+    done(&mut doc, Command::RemoveField { collection: "messages".into(), name: "topic".into() });
+    refused(&mut doc, Command::RemoveField { collection: "messages".into(), name: "message".into() }, "has no input \"message\"");
+    refused(&mut doc, Command::RemoveField { collection: "messages".into(), name: "ghost".into() }, "has no field \"ghost\"");
+}
+
+#[test]
+fn renaming_a_field_reaches_the_inputs_the_filters_and_the_wires() {
+    let mut doc = contact();
+    let list = Node::new("recent", NodeKind::List { collection: "messages".into(), filter: Some("email".into()), limit: 5 })
+        .with_input("value", Input::wire("validate", "email"));
+    let get = Node::new("one", NodeKind::Get { collection: "messages".into() }).with_input("id", Input::wire("store", "id"));
+    let notify = Node::new("tell", NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("one", "message"));
+    for node in [list, get, notify] {
+        doc.apply(Command::AddNode { flow: "contact".into(), node }).expect("added");
+    }
+    done(&mut doc, Command::RenameField { collection: "messages".into(), from: "message".into(), to: "body".into() });
+    assert!(flow_node(&doc, "store").inputs.contains_key("body") && !flow_node(&doc, "store").inputs.contains_key("message"));
+    assert_eq!(flow_node(&doc, "tell").inputs.get("message"), Some(&Input::wire("one", "body")), "a wire from a get follows the field");
+    assert_eq!(flow_node(&doc, "validate").inputs.len(), 3, "a validate's own fields are its own");
+    assert_eq!(
+        flow_node(&doc, "notify").inputs.get("message"),
+        Some(&Input::wire("validate", "message")),
+        "a validate's output is not the collection's"
+    );
+    done(&mut doc, Command::RenameField { collection: "messages".into(), from: "email".into(), to: "address".into() });
+    assert!(matches!(&flow_node(&doc, "recent").kind, NodeKind::List { filter: Some(f), .. } if f == "address"));
+    refused(&mut doc, Command::RenameField { collection: "messages".into(), from: "name".into(), to: "topic".into() }, "is there twice");
+    refused(&mut doc, Command::RenameField { collection: "messages".into(), from: "ghost".into(), to: "x".into() }, "has no field");
+}
+
+#[test]
+fn a_flow_is_added_and_removed_unless_a_form_names_it() {
+    let mut doc = contact();
+    let flow = Flow {
+        id: "ping".into(),
+        trigger: Trigger::Request { method: webcraft_model::Method::Get, path: "/ping".into(), fields: vec![] },
+        start: None,
+        nodes: vec![],
+    };
+    done(&mut doc, Command::AddFlow { flow: flow.clone() });
+    refused(&mut doc, Command::AddFlow { flow: flow.clone() }, "two flows are called");
+    refused(&mut doc, Command::RemoveFlow { id: "contact".into() }, "names the flow \"contact\", which doesn't exist");
+    refused(&mut doc, Command::RemoveFlow { id: "ghost".into() }, "there is no flow");
+    // A form that names a flow keeps it: the flow can go once the form is gone, or names another.
+    doc.apply(Command::AddFlow { flow: Flow { id: "other".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("added");
+    let form = Element::new(Tag::Form { action: "/other".into(), flow: Some("other".into()) }, "Other form");
+    doc.apply(Command::Add { parent: vec![0], index: 0, element: form }).expect("a form names the flow");
+    refused(&mut doc, Command::RemoveFlow { id: "other".into() }, "names the flow \"other\", which doesn't exist");
+    doc.apply(Command::Delete { path: vec![0, 0] }).expect("the form goes");
+    done(&mut doc, Command::RemoveFlow { id: "other".into() });
+    let tag = Tag::Form { action: "/contact".into(), flow: Some("ghost".into()) };
+    // The contact flow would lose the form its fields come from.
+    refused(&mut doc, Command::SetTag { path: vec![0, 0], tag }, "which it doesn't have");
+}
+
+#[test]
+fn a_node_is_added_wired_and_removed() {
+    let mut doc = contact();
+    let value = |id: &str| Node::new(id, NodeKind::Value { source: webcraft_model::ValueSource::Request { field: "email".into() } });
+    done(&mut doc, Command::AddNode { flow: "contact".into(), node: value("who") });
+    refused(&mut doc, Command::AddNode { flow: "contact".into(), node: value("validate") }, "two nodes are called");
+    refused(&mut doc, Command::AddNode { flow: "contact".into(), node: value("trigger") }, "can't be called trigger");
+    refused(&mut doc, Command::AddNode { flow: "ghost".into(), node: value("x") }, "there is no flow");
+    refused(&mut doc, Command::AddNode { flow: "contact".into(), node: value("x").then(Port::Next, "ghost") }, "isn't one of the flow's nodes");
+    doc.apply(Command::AddNode { flow: "contact".into(), node: value("who") }).expect_err("twice");
+    // Something reads it, so it can't go.
+    doc.apply(Command::AddNode { flow: "contact".into(), node: value("who") }).ok();
+    done(&mut doc, Command::RemoveNode { flow: "contact".into(), node: "who".into() });
+    refused(&mut doc, Command::RemoveNode { flow: "contact".into(), node: "store".into() }, "goes to \"store\"");
+    refused(&mut doc, Command::RemoveNode { flow: "contact".into(), node: "validate".into() }, "starts at \"validate\"");
+    refused(&mut doc, Command::RemoveNode { flow: "contact".into(), node: "ghost".into() }, "has no node");
+}
+
+#[test]
+fn an_input_is_wired_and_cleared() {
+    let mut doc = contact();
+    let wire =
+        |node: &str, input: &str, from: Option<Input>| Command::WireInput { flow: "contact".into(), node: node.into(), input: input.into(), from };
+    done(&mut doc, wire("notify", "message", None));
+    done(&mut doc, wire("notify", "message", Some(Input::wire("trigger", "message"))));
+    done(&mut doc, wire("store", "name", Some(Input::Literal(Literal::Text("Anonymous".into())))));
+    refused(&mut doc, wire("store", "name", Some(Input::Literal(Literal::Number(3.0)))), "isn't the kind of value");
+    refused(&mut doc, wire("store", "email", Some(Input::wire("trigger", "name"))), "takes an email, and trigger.name is a text");
+    refused(&mut doc, wire("store", "nope", Some(Input::wire("trigger", "name"))), "has no input \"nope\"");
+    refused(&mut doc, wire("store", "name", Some(Input::wire("ghost", "name"))), "isn't one of the flow's nodes");
+    refused(&mut doc, wire("validate", "name", Some(Input::wire("store", "id"))), "checks a text");
+    refused(&mut doc, wire("ghost", "name", None), "has no node");
+    // A node can't read what comes from itself.
+    refused(&mut doc, wire("validate", "name", Some(Input::wire("validate", "name"))), "depends on itself");
+}
+
+#[test]
+fn what_runs_next_is_set_and_may_not_loop() {
+    let mut doc = contact();
+    let next =
+        |node: &str, port: Port, to: Option<&str>| Command::SetNext { flow: "contact".into(), node: node.into(), port, to: to.map(str::to_owned) };
+    done(&mut doc, next("notify", Port::Next, None));
+    done(&mut doc, next("validate", Port::Next, Some("notify")));
+    refused(&mut doc, next("notify", Port::Next, Some("validate")), "run in a circle");
+    refused(&mut doc, next("store", Port::Next, Some("store")), "run in a circle");
+    refused(&mut doc, next("store", Port::Then, Some("notify")), "has no then exit");
+    refused(&mut doc, next("respond", Port::Next, Some("notify")), "has no next exit");
+    refused(&mut doc, next("store", Port::Next, Some("ghost")), "isn't one of the flow's nodes");
+    // A forEach may loop through its each.
+    let each = Node::new("each", NodeKind::ForEach);
+    let list = Node::new("all", NodeKind::List { collection: "messages".into(), filter: None, limit: 10 });
+    for node in [list, each.with_input("items", Input::wire("all", "items"))] {
+        doc.apply(Command::AddNode { flow: "contact".into(), node }).expect("added");
+    }
+    doc.apply(next("each", Port::Each, Some("store"))).expect("each goes to the store");
+    // The store goes back to the each: a loop through a forEach's each is the one loop there is.
+    doc.apply(next("store", Port::Next, Some("each"))).expect("a loop through a foreach");
+    refused(&mut doc, next("each", Port::Done, Some("store")), "run in a circle");
+}
+
+#[test]
+fn the_start_is_set_and_cleared() {
+    let mut doc = contact();
+    done(&mut doc, Command::SetStart { flow: "contact".into(), to: Some("store".into()) });
+    done(&mut doc, Command::SetStart { flow: "contact".into(), to: None });
+    refused(&mut doc, Command::SetStart { flow: "contact".into(), to: Some("ghost".into()) }, "starts at \"ghost\"");
+    refused(&mut doc, Command::SetStart { flow: "ghost".into(), to: None }, "there is no flow");
+}
+
+#[test]
+fn a_handed_over_site_leaves_the_backend_to_the_designer() {
+    let mut doc = contact();
+    doc.apply(Command::SetHandover { on: true, designer: true }).expect("handed over");
+    let err = doc.apply(Command::AddCollection { collection: notes() }).expect_err("refused");
+    assert!(matches!(err, EditError::Protected(_)), "{err:?}");
+    assert!(err.to_string().contains("only be changed by the designer"));
+}
+
+#[test]
+fn commands_are_data() {
+    let text = json!([
+        {"command": "addCollection", "collection": {"name": "notes", "fields": [{"name": "body", "kind": {"type": "text", "max": 100}, "required": true}]}},
+        {"command": "addFlow", "flow": {"id": "add", "trigger": {"type": "request", "method": "post", "path": "/api/notes", "fields": [{"name": "body", "kind": {"type": "text", "max": 100}, "required": true}]}}},
+        {"command": "addNode", "flow": "add", "node": {"id": "store", "kind": {"type": "store", "collection": "notes"}, "inputs": {"body": {"node": "trigger", "output": "body"}}}},
+        {"command": "addNode", "flow": "add", "node": {"id": "done", "kind": {"type": "respond", "response": {"type": "json", "fields": [{"name": "ok", "kind": {"type": "bool"}}]}}, "inputs": {}}},
+        {"command": "setStart", "flow": "add", "to": "store"},
+        {"command": "setNext", "flow": "add", "node": "store", "port": "next", "to": "done"},
+        {"command": "wireInput", "flow": "add", "node": "done", "input": "ok", "from": null},
+    ]);
+    let commands: Vec<Command> = serde_json::from_value(text).expect("they read");
+    let mut doc = contact();
+    for c in commands {
+        doc.apply(c).expect("applied");
+    }
+    let flow = doc.site().backend.flow("add").expect("the flow");
+    assert_eq!(flow.start.as_deref(), Some("store"));
+    assert_eq!(flow.node("store").and_then(|n| n.next.get(&Port::Next)).map(String::as_str), Some("done"));
+    assert!(matches!(&flow.node("done").map(|n| &n.kind), Some(NodeKind::Respond { response: Response::Json { .. } })));
+    // The whole site still saves and opens.
+    let text = doc.to_json().expect("saves");
+    assert!(Document::open_json(&text).is_ok());
+}

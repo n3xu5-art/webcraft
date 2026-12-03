@@ -47,6 +47,9 @@ pub struct SiteIr {
     pub mode_js: String,
     /// The text of the poster-first video script (`video.js`), or nothing when no page holds a poster-first video.
     pub video_js: String,
+    /// The backend's files (`openapi.json`, `schemas/…`, `migrations/…`), by path from the folder of the stylesheet; none for a
+    /// site without a backend (`docs/design.md` §18.5).
+    pub backend_files: Vec<crate::OutFile>,
 }
 
 /// One class's declarations: a property and a value each, in the order the stylesheet writes them.

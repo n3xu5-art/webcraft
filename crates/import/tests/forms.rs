@@ -41,7 +41,7 @@ fn a_contact_form_is_read_into_the_form_tags() {
     let (site, report) = read(CONTACT);
     assert_eq!(report.items, vec![], "{:?}", report.items);
     let tags: Vec<&Tag> = all(&site).into_iter().map(|e| &e.tag).collect();
-    assert!(tags.iter().any(|t| matches!(t, Tag::Form { action } if action == "/contact")));
+    assert!(tags.iter().any(|t| matches!(t, Tag::Form { action, .. } if action == "/contact")));
     assert!(tags.iter().any(
         |t| matches!(t, Tag::Input { kind: InputKind::Text, name, required: true, placeholder: Some(p), .. } if name == "name" && p == "Your name")
     ));
@@ -78,7 +78,7 @@ fn a_form_that_gets_or_has_an_address_for_an_action_is_reported() {
     let (site, report) = read("<main><form method=\"get\" action=\"https://example.com/s\"><label>Q <input name=\"q\"></label></form></main>");
     assert!(mentions(&report, "the method", "post"), "{:?}", report.items);
     assert!(mentions(&report, "the form's action", "isn't a path on this site's server"), "{:?}", report.items);
-    assert!(all(&site).iter().any(|e| matches!(&e.tag, Tag::Form { action } if action.is_empty())));
+    assert!(all(&site).iter().any(|e| matches!(&e.tag, Tag::Form { action, .. } if action.is_empty())));
     // No method at all is a get in HTML, and is said too.
     let (_, report) = read("<main><form action=\"/x\"><label>Q <input name=\"q\"></label></form></main>");
     assert!(mentions(&report, "method", "post"), "{:?}", report.items);

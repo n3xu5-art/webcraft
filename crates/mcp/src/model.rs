@@ -7,6 +7,12 @@ use crate::parts::{array, bare, boolean, def, nullable, number, numbers, obj, on
 
 /// Every definition of the model, for `$defs`.
 pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
+    let mut all = backend_defs();
+    all.extend(base_defs());
+    all
+}
+
+fn base_defs() -> Vec<(&'static str, Value)> {
     vec![
         (
             "colour",
@@ -185,7 +191,10 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 variant(
                     "form",
                     obj(
-                        json!({"action": json!({"type": "string", "maxLength": webcraft_model::MAX_ACTION_BYTES, "pattern": "^(/[^\\s\"'<>\\\\?#`]*)?$", "description": "A path on the site's own server, like /contact, or empty for not set (the check says so). It posts with method post and needs no script."})}),
+                        json!({
+                            "action": json!({"type": "string", "maxLength": webcraft_model::MAX_ACTION_BYTES, "pattern": "^(/[^\\s\"'<>\\\\?#`]*)?$", "description": "A path on the site's own server, like /contact, or empty for not set (the check says so). It posts with method post and needs no script."}),
+                            "flow": json!({"type": "string", "pattern": NAME_PATTERN, "description": "The flow of the site's backend this form sends to: its controls are the flow's fields, so each control's name is a field name (a-z, 0-9 and _). The flow must exist and be triggered by a form."}),
+                        }),
                         &[],
                         "A form. Fields, labels and the submit button stand only inside one; a form is never inside another.",
                     ),
@@ -498,6 +507,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     "designer": json!({"type": "string", "maxLength": webcraft_model::MAX_DESIGNER_CHARS, "description": "Who the client should ask, in one line. Agents may read it and never write it."}),
                     "handoverNote": json!({"type": "string", "maxLength": webcraft_model::MAX_HANDOVER_NOTE_CHARS, "description": "The designer's own words to the client. Agents may read it and never write it."}),
                     "host": def("host"),
+                    "backend": def("backend"),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
@@ -536,4 +546,236 @@ fn mark(kind: &str, props: Value, required: &[&str], desc: &str) -> Value {
     let mut required: Vec<&str> = required.to_vec();
     required.insert(0, "kind");
     obj(Value::Object(all), &required, desc)
+}
+
+/// The pattern of a collection's, field's, flow's or node's name (`webcraft_model::name_ok`).
+pub(crate) const NAME_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
+
+fn backend_name(desc: &str) -> Value {
+    json!({"type": "string", "pattern": NAME_PATTERN, "description": format!("a-z first, then a-z, 0-9 and _, at most 32. {desc}")})
+}
+
+/// The kinds of a field; a list's own `of` is one of these but a list.
+fn field_kinds(with_list: bool) -> Value {
+    use webcraft_model::{MAX_LONG_TEXT, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_TEXT};
+    let tagged = typed;
+    let mut kinds = vec![
+        tagged(
+            "text",
+            json!({"max": json!({"type": "integer", "minimum": 1, "maximum": MAX_TEXT, "description": "The most characters."})}),
+            &["max"],
+            "One line of text.",
+        ),
+        tagged(
+            "longText",
+            json!({"max": json!({"type": "integer", "minimum": 1, "maximum": MAX_LONG_TEXT, "description": "The most characters."})}),
+            &["max"],
+            "Several lines of text.",
+        ),
+        tagged("email", json!({}), &[], "An email address."),
+        tagged("url", json!({}), &[], "An http or https address."),
+        tagged(
+            "number",
+            json!({"min": number("The smallest."), "max": number("The largest."), "whole": boolean("Whole numbers only. Left out or false: any number.")}),
+            &[],
+            "A number.",
+        ),
+        tagged("bool", json!({}), &[], "Yes or no."),
+        tagged("date", json!({}), &[], "A day, YYYY-MM-DD."),
+        tagged("dateTime", json!({}), &[], "A moment, RFC 3339."),
+        tagged(
+            "choice",
+            json!({"options": json!({"type": "array", "items": json!({"type": "string", "minLength": 1, "maxLength": MAX_OPTION_CHARS}), "minItems": 1, "maxItems": MAX_OPTIONS, "description": "One line each, none twice."})}),
+            &["options"],
+            "One of these.",
+        ),
+        tagged(
+            "ref",
+            json!({"collection": backend_name("The collection it refers to; it must exist.")}),
+            &["collection"],
+            "The id of a row of a collection.",
+        ),
+    ];
+    if with_list {
+        kinds.push(tagged("list", json!({"of": def("itemKind")}), &["of"], "Several of one kind that is not itself a list."));
+    }
+    one_of(kinds)
+}
+
+/// `{"type": name, ...}` for a node, trigger or response.
+fn typed(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
+    let mut all = serde_json::Map::new();
+    all.insert("type".to_owned(), crate::parts::constant(name));
+    if let Value::Object(own) = props {
+        all.extend(own);
+    }
+    let mut required: Vec<&str> = required.to_vec();
+    required.insert(0, "type");
+    obj(Value::Object(all), &required, desc)
+}
+
+/// What the backend of a site holds (`docs/design.md` §18), as `webcraft-model` writes it.
+fn backend_defs() -> Vec<(&'static str, Value)> {
+    use webcraft_model::{MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_SUBJECT_CHARS};
+    let fields = |desc: &str| json!({"type": "array", "items": def("field"), "maxItems": MAX_FIELDS, "description": desc});
+    let value_ref = || {
+        obj(
+            json!({"node": json!({"type": "string", "description": "A node of the flow, or trigger for a value of the request."}), "output": string("The output of that node.")}),
+            &["node", "output"],
+            "A wire: another node's output, or a request value.",
+        )
+    };
+    vec![
+        ("fieldKind", field_kinds(true)),
+        ("itemKind", field_kinds(false)),
+        (
+            "field",
+            obj(
+                json!({"name": backend_name("Not id: that is the row's own."), "kind": def("fieldKind"), "required": boolean("A value must be given (a text, not empty). Left out or false: it may be left out.")}),
+                &["name", "kind"],
+                "One named, typed value.",
+            ),
+        ),
+        (
+            "collection",
+            obj(
+                json!({"name": backend_name(""), "fields": fields("Every row also has an id the server makes.")}),
+                &["name"],
+                "A table of rows of the same fields.",
+            ),
+        ),
+        (
+            "literal",
+            json!({"anyOf": [{"type": "boolean"}, {"type": "number"}, {"type": "string", "maxLength": webcraft_model::MAX_LITERAL_CHARS}], "description": "A value written in the site: yes or no, a number, or text."}),
+        ),
+        ("input", json!({"anyOf": [value_ref(), def("literal")], "description": "What is wired to an input: another node's output, or a literal."})),
+        (
+            "trigger",
+            one_of(vec![
+                typed("form", json!({}), &[], "A form of the site is sent. The forms that name the flow give its fields: their controls."),
+                typed(
+                    "request",
+                    json!({
+                        "method": json!({"type": "string", "enum": ["get", "post", "put", "delete"]}),
+                        "path": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_ACTION_BYTES, "description": "A path on the site's server, like /api/contact, with no query."}),
+                        "fields": fields("The query of a get, the JSON body of the rest."),
+                    }),
+                    &["method", "path"],
+                    "An HTTP request.",
+                ),
+                typed("schedule", json!({"every": json!({"type": "string", "enum": ["hour", "day", "week"]})}), &["every"], "A schedule."),
+                typed(
+                    "message",
+                    json!({"name": backend_name("Another flow sends the message by this name."), "fields": fields("")}),
+                    &["name"],
+                    "A message from another flow.",
+                ),
+            ]),
+        ),
+        (
+            "response",
+            one_of(vec![
+                typed("page", json!({"page": string("A page of the site, by its slug.")}), &["page"], "A page of the site."),
+                typed("redirect", json!({"to": string("A path on the site's server.")}), &["to"], "A redirect."),
+                typed("json", json!({"fields": fields("One input each.")}), &["fields"], "A JSON object."),
+            ]),
+        ),
+        (
+            "nodeKind",
+            one_of(vec![
+                typed(
+                    "validate",
+                    json!({"fields": fields("Each is an input of that name and kind, and an output.")}),
+                    &["fields"],
+                    "Checks the values wired to it.",
+                ),
+                typed(
+                    "store",
+                    json!({"collection": backend_name("The collection; one input per field, and the output id.")}),
+                    &["collection"],
+                    "Stores a row.",
+                ),
+                typed(
+                    "get",
+                    json!({"collection": backend_name("The collection; the input id, and the row's fields as outputs.")}),
+                    &["collection"],
+                    "Reads a row.",
+                ),
+                typed(
+                    "list",
+                    json!({
+                        "collection": backend_name("The collection; the output items."),
+                        "filter": backend_name("A field that must equal the input value. Left out: every row."),
+                        "limit": json!({"type": "integer", "minimum": 1, "maximum": MAX_LIST_LIMIT, "description": "The most rows."}),
+                    }),
+                    &["collection", "limit"],
+                    "Reads rows.",
+                ),
+                typed("respond", json!({"response": def("response")}), &["response"], "Answers the request and ends the flow."),
+                typed(
+                    "notify",
+                    json!({"subject": json!({"type": "string", "minLength": 1, "maxLength": MAX_SUBJECT_CHARS, "description": "One line. The input message is the body."})}),
+                    &["subject"],
+                    "Emails the site's owner; the address is the server's configuration, never the site's file.",
+                ),
+                typed(
+                    "if",
+                    json!({"op": json!({"type": "string", "enum": ["eq", "ne", "lt", "le", "gt", "ge"]})}),
+                    &["op"],
+                    "Compares the inputs left and right.",
+                ),
+                typed("forEach", json!({}), &[], "Runs each once for every item of the input items; then done."),
+                typed(
+                    "value",
+                    json!({"source": one_of(vec![
+                        typed("literal", json!({"kind": def("fieldKind"), "value": def("literal")}), &["kind", "value"], "A value written here."),
+                        typed("request", json!({"field": backend_name("A field of the flow's trigger.")}), &["field"], "A field of the request."),
+                    ])}),
+                    &["source"],
+                    "A value; its output is value.",
+                ),
+            ]),
+        ),
+        (
+            "node",
+            obj(
+                json!({
+                    "id": backend_name("Not trigger."),
+                    "kind": def("nodeKind"),
+                    "inputs": json!({"type": "object", "additionalProperties": def("input"), "maxProperties": MAX_FIELDS, "description": "Data into its inputs, by the input's name."}),
+                    "next": obj(
+                        json!({"next": backend_name("A node that doesn't branch."), "then": backend_name("An if, when it holds."), "else": backend_name("An if, when it doesn't."), "each": backend_name("A forEach, for each item."), "done": backend_name("A forEach, after the last.")}),
+                        &[],
+                        "The node that runs after this one, by exit; only the exits the node's kind has.",
+                    ),
+                }),
+                &["id", "kind"],
+                "One step of a flow.",
+            ),
+        ),
+        (
+            "flow",
+            obj(
+                json!({
+                    "id": backend_name(""),
+                    "trigger": def("trigger"),
+                    "start": backend_name("The first node to run. Left out: none yet."),
+                    "nodes": json!({"type": "array", "items": def("node"), "maxItems": MAX_NODES, "description": "The flow's nodes. Their next exits go among them and may only loop through a forEach's each."}),
+                }),
+                &["id", "trigger"],
+                "A trigger and the nodes that follow it.",
+            ),
+        ),
+        (
+            "backend",
+            obj(
+                json!({
+                    "collections": json!({"type": "array", "items": def("collection"), "maxItems": MAX_COLLECTIONS}),
+                    "flows": json!({"type": "array", "items": def("flow"), "maxItems": MAX_FLOWS}),
+                }),
+                &[],
+                "What the site's server holds and does. Left out when there is nothing.",
+            ),
+        ),
+    ]
 }

@@ -1,0 +1,1293 @@
+//! The backend as data (WC-13b1, `docs/design.md` §18): **collections** of typed fields, and **flows**, each a trigger and
+//! a graph of nodes. Both views of WC-13d and every agent edit this one structure; `serve` (WC-13c) runs it, and export
+//! writes OpenAPI, JSON Schema and SQL from it.
+//!
+//! What the types make impossible they do: a field kind is one of a fixed set, a node's configuration is its kind's own,
+//! a wire is a node and an output, a branch is a named [`Port`]. What is left is judged here, once, for every site that is
+//! read, edited or exported ([`backend_ok`]):
+//!
+//! - **Limits:** at most [`MAX_COLLECTIONS`] collections, [`MAX_FIELDS`] fields each, [`MAX_FLOWS`] flows,
+//!   [`MAX_NODES`] nodes a flow; names and ids are `[a-z][a-z0-9_]{0,31}`.
+//! - **Names:** collections, flows, and the nodes of a flow are each unique; a field is never called `id` (the row's own
+//!   id) and a node is never called `trigger` (the name a flow's request values are wired from).
+//! - **Fields:** a text has a length between 1 and its cap, a choice 1 to 64 options, a number's smallest is at most its
+//!   largest, a `Ref` names a collection that exists, a list is of one thing that is not itself a list.
+//! - **`next` is acyclic** except through a `ForEach`: take away every `each` edge and what is left has no cycle, so a
+//!   loop is a `ForEach` and nothing else.
+//! - **Every wire's kinds match** ([`assignable`]): a node's output is wired only to an input of a kind it can fill, a
+//!   literal only to a kind it is a value of ([`literal_ok`]); wires between data are acyclic; an input a node doesn't
+//!   have is refused. An input left unwired is not refused: a flow is part-way through while it is built.
+//! - **A form names a flow** (`form.flow`) that exists and is triggered by a form; the flow's trigger fields are the form's
+//!   controls ([`trigger_fields`]), so those controls must be named as fields are.
+//! - **Unknown node kinds are refused on load** ([`unknown_kind`]), saying which version of the file would need them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use chrono::{DateTime, NaiveDate};
+use serde::{Deserialize, Serialize};
+
+use crate::{Element, InputKind, Site, Tag, action_ok};
+
+/// The most collections a site has.
+pub const MAX_COLLECTIONS: usize = 64;
+/// The most fields a collection, a validation or a JSON response has.
+pub const MAX_FIELDS: usize = 128;
+/// The most flows a site has.
+pub const MAX_FLOWS: usize = 256;
+/// The most nodes a flow has.
+pub const MAX_NODES: usize = 512;
+/// The longest name or id, in characters.
+pub const MAX_BACKEND_NAME: usize = 32;
+/// The most options a choice has.
+pub const MAX_OPTIONS: usize = 64;
+/// The longest option, in characters.
+pub const MAX_OPTION_CHARS: usize = 100;
+/// The largest `max` of a [`FieldKind::Text`].
+pub const MAX_TEXT: u32 = 1000;
+/// The largest `max` of a [`FieldKind::LongText`].
+pub const MAX_LONG_TEXT: u32 = 100_000;
+/// The most rows a [`NodeKind::List`] reads.
+pub const MAX_LIST_LIMIT: u32 = 1000;
+/// The longest subject of a [`NodeKind::Notify`], in characters.
+pub const MAX_SUBJECT_CHARS: usize = 200;
+/// The longest literal text, in characters.
+pub const MAX_LITERAL_CHARS: usize = 10_000;
+/// The id every flow's request values are wired from.
+pub const TRIGGER: &str = "trigger";
+/// The longest an email address is (RFC 5321).
+pub const EMAIL_BOUND: u32 = 254;
+/// The longest an address is.
+pub const URL_BOUND: u32 = 2048;
+/// The node kinds this release knows, as the file writes them.
+pub const NODE_KINDS: [&str; 9] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value"];
+/// The trigger kinds this release knows, as the file writes them.
+pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
+/// The field kinds this release knows, as the file writes them.
+pub const FIELD_KINDS: [&str; 11] = ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list"];
+
+/// What a site's server holds and does. Left out of the file when empty, so a site without a backend is written as it was.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Backend {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<Collection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<Flow>,
+}
+
+impl Backend {
+    /// Whether there is nothing here.
+    pub fn is_empty(&self) -> bool {
+        self.collections.is_empty() && self.flows.is_empty()
+    }
+
+    /// The collection called `name`.
+    pub fn collection(&self, name: &str) -> Option<&Collection> {
+        self.collections.iter().find(|c| c.name == name)
+    }
+
+    /// The flow with this id.
+    pub fn flow(&self, id: &str) -> Option<&Flow> {
+        self.flows.iter().find(|f| f.id == id)
+    }
+}
+
+/// A table: rows of the same fields. Every row also has an `id`, which the server makes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub name: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+}
+
+impl Collection {
+    /// The field called `name`.
+    pub fn field(&self, name: &str) -> Option<&Field> {
+        self.fields.iter().find(|f| f.name == name)
+    }
+}
+
+/// One named, typed value of a collection, a validation or a request.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Field {
+    pub name: String,
+    pub kind: FieldKind,
+    /// Whether a value must be given. For a text, also that it isn't empty.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub required: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl Field {
+    /// A field that isn't required.
+    pub fn new(name: impl Into<String>, kind: FieldKind) -> Self {
+        Self { name: name.into(), kind, required: false }
+    }
+
+    /// This field, required.
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+}
+
+/// What a field holds (`docs/design.md` §18.1). A fixed set: a new kind is added here, never typed in by a site.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FieldKind {
+    /// One line of at most `max` characters (1 to [`MAX_TEXT`]).
+    Text {
+        max: u32,
+    },
+    /// Several lines of at most `max` characters (1 to [`MAX_LONG_TEXT`]).
+    LongText {
+        max: u32,
+    },
+    Email,
+    Url,
+    Number {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<f64>,
+        /// Whole numbers only.
+        #[serde(default, skip_serializing_if = "is_false")]
+        whole: bool,
+    },
+    Bool,
+    /// A day, `YYYY-MM-DD`.
+    Date,
+    /// A moment, RFC 3339.
+    DateTime,
+    /// One of `options`.
+    Choice {
+        options: Vec<String>,
+    },
+    /// The id of a row of `collection`.
+    Ref {
+        collection: String,
+    },
+    /// Several of one kind, which is not itself a list.
+    List {
+        of: Box<FieldKind>,
+    },
+}
+
+/// A way in: when a flow runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Trigger {
+    /// A form of the site is sent. The forms that name the flow ([`Tag::Form`]'s `flow`) give its fields: their controls.
+    Form,
+    /// An HTTP request at `method` and `path` (a path on the site's server, as a form's action), with these fields: the
+    /// query for a get, a JSON body for the rest.
+    Request {
+        method: Method,
+        path: String,
+        #[serde(default)]
+        fields: Vec<Field>,
+    },
+    /// A schedule.
+    Schedule { every: Every },
+    /// A message from another flow, called `name`, with these fields.
+    Message {
+        name: String,
+        #[serde(default)]
+        fields: Vec<Field>,
+    },
+}
+
+/// An HTTP method of a request trigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Method {
+    Get,
+    Post,
+    Put,
+    Delete,
+}
+
+impl Method {
+    /// The word in OpenAPI and HTTP, lower case.
+    pub fn word(self) -> &'static str {
+        match self {
+            Method::Get => "get",
+            Method::Post => "post",
+            Method::Put => "put",
+            Method::Delete => "delete",
+        }
+    }
+}
+
+/// How often a scheduled flow runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Every {
+    Hour,
+    Day,
+    Week,
+}
+
+/// A trigger and the nodes that follow it (`docs/design.md` §18.2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Flow {
+    pub id: String,
+    pub trigger: Trigger,
+    /// The first node to run, or none for a flow with nothing to do yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub nodes: Vec<Node>,
+}
+
+impl Flow {
+    /// The node with this id.
+    pub fn node(&self, id: &str) -> Option<&Node> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+}
+
+/// One step: what it does, the data wired into it, and which node runs after it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Node {
+    pub id: String,
+    pub kind: NodeKind,
+    /// Data into its inputs, by the input's name ([`inputs_of`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, Input>,
+    /// The node that runs after this one, by port ([`NodeKind::ports`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub next: BTreeMap<Port, String>,
+}
+
+impl Node {
+    /// A node with nothing wired and nothing after it.
+    pub fn new(id: impl Into<String>, kind: NodeKind) -> Self {
+        Self { id: id.into(), kind, inputs: BTreeMap::new(), next: BTreeMap::new() }
+    }
+
+    /// This node with `input` wired from `source`.
+    pub fn with_input(mut self, input: &str, source: Input) -> Self {
+        self.inputs.insert(input.to_owned(), source);
+        self
+    }
+
+    /// This node with `to` after it, at `port`.
+    pub fn then(mut self, port: Port, to: &str) -> Self {
+        self.next.insert(port, to.to_owned());
+        self
+    }
+}
+
+/// An exit of a node: where control goes next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Port {
+    /// After a node that doesn't branch.
+    Next,
+    /// An `If`, when it holds.
+    Then,
+    /// An `If`, when it doesn't.
+    Else,
+    /// A `ForEach`, for each item.
+    Each,
+    /// A `ForEach`, after the last.
+    Done,
+}
+
+impl Port {
+    /// The word the file and the commands use.
+    pub fn word(self) -> &'static str {
+        match self {
+            Port::Next => "next",
+            Port::Then => "then",
+            Port::Else => "else",
+            Port::Each => "each",
+            Port::Done => "done",
+        }
+    }
+}
+
+/// The first node library (`docs/design.md` §18.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum NodeKind {
+    /// Checks the values wired to it against `fields` (each input is a field of that name and kind) and passes them on.
+    Validate { fields: Vec<Field> },
+    /// Stores a row in `collection`: one input per field. Its output `id` is the new row's.
+    Store { collection: String },
+    /// Reads the row whose `id` is wired in. Its outputs are the row's fields.
+    Get { collection: String },
+    /// Reads up to `limit` rows of `collection`, those whose `filter` field equals the input `value` when a filter is set.
+    /// Its output `items` is the list of their ids.
+    List {
+        collection: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<String>,
+        limit: u32,
+    },
+    /// Answers the request: ends the flow.
+    Respond { response: Response },
+    /// Emails the site's owner (the address is `serve`'s configuration, never the site's file) the input `message`.
+    Notify { subject: String },
+    /// Compares the inputs `left` and `right`, and goes on at `then` or `else`.
+    If { op: Compare },
+    /// Runs the `each` chain once for each of the input `items`, with output `item`, then goes on at `done`.
+    ForEach,
+    /// A value: a literal, or a field of the request. Its output is `value`.
+    Value { source: ValueSource },
+}
+
+impl NodeKind {
+    /// The word the file writes for this kind.
+    pub fn word(&self) -> &'static str {
+        match self {
+            NodeKind::Validate { .. } => "validate",
+            NodeKind::Store { .. } => "store",
+            NodeKind::Get { .. } => "get",
+            NodeKind::List { .. } => "list",
+            NodeKind::Respond { .. } => "respond",
+            NodeKind::Notify { .. } => "notify",
+            NodeKind::If { .. } => "if",
+            NodeKind::ForEach => "forEach",
+            NodeKind::Value { .. } => "value",
+        }
+    }
+
+    /// The exits this kind has: none for a `Respond`, `then` and `else` for an `If`, `each` and `done` for a `ForEach`,
+    /// `next` for the rest.
+    pub fn ports(&self) -> &'static [Port] {
+        match self {
+            NodeKind::Respond { .. } => &[],
+            NodeKind::If { .. } => &[Port::Then, Port::Else],
+            NodeKind::ForEach => &[Port::Each, Port::Done],
+            _ => &[Port::Next],
+        }
+    }
+}
+
+/// What a `Respond` sends.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Response {
+    /// A page of the site, by its slug.
+    Page { page: String },
+    /// A redirect to a path on the site's server.
+    Redirect { to: String },
+    /// A JSON object of these fields, one input each.
+    Json { fields: Vec<Field> },
+}
+
+/// How an `If` compares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Compare {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// Where a `Value` node's value comes from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ValueSource {
+    /// A value written here, of this kind ([`literal_ok`]).
+    Literal { kind: FieldKind, value: Literal },
+    /// The request's field of this name.
+    Request { field: String },
+}
+
+/// A value written into a site: text, a number or a yes or no.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Literal {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// What is wired to an input: another node's output, or a literal.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Input {
+    Wire { node: String, output: String },
+    Literal(Literal),
+}
+
+impl Input {
+    /// A wire from `node`'s `output`; `node` is [`TRIGGER`] for a request value.
+    pub fn wire(node: &str, output: &str) -> Self {
+        Input::Wire { node: node.to_owned(), output: output.to_owned() }
+    }
+}
+
+/// A backend that breaks its rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackendError {
+    /// Where: a collection, a flow, a node, a form, in words.
+    pub place: String,
+    /// A sentence.
+    pub why: String,
+}
+
+impl fmt::Display for BackendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({})", self.why, self.place)
+    }
+}
+
+impl std::error::Error for BackendError {}
+
+fn fail<T>(place: impl Into<String>, why: impl Into<String>) -> Result<T, BackendError> {
+    Err(BackendError { place: place.into(), why: why.into() })
+}
+
+/// Whether `text` can be a collection's, flow's, node's or field's name, or why not (a sentence): `[a-z][a-z0-9_]{0,31}`.
+pub fn name_ok(what: &str, text: &str) -> Result<(), String> {
+    let mut chars = text.chars();
+    let first = chars.next().is_some_and(|c| c.is_ascii_lowercase());
+    if !first || text.chars().count() > MAX_BACKEND_NAME || !text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+        return Err(format!("the {what} {text:?} must start with a-z and then use only a-z, 0-9 and _, at most {MAX_BACKEND_NAME} characters"));
+    }
+    Ok(())
+}
+
+/// The longest a value of this kind can be as text, for kinds that are text.
+fn text_bound(kind: &FieldKind) -> Option<u32> {
+    match kind {
+        FieldKind::Text { max } | FieldKind::LongText { max } => Some(*max),
+        FieldKind::Email => Some(EMAIL_BOUND),
+        FieldKind::Url => Some(URL_BOUND),
+        FieldKind::Choice { options } => Some(options.iter().map(|o| u32::try_from(o.chars().count()).unwrap_or(u32::MAX)).max().unwrap_or(0)),
+        _ => None,
+    }
+}
+
+/// Whether a value of kind `from` can be wired to an input of kind `to` (`docs/design.md` §18.4: "every wire's kinds must
+/// match"): the same kind with room for it (a text into a text that is at least as long, a number into a number whose range
+/// holds its range, a choice into a choice of more options, a list into a list of something it fits); or an email, an
+/// address or a choice into a text that is long enough.
+pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
+    use FieldKind as K;
+    match (from, to) {
+        (K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Choice { .. }, K::Text { max } | K::LongText { max }) => {
+            let long_into_line = matches!(from, K::LongText { .. }) && matches!(to, K::Text { .. });
+            !long_into_line && text_bound(from).is_some_and(|b| b <= *max)
+        }
+        (K::Email, K::Email) | (K::Url, K::Url) | (K::Bool, K::Bool) | (K::Date, K::Date) | (K::DateTime, K::DateTime) => true,
+        (K::Number { min: a, max: b, whole: w }, K::Number { min: c, max: d, whole: v }) => (!*v || *w) && lower_ok(*a, *c) && upper_ok(*b, *d),
+        (K::Choice { options: a }, K::Choice { options: b }) => a.iter().all(|o| b.contains(o)),
+        (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
+        (K::List { of: a }, K::List { of: b }) => assignable(a, b),
+        _ => false,
+    }
+}
+
+/// Whether a value of kind `from` can be checked into kind `to` by a `Validate`: any text, address, day or choice into any
+/// other of those (a form sends text, and checking that it is an email is the point), a number into a number, a yes or no into
+/// one, text or a row id into a reference, a list into a list of something checkable.
+pub fn checkable(from: &FieldKind, to: &FieldKind) -> bool {
+    use FieldKind as K;
+    let texty = |k: &FieldKind| matches!(k, K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Date | K::DateTime | K::Choice { .. });
+    match (from, to) {
+        (K::Number { .. }, K::Number { .. }) | (K::Bool, K::Bool) => true,
+        (K::List { of: a }, K::List { of: b }) => checkable(a, b),
+        (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
+        (K::Ref { .. }, _) => false,
+        (a, K::Ref { .. }) => texty(a),
+        (a, b) => texty(a) && texty(b),
+    }
+}
+
+fn lower_ok(from: Option<f64>, to: Option<f64>) -> bool {
+    to.is_none_or(|t| from.is_some_and(|f| f >= t))
+}
+
+fn upper_ok(from: Option<f64>, to: Option<f64>) -> bool {
+    to.is_none_or(|t| from.is_some_and(|f| f <= t))
+}
+
+/// Whether the literal `value` is a value of `kind`, or why not (a sentence).
+pub fn literal_ok(kind: &FieldKind, value: &Literal) -> Result<(), String> {
+    use FieldKind as K;
+    let plain = |t: &str, lines: bool| !t.chars().any(|c| c.is_control() && !(lines && c == '\n'));
+    match (kind, value) {
+        (K::Text { max }, Literal::Text(t)) | (K::LongText { max }, Literal::Text(t)) => {
+            let lines = matches!(kind, K::LongText { .. });
+            if t.chars().count() > usize::try_from(*max).unwrap_or(usize::MAX) || !plain(t, lines) {
+                return Err(format!("the text {t:?} isn't at most {max} characters {}", if lines { "of text" } else { "on one line" }));
+            }
+            Ok(())
+        }
+        (K::Email, Literal::Text(t)) => {
+            let fine = t.len() <= EMAIL_BOUND as usize
+                && !t.chars().any(|c| c.is_whitespace() || c.is_control())
+                && t.split_once('@')
+                    .is_some_and(|(l, d)| !l.is_empty() && d.contains('.') && !d.contains('@') && !d.starts_with('.') && !d.ends_with('.'));
+            if fine { Ok(()) } else { Err(format!("{t:?} isn't an email address")) }
+        }
+        (K::Url, Literal::Text(t)) => {
+            let fine = t.len() <= URL_BOUND as usize
+                && !t.chars().any(|c| c.is_whitespace() || c.is_control())
+                && (t.starts_with("https://") || t.starts_with("http://"))
+                && t.len() > "https://".len();
+            if fine { Ok(()) } else { Err(format!("{t:?} isn't an http or https address")) }
+        }
+        (K::Number { min, max, whole }, Literal::Number(n)) => {
+            if !n.is_finite() || min.is_some_and(|m| *n < m) || max.is_some_and(|m| *n > m) || (*whole && n.fract() != 0.0) {
+                return Err(format!("{n} isn't a number this field takes"));
+            }
+            Ok(())
+        }
+        (K::Bool, Literal::Bool(_)) => Ok(()),
+        (K::Date, Literal::Text(t)) => {
+            if NaiveDate::parse_from_str(t, "%Y-%m-%d").is_ok_and(|d| d.format("%Y-%m-%d").to_string() == *t) {
+                Ok(())
+            } else {
+                Err(format!("{t:?} isn't a day written YYYY-MM-DD"))
+            }
+        }
+        (K::DateTime, Literal::Text(t)) => {
+            if DateTime::parse_from_rfc3339(t).is_ok() {
+                Ok(())
+            } else {
+                Err(format!("{t:?} isn't a moment written as RFC 3339"))
+            }
+        }
+        (K::Choice { options }, Literal::Text(t)) => {
+            if options.contains(t) {
+                Ok(())
+            } else {
+                Err(format!("{t:?} isn't one of the options"))
+            }
+        }
+        (K::Ref { .. } | K::List { .. }, _) => Err("a row or a list can't be written as a literal".to_owned()),
+        _ => Err(format!("the value isn't the kind of value {} takes", kind_word(kind))),
+    }
+}
+
+/// The word for a kind in a sentence.
+pub fn kind_word(kind: &FieldKind) -> &'static str {
+    match kind {
+        FieldKind::Text { .. } => "a text",
+        FieldKind::LongText { .. } => "a long text",
+        FieldKind::Email => "an email",
+        FieldKind::Url => "an address",
+        FieldKind::Number { .. } => "a number",
+        FieldKind::Bool => "a yes or no",
+        FieldKind::Date => "a date",
+        FieldKind::DateTime => "a date and time",
+        FieldKind::Choice { .. } => "a choice",
+        FieldKind::Ref { .. } => "a reference",
+        FieldKind::List { .. } => "a list",
+    }
+}
+
+/// What an `If` can compare: values of one class.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Class {
+    Str,
+    Num,
+    Bool,
+    Date,
+    DateTime,
+    Ref(String),
+    List,
+}
+
+fn class_of(kind: &FieldKind) -> Class {
+    match kind {
+        FieldKind::Text { .. } | FieldKind::LongText { .. } | FieldKind::Email | FieldKind::Url | FieldKind::Choice { .. } => Class::Str,
+        FieldKind::Number { .. } => Class::Num,
+        FieldKind::Bool => Class::Bool,
+        FieldKind::Date => Class::Date,
+        FieldKind::DateTime => Class::DateTime,
+        FieldKind::Ref { collection } => Class::Ref(collection.clone()),
+        FieldKind::List { .. } => Class::List,
+    }
+}
+
+fn literal_class(value: &Literal) -> Class {
+    match value {
+        Literal::Bool(_) => Class::Bool,
+        Literal::Number(_) => Class::Num,
+        Literal::Text(_) => Class::Str,
+    }
+}
+
+/// What an input wants of what is wired to it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Want {
+    /// A value that fits this kind.
+    Kind(FieldKind),
+    /// A value that can be checked into this kind: what a `Validate` takes, since checking is its job ([`checkable`]).
+    Check(FieldKind),
+    /// Any list.
+    AnyList,
+    /// Any one value; `If` then wants the other side to be of its class.
+    Any,
+}
+
+/// One input of a node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Socket {
+    pub name: String,
+    pub want: Want,
+    /// Whether the flow can't run without it. Not refused when missing: the check reports it.
+    pub required: bool,
+}
+
+/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, `Get`'s `id`, `List`'s `value`
+/// when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`.
+pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, String> {
+    let of_fields =
+        |fields: &[Field]| fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Kind(f.kind.clone()), required: f.required }).collect();
+    let collection = |name: &str| backend.collection(name).ok_or_else(|| format!("there is no collection {name:?}"));
+    Ok(match kind {
+        NodeKind::Validate { fields } => {
+            fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Check(f.kind.clone()), required: f.required }).collect()
+        }
+        NodeKind::Store { collection: c } => of_fields(&collection(c)?.fields),
+        NodeKind::Get { collection: c } => {
+            collection(c)?;
+            vec![Socket { name: "id".to_owned(), want: Want::Kind(FieldKind::Ref { collection: c.clone() }), required: true }]
+        }
+        NodeKind::List { collection: c, filter, .. } => match filter {
+            Some(name) => {
+                let field = collection(c)?.field(name).ok_or_else(|| format!("collection {c:?} has no field {name:?} to filter by"))?;
+                vec![Socket { name: "value".to_owned(), want: Want::Kind(field.kind.clone()), required: true }]
+            }
+            None => {
+                collection(c)?;
+                Vec::new()
+            }
+        },
+        NodeKind::Respond { response: Response::Json { fields } } => of_fields(fields),
+        NodeKind::Respond { .. } | NodeKind::Value { .. } => Vec::new(),
+        NodeKind::Notify { .. } => {
+            vec![Socket { name: "message".to_owned(), want: Want::Kind(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }), required: true }]
+        }
+        NodeKind::If { .. } => vec![
+            Socket { name: "left".to_owned(), want: Want::Any, required: true },
+            Socket { name: "right".to_owned(), want: Want::Any, required: true },
+        ],
+        NodeKind::ForEach => vec![Socket { name: "items".to_owned(), want: Want::AnyList, required: true }],
+    })
+}
+
+/// The values a flow's request carries, as fields: a request's or a message's own, and for a form trigger the fields the
+/// controls of the forms that name the flow make ([`form_fields`]). Empty for a schedule.
+pub fn trigger_fields(site: &Site, flow: &Flow) -> Result<Vec<Field>, String> {
+    match &flow.trigger {
+        Trigger::Request { fields, .. } | Trigger::Message { fields, .. } => Ok(fields.clone()),
+        Trigger::Schedule { .. } => Ok(Vec::new()),
+        Trigger::Form => {
+            let mut all: Vec<Field> = Vec::new();
+            for form in forms_naming(site, &flow.id) {
+                for field in form_fields(form)? {
+                    match all.iter().find(|f| f.name == field.name) {
+                        Some(seen) if *seen != field => {
+                            return Err(format!("the forms that name the flow {:?} don't agree on what {:?} is", flow.id, field.name));
+                        }
+                        Some(_) => {}
+                        None => all.push(field),
+                    }
+                }
+            }
+            Ok(all)
+        }
+    }
+}
+
+/// Every form of the site that names the flow `id`, in page order.
+pub fn forms_naming<'a>(site: &'a Site, id: &str) -> Vec<&'a Element> {
+    let mut found = Vec::new();
+    for page in &site.pages {
+        let mut todo: Vec<&Element> = page.body.iter().rev().collect();
+        while let Some(el) = todo.pop() {
+            if matches!(&el.tag, Tag::Form { flow: Some(f), .. } if f == id) {
+                found.push(el);
+            }
+            todo.extend(el.children.iter().rev());
+        }
+    }
+    found
+}
+
+/// What one name is, as the controls of a form send it.
+struct Sent<'a> {
+    name: &'a str,
+    controls: Vec<&'a Tag>,
+    options: Vec<String>,
+}
+
+/// The fields a form sends: one per control name, in the order they first appear. A text is a text, an email an email, a
+/// number a number (its smallest and largest read), a day a date, a lone checkbox a yes or no, radios (and a select) a
+/// choice of their values, checkboxes sharing a name a list of a choice, a text area a long text, a hidden field a text; a
+/// field is required when a control of its name is.
+pub fn form_fields(form: &Element) -> Result<Vec<Field>, String> {
+    let mut sent: Vec<Sent<'_>> = Vec::new();
+    let mut todo: Vec<&Element> = form.children.iter().rev().collect();
+    while let Some(el) = todo.pop() {
+        let (name, options): (&str, Vec<String>) = match &el.tag {
+            Tag::Input { name, value, kind, .. } => {
+                let value = match kind {
+                    InputKind::Checkbox => value.clone().unwrap_or_else(|| "on".to_owned()),
+                    _ => value.clone().unwrap_or_default(),
+                };
+                (name, vec![value])
+            }
+            Tag::Textarea { name, .. } => (name, Vec::new()),
+            Tag::Select { name, .. } => {
+                let options = el
+                    .children
+                    .iter()
+                    .filter_map(|c| match &c.tag {
+                        Tag::SelectOption { value } => Some(value.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                (name, options)
+            }
+            _ => {
+                todo.extend(el.children.iter().rev());
+                continue;
+            }
+        };
+        match sent.iter_mut().find(|s| s.name == name) {
+            Some(s) => {
+                s.controls.push(&el.tag);
+                for o in options {
+                    if !s.options.contains(&o) {
+                        s.options.push(o);
+                    }
+                }
+            }
+            None => sent.push(Sent { name, controls: vec![&el.tag], options }),
+        }
+    }
+    let mut fields = Vec::with_capacity(sent.len());
+    for s in sent {
+        name_ok("name of a control of a form that names a flow", s.name)?;
+        let required = s
+            .controls
+            .iter()
+            .any(|t| matches!(t, Tag::Input { required: true, .. } | Tag::Textarea { required: true, .. } | Tag::Select { required: true, .. }));
+        let first = s.controls.first().copied();
+        let choice = |options: Vec<String>| {
+            if options.is_empty() || options.len() > MAX_OPTIONS || options.iter().any(|o| o.is_empty() || o.chars().count() > MAX_OPTION_CHARS) {
+                FieldKind::Text { max: MAX_TEXT }
+            } else {
+                FieldKind::Choice { options }
+            }
+        };
+        let kind = match first {
+            Some(Tag::Input { kind: InputKind::Radio, .. }) | Some(Tag::Select { .. }) => choice(s.options),
+            Some(Tag::Input { kind: InputKind::Checkbox, .. }) if s.controls.len() > 1 => FieldKind::List { of: Box::new(choice(s.options)) },
+            Some(Tag::Input { kind: InputKind::Checkbox, .. }) => FieldKind::Bool,
+            Some(Tag::Input { kind: InputKind::Email, .. }) => FieldKind::Email,
+            Some(Tag::Input { kind: InputKind::Url, .. }) => FieldKind::Url,
+            Some(Tag::Input { kind: InputKind::Date, .. }) => FieldKind::Date,
+            Some(Tag::Input { kind: InputKind::Number, min, max, .. }) => {
+                let read = |b: &Option<String>| b.as_deref().and_then(|t| t.parse::<f64>().ok()).filter(|n| n.is_finite());
+                FieldKind::Number { min: read(min), max: read(max), whole: false }
+            }
+            Some(Tag::Input { kind: InputKind::Tel, .. }) => FieldKind::Text { max: 40 },
+            Some(Tag::Textarea { .. }) => FieldKind::LongText { max: 10_000 },
+            _ => FieldKind::Text { max: MAX_TEXT },
+        };
+        fields.push(Field { name: s.name.to_owned(), kind, required });
+    }
+    Ok(fields)
+}
+
+/// The kind of the output `output` of node `node` of `flow` (`node` is [`TRIGGER`] for a request value), or `None` when
+/// there is no such output. A `ForEach`'s `item` is what its wired list is a list of: only when the list comes from a node
+/// that isn't itself a `ForEach` (a list is never of lists, so a `ForEach` is never the source of another).
+pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option<FieldKind> {
+    let backend = &site.backend;
+    if node == TRIGGER {
+        return trigger_fields(site, flow).ok()?.into_iter().find(|f| f.name == output).map(|f| f.kind);
+    }
+    let n = flow.node(node)?;
+    let from_fields = |fields: &[Field]| fields.iter().find(|f| f.name == output).map(|f| f.kind.clone());
+    match &n.kind {
+        NodeKind::Validate { fields } => from_fields(fields),
+        NodeKind::Store { collection } => (output == "id").then(|| FieldKind::Ref { collection: collection.clone() }),
+        NodeKind::Get { collection } => {
+            if output == "id" {
+                Some(FieldKind::Ref { collection: collection.clone() })
+            } else {
+                from_fields(&backend.collection(collection)?.fields)
+            }
+        }
+        NodeKind::List { collection, .. } => {
+            (output == "items").then(|| FieldKind::List { of: Box::new(FieldKind::Ref { collection: collection.clone() }) })
+        }
+        NodeKind::Value { source } => {
+            if output != "value" {
+                return None;
+            }
+            match source {
+                ValueSource::Literal { kind, .. } => Some(kind.clone()),
+                ValueSource::Request { field } => trigger_fields(site, flow).ok()?.into_iter().find(|f| f.name == *field).map(|f| f.kind),
+            }
+        }
+        NodeKind::ForEach => {
+            if output != "item" {
+                return None;
+            }
+            match n.inputs.get("items") {
+                Some(Input::Wire { node: from, output: out }) => {
+                    let source = flow.node(from);
+                    if source.is_some_and(|s| matches!(s.kind, NodeKind::ForEach)) {
+                        return None;
+                    }
+                    match output_kind(site, flow, from, out)? {
+                        FieldKind::List { of } => Some(*of),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            }
+        }
+        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } => None,
+    }
+}
+
+fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), String> {
+    match kind {
+        FieldKind::Text { max } if !(1..=MAX_TEXT).contains(max) => Err(format!("a text is 1 to {MAX_TEXT} characters long, not {max}")),
+        FieldKind::LongText { max } if !(1..=MAX_LONG_TEXT).contains(max) => {
+            Err(format!("a long text is 1 to {MAX_LONG_TEXT} characters long, not {max}"))
+        }
+        FieldKind::Number { min, max, .. } => {
+            if min.is_some_and(|n| !n.is_finite()) || max.is_some_and(|n| !n.is_finite()) {
+                return Err("a number's smallest and largest are numbers".to_owned());
+            }
+            match (min, max) {
+                (Some(lo), Some(hi)) if lo > hi => Err("a number's smallest is over its largest".to_owned()),
+                _ => Ok(()),
+            }
+        }
+        FieldKind::Choice { options } => {
+            if options.is_empty() || options.len() > MAX_OPTIONS {
+                return Err(format!("a choice has 1 to {MAX_OPTIONS} options"));
+            }
+            let mut seen = BTreeSet::new();
+            for o in options {
+                if o.is_empty() || o.chars().count() > MAX_OPTION_CHARS || o.chars().any(char::is_control) {
+                    return Err(format!("an option is one line of 1 to {MAX_OPTION_CHARS} characters, not {o:?}"));
+                }
+                if !seen.insert(o) {
+                    return Err(format!("the option {o:?} is there twice"));
+                }
+            }
+            Ok(())
+        }
+        FieldKind::Ref { collection } => {
+            if backend.collection(collection).is_some() {
+                Ok(())
+            } else {
+                Err(format!("there is no collection {collection:?} to refer to"))
+            }
+        }
+        FieldKind::List { of } => {
+            if in_list || matches!(**of, FieldKind::List { .. }) {
+                return Err("a list is of one thing, not of lists".to_owned());
+            }
+            kind_ok(of, backend, true)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
+    if fields.len() > MAX_FIELDS {
+        return Err(format!("there are at most {MAX_FIELDS} fields, not {}", fields.len()));
+    }
+    let mut seen = BTreeSet::new();
+    for f in fields {
+        name_ok("field name", &f.name)?;
+        if f.name == "id" {
+            return Err("a field can't be called id: it is the row's own".to_owned());
+        }
+        if !seen.insert(f.name.as_str()) {
+            return Err(format!("the field {:?} is there twice", f.name));
+        }
+        kind_ok(&f.kind, backend, false).map_err(|why| format!("field {:?}: {why}", f.name))?;
+    }
+    Ok(())
+}
+
+/// Judges the backend of a site (see the module's list); the first break is returned. Run by file open, every edit command
+/// and export, after the forms are judged ([`crate::forms_ok`]). Walks with its own stacks, so a deep graph can't overflow.
+pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
+    let backend = &site.backend;
+    if backend.collections.len() > MAX_COLLECTIONS {
+        return fail("collections", format!("a site has at most {MAX_COLLECTIONS} collections, not {}", backend.collections.len()));
+    }
+    if backend.flows.len() > MAX_FLOWS {
+        return fail("flows", format!("a site has at most {MAX_FLOWS} flows, not {}", backend.flows.len()));
+    }
+    let mut names = BTreeSet::new();
+    for c in &backend.collections {
+        let place = format!("collection {}", c.name);
+        name_ok("collection name", &c.name).or_else(|why| fail(place.clone(), why))?;
+        if !names.insert(c.name.as_str()) {
+            return fail(place, format!("two collections are called {:?}", c.name));
+        }
+        fields_ok(&c.fields, backend).or_else(|why| fail(place, why))?;
+    }
+    let mut ids = BTreeSet::new();
+    let mut routes: BTreeMap<(Method, String), &str> = BTreeMap::new();
+    let mut messages = BTreeSet::new();
+    for flow in &backend.flows {
+        let place = format!("flow {}", flow.id);
+        name_ok("flow id", &flow.id).or_else(|why| fail(place.clone(), why))?;
+        if !ids.insert(flow.id.as_str()) {
+            return fail(place, format!("two flows are called {:?}", flow.id));
+        }
+        match &flow.trigger {
+            Trigger::Form | Trigger::Schedule { .. } => {}
+            Trigger::Request { method, path, fields } => {
+                if path.is_empty() {
+                    return fail(place, "a request trigger needs a path, like /api/contact");
+                }
+                action_ok(path).or_else(|why| fail(place.clone(), why))?;
+                if routes.insert((*method, path.clone()), &flow.id).is_some() {
+                    return fail(place, format!("another flow is already triggered by {} {path}", method.word()));
+                }
+                fields_ok(fields, backend).or_else(|why| fail(place.clone(), why))?;
+            }
+            Trigger::Message { name, fields } => {
+                name_ok("message name", name).or_else(|why| fail(place.clone(), why))?;
+                if !messages.insert(name.as_str()) {
+                    return fail(place, format!("two flows take the message {name:?}"));
+                }
+                fields_ok(fields, backend).or_else(|why| fail(place.clone(), why))?;
+            }
+        }
+        flow_ok(site, flow).or_else(|why| fail(place, why))?;
+    }
+    forms_ok_for_flows(site, &mut routes)
+}
+
+/// Every form that names a flow names one that exists and is triggered by a form, and its controls are named as fields are;
+/// two flows never post to one path.
+fn forms_ok_for_flows<'a>(site: &'a Site, routes: &mut BTreeMap<(Method, String), &'a str>) -> Result<(), BackendError> {
+    for page in &site.pages {
+        let mut todo: Vec<&Element> = page.body.iter().rev().collect();
+        while let Some(el) = todo.pop() {
+            if let Tag::Form { action, flow: Some(id) } = &el.tag {
+                let place = format!("form {:?} on page {:?}", el.name, page.slug);
+                let Some(flow) = site.backend.flow(id) else {
+                    return fail(place, format!("the form names the flow {id:?}, which doesn't exist"));
+                };
+                if flow.trigger != Trigger::Form {
+                    return fail(place, format!("the form names the flow {id:?}, which isn't triggered by a form"));
+                }
+                form_fields(el).or_else(|why| fail(place.clone(), why))?;
+                if !action.is_empty() {
+                    match routes.get(&(Method::Post, action.clone())) {
+                        Some(other) if *other != id.as_str() => {
+                            return fail(place, format!("the action {action} already belongs to the flow {other:?}"));
+                        }
+                        _ => {
+                            routes.insert((Method::Post, action.clone()), flow.id.as_str());
+                        }
+                    }
+                }
+            }
+            todo.extend(el.children.iter().rev());
+        }
+    }
+    Ok(())
+}
+
+/// The edges of control from a node: `(port, to)`.
+fn exits(node: &Node) -> impl Iterator<Item = (Port, &str)> {
+    node.next.iter().map(|(p, to)| (*p, to.as_str()))
+}
+
+/// Whether the control edges of `flow`, less every `each` edge, have a cycle.
+fn next_cycles(flow: &Flow) -> bool {
+    let index: BTreeMap<&str, usize> = flow.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+    let edges: Vec<Vec<usize>> =
+        flow.nodes.iter().map(|n| exits(n).filter(|(p, _)| *p != Port::Each).filter_map(|(_, to)| index.get(to).copied()).collect()).collect();
+    has_cycle(&edges)
+}
+
+/// Whether a graph (a list of each node's successors) has a cycle, found with a stack of our own.
+fn has_cycle(edges: &[Vec<usize>]) -> bool {
+    // 0 not seen, 1 on the path, 2 done.
+    let mut state = vec![0_u8; edges.len()];
+    for root in 0..edges.len() {
+        if state.get(root).copied() != Some(0) {
+            continue;
+        }
+        let mut stack: Vec<(usize, usize)> = vec![(root, 0)];
+        if let Some(s) = state.get_mut(root) {
+            *s = 1;
+        }
+        while let Some((node, i)) = stack.pop() {
+            let next = edges.get(node).and_then(|e| e.get(i)).copied();
+            match next {
+                Some(to) => {
+                    stack.push((node, i.saturating_add(1)));
+                    match state.get(to).copied() {
+                        Some(1) => return true,
+                        Some(0) => {
+                            if let Some(s) = state.get_mut(to) {
+                                *s = 1;
+                            }
+                            stack.push((to, 0));
+                        }
+                        _ => {}
+                    }
+                }
+                None => {
+                    if let Some(s) = state.get_mut(node) {
+                        *s = 2;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
+    if flow.nodes.len() > MAX_NODES {
+        return Err(format!("a flow has at most {MAX_NODES} nodes, not {}", flow.nodes.len()));
+    }
+    let mut ids = BTreeSet::new();
+    for n in &flow.nodes {
+        name_ok("node id", &n.id)?;
+        if n.id == TRIGGER {
+            return Err(format!("a node can't be called {TRIGGER}: that is where the request's values are wired from"));
+        }
+        if !ids.insert(n.id.as_str()) {
+            return Err(format!("two nodes are called {:?}", n.id));
+        }
+    }
+    if let Some(start) = &flow.start
+        && !ids.contains(start.as_str())
+    {
+        return Err(format!("the flow starts at {start:?}, which isn't one of its nodes"));
+    }
+    let trigger = trigger_fields(site, flow)?;
+    for n in &flow.nodes {
+        let at = |why: String| format!("node {}: {why}", n.id);
+        node_config_ok(site, &n.kind, &trigger).map_err(at)?;
+        for (port, to) in exits(n) {
+            if !n.kind.ports().contains(&port) {
+                return Err(at(format!("a {} node has no {} exit", n.kind.word(), port.word())));
+            }
+            if !ids.contains(to) {
+                return Err(at(format!("its {} exit goes to {to:?}, which isn't one of the flow's nodes", port.word())));
+            }
+        }
+        wires_ok(site, flow, n).map_err(at)?;
+    }
+    if next_cycles(flow) {
+        return Err("the nodes run in a circle; only a forEach may loop, through its each exit".to_owned());
+    }
+    if data_cycles(flow) {
+        return Err("a node's value depends on itself through the wires".to_owned());
+    }
+    Ok(())
+}
+
+fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(), String> {
+    let backend = &site.backend;
+    let has = |c: &str| backend.collection(c).map(|_| ()).ok_or_else(|| format!("there is no collection {c:?}"));
+    match kind {
+        NodeKind::Validate { fields } => fields_ok(fields, backend),
+        NodeKind::Store { collection } | NodeKind::Get { collection } => has(collection),
+        NodeKind::List { collection, filter, limit } => {
+            has(collection)?;
+            if !(1..=MAX_LIST_LIMIT).contains(limit) {
+                return Err(format!("a list reads 1 to {MAX_LIST_LIMIT} rows, not {limit}"));
+            }
+            if filter.is_some() { inputs_of(kind, backend).map(|_| ()) } else { Ok(()) }
+        }
+        NodeKind::Respond { response } => match response {
+            Response::Page { page } => {
+                if site.pages.iter().any(|p| p.slug == *page) {
+                    Ok(())
+                } else {
+                    Err(format!("the response is the page {page:?}, which the site doesn't have"))
+                }
+            }
+            Response::Redirect { to } => {
+                if to.is_empty() {
+                    return Err("a redirect needs a path to go to".to_owned());
+                }
+                action_ok(to)
+            }
+            Response::Json { fields } => fields_ok(fields, backend),
+        },
+        NodeKind::Notify { subject } => {
+            if subject.trim().is_empty() || subject.chars().count() > MAX_SUBJECT_CHARS || subject.chars().any(char::is_control) {
+                return Err(format!("a subject is one line of 1 to {MAX_SUBJECT_CHARS} characters"));
+            }
+            Ok(())
+        }
+        NodeKind::If { .. } | NodeKind::ForEach => Ok(()),
+        NodeKind::Value { source } => match source {
+            ValueSource::Literal { kind, value } => {
+                kind_ok(kind, backend, false)?;
+                literal_ok(kind, value)
+            }
+            ValueSource::Request { field } => {
+                if trigger.iter().any(|f| f.name == *field) {
+                    Ok(())
+                } else {
+                    Err(format!("the request has no field {field:?}"))
+                }
+            }
+        },
+    }
+}
+
+/// What an input holds, as a kind to compare: a wire's output kind, or a literal's class.
+enum Held {
+    Kind(FieldKind),
+    Literal(Literal),
+}
+
+fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
+    let sockets = inputs_of(&node.kind, &site.backend)?;
+    let mut held: BTreeMap<&str, Held> = BTreeMap::new();
+    for (name, input) in &node.inputs {
+        let Some(socket) = sockets.iter().find(|s| s.name == *name) else {
+            return Err(format!("a {} node has no input {name:?}", node.kind.word()));
+        };
+        let kind = match input {
+            Input::Wire { node: from, output } => {
+                if from.as_str() != TRIGGER && flow.node(from).is_none() {
+                    return Err(format!("the input {name:?} is wired from {from:?}, which isn't one of the flow's nodes"));
+                }
+                let Some(kind) = output_kind(site, flow, from, output) else {
+                    return Err(format!("the input {name:?} is wired from {from:?}'s output {output:?}, which it doesn't have"));
+                };
+                held.insert(name, Held::Kind(kind.clone()));
+                Some(kind)
+            }
+            Input::Literal(value) => {
+                held.insert(name, Held::Literal(value.clone()));
+                None
+            }
+        };
+        match (&socket.want, input, kind) {
+            (Want::Kind(want), Input::Wire { node: from, output }, Some(got)) => {
+                if !assignable(&got, want) {
+                    return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_word(want), kind_word(&got)));
+                }
+            }
+            (Want::Check(want), Input::Wire { node: from, output }, Some(got)) => {
+                if !checkable(&got, want) {
+                    return Err(format!("the input {name:?} checks {}, and {from}.{output} is {}", kind_word(want), kind_word(&got)));
+                }
+            }
+            (Want::Kind(want) | Want::Check(want), Input::Literal(value), _) => {
+                literal_ok(want, value).map_err(|why| format!("the input {name:?}: {why}"))?;
+            }
+            (Want::AnyList, Input::Wire { node: from, output }, Some(got)) => {
+                if !matches!(got, FieldKind::List { .. }) {
+                    return Err(format!("the input {name:?} takes a list, and {from}.{output} is {}", kind_word(&got)));
+                }
+            }
+            (Want::AnyList, Input::Literal(_), _) => return Err(format!("the input {name:?} takes a list, which can't be written as a literal")),
+            _ => {}
+        }
+    }
+    if let NodeKind::If { op } = &node.kind
+        && let (Some(left), Some(right)) = (held.get("left"), held.get("right"))
+    {
+        let class = |h: &Held| match h {
+            Held::Kind(k) => class_of(k),
+            Held::Literal(l) => literal_class(l),
+        };
+        let (a, b) = (class(left), class(right));
+        if a != b {
+            return Err("an if compares two values of one kind: the two sides aren't".to_owned());
+        }
+        let ordered = matches!(a, Class::Num | Class::Date | Class::DateTime);
+        if a == Class::List || (!ordered && !matches!(op, Compare::Eq | Compare::Ne)) {
+            return Err("only numbers, days and moments are compared by size; other values are equal or not".to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// Whether the data wires between nodes have a cycle.
+fn data_cycles(flow: &Flow) -> bool {
+    let index: BTreeMap<&str, usize> = flow.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+    let edges: Vec<Vec<usize>> = flow
+        .nodes
+        .iter()
+        .map(|n| {
+            n.inputs
+                .values()
+                .filter_map(|i| match i {
+                    Input::Wire { node, .. } => index.get(node.as_str()).copied(),
+                    Input::Literal(_) => None,
+                })
+                .collect()
+        })
+        .collect();
+    has_cycle(&edges)
+}
+
+/// A file that names something this release doesn't know, as a sentence: the first node, trigger or field kind in the
+/// backend of the site at `site` (a parsed file's `site`) that isn't in [`NODE_KINDS`], [`TRIGGER_KINDS`] or
+/// [`FIELD_KINDS`], with the version the file says it is, so a newer file says which release it needs. `None` when every
+/// kind is known.
+pub fn unknown_kind(site: &serde_json::Value, version: u64) -> Option<String> {
+    let backend = site.get("backend")?;
+    let said = |what: &str, word: &str| {
+        format!(
+            "the {what} {word:?} isn't one this release knows: the file says it is version {version}, and a WebCraft that reads that version, or a newer one, is needed"
+        )
+    };
+    let mut todo: Vec<&serde_json::Value> = vec![backend];
+    while let Some(v) = todo.pop() {
+        match v {
+            serde_json::Value::Object(map) => {
+                for (key, child) in map {
+                    let known = match key.as_str() {
+                        "kind" => child.get("type").and_then(serde_json::Value::as_str).map(|w| (w, "node kind", NODE_KINDS.as_slice())),
+                        "trigger" => child.get("type").and_then(serde_json::Value::as_str).map(|w| (w, "trigger kind", TRIGGER_KINDS.as_slice())),
+                        _ => None,
+                    };
+                    if let Some((word, what, list)) = known {
+                        // A `kind` is a field kind when it sits in a field or a literal value; the node kinds are in a node.
+                        let in_node = map.contains_key("id") && map.contains_key("kind") && !map.contains_key("name");
+                        let list = if key == "kind" && !in_node { FIELD_KINDS.as_slice() } else { list };
+                        let what = if key == "kind" && !in_node { "field kind" } else { what };
+                        if !list.contains(&word) {
+                            return Some(said(what, word));
+                        }
+                    }
+                    todo.push(child);
+                }
+            }
+            serde_json::Value::Array(items) => todo.extend(items.iter()),
+            _ => {}
+        }
+    }
+    None
+}

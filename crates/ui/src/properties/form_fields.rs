@@ -65,9 +65,9 @@ pub(crate) fn with_kind(tag: &Tag, to: InputKind) -> Tag {
 /// The fields for the selected element, when it is one of the form's.
 pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>, edits: &mut Vec<Edit>) {
     match &facts.element.tag {
-        Tag::Form { action } => {
+        Tag::Form { action, flow } => {
             if let Some(typed) = line(state, ui, "form-action", tr("Action (a path like /contact)"), action) {
-                edits.push(Edit::Tag(Tag::Form { action: typed.trim().to_owned() }));
+                edits.push(Edit::Tag(Tag::Form { action: typed.trim().to_owned(), flow: flow.clone() }));
             }
             if action.is_empty() {
                 note(ui, tr("Not set. Until it is, the form posts to the page it is on, and Problems says so."));

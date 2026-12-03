@@ -4591,6 +4591,36 @@ hosts): a good site, a broken link, a missing image, a redirect, a 500, `robots.
 validates against its schema. **Not:** ratings of live pages (later, with the catalogue's rater), the Status
 tab and the client page (WC-22b, WC-22c), schedules. **Done when:** `just check` passes.
 
+### WC-13b1: the backend model, commands and exports · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §18 (decided; implement it as written) and §17 for why. Part of issue #25, on top of the forms branch (#38).
+**Model (`crates/model`, `backend.rs`):** `Site.backend` with `collections` (a name and fields of §18.1's kinds: text, long
+text, email, url, number, bool, date, date and time, choice, ref, list; `required`) and `flows` (a trigger: a form sent, a
+request at a method and path, a schedule, a message; the first node; and nodes, each with an `id`, a `kind` from §18.3's
+library, data `inputs` wired `{node, output}` or written as a literal, and its exits by port: `next`, or `then` and `else`,
+or `each` and `done`). Left out of the file when empty, so a site without a backend is written as before. A form may name
+a flow (`form.flow`); the flow's trigger fields are the form's controls. **Load checks (§18.4):** 64 collections, 128
+fields, 256 flows, 512 nodes; names `[a-z][a-z0-9_]{0,31}`; names unique; `next` acyclic except through a `forEach`'s
+`each`; every wire's kinds match (a literal is a value of its kind); unknown node, trigger and field kinds are refused with
+the version the file says. **Commands (`crates/edit`):** add, rename and remove a collection and a field (a rename reaches
+every reference), add and remove a flow, add, remove and wire a node, set `next` and the start; each judged by the same
+checks after it is made, so a refused command changes nothing and undo works; the JSON command schema re-blessed.
+**Exports (`crates/export`):** `openapi.json` (OpenAPI 3.1) for request and form triggers, `schemas/<collection>.schema.json`
+(JSON Schema 2020-12) per collection, `migrations/0001_init.sql` (SQLite), written beside the pages, in every target, only
+when the site has a backend. **Not:** the editor (WC-13b2), `serve` (WC-13c), the node and block views (WC-13d), `ALTER`
+migrations (they need a record of what was last written), a Problem for an input left unwired. **Tests:** each check shown
+refused, each command and its refusals, golden files for one example site (`docs/examples/wc13b1/contact.webcraft`: a
+contact form flow, Validate, Store, Notify, Respond); the generated schemas are validated with the mcp tests' validator.
+**Done when:** `cargo xtask ci` passes.
+
+**As built.** The file format version stays 1: `backend` and a form's `flow` are optional and left out when empty. Choices
+the brief left open: a `Validate` node's inputs accept anything it can check into the field (a form sends text; an email
+field takes a text), every other input needs a kind that fits (`assignable`: a text fits a text at least as long, a number a
+number whose range holds it, a choice one with more options); a `Ref` is the id of a row, so `Store`'s `id` output fits a
+`Ref` of its collection and nothing else; an `If` compares two values of one class, and orders only numbers, days and
+moments. A removed field or collection is refused while something uses it (the sentence names what), as a colour is.
+While the site is handed over the backend commands are refused as code is: the backend is the designer's.
+
 ### WC-23b: moving elements on the canvas · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
 
 `docs/design.md` §16.1 and §17.1 (the feel of an image editor), `docs/editor.md` §3. Moving is reordering in the

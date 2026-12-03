@@ -44,7 +44,7 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Cell"), Tag::Td),
         (tr("Disclosure"), Tag::Details),
         (tr("Disclosure label"), Tag::Summary),
-        (tr("Form"), Tag::Form { action: String::new() }),
+        (tr("Form"), Tag::Form { action: String::new(), flow: None }),
         (tr("Label"), Tag::Label { control: None }),
         (tr("Field"), field()),
         (tr("Text area"), Tag::Textarea { name: "message".to_owned(), id: None, required: false, placeholder: None, value: None }),

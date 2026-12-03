@@ -25,6 +25,7 @@ fn untidy() -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Untidy".into(),
         lang: "en".into(),

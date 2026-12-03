@@ -12,6 +12,7 @@ fn css_of(parent: Element) -> String {
         handover: false,
         designer: None,
         handover_note: None,
+        backend: Default::default(),
         host: None,
         name: "Sizes".into(),
         lang: "en".into(),

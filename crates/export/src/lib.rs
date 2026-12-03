@@ -22,6 +22,7 @@ use webcraft_style::{
 };
 
 pub mod assets;
+pub mod backend;
 pub mod check;
 pub mod html;
 pub mod into;
@@ -82,6 +83,8 @@ pub enum ExportError {
     Video(webcraft_model::VideoError),
     /// A form, label or control breaks its rule (`webcraft_model::forms_ok`).
     Form(webcraft_model::FormError),
+    /// The site's backend breaks a rule of the model (`webcraft_model::backend_ok`).
+    Backend(webcraft_model::BackendError),
     /// The options of a review draft are refused: an address that isn't one a draft may talk to, an
     /// uploads address with no notes address, a shared word that can't be typed. The sentence says which.
     Review(String),
@@ -105,6 +108,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Type(err) => write!(f, "{err}"),
             ExportError::Video(err) => write!(f, "{err}"),
             ExportError::Form(err) => write!(f, "{err}"),
+            ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
@@ -203,6 +207,8 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::video_ok(site).map_err(ExportError::Video)?;
     // A form's names, ids, values and the labels that point at its controls: the model's rule, so every `for` names a control.
     webcraft_model::forms_ok(site).map_err(ExportError::Form)?;
+    // The backend: the model's rule, so every OpenAPI path, schema and table written comes from a backend a file would open.
+    webcraft_model::backend_ok(site).map_err(ExportError::Backend)?;
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -245,6 +251,7 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
         head: head_links(site),
         mode_js: mode_script(site),
         video_js: video::script(site),
+        backend_files: backend::files(site),
     })
 }
 
@@ -572,7 +579,7 @@ impl PageBuild<'_> {
             Tag::Td => "td",
             Tag::Details => "details",
             Tag::Summary => "summary",
-            Tag::Form { action } => {
+            Tag::Form { action, .. } => {
                 // It posts with no script. With no action it posts to the page it is on, and the check says so.
                 let mut attrs = vec![("method".to_owned(), "post".to_owned())];
                 if !action.is_empty() {

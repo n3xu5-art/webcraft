@@ -24,6 +24,7 @@ fn site(host: Option<HostRef>, images: &[&str]) -> Site {
         body.push(Element::new(Tag::Img { src: (*src).to_owned(), alt: Alt::Text("A chair".into()) }, "Picture"));
     }
     Site {
+        backend: Default::default(),
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
