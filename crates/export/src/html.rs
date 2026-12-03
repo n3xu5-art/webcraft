@@ -251,7 +251,7 @@ pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize
 }
 
 /// The attributes written bare when they have no value.
-const BARE: [&str; 3] = ["hidden", "allowfullscreen", "data-video-play"];
+const BARE: [&str; 4] = ["hidden", "allowfullscreen", "data-video-play", "required"];
 
 struct Writer {
     html: String,
@@ -336,6 +336,15 @@ impl Writer {
         Ok(())
     }
 
+    /// The name `name` is written as on `el`: the syntax's own, except that React reads `value` on a field a reader types into as a
+    /// field only the program may change, so a starting value is `defaultValue` there. A checkbox, a radio button and a hidden
+    /// field keep `value`: it is what they send.
+    fn attr_name<'a>(&self, el: &'a ElementIr, name: &'a str) -> &'a str {
+        let react = matches!(self.syntax, Syntax::Jsx | Syntax::Tsx);
+        let typed = el.attrs.iter().any(|(n, v)| n == "type" && !matches!(v.as_str(), "checkbox" | "radio" | "hidden"));
+        if react && name == "value" && el.tag == "input" && typed { "defaultValue" } else { self.syntax.attr_name(name) }
+    }
+
     /// Writes an element and records its lines, from its opening tag's line to its closing tag's.
     fn element(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
         if depth > MAX_DEPTH {
@@ -356,11 +365,12 @@ impl Writer {
         }
         let inside = self.pre || marked;
         for (name, value) in &el.attrs {
+            let written = self.attr_name(el, name);
             if value.is_empty() && BARE.contains(&name.as_str()) {
                 // A boolean attribute: its being there is the whole of it (JSX would read `=""` as false).
-                let _ = write!(open, " {}", self.syntax.attr_name(name));
+                let _ = write!(open, " {written}");
             } else {
-                let _ = write!(open, " {}=\"{}\"", self.syntax.attr_name(name), self.syntax.escape(value));
+                let _ = write!(open, " {written}=\"{}\"", self.syntax.escape(value));
             }
         }
         open.push_str(if el.void { self.syntax.void_end() } else { ">" });

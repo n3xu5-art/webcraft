@@ -112,6 +112,15 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
         Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
         Problem::VagueLink { .. } => format!("{title}: {}", tr("a link's text doesn't say where it goes.")),
+        Problem::UnlabelledControl { .. } => {
+            format!("{title}: {}", tr("a form field has no label. A placeholder isn't one: put the field in a label, or point a label at it."))
+        }
+        Problem::EmptyLabel { .. } => format!("{title}: {}", tr("a label has no text, so it names nothing.")),
+        Problem::EmptySelect { .. } => format!("{title}: {}", tr("a choice list has no choices.")),
+        Problem::FormNoAction { .. } => {
+            format!("{title}: {}", tr("a form has no action, so it posts to the page it is on. Set its action, a path like /contact."))
+        }
+        Problem::FormNoSubmit { .. } => format!("{title}: {}", tr("a form has no send button, so it can't be sent without script.")),
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
             "{title}: {} {px} {}",
@@ -178,6 +187,11 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::MarkMisplaced { page, path, .. }
         | Problem::NoteLabelRepeated { page, path, .. }
         | Problem::EmptySummary { page, path }
+        | Problem::UnlabelledControl { page, path }
+        | Problem::EmptyLabel { page, path }
+        | Problem::EmptySelect { page, path }
+        | Problem::FormNoAction { page, path }
+        | Problem::FormNoSubmit { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),

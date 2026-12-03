@@ -139,6 +139,13 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Td => "td",
         Tag::Details => "details",
         Tag::Summary => "summary",
+        Tag::Form { .. } => "form",
+        Tag::Label { .. } => "label",
+        Tag::Input { .. } => "input",
+        Tag::Textarea { .. } => "textarea",
+        Tag::Select { .. } => "select",
+        Tag::SelectOption { .. } => "option",
+        Tag::Submit => "submit",
         // A video is a third-party feature: its entry says what it sends and to whom, and its rating is of the entry
         // (§15.6), so a video rates as the entry of the way it loads.
         Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "youtube-player",

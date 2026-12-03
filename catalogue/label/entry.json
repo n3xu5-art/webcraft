@@ -1,0 +1,6 @@
+{
+  "id": "label",
+  "kind": "element",
+  "name": "Label",
+  "pattern": "label"
+}

@@ -3,7 +3,8 @@
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
     CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, code_ok, content_ok, drawing_ok, font_ok,
-    island_source_error, page_code_error, paints, rect_ok, review_ok, third_party_count, tokens_ok, type_ok, valid_slug as model_slug, video_ok,
+    forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, third_party_count, tokens_ok, type_ok, valid_slug as model_slug,
+    video_ok,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -76,6 +77,8 @@ impl Document {
             .and_then(|()| review_ok(&self.site).map_err(EditError::Review))
             // And for videos: no command can leave one whose id, title or poster the model refuses.
             .and_then(|()| video_ok(&self.site).map_err(EditError::Video))
+            // And for forms: no command can leave a label pointing at nothing, an id used twice or a name a form can't send.
+            .and_then(|()| forms_ok(&self.site).map_err(EditError::Form))
             // And the one gate: whatever the command is, the site doesn't end up holding more third-party elements than
             // it did, unless it was the designer's own `AddThirdParty`, which adds exactly one. Removing one is always
             // allowed.

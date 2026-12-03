@@ -363,6 +363,19 @@ mod tests {
     }
 
     #[test]
+    fn saying_no_on_first_run_leaves_the_control_server_quiet() {
+        let dir = Scratch::new("first-run");
+        // The launcher would allow it. The person's No, which is also the first-run default, still wins.
+        let mut agents = agents(&dir.0, true, true);
+        let prefs = webcraft_ui::Prefs::default();
+        assert!(!prefs.agents_asked);
+        assert!(!prefs.agents.allow_agent_control);
+        assert!(agents.sync(&prefs.agents).is_none());
+        assert!(!agents.is_listening());
+        assert!(!dir.0.join(CONNECTION_FILE).exists() && !dir.0.join(TOKEN_FILE).exists());
+    }
+
+    #[test]
     fn turning_the_setting_off_stops_listening_and_the_next_start_has_a_new_token() {
         let dir = Scratch::new("switch");
         let mut agents = agents(&dir.0, true, true);
