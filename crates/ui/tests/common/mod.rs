@@ -268,6 +268,7 @@ impl Files for Fake {
             R::Disconnect { .. } => "disconnect",
             R::Decision { .. } => "decision",
             R::SignIn { .. } => "sign_in",
+            R::Check { .. } => "check",
             R::HostFiles { .. } => "host_files",
             R::HostGet { .. } => "host_get",
             R::HostPut { .. } => "host_put",
@@ -301,8 +302,8 @@ impl Files for Fake {
             },
             R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => real(host),
             R::Restore { host, .. } | R::SetUp { host } | R::Decision { host, .. } | R::SignIn { host } => real(host),
+            R::Disconnect { .. } | R::Check { .. } => false,
             R::HostFiles { host } | R::HostGet { host, .. } | R::HostPut { host, .. } => real(host),
-            R::Disconnect { .. } => false,
         };
         let reply = if cloudflare && log.endpoints.is_none() {
             webcraft_publish::Reply::Failed(webcraft_publish::PublishError::new("The test refused to reach a real service."))

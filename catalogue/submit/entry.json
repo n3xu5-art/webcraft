@@ -1,0 +1,6 @@
+{
+  "id": "submit",
+  "kind": "element",
+  "name": "Send button",
+  "pattern": "button"
+}

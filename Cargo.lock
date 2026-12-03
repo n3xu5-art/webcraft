@@ -5302,6 +5302,7 @@ dependencies = [
 name = "webcraft-model"
 version = "0.0.1"
 dependencies = [
+ "chrono",
  "craft-color",
  "serde",
  "serde_json",
@@ -5335,6 +5336,7 @@ dependencies = [
  "sha2 0.10.9",
  "ureq",
  "url",
+ "webcraft-check",
  "webcraft-export",
  "webcraft-model",
 ]

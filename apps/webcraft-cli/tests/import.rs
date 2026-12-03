@@ -42,7 +42,7 @@ fn hand_written(folder: &std::path::Path) -> std::path::PathBuf {
     std::fs::write(
         dir.join("index.html"),
         "<!doctype html><html lang=\"fr\"><head><title>Salut</title></head><body><main><h1>Bonjour</h1>\
-         <div style=\"position:absolute\"><p>x</p></div><form><input></form></main></body></html>",
+         <div style=\"position:absolute\"><p>x</p></div><audio></audio><canvas></canvas></main></body></html>",
     )
     .expect("writes the page");
     std::fs::write(dir.join("style.css"), "h1 { color: #123456 }").expect("writes the sheet");
@@ -64,7 +64,7 @@ fn what_was_not_kept_and_what_was_not_read_is_listed() {
     let text = String::from_utf8_lossy(&run_it.stdout).into_owned();
     assert!(text.starts_with(&format!("wrote {}: 1 page\n", out.display())), "{text}");
     assert!(text.contains("not kept: index.html at [0, 1]: the `style` attribute of the `div`"), "{text}");
-    assert!(text.contains("the `form` inside the `main`"), "{text}");
+    assert!(text.contains("the `audio` inside the `main`"), "{text}");
     assert!(text.contains("not read: sub: a folder, not read"), "{text}");
     #[cfg(unix)]
     assert!(text.contains("not read: linked.html: a symbolic link, not read"), "{text}");

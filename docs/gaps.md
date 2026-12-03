@@ -4553,7 +4553,7 @@ Esc leaves the text unchanged; undo restores; an element without text doesn't op
 inside a paragraph (the model has no inline content yet), editing in the web build's live preview (WC-20).
 **Done when:** `just check` passes and the PR says how it was tried in the real window.
 
-### WC-13a: forms in the model, export and import · Sonnet (the model and export changes reviewed by the strongest model) · brief (C, 2026-12-03)
+### WC-13a: forms in the model, export and import · Sonnet (the model and export changes reviewed by the strongest model) · **built, awaiting review** (branch `wc-13a-forms`)
 
 `docs/design.md` §11.4 and §16.2. **Model:** tags `form`, `label`, `input` with a `type` (text, email, url,
 tel, number, date, checkbox, radio, hidden), `textarea`, `select` with `option` children, and a submit
@@ -4566,6 +4566,16 @@ check says so). **Import:** the importer reads them back; the round-trip propert
 Insert › Element offers them; Properties edits their fields. **Catalogue:** a `contact-form` entry, rated.
 **Tests:** golden files for the export; the content rules; import round trip; a kittest inserting a form by
 keyboard. **Not:** endpoints and storing submissions (WC-13b, WC-13c). **Done when:** `just check` passes.
+
+**As built.** Tags `form` (`action`), `label` (`for`), `input` (`kind`, `name`, `id`, `required`, `placeholder`, `value`, `min`,
+`max`), `textarea`, `select`, `option` and `submit`, with `crates/model/src/form.rs` judging fields and the references between
+elements (`forms_ok`, run by file open, every edit command and export). Refused by the content rules: a field, label or submit
+button outside a form, a form in a form, a control in a link or button, an option outside a select, a second control in a label.
+Refused by `forms_ok`: bad names and ids, a `for` that names no control of its form (so a referenced control can't be deleted until
+the label is changed), an id twice on a page, fields that don't belong to their kind, a name two controls may not share. Reported as
+Problems: an unlabelled control, an empty label, an empty select, a form with no action, a form with no send button. The file
+format version stays 1: the tags are new variants, so no existing file reads differently. The `contact-form` widget and seven
+element entries are rated AS50: the security digit waits on a run that fuzzes what a reader types (`s1-escaped`, undecided by design).
 
 ### WC-22a: `webcraft-cli check <url>`, a live site's health · Sonnet · brief (C, 2026-12-03)
 
@@ -4602,6 +4612,33 @@ every move here).
 container, below a sibling), Esc cancelling, a too-short drag being a click, a drop nothing takes, one undo step;
 unit tests for where the line goes. **Not:** sizes and spacing handles (WC-23c), insert by placing (WC-23d).
 **Done when:** `just check` passes and the PR says how it was tried in the real window.
+
+### WC-22b: the Status tab · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §16.3 and §17.4; GitHub issue #26. The designer's view of the live site: a **Status** tab in
+the Publish area, beside the existing Publish view, that runs WC-22a's `webcraft_check` against the live
+address and shows what it found. **The tab:** two tabs (Publish, Status) once a host is connected; with no host
+the area is as it was. Left and Right move between the tabs, Enter or Space chooses one. **The address:** the one
+the Publish area already knows for the connected host (today a GitHub Pages branch's address, and any address a
+host reports later); with none, the tab says in a sentence that nothing is live yet, and Check now stays off.
+**Check now** sends a new `Request::Check { address }` to the Publish worker (`Files::publish`, the same
+thread and answers as drafts and versions; never the UI thread). While it runs the window keeps drawing, the
+status line says "Checking the site…", and the button and the other Publish buttons are off. The report stays on
+screen until the next check, and a failed check says why in the status line. **Shown:** one summary line first
+("Your site is up. 12 pages, all loaded. 1 broken link."; "3 pages didn't load. 9 of 12 loaded."); a **Pages**
+list, one row per page with its status and time; a **Problems** list, one row per broken link, broken image,
+page that didn't load, page without a `main` landmark and page without a title; the time it was checked; the
+certificate as `webcraft-check` reports it (a plain sentence, "not available" included); and one line saying
+which version is live, from the versions list the area already holds ("Version 4 is live, made 2 Dec."; a
+sentence pointing at Refresh versions when the list is empty). **Accessibility:** a tab list with tabs that
+carry their selected state; each list a list box whose rows are reached by keyboard; names start with their
+visible labels; a finished check is said in the status line, which is a live region. **Not:** the web build
+(the publish feature is off there, `just check`'s wasm32 check stays green); schedules (a later slice); the
+client's status page (WC-22c); anything that tracks visitors; the rating of live pages. **No new crates:**
+`webcraft-publish` now depends on `webcraft-check`, both already in the workspace. **Tests:** kittests driving
+the tab by keyboard against a local server (copied from `crates/check`'s tests): nothing live, a good site, a
+broken link, a page that fails, the Check now button off while a check runs. **Done when:** `just check`
+passes.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

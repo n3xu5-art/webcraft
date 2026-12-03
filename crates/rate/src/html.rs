@@ -57,6 +57,8 @@ pub fn scan(html: &str) -> Scan {
     let opts = Options { raw_text: &["script", "style", "title", "textarea"], ..Options::default() };
     let mut link: Option<(String, String)> = None;
     let mut in_title = false;
+    // How many `label`s are open: a field inside one is named by it.
+    let mut in_label = 0usize;
     let mut label_for: Vec<String> = Vec::new();
     let mut pending_inputs: Vec<(String, Option<String>)> = Vec::new();
     for token in Lexer::with(html, opts) {
@@ -103,6 +105,7 @@ pub fn scan(html: &str) -> Scan {
                     },
                     "a" => link = Some((tag.attr("href").unwrap_or_default(), String::new())),
                     "label" => {
+                        in_label += 1;
                         if let Some(f) = tag.attr("for") {
                             label_for.push(f);
                         }
@@ -110,6 +113,7 @@ pub fn scan(html: &str) -> Scan {
                     "input" | "select" | "textarea" => {
                         let kind = tag.attr("type").unwrap_or_default().to_ascii_lowercase();
                         if !["hidden", "submit", "button", "reset"].contains(&kind.as_str())
+                            && in_label == 0
                             && tag.attr("aria-label").is_none()
                             && tag.attr("aria-labelledby").is_none()
                             && tag.attr("title").is_none()
@@ -128,6 +132,7 @@ pub fn scan(html: &str) -> Scan {
                     }
                 }
                 "title" => in_title = false,
+                "label" => in_label = in_label.saturating_sub(1),
                 _ => {}
             },
             Token::Text(text) => {

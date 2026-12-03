@@ -1,0 +1,6 @@
+{
+  "id": "input",
+  "kind": "element",
+  "name": "Field",
+  "pattern": "textbox"
+}

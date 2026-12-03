@@ -84,12 +84,14 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
         .map(|n| n.accesskit_node().label().unwrap_or_default())
         .filter(|label| label.contains(" \u{2014} AS") && !label.starts_with("YouTube video"))
         .collect();
-    assert_eq!(rows.len(), 3, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
-    for (row, name, code) in [(&rows[0], "Card", "AS54"), (&rows[1], "Navigation bar", "AS54"), (&rows[2], "Questions", "AS54")] {
+    assert_eq!(rows.len(), 4, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
+    for (row, name, code) in
+        [(&rows[0], "Card", "AS54"), (&rows[1], "Contact form", "AS50"), (&rows[2], "Navigation bar", "AS54"), (&rows[3], "Questions", "AS54")]
+    {
         assert!(row.starts_with(&format!("{name} \u{2014} {code}: ")), "{row}");
     }
-    assert!(rows[1].contains("keyboard and screen reader names checked"), "the code is never alone: {}", rows[1]);
-    assert!(rows[2].contains("works with no script at all"), "{}", rows[2]);
+    assert!(rows[2].contains("keyboard and screen reader names checked"), "the code is never alone: {}", rows[2]);
+    assert!(rows[3].contains("works with no script at all"), "{}", rows[3]);
     // Escape closes it and gives the keyboard back to the layer tree.
     press(&mut harness, Key::Escape);
     assert!(!is_open(&harness));
@@ -102,10 +104,11 @@ fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::ArrowDown);
+    press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::Enter);
     assert!(!is_open(&harness));
     let placed = selected(&harness);
-    assert_eq!(placed.tag, Tag::Nav, "the second row, the navigation bar");
+    assert_eq!(placed.tag, Tag::Nav, "the third row, the navigation bar");
     assert_eq!(placed.name, "Main navigation");
     assert_eq!(placed.entry.as_ref().map(|e| e.id.as_str()), Some("navigation-bar"));
     assert!(status(&harness).contains("Added: Navigation bar"), "{}", status(&harness));
@@ -121,6 +124,7 @@ fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
 fn details_lists_every_check_and_escape_goes_back_and_then_closes() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
+    press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::ArrowDown);
     // Tab from the list: the list of what another party provides, then Insert, then Details.
     press(&mut harness, Key::Tab);

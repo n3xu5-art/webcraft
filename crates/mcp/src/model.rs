@@ -174,7 +174,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
         (
             "tag",
             one_of(vec![
-                json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary"]}}, "required": ["type"], "additionalProperties": false}),
+                json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary", "submit"]}}, "required": ["type"], "additionalProperties": false}),
                 variant(
                     "heading",
                     json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "1 to 6; others are written as the nearest."}),
@@ -182,6 +182,73 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 variant("a", obj(json!({"href": def("href")}), &["href"], "")),
                 variant("img", obj(json!({"src": string("The image's address."), "alt": def("alt")}), &["src", "alt"], "")),
                 variant("th", obj(json!({"scope": def("scope")}), &["scope"], "")),
+                variant(
+                    "form",
+                    obj(
+                        json!({"action": json!({"type": "string", "maxLength": webcraft_model::MAX_ACTION_BYTES, "pattern": "^(/[^\\s\"'<>\\\\?#`]*)?$", "description": "A path on the site's own server, like /contact, or empty for not set (the check says so). It posts with method post and needs no script."})}),
+                        &[],
+                        "A form. Fields, labels and the submit button stand only inside one; a form is never inside another.",
+                    ),
+                ),
+                variant(
+                    "label",
+                    obj(
+                        json!({"for": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "The id of a field, text area or select of the same form this label names. Left out when the label wraps its control instead. Never free text: an id that names no control is refused."})}),
+                        &[],
+                        "The words that name a control.",
+                    ),
+                ),
+                variant(
+                    "input",
+                    obj(
+                        json!({
+                            "kind": json!({"type": "string", "enum": ["text", "email", "url", "tel", "number", "date", "checkbox", "radio", "hidden"], "description": "The input's type."}),
+                            "name": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "What the form sends it as. Unique in its form, except radios (or checkboxes) with different values that share a name."}),
+                            "id": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "For a label to point at; unique on the page; not on a hidden field."}),
+                            "required": json!({"type": "boolean", "description": "Not for a hidden field."}),
+                            "placeholder": json!({"type": "string", "maxLength": webcraft_model::MAX_PLACEHOLDER_CHARS, "description": "One line; text, email, url, tel and number only. Not a label."}),
+                            "value": json!({"type": "string", "maxLength": webcraft_model::MAX_VALUE_CHARS, "description": "The starting value; what a radio or hidden field sends (required for those); what a checkbox sends when ticked."}),
+                            "min": json!({"type": "string", "description": "The smallest number, or the earliest day as YYYY-MM-DD. Number and date only."}),
+                            "max": json!({"type": "string", "description": "The largest number, or the latest day as YYYY-MM-DD. Number and date only."}),
+                        }),
+                        &["kind", "name"],
+                        "A field. It holds no children and no text. It needs a label (a wrapping one, or one that points at its id), or the check reports it.",
+                    ),
+                ),
+                variant(
+                    "textarea",
+                    obj(
+                        json!({
+                            "name": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}),
+                            "id": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}),
+                            "required": json!({"type": "boolean"}),
+                            "placeholder": json!({"type": "string", "maxLength": webcraft_model::MAX_PLACEHOLDER_CHARS}),
+                            "value": json!({"type": "string", "maxLength": webcraft_model::MAX_VALUE_CHARS, "description": "The starting text: no control characters but line breaks, and no line break first."}),
+                        }),
+                        &["name"],
+                        "Several lines of text. It holds no children and no text of its own.",
+                    ),
+                ),
+                variant(
+                    "select",
+                    obj(
+                        json!({
+                            "name": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}),
+                            "id": json!({"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}),
+                            "required": json!({"type": "boolean"}),
+                        }),
+                        &["name"],
+                        "A choice among its option children, and nothing else.",
+                    ),
+                ),
+                variant(
+                    "option",
+                    obj(
+                        json!({"value": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_VALUE_CHARS, "description": "What the form sends. The words a reader sees are the element's text: one line, no space at either end."})}),
+                        &["value"],
+                        "One choice; only directly inside a select.",
+                    ),
+                ),
                 variant(
                     "modeSwitch",
                     obj(

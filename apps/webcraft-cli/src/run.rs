@@ -149,6 +149,11 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::MarkMisplaced { page, path, .. }
         | Problem::NoteLabelRepeated { page, path, .. }
         | Problem::EmptySummary { page, path }
+        | Problem::UnlabelledControl { page, path }
+        | Problem::EmptyLabel { page, path }
+        | Problem::EmptySelect { page, path }
+        | Problem::FormNoAction { page, path }
+        | Problem::FormNoSubmit { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
