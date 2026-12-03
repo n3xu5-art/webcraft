@@ -373,3 +373,158 @@ fn another_document_opens_at_375_where_edits_apply_to_all_widths() {
     harness.run();
     assert_eq!(slider_value(&harness), 375.0);
 }
+
+// ---- WC-23a: text on the canvas, by keyboard only ----
+
+/// Ctrl as a keyboard sends it on Linux and Windows: `command` goes with it, and a text field reads that.
+const SELECT_ALL: Modifiers = Modifiers { ctrl: true, command: true, alt: false, shift: false, mac_cmd: false };
+
+const TITLE: &str = "Plain files you own";
+
+fn text_of(harness: &Harness<'_, App>, path: &[usize]) -> Option<String> {
+    let mut element = harness.state().document().site().pages[0].body.get(path[0])?;
+    for i in &path[1..] {
+        element = element.children.get(*i)?;
+    }
+    element.text.clone()
+}
+
+/// The page focused with `path` selected, as a person who tabbed there.
+fn on_page(width: &str, path: &[usize]) -> Harness<'static, App> {
+    let mut harness = canvas(width);
+    select(&mut harness, path);
+    harness.get_by_role_and_label(Role::Group, &format!("Page at {width} px")).focus();
+    harness.run();
+    harness
+}
+
+/// The editor on the page: a text input named for its element. (Properties has text inputs too, "Name" and "Words".)
+fn editor_node<'a>(harness: &'a Harness<'_, App>) -> Option<egui_kittest::Node<'a>> {
+    harness.query_all_by_role(Role::MultilineTextInput).find(|n| n.accesskit_node().label().is_some_and(|l| l.contains(": ")))
+}
+
+fn type_in_editor(harness: &mut Harness<'_, App>, text: &str) {
+    editor_node(harness).expect("the editor is open").type_text(text);
+    harness.run();
+}
+
+#[test]
+fn enter_opens_the_editor_typing_and_enter_make_one_set_text_and_undo_restores_it() {
+    let mut harness = on_page("1024", &H1);
+    let revision = harness.state().document().revision();
+    press(&mut harness, Key::Enter);
+    assert!(editor_node(&harness).is_some(), "Enter on a heading opens the editor");
+    assert_ne!(common::focused(&harness).as_deref(), Some("Properties"));
+    type_in_editor(&mut harness, "!?");
+    assert_eq!(harness.state().document().revision(), revision, "nothing is written while typing");
+    press(&mut harness, Key::Enter);
+    assert!(editor_node(&harness).is_none(), "Enter finishes");
+    assert_eq!(text_of(&harness, &H1).as_deref(), Some("Plain files you own!?"));
+    assert_eq!(harness.state().document().revision(), revision + 1, "one finished edit is one command");
+    // Focus is back on the page, with the heading still selected.
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(text_of(&harness, &H1).as_deref(), Some(TITLE), "one undo restores it");
+    harness.get_by_role_and_label(Role::Heading, TITLE);
+}
+
+#[test]
+fn escape_leaves_the_text_as_it_was() {
+    let mut harness = on_page("1024", &H1);
+    let revision = harness.state().document().revision();
+    press(&mut harness, Key::Enter);
+    type_in_editor(&mut harness, " and more");
+    press(&mut harness, Key::Escape);
+    assert!(editor_node(&harness).is_none());
+    assert_eq!(text_of(&harness, &H1).as_deref(), Some(TITLE));
+    assert_eq!(harness.state().document().revision(), revision);
+    assert_eq!(selection(&harness), Some(H1.to_vec()), "Escape in the editor does not clear the selection");
+}
+
+#[test]
+fn finishing_with_the_text_unchanged_writes_nothing() {
+    let mut harness = on_page("1024", &H1);
+    let revision = harness.state().document().revision();
+    press(&mut harness, Key::Enter);
+    type_in_editor(&mut harness, "x");
+    press(&mut harness, Key::Backspace);
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert_eq!(text_of(&harness, &H1).as_deref(), Some(TITLE));
+}
+
+#[test]
+fn an_element_without_text_does_not_open_and_enter_goes_to_properties() {
+    let mut harness = on_page("1024", &[0]);
+    press(&mut harness, Key::Enter);
+    assert!(editor_node(&harness).is_none(), "a header holds no text of its own");
+    assert_eq!(common::focused(&harness).as_deref(), Some("Properties"));
+    // An image holds no text either.
+    let mut harness = on_page("1024", &[1, 2]);
+    press(&mut harness, Key::Enter);
+    assert!(editor_node(&harness).is_none());
+}
+
+#[test]
+fn the_editor_is_a_text_input_with_the_elements_name_the_text_and_the_caret() {
+    let mut harness = on_page("1024", &H1);
+    press(&mut harness, Key::Enter);
+    let node = harness.get_by_role_and_label(Role::MultilineTextInput, "Heading 1: Title");
+    assert_eq!(node.accesskit_node().value().as_deref(), Some(TITLE));
+    // The caret opens at the end; shift+Home selects back to the start, and the tree says so.
+    let node = editor_node(&harness).unwrap();
+    let binding = node.accesskit_node();
+    assert!(binding.text_selection().expect("a caret is exposed").is_degenerate(), "a caret, nothing selected");
+    press_with(&mut harness, Modifiers::SHIFT, Key::Home);
+    let node = editor_node(&harness).unwrap();
+    let binding = node.accesskit_node();
+    let selection = binding.text_selection().expect("a selection is exposed");
+    assert_eq!(selection.text(), TITLE);
+}
+
+#[test]
+fn select_all_and_typing_replace_the_text_and_the_layout_follows_before_it_is_finished() {
+    let mut harness = on_page("375", &INTRO);
+    let paragraph = |harness: &Harness<'_, App>, label: &str| {
+        let b = harness.get_by_role_and_label(Role::Paragraph, label).accesskit_node().raw_bounds().unwrap();
+        b.y1 - b.y0
+    };
+    let before = paragraph(&harness, "Draw a page, get HTML & CSS that reflows.");
+    press(&mut harness, Key::Enter);
+    press_with(&mut harness, SELECT_ALL, Key::A);
+    let long = "word ".repeat(80);
+    type_in_editor(&mut harness, long.trim());
+    let after = paragraph(&harness, long.trim());
+    assert!(after > before * 2.0, "the paragraph grew while typing: {before} -> {after}");
+    assert_eq!(text_of(&harness, &INTRO).as_deref(), Some("Draw a page, get HTML & CSS that reflows."), "the document waits for the end");
+    press(&mut harness, Key::Enter);
+    assert_eq!(text_of(&harness, &INTRO).as_deref(), Some(long.trim()));
+}
+
+#[test]
+fn emptying_the_text_leaves_the_element_with_none_and_shift_enter_adds_no_line_break() {
+    let mut harness = on_page("1024", &H1);
+    press(&mut harness, Key::Enter);
+    press_with(&mut harness, SELECT_ALL, Key::A);
+    press(&mut harness, Key::Backspace);
+    type_in_editor(&mut harness, "Hi");
+    press_with(&mut harness, Modifiers::SHIFT, Key::Enter);
+    assert!(editor_node(&harness).is_some(), "Shift+Enter does not finish");
+    press(&mut harness, Key::Enter);
+    assert_eq!(text_of(&harness, &H1).as_deref(), Some("Hi"), "no line break in it");
+    press(&mut harness, Key::Enter);
+    press_with(&mut harness, SELECT_ALL, Key::A);
+    press(&mut harness, Key::Backspace);
+    press(&mut harness, Key::Enter);
+    assert_eq!(text_of(&harness, &H1), None);
+}
+
+#[test]
+fn the_layer_tree_and_properties_show_the_new_text_at_once() {
+    let mut harness = on_page("1024", &H1);
+    press(&mut harness, Key::Enter);
+    type_in_editor(&mut harness, " now");
+    press(&mut harness, Key::Enter);
+    harness.get_by_role_and_label(Role::Heading, "Plain files you own now");
+    assert_eq!(harness.get_by_role_and_label(Role::MultilineTextInput, "Text").accesskit_node().value().as_deref(), Some("Plain files you own now"));
+}
