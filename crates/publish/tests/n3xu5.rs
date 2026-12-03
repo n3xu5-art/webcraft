@@ -41,6 +41,7 @@ fn build() -> DraftBuild {
             file("shared.png", "PNG"),
             file("review/notes.js", "x"),
         ],
+        ..DraftBuild::default()
     }
 }
 
@@ -528,7 +529,7 @@ fn limits_are_the_lower_of_webcrafts_and_n3xu5s_and_checked_before_anything_is_s
     }
     assert!(server.seen().iter().all(|r| r.method == "GET"));
     let big = vec![file("x.html", "x"); 2_001];
-    let e = n.draft(&DraftBuild { live: big, review: vec![] }).expect_err("too many");
+    let e = n.draft(&DraftBuild { live: big, review: vec![], ..DraftBuild::default() }).expect_err("too many");
     assert!(e.sentence().contains("2001 files"), "{e}");
 }
 
@@ -593,4 +594,21 @@ fn a_message_that_mentions_the_quota_does_not_turn_another_status_into_full_stor
             assert!(!e.sentence().contains("storage is full"), "{status}: {e}");
         }
     }
+}
+
+#[test]
+fn a_local_picture_is_listed_in_both_layers_and_its_bytes_sent_once() {
+    let (w, server) = pair();
+    let mut n = host(&server);
+    let bytes = vec![0x89, b'P', 0xff, 0x00, 0x80];
+    let mut with = build();
+    with.assets = vec![webcraft_publish::Asset { path: "images/chair.png".to_owned(), bytes: bytes.clone() }];
+    n.draft(&with).expect("draft");
+    let world = w.lock().expect("lock");
+    let body = &world.drafts[0];
+    for layer in ["files", "review"] {
+        let hit = body[layer].as_array().expect("array").iter().find(|f| f["path"] == "images/chair.png").expect("listed");
+        assert_eq!((hit["sha256"].as_str(), hit["size"].as_u64()), (Some(sha(&bytes).as_str()), Some(5)));
+    }
+    assert_eq!(world.puts.iter().filter(|s| **s == sha(&bytes)).count(), 1);
 }

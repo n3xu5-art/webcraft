@@ -238,7 +238,15 @@ impl Cloudflare {
     fn assets(build: &DraftBuild) -> Result<Vec<(String, Vec<u8>)>, PublishError> {
         let mut out: Vec<(String, Vec<u8>)> = Vec::new();
         let mut total = 0usize;
+        build.check_assets()?;
         for (prefix, files) in [("", &build.live), (DRAFT_ROOT, &build.review)] {
+            for asset in &build.assets {
+                if asset.bytes.len() > MAX_FILE_BYTES {
+                    return Err(PublishError::new(format!("{} is larger than Cloudflare takes (25 MB).", asset.path)));
+                }
+                total = total.saturating_add(asset.bytes.len());
+                out.push((format!("{prefix}/{}", asset.path), asset.bytes.clone()));
+            }
             for OutFile { path, contents } in files.iter() {
                 if !relative_path_ok(path) {
                     return Err(PublishError::new(format!("A file was named {path:?}, which can't be published.")));

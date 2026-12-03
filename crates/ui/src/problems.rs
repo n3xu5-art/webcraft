@@ -5,7 +5,7 @@
 use egui::accesskit::Role;
 use egui::{ScrollArea, Ui};
 use webcraft_edit::ElementPath;
-use webcraft_export::{MarkKind, Problem};
+use webcraft_export::{FileFault, MarkKind, Problem};
 use webcraft_import::ImportReport;
 use webcraft_model::{Mode, Site};
 
@@ -79,7 +79,7 @@ pub struct ProblemsState {
 }
 
 /// The sentence for `problem` on a page titled `title`.
-fn sentence(title: &str, problem: &Problem) -> String {
+pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
     match problem {
         Problem::NoMain { .. } => format!("{title}: {}", tr("the page has no main element.")),
         Problem::NoH1 { .. } => format!("{title}: {}", tr("the page has no h1 heading.")),
@@ -118,6 +118,17 @@ fn sentence(title: &str, problem: &Problem) -> String {
             tr("an element is fixed at"),
             tr("px wide, more than the 320 px of the smallest screen; it can't reflow. Use Fill or a maximum width.")
         ),
+        Problem::FileUnusable { file, fault, .. } => {
+            let why = match fault {
+                FileFault::Missing => tr("isn't in the site's folder. Add it there, or change what refers to it.").to_owned(),
+                FileFault::Outside => tr("is outside the site's folder, and only files inside it are published.").to_owned(),
+                FileFault::NotPlain => tr("isn't a plain file (it is a link or a folder, and WebCraft doesn't follow links).").to_owned(),
+                FileFault::TooBig => tr("is too big to publish (25 MB at most).").to_owned(),
+                FileFault::Unreadable(why) => format!("{} {why}.", tr("can't be read:")),
+            };
+            let what = if title.is_empty() { tr("the site's fonts refer to").to_owned() } else { format!("{title}: {}", tr("a file it refers to")) };
+            format!("{what} {file} {why}")
+        }
         Problem::NoteLabelRepeated { .. } => {
             format!("{title}: {}", tr("two sections ask for comments with the same name; clients' answers would be mixed up."))
         }
@@ -169,6 +180,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::EmptySummary { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
+        Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::CodeRuns { .. } => ("", None),
     }
 }

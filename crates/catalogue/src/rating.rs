@@ -145,7 +145,8 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::CodeRuns { .. }
         | Problem::MarkMisplaced { .. }
         | Problem::NoteLabelRepeated { .. }
-        | Problem::NotLaidOut { .. } => (Caps::default(), None),
+        | Problem::NotLaidOut { .. }
+        | Problem::FileUnusable { .. } => (Caps::default(), None),
     }
 }
 

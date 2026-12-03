@@ -204,6 +204,7 @@ fn build(word: &str) -> DraftBuild {
     DraftBuild {
         live: vec![file("index.html", &format!("<h1>{word}</h1>")), file("pages/it's here & there.html", "x"), file("über.html", "u")],
         review: vec![file("index.html", "<script src=\"r.js\"></script>"), file("r.js", "//")],
+        ..DraftBuild::default()
     }
 }
 

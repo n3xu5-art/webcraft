@@ -225,6 +225,9 @@ impl Files for Fake {
     fn site_file_read(&mut self, _dir: &Path, rel: &str) -> Result<Vec<u8>, String> {
         self.0.borrow().site_folder.get(rel).cloned().ok_or_else(|| "no such file".to_owned())
     }
+    fn site_asset_read(&mut self, _dir: &Path, rel: &str) -> Result<Vec<u8>, webcraft_export::FileFault> {
+        self.0.borrow().site_folder.get(rel).cloned().ok_or(webcraft_export::FileFault::Missing)
+    }
     fn site_file_write(&mut self, _dir: &Path, rel: &str, bytes: &[u8], replace: bool) -> Result<(), String> {
         let mut log = self.0.borrow_mut();
         if log.site_folder.contains_key(rel) && !replace {

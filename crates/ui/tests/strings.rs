@@ -38,6 +38,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     (", {}", "format template: a comma and a phrase through tr"),
     ("{} {path} {}", "format template of tr(…) words and a file's path"),
     ("{} {path}: {how}.", "format template of a tr(…) word, a file's path and a phrase through tr"),
+    ("{what} {file} {why}", "format template of tr(…) sentences and a file's path"),
     ("{} {path} {}{}. {}", "format template of tr(…) words, a file's path and what is known of the file"),
     ("{path} {}", "format template of a file's path and a tr(…) sentence"),
     ("{} {path} {}{}.", "format template of tr(…) words, a file's path and what is known of the file"),

@@ -1037,3 +1037,41 @@ fn a_netlify_site_that_cannot_be_reached_or_a_token_that_is_refused_is_a_sentenc
     press(&mut harness, Key::Escape);
     assert!(harness.state().document().site().host.is_none());
 }
+
+/// The chair picture's bytes: not text, so a draft that went through a string would show.
+const PICTURE: [u8; 5] = [0x89, b'P', 0xff, 0x00, 0x80];
+
+fn open_with_picture(dir: &Path) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
+    let (mut harness, log) = editor();
+    let mut site = Site { host: Some(folder_host(dir)), ..site() };
+    site.pages[0].body.push(Element::new(Tag::Img { src: "images/chair.png".into(), alt: webcraft_model::Alt::Text("A chair".into()) }, "Chair"));
+    // A site that names a file has a folder: the document was saved beside it.
+    harness.state_mut().open_document(Document::new(site), Some(dir.join("elsewhere/site.webcraft")));
+    harness.run();
+    (harness, log)
+}
+
+#[test]
+fn a_draft_carries_the_pictures_the_pages_name() {
+    let dir = scratch("assets");
+    let (mut harness, log) = open_with_picture(&dir);
+    log.borrow_mut().site_folder.insert("images/chair.png".to_owned(), PICTURE.to_vec());
+    view_publish(&mut harness);
+    click(&mut harness, "Make a draft");
+    assert!(status(&harness).starts_with("Made draft 1."), "{}", status(&harness));
+    assert_eq!(std::fs::read(dir.join("drafts/1/images/chair.png")).expect("review copy"), PICTURE);
+    assert_eq!(std::fs::read(dir.join("staged/1/images/chair.png")).expect("plain copy"), PICTURE);
+}
+
+#[test]
+fn a_missing_picture_stops_the_draft_with_a_problem_before_anything_is_sent() {
+    let dir = scratch("assets-missing");
+    let (mut harness, log) = open_with_picture(&dir);
+    view_publish(&mut harness);
+    click(&mut harness, "Make a draft");
+    let said = status(&harness);
+    assert!(said.contains("Can't make the draft yet"), "{said}");
+    assert!(said.contains("images/chair.png isn't in the site's folder"), "{said}");
+    assert!(!log.borrow().published.contains(&"draft"), "no request went to the host");
+    assert!(!dir.join("drafts").exists());
+}
