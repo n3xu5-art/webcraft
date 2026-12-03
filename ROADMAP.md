@@ -9,6 +9,15 @@ approves a brief in `docs/gaps.md` (label `brief`), someone claims it with a com
 it after `just check` passes in CI and a maintainer reads every line. Small, clear fixes can go straight to a
 pull request; anything that adds a feature, a dependency or a new file format starts as an issue.
 
+## The three areas being opened now (2026-12-03)
+
+So WebCraft is useful end to end before any one part goes deep (`docs/design.md` §16):
+**the canvas as the editor** (WC-23: text in place first, then moving, sizes, placing), **the backend**
+(WC-13: forms, then data and endpoints, then `webcraft-cli serve`, then the node graph), and **watching and
+steering a live site** (WC-22: a health check first, then a Status tab for designers, a status page for
+clients, and a status endpoint for operators). Their later slices will become issues here; ideas for them are
+welcome as Proposals now.
+
 ## Now (claim these)
 
 The open issues labelled [`brief`](https://github.com/n3xu5-art/webcraft/labels/brief) and
