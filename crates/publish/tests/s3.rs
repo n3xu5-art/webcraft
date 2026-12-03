@@ -189,6 +189,7 @@ fn host(server: &Server, prefix: &str, top: bool) -> HostRef {
         path_style: true,
         gate: false,
         live_at_top: top,
+        public: None,
     }
 }
 
@@ -318,6 +319,7 @@ fn what_the_service_says_becomes_a_sentence_without_secrets() {
         path_style: true,
         gate: false,
         live_at_top: false,
+        public: None,
     };
     let err = S3::new(&gone, &Secret::new(KEY_ID), &Secret::new(SECRET)).expect("settings").get("a.html").expect_err("refused");
     let text = err.sentence();
@@ -344,6 +346,7 @@ fn settings_are_checked_and_a_redirect_is_not_followed() {
             path_style: false,
             gate: false,
             live_at_top: false,
+            public: None,
         })
     };
     assert!(make("https://s3.example.test", "auto", "my-bucket", "").is_ok());
@@ -407,6 +410,7 @@ fn a_real_local_minio() {
         path_style: true,
         gate: false,
         live_at_top: false,
+        public: None,
     };
     let s3 = S3::new(&h, &Secret::new(key), &Secret::new(secret)).expect("settings");
     let mut host = FilesHost::claim_store(s3, Layout::for_remote(false), "h1").expect("claim");

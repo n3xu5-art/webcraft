@@ -40,7 +40,7 @@ pub use handover::{HandoverError, MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, d
 
 pub use host::{
     HostError, HostRef, MAX_ACCOUNT_CHARS, MAX_HOST_ID_CHARS, MAX_HOST_PATH_CHARS, MAX_HOST_URL_CHARS, MAX_N3XU5_SITE, MAX_NAME_CHARS,
-    MAX_REMOTE_PATH_CHARS, MAX_WORKER_CHARS, host_ref_ok, site_host_ok,
+    MAX_REMOTE_PATH_CHARS, MAX_WORKER_CHARS, PUBLIC_ADDRESS_SENTENCE, host_ref_ok, public_address_ok, site_host_ok,
 };
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};

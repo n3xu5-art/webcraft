@@ -135,6 +135,7 @@ pub fn connect(store: &dyn TokenStore, connection: Connection) -> Result<HostRef
         id: secrets::new_host_id()?,
         account: connection.account.trim().to_owned(),
         worker: connection.worker.trim().to_owned(),
+        public: None,
     };
     webcraft_model::host_ref_ok(&host).map_err(|e| PublishError::new(e.to_string()))?;
     let token = Secret::new(connection.token.expose().trim());
@@ -464,6 +465,15 @@ impl Host for Cloudflare {
 
     fn addresses(&self) -> Addresses {
         Addresses { notes: Some(NOTES_PATH.to_owned()), uploads: Some(UPLOADS_PATH.to_owned()) }
+    }
+
+    /// The Worker's workers.dev address, which is all Cloudflare tells the token about: the account's workers.dev name is read and
+    /// checked, and the Worker's name is the host's own. A custom domain added in Cloudflare isn't known (it needs a zone permission
+    /// the token doesn't ask for), so the person can type it with "Use another address".
+    fn public_address(&mut self) -> Option<String> {
+        let sub = self.subdomain().ok()?;
+        let address = format!("https://{}.{sub}.workers.dev/", self.worker);
+        webcraft_model::public_address_ok(&address).then_some(address)
     }
 
     fn test(&mut self) -> Result<String, PublishError> {

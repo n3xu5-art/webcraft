@@ -96,7 +96,7 @@ fn type_in(harness: &mut Harness<'_, App>, label: &str, text: &str) {
 /// A folder host as Connect a host leaves it: the folder marked as this host's.
 fn folder_host(dir: &Path) -> HostRef {
     webcraft_publish::folder::Folder::claim(dir, "chairs").expect("claim the folder");
-    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false }
+    HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false, public: None }
 }
 
 /// The text of every node in the accessibility tree: labels, values and descriptions.
@@ -460,7 +460,7 @@ fn cloudflare_is_connected_with_a_token_that_is_never_shown_and_removed_on_cance
     let key = log.borrow().keychain.get(&secrets::handle(&host, secrets::READ_KEY)).expect("get").expect("there");
     assert!(!file.contains(key.expose()), "no read key in the site file");
     assert!(!tree_text(&harness).contains(stand_in::TOKEN) && !tree_text(&harness).contains(key.expose()));
-    harness.get_by_label("Published to Cloudflare, Worker chair-co");
+    harness.get_by_label_contains("Published to Cloudflare, Worker chair-co");
 
     // A draft, made live through its confirmation: the stand-in saw one deployment, at 100%.
     click(&mut harness, "Make a draft");
@@ -994,7 +994,7 @@ fn a_github_branch_is_connected_drafted_and_made_live_by_keyboard_with_the_token
     let host = harness.state().document().site().host.clone().expect("host");
     assert!(matches!(&host, HostRef::GitHub { owner, repo, branch, .. } if owner == "doug" && repo == "chair-co" && branch == "main"), "{host:?}");
     assert!(!harness.state().document().to_json().expect("json").contains(gitrepo::TOKEN), "no token in the site file");
-    harness.get_by_label("Published to GitHub, the repository doug/chair-co, branch main");
+    harness.get_by_label_contains("Published to GitHub, the repository doug/chair-co, branch main");
     // A draft: three commits on the branch, every one by WebCraft, the README untouched.
     click(&mut harness, "Make a draft");
     assert!(status(&harness).starts_with("Made draft 1. Its link:"), "{}", status(&harness));
@@ -1036,4 +1036,88 @@ fn a_netlify_site_that_cannot_be_reached_or_a_token_that_is_refused_is_a_sentenc
     assert_eq!(log.borrow().keychain.count(), 0, "a host that fails its test keeps nothing");
     press(&mut harness, Key::Escape);
     assert!(harness.state().document().site().host.is_none());
+}
+
+#[test]
+fn connecting_a_folder_takes_an_optional_public_address_and_refuses_one_with_a_login() {
+    let dir = scratch("public");
+    let (mut harness, _log) = open(None);
+    view_publish(&mut harness);
+    click(&mut harness, "Connect a host…");
+    type_in(&mut harness, "Folder", &dir.display().to_string());
+    // The field is there for a host that can't know, and says what it is for.
+    harness.get_by_label_contains("Where people see the site, so Status can check it");
+    click(&mut harness, "Test the connection");
+    type_in(&mut harness, "Public address (optional)", "https://user:pass@chairs.example.com/");
+    click(&mut harness, "Connect");
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Connect a host").is_some(), "a refused address keeps the dialog open");
+    harness.get_by_label_contains("The public address can't be used");
+    assert!(harness.state().document().site().host.is_none());
+    // Typing it again, properly: the test stands (the address changes nothing that was tested).
+    harness.get_by_role_and_label(Role::TextInput, "Public address (optional)").focus();
+    harness.run();
+    harness.event(egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    harness.event(egui::Event::Text("https://chairs.example.com/".to_owned()));
+    harness.run();
+    click(&mut harness, "Connect");
+    let host = harness.state().document().site().host.clone().expect("host");
+    assert_eq!(host.public(), Some("https://chairs.example.com/"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_host_details_edit_the_public_address_later() {
+    let dir = scratch("details");
+    let (mut harness, _log) = open(Some(folder_host(&dir)));
+    view_publish(&mut harness);
+    harness.get_by_label_contains("Published to the folder");
+    click(&mut harness, "Host details…");
+    harness.get_by_role_and_label(Role::Dialog, "Host details");
+    harness.get_by_label_contains("Where people see the site, so Status can check it");
+    // The keyboard is already in the field.
+    assert_eq!(focused_role(&harness), Some((Role::TextInput, "Public address (optional)".to_owned())));
+    harness.event(egui::Event::Text("chairs.example.com".to_owned()));
+    harness.run();
+    click(&mut harness, "Save address");
+    assert!(status(&harness).contains("public address can't be used"), "{}", status(&harness));
+    harness.get_by_role_and_label(Role::Dialog, "Host details");
+    assert_eq!(harness.state().document().site().host.as_ref().and_then(HostRef::public), None);
+    harness.get_by_role_and_label(Role::TextInput, "Public address (optional)").focus();
+    harness.run();
+    harness.event(egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+    harness.event(egui::Event::Text("https://chairs.example.com/".to_owned()));
+    harness.run();
+    press(&mut harness, Key::Enter);
+    harness.run_steps(2);
+    assert!(status(&harness).starts_with("Saved the public address."), "{}", status(&harness));
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Host details").is_none());
+    assert_eq!(harness.state().document().site().host.as_ref().and_then(HostRef::public), Some("https://chairs.example.com/"));
+    assert!(harness.state().is_edited());
+    harness.get_by_label_contains("Public address: https://chairs.example.com/");
+    // Escape leaves it as it was.
+    click(&mut harness, "Host details…");
+    press(&mut harness, Key::Escape);
+    assert!(harness.query_by_role_and_label(Role::Dialog, "Host details").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_host_that_reports_its_address_shows_it_and_leaves_it_alone_until_another_is_chosen() {
+    let github = HostRef::GitHub {
+        id: "g1".into(),
+        owner: "doug".into(),
+        repo: "site".into(),
+        branch: "main".into(),
+        folder: String::new(),
+        gate: false,
+        public: Some("https://doug.github.io/site/".into()),
+    };
+    let (mut harness, _log) = open(Some(github));
+    view_publish(&mut harness);
+    click(&mut harness, "Host details…");
+    harness.get_by_label("Public address: https://doug.github.io/site/");
+    assert!(harness.query_by_role_and_label(Role::TextInput, "Public address (optional)").is_none(), "not editable by default");
+    assert_eq!(focused_role(&harness), Some((Role::Button, "Use another address".to_owned())));
+    click(&mut harness, "Use another address");
+    harness.get_by_role_and_label(Role::TextInput, "Public address (optional)");
 }

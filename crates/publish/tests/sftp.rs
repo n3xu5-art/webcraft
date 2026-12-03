@@ -109,6 +109,7 @@ fn host(path: &str) -> HostRef {
         path: path.into(),
         gate: false,
         live_at_top: false,
+        public: None,
     }
 }
 
@@ -150,15 +151,88 @@ fn hostile_settings_never_start_a_program() {
             path: String::new(),
             gate: false,
             live_at_top: false,
+            public: None,
         },
-        HostRef::Sftp { id: "h1".into(), host: "a b".into(), user: "me".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "h;reboot".into(), user: "me".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "-x".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "a@b".into(), port: 22, path: String::new(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "me".into(), port: 0, path: String::new(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "me".into(), port: 22, path: "-bad".into(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "me".into(), port: 22, path: "a\nb".into(), gate: false, live_at_top: false },
-        HostRef::Sftp { id: "h1".into(), host: "host".into(), user: "me".into(), port: 22, path: "../up".into(), gate: false, live_at_top: false },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "a b".into(),
+            user: "me".into(),
+            port: 22,
+            path: String::new(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "h;reboot".into(),
+            user: "me".into(),
+            port: 22,
+            path: String::new(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "host".into(),
+            user: "-x".into(),
+            port: 22,
+            path: String::new(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "host".into(),
+            user: "a@b".into(),
+            port: 22,
+            path: String::new(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "host".into(),
+            user: "me".into(),
+            port: 0,
+            path: String::new(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "host".into(),
+            user: "me".into(),
+            port: 22,
+            path: "-bad".into(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "host".into(),
+            user: "me".into(),
+            port: 22,
+            path: "a\nb".into(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
+        HostRef::Sftp {
+            id: "h1".into(),
+            host: "host".into(),
+            user: "me".into(),
+            port: 22,
+            path: "../up".into(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        },
     ];
     for h in &bad {
         assert!(Sftp::new(h).is_err(), "{h:?}");
@@ -249,6 +323,7 @@ fn an_unknown_host_is_refused_with_the_line_to_run_in_a_terminal() {
         path: String::new(),
         gate: false,
         live_at_top: false,
+        public: None,
     };
     let mut sftp = fake.sftp(&default_port);
     let err = sftp.exists("a").expect_err("unknown host");
@@ -380,6 +455,7 @@ fn the_real_sftp_publishes_a_site_to_a_local_server() {
             path: remote.clone(),
             gate: false,
             live_at_top: top,
+            public: None,
         };
         Sftp::new(&h).expect("settings").with_local_server(server.clone().into_os_string())
     };

@@ -327,3 +327,13 @@ fn real_cloudflare_draft_and_versions() {
     eprintln!("draft {} at {}", draft.label, draft.url);
     eprintln!("{} versions", cf.versions().expect("versions").len());
 }
+
+#[test]
+fn the_workers_dev_address_is_the_public_address_and_a_hostile_subdomain_gives_none() {
+    let server = StandIn::start();
+    let (_store, _host, mut cf) = connected(&server);
+    let (_other_store, _other_host, mut other) = connected(&server);
+    assert_eq!(cf.public_address(), Some(format!("https://{WORKER}.sam.workers.dev/")));
+    server.state.lock().expect("lock").force = Some((200, "{\"success\":true,\"result\":{\"subdomain\":\"evil.example.com/x\"}}".to_owned()));
+    assert_eq!(other.public_address(), None);
+}

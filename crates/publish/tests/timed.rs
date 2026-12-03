@@ -178,6 +178,9 @@ fn a_folder_with_no_shared_word_never_touches_the_keychain() {
     let store = Tripwire::default();
     let Reply::Connected { host, .. } = connect(&dir, None, &store) else { panic!("connect") };
     assert!(matches!(host, HostRef::Folder { gate: false, .. }), "{host:?}");
+    // A host that only holds files can't know where people see the site: it has no public address until the person types one.
+    assert_eq!(host.public(), None);
+    assert_eq!(host.public_address(), None);
     // An empty word is no word.
     let other = scratch("empty-word");
     assert!(matches!(connect(&other, Some(""), &store), Reply::Connected { host: HostRef::Folder { gate: false, .. }, .. }));
@@ -238,7 +241,8 @@ fn a_locked_keychain_gives_the_sentence_where_it_is_needed() {
     // Connect with none does not.
     assert!(matches!(connect(&dir, None, &locked), Reply::Connected { .. }));
     // Cloudflare needs its token.
-    let cloudflare = HostRef::Cloudflare { id: "chairs".into(), account: "0123456789abcdef0123456789abcdef".into(), worker: "chair-co".into() };
+    let cloudflare =
+        HostRef::Cloudflare { id: "chairs".into(), account: "0123456789abcdef0123456789abcdef".into(), worker: "chair-co".into(), public: None };
     let Reply::Failed(e) = perform(Request::Versions { host: cloudflare }, &locked, None) else { panic!("cloudflare fails") };
     assert_eq!(e.sentence(), unanswered(1));
     let _ = std::fs::remove_dir_all(&dir);

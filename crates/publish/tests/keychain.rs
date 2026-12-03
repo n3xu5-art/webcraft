@@ -95,7 +95,7 @@ fn a_missing_or_refusing_keychain_is_said_plainly_and_nothing_is_kept() {
     assert!(e.contains("never writes one to a file"), "{e}");
     assert_eq!(missing.count(), 0);
 
-    let host = HostRef::Cloudflare { id: "abc".into(), account: "acc".into(), worker: "w".into() };
+    let host = HostRef::Cloudflare { id: "abc".into(), account: "acc".into(), worker: "w".into(), public: None };
     for request in [Request::Test { host: host.clone() }, Request::Versions { host: host.clone() }, Request::Disconnect { host: host.clone() }] {
         match perform(request, &missing, None) {
             Reply::Failed(e) => assert!(e.sentence().contains("no keychain"), "{e}"),
@@ -204,7 +204,7 @@ fn a_draft_is_built_with_the_hosts_addresses_and_the_kept_shared_word() {
     std::fs::create_dir_all(&dir).expect("mkdir");
     // A folder host has no notes address; its draft saves a notes file.
     let store = Memory::new();
-    let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: true, live_at_top: false };
+    let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: true, live_at_top: false, public: None };
     // Connect a host marks the folder as this host's; nothing is written to a folder without that.
     webcraft_publish::folder::Folder::claim(&dir, "chairs").expect("claim");
     secrets::put(&store, &host, secrets::GATE, &Secret::new("blue-door")).expect("put");

@@ -25,11 +25,11 @@ fn site(host: Option<HostRef>) -> Site {
 }
 
 fn folder() -> HostRef {
-    HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: false, live_at_top: false }
+    HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: false, live_at_top: false, public: None }
 }
 
 fn cloudflare() -> HostRef {
-    HostRef::Cloudflare { id: "chair-co-2".into(), account: "0123456789abcdef0123456789abcdef".into(), worker: "chair-co".into() }
+    HostRef::Cloudflare { id: "chair-co-2".into(), account: "0123456789abcdef0123456789abcdef".into(), worker: "chair-co".into(), public: None }
 }
 
 #[test]
@@ -55,15 +55,15 @@ fn the_file_holds_settings_and_no_secret_field() {
 #[test]
 fn settings_that_cannot_be_used_are_refused_with_a_sentence() {
     let bad = [
-        HostRef::Folder { id: String::new(), path: "/x".into(), gate: false, live_at_top: false },
-        HostRef::Folder { id: "Upper".into(), path: "/x".into(), gate: false, live_at_top: false },
-        HostRef::Folder { id: "a".into(), path: "  ".into(), gate: false, live_at_top: false },
-        HostRef::Folder { id: "a".into(), path: "/x\u{0}y".into(), gate: false, live_at_top: false },
-        HostRef::Cloudflare { id: "a".into(), account: "not an id".into(), worker: "w".into() },
-        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "-w".into() },
-        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "w-".into() },
-        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "W".into() },
-        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "w".repeat(64) },
+        HostRef::Folder { id: String::new(), path: "/x".into(), gate: false, live_at_top: false, public: None },
+        HostRef::Folder { id: "Upper".into(), path: "/x".into(), gate: false, live_at_top: false, public: None },
+        HostRef::Folder { id: "a".into(), path: "  ".into(), gate: false, live_at_top: false, public: None },
+        HostRef::Folder { id: "a".into(), path: "/x\u{0}y".into(), gate: false, live_at_top: false, public: None },
+        HostRef::Cloudflare { id: "a".into(), account: "not an id".into(), worker: "w".into(), public: None },
+        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "-w".into(), public: None },
+        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "w-".into(), public: None },
+        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "W".into(), public: None },
+        HostRef::Cloudflare { id: "a".into(), account: "abc".into(), worker: "w".repeat(64), public: None },
     ];
     for host in bad {
         let text = serde_json::to_string(&serde_json::json!({"format": "webcraft", "version": 1, "site": site(Some(host.clone()))})).unwrap();
@@ -83,7 +83,7 @@ fn a_folder_host_records_only_whether_a_shared_word_is_kept() {
     assert!(!gate);
     assert!(old.contains("\"provider\": \"folder\""), "{old}");
     // With a word kept, it is a flag and nothing more.
-    let kept = HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: true, live_at_top: false };
+    let kept = HostRef::Folder { id: "chair-co-1".into(), path: "/home/me/published".into(), gate: true, live_at_top: false, public: None };
     let text = to_json(&site(Some(kept.clone()))).unwrap();
     assert!(text.contains("\"gate\": true"), "{text}");
     assert_eq!(from_json(&text).unwrap().host, Some(kept));
@@ -100,11 +100,19 @@ fn sftp() -> HostRef {
         path: "www/site".into(),
         gate: false,
         live_at_top: false,
+        public: None,
     }
 }
 
 fn webdav() -> HostRef {
-    HostRef::WebDav { id: "h-2".into(), url: "https://dav.example.test/site".into(), user: "doug".into(), gate: false, live_at_top: true }
+    HostRef::WebDav {
+        id: "h-2".into(),
+        url: "https://dav.example.test/site".into(),
+        user: "doug".into(),
+        gate: false,
+        live_at_top: true,
+        public: None,
+    }
 }
 
 fn s3() -> HostRef {
@@ -117,6 +125,7 @@ fn s3() -> HostRef {
         path_style: true,
         gate: true,
         live_at_top: false,
+        public: None,
     }
 }
 
@@ -210,6 +219,7 @@ fn github() -> HostRef {
         branch: "main".into(),
         folder: "docs".into(),
         gate: false,
+        public: None,
     }
 }
 
@@ -222,11 +232,12 @@ fn forgejo() -> HostRef {
         branch: "pages".into(),
         folder: String::new(),
         gate: true,
+        public: None,
     }
 }
 
 fn netlify() -> HostRef {
-    HostRef::Netlify { id: "g-3".into(), site: "chair-co.netlify.app".into(), gate: false }
+    HostRef::Netlify { id: "g-3".into(), site: "chair-co.netlify.app".into(), gate: false, public: None }
 }
 
 #[test]
@@ -260,7 +271,7 @@ fn an_older_file_and_a_git_host_without_a_folder_open() {
 }
 
 fn folder_host() -> HostRef {
-    HostRef::Folder { id: "a".into(), path: "/x".into(), gate: false, live_at_top: false }
+    HostRef::Folder { id: "a".into(), path: "/x".into(), gate: false, live_at_top: false, public: None }
 }
 
 #[test]
@@ -316,7 +327,7 @@ fn hostile_git_and_netlify_settings_are_refused_on_file_open() {
         bad.push(h);
     }
     for site in ["", "-x", ".x", "a b", "a/b", "a\nb", "a?b", &"a".repeat(254)] {
-        bad.push(HostRef::Netlify { id: "n".into(), site: site.into(), gate: false });
+        bad.push(HostRef::Netlify { id: "n".into(), site: site.into(), gate: false, public: None });
     }
     for host in &bad {
         assert!(webcraft_model::host_ref_ok(host).is_err(), "{host:?}");
@@ -335,7 +346,14 @@ fn hostile_git_and_netlify_settings_are_refused_on_file_open() {
 // ---- WC-16g: n3xu5 member sites ----
 
 fn n3xu5() -> HostRef {
-    HostRef::N3xu5 { id: "g-4".into(), issuer: "https://sso.n3xu5.art".into(), api: "https://n3xu5.art".into(), site: 12, name: "Chair Co".into() }
+    HostRef::N3xu5 {
+        id: "g-4".into(),
+        issuer: "https://sso.n3xu5.art".into(),
+        api: "https://n3xu5.art".into(),
+        site: 12,
+        name: "Chair Co".into(),
+        public: None,
+    }
 }
 
 #[test]
@@ -368,6 +386,7 @@ fn n3xu5_addresses_are_origins_https_except_this_computer_and_dot_test_and_the_s
         api: api.into(),
         site,
         name: name.into(),
+        public: None,
     };
     for (issuer, api) in [
         ("https://sso.n3xu5.art", "https://n3xu5.art"),
@@ -409,4 +428,99 @@ fn n3xu5_addresses_are_origins_https_except_this_computer_and_dot_test_and_the_s
         value["site"]["host"] = serde_json::to_value(host).unwrap();
         assert!(from_json(&value.to_string()).is_err(), "{host:?}");
     }
+}
+
+fn with_public(mut host: HostRef, address: &str) -> HostRef {
+    host.set_public(Some(address.to_owned()));
+    host
+}
+
+#[test]
+fn a_public_address_round_trips_and_an_older_file_without_one_opens_unchanged() {
+    for host in [with_public(folder(), "https://chairs.example.com/"), with_public(cloudflare(), "http://localhost:8080/site/")] {
+        let text = to_json(&site(Some(host.clone()))).unwrap();
+        assert!(text.contains("\"public\""), "{text}");
+        assert_eq!(from_json(&text).unwrap().host, Some(host));
+    }
+    // No address: nothing is written, so the file is what it was before and still opens, at the same version.
+    let text = to_json(&site(Some(folder()))).unwrap();
+    assert!(!text.contains("public"), "{text}");
+    let before = r#"{"provider":"folder","id":"chair-co-1","path":"/home/me/published"}"#;
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["site"]["host"] = serde_json::from_str(before).unwrap();
+    let opened = from_json(&value.to_string()).unwrap();
+    assert_eq!(opened.host, Some(folder()));
+    assert_eq!(opened.host.as_ref().and_then(HostRef::public), None);
+}
+
+#[test]
+fn a_public_address_is_http_or_https_with_no_login_in_it() {
+    for good in [
+        "https://chairs.example.com",
+        "https://chairs.example.com/",
+        "https://doug.github.io/site/",
+        "http://chairs.example.com:8080/a/b",
+        "http://127.0.0.1:3000/",
+        "http://[::1]:3000/",
+    ] {
+        assert!(webcraft_model::public_address_ok(good), "{good}");
+        assert!(webcraft_model::host_ref_ok(&with_public(folder(), good)).is_ok(), "{good}");
+    }
+    for bad in [
+        "",
+        "chairs.example.com",
+        "ftp://chairs.example.com/",
+        "javascript:alert(1)",
+        "https://",
+        "https:///path",
+        "https://user:pass@chairs.example.com/",
+        "https://user@chairs.example.com/",
+        "https://chairs.example.com/ x",
+        "https://chairs.example.com/?a=b",
+        "https://chairs.example.com/#top",
+        "https://chairs.example.com\\x",
+        "https://chairs.example.com:port/",
+        "https://chairs.example.com/\nx",
+        "https://-bad.example.com/",
+    ] {
+        assert!(!webcraft_model::public_address_ok(bad), "{bad:?}");
+        assert!(webcraft_model::host_ref_ok(&with_public(folder(), bad)).is_err(), "{bad:?}");
+    }
+    let long = format!("https://example.com/{}", "a".repeat(2100));
+    assert!(!webcraft_model::public_address_ok(&long));
+}
+
+#[test]
+fn a_pages_branch_has_an_address_from_its_settings_and_a_stored_one_wins() {
+    let github = |repo: &str| HostRef::GitHub {
+        id: "g1".into(),
+        owner: "doug".into(),
+        repo: repo.into(),
+        branch: "main".into(),
+        folder: String::new(),
+        gate: false,
+        public: None,
+    };
+    assert_eq!(github("site").public_address().as_deref(), Some("https://doug.github.io/site/"));
+    assert_eq!(github("doug.github.io").public_address().as_deref(), Some("https://doug.github.io/"));
+    // A site file made before addresses were kept still has its GitHub Pages address.
+    assert_eq!(github("site").public(), None);
+    assert_eq!(with_public(github("site"), "https://chairs.example.com/").public_address().as_deref(), Some("https://chairs.example.com/"));
+    let codeberg = |repo: &str, branch: &str, base: &str| HostRef::Forgejo {
+        id: "f1".into(),
+        base: base.into(),
+        owner: "Doug".into(),
+        repo: repo.into(),
+        branch: branch.into(),
+        folder: String::new(),
+        gate: false,
+        public: None,
+    };
+    assert_eq!(codeberg("pages", "main", "https://codeberg.org").derived_public().as_deref(), Some("https://doug.codeberg.page/"));
+    assert_eq!(codeberg("site", "pages", "https://codeberg.org/").derived_public().as_deref(), Some("https://doug.codeberg.page/site/"));
+    assert_eq!(codeberg("site", "main", "https://codeberg.org").derived_public(), None);
+    assert_eq!(codeberg("site", "pages", "https://git.example.com").derived_public(), None);
+    // The others can't say from their settings.
+    assert_eq!(folder().public_address(), None);
+    assert_eq!(cloudflare().public_address(), None);
 }

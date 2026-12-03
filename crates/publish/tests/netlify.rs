@@ -64,9 +64,11 @@ fn netlify_handler(site: Shared) -> impl Fn(&Req) -> Resp + Send + Sync + 'stati
         let mut s = site.lock().expect("lock");
         let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
         match (req.method.as_str(), parts.as_slice()) {
-            ("GET", ["sites", id]) if *id == "chair-co.netlify.app" || *id == SITE_ID => {
-                json_resp(200, &json!({"id": SITE_ID, "name": "chair-co", "published_deploy": s.published.as_ref().map(|p| json!({"id": p}))}))
-            }
+            ("GET", ["sites", id]) if *id == "chair-co.netlify.app" || *id == SITE_ID => json_resp(
+                200,
+                &json!({"id": SITE_ID, "name": "chair-co", "ssl_url": "https://chair-co.netlify.app", "url": "http://chair-co.netlify.app",
+                        "published_deploy": s.published.as_ref().map(|p| json!({"id": p}))}),
+            ),
             ("GET", ["sites", SITE_ID, "deploys"]) => {
                 let list: Vec<Value> = s.deploys.iter().rev().map(|(id, d)| deploy_json(id, d, &s)).collect();
                 json_resp(200, &Value::Array(list))
@@ -154,7 +156,7 @@ fn decode(text: &str) -> String {
 }
 
 fn host_ref() -> HostRef {
-    HostRef::Netlify { id: "h1".into(), site: "chair-co".into(), gate: false }
+    HostRef::Netlify { id: "h1".into(), site: "chair-co".into(), gate: false, public: None }
 }
 
 fn host(server: &Server) -> Netlify {
@@ -380,8 +382,10 @@ fn files_netlify_cannot_take_and_hostile_answers_are_refused_before_or_after() {
     let redirecting = serve(move |_| Resp { status: 307, headers: vec![("Location".into(), target.clone())], body: Vec::new() });
     assert!(host(&redirecting).test().is_err());
     assert!(other.seen().is_empty());
-    let hosts =
-        [HostRef::Netlify { id: "h".into(), site: "a b".into(), gate: false }, HostRef::Netlify { id: "h".into(), site: "-x".into(), gate: false }];
+    let hosts = [
+        HostRef::Netlify { id: "h".into(), site: "a b".into(), gate: false, public: None },
+        HostRef::Netlify { id: "h".into(), site: "-x".into(), gate: false, public: None },
+    ];
     for h in hosts {
         assert!(netlify::open(&h, Secret::new(TOKEN), None).is_err());
     }
@@ -397,9 +401,35 @@ fn a_real_throwaway_site() {
         eprintln!("skipped: WEBCRAFT_TEST_NETLIFY_SITE and WEBCRAFT_TEST_NETLIFY_TOKEN are not set");
         return;
     };
-    let mut netlify = netlify::open(&HostRef::Netlify { id: "h1".into(), site, gate: false }, Secret::new(token), None).expect("settings");
+    let mut netlify =
+        netlify::open(&HostRef::Netlify { id: "h1".into(), site, gate: false, public: None }, Secret::new(token), None).expect("settings");
     netlify.test().expect("test");
     let one = netlify.draft(&build("one")).expect("draft");
     netlify.promote(&one.id).expect("promote");
     assert!(netlify.versions().expect("versions").iter().any(|v| v.live));
+}
+
+#[test]
+fn the_site_url_netlify_reports_is_the_public_address_and_connecting_keeps_it() {
+    let (_site, server) = pair();
+    // The address comes from the site record the deploy API already returns: the secure one first.
+    assert_eq!(host(&server).public_address().as_deref(), Some("https://chair-co.netlify.app"));
+    let setup = webcraft_publish::Setup::Netlify { site: "chair-co".into(), token: Secret::new(TOKEN), gate: None };
+    let store = webcraft_publish::Memory::default();
+    let reply =
+        webcraft_publish::perform(webcraft_publish::Request::Connect { setup }, &store, Some(Endpoints::stand_in(&server.base).expect("stand-in")));
+    let webcraft_publish::Reply::Connected { host, .. } = reply else { panic!("connected") };
+    assert_eq!(host.public(), Some("https://chair-co.netlify.app"));
+    assert!(webcraft_model::host_ref_ok(&host).is_ok());
+}
+
+#[test]
+fn an_address_netlify_reports_that_carries_a_login_is_not_used() {
+    let server = serve(|req: &Req| {
+        if req.header("authorization") != Some(format!("Bearer {TOKEN}").as_str()) {
+            return json_resp(401, &json!({"message": "Access Denied"}));
+        }
+        json_resp(200, &json!({"id": SITE_ID, "name": "chair-co", "ssl_url": "https://user:pass@evil.example/", "url": "javascript:alert(1)"}))
+    });
+    assert_eq!(host(&server).public_address(), None);
 }

@@ -34,13 +34,28 @@ impl TokenStore for Counting {
 }
 
 fn sftp(gate: bool) -> HostRef {
-    HostRef::Sftp { id: "h1".into(), host: "localhost".into(), user: "me".into(), port: 1, path: String::new(), gate, live_at_top: false }
+    HostRef::Sftp {
+        id: "h1".into(),
+        host: "localhost".into(),
+        user: "me".into(),
+        port: 1,
+        path: String::new(),
+        gate,
+        live_at_top: false,
+        public: None,
+    }
 }
 
 #[test]
 fn each_kind_keeps_only_the_secrets_it_has() {
-    let dav =
-        |user: &str| HostRef::WebDav { id: "h2".into(), url: "https://d.example.test/x".into(), user: user.into(), gate: false, live_at_top: false };
+    let dav = |user: &str| HostRef::WebDav {
+        id: "h2".into(),
+        url: "https://d.example.test/x".into(),
+        user: user.into(),
+        gate: false,
+        live_at_top: false,
+        public: None,
+    };
     let s3 = HostRef::S3 {
         id: "h3".into(),
         endpoint: "https://s3.example.test".into(),
@@ -50,6 +65,7 @@ fn each_kind_keeps_only_the_secrets_it_has() {
         path_style: false,
         gate: true,
         live_at_top: false,
+        public: None,
     };
     assert!(secrets::kept(&sftp(false)).is_empty(), "SSH keys are the person's own: WebCraft holds none");
     assert_eq!(secrets::kept(&sftp(true)), ["gate"]);

@@ -203,7 +203,7 @@ fn theme() -> impl Strategy<Value = Theme> {
 fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
     prop_oneof![
         ("[a-z0-9-]{1,64}", "[a-zA-Z0-9/._ -]{1,80}", any::<bool>(), any::<bool>())
-            .prop_map(|(id, path, gate, live_at_top)| webcraft_model::HostRef::Folder { id, path, gate, live_at_top }),
+            .prop_map(|(id, path, gate, live_at_top)| webcraft_model::HostRef::Folder { id, path, gate, live_at_top, public: None }),
         (
             "[a-z0-9-]{1,64}",
             "[a-z0-9][a-z0-9.-]{0,40}",
@@ -220,10 +220,11 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
                 port,
                 path,
                 gate,
-                live_at_top
+                live_at_top,
+                public: None
             }),
         ("[a-z0-9-]{1,64}", "https://[a-z0-9.]{1,30}/[a-z0-9/]{0,20}", "[a-z0-9._-]{0,20}", any::<bool>(), any::<bool>())
-            .prop_map(|(id, url, user, gate, live_at_top)| webcraft_model::HostRef::WebDav { id, url, user, gate, live_at_top }),
+            .prop_map(|(id, url, user, gate, live_at_top)| webcraft_model::HostRef::WebDav { id, url, user, gate, live_at_top, public: None }),
         (
             "[a-z0-9-]{1,64}",
             "https://[a-z0-9.]{1,30}",
@@ -243,9 +244,10 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
                 path_style,
                 gate,
                 live_at_top,
+                public: None,
             }),
         ("[a-z0-9-]{1,64}", "[a-f0-9]{32}", "[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?")
-            .prop_map(|(id, account, worker)| webcraft_model::HostRef::Cloudflare { id, account, worker }),
+            .prop_map(|(id, account, worker)| webcraft_model::HostRef::Cloudflare { id, account, worker, public: None }),
         (
             "[a-z0-9-]{1,64}",
             "[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?",
@@ -261,6 +263,7 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
                 branch,
                 folder: folder.trim_matches('/').to_owned(),
                 gate,
+                public: None,
             }),
         (
             "[a-z0-9-]{1,64}",
@@ -278,11 +281,13 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
                 branch,
                 folder: String::new(),
                 gate,
+                public: None,
             }),
         ("[a-z0-9-]{1,64}", "[a-z0-9][a-z0-9.-]{0,40}", any::<bool>()).prop_map(|(id, site, gate)| webcraft_model::HostRef::Netlify {
             id,
             site,
-            gate
+            gate,
+            public: None
         }),
         ("[a-z0-9-]{1,64}", 1u64..100_000, "[a-z0-9 ]{0,20}").prop_map(|(id, site, name)| webcraft_model::HostRef::N3xu5 {
             id,
@@ -290,6 +295,7 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
             api: "https://n3xu5.art".to_owned(),
             site,
             name,
+            public: None,
         }),
     ]
 }

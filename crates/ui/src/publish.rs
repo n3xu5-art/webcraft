@@ -121,6 +121,9 @@ pub(crate) struct ConnectDialog {
     n3xu5_api: String,
     /// The live site is at the top of the folder (or prefix), with WebCraft's other parts under `_webcraft/`.
     live_at_top: bool,
+    /// The public address as typed (WC-22b2), and whether the person chose "Use another address" over the one the host reported.
+    public: String,
+    public_other: bool,
     /// The first control has not had the keyboard yet.
     fresh: bool,
     /// The host that passed the test and is waiting to be kept (its secrets are in the keychain already).
@@ -222,6 +225,42 @@ pub(crate) struct PublishState {
     /// Which view of the area shows, and the Status tab's check.
     tab: status::Tab,
     status: status::StatusState,
+    /// The host details dialog (WC-22b2), while it is open.
+    details: Option<DetailsDialog>,
+}
+
+/// The host details' public-address field: which host it is for, the text, whether the person chose "Use another address" for a host
+/// that reported its own, whether the keyboard still has to be moved in, and why the last save was refused.
+struct DetailsDialog {
+    host: String,
+    text: String,
+    other: bool,
+    fresh: bool,
+    error: Option<String>,
+}
+
+/// Whether the provider reports where people see the site (so the person isn't asked): a git host's pages address is worked out from
+/// its settings, Netlify, n3xu5 and Cloudflare say when they are connected. A folder, SFTP, WebDAV or S3 host can't know.
+fn provider_knows(kind: Kind) -> bool {
+    matches!(kind, Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5 | Kind::Cloudflare)
+}
+
+fn host_knows(host: &HostRef) -> bool {
+    matches!(host, HostRef::GitHub { .. } | HostRef::Forgejo { .. } | HostRef::Netlify { .. } | HostRef::N3xu5 { .. } | HostRef::Cloudflare { .. })
+}
+
+/// What a public address field holds, made into an address to keep: empty is none, anything else must pass the model's check.
+fn typed_public(text: &str) -> Result<Option<String>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        Ok(None)
+    } else if webcraft_model::public_address_ok(text) {
+        Ok(Some(text.to_owned()))
+    } else {
+        let mut why = tr("The public address can't be used: ").to_owned();
+        why.push_str(webcraft_model::PUBLIC_ADDRESS_SENTENCE);
+        Err(why)
+    }
 }
 
 /// Overwrites a typed secret's bytes in place, then empties it. Best effort: a `String` that grew may have left older copies.
@@ -302,7 +341,7 @@ impl App {
 
     /// Whether a Publish dialog is open.
     pub(crate) fn publish_dialog_open(&self) -> bool {
-        self.publish.connect.is_some() || self.publish.confirm.is_some()
+        self.publish.connect.is_some() || self.publish.confirm.is_some() || self.publish.details.is_some()
     }
 
     fn running(&self, wanted: fn(&Job) -> bool) -> bool {
@@ -729,8 +768,13 @@ impl App {
         ScrollArea::vertical().id_salt("webcraft-publish-scroll").auto_shrink([false, true]).show(ui, |ui| {
             // Left-aligned and not justified: a long path that can't wrap would otherwise be spread out letter by letter.
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.add(egui::Label::new(format!("{} {}", tr("Published to"), describe(&host))).wrap_mode(egui::TextWrapMode::Wrap));
+                let mut line = format!("{} {}", tr("Published to"), describe(&host));
+                if let Some(address) = host.public_address() {
+                    line = format!("{} {} {}", line, tr("Public address:"), address);
+                }
+                ui.add(egui::Label::new(line).wrap_mode(egui::TextWrapMode::Wrap));
             });
+
             ui.horizontal_wrapped(|ui| {
                 if can.draft && ui.add_enabled(!busy, Button::new(tr("Make a draft"))).clicked() {
                     self.make_draft();
@@ -743,6 +787,9 @@ impl App {
                 }
                 if matches!(host, HostRef::N3xu5 { .. }) && ui.add_enabled(!busy, Button::new(tr("Sign in to n3xu5 again"))).clicked() {
                     self.publish_start(Request::SignIn { host: host.clone() }, Job::SignIn, tr("Signing in to n3xu5: finish in your browser…"));
+                }
+                if ui.add_enabled(!busy, Button::new(tr("Host details…"))).clicked() {
+                    self.open_host_details(&host);
                 }
                 if ui.add_enabled(!busy, Button::new(tr("Disconnect"))).clicked() {
                     self.publish.confirm = Some(Confirm { what: What::Disconnect, fresh: true, by_claude: false });
@@ -775,6 +822,114 @@ impl App {
                 ));
             }
         });
+    }
+
+    /// Opens the host details (WC-22b2), where the public address is edited.
+    fn open_host_details(&mut self, host: &HostRef) {
+        self.publish.details = Some(DetailsDialog {
+            host: host.id().to_owned(),
+            text: host.public().unwrap_or_default().to_owned(),
+            other: false,
+            fresh: true,
+            error: None,
+        });
+    }
+
+    /// The host details: the public address, shown, and editable. A provider that reports its own address keeps it until the person
+    /// chooses "Use another address".
+    fn details_modal(&mut self, ctx: &Context) {
+        let Some(mut dialog) = self.publish.details.take() else { return };
+        let Some(host) = self.doc.site().host.clone().filter(|h| h.id() == dialog.host) else {
+            return;
+        };
+        #[derive(PartialEq)]
+        enum Move {
+            Stay,
+            Cancel,
+            Save,
+        }
+        let mut mv = Move::Stay;
+        let current = host.public_address();
+        let known = host_knows(&host) && current.is_some() && !dialog.other;
+        let mut fresh = std::mem::take(&mut dialog.fresh);
+        egui::Modal::new(Id::unique("webcraft-publish-details")).show(ctx, |ui| {
+            let name = tr("Host details");
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(Role::Dialog);
+                node.set_modal();
+                node.set_label(name);
+            });
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                mv = Move::Cancel;
+            }
+            ui.heading(name);
+            ui.add(egui::Label::new(format!("{} {}", tr("Published to"), describe(&host))).wrap_mode(egui::TextWrapMode::Wrap));
+            if known {
+                ui.add(
+                    egui::Label::new(format!("{} {}", tr("Public address:"), current.clone().unwrap_or_default()))
+                        .wrap_mode(egui::TextWrapMode::Wrap),
+                );
+                ui.label(tr("WebCraft filled this in from the host. Where people see the site, so Status can check it."));
+                let other = ui.button(tr("Use another address"));
+                if std::mem::take(&mut fresh) {
+                    other.request_focus();
+                }
+                if other.clicked() {
+                    dialog.other = true;
+                    dialog.fresh = true;
+                    dialog.text = host.public().map(str::to_owned).or(current.clone()).unwrap_or_default();
+                }
+            } else {
+                let label = ui.label(tr("Public address (optional)"));
+                let field = ui.add(TextEdit::singleline(&mut dialog.text).desired_width(360.0)).labelled_by(label.id);
+                if std::mem::take(&mut fresh) {
+                    field.request_focus();
+                }
+                if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    mv = Move::Save;
+                }
+                ui.label(tr("Where people see the site, so Status can check it. WebCraft can't tell where this host shows it."));
+            }
+            if let Some(why) = &dialog.error {
+                ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if !known && ui.button(tr("Save address")).clicked() {
+                    mv = Move::Save;
+                }
+                if ui.button(if known { tr("Close") } else { tr("Cancel") }).clicked() {
+                    mv = Move::Cancel;
+                }
+            });
+        });
+        match mv {
+            Move::Stay => self.publish.details = Some(dialog),
+            Move::Cancel => {
+                self.pending_focus = Some(crate::regions::Region::Publish);
+            }
+            Move::Save => match typed_public(&dialog.text) {
+                Err(why) => {
+                    dialog.error = Some(why.clone());
+                    self.status = why;
+                    self.publish.details = Some(dialog);
+                }
+                Ok(address) => {
+                    let mut changed = host.clone();
+                    changed.set_public(address);
+                    match self.doc.set_host(Some(changed)) {
+                        Ok(()) => {
+                            self.status = tr("Saved the public address. Save the site to keep it.").to_owned();
+                            self.pending_focus = Some(crate::regions::Region::Publish);
+                        }
+                        Err(why) => {
+                            dialog.error = Some(why.to_string());
+                            self.publish.details = Some(dialog);
+                        }
+                    }
+                }
+            },
+        }
     }
 
     fn publish_notes(&mut self, host: &HostRef) {
@@ -878,6 +1033,8 @@ impl App {
             n3xu5_issuer: N3XU5_ISSUER.to_owned(),
             n3xu5_api: N3XU5_API.to_owned(),
             live_at_top: false,
+            public: String::new(),
+            public_other: false,
             fresh: true,
             tested: None,
             result: None,
@@ -888,6 +1045,7 @@ impl App {
     /// The Connect dialog, and the confirmation, while they are open.
     pub(crate) fn publish_modals(&mut self, ctx: &Context) {
         self.connect_modal(ctx);
+        self.details_modal(ctx);
         self.confirm_modal(ctx);
     }
 
@@ -1070,6 +1228,20 @@ impl App {
                     }
                 }
             }
+            let reported = dialog.tested.as_ref().and_then(|h| h.public().map(str::to_owned));
+            if provider_knows(dialog.kind) && reported.is_none() && dialog.tested.is_none() {
+                ui.label(tr("Public address: WebCraft fills this in when you test the connection, so Status can check the site."));
+            } else if let Some(address) = reported.as_ref().filter(|_| provider_knows(dialog.kind)) {
+                ui.add(egui::Label::new(format!("{} {}", tr("Public address:"), address)).wrap_mode(egui::TextWrapMode::Wrap));
+                if ui.checkbox(&mut dialog.public_other, tr("Use another address")).changed() && dialog.public_other && dialog.public.is_empty() {
+                    dialog.public = address.clone();
+                }
+            }
+            if !provider_knows(dialog.kind) || reported.is_none() && dialog.tested.is_some() || dialog.public_other {
+                // Typing here changes nothing that was tested, so the test stands.
+                labelled(ui, tr("Public address (optional)"), &mut dialog.public, 360.0, None);
+                ui.label(tr("Where people see the site, so Status can check it. WebCraft can't tell where this host shows it."));
+            }
             if !matches!(dialog.kind, Kind::Cloudflare | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5) {
                 edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).changed();
                 let noun = match dialog.kind {
@@ -1193,10 +1365,23 @@ impl App {
                 }
             }
             Move::Keep => {
-                let Some(host) = dialog.tested.take() else {
+                let Some(mut host) = dialog.tested.take() else {
                     self.publish.connect = Some(dialog);
                     return;
                 };
+                // A typed address is used when the provider can't say, or the person chose to use another one.
+                if !provider_knows(dialog.kind) || host.public().is_none() || dialog.public_other {
+                    match typed_public(&dialog.public) {
+                        Ok(Some(address)) => host.set_public(Some(address)),
+                        Ok(None) => {}
+                        Err(why) => {
+                            dialog.tested = Some(host);
+                            dialog.result = Some((false, why));
+                            self.publish.connect = Some(dialog);
+                            return;
+                        }
+                    }
+                }
                 self.finish_connect(ctx, dialog, token_id, host);
             }
             Move::Cancel => {

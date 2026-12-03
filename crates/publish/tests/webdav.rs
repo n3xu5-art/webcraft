@@ -127,7 +127,7 @@ fn dav_server(root: &str, state: Arc<Mutex<Dav>>) -> Server {
 }
 
 fn host(server: &Server, path: &str, top: bool) -> HostRef {
-    HostRef::WebDav { id: "h1".into(), url: format!("{}{path}", server.base), user: USER.into(), gate: false, live_at_top: top }
+    HostRef::WebDav { id: "h1".into(), url: format!("{}{path}", server.base), user: USER.into(), gate: false, live_at_top: top, public: None }
 }
 
 fn store(server: &Server, path: &str) -> WebDav {
@@ -289,7 +289,14 @@ fn failures_are_sentences_and_never_hold_the_password() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         l.local_addr().expect("addr").port()
     };
-    let gone = HostRef::WebDav { id: "h1".into(), url: format!("http://127.0.0.1:{closed}/dav"), user: USER.into(), gate: false, live_at_top: false };
+    let gone = HostRef::WebDav {
+        id: "h1".into(),
+        url: format!("http://127.0.0.1:{closed}/dav"),
+        user: USER.into(),
+        gate: false,
+        live_at_top: false,
+        public: None,
+    };
     let err = WebDav::new(&gone, Some(Secret::new(PASSWORD))).expect("settings").get("a").expect_err("refused");
     assert!(err.sentence().starts_with("Couldn't reach the server while reading a file: "), "{err}");
     assert!(!err.sentence().contains(PASSWORD), "{err}");
@@ -305,7 +312,14 @@ fn failures_are_sentences_and_never_hold_the_password() {
 #[test]
 fn only_https_may_carry_a_password() {
     let ok = |url: &str| {
-        webcraft_model::host_ref_ok(&HostRef::WebDav { id: "h1".into(), url: url.into(), user: "u".into(), gate: false, live_at_top: false })
+        webcraft_model::host_ref_ok(&HostRef::WebDav {
+            id: "h1".into(),
+            url: url.into(),
+            user: "u".into(),
+            gate: false,
+            live_at_top: false,
+            public: None,
+        })
     };
     assert!(ok("https://dav.example.test/site").is_ok());
     assert!(ok("http://127.0.0.1:8080/site").is_ok(), "this computer is fine over http");
@@ -349,7 +363,7 @@ fn a_real_local_webdav_server() {
     assert!(local.iter().any(|p| url.starts_with(p)), "this check only talks to this computer");
     let user = std::env::var("WEBCRAFT_TEST_WEBDAV_USER").unwrap_or_default();
     let password = std::env::var("WEBCRAFT_TEST_WEBDAV_PASSWORD").ok().filter(|p| !p.is_empty()).map(Secret::new);
-    let h = HostRef::WebDav { id: "h1".into(), url, user, gate: false, live_at_top: false };
+    let h = HostRef::WebDav { id: "h1".into(), url, user, gate: false, live_at_top: false, public: None };
     let dav = WebDav::new(&h, password).expect("settings");
     let mut host = FilesHost::claim_store(dav, Layout::for_remote(false), "h1").expect("claim");
     assert!(host.test().expect("test").contains("can be used"));

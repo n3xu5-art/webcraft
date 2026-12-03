@@ -309,14 +309,14 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                 "description": "Where the site is published, with the settings that are not secret. Never a credential: those are in the keychain.",
                 "oneOf": [
                     obj(
-                        json!({"provider": {"const": "folder"}, "id": host_id(), "path": string("The folder, 1 to 4096 characters with no control characters."), "gate": boolean("Whether a shared word for the draft is kept in the keychain (never the word itself). Left out or false: none is kept."), "liveAtTop": boolean("The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.")}),
+                        json!({"provider": {"const": "folder"}, "id": host_id(), "public": public_address(), "path": string("The folder, 1 to 4096 characters with no control characters."), "gate": boolean("Whether a shared word for the draft is kept in the keychain (never the word itself). Left out or false: none is kept."), "liveAtTop": boolean("The live site is at the folder itself and WebCraft's other parts are under _webcraft/. Left out or false: the live site is in live/.")}),
                         &["provider", "id", "path"],
                         "A folder (any host that syncs a folder).",
                     ),
                     obj(
                         json!({
                             "provider": {"const": "sftp"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "host": string("The server's name or address: letters, digits, . - _ and :, at most 253, not starting with -."),
                             "user": string("The user name: letters, digits, . - and _, not starting with -."),
                             "port": json!({"type": "integer", "minimum": 1, "maximum": 65535, "description": "The SSH port. Left out: 22."}),
@@ -330,7 +330,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "webdav"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "url": string("The folder's address: https://, or http:// only to this computer. No user name, spaces, ? or #."),
                             "user": string("The user name for Basic authentication; the password is in the keychain. Left out or empty: none."),
                             "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept."),
@@ -342,7 +342,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "s3"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "endpoint": string("The service's address, such as https://s3.example.com, with no folder after it."),
                             "region": string("1 to 64 characters of a-z, 0-9 and -."),
                             "bucket": string("3 to 63 characters of a-z, 0-9, - and ., not starting or ending with - or .."),
@@ -357,7 +357,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "github"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "owner": string("The account or organisation that owns the repository: letters, digits and -, at most 39, not starting or ending with -."),
                             "repo": string("The repository's name: 1 to 100 characters of letters, digits, - . and _."),
                             "branch": string("The branch GitHub Pages serves, as git names it: no .., no spaces or control characters, not starting with -."),
@@ -370,7 +370,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "forgejo"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "base": string("The server's address, such as https://codeberg.org: https://, or http:// only to this computer. No user name, spaces, ? or #."),
                             "owner": string("The user or organisation that owns the repository: letters, digits, - . and _, at most 100."),
                             "repo": string("The repository's name: 1 to 100 characters of letters, digits, - . and _."),
@@ -384,7 +384,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "netlify"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "site": string("The Netlify site's id or name: letters, digits, - and ., at most 253, not starting with - or .."),
                             "gate": boolean("Whether a shared word for the draft is kept in the keychain. Left out or false: none is kept.")
                         }),
@@ -394,7 +394,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "n3xu5"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "issuer": string("The n3xu5 sign-in address, such as https://sso.n3xu5.art: an origin, https:// (http:// only for 127.0.0.1, [::1] and names ending .test or .localhost), with no path, user name, spaces, ? or #."),
                             "api": string("The n3xu5 co-op's address, such as https://n3xu5.art: an origin, with the same rules as issuer."),
                             "site": {"type": "integer", "minimum": 1, "maximum": 9_007_199_254_740_991u64, "description": "n3xu5's number for the site."},
@@ -406,7 +406,7 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
                     obj(
                         json!({
                             "provider": {"const": "cloudflare"},
-                            "id": host_id(),
+                            "id": host_id(), "public": public_address(),
                             "account": string("The Cloudflare account id: letters and digits, at most 64."),
                             "worker": string("The Worker's name: 1 to 63 characters of a-z, 0-9 and -, not starting or ending with -.")
                         }),
@@ -442,6 +442,11 @@ pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
 /// The id of a host: names its keychain entries.
 fn host_id() -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]{1,64}$", "description": "1 to 64 characters of a-z, 0-9 and -, made when the host is connected."})
+}
+
+/// A host's public address (WC-22b2): where people see the live site.
+fn public_address() -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^https?://[^@?#\\s\\\\]+$", "description": "Where people see the live site, so the Status tab can check it: https:// or http://, with no user name, password, spaces, ? or #. Left out: not known (a GitHub Pages branch's address is worked out from its settings)."})
 }
 
 /// The id of a review mark: unique on its page.
