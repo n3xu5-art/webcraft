@@ -74,6 +74,10 @@ fn every_backend_command_matches_the_command_schema_and_reads() {
         json!({"command": "setField", "collection": "notes", "field": {"name": "body", "kind": {"type": "longText", "max": 500}}}),
         json!({"command": "setTrigger", "flow": "f", "trigger": {"type": "schedule", "every": "week"}}),
         json!({"command": "setNodeKind", "flow": "f", "node": "n", "kind": {"type": "notify", "subject": "Hello"}}),
+        json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}, "after": {"node": "m", "port": "next"}}),
+        json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}, "after": null}),
+        json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}}),
+        json!({"command": "liftNode", "flow": "f", "node": "n"}),
     ];
     for value in good {
         validate(&command_schema(), &value).unwrap_or_else(|e| panic!("{e} for {value}"));
@@ -88,6 +92,8 @@ fn every_backend_command_matches_the_command_schema_and_reads() {
         json!({"command": "removeFlow"}),
         json!({"command": "setStart", "flow": "f", "to": "n", "extra": 1}),
         json!({"command": "setNodeKind", "flow": "f", "node": "n"}),
+        json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}, "after": {"node": "m", "port": "sideways"}}),
+        json!({"command": "liftNode", "flow": "f"}),
         json!({"command": "setTrigger", "flow": "f", "trigger": {"type": "carrierPigeon"}}),
     ];
     for value in bad {

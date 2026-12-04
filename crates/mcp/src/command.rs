@@ -306,6 +306,29 @@ pub fn command_schema() -> Value {
             &["flow", "node", "kind"],
             "Replaces a node's settings with others of the same kind (a store goes to another collection); inputs the new settings no longer have are dropped.",
         ),
+        command(
+            "insertNode",
+            json!({
+                "flow": string("The flow."),
+                "node": def("node"),
+                "after": nullable(obj(
+                    json!({
+                        "node": string("The node to put it after."),
+                        "port": json!({"type": "string", "enum": ["next", "then", "else", "each", "done"], "description": "The exit of that node; only the exits its kind has."}),
+                    }),
+                    &["node", "port"],
+                    "Where it goes: the new node's next exit takes over where this exit went, and this exit goes to it. Null or left out: it becomes the start.",
+                )),
+            }),
+            &["flow", "node"],
+            "Adds a node and links it in, as one step; refused when a node that ends or branches the flow would have to go in front of another.",
+        ),
+        command(
+            "liftNode",
+            json!({"flow": string("The flow."), "node": string("The node.")}),
+            &["flow", "node"],
+            "Removes a node and closes the gap: whatever went to it goes where its next went. Refused while a node reads data from it or an exit other than next still goes somewhere.",
+        ),
     ];
     let mut defs_list = model_defs();
     defs_list.extend(proposal_defs());

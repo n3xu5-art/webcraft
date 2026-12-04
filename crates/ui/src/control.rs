@@ -425,7 +425,9 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetStart { .. }
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
-        | Command::SetNodeKind { .. } => tr("Changed the backend.").to_owned(),
+        | Command::SetNodeKind { .. }
+        | Command::InsertNode { .. }
+        | Command::LiftNode { .. } => tr("Changed the backend.").to_owned(),
     }
 }
 

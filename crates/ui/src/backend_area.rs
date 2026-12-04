@@ -40,15 +40,17 @@ pub(crate) struct BackendState {
     /// Give the inspector's first control the keyboard this frame.
     pub(crate) focus_inspector: bool,
     /// Scroll the selected row into view this frame.
-    reveal: bool,
+    pub(crate) reveal: bool,
     dialog: Option<Dialog>,
+    /// The block view in the middle column (WC-13d1a).
+    pub(crate) blocks: crate::blocks::BlocksState,
     /// What each inspector text field that applies when it is left is showing, by field.
     pub(crate) texts: HashMap<Id, String>,
 }
 
 impl BackendState {
     pub(crate) fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.blocks.dialog_open()
     }
 }
 
@@ -59,7 +61,7 @@ enum Dialog {
 
 /// What the Insert question can add.
 #[derive(Clone, Debug, PartialEq)]
-enum Making {
+pub(crate) enum Making {
     Collection,
     Field(String),
     /// A flow with the n-th kind of trigger.
@@ -133,7 +135,7 @@ pub(crate) fn kind_phrase(kind: &FieldKind) -> String {
 
 /// The shape and colour of a kind: a circle for text, a diamond for a number, a square for yes or no, a hexagon for a date, a
 /// rounded bar for a reference and a ringed dot for a list. The row's words say the kind too, so colour is never the only sign.
-fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
+pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
     let pick = |light: [u8; 3], bright: [u8; 3]| {
         let [r, g, b] = if dark { bright } else { light };
         Color32::from_rgb(r, g, b)
@@ -151,7 +153,7 @@ fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
 }
 
 /// A node's mark: a triangle, coloured by the group the palette puts it in (§19.2): data, logic, response, notice.
-fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
+pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
     let pick = |light: [u8; 3], bright: [u8; 3]| {
         let [r, g, b] = if dark { bright } else { light };
         Color32::from_rgb(r, g, b)
@@ -233,7 +235,7 @@ fn trigger_of(index: usize, id: &str) -> Trigger {
 // The rows
 
 /// The nodes of a flow in the order they run, from the start, each exit in turn; then those no exit reaches, which the list marks.
-fn run_order(flow: &Flow) -> (Vec<&Node>, Vec<&Node>) {
+pub(crate) fn run_order(flow: &Flow) -> (Vec<&Node>, Vec<&Node>) {
     let mut seen: HashSet<&str> = HashSet::new();
     let mut reached: Vec<&Node> = Vec::new();
     let mut todo: Vec<&str> = flow.start.iter().map(String::as_str).collect();
@@ -328,7 +330,7 @@ fn fresh_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// A starting name for what is being made.
-fn suggest(site: &Site, making: &Making) -> String {
+pub(crate) fn suggest(site: &Site, making: &Making) -> String {
     let backend = &site.backend;
     match making {
         Making::Collection => fresh_name("collection", |n| backend.collection(n).is_some()),
@@ -342,7 +344,7 @@ fn suggest(site: &Site, making: &Making) -> String {
 }
 
 /// A new node of the n-th kind, with settings that are valid on this site, or why there are none.
-fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String> {
+pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String> {
     let first_collection = || site.backend.collections.first().map(|c| c.name.clone()).ok_or_else(|| tr("Add a collection first.").to_owned());
     let kind = match kind {
         0 => NodeKind::Validate { fields: Vec::new() },
@@ -372,9 +374,10 @@ impl App {
             }
             self.backend.pick = fallback;
         }
-        ui.columns(2, |columns| {
-            let [list, inspector] = columns else { return };
+        ui.columns(3, |columns| {
+            let [list, blocks, inspector] = columns else { return };
             self.backend_list(list);
+            self.blocks_column(blocks);
             self.backend_inspector(inspector);
         });
     }
