@@ -30,7 +30,7 @@ use crate::{App, tags, tr};
 mod form_fields;
 
 /// The largest gap, padding or size a field takes, in px.
-const MAX_PX: f64 = 10_000.0;
+pub(crate) const MAX_PX: f64 = 10_000.0;
 /// The range of a font size, in px.
 const FONT_PX: RangeInclusive<f64> = 1.0..=400.0;
 /// What a font size starts at when "Default" is unticked, and the number a size starts with when
@@ -536,6 +536,50 @@ fn width_command(facts: &Facts, path: ElementPath, length: Option<Length>) -> Co
     match (facts.scope.and_then(|at| facts.breakpoints.get(at)), length) {
         (None, length) => Command::SetWidth { path, length: length.unwrap_or_default() },
         (Some(breakpoint), length) => override_command(facts, path, breakpoint, |o| o.width = length),
+    }
+}
+
+/// What a handle on the canvas changes (WC-23c): the width, or one side of the padding (0 top, 1 right, 2 bottom, 3 left).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SizeChange {
+    Width(Length),
+    Padding(usize, f64),
+}
+
+/// The width and the padding the form shows for `element` at the width in `scope` (an index into `breakpoints`, smallest first;
+/// `None` for all widths). The padding is `None` where the layout has none (flow, a drawing).
+pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: Option<usize>) -> (Length, Option<[f64; 4]>) {
+    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[] };
+    let padding = match facts.layout() {
+        Layout::Stack(s) => Some(s.padding),
+        Layout::Grid(g) => Some(g.padding),
+        Layout::Flow | Layout::Free => None,
+    };
+    (facts.width(), padding)
+}
+
+/// The command the form sends for `change` at that width: the same functions, so a handle and a field write the same thing.
+/// `None` for a padding the layout doesn't have.
+pub(crate) fn size_command(
+    element: &Element,
+    path: ElementPath,
+    breakpoints: &[Breakpoint],
+    scope: Option<usize>,
+    change: SizeChange,
+) -> Option<Command> {
+    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[] };
+    match change {
+        SizeChange::Width(length) => Some(width_command(&facts, path, Some(length))),
+        SizeChange::Padding(side, value) => {
+            let mut layout = facts.layout();
+            let padding = match &mut layout {
+                Layout::Stack(s) => &mut s.padding,
+                Layout::Grid(g) => &mut g.padding,
+                Layout::Flow | Layout::Free => return None,
+            };
+            *padding.get_mut(side)? = value;
+            Some(layout_command(&facts, path, Some(layout)))
+        }
     }
 }
 
