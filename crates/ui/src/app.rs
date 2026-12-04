@@ -979,7 +979,7 @@ impl App {
         self.image_modal(&ctx);
         self.page_modal(&ctx);
         self.backend_modal(&ctx);
-        self.blocks_modal(&ctx);
+        self.flow_modal(&ctx);
         self.site_modal(&ctx);
         self.box_modal(&ctx);
         self.layout_modal(&ctx);

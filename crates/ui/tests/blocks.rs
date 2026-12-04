@@ -66,6 +66,8 @@ fn viewing(flow: &str) -> Harness<'static, App> {
     press(&mut harness, Key::Tab);
     assert_eq!(focused_role(&harness).map(|f| f.1), Some("Blocks".to_owned()));
     press(&mut harness, Key::Tab);
+    assert_eq!(focused_role(&harness).map(|f| f.1), Some("Nodes".to_owned()));
+    press(&mut harness, Key::Tab);
     assert!(view(&harness).accesskit_node().is_focused() || cursor(&harness).is_some(), "{:?}", focused_role(&harness));
     harness
 }
