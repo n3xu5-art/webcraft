@@ -1,0 +1,358 @@
+//! Runs one flow (`docs/design.md` §18.2, §18.3): from its first node, by `next`, until a `Respond` or the end of the chain.
+//!
+//! Nothing here runs code from a site file: a node is one of a fixed set, and what it does is written below. A node sees only
+//! what is wired to its inputs (by name, from [`Node::inputs`]); the request itself is reached only through a wire from
+//! `trigger` or a `Value` node that names a field. The whole run is bounded: nodes run at most [`MAX_STEPS`] times in all, a
+//! `ForEach` goes round at most [`MAX_EACH`] times, and loops nest at most [`MAX_DEPTH`] deep.
+//!
+//! A run is one transaction: if anything fails, nothing it stored stays. A `Notify` is not sent as it runs: the messages are
+//! handed back with the answer, and the caller writes them once the transaction has been committed.
+
+use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::pin::Pin;
+
+use chrono::{DateTime, NaiveDate};
+use webcraft_model::{
+    Compare, Flow, Input, Literal, MAX_LIST_LIMIT, MAX_SUBJECT_CHARS, Node, NodeKind, Port, Response, Site, TRIGGER, ValueSource, action_ok,
+};
+
+use crate::store::{Db, DbFault, Tx};
+use crate::value::{Refusal, Value, expect, fits, to_json};
+
+/// The most times a node runs in one request, all loops together.
+pub const MAX_STEPS: usize = 10_000;
+/// The most times one `ForEach` goes round.
+pub const MAX_EACH: usize = 1000;
+/// The deepest `ForEach` inside `ForEach`.
+pub const MAX_DEPTH: usize = 16;
+
+/// What a flow answers with.
+#[derive(Debug, PartialEq)]
+pub enum Answer {
+    /// The page of this slug.
+    Page(String),
+    /// A redirect to this path.
+    Redirect(String),
+    /// A JSON object.
+    Json(serde_json::Value),
+    /// Nothing to send back: the flow had no `Respond` on its way.
+    NoContent,
+}
+
+/// A message a `Notify` made, to be written to the outbox after the commit.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Message {
+    pub subject: String,
+    pub body: String,
+}
+
+/// A finished run.
+#[derive(Debug)]
+pub struct Done {
+    pub answer: Answer,
+    pub outbox: Vec<Message>,
+}
+
+/// Why a run stopped without an answer.
+#[derive(Debug)]
+pub enum Stop {
+    /// The request failed a `Validate`: the request's fault, a 400.
+    Refused(Refusal),
+    /// A `Get` for a row that isn't there: a 404.
+    NotFound,
+    /// A node couldn't do its work: a 500. Never holds a value of the request.
+    Fault { node: String, what: &'static str },
+    /// The database was busy: a 503.
+    Busy,
+}
+
+fn fault(node: &str, what: &'static str) -> Stop {
+    Stop::Fault { node: node.to_owned(), what }
+}
+
+fn db_stop(node: &str, f: DbFault) -> Stop {
+    match f {
+        DbFault::Busy => Stop::Busy,
+        DbFault::NotFound => Stop::NotFound,
+        other => fault(node, other.word()),
+    }
+}
+
+/// How a chain ended.
+enum End {
+    /// It ran out of nodes.
+    Out,
+    /// A `Respond` ended the whole flow.
+    Answered(Answer),
+}
+
+type Chain<'r> = Pin<Box<dyn Future<Output = Result<End, Stop>> + Send + 'r>>;
+
+/// One run of one flow.
+pub struct Run<'a> {
+    site: &'a Site,
+    flow: &'a Flow,
+    db: Option<&'a Db>,
+    tx: Option<Tx>,
+    request: BTreeMap<String, Value>,
+    outputs: HashMap<(String, String), Value>,
+    steps: usize,
+    outbox: Vec<Message>,
+}
+
+fn literal(l: &Literal) -> Value {
+    match l {
+        Literal::Bool(b) => Value::Bool(*b),
+        Literal::Number(n) => Value::Number(*n),
+        Literal::Text(t) => Value::Text(t.clone()),
+    }
+}
+
+impl<'a> Run<'a> {
+    /// A run of `flow` for a request whose fields, already checked against the trigger's, are `request`.
+    pub fn new(site: &'a Site, flow: &'a Flow, db: Option<&'a Db>, request: BTreeMap<String, Value>) -> Self {
+        Run { site, flow, db, tx: None, request, outputs: HashMap::new(), steps: 0, outbox: Vec::new() }
+    }
+
+    /// Runs the flow. On success the transaction is committed before this returns.
+    pub async fn run(mut self) -> Result<Done, Stop> {
+        let end = match self.flow.start.as_deref() {
+            Some(start) => self.chain(Some(start.to_owned()), 0).await?,
+            None => End::Out,
+        };
+        let answer = match end {
+            End::Answered(a) => a,
+            End::Out => Answer::NoContent,
+        };
+        if let Some(tx) = self.tx.take() {
+            tx.commit().await.map_err(|_| fault("(commit)", "the database couldn't save"))?;
+        }
+        Ok(Done { answer, outbox: self.outbox })
+    }
+
+    /// The value wired to `node`'s input `name`, or `None` when it is unwired or what it comes from has no value.
+    fn input(&self, node: &Node, name: &str) -> Option<Value> {
+        match node.inputs.get(name)? {
+            Input::Literal(l) => Some(literal(l)),
+            Input::Wire { node: from, output } => {
+                if from == TRIGGER {
+                    return self.request.get(output).cloned();
+                }
+                if let Some(v) = self.outputs.get(&(from.clone(), output.clone())) {
+                    return Some(v.clone());
+                }
+                // A `Value` node is pure: it gives its value whether or not a `next` chain has reached it.
+                match &self.flow.node(from)?.kind {
+                    NodeKind::Value { source } if output == "value" => self.value_of(source),
+                    _ => None,
+                }
+            }
+        }
+    }
+
+    fn value_of(&self, source: &ValueSource) -> Option<Value> {
+        match source {
+            ValueSource::Literal { value, .. } => Some(literal(value)),
+            ValueSource::Request { field } => self.request.get(field).cloned(),
+        }
+    }
+
+    fn put(&mut self, node: &str, output: &str, value: Value) {
+        self.outputs.insert((node.to_owned(), output.to_owned()), value);
+    }
+
+    /// The transaction, begun on first use.
+    async fn tx(&mut self, node: &str) -> Result<(&'a Db, &mut Tx), Stop> {
+        let db = self.db.ok_or_else(|| fault(node, "the site has no collections"))?;
+        if self.tx.is_none() {
+            self.tx = Some(db.begin().await.map_err(|f| db_stop(node, f))?);
+        }
+        match self.tx.as_mut() {
+            Some(tx) => Ok((db, tx)),
+            None => Err(fault(node, "no transaction")),
+        }
+    }
+
+    /// Runs the nodes from `start` by `next` until the chain ends or a `Respond` answers.
+    fn chain(&mut self, start: Option<String>, depth: usize) -> Chain<'_> {
+        Box::pin(async move {
+            let mut at = start;
+            while let Some(id) = at {
+                self.steps += 1;
+                if self.steps > MAX_STEPS {
+                    return Err(fault(&id, "the flow ran too many steps"));
+                }
+                let Some(node) = self.flow.node(&id) else {
+                    return Err(fault(&id, "there is no such node"));
+                };
+                let port = match &node.kind {
+                    NodeKind::Respond { response } => return Ok(End::Answered(self.respond(node, response)?)),
+                    NodeKind::ForEach => {
+                        if depth >= MAX_DEPTH {
+                            return Err(fault(&id, "loops are nested too deep"));
+                        }
+                        let items = match self.input(node, "items") {
+                            Some(Value::List(items)) => items,
+                            None => Vec::new(),
+                            Some(_) => return Err(fault(&id, "the items aren't a list")),
+                        };
+                        for item in items.into_iter().take(MAX_EACH) {
+                            self.put(&id, "item", item);
+                            if let End::Answered(a) = self.chain(node.next.get(&Port::Each).cloned(), depth + 1).await? {
+                                return Ok(End::Answered(a));
+                            }
+                        }
+                        Port::Done
+                    }
+                    NodeKind::If { op } => {
+                        if self.compare(node, *op)? {
+                            Port::Then
+                        } else {
+                            Port::Else
+                        }
+                    }
+                    kind => {
+                        self.step(node, kind).await?;
+                        Port::Next
+                    }
+                };
+                at = node.next.get(&port).cloned();
+            }
+            Ok(End::Out)
+        })
+    }
+
+    /// One node that doesn't branch or answer.
+    async fn step(&mut self, node: &'a Node, kind: &'a NodeKind) -> Result<(), Stop> {
+        let id = node.id.as_str();
+        match kind {
+            NodeKind::Validate { fields } => {
+                for f in fields {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => self.put(id, &f.name, v),
+                        Some(_) => return Err(Stop::Refused(Refusal::new(&f.name, format!("must be {}", expect(&f.kind))))),
+                        None if f.required => return Err(Stop::Refused(Refusal::new(&f.name, "is required"))),
+                        None => {}
+                    }
+                }
+            }
+            NodeKind::Store { collection } => {
+                let table = self.site.backend.collection(collection).ok_or_else(|| fault(id, "there is no such collection"))?;
+                let mut values = BTreeMap::new();
+                for f in &table.fields {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => {
+                            values.insert(f.name.clone(), v);
+                        }
+                        Some(_) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(fault(id, "a field of the row has nothing wired to it")),
+                        None => {}
+                    }
+                }
+                let (db, tx) = self.tx(id).await?;
+                let row = db.insert(tx, collection, &values).await.map_err(|f| db_stop(id, f))?;
+                self.put(id, "id", Value::Text(row));
+            }
+            NodeKind::Get { collection } => {
+                let Some(Value::Text(row)) = self.input(node, "id") else {
+                    return Err(fault(id, "no row id is wired to it"));
+                };
+                let (db, tx) = self.tx(id).await?;
+                let fields = db.get(tx, collection, &row).await.map_err(|f| db_stop(id, f))?;
+                for (name, value) in fields {
+                    self.put(id, &name, value);
+                }
+            }
+            NodeKind::List { collection, filter, limit } => {
+                let wanted = match filter {
+                    Some(field) => {
+                        Some((field.as_str(), self.input(node, "value").ok_or_else(|| fault(id, "no value to filter by is wired to it"))?))
+                    }
+                    None => None,
+                };
+                let (db, tx) = self.tx(id).await?;
+                let ids =
+                    db.list(tx, collection, wanted.as_ref().map(|(f, v)| (*f, v)), (*limit).min(MAX_LIST_LIMIT)).await.map_err(|f| db_stop(id, f))?;
+                self.put(id, "items", Value::List(ids.into_iter().map(Value::Text).collect()));
+            }
+            NodeKind::Notify { subject } => {
+                let Some(Value::Text(body)) = self.input(node, "message") else {
+                    return Err(fault(id, "no message is wired to it"));
+                };
+                let subject: String = subject.chars().filter(|c| !c.is_control()).take(MAX_SUBJECT_CHARS).collect();
+                self.outbox.push(Message { subject, body });
+            }
+            NodeKind::Value { source } => {
+                if let Some(v) = self.value_of(source) {
+                    self.put(id, "value", v);
+                }
+            }
+            // Handled by `chain`.
+            NodeKind::Respond { .. } | NodeKind::If { .. } | NodeKind::ForEach => return Err(fault(id, "a node ran as the wrong kind")),
+        }
+        Ok(())
+    }
+
+    /// What an `If` decides. A side with no value is equal only to another with none, and orders against nothing.
+    fn compare(&self, node: &Node, op: Compare) -> Result<bool, Stop> {
+        use std::cmp::Ordering;
+        let left = self.input(node, "left");
+        let right = self.input(node, "right");
+        let order: Option<Ordering> = match (&left, &right) {
+            (None, None) => Some(Ordering::Equal),
+            (Some(Value::Number(a)), Some(Value::Number(b))) => a.partial_cmp(b),
+            (Some(Value::Bool(a)), Some(Value::Bool(b))) => (a == b).then_some(Ordering::Equal),
+            (Some(Value::Text(a)), Some(Value::Text(b))) => text_order(a, b, op),
+            (Some(Value::List(a)), Some(Value::List(b))) => (a == b).then_some(Ordering::Equal),
+            _ => None,
+        };
+        Ok(match (op, order) {
+            (Compare::Eq, o) => o == Some(Ordering::Equal),
+            (Compare::Ne, o) => o != Some(Ordering::Equal),
+            (Compare::Lt, o) => o == Some(Ordering::Less),
+            (Compare::Le, o) => matches!(o, Some(Ordering::Less | Ordering::Equal)),
+            (Compare::Gt, o) => o == Some(Ordering::Greater),
+            (Compare::Ge, o) => matches!(o, Some(Ordering::Greater | Ordering::Equal)),
+        })
+    }
+
+    fn respond(&self, node: &Node, response: &Response) -> Result<Answer, Stop> {
+        let id = node.id.as_str();
+        match response {
+            Response::Page { page } => Ok(Answer::Page(page.clone())),
+            Response::Redirect { to } => {
+                action_ok(to).map_err(|_| fault(id, "the redirect isn't a path on this site"))?;
+                Ok(Answer::Redirect(to.clone()))
+            }
+            Response::Json { fields } => {
+                let mut object = serde_json::Map::new();
+                for f in fields {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => {
+                            object.insert(f.name.clone(), to_json(&v));
+                        }
+                        Some(_) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(fault(id, "a field of the answer has nothing wired to it")),
+                        None => {}
+                    }
+                }
+                Ok(Answer::Json(serde_json::Value::Object(object)))
+            }
+        }
+    }
+}
+
+/// How two texts compare: as moments or as days when both are, else only equal or not.
+fn text_order(a: &str, b: &str, op: Compare) -> Option<std::cmp::Ordering> {
+    if matches!(op, Compare::Eq | Compare::Ne) {
+        return (a == b).then_some(std::cmp::Ordering::Equal);
+    }
+    if let (Ok(x), Ok(y)) = (DateTime::parse_from_rfc3339(a), DateTime::parse_from_rfc3339(b)) {
+        return Some(x.cmp(&y));
+    }
+    if let (Ok(x), Ok(y)) = (NaiveDate::parse_from_str(a, "%Y-%m-%d"), NaiveDate::parse_from_str(b, "%Y-%m-%d")) {
+        return Some(x.cmp(&y));
+    }
+    None
+}

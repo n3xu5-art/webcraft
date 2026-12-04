@@ -1,0 +1,31 @@
+[package]
+name = "webcraft-serve"
+description = "Runs a WebCraft site: serves its pages and runs its backend flows (forms and requests in, SQLite storage, an outbox), for `webcraft-cli serve`."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+webcraft-model = { workspace = true }
+webcraft-export = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true }
+sqlx = { workspace = true }
+form_urlencoded = { workspace = true }
+serde_json = { workspace = true }
+# Escaping the text of an error page, as export does.
+craft-html = { workspace = true }
+# The outbox's files are written whole or not at all, and never over another.
+craft-atomic = { workspace = true }
+# Row ids: 128 random bits from the operating system.
+getrandom = { workspace = true }
+# The time in an outbox file's name, and the order of two moments an `If` compares.
+chrono = { workspace = true, features = ["now"] }
+
+[dev-dependencies]
+sqlx = { workspace = true }
+
+[lints]
+workspace = true
