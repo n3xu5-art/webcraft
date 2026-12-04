@@ -20,6 +20,7 @@ webcraft-import = { workspace = true }
 webcraft-mcp = { workspace = true }
 webcraft-publish = { workspace = true }
 webcraft-check = { workspace = true }
+webcraft-serve = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

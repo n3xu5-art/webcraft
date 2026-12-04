@@ -1,0 +1,207 @@
+//! `webcraft-cli serve`: runs a WebCraft site (`docs/design.md` §11.4, §16.2, §18; WC-13c).
+//!
+//! It serves the site's pages and files, and runs its backend flows: a form posted to its action, or a request at a method and
+//! path, is read against the flow's trigger fields, and only then do the flow's nodes run (`Validate`, `Store`, `Get`, `List`,
+//! `Respond`, `Notify`, `If`, `ForEach`, `Value`), each seeing only what is wired to it. Rows live in a SQLite file in the data
+//! folder, made by the export's own `migrations/0001_init.sql`; a `Notify` writes a file to `outbox/` there.
+//!
+//! **Nothing from the site file runs.** A node is one of a fixed set written in this crate; a statement of SQL is built from
+//! collection and field names the model has checked, and every value is a bind; a page or file is looked up in a table read at
+//! start, never by a path. **Hostile input:** a body over 64 KiB, a field past its kind's limit, a binary or a malformed body, a
+//! flood from one address, a flow that loops: each is refused or bounded, and none panics. **Logs** carry no request value and no
+//! address.
+//!
+//! Only this crate and the command line depend on the HTTP server and the database: the web build never sees them.
+
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+mod app;
+mod files;
+mod flow;
+mod rate;
+mod store;
+mod value;
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use tower::limit::ConcurrencyLimitLayer;
+use webcraft_model::Site;
+
+pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
+pub use rate::RateLimit;
+
+use app::{AppState, Outbox, handle};
+use files::Files;
+use store::Db;
+
+/// The most requests handled at one time; the rest wait.
+const MAX_IN_FLIGHT: usize = 256;
+/// How long a stop waits for requests in progress.
+const STOP_WAIT: Duration = Duration::from_secs(5);
+
+/// Where log lines go.
+pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// A log that writes each line to standard error. A closed standard error is not an error.
+pub fn stderr_log() -> Log {
+    Arc::new(|line| {
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), "webcraft-serve: {line}");
+    })
+}
+
+/// Why the site can't be served, in one sentence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeError(String);
+
+impl ServeError {
+    pub(crate) fn new(why: impl Into<String>) -> Self {
+        Self(why.into())
+    }
+}
+
+impl std::fmt::Display for ServeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ServeError {}
+
+/// How to serve.
+#[derive(Clone)]
+pub struct Options {
+    /// The address to listen on; port 0 takes a free one.
+    pub listen: SocketAddr,
+    /// The folder for the database and the outbox. Everything written is inside it.
+    pub data: PathBuf,
+    /// The folder the site's own files (pictures, fonts) are read from: where the site file is.
+    pub assets: Option<PathBuf>,
+    pub rate: RateLimit,
+    pub log: Log,
+}
+
+impl Options {
+    /// Listening on `listen`, keeping data in `data`, with the default limit and the log on standard error.
+    pub fn new(listen: SocketAddr, data: impl Into<PathBuf>) -> Self {
+        Self { listen, data: data.into(), assets: None, rate: RateLimit::default(), log: stderr_log() }
+    }
+}
+
+/// A server that is running.
+pub struct Running {
+    addr: SocketAddr,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    task: tokio::task::JoinHandle<()>,
+    state: Arc<AppState>,
+}
+
+impl Running {
+    /// The address it listens on.
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    /// Stops it: no new requests, those in progress get a few seconds, then the database is closed.
+    pub async fn stop(mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        if tokio::time::timeout(STOP_WAIT, &mut self.task).await.is_err() {
+            self.task.abort();
+        }
+        if let Some(db) = &self.state.db {
+            db.close().await;
+        }
+    }
+}
+
+/// Loads `site` and starts serving it. The site must be one that exports (the model's checks and export's refusals are the same
+/// ones): anything else is refused with the sentence export gives.
+pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
+    let log = options.log.clone();
+    let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
+    let backend = webcraft_export::backend::files(&site);
+    let migration = backend.iter().find(|f| f.path == webcraft_export::backend::MIGRATION).map(|f| f.contents.clone());
+    let (files, warnings) = Files::new(&site, exported, &backend, options.assets.as_deref());
+    for w in &warnings {
+        log(w);
+    }
+    std::fs::create_dir_all(&options.data).map_err(|e| ServeError::new(format!("{}: {e}", options.data.display())))?;
+    let db = match migration {
+        Some(sql) if !site.backend.collections.is_empty() => Some(Db::open(&options.data, &sql, &site.backend.collections).await?),
+        _ => None,
+    };
+    let outbox = Outbox::open(options.data.join("outbox"))?;
+    let state = Arc::new(AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone())?);
+    let listener =
+        tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
+    let addr = listener.local_addr().map_err(|e| ServeError::new(e.to_string()))?;
+    if !addr.ip().is_loopback() {
+        log("listening beyond this machine, and without TLS: put it behind something that has it");
+    }
+    let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let served_log = log.clone();
+    let task = tokio::spawn(async move {
+        let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+            .with_graceful_shutdown(async {
+                let _ = stopped.await;
+            })
+            .await;
+        if served.is_err() {
+            served_log("the server stopped on an error");
+        }
+    });
+    log(&format!("serving {} on http://{addr}", state.site.name));
+    Ok(Running { addr, stop: Some(stop), task, state })
+}
+
+/// Serves `site` until Ctrl+C (or SIGTERM), on a runtime of its own, then stops cleanly. For the command line.
+pub fn run_blocking(site: Site, options: Options) -> Result<(), ServeError> {
+    let log = options.log.clone();
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| ServeError::new(format!("couldn't start the runtime: {e}")))?;
+    runtime.block_on(async move {
+        let running = start(site, options).await?;
+        wait_for_stop().await;
+        log("stopping");
+        running.stop().await;
+        Ok(())
+    })
+}
+
+/// Waits for Ctrl+C, or SIGTERM where there is one.
+async fn wait_for_stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// The folder a site's files are read from: the one its file is in.
+pub fn assets_of(site_file: &Path) -> PathBuf {
+    match site_file.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}

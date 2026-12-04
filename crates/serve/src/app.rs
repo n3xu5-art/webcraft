@@ -1,0 +1,441 @@
+//! The server's one handler: a request is a flow's trigger, or a file of the site, or nothing.
+//!
+//! **Order of work for a flow request**, so a hostile one costs as little as possible: the route is found by method and path (a
+//! path the site doesn't know is a 404 before anything is read); a post is counted against its address's budget (429); a body
+//! over [`MAX_BODY`] is refused from its declared length before any of it is read (413), and what is read is bounded again; the
+//! body is read into the trigger's fields and every field is judged by its kind (400, naming the field, never repeating what was
+//! sent); only then does the first node run. The answer is built from what the flow said, and every answer carries the page
+//! policy, `nosniff` and no referrer.
+//!
+//! Logs: one line when something goes wrong, naming the flow and node (ids from the site file) and what went wrong in a few
+//! words. No request value, no path of a request, no address.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use axum::body::{Body, Bytes, to_bytes};
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::Response;
+use chrono::Utc;
+use webcraft_model::{Field, Flow, Site, Trigger, forms_naming, trigger_fields};
+
+use crate::files::Files;
+use crate::flow::{Answer, Message, Run, Stop};
+use crate::rate::Limiter;
+use crate::store::Db;
+use crate::value::{MAX_PAIRS, Refusal, from_json, from_pairs};
+use crate::{Log, ServeError};
+
+/// The most bytes of a request's body that are read.
+pub const MAX_BODY: usize = 64 * 1024;
+/// How long a client has to send its body.
+const BODY_TIME: Duration = Duration::from_secs(10);
+/// How long a flow has to finish.
+const FLOW_TIME: Duration = Duration::from_secs(15);
+/// The most messages the outbox holds; past it a `Notify` fails rather than fill the disk.
+pub const MAX_OUTBOX: usize = 10_000;
+
+/// n3xu5's page policy, as `webcraft-rate`'s `PAGE_CSP` has it (copied from n3xu5-rs `crates/site/src/headers.rs` on 2026-11-30;
+/// when that changes it is copied again). A site served here is held to what a site on n3xu5 is held to: no inline script, no other
+/// origin, forms post to the site itself. Each video the site embeds adds its own `frame-src` (`webcraft_export::video`).
+pub const PAGE_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+/// What a path and method trigger.
+struct Route {
+    method: Method,
+    flow: usize,
+}
+
+/// The folder of messages `Notify` writes.
+pub struct Outbox {
+    dir: PathBuf,
+    count: AtomicUsize,
+}
+
+impl Outbox {
+    pub fn open(dir: PathBuf) -> Result<Self, ServeError> {
+        std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
+        let count = std::fs::read_dir(&dir).map(|d| d.count()).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
+        Ok(Self { dir, count: AtomicUsize::new(count) })
+    }
+
+    /// Writes one message as a file of its own, whole or not at all, never over another. The text is the subject and the
+    /// message; no address is in it, because none is in the site file (real mail is a later slice).
+    fn write(&self, flow: &str, message: &Message) -> Result<String, &'static str> {
+        if self.count.load(Ordering::Relaxed) >= MAX_OUTBOX {
+            return Err("the outbox is full");
+        }
+        let now = Utc::now();
+        let text = format!("Subject: {}\nDate: {}\nFlow: {flow}\n\n{}\n", message.subject, now.to_rfc3339(), message.body);
+        for _ in 0..4 {
+            let mut random = [0u8; 4];
+            getrandom::fill(&mut random).map_err(|_| "no random bytes")?;
+            let tag: String = random.iter().map(|b| format!("{b:02x}")).collect();
+            let name = format!("{}-{tag}.txt", now.format("%Y%m%dT%H%M%SZ"));
+            match craft_atomic::write_new(&self.dir.join(&name), text.as_bytes()) {
+                Ok(()) => {
+                    self.count.fetch_add(1, Ordering::Relaxed);
+                    return Ok(name);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(_) => return Err("the file couldn't be written"),
+            }
+        }
+        Err("no free file name")
+    }
+}
+
+/// Everything a request needs, built once.
+pub struct AppState {
+    pub site: Site,
+    pub files: Files,
+    pub db: Option<Db>,
+    /// The fields of each flow's trigger, by flow index.
+    fields: Vec<Vec<Field>>,
+    routes: HashMap<String, Vec<Route>>,
+    pub limiter: Limiter,
+    outbox: Outbox,
+    log: Log,
+    csp: HeaderValue,
+}
+
+impl AppState {
+    pub fn new(site: Site, files: Files, db: Option<Db>, limiter: Limiter, outbox: Outbox, log: Log) -> Result<Self, ServeError> {
+        let mut fields = Vec::new();
+        let mut routes: HashMap<String, Vec<Route>> = HashMap::new();
+        let mut add = |path: &str, method: Method, flow: usize| -> Result<(), ServeError> {
+            let list = routes.entry(path.to_owned()).or_default();
+            if list.iter().any(|r| r.method == method && r.flow != flow) {
+                return Err(ServeError::new(format!("two flows are triggered by {method} {path}")));
+            }
+            if !list.iter().any(|r| r.method == method) {
+                list.push(Route { method, flow });
+            }
+            Ok(())
+        };
+        for (i, flow) in site.backend.flows.iter().enumerate() {
+            fields.push(trigger_fields(&site, flow).map_err(ServeError::new)?);
+            match &flow.trigger {
+                Trigger::Request { method, path, .. } => {
+                    let method = match method {
+                        webcraft_model::Method::Get => Method::GET,
+                        webcraft_model::Method::Post => Method::POST,
+                        webcraft_model::Method::Put => Method::PUT,
+                        webcraft_model::Method::Delete => Method::DELETE,
+                    };
+                    add(path, method, i)?;
+                }
+                Trigger::Form => {
+                    let mut any = false;
+                    for form in forms_naming(&site, &flow.id) {
+                        if let webcraft_model::Tag::Form { action, .. } = &form.tag
+                            && !action.is_empty()
+                        {
+                            add(action, Method::POST, i)?;
+                            any = true;
+                        }
+                    }
+                    if !any {
+                        log(&format!("the flow {} has no form with an action to post to", flow.id));
+                    }
+                }
+                // Schedules and messages from other flows come with the job runner (tier 3).
+                Trigger::Schedule { .. } | Trigger::Message { .. } => {
+                    log(&format!("the flow {} isn't triggered by a request: it is not run yet", flow.id))
+                }
+            }
+        }
+        let mut csp = PAGE_CSP.to_owned();
+        let extra = webcraft_export::video::csp_line(&webcraft_export::video::third_party(&site));
+        if !extra.is_empty() {
+            csp.push_str("; ");
+            csp.push_str(&extra);
+        }
+        let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
+        Ok(Self { site, files, db, fields, routes, limiter, outbox, log, csp })
+    }
+
+    pub fn log(&self, line: &str) {
+        (self.log)(line);
+    }
+}
+
+fn html_page(title: &str, message: &str) -> String {
+    let (title, message) = (craft_html::escape(title), craft_html::escape(message));
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n</head>\n<body>\n<main>\n<h1>{title}</h1>\n<p>{message}</p>\n<p><a href=\"/\">Back to the site</a></p>\n</main>\n</body>\n</html>\n"
+    )
+}
+
+fn respond(status: StatusCode, content_type: &'static str, body: impl Into<Body>) -> Response {
+    let mut r = Response::new(body.into());
+    *r.status_mut() = status;
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    r
+}
+
+/// What a refusal of a request looks like to a person (a page) or a program (JSON).
+fn error(json: bool, status: StatusCode, title: &str, field: Option<&str>, why: &str) -> Response {
+    let mut r = if json {
+        let mut o = serde_json::Map::new();
+        o.insert("error".to_owned(), serde_json::Value::String(why.to_owned()));
+        if let Some(f) = field.filter(|f| !f.is_empty()) {
+            o.insert("field".to_owned(), serde_json::Value::String(f.to_owned()));
+        }
+        respond(status, "application/json", serde_json::Value::Object(o).to_string())
+    } else {
+        respond(status, "text/html; charset=utf-8", html_page(title, why))
+    };
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+fn refused(json: bool, r: &Refusal) -> Response {
+    let why = if r.field.is_empty() { r.why.clone() } else { format!("{} {}.", r.field, r.why) };
+    if json {
+        error(true, StatusCode::BAD_REQUEST, "That wasn't accepted", Some(&r.field), &why)
+    } else {
+        error(false, StatusCode::BAD_REQUEST, "That wasn't accepted", None, &format!("{why} Go back, fix it and send it again; nothing was saved."))
+    }
+}
+
+/// A path as a file name: its `%` escapes undone; `None` when one is broken or the result isn't text.
+fn unescape(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = bytes.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The declared length of the body, when it is a number.
+fn declared_length(headers: &HeaderMap) -> Option<usize> {
+    headers.get(header::CONTENT_LENGTH)?.to_str().ok()?.trim().parse().ok()
+}
+
+/// The media type of the request body, lower case, without its parameters.
+fn media_type(headers: &HeaderMap) -> String {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// Adds the headers every answer carries.
+fn secure(mut r: Response, csp: &HeaderValue) -> Response {
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_SECURITY_POLICY, csp.clone());
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    r
+}
+
+/// The handler of every request.
+pub async fn handle(State(st): State<Arc<AppState>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request) -> Response {
+    let r = dispatch(&st, peer, req).await;
+    secure(r, &st.csp)
+}
+
+async fn dispatch(st: &Arc<AppState>, peer: SocketAddr, req: Request) -> Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    if let Some(routes) = st.routes.get(&path) {
+        return match routes.iter().find(|r| r.method == method) {
+            Some(route) => flow_request(st, route.flow, peer, req).await,
+            None if method == Method::GET || method == Method::HEAD => static_file(st, &method, &path),
+            None => {
+                let allow = routes.iter().map(|r| r.method.as_str()).collect::<Vec<_>>().join(", ");
+                let mut r =
+                    error(false, StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", None, "This address doesn't take that kind of request.");
+                if let Ok(v) = HeaderValue::try_from(allow) {
+                    r.headers_mut().insert(header::ALLOW, v);
+                }
+                r
+            }
+        };
+    }
+    if method == Method::GET || method == Method::HEAD {
+        static_file(st, &method, &path)
+    } else if st.files.has(&unescape(&path).unwrap_or_default()) {
+        let mut r = error(false, StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", None, "This page can only be read.");
+        r.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+        r
+    } else {
+        not_found()
+    }
+}
+
+fn not_found() -> Response {
+    error(false, StatusCode::NOT_FOUND, "Not found", None, "There is nothing at this address.")
+}
+
+fn static_file(st: &AppState, method: &Method, path: &str) -> Response {
+    let Some(file) = unescape(path).and_then(|p| st.files.find(&p)) else {
+        return not_found();
+    };
+    let body = if *method == Method::HEAD { Body::empty() } else { Body::from(file.bytes.clone()) };
+    let mut r = respond(StatusCode::OK, file.content_type, body);
+    if *method == Method::HEAD
+        && let Ok(len) = HeaderValue::try_from(file.bytes.len().to_string())
+    {
+        r.headers_mut().insert(header::CONTENT_LENGTH, len);
+    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    r
+}
+
+/// The request's fields, read from its body or its query. A `Refusal` is the request's fault; a `Response` is a refusal already made.
+async fn read_request(flow: &Flow, fields: &[Field], req: Request) -> Result<std::collections::BTreeMap<String, crate::value::Value>, Box<Response>> {
+    let json = matches!(flow.trigger, Trigger::Request { .. });
+    let (parts, body) = req.into_parts();
+    let query_only = matches!(parts.method, Method::GET | Method::DELETE);
+    let pairs_of = |bytes: &[u8]| -> Result<Vec<(String, String)>, Refusal> {
+        let pairs: Vec<(String, String)> = form_urlencoded::parse(bytes).take(MAX_PAIRS + 1).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+        if pairs.len() > MAX_PAIRS {
+            return Err(Refusal::new("", "the request has too many fields"));
+        }
+        Ok(pairs)
+    };
+    if query_only {
+        let pairs = pairs_of(parts.uri.query().unwrap_or("").as_bytes()).map_err(|r| Box::new(refused(json, &r)))?;
+        return from_pairs(fields, &pairs).map_err(|r| Box::new(refused(json, &r)));
+    }
+    let kind = media_type(&parts.headers);
+    let is_form = kind == "application/x-www-form-urlencoded";
+    let is_json = kind == "application/json";
+    if !(is_form || (is_json && json)) {
+        return Err(Box::new(error(
+            json,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "That can't be read",
+            None,
+            "The request must be sent as a form (application/x-www-form-urlencoded).",
+        )));
+    }
+    let too_big =
+        || error(json, StatusCode::PAYLOAD_TOO_LARGE, "That is too big", None, &format!("The request is larger than {} KiB.", MAX_BODY / 1024));
+    let declared = declared_length(&parts.headers);
+    if declared.is_some_and(|n| n > MAX_BODY) {
+        return Err(Box::new(too_big()));
+    }
+    let bytes: Bytes = match tokio::time::timeout(BODY_TIME, to_bytes(body, MAX_BODY)).await {
+        Ok(Ok(b)) => b,
+        Ok(Err(_)) if declared.is_none_or(|n| n > MAX_BODY) => return Err(Box::new(too_big())),
+        Ok(Err(_)) => return Err(Box::new(error(json, StatusCode::BAD_REQUEST, "That can't be read", None, "The request body couldn't be read."))),
+        Err(_) => return Err(Box::new(error(json, StatusCode::REQUEST_TIMEOUT, "Too slow", None, "The request took too long to arrive."))),
+    };
+    if is_form {
+        let pairs = pairs_of(&bytes).map_err(|r| Box::new(refused(json, &r)))?;
+        from_pairs(fields, &pairs).map_err(|r| Box::new(refused(json, &r)))
+    } else {
+        let object = if bytes.iter().all(u8::is_ascii_whitespace) {
+            serde_json::Map::new()
+        } else {
+            match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                Ok(serde_json::Value::Object(o)) => o,
+                _ => return Err(Box::new(refused(true, &Refusal::new("", "the body must be a JSON object")))),
+            }
+        };
+        from_json(fields, &object).map_err(|r| Box::new(refused(true, &r)))
+    }
+}
+
+async fn flow_request(st: &Arc<AppState>, index: usize, peer: SocketAddr, req: Request) -> Response {
+    let (Some(flow), Some(fields)) = (st.site.backend.flows.get(index), st.fields.get(index)) else {
+        return not_found();
+    };
+    let json = matches!(flow.trigger, Trigger::Request { .. });
+    if !matches!(*req.method(), Method::GET | Method::HEAD) && !st.limiter.allow(peer.ip(), Instant::now()) {
+        let mut r = error(json, StatusCode::TOO_MANY_REQUESTS, "Slow down", None, "Too many requests from here. Wait a moment and try again.");
+        if let Ok(v) = HeaderValue::try_from(st.limiter.retry_after().as_secs().to_string()) {
+            r.headers_mut().insert(header::RETRY_AFTER, v);
+        }
+        return r;
+    }
+    let request = match read_request(flow, fields, req).await {
+        Ok(r) => r,
+        Err(response) => return *response,
+    };
+    let run = Run::new(&st.site, flow, st.db.as_ref(), request).run();
+    let result = match tokio::time::timeout(FLOW_TIME, run).await {
+        Ok(r) => r,
+        Err(_) => {
+            st.log(&format!("flow {}: it took too long and was stopped", flow.id));
+            return error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "This took too long. Nothing was saved; please try again.");
+        }
+    };
+    match result {
+        Ok(done) => {
+            for message in &done.outbox {
+                match st.outbox.write(&flow.id, message) {
+                    Ok(name) => st.log(&format!("flow {}: wrote outbox/{name}", flow.id)),
+                    Err(why) => st.log(&format!("flow {}: a message wasn't written: {why}", flow.id)),
+                }
+            }
+            answer(st, flow, done.answer)
+        }
+        Err(Stop::Refused(r)) => refused(json, &r),
+        Err(Stop::NotFound) => {
+            let mut r = not_found();
+            if json {
+                r = error(true, StatusCode::NOT_FOUND, "Not found", None, "There is no such row.");
+            }
+            r
+        }
+        Err(Stop::Busy) => {
+            let mut r = error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            r
+        }
+        Err(Stop::Fault { node, what }) => {
+            st.log(&format!("flow {}: node {node}: {what}", flow.id));
+            error(json, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side. Nothing was saved.")
+        }
+    }
+}
+
+fn answer(st: &AppState, flow: &Flow, answer: Answer) -> Response {
+    let mut r = match answer {
+        Answer::Page(slug) => match st.files.page(&slug) {
+            Some(file) => respond(StatusCode::OK, file.content_type, Body::from(file.bytes.clone())),
+            None => {
+                st.log(&format!("flow {}: it answers with a page that isn't there", flow.id));
+                return error(false, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side.");
+            }
+        },
+        Answer::Redirect(to) => match HeaderValue::try_from(to) {
+            Ok(location) => {
+                let mut r = respond(StatusCode::SEE_OTHER, "text/plain; charset=utf-8", Body::empty());
+                r.headers_mut().insert(header::LOCATION, location);
+                r
+            }
+            Err(_) => {
+                st.log(&format!("flow {}: its redirect isn't a header", flow.id));
+                return error(false, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side.");
+            }
+        },
+        Answer::Json(value) => respond(StatusCode::OK, "application/json", value.to_string()),
+        Answer::NoContent => {
+            let mut r = Response::new(Body::empty());
+            *r.status_mut() = StatusCode::NO_CONTENT;
+            r
+        }
+    };
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}

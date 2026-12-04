@@ -799,6 +799,46 @@ fn dropping_where_it_already_is_changes_nothing() {
 }
 
 #[test]
+fn a_locked_element_on_a_handed_over_site_says_why_at_once_and_does_not_move() {
+    let mut harness = locked_title();
+    let revision = harness.state().document().revision();
+    alt(&mut harness, Key::ArrowDown);
+    assert_eq!(harness.state().document().revision(), revision, "Alt+Down is refused before it is tried");
+    assert!(harness.state().status().contains("locked") && harness.state().status().contains("ask the designer"), "{}", harness.state().status());
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+
+    let mut harness = locked_title();
+    let revision = harness.state().document().revision();
+    let from = centre(&harness, Role::Heading, TITLE);
+    let intro = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect();
+    let to = Pos2::new(intro.center().x, intro.bottom() - 3.0);
+    drag(&mut harness, from, to, |harness| {
+        let status = harness.state().status();
+        assert!(status.contains("locked") && status.contains("ask the designer"), "the reason is said while the pointer is still down: {status}");
+        assert!(!status.starts_with("Dragging"), "{status}");
+    });
+    assert_eq!(harness.state().document().revision(), revision, "letting go does not move it");
+    assert_eq!(selection(&harness), Some(H1.to_vec()));
+    assert_eq!(&main_order(&harness)[..2], [TITLE, INTRO_TEXT]);
+}
+
+/// The slice site handed over, with the title locked, on a wide canvas.
+fn locked_title() -> Harness<'static, App> {
+    let mut site = slice_site();
+    site.handover = true;
+    site.pages[0].body[1].children[0].role = webcraft_model::Role::Locked;
+    let (mut harness, _log) = editor();
+    harness.set_size(egui::vec2(2000.0, 1800.0));
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.state_mut().set_canvas_width("1024");
+    harness.run();
+    select(&mut harness, &H1);
+    harness.get_by_role_and_label(Role::Group, "Page at 1024 px").focus();
+    harness.run();
+    harness
+}
+
+#[test]
 fn the_layer_tree_follows_a_drag() {
     let mut harness = big(&H1);
     let from = centre(&harness, Role::Heading, TITLE);
@@ -807,4 +847,359 @@ fn the_layer_tree_follows_a_drag() {
     let rows = harness.query_all_by_role(Role::TreeItem).count();
     assert!(rows > 0, "the tree is still there");
     assert_eq!(selection(&harness), Some(INTRO.to_vec()));
+}
+
+// Size and spacing handles (WC-23c): the width and the padding, by H and the arrows, and by dragging.
+
+const HEADER: [usize; 1] = [0];
+const MAIN: [usize; 1] = [1];
+
+fn shift_key(harness: &mut Harness<'_, App>, key: Key) {
+    press_with(harness, Modifiers::SHIFT, key);
+}
+
+fn element(harness: &Harness<'_, App>, path: &[usize]) -> Element {
+    let mut element = harness.state().document().site().pages[0].body.get(path[0]).cloned().expect("an element");
+    for i in &path[1..] {
+        element = element.children.get(*i).cloned().expect("an element");
+    }
+    element
+}
+
+/// The padding of the header's layout at "wide" (an override of its own), top, right, bottom, left.
+fn header_padding_wide(harness: &Harness<'_, App>) -> [f64; 4] {
+    match element(harness, &HEADER).at.get("wide").and_then(|o| o.layout.clone()) {
+        Some(Layout::Stack(s)) => s.padding,
+        other => panic!("the header has a stack at wide, not {other:?}"),
+    }
+}
+
+fn base_padding(harness: &Harness<'_, App>, path: &[usize]) -> [f64; 4] {
+    match element(harness, path).layout {
+        Layout::Stack(s) => s.padding,
+        other => panic!("a stack, not {other:?}"),
+    }
+}
+
+fn h(harness: &mut Harness<'_, App>, times: usize) {
+    for _ in 0..times {
+        press(harness, Key::H);
+    }
+}
+
+#[test]
+fn h_goes_to_the_width_handle_and_the_arrows_enter_and_undo_change_it_at_the_breakpoint_viewed() {
+    let mut harness = on_page("1024", &INTRO);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    h(&mut harness, 1);
+    assert!(harness.state().status().starts_with("Width handle width: max 640 px."), "{}", harness.state().status());
+    assert_eq!(harness.state().document().revision(), revision, "going to it changes nothing");
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.state().status(), "width: max 642 px");
+    shift_key(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.state().status(), "width: max 650 px");
+    shift_key(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::ArrowLeft);
+    assert_eq!(harness.state().status(), "width: max 641 px");
+    // The slider node says the same.
+    let node = harness.get_by_role_and_label(Role::Slider, "Width handle").accesskit_node();
+    assert_eq!(node.numeric_value(), Some(641.0));
+    assert_eq!(harness.state().document().revision(), revision, "nothing is written until Enter");
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().revision(), revision + 1, "one command");
+    assert_eq!(harness.state().status(), "width: max 641 px");
+    let intro = element(&harness, &INTRO);
+    assert_eq!(intro.width, Length::Max(640.0), "all widths keep their value");
+    assert_eq!(intro.at.get("wide").and_then(|o| o.width), Some(Length::Max(641.0)), "the breakpoint viewed has the new one");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before, "one undo");
+}
+
+#[test]
+fn at_all_widths_the_width_handle_writes_the_width_itself() {
+    let mut harness = on_page("375", &INTRO);
+    h(&mut harness, 1);
+    shift_key(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::Enter);
+    let intro = element(&harness, &INTRO);
+    assert_eq!(intro.width, Length::Max(632.0));
+    assert!(intro.at.is_empty(), "no override");
+}
+
+#[test]
+fn a_fixed_width_stays_fixed_and_a_natural_one_becomes_fill_up_to() {
+    let mut harness = on_page("375", &H1);
+    assert_eq!(element(&harness, &H1).width, Length::Auto);
+    h(&mut harness, 1);
+    press(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::Enter);
+    let Length::Max(n) = element(&harness, &H1).width else { panic!("fill up to") };
+    assert!(n > 0.0);
+    // Properties shows it the same way.
+    let mut fixed = canvas("375");
+    let mut site = fixed.state().document().site().clone();
+    site.pages[0].body[1].children[1].width = Length::Px(300.0);
+    fixed.state_mut().open_document(Document::new(site), None);
+    fixed.state_mut().set_canvas_width("375");
+    fixed.run();
+    select(&mut fixed, &INTRO);
+    fixed.get_by_role_and_label(Role::Group, "Page at 375 px").focus();
+    fixed.run();
+    h(&mut fixed, 1);
+    press(&mut fixed, Key::ArrowRight);
+    assert_eq!(fixed.state().status(), "width: 301 px");
+    press(&mut fixed, Key::Enter);
+    assert_eq!(element(&fixed, &INTRO).width, Length::Px(301.0));
+}
+
+#[test]
+fn escape_puts_the_value_back_and_leaves_the_handle() {
+    let mut harness = on_page("1024", &INTRO);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    h(&mut harness, 1);
+    shift_key(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::Escape);
+    assert_eq!(harness.state().status(), "Size change cancelled.");
+    assert_eq!(harness.state().document().site(), &before);
+    assert_eq!(harness.state().document().revision(), revision);
+    assert_eq!(selection(&harness), Some(INTRO.to_vec()), "Escape cancelled the change, not the selection");
+    // The arrows no longer change anything, and Enter is the page's again.
+    press(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.state().document().revision(), revision);
+}
+
+#[test]
+fn enter_without_a_change_says_so_and_writes_nothing() {
+    let mut harness = on_page("1024", &INTRO);
+    let revision = harness.state().document().revision();
+    h(&mut harness, 1);
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().status(), "Nothing changed.");
+    assert_eq!(harness.state().document().revision(), revision);
+    // Back to where it began: moved and put back is no change either.
+    h(&mut harness, 1);
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().revision(), revision);
+}
+
+#[test]
+fn each_padding_handle_changes_its_side_at_the_breakpoint_viewed() {
+    // The header has a layout of its own at "wide": padding 16, 32, 16, 32.
+    let mut harness = on_page("1024", &HEADER);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    // H, H: the top. Down makes it more.
+    h(&mut harness, 2);
+    assert!(harness.state().status().starts_with("Padding top handle padding-top: 16 px."), "{}", harness.state().status());
+    for _ in 0..3 {
+        press(&mut harness, Key::ArrowDown);
+    }
+    assert_eq!(harness.state().status(), "padding-top: 19 px");
+    press(&mut harness, Key::Enter);
+    assert_eq!(header_padding_wide(&harness), [19.0, 32.0, 16.0, 32.0]);
+    // The right: Left makes it more, Shift 8.
+    h(&mut harness, 3);
+    assert!(harness.state().status().starts_with("Padding right handle padding-right: 32 px."), "{}", harness.state().status());
+    shift_key(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::Enter);
+    assert_eq!(header_padding_wide(&harness), [19.0, 40.0, 16.0, 32.0]);
+    // The bottom: Up makes it more.
+    h(&mut harness, 4);
+    assert!(harness.state().status().starts_with("Padding bottom handle"), "{}", harness.state().status());
+    press(&mut harness, Key::ArrowUp);
+    press(&mut harness, Key::Enter);
+    assert_eq!(header_padding_wide(&harness), [19.0, 40.0, 17.0, 32.0]);
+    // The left: Right makes it more, Left less.
+    h(&mut harness, 5);
+    assert!(harness.state().status().starts_with("Padding left handle"), "{}", harness.state().status());
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::ArrowLeft);
+    press(&mut harness, Key::Enter);
+    assert_eq!(header_padding_wide(&harness), [19.0, 40.0, 17.0, 33.0]);
+    assert_eq!(harness.state().document().revision(), revision + 4, "one command each");
+    // Nothing else of the header changed: the base layout, and the other override's fields.
+    let (was, now) = (element_in(&before, &HEADER), element(&harness, &HEADER));
+    assert_eq!(was.layout, now.layout, "all widths are untouched");
+    for _ in 0..4 {
+        press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    }
+    assert_eq!(harness.state().document().site(), &before);
+}
+
+fn element_in(site: &webcraft_model::Site, path: &[usize]) -> Element {
+    let mut element = site.pages[0].body[path[0]].clone();
+    for i in &path[1..] {
+        element = element.children[*i].clone();
+    }
+    element
+}
+
+#[test]
+fn at_all_widths_padding_is_set_on_the_layout_and_a_value_cannot_go_below_nothing() {
+    let mut harness = on_page("375", &MAIN);
+    assert_eq!(base_padding(&harness, &MAIN), [16.0; 4]);
+    h(&mut harness, 2);
+    press(&mut harness, Key::ArrowDown);
+    press(&mut harness, Key::Enter);
+    assert_eq!(base_padding(&harness, &MAIN), [17.0, 16.0, 16.0, 16.0]);
+    assert!(element(&harness, &MAIN).at.is_empty());
+    // Nothing below 0.
+    h(&mut harness, 2);
+    shift_key(&mut harness, Key::ArrowUp);
+    shift_key(&mut harness, Key::ArrowUp);
+    shift_key(&mut harness, Key::ArrowUp);
+    assert_eq!(harness.state().status(), "padding-top: 0 px");
+    press(&mut harness, Key::Enter);
+    assert_eq!(base_padding(&harness, &MAIN)[0], 0.0);
+}
+
+#[test]
+fn h_goes_on_through_the_handles_and_off_the_end_and_shift_h_goes_back() {
+    let mut harness = on_page("1024", &HEADER);
+    h(&mut harness, 5);
+    assert!(harness.state().status().starts_with("Padding left handle"));
+    h(&mut harness, 1);
+    assert_eq!(harness.state().status(), "Size handles off.");
+    press_with(&mut harness, Modifiers::SHIFT, Key::H);
+    assert!(harness.state().status().starts_with("Padding left handle"), "back from nothing is the last");
+    press_with(&mut harness, Modifiers::SHIFT, Key::H);
+    assert!(harness.state().status().starts_with("Padding bottom handle"));
+    assert_eq!(harness.state().document().revision(), 0);
+}
+
+#[test]
+fn going_on_to_another_handle_keeps_what_was_changed() {
+    let mut harness = on_page("1024", &HEADER);
+    h(&mut harness, 2);
+    press(&mut harness, Key::ArrowDown);
+    h(&mut harness, 1);
+    assert_eq!(header_padding_wide(&harness)[0], 17.0);
+    assert_eq!(harness.state().document().revision(), 1);
+    assert!(harness.state().status().starts_with("padding-top: 17 px. Padding right handle"), "{}", harness.state().status());
+}
+
+#[test]
+fn an_element_with_no_layout_has_a_width_handle_and_no_padding_one() {
+    let mut harness = on_page("1024", &INTRO);
+    h(&mut harness, 1);
+    assert!(harness.query_by_role_and_label(Role::Slider, "Width handle").is_some());
+    assert!(harness.query_by_role_and_label(Role::Slider, "Padding top handle").is_none());
+    h(&mut harness, 1);
+    assert_eq!(harness.state().status(), "Size handles off.", "the next one is none");
+}
+
+#[test]
+fn no_handles_without_a_selection_or_while_the_text_is_edited() {
+    let mut harness = canvas("1024");
+    harness.get_by_role_and_label(Role::Group, "Page at 1024 px").focus();
+    harness.run();
+    let said = harness.state().status().to_owned();
+    h(&mut harness, 1);
+    assert_eq!(harness.state().status(), said, "nothing said");
+    assert!(harness.query_by_role_and_label(Role::Slider, "Width handle").is_none());
+    let mut harness = on_page("1024", &H1);
+    press(&mut harness, Key::Enter);
+    assert!(editor_node(&harness).is_some());
+    assert!(harness.query_by_role_and_label(Role::Slider, "Width handle").is_none(), "the editor has the page");
+}
+
+#[test]
+fn selecting_another_element_drops_a_change_not_yet_kept() {
+    let mut harness = on_page("1024", &INTRO);
+    h(&mut harness, 1);
+    press(&mut harness, Key::ArrowRight);
+    // Another selection ends it, and what was typed is dropped.
+    press(&mut harness, Key::Tab);
+    assert_ne!(selection(&harness), Some(INTRO.to_vec()));
+    assert_eq!(harness.state().document().revision(), 0);
+    press(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.state().document().revision(), 0);
+}
+
+/// The grip of a handle, found in the tree where the pointer has to be aimed.
+fn grip(harness: &Harness<'_, App>, label: &str) -> Pos2 {
+    centre(harness, Role::Slider, label)
+}
+
+#[test]
+fn dragging_the_width_handle_lays_the_page_out_as_it_goes_and_lets_go_in_one_undo_step() {
+    let mut harness = big(&INTRO);
+    harness.state_mut().document_mut().select(Some(INTRO.to_vec())).unwrap();
+    harness.run();
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    let wide = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect().width();
+    let from = grip(&harness, "Width handle");
+    let to = from + egui::vec2(40.0, 0.0);
+    drag(&mut harness, from, to, |harness| {
+        assert_eq!(harness.state().document().revision(), revision, "nothing is written before it is let go");
+        let now = harness.get_by_role_and_label(Role::Paragraph, INTRO_TEXT).rect().width();
+        assert!((now - wide - 40.0).abs() < 1.5, "the page follows the pointer: {wide} then {now}");
+    });
+    assert_eq!(harness.state().document().revision(), revision + 1, "one command");
+    assert_eq!(harness.state().status(), "width: max 680 px");
+    assert_eq!(element(&harness, &INTRO).at.get("wide").and_then(|o| o.width), Some(Length::Max(680.0)), "at the breakpoint viewed");
+    assert_eq!(element(&harness, &INTRO).width, Length::Max(640.0));
+    assert_eq!(selection(&harness), Some(INTRO.to_vec()));
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before);
+}
+
+#[test]
+fn dragging_a_padding_handle_changes_that_side_and_escape_while_dragging_cancels() {
+    let mut harness = big(&HEADER);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    // The grips of the padding are shown while the pointer is over the element.
+    let header = harness.get_by_role_and_label(Role::Banner, "Site header").rect();
+    harness.hover_at(header.center());
+    harness.run();
+    let from = grip(&harness, "Padding left handle");
+    drag(&mut harness, from, from + egui::vec2(10.0, 0.0), |_| {});
+    assert_eq!(harness.state().document().revision(), revision + 1);
+    assert_eq!(header_padding_wide(&harness), [16.0, 32.0, 16.0, 42.0]);
+    assert_eq!(harness.state().status(), "padding-left: 42 px");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before);
+
+    harness.hover_at(header.center());
+    harness.run();
+    let from = grip(&harness, "Padding top handle");
+    drag(&mut harness, from, from + egui::vec2(0.0, 12.0), |harness| {
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert_eq!(harness.state().status(), "Size change cancelled.");
+    });
+    assert_eq!(harness.state().document().site(), &before);
+    assert_eq!(selection(&harness), Some(HEADER.to_vec()));
+}
+
+#[test]
+fn a_press_on_a_handle_that_does_not_move_changes_nothing() {
+    let mut harness = big(&INTRO);
+    let revision = harness.state().document().revision();
+    let from = grip(&harness, "Width handle");
+    drag(&mut harness, from, from, |_| {});
+    assert_eq!(harness.state().document().revision(), revision);
+}
+
+#[test]
+fn a_handle_is_a_slider_node_with_a_value_a_range_and_a_step() {
+    let mut harness = on_page("1024", &INTRO);
+    let revision = harness.state().document().revision();
+    // The handle's node is in the tree whenever the element is selected, with a value, a range and a step.
+    let node = harness.get_by_role_and_label(Role::Slider, "Width handle").accesskit_node();
+    assert_eq!(
+        (node.numeric_value(), node.min_numeric_value(), node.max_numeric_value(), node.numeric_value_step()),
+        (Some(640.0), Some(0.0), Some(10_000.0), Some(1.0))
+    );
+    harness.get_by_role_and_label(Role::Slider, "Width handle").click_accesskit();
+    harness.run();
+    assert_eq!(harness.state().document().revision(), revision, "a click is no change");
 }
