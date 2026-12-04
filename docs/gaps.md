@@ -4823,6 +4823,36 @@ what fills it. The hat is a heading. **5. Pointer:** clicking a block or slot fo
 their accessible names; walking into and out of a C-block; wiring a slot by keyboard, with only fitting outputs offered; placing a node
 after a block and at the start; lifting a block and being refused for one that's read from; undo after each. **Done when:** `just check` passes.
 
+### WC-13d2a: the node view, laid out automatically and worked by keyboard · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-04)
+
+`docs/design.md` §19.3, §19.4, §19.5; GitHub issue #55. Builds on the block view (WC-13d1a, `crates/ui/src/blocks.rs`), whose wiring
+list, node library list and accessible names it reuses rather than copies (move what both need into a shared module).
+**1. The toggle.** The Backend area's middle column gets a second toggle button, "Nodes", beside "Blocks". Ctrl+1 and Ctrl+2 switch
+between them. The choice is remembered per flow for the session (the editor's state, not the site file). **2. Drawn.** Each node is a box
+with its title (the kind's word and glyph, and its id), **input sockets on the left** and **output sockets on the right** (each
+labelled with its name, its kind's shape and colour, §19.5), and a **control strip**: one "in" at the top and one exit per port at the
+bottom (`next`, `then`/`else`, `each`/`done`), each labelled with its word. The trigger is a box of its own on the far left, with its fields as outputs.
+**Data wires** are curves from an output to an input, coloured by kind, with the kind's shape at the end so colour is never the only signal.
+**Control wires** are straight, neutral, and drawn behind. **3. Laid out automatically, every frame, from the graph alone**
+(no positions are saved in this slice; WC-13d2b saves them). Columns follow the `next` depth from the start, the trigger is in column 0,
+and a node that only feeds data goes one column left of its first user. Rows within a column follow run order, and nodes nothing goes to
+sit in a last column under the heading "Not run". The layout is a pure function with tests, so it never jumps between two frames of the
+same flow. **4. Pan and zoom:** scroll pans, Ctrl+scroll and Ctrl+= / Ctrl+− zoom (50–200%), F fits the flow, and Space+drag pans. The
+keyboard focus scrolls into view on its own. **5. Keyboard (§19.4, the node half).** The view is one Tab stop with an active descendant,
+as the block view is. Down and Up move between nodes along `next` and back. Left goes to a data source and Right to a user (when there are
+several, the first, with the status line naming the rest). **Tab and Shift+Tab move through the focused node's sockets and exits.**
+**Enter on an input socket** opens the same "fill the slot" list the block view has (only what fits, plus Clear). **Enter on an exit**
+lists the nodes it may go to, plus Clear (`SetNext`, refused with its sentence when it would loop). Insert or `/` places a node after the
+focused one (`InsertNode`). Delete lifts it (`LiftNode`). Enter on a node picks it for the list and inspector. **6. Screen readers:** a
+node is a group named as in the block view; a socket is a button whose name says what it is and what it's wired to ("email input, from
+Validate › email"); an exit is a button ("then exit, goes to Store"); changes are said in the status line. **7. Pointer:** a click focuses,
+as the keyboard does. **No dragging of nodes or wires in this slice** (WC-13d2c, a contributor issue). **Not:** saved positions, frames,
+subgraphs.
+**Tests (`crates/ui/tests/nodes.rs`, kittests):** the toggle by button and by Ctrl+1/2; the boxes' and sockets' accessible names on the
+contact example and on a flow with an `If` and a `ForEach`; the layout function (columns by depth, data sources to the left, "Not run",
+the same result twice); walking by `next` and by data; Tab through sockets; wiring an input and setting an exit by keyboard (and a loop
+refused with its sentence); placing and lifting; F fits; zoom limits. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
