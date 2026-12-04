@@ -33,6 +33,29 @@ pub struct Row<K> {
     pub depth: usize,
     pub label: String,
     pub has_children: bool,
+    /// A small coloured shape drawn before the label, for a row whose kind is shown as well as said (the label always says it
+    /// too: a shape and a colour are never the only sign).
+    pub glyph: Option<Glyph>,
+}
+
+/// The outline of a [`Glyph`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlyphShape {
+    Circle,
+    Diamond,
+    Square,
+    Hexagon,
+    Rounded,
+    /// A ring round a dot.
+    Double,
+    Triangle,
+}
+
+/// A coloured shape before a row's label.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glyph {
+    pub shape: GlyphShape,
+    pub colour: Color32,
 }
 
 /// Where Alt and an arrow key ask to move a row.
@@ -59,6 +82,10 @@ pub enum Event<K> {
     Activate(K),
     /// Delete on the selected row.
     Delete(K),
+    /// F2 on the selected row.
+    Rename(K),
+    /// Insert on the selected row.
+    Insert(K),
     /// Alt and an arrow on the selected row.
     Shift(K, Shift),
 }
@@ -223,6 +250,16 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
         {
             events.push(Event::Delete(row.id.clone()));
         }
+        if ui.input_mut(|i| i.consume_key(none, Key::F2))
+            && let Some(row) = current.and_then(|c| self.rows.get(c))
+        {
+            events.push(Event::Rename(row.id.clone()));
+        }
+        if ui.input_mut(|i| i.consume_key(none, Key::Insert))
+            && let Some(row) = current.and_then(|c| self.rows.get(c))
+        {
+            events.push(Event::Insert(row.id.clone()));
+        }
     }
 
     /// What one navigation key does from `current` (an index into the rows), or `None` for nothing.
@@ -305,8 +342,13 @@ impl<'a, K: Clone + Eq + Hash + Debug> Tree<'a, K> {
                 let centre = Pos2::new(left + INDENT / 2.0, band.center().y);
                 painter.add(triangle(centre, self.expanded.contains(&row.id), ink));
             }
+            let mut x = left + INDENT + 2.0;
+            if let Some(glyph) = &row.glyph {
+                let size = band.height() * 0.55;
+                paint_glyph(painter, Pos2::new(x + size / 2.0, band.center().y), size, glyph);
+                x += size + 5.0;
+            }
             // A label wider than the row is cut with an ellipsis at the row's edge.
-            let x = left + INDENT + 2.0;
             let mut job = LayoutJob::simple(row.label.clone(), font.clone(), ink, (band.right() - x - 2.0).max(0.0));
             job.wrap.max_rows = 1;
             job.wrap.break_anywhere = true;
@@ -380,6 +422,44 @@ fn row_rect(rect: Rect, row_h: f32, slot: usize) -> Rect {
     Rect::from_min_max(Pos2::new(rect.left(), top), Pos2::new(rect.right(), top + row_h))
 }
 
+/// Draws a glyph of about `size` points across, centred on `centre`.
+fn paint_glyph(painter: &egui::Painter, centre: Pos2, size: f32, glyph: &Glyph) {
+    let r = size / 2.0;
+    let colour = glyph.colour;
+    let polygon = |sides: usize, turn: f32| -> Vec<Pos2> {
+        (0..sides)
+            .map(|i| {
+                let angle = turn + std::f32::consts::TAU * i as f32 / sides as f32;
+                centre + vec2(angle.cos(), angle.sin()) * r
+            })
+            .collect()
+    };
+    match glyph.shape {
+        GlyphShape::Circle => {
+            painter.circle_filled(centre, r, colour);
+        }
+        GlyphShape::Diamond => {
+            painter.add(Shape::convex_polygon(polygon(4, 0.0), colour, Stroke::NONE));
+        }
+        GlyphShape::Square => {
+            painter.rect_filled(Rect::from_center_size(centre, vec2(size * 0.9, size * 0.9)), 0.0, colour);
+        }
+        GlyphShape::Hexagon => {
+            painter.add(Shape::convex_polygon(polygon(6, 0.0), colour, Stroke::NONE));
+        }
+        GlyphShape::Rounded => {
+            painter.rect_filled(Rect::from_center_size(centre, vec2(size * 1.2, size * 0.8)), size * 0.3, colour);
+        }
+        GlyphShape::Double => {
+            painter.circle_stroke(centre, r, Stroke::new(1.5, colour));
+            painter.circle_filled(centre, r * 0.45, colour);
+        }
+        GlyphShape::Triangle => {
+            painter.add(Shape::convex_polygon(polygon(3, -std::f32::consts::FRAC_PI_2), colour, Stroke::NONE));
+        }
+    }
+}
+
 /// A filled disclosure triangle: pointing right when closed, down when open.
 fn triangle(centre: Pos2, open: bool, colour: Color32) -> Shape {
     let r = 4.5;
@@ -435,7 +515,7 @@ mod tests {
     use super::*;
 
     fn row(id: u32, depth: usize, has_children: bool) -> Row<u32> {
-        Row { id, depth, label: id.to_string(), has_children }
+        Row { id, depth, label: id.to_string(), has_children, glyph: None }
     }
 
     #[test]
