@@ -1,0 +1,247 @@
+//! Storage: one SQLite file in the data folder, made by the export's own `migrations/0001_init.sql`.
+//!
+//! Every statement here is built once, at start, from the collections of the site, and only from names the model's own check
+//! ([`webcraft_model::name_ok`]) has passed; every value goes in as a bind, never into the text of a statement.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use sqlx::migrate::Migrator;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteRow, SqliteSynchronous};
+use sqlx::{Row, Sqlite, SqlitePool, Transaction};
+use webcraft_model::{Collection, FieldKind, name_ok};
+
+use crate::ServeError;
+use crate::value::{Value, from_stored_list};
+
+/// The database file's name, inside the data folder.
+pub const DB_FILE: &str = "site.db";
+/// The folder of the data folder the migration is written to before it is run.
+pub const MIGRATIONS: &str = "migrations";
+/// The migration's file name.
+pub const MIGRATION_FILE: &str = "0001_init.sql";
+
+/// The statements of one collection.
+struct Table {
+    fields: Vec<(String, FieldKind)>,
+    insert: String,
+    select: String,
+    list: String,
+    list_filtered: BTreeMap<String, String>,
+}
+
+/// What a bound value is for SQLite.
+enum Bind {
+    Null,
+    Text(String),
+    Int(i64),
+    Real(f64),
+}
+
+/// The open database and what to ask it.
+pub struct Db {
+    pool: SqlitePool,
+    tables: BTreeMap<String, Table>,
+}
+
+/// A transaction of one flow: it is committed when the flow finishes and dropped (rolled back) when it fails.
+pub type Tx = Transaction<'static, Sqlite>;
+
+/// A failure of the database, as a word: never the database's own message, which can name a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DbFault {
+    /// The one connection wasn't free in time.
+    Busy,
+    /// A check of the table refused a row.
+    Constraint,
+    /// The id of a row asked for isn't there.
+    NotFound,
+    /// Anything else.
+    Other,
+}
+
+impl DbFault {
+    /// What the one log line says.
+    pub fn word(self) -> &'static str {
+        match self {
+            DbFault::Busy => "the database was busy",
+            DbFault::Constraint => "a table refused the row",
+            DbFault::NotFound => "no such row",
+            DbFault::Other => "the database failed",
+        }
+    }
+}
+
+fn fault(e: &sqlx::Error) -> DbFault {
+    match e {
+        sqlx::Error::PoolTimedOut => DbFault::Busy,
+        sqlx::Error::Database(db) if db.is_check_violation() || db.is_unique_violation() || db.is_foreign_key_violation() => DbFault::Constraint,
+        _ => DbFault::Other,
+    }
+}
+
+fn quoted(what: &str, name: &str) -> Result<String, ServeError> {
+    name_ok(what, name).map_err(ServeError::new)?;
+    Ok(format!("\"{name}\""))
+}
+
+impl Table {
+    fn new(c: &Collection) -> Result<Self, ServeError> {
+        let table = quoted("collection name", &c.name)?;
+        let mut names = vec!["\"id\"".to_owned()];
+        let mut fields = Vec::new();
+        for f in &c.fields {
+            names.push(quoted("field name", &f.name)?);
+            fields.push((f.name.clone(), f.kind.clone()));
+        }
+        let marks: Vec<String> = (1..=names.len()).map(|i| format!("?{i}")).collect();
+        let insert = format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), marks.join(", "));
+        let select = format!("SELECT {} FROM {table} WHERE \"id\" = ?1", names.iter().skip(1).cloned().collect::<Vec<_>>().join(", "));
+        let list = format!("SELECT \"id\" FROM {table} ORDER BY rowid LIMIT ?1");
+        let mut list_filtered = BTreeMap::new();
+        for name in names.iter().skip(1) {
+            list_filtered.insert(name.trim_matches('"').to_owned(), format!("SELECT \"id\" FROM {table} WHERE {name} = ?1 ORDER BY rowid LIMIT ?2"));
+        }
+        Ok(Self { fields, insert, select, list, list_filtered })
+    }
+}
+
+/// A random id for a row: 128 bits from the operating system, as 32 hex digits.
+fn new_id() -> Result<String, ServeError> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| ServeError::new("the operating system gave no random bytes"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// A value as what SQLite stores for a field of `kind`.
+fn to_bind(kind: &FieldKind, value: Option<&Value>) -> Bind {
+    match (kind, value) {
+        (_, None) => Bind::Null,
+        (_, Some(Value::Text(t))) => Bind::Text(t.clone()),
+        (FieldKind::Number { whole: true, .. }, Some(Value::Number(n))) => Bind::Int(*n as i64),
+        (_, Some(Value::Number(n))) => Bind::Real(*n),
+        (_, Some(Value::Bool(b))) => Bind::Int(i64::from(*b)),
+        (_, Some(list @ Value::List(_))) => Bind::Text(crate::value::to_json(list).to_string()),
+    }
+}
+
+/// A statement with its values bound. The text of every statement kept in [`Table`] was built in [`Table::new`] from names the
+/// model's check passed (`[a-z][a-z0-9_]*`, quoted) and nothing else: that is the audit sqlx asks for with `AssertSqlSafe`.
+fn prepared(sql: &str, binds: Vec<Bind>) -> sqlx::query::Query<'static, Sqlite, sqlx::sqlite::SqliteArguments> {
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()));
+    for b in binds {
+        q = match b {
+            Bind::Null => q.bind(None::<String>),
+            Bind::Text(t) => q.bind(t),
+            Bind::Int(i) => q.bind(i),
+            Bind::Real(r) => q.bind(r),
+        };
+    }
+    q
+}
+
+/// A field of a stored row as a value; `None` for NULL or for something the table's own checks would have refused.
+fn read_field(row: &SqliteRow, at: usize, kind: &FieldKind) -> Option<Value> {
+    match kind {
+        FieldKind::Number { .. } => row.try_get_unchecked::<Option<f64>, _>(at).ok().flatten().map(Value::Number),
+        FieldKind::Bool => row.try_get_unchecked::<Option<i64>, _>(at).ok().flatten().map(|n| Value::Bool(n != 0)),
+        FieldKind::List { of } => row.try_get_unchecked::<Option<String>, _>(at).ok().flatten().and_then(|t| from_stored_list(of, &t)),
+        _ => row.try_get_unchecked::<Option<String>, _>(at).ok().flatten().map(Value::Text),
+    }
+}
+
+impl Db {
+    /// Opens (making it if need be) the database in `dir`, and runs the migration `sql` over it. The migration is written to
+    /// `dir/migrations/0001_init.sql` first and run from there, so sqlx records its checksum: a data folder made by another
+    /// version of the site is refused, never changed behind the designer's back (`ALTER` migrations come later).
+    pub async fn open(dir: &Path, sql: &str, collections: &[Collection]) -> Result<Db, ServeError> {
+        let mut tables = BTreeMap::new();
+        for c in collections {
+            tables.insert(c.name.clone(), Table::new(c)?);
+        }
+        let migrations = dir.join(MIGRATIONS);
+        std::fs::create_dir_all(&migrations).map_err(|e| ServeError::new(format!("{}: {e}", migrations.display())))?;
+        let file = migrations.join(MIGRATION_FILE);
+        craft_atomic::atomic_write(&file, sql.as_bytes()).map_err(|e| ServeError::new(format!("{}: {e}", file.display())))?;
+        let options = SqliteConnectOptions::new()
+            .filename(dir.join(DB_FILE))
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true)
+            .busy_timeout(Duration::from_secs(5));
+        // One connection: flows run one at a time, each in a transaction, so a request is all or nothing.
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect_with(options)
+            .await
+            .map_err(|_| ServeError::new(format!("the database {} couldn't be opened", dir.join(DB_FILE).display())))?;
+        let migrator =
+            Migrator::new(migrations.clone()).await.map_err(|_| ServeError::new(format!("the migration {} couldn't be read", file.display())))?;
+        migrator.run(&pool).await.map_err(|_| {
+            ServeError::new(format!(
+                "the data folder {} was made for a different version of this site's collections (or its database is damaged); use a new --data folder",
+                dir.display()
+            ))
+        })?;
+        Ok(Db { pool, tables })
+    }
+
+    /// Starts a transaction.
+    pub async fn begin(&self) -> Result<Tx, DbFault> {
+        self.pool.begin().await.map_err(|e| fault(&e))
+    }
+
+    /// Stores a row of `collection`, one value per field (`None` for a field with none), and returns its new id.
+    pub async fn insert(&self, tx: &mut Tx, collection: &str, values: &BTreeMap<String, Value>) -> Result<String, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        let id = new_id().map_err(|_| DbFault::Other)?;
+        let mut binds = vec![Bind::Text(id.clone())];
+        for (name, kind) in &table.fields {
+            binds.push(to_bind(kind, values.get(name)));
+        }
+        prepared(&table.insert, binds).execute(&mut **tx).await.map_err(|e| fault(&e))?;
+        Ok(id)
+    }
+
+    /// The fields of the row `id` of `collection`; `NotFound` when there is none.
+    pub async fn get(&self, tx: &mut Tx, collection: &str, id: &str) -> Result<BTreeMap<String, Value>, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        let row = prepared(&table.select, vec![Bind::Text(id.to_owned())])
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|e| fault(&e))?
+            .ok_or(DbFault::NotFound)?;
+        let mut out = BTreeMap::new();
+        for (at, (name, kind)) in table.fields.iter().enumerate() {
+            if let Some(v) = read_field(&row, at, kind) {
+                out.insert(name.clone(), v);
+            }
+        }
+        out.insert("id".to_owned(), Value::Text(id.to_owned()));
+        Ok(out)
+    }
+
+    /// The ids of up to `limit` rows of `collection`, oldest first; only those whose `filter` field equals `value` when a filter is set.
+    pub async fn list(&self, tx: &mut Tx, collection: &str, filter: Option<(&str, &Value)>, limit: u32) -> Result<Vec<String>, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        let limit = i64::from(limit.min(webcraft_model::MAX_LIST_LIMIT));
+        let rows = match filter {
+            None => prepared(&table.list, vec![Bind::Int(limit)]).fetch_all(&mut **tx).await,
+            Some((field, value)) => {
+                let sql = table.list_filtered.get(field).ok_or(DbFault::Other)?;
+                let kind = table.fields.iter().find(|(n, _)| n == field).map(|(_, k)| k).ok_or(DbFault::Other)?;
+                prepared(sql, vec![to_bind(kind, Some(value)), Bind::Int(limit)]).fetch_all(&mut **tx).await
+            }
+        }
+        .map_err(|e| fault(&e))?;
+        Ok(rows.iter().filter_map(|r| r.try_get_unchecked::<String, _>(0).ok()).collect())
+    }
+
+    /// Closes the connection.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+}
