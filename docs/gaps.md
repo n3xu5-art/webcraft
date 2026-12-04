@@ -4768,7 +4768,7 @@ or `crates/edit`: the commands are the ones Properties sends (`SetWidth`, `SetLa
 for one padding side. **Not:** height, margin, gap, and snapping to tokens (the site has none).
 **Done when:** `just check` passes and the PR says how it was tried in the real window.
 
-### WC-22d: the operator's status from `webcraft-cli serve` · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-04)
+### WC-22d: the operator's status from `webcraft-cli serve` · Sonnet (every line outside tests reviewed by the strongest model) · **done** (#67)
 
 `docs/design.md` §16.3 (the operator's depth); GitHub issue #56. Builds on WC-13c (`crates/serve`).
 **What:** `webcraft-cli serve … [--status 127.0.0.1:8081]` opens a **second listener** that answers `GET /.well-known/webcraft-status`
@@ -4792,7 +4792,7 @@ refused post (refused), a failing flow (failures, last_failure) and a flood (lim
 status body or the log; the site's listener 404s the status path; other paths and methods on the status listener are 404 and 405; a
 burst of status requests runs the row count at most once a second. **Done when:** `just check` passes.
 
-### WC-13d1a: the block view, drawn and worked by keyboard · Sonnet (the two commands reviewed by the strongest model) · brief (C, 2026-12-04)
+### WC-13d1a: the block view, drawn and worked by keyboard · Sonnet (the two commands reviewed by the strongest model) · **done** (#72)
 
 `docs/design.md` §19.1, §19.2, §19.4, §19.5; GitHub issue #54. Builds on the Backend area (WC-13b2, `crates/ui/src/backend_area.rs`,
 `backend_inspector.rs`) and the backend commands (WC-13b1, `crates/edit`).
@@ -4823,7 +4823,7 @@ what fills it. The hat is a heading. **5. Pointer:** clicking a block or slot fo
 their accessible names; walking into and out of a C-block; wiring a slot by keyboard, with only fitting outputs offered; placing a node
 after a block and at the start; lifting a block and being refused for one that's read from; undo after each. **Done when:** `just check` passes.
 
-### WC-13d2a: the node view, laid out automatically and worked by keyboard · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-04)
+### WC-13d2a: the node view, laid out automatically and worked by keyboard · Sonnet (reviewed by the strongest model) · **done**
 
 `docs/design.md` §19.3, §19.4, §19.5; GitHub issue #55. Builds on the block view (WC-13d1a, `crates/ui/src/blocks.rs`), whose wiring
 list, node library list and accessible names it reuses rather than copies (move what both need into a shared module).
