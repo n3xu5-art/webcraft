@@ -4637,6 +4637,77 @@
         "flow"
       ],
       "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Replaces the field of the collection that has this field's name with this one (its kind, settings and whether it is required); rename a field with renameField.",
+      "properties": {
+        "collection": {
+          "description": "The collection.",
+          "type": "string"
+        },
+        "command": {
+          "const": "setField"
+        },
+        "field": {
+          "$ref": "#/$defs/field"
+        }
+      },
+      "required": [
+        "command",
+        "collection",
+        "field"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Replaces a flow's trigger; refused while a wire reads a request value the new trigger doesn't have.",
+      "properties": {
+        "command": {
+          "const": "setTrigger"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/trigger"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "trigger"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Replaces a node's settings with others of the same kind (a store goes to another collection); inputs the new settings no longer have are dropped.",
+      "properties": {
+        "command": {
+          "const": "setNodeKind"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/nodeKind"
+        },
+        "node": {
+          "description": "The node.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "node",
+        "kind"
+      ],
+      "type": "object"
     }
   ],
   "title": "WebCraft edit command"

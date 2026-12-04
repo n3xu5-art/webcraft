@@ -1,4 +1,4 @@
-//! The six areas of the window (`docs/editor.md` §4), in the order F6 visits them.
+//! The areas of the window (`docs/editor.md` §4), in the order F6 visits them.
 
 use crate::tr;
 
@@ -15,11 +15,12 @@ pub enum Region {
     Notes,
     Publish,
     Files,
+    Backend,
 }
 
 impl Region {
     /// In F6 order.
-    pub const ALL: [Region; 9] = [
+    pub const ALL: [Region; 10] = [
         Region::Pages,
         Region::Layers,
         Region::Canvas,
@@ -29,6 +30,7 @@ impl Region {
         Region::Notes,
         Region::Publish,
         Region::Files,
+        Region::Backend,
     ];
 
     /// The name shown as the heading and given to assistive technology.
@@ -43,6 +45,7 @@ impl Region {
             Region::Notes => tr("Notes"),
             Region::Publish => tr("Publish"),
             Region::Files => tr("Files"),
+            Region::Backend => tr("Backend"),
         }
     }
 
@@ -57,6 +60,7 @@ impl Region {
             Region::Notes => 6,
             Region::Publish => 7,
             Region::Files => 8,
+            Region::Backend => 9,
         }
     }
 

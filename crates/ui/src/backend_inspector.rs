@@ -1,0 +1,744 @@
+//! The Backend area's inspector (WC-13b2, `docs/design.md` §19.1): the settings of the selected collection, field, flow or node
+//! as ordinary labelled controls. The form is drawn from a copy of the site's backend and says what it wants changed as backend
+//! commands, which [`App::backend_inspector`] then applies one by one, so each change is one undo step and each refusal is a
+//! sentence in the status line.
+
+use std::collections::HashMap;
+
+use egui::accesskit::Role;
+use egui::{Button, Id, Key, Label, Response as Reply, RichText, ScrollArea, TextEdit, Ui};
+use webcraft_edit::Command;
+use webcraft_model::{
+    Collection, Compare, Every, Field, FieldKind, Flow, Input, Literal, Method, Node, NodeKind, Response, Site, TRIGGER, Trigger, ValueSource, Want,
+    assignable, checkable, forms_naming, inputs_of, output_kind, trigger_fields,
+};
+
+use crate::App;
+use crate::backend_area::{Pick, kind_index, kind_labels, method_word, node_word, port_word, trigger_index, trigger_labels};
+use crate::tr;
+
+/// What the inspector is drawing into: the changes it asks for, and what it wants said.
+pub(crate) struct Form<'a> {
+    texts: &'a mut HashMap<Id, String>,
+    pub(crate) out: Vec<(Command, String)>,
+    pub(crate) say: Option<String>,
+    /// The next control drawn takes the keyboard.
+    focus_first: bool,
+}
+
+impl Form<'_> {
+    fn first(&mut self, reply: &Reply) {
+        if std::mem::take(&mut self.focus_first) {
+            reply.request_focus();
+        }
+    }
+
+    fn ask(&mut self, command: Command, done: String) {
+        self.out.push((command, done));
+    }
+
+    /// A single-line text field that applies when it is left (Enter, Tab or a click elsewhere) and not when Esc leaves it.
+    fn text(&mut self, ui: &mut Ui, key: &str, label: &str, current: &str) -> Option<String> {
+        let id = ui.make_persistent_id(("webcraft-backend-text", key));
+        let had_focus = ui.memory(|m| m.has_focus(id));
+        let mut text = if had_focus { self.texts.get(&id).cloned().unwrap_or_else(|| current.to_owned()) } else { current.to_owned() };
+        let name = ui.label(label);
+        let reply = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(name.id);
+        self.first(&reply);
+        self.leave(ui, id, &reply, text, current)
+    }
+
+    /// As [`Form::text`], for several lines (Enter makes a new line; the text applies when the keyboard leaves).
+    fn lines(&mut self, ui: &mut Ui, key: &str, label: &str, current: &str) -> Option<String> {
+        let id = ui.make_persistent_id(("webcraft-backend-lines", key));
+        let had_focus = ui.memory(|m| m.has_focus(id));
+        let mut text = if had_focus { self.texts.get(&id).cloned().unwrap_or_else(|| current.to_owned()) } else { current.to_owned() };
+        let name = ui.label(label);
+        let reply = ui.add(TextEdit::multiline(&mut text).id(id).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(name.id);
+        self.first(&reply);
+        self.leave(ui, id, &reply, text, current)
+    }
+
+    fn leave(&mut self, ui: &Ui, id: Id, reply: &Reply, text: String, current: &str) -> Option<String> {
+        if reply.lost_focus() {
+            let kept = self.texts.remove(&id).unwrap_or_else(|| text.clone());
+            if !ui.input(|i| i.key_pressed(Key::Escape)) && kept != current {
+                return Some(kept);
+            }
+        } else if reply.has_focus() {
+            self.texts.insert(id, text);
+        }
+        None
+    }
+
+    /// A box that opens a list: the index chosen now, when it is not the one already chosen.
+    fn pick(&mut self, ui: &mut Ui, key: &str, label: &str, entries: &[String], current: usize) -> Option<usize> {
+        let mut chosen = current.min(entries.len().saturating_sub(1));
+        let reply = craft_ui::ComboBox::new(("webcraft-backend-pick", key), label)
+            .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str).to_owned());
+        self.first(&reply);
+        (reply.changed() && chosen != current).then_some(chosen)
+    }
+
+    fn tick(&mut self, ui: &mut Ui, label: &str, current: bool) -> Option<bool> {
+        let mut on = current;
+        let reply = ui.checkbox(&mut on, label);
+        self.first(&reply);
+        (reply.changed() && on != current).then_some(on)
+    }
+
+    fn button(&mut self, ui: &mut Ui, label: &str) -> bool {
+        let reply = ui.add(Button::new(label));
+        self.first(&reply);
+        reply.clicked()
+    }
+}
+
+/// A labelled group of controls: a node for assistive technology, with a heading.
+fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    ui.add_space(6.0);
+    ui.scope(|ui| {
+        let label = title.to_owned();
+        ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+            node.set_role(Role::Group);
+            node.set_label(label.clone());
+        });
+        let heading = ui.add(Label::new(RichText::new(title).heading()));
+        ui.ctx().accesskit_node_builder(heading.id, |node| {
+            node.set_role(Role::Heading);
+            node.set_level(3);
+            node.set_label(label);
+        });
+        add(ui);
+    });
+}
+
+fn note(ui: &mut Ui, text: &str) {
+    ui.add(Label::new(RichText::new(text).weak()));
+}
+
+/// "Field 2 kind" from "Field 2" and "Kind"; the word alone when there is no one to say.
+fn named(who: &str, word: &str) -> String {
+    if who.is_empty() { word.to_owned() } else { format!("{who} {}", word.to_lowercase()) }
+}
+
+// -------------------------------------------------------------------------------------------
+// Kinds
+
+/// A kind of the n-th sort with settings that are valid, or why there is none.
+fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
+    Ok(match index {
+        0 => FieldKind::Text { max: 100 },
+        1 => FieldKind::LongText { max: 5000 },
+        2 => FieldKind::Email,
+        3 => FieldKind::Url,
+        4 => FieldKind::Number { min: None, max: None, whole: false },
+        5 => FieldKind::Bool,
+        6 => FieldKind::Date,
+        7 => FieldKind::DateTime,
+        8 => FieldKind::Choice { options: vec![tr("first").to_owned()] },
+        9 => FieldKind::Ref {
+            collection: site
+                .backend
+                .collections
+                .first()
+                .map(|c| c.name.clone())
+                .ok_or_else(|| tr("Add a collection first, for it to refer to.").to_owned())?,
+        },
+        _ => FieldKind::List { of: Box::new(FieldKind::Text { max: 100 }) },
+    })
+}
+
+/// The controls of a kind: which kind, and its settings. `who` says whose, when there are several on the screen. Returns the new
+/// kind once one control changed it.
+fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str, kind: &FieldKind, nested: bool) -> Option<FieldKind> {
+    let mut labels: Vec<String> = kind_labels().iter().map(|s| (*s).to_owned()).collect();
+    if nested {
+        // A list is of one thing, never of lists.
+        labels.truncate(10);
+    }
+    let mut result = None;
+    if let Some(chosen) = form.pick(ui, &format!("{key}/kind"), &named(who, tr("Kind")), &labels, kind_index(kind)) {
+        match default_kind(chosen, site) {
+            Ok(fresh) => result = Some(fresh),
+            Err(why) => form.say = Some(why),
+        }
+    }
+    match kind {
+        FieldKind::Text { max } | FieldKind::LongText { max } => {
+            if let Some(text) = form.text(ui, &format!("{key}/max"), &named(who, tr("Longest")), &max.to_string()) {
+                match text.trim().parse::<u32>() {
+                    Ok(n) => {
+                        result =
+                            Some(if matches!(kind, FieldKind::Text { .. }) { FieldKind::Text { max: n } } else { FieldKind::LongText { max: n } })
+                    }
+                    Err(_) => form.say = Some(tr("The longest is a whole number of characters.").to_owned()),
+                }
+            }
+        }
+        FieldKind::Number { min, max, whole } => {
+            let shown = |n: &Option<f64>| n.map_or(String::new(), |n| n.to_string());
+            for (end, label, current) in [(0, tr("Smallest"), min), (1, tr("Largest"), max)] {
+                if let Some(text) = form.text(ui, &format!("{key}/{end}"), &named(who, label), &shown(current)) {
+                    let parsed = if text.trim().is_empty() { Ok(None) } else { text.trim().parse::<f64>().map(Some) };
+                    match parsed {
+                        Ok(n) => {
+                            let (lo, hi) = if end == 0 { (n, *max) } else { (*min, n) };
+                            result = Some(FieldKind::Number { min: lo, max: hi, whole: *whole });
+                        }
+                        Err(_) => form.say = Some(tr("A smallest or largest is a number, or left empty.").to_owned()),
+                    }
+                }
+            }
+            if let Some(on) = form.tick(ui, &named(who, tr("Whole numbers only")), *whole) {
+                result = Some(FieldKind::Number { min: *min, max: *max, whole: on });
+            }
+        }
+        FieldKind::Choice { options } => {
+            if let Some(text) = form.lines(ui, &format!("{key}/options"), &named(who, tr("Options, one per line")), &options.join("\n")) {
+                result = Some(FieldKind::Choice { options: text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect() });
+            }
+        }
+        FieldKind::Ref { collection } => {
+            let names: Vec<String> = site.backend.collections.iter().map(|c| c.name.clone()).collect();
+            let at = names.iter().position(|n| n == collection).unwrap_or(0);
+            if let Some(chosen) = form.pick(ui, &format!("{key}/ref"), &named(who, tr("Refers to")), &names, at)
+                && let Some(name) = names.get(chosen)
+            {
+                result = Some(FieldKind::Ref { collection: name.clone() });
+            }
+        }
+        FieldKind::List { of } => {
+            let inner = if who.is_empty() { tr("Item").to_owned() } else { format!("{who} {}", tr("item").to_owned()) };
+            if let Some(changed) = kind_form(form, ui, site, &format!("{key}/of"), &inner, of, true) {
+                result = Some(FieldKind::List { of: Box::new(changed) });
+            }
+        }
+        FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime => {}
+    }
+    result
+}
+
+/// A field's kind and whether it is required. The name is the caller's: a collection's field is renamed by a command of its own.
+fn field_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str, field: &Field) -> Option<Field> {
+    let mut result = None;
+    if let Some(kind) = kind_form(form, ui, site, key, who, &field.kind, false) {
+        result = Some(Field { name: field.name.clone(), kind, required: field.required });
+    }
+    if let Some(on) = form.tick(ui, &named(who, tr("Required")), field.required) {
+        result = Some(Field { name: field.name.clone(), kind: field.kind.clone(), required: on });
+    }
+    result
+}
+
+/// A list of fields kept inside a flow (a request's fields, what a Validate checks, what a JSON response sends): each field's
+/// name, kind and settings, and buttons to add and remove. Returns the new list once one control changed it.
+fn fields_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, fields: &[Field]) -> Option<Vec<Field>> {
+    let mut result: Option<Vec<Field>> = None;
+    for (i, field) in fields.iter().enumerate() {
+        let who = format!("{} {}", tr("Field"), i + 1);
+        ui.add_space(4.0);
+        let mut next = fields.to_vec();
+        if let Some(name) = form.text(ui, &format!("{key}/{i}/name"), &named(&who, tr("Name")), &field.name)
+            && let Some(slot) = next.get_mut(i)
+        {
+            slot.name = name;
+            result = Some(next.clone());
+        }
+        if let Some(changed) = field_form(form, ui, site, &format!("{key}/{i}"), &who, field)
+            && let Some(slot) = next.get_mut(i)
+        {
+            *slot = changed;
+            result = Some(next.clone());
+        }
+        if form.button(ui, &format!("{} {who}", tr("Remove"))) {
+            next.remove(i.min(next.len().saturating_sub(1)));
+            result = Some(next);
+            break;
+        }
+    }
+    if result.is_none() && form.button(ui, tr("Add a field")) {
+        let mut next = fields.to_vec();
+        let name = (1..).map(|n| format!("field{n}")).find(|n| !fields.iter().any(|f| f.name == *n)).unwrap_or_default();
+        next.push(Field::new(name, FieldKind::Text { max: 100 }));
+        result = Some(next);
+    }
+    result
+}
+
+// -------------------------------------------------------------------------------------------
+// What is selected
+
+fn collection_form(form: &mut Form<'_>, ui: &mut Ui, collection: &Collection) {
+    group(ui, tr("Collection"), |ui| {
+        if let Some(to) = form.text(ui, "collection/name", tr("Collection name"), &collection.name) {
+            form.ask(
+                Command::RenameCollection { from: collection.name.clone(), to: to.clone() },
+                format!("{} {to}", tr("Renamed the collection to")),
+            );
+        }
+        note(ui, &format!("{} {}", collection.fields.len(), tr("fields. Insert in the list adds one.")));
+    });
+}
+
+fn field_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, collection: &Collection, field: &Field) {
+    let c = collection.name.clone();
+    group(ui, tr("Field"), |ui| {
+        if let Some(to) = form.text(ui, "field/name", tr("Field name"), &field.name) {
+            form.ask(
+                Command::RenameField { collection: c.clone(), from: field.name.clone(), to: to.clone() },
+                format!("{} {to}", tr("Renamed the field to")),
+            );
+        }
+        if let Some(changed) = field_form(form, ui, site, "field", "", field) {
+            form.ask(Command::SetField { collection: c.clone(), field: changed }, format!("{} {}", tr("Changed the field"), field.name));
+        }
+    });
+}
+
+fn trigger_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
+    let id = flow.id.clone();
+    let set = |form: &mut Form<'_>, trigger: Trigger| {
+        form.ask(Command::SetTrigger { flow: id.clone(), trigger }, format!("{} {id}", tr("Changed the trigger of")));
+    };
+    group(ui, tr("Trigger"), |ui| {
+        let labels: Vec<String> = trigger_labels().iter().map(|s| (*s).to_owned()).collect();
+        if let Some(chosen) = form.pick(ui, "trigger/kind", tr("Trigger"), &labels, trigger_index(&flow.trigger)) {
+            let fresh = match chosen {
+                0 => Trigger::Form,
+                1 => Trigger::Request { method: Method::Post, path: format!("/{id}"), fields: Vec::new() },
+                2 => Trigger::Schedule { every: Every::Day },
+                _ => Trigger::Message { name: id.clone(), fields: Vec::new() },
+            };
+            set(form, fresh);
+        }
+        match &flow.trigger {
+            Trigger::Form => {
+                let forms = forms_naming(site, &flow.id).len();
+                note(ui, &format!("{forms} {}", tr("forms name this flow; their controls are its fields.")));
+            }
+            Trigger::Request { method, path, fields } => {
+                let methods: Vec<String> =
+                    [Method::Get, Method::Post, Method::Put, Method::Delete].iter().map(|m| method_word(*m).to_owned()).collect();
+                let at = [Method::Get, Method::Post, Method::Put, Method::Delete].iter().position(|m| m == method).unwrap_or(0);
+                if let Some(chosen) = form.pick(ui, "trigger/method", tr("Method"), &methods, at) {
+                    let method = [Method::Get, Method::Post, Method::Put, Method::Delete].get(chosen).copied().unwrap_or(Method::Post);
+                    set(form, Trigger::Request { method, path: path.clone(), fields: fields.clone() });
+                }
+                if let Some(text) = form.text(ui, "trigger/path", tr("Path"), path) {
+                    set(form, Trigger::Request { method: *method, path: text, fields: fields.clone() });
+                }
+                ui.strong(tr("Request fields"));
+                if let Some(next) = fields_form(form, ui, site, "trigger/fields", fields) {
+                    set(form, Trigger::Request { method: *method, path: path.clone(), fields: next });
+                }
+            }
+            Trigger::Schedule { every } => {
+                let all = [Every::Hour, Every::Day, Every::Week];
+                let labels = [tr("Hour"), tr("Day"), tr("Week")].map(str::to_owned);
+                let at = all.iter().position(|e| e == every).unwrap_or(1);
+                if let Some(chosen) = form.pick(ui, "trigger/every", tr("Runs every"), &labels, at) {
+                    set(form, Trigger::Schedule { every: all.get(chosen).copied().unwrap_or(Every::Day) });
+                }
+            }
+            Trigger::Message { name, fields } => {
+                if let Some(text) = form.text(ui, "trigger/message", tr("Message name"), name) {
+                    set(form, Trigger::Message { name: text, fields: fields.clone() });
+                }
+                ui.strong(tr("Message fields"));
+                if let Some(next) = fields_form(form, ui, site, "trigger/fields", fields) {
+                    set(form, Trigger::Message { name: name.clone(), fields: next });
+                }
+            }
+        }
+    });
+    group(ui, tr("Start"), |ui| {
+        let mut entries = vec![tr("No node yet").to_owned()];
+        entries.extend(flow.nodes.iter().map(|n| n.id.clone()));
+        let at = flow.start.as_ref().and_then(|s| flow.nodes.iter().position(|n| n.id == *s)).map_or(0, |i| i + 1);
+        if let Some(chosen) = form.pick(ui, "flow/start", tr("Starts at"), &entries, at) {
+            let to = chosen.checked_sub(1).and_then(|i| flow.nodes.get(i)).map(|n| n.id.clone());
+            let done = match &to {
+                Some(node) => format!("{} {node}", tr("The flow starts at")),
+                None => tr("The flow has no start.").to_owned(),
+            };
+            form.ask(Command::SetStart { flow: id.clone(), to }, done);
+        }
+    });
+}
+
+/// A node's settings.
+fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node: &Node) {
+    let set = |form: &mut Form<'_>, kind: NodeKind| {
+        form.ask(
+            Command::SetNodeKind { flow: flow.id.clone(), node: node.id.clone(), kind },
+            format!("{} {}", tr("Changed the settings of"), node.id),
+        );
+    };
+    let collections: Vec<String> = site.backend.collections.iter().map(|c| c.name.clone()).collect();
+    let collection_box = |form: &mut Form<'_>, ui: &mut Ui, current: &str| -> Option<String> {
+        let at = collections.iter().position(|c| c == current).unwrap_or(0);
+        form.pick(ui, "node/collection", tr("Collection"), &collections, at).and_then(|i| collections.get(i).cloned())
+    };
+    match &node.kind {
+        NodeKind::Validate { fields } => {
+            ui.strong(tr("Fields to check"));
+            if let Some(next) = fields_form(form, ui, site, "node/fields", fields) {
+                set(form, NodeKind::Validate { fields: next });
+            }
+        }
+        NodeKind::Store { collection } => {
+            if let Some(c) = collection_box(form, ui, collection) {
+                set(form, NodeKind::Store { collection: c });
+            }
+        }
+        NodeKind::Get { collection } => {
+            if let Some(c) = collection_box(form, ui, collection) {
+                set(form, NodeKind::Get { collection: c });
+            }
+        }
+        NodeKind::List { collection, filter, limit } => {
+            if let Some(c) = collection_box(form, ui, collection) {
+                set(form, NodeKind::List { collection: c, filter: None, limit: *limit });
+            }
+            let mut entries = vec![tr("No filter").to_owned()];
+            let names: Vec<String> =
+                site.backend.collection(collection).map(|c| c.fields.iter().map(|f| f.name.clone()).collect()).unwrap_or_default();
+            entries.extend(names.iter().cloned());
+            let at = filter.as_ref().and_then(|f| names.iter().position(|n| n == f)).map_or(0, |i| i + 1);
+            if let Some(chosen) = form.pick(ui, "node/filter", tr("Filter by field"), &entries, at) {
+                let filter = chosen.checked_sub(1).and_then(|i| names.get(i)).cloned();
+                set(form, NodeKind::List { collection: collection.clone(), filter, limit: *limit });
+            }
+            if let Some(text) = form.text(ui, "node/limit", tr("Read at most"), &limit.to_string()) {
+                match text.trim().parse::<u32>() {
+                    Ok(n) => set(form, NodeKind::List { collection: collection.clone(), filter: filter.clone(), limit: n }),
+                    Err(_) => form.say = Some(tr("How many rows to read is a whole number.").to_owned()),
+                }
+            }
+        }
+        NodeKind::Respond { response } => {
+            let labels = [tr("A page"), tr("A redirect"), tr("JSON")].map(str::to_owned);
+            let at = match response {
+                Response::Page { .. } => 0,
+                Response::Redirect { .. } => 1,
+                Response::Json { .. } => 2,
+            };
+            if let Some(chosen) = form.pick(ui, "node/response", tr("Responds with"), &labels, at) {
+                let fresh = match chosen {
+                    0 => Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default() },
+                    1 => Response::Redirect { to: "/".to_owned() },
+                    _ => Response::Json { fields: Vec::new() },
+                };
+                set(form, NodeKind::Respond { response: fresh });
+            }
+            match response {
+                Response::Page { page } => {
+                    let slugs: Vec<String> = site.pages.iter().map(|p| p.slug.clone()).collect();
+                    let at = slugs.iter().position(|s| s == page).unwrap_or(0);
+                    if let Some(chosen) = form.pick(ui, "node/page", tr("Page"), &slugs, at)
+                        && let Some(slug) = slugs.get(chosen)
+                    {
+                        set(form, NodeKind::Respond { response: Response::Page { page: slug.clone() } });
+                    }
+                }
+                Response::Redirect { to } => {
+                    if let Some(text) = form.text(ui, "node/redirect", tr("Go to"), to) {
+                        set(form, NodeKind::Respond { response: Response::Redirect { to: text } });
+                    }
+                }
+                Response::Json { fields } => {
+                    ui.strong(tr("Fields sent"));
+                    if let Some(next) = fields_form(form, ui, site, "node/json", fields) {
+                        set(form, NodeKind::Respond { response: Response::Json { fields: next } });
+                    }
+                }
+            }
+        }
+        NodeKind::Notify { subject } => {
+            if let Some(text) = form.text(ui, "node/subject", tr("Subject"), subject) {
+                set(form, NodeKind::Notify { subject: text });
+            }
+        }
+        NodeKind::If { op } => {
+            let all = [Compare::Eq, Compare::Ne, Compare::Lt, Compare::Le, Compare::Gt, Compare::Ge];
+            let labels = [tr("is equal to"), tr("is not equal to"), tr("is less than"), tr("is at most"), tr("is more than"), tr("is at least")]
+                .map(str::to_owned);
+            let at = all.iter().position(|o| o == op).unwrap_or(0);
+            if let Some(chosen) = form.pick(ui, "node/op", tr("Compare"), &labels, at) {
+                set(form, NodeKind::If { op: all.get(chosen).copied().unwrap_or(Compare::Eq) });
+            }
+        }
+        NodeKind::ForEach => note(ui, tr("Goes through each item of the list wired to its input.")),
+        NodeKind::Value { source } => {
+            let labels = [tr("A value written here"), tr("A value of the request")].map(str::to_owned);
+            let at = usize::from(matches!(source, ValueSource::Request { .. }));
+            if let Some(chosen) = form.pick(ui, "node/source", tr("Value from"), &labels, at) {
+                let fresh = if chosen == 0 {
+                    ValueSource::Literal { kind: FieldKind::Text { max: 100 }, value: Literal::Text(String::new()) }
+                } else {
+                    let first = trigger_fields(site, flow).ok().and_then(|f| f.first().map(|f| f.name.clone()));
+                    match first {
+                        Some(field) => ValueSource::Request { field },
+                        None => {
+                            form.say = Some(tr("The request has no fields to take a value from.").to_owned());
+                            return;
+                        }
+                    }
+                };
+                set(form, NodeKind::Value { source: fresh });
+            }
+            match source {
+                ValueSource::Literal { kind, value } => {
+                    if let Some(changed) = kind_form(form, ui, site, "node/value", "", kind, false) {
+                        let value = match &changed {
+                            FieldKind::Bool => Literal::Bool(false),
+                            FieldKind::Number { .. } => Literal::Number(0.0),
+                            FieldKind::Choice { options } => Literal::Text(options.first().cloned().unwrap_or_default()),
+                            _ => Literal::Text(String::new()),
+                        };
+                        set(form, NodeKind::Value { source: ValueSource::Literal { kind: changed, value } });
+                    }
+                    if let Some(text) = form.text(ui, "node/literal", tr("Value"), &literal_text(value)) {
+                        match literal_of(kind, &text) {
+                            Ok(value) => set(form, NodeKind::Value { source: ValueSource::Literal { kind: kind.clone(), value } }),
+                            Err(why) => form.say = Some(why),
+                        }
+                    }
+                }
+                ValueSource::Request { field } => {
+                    let names: Vec<String> = trigger_fields(site, flow).map(|f| f.into_iter().map(|f| f.name).collect()).unwrap_or_default();
+                    let at = names.iter().position(|n| n == field).unwrap_or(0);
+                    if let Some(chosen) = form.pick(ui, "node/request", tr("Request field"), &names, at)
+                        && let Some(name) = names.get(chosen)
+                    {
+                        set(form, NodeKind::Value { source: ValueSource::Request { field: name.clone() } });
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn literal_text(value: &Literal) -> String {
+    match value {
+        Literal::Text(t) => t.clone(),
+        Literal::Number(n) => n.to_string(),
+        Literal::Bool(b) => b.to_string(),
+    }
+}
+
+/// What is typed as a value of `kind`.
+fn literal_of(kind: &FieldKind, text: &str) -> Result<Literal, String> {
+    match kind {
+        FieldKind::Number { .. } => text.trim().parse::<f64>().map(Literal::Number).map_err(|_| tr("A number is written with digits.").to_owned()),
+        FieldKind::Bool => match text.trim() {
+            "true" => Ok(Literal::Bool(true)),
+            "false" => Ok(Literal::Bool(false)),
+            _ => Err(tr("A yes or no is written true or false.").to_owned()),
+        },
+        _ => Ok(Literal::Text(text.to_owned())),
+    }
+}
+
+/// Every output a node of the flow could be wired from, with its kind: the request's values, and each other node's.
+fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, FieldKind)> {
+    let mut all: Vec<(String, String, FieldKind)> = Vec::new();
+    let mut add = |node: &str, output: &str| {
+        if let Some(kind) = output_kind(site, flow, node, output) {
+            all.push((node.to_owned(), output.to_owned(), kind));
+        }
+    };
+    for field in trigger_fields(site, flow).unwrap_or_default() {
+        add(TRIGGER, &field.name);
+    }
+    for other in flow.nodes.iter().filter(|n| n.id != except) {
+        let names: Vec<String> = match &other.kind {
+            NodeKind::Validate { fields } => fields.iter().map(|f| f.name.clone()).collect(),
+            NodeKind::Store { .. } => vec!["id".to_owned()],
+            NodeKind::Get { collection } => {
+                let mut names = vec!["id".to_owned()];
+                names.extend(
+                    site.backend.collection(collection).map(|c| c.fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>()).unwrap_or_default(),
+                );
+                names
+            }
+            NodeKind::List { .. } => vec!["items".to_owned()],
+            NodeKind::ForEach => vec!["item".to_owned()],
+            NodeKind::Value { .. } => vec!["value".to_owned()],
+            NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } => Vec::new(),
+        };
+        for name in names {
+            add(&other.id, &name);
+        }
+    }
+    all
+}
+
+/// The inputs of a node: for each, where its value comes from (an output that fits, chosen from a list) or a value written here.
+fn inputs_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node: &Node) {
+    let sockets = match inputs_of(&node.kind, &site.backend) {
+        Ok(sockets) => sockets,
+        Err(why) => {
+            note(ui, &why);
+            return;
+        }
+    };
+    if sockets.is_empty() {
+        note(ui, tr("This node takes no inputs."));
+        return;
+    }
+    let candidates = outputs(site, flow, &node.id);
+    for socket in sockets {
+        let fits: Vec<&(String, String, FieldKind)> = candidates
+            .iter()
+            .filter(|(_, _, got)| match &socket.want {
+                Want::Kind(want) => assignable(got, want),
+                Want::Check(want) => checkable(got, want),
+                Want::AnyList => matches!(got, FieldKind::List { .. }),
+                Want::Any => true,
+            })
+            .collect();
+        let current = node.inputs.get(&socket.name);
+        let mut entries = vec![tr("Not set").to_owned()];
+        entries.extend(fits.iter().map(|(n, o, _)| format!("{} {n}.{o}", tr("from"))));
+        let at = match current {
+            Some(Input::Wire { node: from, output }) => fits.iter().position(|(n, o, _)| n == from && o == output).map_or(0, |i| i + 1),
+            _ => 0,
+        };
+        let label = format!("{} {}", tr("Input"), socket.name);
+        let wire = |to: Option<Input>, done: String| {
+            (Command::WireInput { flow: flow.id.clone(), node: node.id.clone(), input: socket.name.clone(), from: to }, done)
+        };
+        if let Some(chosen) = form.pick(ui, &format!("{}/{}/{}", flow.id, node.id, socket.name), &label, &entries, at) {
+            let (command, done) = match chosen.checked_sub(1).and_then(|i| fits.get(i)) {
+                Some((from, output, _)) => wire(Some(Input::wire(from, output)), format!("{} {from}.{output}", tr("Wired from"))),
+                None => wire(None, format!("{} {}", tr("Cleared the input"), socket.name)),
+            };
+            form.ask(command, done);
+        }
+        // A value written here, for what can be written: not for a row or a list.
+        let literal_kind = match &socket.want {
+            Want::Kind(k) | Want::Check(k) if !matches!(k, FieldKind::Ref { .. } | FieldKind::List { .. }) => Some(k.clone()),
+            Want::Any => Some(FieldKind::Text { max: webcraft_model::MAX_TEXT }),
+            _ => None,
+        };
+        if let (Some(kind), true) = (literal_kind, !matches!(current, Some(Input::Wire { .. }))) {
+            let shown = match current {
+                Some(Input::Literal(value)) => literal_text(value),
+                _ => String::new(),
+            };
+            let label = format!("{} {} {}", tr("Input"), socket.name, tr("value"));
+            if let Some(text) = form.text(ui, &format!("{}/{}/{}/value", flow.id, node.id, socket.name), &label, &shown) {
+                let (command, done) = if text.is_empty() {
+                    wire(None, format!("{} {}", tr("Cleared the input"), socket.name))
+                } else {
+                    // Anything compared by an `if` is a number when it reads as one.
+                    let value = match (&socket.want, text.trim().parse::<f64>()) {
+                        (Want::Any, Ok(n)) => Ok(Literal::Number(n)),
+                        (Want::Any, Err(_)) => Ok(Literal::Text(text.clone())),
+                        _ => literal_of(&kind, &text),
+                    };
+                    match value {
+                        Ok(value) => wire(Some(Input::Literal(value)), format!("{} {}", tr("Set the input"), socket.name)),
+                        Err(why) => {
+                            form.say = Some(why);
+                            continue;
+                        }
+                    }
+                };
+                form.ask(command, done);
+            }
+        }
+    }
+}
+
+/// Where a node goes on to: one box for each exit its kind has.
+fn exits_form(form: &mut Form<'_>, ui: &mut Ui, flow: &Flow, node: &Node) {
+    let ports = node.kind.ports();
+    if ports.is_empty() {
+        note(ui, tr("This node ends the flow: it has no exit."));
+        return;
+    }
+    for port in ports {
+        let mut entries = vec![tr("Nowhere").to_owned()];
+        entries.extend(flow.nodes.iter().map(|n| n.id.clone()));
+        let at = node.next.get(port).and_then(|to| flow.nodes.iter().position(|n| n.id == *to)).map_or(0, |i| i + 1);
+        let label = format!("{} {}", port_word(*port), tr("goes to"));
+        if let Some(chosen) = form.pick(ui, &format!("{}/{}/exit/{}", flow.id, node.id, port.word()), &label, &entries, at) {
+            let to = chosen.checked_sub(1).and_then(|i| flow.nodes.get(i)).map(|n| n.id.clone());
+            let done = match &to {
+                Some(target) => format!("{} {} {target}", port_word(*port), tr("goes to")),
+                None => format!("{} {}", port_word(*port), tr("goes nowhere")),
+            };
+            form.ask(Command::SetNext { flow: flow.id.clone(), node: node.id.clone(), port: *port, to }, done);
+        }
+    }
+}
+
+fn node_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node: &Node) {
+    group(ui, tr("Node"), |ui| {
+        ui.label(format!("{} {}", tr("Kind:"), node_word(&node.kind)));
+        settings_form(form, ui, site, flow, node);
+    });
+    group(ui, tr("Inputs"), |ui| inputs_form(form, ui, site, flow, node));
+    group(ui, tr("Exits"), |ui| exits_form(form, ui, flow, node));
+}
+
+impl App {
+    /// The inspector: the selected row's settings, drawn from a copy and applied as commands.
+    pub(crate) fn backend_inspector(&mut self, ui: &mut Ui) {
+        let site = self.doc.site().clone();
+        let Some(pick) = self.backend.pick.clone() else {
+            ui.label(tr("Select a collection or a flow in the list to see its settings."));
+            return;
+        };
+        let focus_first = std::mem::take(&mut self.backend.focus_inspector);
+        let mut form = Form { texts: &mut self.backend.texts, out: Vec::new(), say: None, focus_first };
+        ScrollArea::vertical().id_salt("webcraft-backend-inspector").auto_shrink([false, false]).show(ui, |ui| match &pick {
+            Pick::Collections => {
+                ui.label(tr("Collections hold rows of fields. Insert adds a collection."));
+            }
+            Pick::Flows => {
+                ui.label(tr("A flow runs when its trigger happens. Insert adds a flow."));
+            }
+            Pick::Collection(c) => {
+                if let Some(collection) = site.backend.collection(c) {
+                    collection_form(&mut form, ui, collection);
+                }
+            }
+            Pick::Field(c, f) => {
+                if let Some((collection, field)) = site.backend.collection(c).and_then(|x| x.field(f).map(|field| (x, field))) {
+                    field_group(&mut form, ui, &site, collection, field);
+                }
+            }
+            Pick::Flow(f) => {
+                if let Some(flow) = site.backend.flow(f) {
+                    trigger_group(&mut form, ui, &site, flow);
+                }
+            }
+            Pick::Node(f, n) => {
+                if let Some((flow, node)) = site.backend.flow(f).and_then(|x| x.node(n).map(|node| (x, node))) {
+                    node_form(&mut form, ui, &site, flow, node);
+                }
+            }
+        });
+        let (out, say) = (form.out, form.say);
+        if let Some(sentence) = say {
+            self.status = sentence;
+        }
+        for (command, done) in out {
+            // A renamed row stays selected under its new name.
+            let renamed = match &command {
+                Command::RenameCollection { to, .. } => Some(Pick::Collection(to.clone())),
+                Command::RenameField { collection, to, .. } => Some(Pick::Field(collection.clone(), to.clone())),
+                _ => None,
+            };
+            if self.backend_apply(command, done)
+                && let Some(pick) = renamed
+            {
+                self.backend.pick = Some(pick);
+            }
+        }
+    }
+}

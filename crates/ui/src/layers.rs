@@ -218,7 +218,13 @@ fn rows_of(body: &[Element]) -> Vec<Row<ElementPath>> {
     fn walk(list: &[Element], path: &mut Vec<usize>, out: &mut Vec<Row<ElementPath>>) {
         for (index, element) in list.iter().enumerate() {
             path.push(index);
-            out.push(Row { id: path.clone(), depth: path.len() - 1, label: label_of(element), has_children: !element.children.is_empty() });
+            out.push(Row {
+                id: path.clone(),
+                depth: path.len() - 1,
+                label: label_of(element),
+                has_children: !element.children.is_empty(),
+                glyph: None,
+            });
             walk(&element.children, path, out);
             path.pop();
         }
@@ -422,8 +428,8 @@ impl App {
                     let _ = self.doc.select(Some(path));
                 }
             }
-            // Enter has nothing to open until the properties come.
-            Event::Activate(_) => {}
+            // Enter has nothing to open until the properties come; F2 and Insert are the Backend list's.
+            Event::Activate(_) | Event::Rename(_) | Event::Insert(_) => {}
             Event::Delete(_) => self.run_command(ctx, &CommandRef::new(commands::ELEMENT_DELETE)),
             Event::Shift(_, how) => {
                 let id = match how {

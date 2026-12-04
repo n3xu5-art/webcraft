@@ -101,12 +101,13 @@ pub struct App {
     pub(crate) pending: Vec<(Ask, Pending)>,
     pub(crate) focus: Option<Region>,
     pub(crate) pending_focus: Option<Region>,
-    rects: [egui::Rect; 9],
+    rects: [egui::Rect; 10],
     show_code: bool,
     show_problems: bool,
     pub(crate) show_notes: bool,
     pub(crate) show_publish: bool,
     pub(crate) show_files: bool,
+    pub(crate) show_backend: bool,
     pub(crate) status: String,
     recent: Vec<String>,
     history: Option<History>,
@@ -128,6 +129,8 @@ pub struct App {
     closing: bool,
     /// The layer tree's own state: which rows are open, and what to scroll to.
     pub(crate) layers: LayersState,
+    /// The Backend area's own state: its selected row, open rows and dialogs (WC-13b2).
+    pub(crate) backend: crate::backend_area::BackendState,
     /// The question about a new image's alt text, while it is open.
     pub(crate) image: Option<ImageDialog>,
     /// The Pages area's own state, and the question that adds or renames a page.
@@ -194,12 +197,13 @@ impl App {
             pending: Vec::new(),
             focus: None,
             pending_focus: None,
-            rects: [egui::Rect::NOTHING; 9],
+            rects: [egui::Rect::NOTHING; 10],
             show_code: true,
             show_problems: true,
             show_notes: false,
             show_publish: false,
             show_files: false,
+            show_backend: false,
             status: tr("Ready.").to_owned(),
             recent: Vec::new(),
             history: None,
@@ -214,6 +218,7 @@ impl App {
             native_menu: false,
             closing: false,
             layers: LayersState::default(),
+            backend: crate::backend_area::BackendState::default(),
             image: None,
             page_state: PagesState::default(),
             site_dialog: None,
@@ -302,6 +307,7 @@ impl App {
         !self.pending.is_empty()
             || self.image.is_some()
             || self.page_state.dialog.is_some()
+            || self.backend.dialog_open()
             || self.site_dialog.is_some()
             || self.box_dialog.is_some()
             || self.layout_dialog.is_some()
@@ -331,6 +337,7 @@ impl App {
             self.show_notes,
             self.show_publish,
             self.show_files,
+            self.show_backend,
             self.simple,
             self.publish_busy(),
             self.dialog_open(),
@@ -359,6 +366,7 @@ impl App {
             show_notes: self.show_notes,
             show_publish: self.show_publish,
             show_files: self.show_files,
+            show_backend: self.show_backend,
             simple: self.simple,
             handed_over: self.doc.site().handover,
             page: self.doc.page(),
@@ -371,12 +379,13 @@ impl App {
     fn visible(&self, region: Region) -> bool {
         match region {
             // Simple mode shows the pages, the canvas, the words and pictures, the notes and publishing, and nothing else.
-            Region::Layers | Region::Code | Region::Problems | Region::Files if self.simple => false,
+            Region::Layers | Region::Code | Region::Problems | Region::Files | Region::Backend if self.simple => false,
             Region::Code => self.show_code,
             Region::Problems => self.show_problems,
             Region::Notes => self.show_notes,
             Region::Publish => self.show_publish,
             Region::Files => self.show_files,
+            Region::Backend => self.show_backend,
             _ => true,
         }
     }
@@ -408,6 +417,13 @@ impl App {
                 self.show_files = self.toggled(Region::Files, self.show_files);
                 if self.show_files {
                     self.files_opened();
+                }
+            }
+            commands::VIEW_BACKEND => {
+                self.show_backend = self.toggled(Region::Backend, self.show_backend);
+                if self.show_backend {
+                    self.pending_focus = Some(Region::Backend);
+                    self.focus = Some(Region::Backend);
                 }
             }
             commands::VIEW_SIMPLE => {
@@ -588,6 +604,7 @@ impl App {
         self.folder = None;
         self.history = None;
         self.layers = LayersState::default();
+        self.backend = crate::backend_area::BackendState::default();
         self.image = None;
         self.page_state = PagesState::default();
         self.site_dialog = None;
@@ -933,6 +950,7 @@ impl App {
             || self.show_notes
             || self.show_publish
             || (self.show_files && !self.simple)
+            || (self.show_backend && !self.simple)
         {
             egui::Panel::bottom("webcraft-bottom")
                 .resizable(true)
@@ -960,6 +978,7 @@ impl App {
         egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Canvas));
         self.image_modal(&ctx);
         self.page_modal(&ctx);
+        self.backend_modal(&ctx);
         self.site_modal(&ctx);
         self.box_modal(&ctx);
         self.layout_modal(&ctx);
@@ -1126,6 +1145,7 @@ impl App {
             (Region::Notes, self.show_notes),
             (Region::Publish, self.show_publish),
             (Region::Files, self.show_files && !self.simple),
+            (Region::Backend, self.show_backend && !self.simple),
         ]
         .into_iter()
         .filter_map(|(region, on)| on.then_some(region))
@@ -1176,6 +1196,7 @@ impl App {
             Region::Notes => self.notes_panel(ui),
             Region::Publish => self.publish_panel(ui),
             Region::Files => self.files_panel(ui),
+            Region::Backend => self.backend_panel(ui),
             Region::Properties => self.properties(ui),
             Region::Canvas => self.canvas(ui),
             Region::Code => self.code(ui),

@@ -171,7 +171,10 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::RemoveNode { .. }
         | Command::WireInput { .. }
         | Command::SetNext { .. }
-        | Command::SetStart { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
+        | Command::SetStart { .. }
+        | Command::SetField { .. }
+        | Command::SetTrigger { .. }
+        | Command::SetNodeKind { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
     }
 }
 

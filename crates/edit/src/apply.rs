@@ -354,7 +354,10 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::RemoveNode { .. }
         | Command::WireInput { .. }
         | Command::SetNext { .. }
-        | Command::SetStart { .. } => Ok(()),
+        | Command::SetStart { .. }
+        | Command::SetField { .. }
+        | Command::SetTrigger { .. }
+        | Command::SetNodeKind { .. } => Ok(()),
     }
 }
 
@@ -609,7 +612,10 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::RemoveNode { .. }
         | Command::WireInput { .. }
         | Command::SetNext { .. }
-        | Command::SetStart { .. } => {}
+        | Command::SetStart { .. }
+        | Command::SetField { .. }
+        | Command::SetTrigger { .. }
+        | Command::SetNodeKind { .. } => {}
     }
     Ok(())
 }

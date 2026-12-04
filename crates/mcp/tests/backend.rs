@@ -71,6 +71,9 @@ fn every_backend_command_matches_the_command_schema_and_reads() {
         json!({"command": "setNext", "flow": "f", "node": "n", "port": "else", "to": "m"}),
         json!({"command": "setNext", "flow": "f", "node": "n", "port": "next", "to": null}),
         json!({"command": "setStart", "flow": "f", "to": "n"}),
+        json!({"command": "setField", "collection": "notes", "field": {"name": "body", "kind": {"type": "longText", "max": 500}}}),
+        json!({"command": "setTrigger", "flow": "f", "trigger": {"type": "schedule", "every": "week"}}),
+        json!({"command": "setNodeKind", "flow": "f", "node": "n", "kind": {"type": "notify", "subject": "Hello"}}),
     ];
     for value in good {
         validate(&command_schema(), &value).unwrap_or_else(|e| panic!("{e} for {value}"));
@@ -84,6 +87,8 @@ fn every_backend_command_matches_the_command_schema_and_reads() {
         json!({"command": "addNode", "flow": "f", "node": {"id": "n", "kind": {"type": "notify"}}}),
         json!({"command": "removeFlow"}),
         json!({"command": "setStart", "flow": "f", "to": "n", "extra": 1}),
+        json!({"command": "setNodeKind", "flow": "f", "node": "n"}),
+        json!({"command": "setTrigger", "flow": "f", "trigger": {"type": "carrierPigeon"}}),
     ];
     for value in bad {
         assert!(validate(&command_schema(), &value).is_err(), "the schema accepted {value}");

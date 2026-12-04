@@ -4709,6 +4709,32 @@ hidden `set_live_address` hook is gone. **Editing later:** Publish area, **Host 
 crates.** **Tests:** each provider's address source, the validation, an old file, the Status tab checking an address typed
 in the host details. **Done when:** `just check` passes.
 
+### WC-13b2: the Backend area, its list and inspector · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-03)
+
+`docs/design.md` §18 (the backend model), §19.1 (this area) and §19.5 (kinds as colours and shapes); GitHub issue #51, on top of
+WC-13b1 (the model and its 13 commands). **No block or node view** (WC-13d1, WC-13d2).
+1. **A Backend area** (View › Backend: a region like Pages and Layers, in F6 order), hidden in simple mode, present in the web
+   build (it edits data and uses no network).
+2. **The list:** a tree, Collections › fields and Flows › nodes (in `next` order from the start; the nodes no exit reaches come
+   after, marked "not reached"). Keyboard as Layers: arrows move, Enter selects and moves the keyboard to the inspector, F2 renames,
+   Delete removes (refused while something uses it, the reason in the status line), Insert adds (a collection, a field, a flow, or a
+   node of a chosen kind, asking its name). Each kind shows its §19.5 colour **and** shape, and says its kind in words in the row.
+3. **The inspector** for the selection: a collection's name; a field's name, kind (and the kind's settings: longest, smallest,
+   largest, whole, options, the collection it refers to, what a list is of) and whether it is required; a flow's trigger (kind and
+   its settings) and where it starts; a node's settings, its inputs (each: a value written there, or "from <node>.<output>" chosen
+   from the outputs that fit, found with `assignable` and `checkable`) and its exits (`next`, `then` and `else`, `each` and `done`)
+   chosen from the flow's nodes. Every change goes through the backend's commands: one undo step each, refusals in the status line.
+4. **Commands that were missing, added with tests (the brief said to say so):** `setField` (replace a field's kind and
+   `required`), `setTrigger` (replace a flow's trigger) and `setNodeKind` (replace a node's settings with others of the same
+   kind; the inputs the new settings no longer have go in the same step). Without them the inspector could not change a field's
+   kind, a trigger or a node's settings in one undo step. They are the designer's, like the other backend commands, and the
+   command schema is re-blessed.
+**Tests:** `crates/ui/tests/backend.rs` builds the contact flow by keyboard (the `messages` collection and its four fields, a form
+flow, Validate, Store, Notify, Respond, every input and exit) and checks the site's backend equals the one in
+`docs/examples/wc13b1/contact.webcraft`; a refused delete for each reason; rename and undo; Insert's choices and refusals; the
+inspector's refusals and its one-step undo; the fitting outputs; the area in simple mode. **Not:** renaming a flow or a node (no
+command for it: a name is given when it is added), the block view, the node view, subgraphs. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

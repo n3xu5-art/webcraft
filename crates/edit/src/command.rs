@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, Overrides, Page, PageCode, Port, Rect, ReviewMark, Role, Style,
-    Tag, Theme, Token, VideoHost, VideoLoad,
+    Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Rect, ReviewMark,
+    Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -334,5 +334,26 @@ pub enum Command {
     SetStart {
         flow: String,
         to: Option<String>,
+    },
+    /// Replaces a field of a collection (found by the name the new one has) with this one: its kind, its settings and whether it is
+    /// required (WC-13b2: the editor's field form). The name stays; `RenameField` changes it. Refused when a node still reads the
+    /// field as what it was.
+    SetField {
+        collection: String,
+        field: Field,
+    },
+    /// Replaces a flow's trigger: its kind, and its method, path, schedule, message name or fields (WC-13b2). Refused when a wire
+    /// still reads a request value the new trigger doesn't have, or a form still names a flow that isn't triggered by a form.
+    SetTrigger {
+        flow: String,
+        trigger: Trigger,
+    },
+    /// Replaces a node's settings (WC-13b2): a node's kind is chosen when it is added, so the new one is of the same kind (a
+    /// `store` stays a `store` and goes to another collection; a `respond` may go from a page to a redirect). Inputs the new
+    /// settings no longer have are dropped with it, in the same step; the rest are judged as for any change.
+    SetNodeKind {
+        flow: String,
+        node: String,
+        kind: NodeKind,
     },
 }

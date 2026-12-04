@@ -9,6 +9,8 @@
 mod app;
 mod areas;
 mod asked;
+mod backend_area;
+mod backend_inspector;
 mod canvas;
 mod code;
 mod colours;

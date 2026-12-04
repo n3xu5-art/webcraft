@@ -2,7 +2,7 @@
 //! name that isn't there is said so, and judged after it, by `webcraft_model::backend_ok`, so no command can leave a backend
 //! a file would refuse (a node wired to a kind it can't fill, a loop that isn't a `forEach`, a collection a node still uses).
 
-use webcraft_model::{BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Response, Site, ValueSource};
+use webcraft_model::{BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Response, Site, ValueSource, inputs_of};
 
 use crate::command::Command;
 use crate::{Document, EditError};
@@ -44,7 +44,21 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
         Command::RemoveNode { flow: f, node } | Command::WireInput { flow: f, node, .. } | Command::SetNext { flow: f, node, .. } => {
             flow(site, f)?.node(node).map(|_| ()).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))
         }
-        Command::SetStart { flow: f, .. } => flow(site, f).map(|_| ()),
+        Command::SetStart { flow: f, .. } | Command::SetTrigger { flow: f, .. } => flow(site, f).map(|_| ()),
+        Command::SetField { collection: c, field } => collection(site, c)?.field(&field.name).map(|_| ()).ok_or_else(|| {
+            refused(format!("collection {c}"), format!("the collection has no field {:?}; a field's name is changed by renaming it", field.name))
+        }),
+        Command::SetNodeKind { flow: f, node, kind } => {
+            let found = flow(site, f)?.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
+            if std::mem::discriminant(&found.kind) == std::mem::discriminant(kind) {
+                Ok(())
+            } else {
+                Err(refused(
+                    format!("flow {f}"),
+                    format!("a node's kind is chosen when it is added: remove {node:?} and add a {} node instead", kind.word()),
+                ))
+            }
+        }
         _ => Ok(()),
     }
 }
@@ -66,6 +80,9 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::WireInput { .. }
             | Command::SetNext { .. }
             | Command::SetStart { .. }
+            | Command::SetField { .. }
+            | Command::SetTrigger { .. }
+            | Command::SetNodeKind { .. }
     )
 }
 
@@ -196,6 +213,22 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             }
         }
         Command::SetStart { flow: f, to } => flow_mut(site, &f)?.start = to,
+        Command::SetField { collection: c, field } => {
+            let x = site.backend.collections.iter_mut().find(|x| x.name == c);
+            if let Some(slot) = x.and_then(|x| x.fields.iter_mut().find(|f| f.name == field.name)) {
+                *slot = field;
+            }
+        }
+        Command::SetTrigger { flow: f, trigger } => flow_mut(site, &f)?.trigger = trigger,
+        Command::SetNodeKind { flow: f, node, kind } => {
+            // The inputs the new settings have, when they can be worked out (else the judgment after refuses the settings).
+            let keep: Option<Vec<String>> = inputs_of(&kind, &site.backend).ok().map(|sockets| sockets.into_iter().map(|s| s.name).collect());
+            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            n.kind = kind;
+            if let Some(keep) = keep {
+                n.inputs.retain(|name, _| keep.contains(name));
+            }
+        }
         _ => {}
     }
     Ok(())
