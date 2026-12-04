@@ -363,7 +363,7 @@ fn delete_removes_what_nothing_uses_and_is_refused_with_the_reason_while_somethi
     assert!(status(&harness).contains("starts at \"validate\""), "{}", status(&harness));
     walk_to(&mut harness, "contact");
     press(&mut harness, Key::Delete);
-    assert!(status(&harness).contains("names the flow \"contact\""), "{}", status(&harness));
+    assert!(status(&harness).contains("a form sends to the flow \"contact\""), "{}", status(&harness));
     walk_to(&mut harness, "email");
     press(&mut harness, Key::Delete);
     assert!(status(&harness).contains("Couldn't"), "{}", status(&harness));
