@@ -214,6 +214,31 @@ fn fits(want: &Want, kind: &webcraft_model::FieldKind) -> bool {
     }
 }
 
+/// The nodes whose outputs an input of `node` may be wired from, the ones `serve` can read when the node runs: the request, the
+/// nodes that run before it (those from which a chain of exits leads to it, so for a node in a branch the nodes on its path),
+/// and every `Value` node wherever it sits, since that one is pure and gives its value whether or not a chain reached it.
+pub(crate) fn wire_sources(flow: &Flow, node: &str) -> Vec<String> {
+    let mut before: Vec<&str> = vec![node];
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for n in &flow.nodes {
+            if !before.contains(&n.id.as_str()) && n.next.values().any(|to| before.contains(&to.as_str())) {
+                before.push(&n.id);
+                grown = true;
+            }
+        }
+    }
+    let mut sources = vec![TRIGGER.to_owned()];
+    sources.extend(
+        flow.nodes
+            .iter()
+            .filter(|n| n.id != node && (before.contains(&n.id.as_str()) || matches!(n.kind, NodeKind::Value { .. })))
+            .map(|n| n.id.clone()),
+    );
+    sources
+}
+
 /// What fills an input: every output of `sources` that fits it and that the document would accept, each as the row's words and
 /// the wire it makes, then Clear (`None`). `None` when the node or input isn't there.
 pub(crate) fn wire_entries(site: &Site, flow_id: &str, node_id: &str, input: &str, sources: &[String]) -> Option<Vec<(String, Option<Input>)>> {

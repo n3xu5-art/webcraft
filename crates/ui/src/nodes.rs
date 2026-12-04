@@ -30,7 +30,7 @@ use webcraft_model::{FieldKind, Flow, Input, Node, NodeKind, Port, Site, TRIGGER
 
 use crate::App;
 use crate::backend_area::{Pick, field_glyph, kind_phrase, node_glyph, node_word, port_word, run_order};
-use crate::flow_edit::{Asker, Fill, capital, describe, hat_text, outputs_of, source_label};
+use crate::flow_edit::{Asker, Fill, capital, describe, hat_text, outputs_of, source_label, wire_sources};
 use crate::node_layout::{How, Who, layout};
 use crate::tr;
 use crate::tree::{Glyph, GlyphShape, paint_glyph};
@@ -1040,11 +1040,7 @@ impl App {
                 self.backend.nodes.cursor = Some(stop);
             }
             Act::Wire(node, input) => {
-                // Anything the document would accept: every other node's outputs, and the request's.
-                let mut sources = vec![TRIGGER.to_owned()];
-                if let Some(flow) = self.doc.site().backend.flow(flow_id) {
-                    sources.extend(flow.nodes.iter().filter(|n| n.id != node).map(|n| n.id.clone()));
-                }
+                let sources = self.doc.site().backend.flow(flow_id).map(|f| wire_sources(f, &node)).unwrap_or_default();
                 self.open_wire(Asker::Nodes, flow_id, &node, &input, sources);
             }
             Act::Exit(node, port) => self.open_exit(Asker::Nodes, flow_id, &node, port),

@@ -431,3 +431,36 @@ fn clicking_a_block_or_slot_puts_the_keyboard_there_and_the_nodes_not_run_come_a
     // ...and the view is still the one thing with the keyboard.
     assert!(view(&harness).accesskit_node().is_focused() || cursor(&harness).is_some());
 }
+
+#[test]
+fn a_slot_is_offered_what_serve_can_read_not_what_runs_later_and_any_value_node() {
+    let mut harness = viewing("contact");
+    // A node that runs after validate, and a Value node nothing goes to.
+    let get = serde_json::from_value(json!({"id": "get", "kind": {"type": "get", "collection": "messages"}})).expect("node");
+    let seed =
+        serde_json::from_value(json!({"id": "seed", "kind": {"type": "value", "source": {"type": "request", "field": "email"}}})).expect("node");
+    let after = Some(webcraft_edit::After { node: "validate".into(), port: Port::Next });
+    harness.state_mut().document_mut().apply(Command::InsertNode { flow: "contact".into(), node: get, after }).expect("inserted");
+    harness.state_mut().document_mut().apply(Command::AddNode { flow: "contact".into(), node: seed }).expect("added");
+    harness.run();
+    press(&mut harness, Key::ArrowDown);
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::ArrowDown);
+    assert_eq!(at(&harness), "email from Request › email");
+    press(&mut harness, Key::Enter);
+    assert!(has(&harness, Role::Dialog, "Fill the slot"));
+    assert_eq!(
+        option_rows(&harness, "Fits here"),
+        ["Request › name (text)", "Request › email (email)", "Request › message (long text)", "Seed › value (email)", "Clear"],
+        "what runs later (the Get's email) is not offered, and a Value nothing goes to is"
+    );
+}
+
+fn option_rows(harness: &Harness<'_, App>, list: &str) -> Vec<String> {
+    harness
+        .get_by_role_and_label(Role::ListBox, list)
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
+        .map(|n| n.accesskit_node().label().unwrap_or_default())
+        .collect()
+}

@@ -767,3 +767,26 @@ fn space_and_a_drag_pans_the_view_and_a_drag_without_space_does_not() {
     let moved = hat(&harness);
     assert!((moved.left() - first.left() - 60.0).abs() < 2.0 && (moved.top() - first.top() - 30.0).abs() < 2.0, "{first:?} then {moved:?}");
 }
+
+#[test]
+fn an_input_is_offered_what_serve_can_read_not_what_runs_later_and_any_value_node() {
+    let mut harness = viewing("contact");
+    // A node that runs after validate, and a Value node nothing goes to.
+    let get = serde_json::from_value(json!({"id": "get", "kind": {"type": "get", "collection": "messages"}})).expect("node");
+    let seed =
+        serde_json::from_value(json!({"id": "seed", "kind": {"type": "value", "source": {"type": "request", "field": "email"}}})).expect("node");
+    let after = Some(webcraft_edit::After { node: "validate".into(), port: Port::Next });
+    harness.state_mut().document_mut().apply(Command::InsertNode { flow: "contact".into(), node: get, after }).expect("inserted");
+    harness.state_mut().document_mut().apply(Command::AddNode { flow: "contact".into(), node: seed }).expect("added");
+    harness.run();
+    press(&mut harness, Key::ArrowDown);
+    press_n(&mut harness, Key::Tab, 2);
+    assert_eq!(at(&harness), "email input, from Request › email");
+    press(&mut harness, Key::Enter);
+    assert!(has(&harness, Role::Dialog, "Fill the slot"));
+    assert_eq!(
+        rows(&harness, "Fits here"),
+        ["Request › name (text)", "Request › email (email)", "Request › message (long text)", "Seed › value (email)", "Clear"],
+        "what runs later (the Get's email) is not offered, and a Value nothing goes to is"
+    );
+}

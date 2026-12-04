@@ -20,11 +20,11 @@ use std::hash::{Hash, Hasher};
 use egui::accesskit::{self, NodeId, Role};
 use egui::{Color32, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, UiBuilder, vec2};
 use webcraft_edit::{After, Command};
-use webcraft_model::{Flow, Node, NodeKind, Port, Site, TRIGGER};
+use webcraft_model::{Flow, Node, NodeKind, Port, Site};
 
 use crate::App;
 use crate::backend_area::{Pick, node_glyph, port_word, run_order};
-use crate::flow_edit::{Asker, Fill, describe, hat_text};
+use crate::flow_edit::{Asker, Fill, describe, hat_text, wire_sources};
 use crate::tr;
 use crate::tree::{Glyph, paint_glyph};
 
@@ -112,8 +112,6 @@ struct Line {
     what: What,
     /// The name for assistive technology: what it is and what it reads.
     name: String,
-    /// A block of the stack, as opposed to one of those nothing goes to.
-    reached: bool,
 }
 
 struct Builder<'a> {
@@ -131,7 +129,7 @@ impl<'a> Builder<'a> {
     }
 
     /// A block and its slots. Returns the block's line.
-    fn block(&mut self, node: &Node, depth: usize, reached: bool) -> usize {
+    fn block(&mut self, node: &Node, depth: usize) -> usize {
         let described = describe(self.site, self.flow, node, self.dark);
         let block = self.push(Line {
             stop: Some(Stop::Block(node.id.clone())),
@@ -139,7 +137,6 @@ impl<'a> Builder<'a> {
             parent: None,
             what: What::Block { glyph: node_glyph(&node.kind, self.dark), summary: described.summary },
             name: described.name,
-            reached,
         });
         for slot in described.slots {
             self.push(Line {
@@ -148,7 +145,6 @@ impl<'a> Builder<'a> {
                 parent: Some(block),
                 what: What::Slot { input: slot.input, fill: slot.fill },
                 name: slot.name,
-                reached,
             });
         }
         block
@@ -162,7 +158,7 @@ impl<'a> Builder<'a> {
                 break;
             }
             let Some(node) = flow.node(id) else { break };
-            let block = self.block(node, depth, true);
+            let block = self.block(node, depth);
             at = match &node.kind {
                 NodeKind::If { .. } => {
                     self.branch(node, Port::Then, depth, block);
@@ -191,7 +187,6 @@ impl<'a> Builder<'a> {
             parent: Some(block),
             what: What::Branch { port, empty },
             name,
-            reached: true,
         });
         self.chain(target, depth + 1);
     }
@@ -201,19 +196,19 @@ impl<'a> Builder<'a> {
 fn build(site: &Site, flow: &Flow, dark: bool) -> Vec<Line> {
     let mut b = Builder { site, flow, dark, lines: Vec::new(), seen: HashSet::new() };
     let hat = hat_text(flow);
-    b.push(Line { stop: Some(Stop::Hat), depth: 0, parent: None, what: What::Hat(hat.clone()), name: hat, reached: true });
+    b.push(Line { stop: Some(Stop::Hat), depth: 0, parent: None, what: What::Hat(hat.clone()), name: hat });
     if flow.start.is_none() {
         let text = tr("Nothing runs yet. Insert adds the first block.").to_owned();
-        b.push(Line { stop: None, depth: 0, parent: None, what: What::Text(text.clone()), name: text, reached: true });
+        b.push(Line { stop: None, depth: 0, parent: None, what: What::Text(text.clone()), name: text });
     }
     b.chain(flow.start.as_deref(), 0);
     let (_, rest) = run_order(flow);
     let rest: Vec<&Node> = rest.into_iter().filter(|n| !b.seen.contains(&n.id)).collect();
     if !rest.is_empty() {
         let text = tr("Not run").to_owned();
-        b.push(Line { stop: None, depth: 0, parent: None, what: What::Rule(text.clone()), name: text, reached: true });
+        b.push(Line { stop: None, depth: 0, parent: None, what: What::Rule(text.clone()), name: text });
         for node in rest {
-            b.block(node, 0, false);
+            b.block(node, 0);
         }
     }
     b.lines
@@ -449,33 +444,6 @@ fn publish(ui: &mut Ui, view_id: Id, label: &str, rect: Rect, row_h: f32, lines:
 // -------------------------------------------------------------------------------------------
 // The column
 
-/// The ids of the blocks that run before `node`: those above it in the stack, or every block of the stack for one that
-/// isn't in it.
-fn before(lines: &[Line], node: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    for line in lines {
-        if let Some(Stop::Block(id)) = &line.stop {
-            if id == node {
-                if line.reached {
-                    return ids;
-                }
-                break;
-            }
-            if line.reached {
-                ids.push(id.clone());
-            }
-        }
-    }
-    lines
-        .iter()
-        .filter(|l| l.reached)
-        .filter_map(|l| match &l.stop {
-            Some(Stop::Block(id)) if id != node => Some(id.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 impl App {
     /// The block view of the flow `flow_id`, in the middle column of the Backend area.
     pub(crate) fn blocks_view(&mut self, ui: &mut Ui, flow_id: String) {
@@ -568,12 +536,12 @@ impl App {
             })
             .inner;
         for act in acts {
-            self.blocks_act(&flow_id, act, &lines);
+            self.blocks_act(&flow_id, act);
         }
     }
 
     /// Does what a key or a click asked for.
-    fn blocks_act(&mut self, flow: &str, act: Act, lines: &[Line]) {
+    fn blocks_act(&mut self, flow: &str, act: Act) {
         match act {
             Act::Go(stop) => self.backend.blocks.cursor = Some(stop),
             Act::Say(sentence) => self.status = sentence,
@@ -598,8 +566,7 @@ impl App {
                 self.backend.blocks.cursor = Some(stop);
             }
             Act::Wire(node, input) => {
-                let mut sources = vec![TRIGGER.to_owned()];
-                sources.extend(before(lines, &node));
+                let sources = self.doc.site().backend.flow(flow).map(|f| wire_sources(f, &node)).unwrap_or_default();
                 self.open_wire(Asker::Blocks, flow, &node, &input, sources);
             }
             Act::Place(stop) => {
