@@ -4742,7 +4742,7 @@ command for it: a name is given when it is added), the block view, the node view
 **Dependencies (§11.4, decided):** `axum` 0.8.9, `tower` 0.5.3, `tokio` 1.54.1 and `sqlx` 0.9.1 (SQLite), the versions n3xu5-rs pins so the stack has one of each; all MIT or MIT OR Apache-2.0. craft-libs has no HTTP server (`craft-control` is one window's loopback channel, `craft-http-url` only parses addresses) and no database crate. `form_urlencoded` is the crate axum itself reads forms with, already in the lockfile. Only `webcraft-serve` and the command line (through it) depend on them: not the web build (`just check`'s wasm32 check stays green).
 **Tests (`crates/serve/tests/serve.rs`, a real server on a free port, in process):** the contact example: a good post stores a row (read back through SQLite), answers the page the flow says and writes the outbox file; a missing required field and a wrong kind are 400s naming the field and store nothing; an oversized body is a 413 (declared and chunked); an unknown path is a 404; pages and the stylesheet have their content type and policy; the rate limit refuses after its budget and not reads; hostile bodies (huge field, control characters, binary, thousands of fields, broken headers) are refused and the server goes on; a second site covers `Get`, `List`, `ForEach`, `Notify`, `If`, JSON and redirect responses and a flow that stores and then fails leaving nothing; the log holds no value; a data folder keeps its rows and refuses another site. **Done when:** `just check` passes.
 
-### WC-23c: size and spacing handles on the canvas · Sonnet (reviewed by the strongest model) · **built, awaiting review** (branch `wc-23c-canvas-size`)
+### WC-23c: size and spacing handles on the canvas · Sonnet (reviewed by the strongest model) · **done** (#57)
 
 GitHub issue #53. `docs/design.md` §2-§4 (sizes and breakpoints: the output is the designer's choice, no absolute positions), §16.1 and §17.1
 (the feel of an image editor), `docs/editor.md` §3, and WC-07l above for what a size means (`Px`, `Max` "fill up to", fill). No change to the model
@@ -4767,6 +4767,30 @@ or `crates/edit`: the commands are the ones Properties sends (`SetWidth`, `SetLa
 **Tests:** kittests for each handle by keyboard (change, commit, revert) at a breakpoint other than the base, undo, and a drag with pointer events for the width and
 for one padding side. **Not:** height, margin, gap, and snapping to tokens (the site has none).
 **Done when:** `just check` passes and the PR says how it was tried in the real window.
+
+### WC-22d: the operator's status from `webcraft-cli serve` · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-04)
+
+`docs/design.md` §16.3 (the operator's depth); GitHub issue #56. Builds on WC-13c (`crates/serve`).
+**What:** `webcraft-cli serve … [--status 127.0.0.1:8081]` opens a **second listener** that answers `GET /.well-known/webcraft-status`
+with JSON, and nothing else (every other path a 404, every other method a 405). **Off unless given;** an address that isn't loopback
+is refused unless `--status-public` is also given, and then a log line says that anyone who can reach it can read it. The site's own
+listener never answers that path (a 404, as any unknown path). No token or password: who can reach the port is the access rule, so
+there is no secret to store, print or leak. **The JSON** (`"version": 1`, documented in `docs/status.md` with a JSON Schema beside it,
+`docs/status.schema.json`, and checked by a test): `webcraft` (the crate version), `started` (RFC 3339, seconds) and `uptime_s`;
+`site`: `pages` and `problems` (the counts by kind of `webcraft_export::check`, worked out once at start, since the site doesn't change
+while served); `flows`: per flow id, `runs`, `failures` and `refused` (requests refused before any node ran) since start, and
+`last_failure` (RFC 3339, or null); `storage`: `db_bytes` (the SQLite file and its WAL), `rows` per collection (a count, never a
+value), `outbox` (files waiting, and the 10,000 limit); `rate`: `limited` (requests refused by the token bucket since start). **Never
+in it:** a field's value, a row, a message's text, a path a visitor asked for, an address, a header. The counters are atomics in
+`AppState`; a count of rows is one `SELECT COUNT(*)` per collection on a read-only connection, run at most once a second however
+often status is asked (the last answer is kept). Every answer has `Cache-Control: no-store`, `nosniff` and no CORS headers.
+**Not (later slices):** alerts through ntfy or email (WC-22e: they send data out, so they need their own brief), history, a page
+for people (the Status tab reads this JSON in a later slice), metrics formats other than this JSON.
+**Tests (`crates/serve/tests/status.rs`, real listeners on free ports):** status is off by default; a non-loopback `--status` without
+`--status-public` is refused with its sentence; the JSON matches the schema; counts move after a good post (runs, rows, outbox), a
+refused post (refused), a failing flow (failures, last_failure) and a flood (limited); a value sent in a post never appears in the
+status body or the log; the site's listener 404s the status path; other paths and methods on the status listener are 404 and 405; a
+burst of status requests runs the row count at most once a second. **Done when:** `just check` passes.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
