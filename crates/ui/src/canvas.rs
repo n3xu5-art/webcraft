@@ -27,9 +27,11 @@ use crate::tree::Shift;
 use crate::{App, tags, tr};
 
 mod moving;
+mod sizing;
 mod text;
 
 pub(crate) use moving::Moving;
+pub(crate) use sizing::Sizing;
 pub(crate) use text::Editing;
 
 /// The narrowest and widest page the canvas shows, in CSS px.
@@ -81,6 +83,9 @@ pub(crate) struct CanvasState {
     edit_laid: Option<Laid>,
     /// The drag of a flow element that is going on (WC-23b).
     pub(crate) moving: Option<Moving>,
+    /// The size or spacing handle in use (WC-23c), and the page laid out with the value it is at.
+    pub(crate) sizing: Option<Sizing>,
+    size_laid: Option<Laid>,
 }
 
 impl Default for CanvasState {
@@ -98,6 +103,8 @@ impl Default for CanvasState {
             editing: None,
             edit_laid: None,
             moving: None,
+            sizing: None,
+            size_laid: None,
         }
     }
 }
@@ -229,6 +236,11 @@ enum Act {
     },
     /// Alt and an arrow: the element moves among its siblings, out of its container or into the sibling before it.
     Shift(ElementPath, Shift),
+    /// A size or spacing handle was let go, or Enter kept its value: one command, and the sentence for the status line.
+    Size {
+        command: Box<Command>,
+        said: String,
+    },
     /// A drag of an element ended over a place that takes it: one `Move`.
     Move {
         path: ElementPath,
@@ -467,12 +479,14 @@ impl App {
         self.run_acts(&ctx, std::mem::take(&mut acts));
         self.refresh_canvas(&ctx);
         self.refresh_text_edit(&ctx);
+        self.refresh_sizing(&ctx);
 
         let scale = self.fit(ui, room);
         let laid = self.canvas.laid.take();
         // Behind the Lay out dialog the canvas shows the page as Accept would leave it.
         let preview = self.canvas.preview.take();
         let edit_laid = self.canvas.edit_laid.take();
+        let size_laid = self.canvas.size_laid.take();
         let selection = self.doc.selection().cloned();
         let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
         self.canvas.locks = if self.simple && self.doc.site().handover {
@@ -481,13 +495,14 @@ impl App {
             std::collections::HashSet::new()
         };
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let shown = preview.as_ref().map(|p| &p.laid).or(edit_laid.as_ref()).or(laid.as_ref());
+            let shown = preview.as_ref().map(|p| &p.laid).or(edit_laid.as_ref()).or(size_laid.as_ref()).or(laid.as_ref());
             let groups = preview.as_ref().map_or(&[][..], |p| p.groups.as_slice());
             self.surface(ui, shown, groups, &breakpoints, scale, selection.as_ref(), busy, &mut acts);
         });
         self.canvas.laid = laid;
         self.canvas.preview = preview;
         self.canvas.edit_laid = edit_laid.filter(|_| self.canvas.editing.is_some());
+        self.canvas.size_laid = size_laid.filter(|_| self.canvas.sizing.is_some());
         self.run_acts(&ctx, acts);
     }
 
@@ -541,6 +556,7 @@ impl App {
                 Act::Edit(path) => self.begin_text_edit(path),
                 Act::Shift(path, how) => self.shift(path, how),
                 Act::Move { path, parent, index } => self.change(Command::Move { path, parent, index }, tr("Moved.")),
+                Act::Size { command, said } => self.change(*command, &said),
                 Act::Text { path, text } => self.change(Command::SetText { path, text, group: None }, tr("Changed the text.")),
             }
         }
@@ -635,13 +651,17 @@ impl App {
         // Keys, while the keyboard is on the page.
         let focused = surface.has_focus() && !busy;
         if focused {
-            let filter =
-                EventFilter { tab: true, horizontal_arrows: drawn_box.is_some(), vertical_arrows: drawn_box.is_some(), ..EventFilter::default() };
+            let arrows = drawn_box.is_some() || self.sizing_by_keys();
+            let filter = EventFilter { tab: true, horizontal_arrows: arrows, vertical_arrows: arrows, ..EventFilter::default() };
             ui.memory_mut(|m| m.set_focus_lock_filter(page_id, filter));
             let back = ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab));
             let forward = !back && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab));
             if back || forward {
                 acts.push(Act::Select(step(&page.items, selection, forward)));
+            }
+            // H goes to a size or spacing handle of a flow element, and the arrows and Enter then work it (WC-23c); Alt and the arrows are the move's.
+            if drawn_box.is_none() && self.canvas.editing.is_none() {
+                self.size_keys(ui, page, acts);
             }
             // Enter edits the text of an element that has some, on the page; else it goes to Properties.
             if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
@@ -797,6 +817,7 @@ impl App {
             }
         }
         self.paint_move(ui, &painter, page_rect, scale);
+        self.size_handles(ui, page, page_rect, scale, busy, focused, acts);
         if let Some(rubber) = rubber {
             painter.rect_stroke(rubber, 0.0, Stroke::new(1.5, accent), StrokeKind::Inside);
         }
