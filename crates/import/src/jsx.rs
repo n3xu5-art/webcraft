@@ -531,7 +531,10 @@ fn convert(root: Open<'_>, props: Option<&str>, text: &str) -> Jx {
         let Some(child) = top.iter.next() else {
             let Some(done) = stack.pop() else { continue };
             let jx = match done.head {
-                ConvHead::El { name, attrs, span } => Jx::El { name, attrs, kids: done.kids, span },
+                ConvHead::El { name, attrs, span } => {
+                    let (attrs, kids) = textarea_default(&name, attrs, done.kids);
+                    Jx::El { name, attrs, kids, span }
+                }
                 ConvHead::Use { local, plain, span } => Jx::Use { local, plain, kids: done.kids, span, expr: false },
                 ConvHead::Frag => Jx::Frag(done.kids),
             };
@@ -597,21 +600,24 @@ fn begin<'a>(open: Open<'a>, text: &str) -> Began<'a> {
             Began::Open(ConvFrame { head, iter: e.children.iter(), kids: Vec::new() })
         }
         JSXElementName::Identifier(i) => {
+            let name = i.name.to_string();
             let mut attrs = Vec::with_capacity(opening.attributes.len());
             for item in &opening.attributes {
                 let JSXAttributeItem::Attribute(a) = item else { return island() };
                 let Some(value) = attr_value(a, text) else { return island() };
-                attrs.push((attr_name(&a.name), value));
+                attrs.push((attr_name(&a.name, &name), value));
             }
-            let head = ConvHead::El { name: i.name.to_string(), attrs, span };
+            let head = ConvHead::El { name, attrs, span };
             Began::Open(ConvFrame { head, iter: e.children.iter(), kids: Vec::new() })
         }
         _ => island(),
     }
 }
 
-/// An attribute's name as HTML spells it.
-fn attr_name(name: &JSXAttributeName<'_>) -> String {
+/// An attribute's name as HTML spells it. `tag` is the element it is on: a textarea keeps `defaultValue`
+/// under that name so [`textarea_default`] can read it as the element's starting text. On any other
+/// element it is `value`, which is what React calls an input's starting value.
+fn attr_name(name: &JSXAttributeName<'_>, tag: &str) -> String {
     let raw = match name {
         JSXAttributeName::Identifier(i) => i.name.to_string(),
         JSXAttributeName::NamespacedName(n) => format!("{}:{}", n.namespace.name, n.name.name),
@@ -619,10 +625,28 @@ fn attr_name(name: &JSXAttributeName<'_>) -> String {
     match raw.as_str() {
         "className" => "class".to_owned(),
         "htmlFor" => "for".to_owned(),
-        // What React calls a field's starting value (export writes `value` that way in a React project).
+        "defaultValue" if tag.eq_ignore_ascii_case("textarea") => "defaultValue".to_owned(),
         "defaultValue" => "value".to_owned(),
         _ => raw.to_ascii_lowercase(),
     }
+}
+
+/// A textarea's `defaultValue` is its starting text. The attribute is removed and the text is the element's
+/// content, which is where the model reads a textarea's starting text from. Text already written as children
+/// is dropped: React's starting text is the attribute, and both at once is the warning export avoids.
+fn textarea_default(tag: &str, mut attrs: Vec<(String, String)>, mut kids: Vec<Jx>) -> (Vec<(String, String)>, Vec<Jx>) {
+    if !tag.eq_ignore_ascii_case("textarea") {
+        return (attrs, kids);
+    }
+    let Some(at) = attrs.iter().position(|(name, _)| name == "defaultValue") else {
+        return (attrs, kids);
+    };
+    let (_, value) = attrs.remove(at);
+    kids.retain(|kid| !matches!(kid, Jx::Text(_)));
+    if !value.is_empty() {
+        kids.insert(0, Jx::Text(value));
+    }
+    (attrs, kids)
 }
 
 /// An attribute's value when it is text: a string, `{"…"}`, a template literal without `${}`, a number.

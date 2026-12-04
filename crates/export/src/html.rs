@@ -345,6 +345,19 @@ impl Writer {
         if react && name == "value" && el.tag == "input" && typed { "defaultValue" } else { self.syntax.attr_name(name) }
     }
 
+    /// React warns when a textarea's starting text is its children, and reads that text as a field only the program may change.
+    /// The starting text is `defaultValue`, as a typed input's `value` is ([`Self::attr_name`]). Every other syntax writes it as
+    /// the element's content, which is what HTML does.
+    fn react_textarea_text<'a>(&self, el: &'a ElementIr) -> Option<&'a str> {
+        if !matches!(self.syntax, Syntax::Jsx | Syntax::Tsx) || el.tag != "textarea" {
+            return None;
+        }
+        match el.children.as_slice() {
+            [Node::Text(text)] => Some(text.as_str()),
+            _ => None,
+        }
+    }
+
     /// Writes an element and records its lines, from its opening tag's line to its closing tag's.
     fn element(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
         if depth > MAX_DEPTH {
@@ -373,13 +386,19 @@ impl Writer {
                 let _ = write!(open, " {written}=\"{}\"", self.syntax.escape(value));
             }
         }
-        open.push_str(if el.void { self.syntax.void_end() } else { ">" });
+        // A textarea's starting text is a child in the IR (HTML's content). React gets it as an attribute and no children.
+        let starting = self.react_textarea_text(el);
+        if let Some(text) = starting {
+            let _ = write!(open, " defaultValue=\"{}\"", self.syntax.escape(text));
+        }
+        let childless = el.void || starting.is_some();
+        open.push_str(if childless { self.syntax.void_end() } else { ">" });
         if let Some((name, value)) = el.attrs.first()
             && name == "class"
         {
             self.map.class.insert(el.path.clone(), value.clone());
         }
-        if el.void {
+        if childless {
             self.put(format_args!("{indent}{open}"));
         } else if let [] | [Node::Text(_)] = el.children.as_slice() {
             let text = match el.children.first() {
