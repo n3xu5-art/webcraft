@@ -85,6 +85,23 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
     Ok(ExitCode::SUCCESS)
 }
 
+/// Reads the site, which must be one that opens (the file's checks are the model's) and exports, warns on stderr about what
+/// `check` finds (they never stop it), and serves it until Ctrl+C.
+pub fn serve(site_file: &Path, listen: std::net::SocketAddr, data: &Path) -> Outcome {
+    let text = read_limited(site_file)?;
+    let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    {
+        let mut stderr = std::io::stderr().lock();
+        for problem in site_problems(&site) {
+            let _ = writeln!(stderr, "warning: {problem}");
+        }
+    }
+    let mut options = webcraft_serve::Options::new(listen, data);
+    options.assets = Some(webcraft_serve::assets_of(site_file));
+    webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
+    Ok(ExitCode::SUCCESS)
+}
+
 /// Reads the site, writes it as a review draft, prints the path of each file written, then warns about each
 /// problem `check` finds (on stderr).
 pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions) -> Outcome {

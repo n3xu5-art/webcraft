@@ -288,6 +288,24 @@ pub fn command_schema() -> Value {
             &["flow"],
             "Sets the first node a flow runs.",
         ),
+        command(
+            "setField",
+            json!({"collection": string("The collection."), "field": def("field")}),
+            &["collection", "field"],
+            "Replaces the field of the collection that has this field's name with this one (its kind, settings and whether it is required); rename a field with renameField.",
+        ),
+        command(
+            "setTrigger",
+            json!({"flow": string("The flow."), "trigger": def("trigger")}),
+            &["flow", "trigger"],
+            "Replaces a flow's trigger; refused while a wire reads a request value the new trigger doesn't have.",
+        ),
+        command(
+            "setNodeKind",
+            json!({"flow": string("The flow."), "node": string("The node."), "kind": def("nodeKind")}),
+            &["flow", "node", "kind"],
+            "Replaces a node's settings with others of the same kind (a store goes to another collection); inputs the new settings no longer have are dropped.",
+        ),
     ];
     let mut defs_list = model_defs();
     defs_list.extend(proposal_defs());

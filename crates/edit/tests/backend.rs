@@ -236,6 +236,53 @@ fn the_start_is_set_and_cleared() {
 }
 
 #[test]
+fn a_field_is_replaced_by_one_of_its_own_name() {
+    let mut doc = contact();
+    let topic = |kind: FieldKind| Command::SetField { collection: "messages".into(), field: Field::new("topic", kind) };
+    done(&mut doc, topic(FieldKind::Choice { options: vec!["general".into(), "press".into(), "jobs".into()] }));
+    done(&mut doc, Command::SetField { collection: "messages".into(), field: Field::new("topic", FieldKind::Bool).required() });
+    refused(&mut doc, Command::SetField { collection: "messages".into(), field: Field::new("ghost", FieldKind::Bool) }, "has no field \"ghost\"");
+    refused(&mut doc, Command::SetField { collection: "ghost".into(), field: Field::new("topic", FieldKind::Bool) }, "there is no collection");
+    refused(&mut doc, topic(FieldKind::Text { max: 0 }), "1 to");
+    // A node still reads the email as an email.
+    refused(&mut doc, Command::SetField { collection: "messages".into(), field: Field::new("email", FieldKind::Bool) }, "takes");
+}
+
+#[test]
+fn a_trigger_is_replaced_unless_a_wire_or_a_form_still_needs_it() {
+    let mut doc = contact();
+    let set = |trigger: Trigger| Command::SetTrigger { flow: "contact".into(), trigger };
+    refused(&mut doc, set(Trigger::Schedule { every: webcraft_model::Every::Day }), "which it doesn't have");
+    let mut doc = contact();
+    doc.apply(Command::AddFlow { flow: Flow { id: "ping".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("added");
+    done(&mut doc, Command::SetTrigger { flow: "ping".into(), trigger: Trigger::Schedule { every: webcraft_model::Every::Week } });
+    refused(&mut doc, Command::SetTrigger { flow: "ghost".into(), trigger: Trigger::Form }, "there is no flow");
+    let request = Trigger::Request { method: webcraft_model::Method::Post, path: "no slash".into(), fields: vec![] };
+    refused(&mut doc, Command::SetTrigger { flow: "ping".into(), trigger: request }, "path");
+}
+
+#[test]
+fn a_nodes_settings_are_replaced_by_others_of_its_kind() {
+    let mut doc = contact();
+    doc.apply(Command::AddCollection { collection: Collection { name: "archive".into(), fields: vec![Field::new("name", text(100))] } })
+        .expect("added");
+    let set = |node: &str, kind: NodeKind| Command::SetNodeKind { flow: "contact".into(), node: node.into(), kind };
+    done(&mut doc, set("notify", NodeKind::Notify { subject: "Another subject".into() }));
+    // The store goes to a collection with one of its three fields: the inputs it no longer has go in the same step.
+    let before = flow_node(&doc, "store").inputs.len();
+    assert_eq!(before, 3);
+    done(&mut doc, set("store", NodeKind::Store { collection: "archive".into() }));
+    assert_eq!(flow_node(&doc, "store").inputs.keys().collect::<Vec<_>>(), ["name"]);
+    assert!(doc.undo());
+    assert_eq!(flow_node(&doc, "store").inputs.len(), 3, "undo brings the inputs back");
+    assert!(doc.redo());
+    refused(&mut doc, set("store", NodeKind::Notify { subject: "x".into() }), "remove \"store\" and add a notify node");
+    refused(&mut doc, set("store", NodeKind::Store { collection: "ghost".into() }), "no collection");
+    refused(&mut doc, set("notify", NodeKind::Notify { subject: String::new() }), "subject");
+    refused(&mut doc, set("ghost", NodeKind::ForEach), "has no node");
+}
+
+#[test]
 fn a_handed_over_site_leaves_the_backend_to_the_designer() {
     let mut doc = contact();
     doc.apply(Command::SetHandover { on: true, designer: true }).expect("handed over");
@@ -252,6 +299,9 @@ fn commands_are_data() {
         {"command": "addNode", "flow": "add", "node": {"id": "store", "kind": {"type": "store", "collection": "notes"}, "inputs": {"body": {"node": "trigger", "output": "body"}}}},
         {"command": "addNode", "flow": "add", "node": {"id": "done", "kind": {"type": "respond", "response": {"type": "json", "fields": [{"name": "ok", "kind": {"type": "bool"}}]}}, "inputs": {}}},
         {"command": "setStart", "flow": "add", "to": "store"},
+        {"command": "setField", "collection": "notes", "field": {"name": "body", "kind": {"type": "longText", "max": 500}, "required": true}},
+        {"command": "setTrigger", "flow": "add", "trigger": {"type": "request", "method": "put", "path": "/api/notes", "fields": [{"name": "body", "kind": {"type": "text", "max": 100}, "required": true}]}},
+        {"command": "setNodeKind", "flow": "add", "node": "done", "kind": {"type": "respond", "response": {"type": "json", "fields": [{"name": "ok", "kind": {"type": "bool"}}, {"name": "note", "kind": {"type": "text", "max": 20}}]}}},
         {"command": "setNext", "flow": "add", "node": "store", "port": "next", "to": "done"},
         {"command": "wireInput", "flow": "add", "node": "done", "input": "ok", "from": null},
     ]);

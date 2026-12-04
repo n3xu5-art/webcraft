@@ -23,6 +23,7 @@ webcraft-rate = { path = "crates/rate" }
 webcraft-catalogue = { path = "crates/catalogue" }
 webcraft-publish = { path = "crates/publish" }
 webcraft-check = { path = "crates/check" }
+webcraft-serve = { path = "crates/serve" }
 # Layout of a page at one width (block, flexbox and grid), for the preview. Default features minus
 # `parse` (an MPL-2.0 CSS parser we don't need: styles are typed values, never CSS text).
 taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
@@ -45,6 +46,18 @@ craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e
 # the font installer), so this is the crate they use, at the version they pin, with no default features.
 # MIT OR Apache-2.0, RustCrypto.
 sha2 = { version = "0.10", default-features = false, features = ["std"] }
+
+# `webcraft-cli serve` (WC-13c, `webcraft-serve` only: nothing in the web build or any other crate depends on these). craft-libs has no
+# HTTP server crate (its `craft-control` is a loopback channel for one window, `craft-http-url` only parses addresses) and no database
+# crate, so these are the ones `docs/design.md` §11.4 decided on, the same crates at the same versions as n3xu5-rs, so one stack has one of
+# each: axum (MIT), tokio (MIT), tower (MIT), sqlx for SQLite (MIT OR Apache-2.0, no default features: no macros, no other database).
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+tower = { version = "0.5.3", default-features = false, features = ["limit", "util"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate"] }
+# Reading what a form posts (`application/x-www-form-urlencoded`) and a query string, repeated names and all. Already in the lockfile
+# through `url` and axum; the crate those two read forms with.
+form_urlencoded = "1"
 
 # JSX and TSX source read into a site (WC-14c2, `webcraft-import`'s `jsx`): oxc's parser (MIT; the fastest
 # JavaScript and TypeScript parser in Rust, and the one `docs/design.md` §12.1 names; craft-libs has none).
