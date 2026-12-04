@@ -1079,6 +1079,10 @@ impl App {
         if self.canvas.moving.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.cancel_move();
         }
+        // Escape while a size or spacing handle is in use puts its value back.
+        if self.canvas.sizing.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.cancel_sizing();
+        }
         // Escape in the text editor on the page cancels that edit (the canvas takes it), not the selection.
         if self.focus == Some(Region::Canvas)
             && !typing

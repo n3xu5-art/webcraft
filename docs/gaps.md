@@ -4716,6 +4716,32 @@ in the host details. **Done when:** `just check` passes.
 **Dependencies (§11.4, decided):** `axum` 0.8.9, `tower` 0.5.3, `tokio` 1.54.1 and `sqlx` 0.9.1 (SQLite), the versions n3xu5-rs pins so the stack has one of each; all MIT or MIT OR Apache-2.0. craft-libs has no HTTP server (`craft-control` is one window's loopback channel, `craft-http-url` only parses addresses) and no database crate. `form_urlencoded` is the crate axum itself reads forms with, already in the lockfile. Only `webcraft-serve` and the command line (through it) depend on them: not the web build (`just check`'s wasm32 check stays green).
 **Tests (`crates/serve/tests/serve.rs`, a real server on a free port, in process):** the contact example: a good post stores a row (read back through SQLite), answers the page the flow says and writes the outbox file; a missing required field and a wrong kind are 400s naming the field and store nothing; an oversized body is a 413 (declared and chunked); an unknown path is a 404; pages and the stylesheet have their content type and policy; the rate limit refuses after its budget and not reads; hostile bodies (huge field, control characters, binary, thousands of fields, broken headers) are refused and the server goes on; a second site covers `Get`, `List`, `ForEach`, `Notify`, `If`, JSON and redirect responses and a flow that stores and then fails leaving nothing; the log holds no value; a data folder keeps its rows and refuses another site. **Done when:** `just check` passes.
 
+### WC-23c: size and spacing handles on the canvas · Sonnet (reviewed by the strongest model) · **built, awaiting review** (branch `wc-23c-canvas-size`)
+
+GitHub issue #53. `docs/design.md` §2-§4 (sizes and breakpoints: the output is the designer's choice, no absolute positions), §16.1 and §17.1
+(the feel of an image editor), `docs/editor.md` §3, and WC-07l above for what a size means (`Px`, `Max` "fill up to", fill). No change to the model
+or `crates/edit`: the commands are the ones Properties sends (`SetWidth`, `SetLayout`, and at a breakpoint `SetOverride`).
+1. **Handles, on the selected flow element** (not a drawn box, which has its own handles; not code, not a locked part). A **width handle** on the right
+   edge, always shown. **Padding** handles inside each edge, shown while the pointer is over the element or while a handle has the keyboard (the
+   hover is the trigger; no modifier key), each a small grip on the padding line with the padded band tinted, so the content is not covered. Padding is
+   offered where Properties has it: an element whose layout (at the width viewed) is a row, a column or a grid. **Margin handles are not offered:** the model has
+   no margin, so Properties can't hold one. Dragging a width handle on `Px` or `Max` keeps that kind; on natural size or fill it writes `Max` (fill up to), the
+   responsive choice.
+2. **Dragging** writes what Properties writes, at the breakpoint being viewed ("Changes apply to"): one `SetWidth` or `SetLayout` at all widths, one
+   `SetOverride` at a breakpoint (the other override field kept). One command per drag, so one undo step; Escape cancels; nothing is written when the value didn't
+   change. The page lays out again as you drag, from a copy of the site, so the boxes around follow. Values snap to whole CSS px, in Properties' range of 0
+   to 10,000. The site has no spacing tokens (its tokens are colours), so there is nothing else to snap to. A label by the pointer says the value ("width: max 640 px",
+   "padding-left: 24 px").
+3. **Keyboard.** With the element selected and the keyboard on the page, **H** goes to the width handle, then to each padding handle clockwise from the top, and
+   past the last leaves the handles (Shift+H goes back). Left and Right change the width and the side paddings, Up and Down the top and bottom, in the direction the
+   grip moves (the right grip: Right is wider; the left padding: Right is more), by 1 px, or 8 with Shift. **Enter** commits, **Escape** reverts. Going to
+   another handle commits what was changed. Every step is said in the status line, a live region. Each handle is a slider node (label, value, minimum, maximum)
+   that also takes increment, decrement and set value from assistive technology, each one command.
+4. **Never** writes `position`, an absolute offset or a style the designer didn't choose.
+**Tests:** kittests for each handle by keyboard (change, commit, revert) at a breakpoint other than the base, undo, and a drag with pointer events for the width and
+for one padding side. **Not:** height, margin, gap, and snapping to tokens (the site has none).
+**Done when:** `just check` passes and the PR says how it was tried in the real window.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
