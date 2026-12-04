@@ -7,8 +7,9 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, from_json, to_json};
 use webcraft_model::{
-    Backend, Collection, Compare, Element, Every, Field, FieldKind, Flow, Input, InputKind, Literal, Method, Node, NodeKind, Page, Port, Response,
-    Site, Tag, Trigger, ValueSource, assignable, backend_ok, form_fields, literal_ok, output_kind, trigger_fields,
+    Backend, Collection, Compare, Element, Every, Field, FieldKind, Flow, FormFlowFault, Input, InputKind, Literal, Method, Node, NodeKind, Page,
+    Port, Response, Site, Tag, Trigger, ValueSource, assignable, backend_ok, form_fields, form_flow_fault, form_flows_ok, literal_ok, output_kind,
+    trigger_fields,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -523,10 +524,19 @@ fn a_form_names_a_flow_that_exists_and_takes_a_form() {
     let flow = |id: &str, trigger: Trigger| Flow { id: id.into(), trigger, start: None, nodes: vec![] };
     let with = |flows, body| site_with(Backend { collections: vec![], flows }, body);
     assert_eq!(backend_ok(&with(vec![flow("c", Trigger::Form)], vec![form("c", "a")])), Ok(()));
-    let why = refused(&with(vec![], vec![form("c", "a")]));
+    // A form naming a flow that isn't there (or doesn't take a form) opens and edits, so it can be mended in any order (#61);
+    // export and serve refuse it through `form_flows_ok`.
+    let missing = with(vec![], vec![form("c", "a")]);
+    assert_eq!(backend_ok(&missing), Ok(()));
+    assert_eq!(form_flow_fault(&missing, "c"), Some(FormFlowFault::Missing));
+    let why = form_flows_ok(&missing).expect_err("refused at export").to_string();
     assert!(why.contains("names the flow \"c\", which doesn't exist"), "{why}");
-    let why = refused(&with(vec![flow("c", Trigger::Schedule { every: Every::Day })], vec![form("c", "a")]));
+    let scheduled = with(vec![flow("c", Trigger::Schedule { every: Every::Day })], vec![form("c", "a")]);
+    assert_eq!(backend_ok(&scheduled), Ok(()));
+    assert_eq!(form_flow_fault(&scheduled, "c"), Some(FormFlowFault::NotForm));
+    let why = form_flows_ok(&scheduled).expect_err("refused at export").to_string();
     assert!(why.contains("isn't triggered by a form"), "{why}");
+    assert_eq!(form_flows_ok(&with(vec![flow("c", Trigger::Form)], vec![form("c", "a")])), Ok(()));
     let why = refused(&with(vec![flow("c", Trigger::Form)], vec![form("c", "Full-Name")]));
     assert!(why.contains("name of a control of a form that names a flow"), "{why}");
     // Two flows can't take one action.

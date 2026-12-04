@@ -139,18 +139,31 @@ fn a_flow_is_added_and_removed_unless_a_form_names_it() {
     };
     done(&mut doc, Command::AddFlow { flow: flow.clone() });
     refused(&mut doc, Command::AddFlow { flow: flow.clone() }, "two flows are called");
-    refused(&mut doc, Command::RemoveFlow { id: "contact".into() }, "names the flow \"contact\", which doesn't exist");
+    refused(&mut doc, Command::RemoveFlow { id: "contact".into() }, "a form sends to the flow \"contact\"");
     refused(&mut doc, Command::RemoveFlow { id: "ghost".into() }, "there is no flow");
     // A form that names a flow keeps it: the flow can go once the form is gone, or names another.
     doc.apply(Command::AddFlow { flow: Flow { id: "other".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("added");
     let form = Element::new(Tag::Form { action: "/other".into(), flow: Some("other".into()) }, "Other form");
     doc.apply(Command::Add { parent: vec![0], index: 0, element: form }).expect("a form names the flow");
-    refused(&mut doc, Command::RemoveFlow { id: "other".into() }, "names the flow \"other\", which doesn't exist");
+    refused(&mut doc, Command::RemoveFlow { id: "other".into() }, "a form sends to the flow \"other\"");
     doc.apply(Command::Delete { path: vec![0, 0] }).expect("the form goes");
     done(&mut doc, Command::RemoveFlow { id: "other".into() });
     let tag = Tag::Form { action: "/contact".into(), flow: Some("ghost".into()) };
     // The contact flow would lose the form its fields come from.
     refused(&mut doc, Command::SetTag { path: vec![0, 0], tag }, "which it doesn't have");
+}
+
+#[test]
+fn a_form_may_name_a_flow_before_it_is_made() {
+    // #61: a form naming a flow that isn't there yet doesn't block the backend's commands, the one that mends it included.
+    let mut doc = contact();
+    let form = Element::new(Tag::Form { action: "/later".into(), flow: Some("later".into()) }, "Later form")
+        .with_children(vec![Element::new(Tag::Submit, "").with_text("Send")]);
+    doc.apply(Command::Add { parent: vec![0], index: 0, element: form }).expect("the form names a flow not made yet");
+    assert!(doc.problems().iter().any(|p| p.to_string().contains("\"later\", which doesn't exist")), "{:?}", doc.problems());
+    done(&mut doc, Command::AddCollection { collection: notes() });
+    doc.apply(Command::AddFlow { flow: Flow { id: "later".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("mended");
+    assert!(!doc.problems().iter().any(|p| p.to_string().contains("\"later\"")), "{:?}", doc.problems());
 }
 
 #[test]

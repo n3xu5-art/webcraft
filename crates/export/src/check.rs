@@ -78,6 +78,9 @@ pub enum Problem {
     FormNoAction { page: String, path: Vec<usize> },
     /// A form with no submit button: without script it can't be sent (a lone text field can, with Enter, which nobody is told).
     FormNoSubmit { page: String, path: Vec<usize> },
+    /// A form names a flow that isn't there, or one a form doesn't trigger. Export and serve refuse the site until it is mended;
+    /// while editing it is only reported, so the flow and the form can be made in either order.
+    FormFlow { page: String, path: Vec<usize>, flow: String, fault: webcraft_model::FormFlowFault },
     /// A local file a page (or the site's fonts) names can't be published with the site: it isn't in the site's folder, it
     /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
     /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
@@ -112,6 +115,7 @@ impl Problem {
             | Problem::EmptySelect { .. }
             | Problem::FormNoAction { .. }
             | Problem::FormNoSubmit { .. }
+            | Problem::FormFlow { .. }
             | Problem::FileUnusable { .. } => None,
         }
     }
@@ -184,6 +188,15 @@ impl std::fmt::Display for Problem {
                 write!(f, "page {page:?} has a form with no action; it posts to the page it is on. Set its action, a path like /contact")
             }
             Problem::FormNoSubmit { page, .. } => write!(f, "page {page:?} has a form with no send button; without script it can't be sent"),
+            Problem::FormFlow { page, flow, fault: webcraft_model::FormFlowFault::Missing, .. } => {
+                write!(f, "page {page:?} has a form that sends to the flow {flow:?}, which doesn't exist; the site can't be published until it does")
+            }
+            Problem::FormFlow { page, flow, fault: webcraft_model::FormFlowFault::NotForm, .. } => {
+                write!(
+                    f,
+                    "page {page:?} has a form that sends to the flow {flow:?}, which a form doesn't start; the site can't be published until it does"
+                )
+            }
             Problem::TooWide { page, px, .. } => write!(
                 f,
                 "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
@@ -397,7 +410,12 @@ impl<'a> Walk<'a> {
                     self.found.push(Problem::EmptySelect { page: self.page.to_owned(), path: path.clone() });
                 }
             }
-            Tag::Form { action, .. } => {
+            Tag::Form { action, flow } => {
+                if let Some(flow) = flow
+                    && let Some(fault) = webcraft_model::form_flow_fault(self.site, flow)
+                {
+                    self.found.push(Problem::FormFlow { page: self.page.to_owned(), path: path.clone(), flow: flow.clone(), fault });
+                }
                 if action.is_empty() {
                     self.found.push(Problem::FormNoAction { page: self.page.to_owned(), path: path.clone() });
                 }

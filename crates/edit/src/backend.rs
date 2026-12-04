@@ -39,7 +39,14 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             .field(name)
             .map(|_| ())
             .ok_or_else(|| refused(format!("collection {c}"), format!("the collection has no field {name:?}"))),
-        Command::RemoveFlow { id } => flow(site, id).map(|_| ()),
+        Command::RemoveFlow { id } => {
+            flow(site, id)?;
+            // A form may name a flow not made yet (#61), but removing one a form sends to is refused: point the form elsewhere first.
+            if !webcraft_model::forms_naming(site, id).is_empty() {
+                return Err(refused(format!("flow {id}"), format!("a form sends to the flow {id:?}; point it at another flow first")));
+            }
+            Ok(())
+        }
         Command::AddNode { flow: f, .. } => flow(site, f).map(|_| ()),
         Command::RemoveNode { flow: f, node } | Command::WireInput { flow: f, node, .. } | Command::SetNext { flow: f, node, .. } => {
             flow(site, f)?.node(node).map(|_| ()).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))

@@ -211,6 +211,8 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::forms_ok(site).map_err(ExportError::Form)?;
     // The backend: the model's rule, so every OpenAPI path, schema and table written comes from a backend a file would open.
     webcraft_model::backend_ok(site).map_err(ExportError::Backend)?;
+    // Every form posts to a flow that is there and takes a form. Edits allow the two out of step; a published site can't.
+    webcraft_model::form_flows_ok(site).map_err(ExportError::Backend)?;
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
