@@ -27,6 +27,7 @@ use webcraft_model::{Field, Flow, Site, Trigger, forms_naming, trigger_fields};
 use crate::files::Files;
 use crate::flow::{Answer, Message, Run, Stop};
 use crate::rate::Limiter;
+use crate::status::{STATUS_PATH, Status};
 use crate::store::Db;
 use crate::value::{MAX_PAIRS, Refusal, from_json, from_pairs};
 use crate::{Log, ServeError};
@@ -100,12 +101,13 @@ pub struct AppState {
     routes: HashMap<String, Vec<Route>>,
     pub limiter: Limiter,
     outbox: Outbox,
+    pub status: Status,
     log: Log,
     csp: HeaderValue,
 }
 
 impl AppState {
-    pub fn new(site: Site, files: Files, db: Option<Db>, limiter: Limiter, outbox: Outbox, log: Log) -> Result<Self, ServeError> {
+    pub fn new(site: Site, files: Files, db: Option<Db>, limiter: Limiter, outbox: Outbox, data: PathBuf, log: Log) -> Result<Self, ServeError> {
         let mut fields = Vec::new();
         let mut routes: HashMap<String, Vec<Route>> = HashMap::new();
         let mut add = |path: &str, method: Method, flow: usize| -> Result<(), ServeError> {
@@ -157,7 +159,13 @@ impl AppState {
             csp.push_str(&extra);
         }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
-        Ok(Self { site, files, db, fields, routes, limiter, outbox, log, csp })
+        let status = Status::new(&site, data);
+        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp })
+    }
+
+    /// The messages in the outbox now.
+    pub fn outbox_waiting(&self) -> usize {
+        self.outbox.count.load(Ordering::Relaxed)
     }
 
     pub fn log(&self, line: &str) {
@@ -254,6 +262,10 @@ pub async fn handle(State(st): State<Arc<AppState>>, ConnectInfo(peer): ConnectI
 async fn dispatch(st: &Arc<AppState>, peer: SocketAddr, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
+    // The status is on its own listener only: here it is a path like any other the site doesn't have.
+    if path == STATUS_PATH {
+        return not_found();
+    }
     if let Some(routes) = st.routes.get(&path) {
         return match routes.iter().find(|r| r.method == method) {
             Some(route) => flow_request(st, route.flow, peer, req).await,
@@ -367,14 +379,20 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: SocketAddr, req: R
         }
         return r;
     }
+    let counters = st.status.flow(index);
     let request = match read_request(flow, fields, req).await {
         Ok(r) => r,
-        Err(response) => return *response,
+        Err(response) => {
+            counters.inspect(|c| c.refused());
+            return *response;
+        }
     };
+    counters.inspect(|c| c.ran());
     let run = Run::new(&st.site, flow, st.db.as_ref(), request).run();
     let result = match tokio::time::timeout(FLOW_TIME, run).await {
         Ok(r) => r,
         Err(_) => {
+            counters.inspect(|c| c.failed());
             st.log(&format!("flow {}: it took too long and was stopped", flow.id));
             return error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "This took too long. Nothing was saved; please try again.");
         }
@@ -398,11 +416,13 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: SocketAddr, req: R
             r
         }
         Err(Stop::Busy) => {
+            counters.inspect(|c| c.failed());
             let mut r = error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
             r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
             r
         }
         Err(Stop::Fault { node, what }) => {
+            counters.inspect(|c| c.failed());
             st.log(&format!("flow {}: node {node}: {what}", flow.id));
             error(json, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side. Nothing was saved.")
         }

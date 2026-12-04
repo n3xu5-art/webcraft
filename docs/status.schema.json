@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/n0v4p4x/webcraft/docs/status.schema.json",
+  "title": "The operator's status from webcraft-cli serve",
+  "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
+  "type": "object",
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "storage", "rate"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1, "description": "The version of this shape." },
+    "webcraft": { "type": "string", "description": "The version of WebCraft that is serving." },
+    "started": { "type": "string", "format": "date-time", "description": "When the server started, RFC 3339, whole seconds, UTC." },
+    "uptime_s": { "type": "integer", "minimum": 0, "description": "Seconds since it started." },
+    "site": {
+      "type": "object",
+      "required": ["pages", "problems"],
+      "additionalProperties": false,
+      "properties": {
+        "pages": { "type": "integer", "minimum": 0, "description": "The number of pages." },
+        "problems": {
+          "type": "object",
+          "description": "What the site's checks found at start, counted by kind (the kind is a snake-case name such as no_h1). Empty when the site has none.",
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "flows": {
+      "type": "object",
+      "description": "One entry for each flow of the site, by the flow's id.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["runs", "failures", "refused", "last_failure"],
+        "additionalProperties": false,
+        "properties": {
+          "runs": { "type": "integer", "minimum": 0, "description": "Requests whose first node began to run, since the start." },
+          "failures": { "type": "integer", "minimum": 0, "description": "Runs that ended in a fault, a busy database or the time limit." },
+          "refused": { "type": "integer", "minimum": 0, "description": "Requests refused before any node ran." },
+          "last_failure": { "type": ["string", "null"], "format": "date-time", "description": "When the last failure was, or null when there has been none." }
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": ["db_bytes", "rows", "outbox"],
+      "additionalProperties": false,
+      "properties": {
+        "db_bytes": { "type": "integer", "minimum": 0, "description": "The size of the SQLite file and its write-ahead log." },
+        "rows": {
+          "type": "object",
+          "description": "The number of rows in each collection, by the collection's name. Counts only.",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "outbox": {
+          "type": "object",
+          "required": ["waiting", "limit"],
+          "additionalProperties": false,
+          "properties": {
+            "waiting": { "type": "integer", "minimum": 0, "description": "Files in the outbox." },
+            "limit": { "type": "integer", "minimum": 1, "description": "The most the outbox holds; past it a message isn't written." }
+          }
+        }
+      }
+    },
+    "rate": {
+      "type": "object",
+      "required": ["limited"],
+      "additionalProperties": false,
+      "properties": {
+        "limited": { "type": "integer", "minimum": 0, "description": "Posts refused by the per-address limit since the start." }
+      }
+    }
+  }
+}

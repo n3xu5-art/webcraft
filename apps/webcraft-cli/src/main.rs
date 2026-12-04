@@ -10,7 +10,7 @@
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
 //! - `schema command|file|notes|site-check` prints the JSON Schema of a command, of a site file, of a review draft's notes or of a live-site check's `--json` report.
 //! - `publish draft|versions|notes <SITE.webcraft>` uses the host the site names (`host` in the file) and the keychain: `draft` makes a private draft and prints its link, `versions` lists what the host keeps, `notes [--since TIME] [--out DIR]` reads the notes that came back. Going live and putting a version back are not here: only the editor window's confirmed button does those.
-//! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. Ctrl+C stops it.
+//! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. Ctrl+C stops it.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
 //! Everything that comes from a file is hostile: sizes are limited, nothing is trusted because it
@@ -181,6 +181,12 @@ enum Command {
         /// Where the database and the outbox are kept; made if it isn't there
         #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
         data: PathBuf,
+        /// Also answer the operator's status (counts only, as JSON, at /.well-known/webcraft-status) on this address; off unless given. Anyone who can reach it can read it, so use a loopback address like 127.0.0.1:8081
+        #[arg(long, value_name = "ADDR")]
+        status: Option<std::net::SocketAddr>,
+        /// Allow --status to be an address beyond this machine; the status has no password, so who can reach the port can read it
+        #[arg(long, requires = "status")]
+        status_public: bool,
     },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
@@ -213,7 +219,7 @@ fn main() -> ExitCode {
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),
         Command::Publish { action, site, since, out } => run::publish(action, &site, since.as_deref(), out.as_deref()),
-        Command::Serve { site, listen, data } => run::serve(&site, listen, &data),
+        Command::Serve { site, listen, data, status, status_public } => run::serve(&site, listen, &data, status, status_public),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {

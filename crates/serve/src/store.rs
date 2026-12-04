@@ -42,6 +42,10 @@ enum Bind {
 /// The open database and what to ask it.
 pub struct Db {
     pool: SqlitePool,
+    /// A second connection that can only read, for the operator's status: it never waits behind a flow's transaction for long.
+    reader: SqlitePool,
+    /// `SELECT COUNT(*)` of each collection, built with the other statements.
+    counts: BTreeMap<String, String>,
     tables: BTreeMap<String, Table>,
 }
 
@@ -186,7 +190,17 @@ impl Db {
                 dir.display()
             ))
         })?;
-        Ok(Db { pool, tables })
+        let reader = SqlitePoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(Duration::from_secs(2))
+            .connect_with(SqliteConnectOptions::new().filename(dir.join(DB_FILE)).read_only(true).busy_timeout(Duration::from_secs(2)))
+            .await
+            .map_err(|_| ServeError::new(format!("the database {} couldn't be opened for reading", dir.join(DB_FILE).display())))?;
+        let mut counts = BTreeMap::new();
+        for c in collections {
+            counts.insert(c.name.clone(), format!("SELECT COUNT(*) FROM {}", quoted("collection name", &c.name)?));
+        }
+        Ok(Db { pool, reader, counts, tables })
     }
 
     /// Starts a transaction.
@@ -240,8 +254,19 @@ impl Db {
         Ok(rows.iter().filter_map(|r| r.try_get_unchecked::<String, _>(0).ok()).collect())
     }
 
-    /// Closes the connection.
+    /// The number of rows in each collection, on the read-only connection. Counts only: no row is read.
+    pub async fn count_rows(&self) -> Result<BTreeMap<String, u64>, DbFault> {
+        let mut out = BTreeMap::new();
+        for (name, sql) in &self.counts {
+            let n: i64 = prepared(sql, Vec::new()).fetch_one(&self.reader).await.map_err(|e| fault(&e))?.try_get(0).map_err(|e| fault(&e))?;
+            out.insert(name.clone(), u64::try_from(n).unwrap_or(0));
+        }
+        Ok(out)
+    }
+
+    /// Closes the connections.
     pub async fn close(&self) {
+        self.reader.close().await;
         self.pool.close().await;
     }
 }

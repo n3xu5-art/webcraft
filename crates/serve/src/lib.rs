@@ -19,6 +19,7 @@ mod app;
 mod files;
 mod flow;
 mod rate;
+mod status;
 mod store;
 mod value;
 
@@ -33,6 +34,7 @@ use webcraft_model::Site;
 
 pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
 pub use rate::RateLimit;
+pub use status::STATUS_PATH;
 
 use app::{AppState, Outbox, handle};
 use files::Files;
@@ -83,12 +85,16 @@ pub struct Options {
     pub assets: Option<PathBuf>,
     pub rate: RateLimit,
     pub log: Log,
+    /// A second address to answer the operator's status on (`GET /.well-known/webcraft-status`, and nothing else). Off when `None`.
+    pub status: Option<SocketAddr>,
+    /// Allow the status address to be one that isn't this machine's. Anyone who can reach it can read it.
+    pub status_public: bool,
 }
 
 impl Options {
     /// Listening on `listen`, keeping data in `data`, with the default limit and the log on standard error.
     pub fn new(listen: SocketAddr, data: impl Into<PathBuf>) -> Self {
-        Self { listen, data: data.into(), assets: None, rate: RateLimit::default(), log: stderr_log() }
+        Self { listen, data: data.into(), assets: None, rate: RateLimit::default(), log: stderr_log(), status: None, status_public: false }
     }
 }
 
@@ -97,10 +103,28 @@ pub struct Running {
     addr: SocketAddr,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     task: tokio::task::JoinHandle<()>,
+    status: Option<StatusServer>,
     state: Arc<AppState>,
 }
 
+/// The status listener, when there is one.
+struct StatusServer {
+    addr: SocketAddr,
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<()>,
+}
+
 impl Running {
+    /// The address the status is answered on, when it is on.
+    pub fn status_addr(&self) -> Option<SocketAddr> {
+        self.status.as_ref().map(|s| s.addr)
+    }
+
+    /// How many times the rows have been counted for the status since the start. Counting happens at most once a second.
+    pub fn row_count_runs(&self) -> u64 {
+        self.state.status.row_count_runs()
+    }
+
     /// The address it listens on.
     pub fn addr(&self) -> SocketAddr {
         self.addr
@@ -110,6 +134,13 @@ impl Running {
     pub async fn stop(mut self) {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
+        }
+        if let Some(status) = self.status.take() {
+            let _ = status.stop.send(());
+            let mut task = status.task;
+            if tokio::time::timeout(STOP_WAIT, &mut task).await.is_err() {
+                task.abort();
+            }
         }
         if tokio::time::timeout(STOP_WAIT, &mut self.task).await.is_err() {
             self.task.abort();
@@ -124,6 +155,14 @@ impl Running {
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
+    if let Some(addr) = options.status
+        && !addr.ip().is_loopback()
+        && !options.status_public
+    {
+        return Err(ServeError::new(format!(
+            "the status address {addr} is not on this machine: use an address like 127.0.0.1:8081, or add --status-public if anyone who can reach it may read it"
+        )));
+    }
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
     let migration = backend.iter().find(|f| f.path == webcraft_export::backend::MIGRATION).map(|f| f.contents.clone());
@@ -137,13 +176,19 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         _ => None,
     };
     let outbox = Outbox::open(options.data.join("outbox"))?;
-    let state = Arc::new(AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone())?);
+    let state = Arc::new(AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone())?);
     let listener =
         tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
     let addr = listener.local_addr().map_err(|e| ServeError::new(e.to_string()))?;
     if !addr.ip().is_loopback() {
         log("listening beyond this machine, and without TLS: put it behind something that has it");
     }
+    let status_listener = match options.status {
+        Some(wanted) => {
+            Some(tokio::net::TcpListener::bind(wanted).await.map_err(|e| ServeError::new(format!("can't listen for status on {wanted}: {e}")))?)
+        }
+        None => None,
+    };
     let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let served_log = log.clone();
@@ -158,7 +203,32 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         }
     });
     log(&format!("serving {} on http://{addr}", state.site.name));
-    Ok(Running { addr, stop: Some(stop), task, state })
+    let status = match status_listener {
+        Some(listener) => {
+            let status_addr = listener.local_addr().map_err(|e| ServeError::new(e.to_string()))?;
+            if status_addr.ip().is_loopback() {
+                log(&format!("status on http://{status_addr}{STATUS_PATH}"));
+            } else {
+                log(&format!("status on http://{status_addr}{STATUS_PATH}: anyone who can reach this address can read it"));
+            }
+            let router = Router::new().fallback(status::handle).with_state(state.clone());
+            let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+            let served_log = log.clone();
+            let task = tokio::spawn(async move {
+                let served = axum::serve(listener, router)
+                    .with_graceful_shutdown(async {
+                        let _ = stopped.await;
+                    })
+                    .await;
+                if served.is_err() {
+                    served_log("the status server stopped on an error");
+                }
+            });
+            Some(StatusServer { addr: status_addr, stop, task })
+        }
+        None => None,
+    };
+    Ok(Running { addr, stop: Some(stop), task, status, state })
 }
 
 /// Serves `site` until Ctrl+C (or SIGTERM), on a runtime of its own, then stops cleanly. For the command line.
