@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use webcraft_export::OutFile;
 use webcraft_export::targets::{Target, export_target};
 use webcraft_import::open_folder;
-use webcraft_model::{IslandSyntax, Site, Tag};
+use webcraft_model::{Element, IslandSyntax, Page, Site, Tag};
 
 #[path = "../../export/tests/common/mod.rs"]
 mod export_common;
@@ -238,4 +238,55 @@ fn the_islands_golden_site_exports_again_the_same_in_the_five_template_targets_a
             assert_eq!(text(&first), text(&once), "{}: the page's own file", target.id());
         }
     }
+}
+
+/// A labelled form whose text area has a starting value, including a line break.
+fn textarea_site() -> Site {
+    let area = Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: Some("Hello,\nI would like".into()) };
+    let form = Element::new(Tag::Form { action: "/contact".into(), flow: None }, "Contact form").with_children(vec![
+        Element::new(Tag::Label { control: None }, "Message").with_text("Message").with_children(vec![Element::new(area, "Message")]),
+        Element::new(Tag::Submit, "Send").with_text("Send"),
+    ]);
+    Site {
+        fonts: Vec::new(),
+        handover: false,
+        designer: None,
+        handover_note: None,
+        backend: Default::default(),
+        host: None,
+        name: "Contact".into(),
+        lang: "en".into(),
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Contact".into(),
+            body: vec![Element::new(Tag::Main, "Content").with_children(vec![form])],
+            code: None,
+        }],
+        breakpoints: vec![],
+        tokens: vec![],
+        theme: webcraft_model::Theme::default(),
+    }
+}
+
+fn textarea_value(site: &Site) -> Option<String> {
+    let mut todo: Vec<&Element> = site.pages.iter().flat_map(|page| page.body.iter()).collect();
+    while let Some(el) = todo.pop() {
+        if let Tag::Textarea { value, .. } = &el.tag {
+            return value.clone();
+        }
+        todo.extend(el.children.iter());
+    }
+    None
+}
+
+#[test]
+fn a_react_textarea_writes_its_starting_text_as_default_value_and_reads_it_back() {
+    let site = textarea_site();
+    let (first, second, back, report) = again(&site, Target::React, "textarea-default");
+    let page = first.iter().find(|f| f.path == "src/pages/Index.jsx").expect("the page");
+    assert!(page.contents.contains("defaultValue=\"Hello,\nI would like\""), "React writes the starting text as defaultValue:\n{}", page.contents);
+    assert!(!page.contents.contains("</textarea>"), "the textarea is self-closing:\n{}", page.contents);
+    assert_eq!(textarea_value(&back).as_deref(), Some("Hello,\nI would like"), "import reads defaultValue as the starting text");
+    assert_eq!(report.items, Vec::new(), "{:?}", report.items);
+    same(&first, &second, "react textarea");
 }

@@ -40,8 +40,8 @@ export default function Index() {
             </select>
           </label>
           <label htmlFor="message">Message</label>
-          <textarea name="message" id="message" required placeholder="What can we do?">Hello,
-I would like</textarea>
+          <textarea name="message" id="message" required placeholder="What can we do?" defaultValue="Hello,
+I would like" />
           <input type="hidden" name="source" value="contact-page" />
           <button type="submit">Send</button>
         </form>
