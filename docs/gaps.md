@@ -4792,6 +4792,37 @@ refused post (refused), a failing flow (failures, last_failure) and a flood (lim
 status body or the log; the site's listener 404s the status path; other paths and methods on the status listener are 404 and 405; a
 burst of status requests runs the row count at most once a second. **Done when:** `just check` passes.
 
+### WC-13d1a: the block view, drawn and worked by keyboard · Sonnet (the two commands reviewed by the strongest model) · brief (C, 2026-12-04)
+
+`docs/design.md` §19.1, §19.2, §19.4, §19.5; GitHub issue #54. Builds on the Backend area (WC-13b2, `crates/ui/src/backend_area.rs`,
+`backend_inspector.rs`) and the backend commands (WC-13b1, `crates/edit`).
+**1. Two commands** (in `crates/edit`, as data like the others, undoable as one step, refused with a sentence and changing nothing):
+`InsertNode { flow, node, after: Option<{ node, port }> }`: adds `node` and links it in. With `after`, the new node's `next` exit
+takes over where `after.node`'s `port` went, and that port now goes to the new node. Without `after`, it becomes the flow's start,
+and its `next` goes to the old start. `LiftNode { flow, node }`: removes a node and closes the gap. Whatever went to it now goes where
+its `next` went, and a start at it moves to its `next`. Refused while another node reads data from it, or while it has exits other than
+`next` that go somewhere (an `If` or `ForEach` with blocks inside: empty them first). The model's checks (`backend_ok`) judge the result
+as for every command. **2. The view.** The Backend area gains a middle column for the flow picked in the list (a flow, or a node of it),
+with a toggle button "Blocks" (the only view this slice; "Nodes" comes with WC-13d2). It draws, top to bottom: the **trigger hat**
+("When the contact form is sent", "When GET /api/notes is asked"…); then each block in run order from the start (`run_order` already
+walks it); `If` and `ForEach` as C-blocks with their `then`/`else` and `each` branches inside; and below a rule, **"Not run"**: the
+nodes nothing goes to. Each block shows its kind word and glyph (`node_glyph`) and its **slots**: one per input of its kind. A literal
+shows as its text. A wired input shows as a **reporter** chip "Validate › email", with the kind's glyph (`field_glyph`, shape and colour, §19.5). An
+empty required slot reads "empty", in words and not by colour alone. **3. Keyboard (§19.4).** The view takes focus with Tab. Up and Down move through
+the blocks, into and out of a C-block's branches. Right goes into a block's slots and Left comes back out. **Enter** on a block picks it,
+for the list and the inspector alike. **Enter** on a slot lists what fits there: the outputs of nodes that run before it, whose kind is
+`assignable`, plus "Clear". Arrows move, Enter wires (`WireInput`), Escape cancels, and the status line says how many fit.
+**Insert** (or `/`) opens a search list of the node library grouped as §19.2 (Data, Logic, Respond, Notify). Enter places the chosen kind
+after the focused block (`InsertNode`, a fresh id as the list makes), or at the start on the hat. **Delete** on a block lifts it
+(`LiftNode`), or says why not. Every change is said in the status line, which is a live region. **4. Screen readers.** A block is a group whose name says
+what it is and what it reads ("Store into messages: email from Validate › email, text empty"). A slot is a button named by its input and
+what fills it. The hat is a heading. **5. Pointer:** clicking a block or slot focuses it, the same as the keyboard. **No drag in this slice**
+(WC-13d1b, a contributor issue). **Not:** the node view, positions, frames, renaming a node (#62).
+**Tests:** `crates/edit/tests/backend.rs`: both commands applied, undone and refused, with their sentences. `crates/ui/tests/blocks.rs`
+(kittests on `docs/examples/wc13b1/contact.webcraft` and a flow with an `If` and a `ForEach`): the hat and blocks in run order with
+their accessible names; walking into and out of a C-block; wiring a slot by keyboard, with only fitting outputs offered; placing a node
+after a block and at the start; lifting a block and being refused for one that's read from; undo after each. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
