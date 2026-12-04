@@ -17,8 +17,9 @@
 //! - **Every wire's kinds match** ([`assignable`]): a node's output is wired only to an input of a kind it can fill, a
 //!   literal only to a kind it is a value of ([`literal_ok`]); wires between data are acyclic; an input a node doesn't
 //!   have is refused. An input left unwired is not refused: a flow is part-way through while it is built.
-//! - **A form names a flow** (`form.flow`) that exists and is triggered by a form; the flow's trigger fields are the form's
-//!   controls ([`trigger_fields`]), so those controls must be named as fields are.
+//! - **A form names a flow** (`form.flow`) that exists and is triggered by a form ([`form_flows_ok`], run by export and serve,
+//!   a problem while editing so the two can be made in any order); the flow's trigger fields are the form's controls
+//!   ([`trigger_fields`]), so those controls must be named as fields are.
 //! - **Unknown node kinds are refused on load** ([`unknown_kind`]), saying which version of the file would need them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -984,20 +985,20 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
     forms_ok_for_flows(site, &mut routes)
 }
 
-/// Every form that names a flow names one that exists and is triggered by a form, and its controls are named as fields are;
-/// two flows never post to one path.
+/// Every form that names a flow that is there and triggered by a form has its controls named as fields are; two flows never
+/// post to one path.
 fn forms_ok_for_flows<'a>(site: &'a Site, routes: &mut BTreeMap<(Method, String), &'a str>) -> Result<(), BackendError> {
     for page in &site.pages {
         let mut todo: Vec<&Element> = page.body.iter().rev().collect();
         while let Some(el) = todo.pop() {
             if let Tag::Form { action, flow: Some(id) } = &el.tag {
                 let place = format!("form {:?} on page {:?}", el.name, page.slug);
-                let Some(flow) = site.backend.flow(id) else {
-                    return fail(place, format!("the form names the flow {id:?}, which doesn't exist"));
+                // A form naming no flow, or one a form doesn't trigger, is judged by [`form_flows_ok`] at export and serve, and is a
+                // Problem while editing, so the designer can mend it in any order (issue #61).
+                let Some(flow) = site.backend.flow(id).filter(|f| f.trigger == Trigger::Form) else {
+                    todo.extend(el.children.iter().rev());
+                    continue;
                 };
-                if flow.trigger != Trigger::Form {
-                    return fail(place, format!("the form names the flow {id:?}, which isn't triggered by a form"));
-                }
                 form_fields(el).or_else(|why| fail(place.clone(), why))?;
                 if !action.is_empty() {
                     match routes.get(&(Method::Post, action.clone())) {
@@ -1008,6 +1009,47 @@ fn forms_ok_for_flows<'a>(site: &'a Site, routes: &mut BTreeMap<(Method, String)
                             routes.insert((Method::Post, action.clone()), flow.id.as_str());
                         }
                     }
+                }
+            }
+            todo.extend(el.children.iter().rev());
+        }
+    }
+    Ok(())
+}
+
+/// What is wrong with the flow a form names, when it names one: `None` when the flow is there and triggered by a form.
+pub fn form_flow_fault(site: &Site, flow: &str) -> Option<FormFlowFault> {
+    match site.backend.flow(flow) {
+        None => Some(FormFlowFault::Missing),
+        Some(f) if f.trigger != Trigger::Form => Some(FormFlowFault::NotForm),
+        Some(_) => None,
+    }
+}
+
+/// Why a form can't post to the flow it names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormFlowFault {
+    /// No flow has that id.
+    Missing,
+    /// The flow is triggered by something other than a form.
+    NotForm,
+}
+
+/// Every form that names a flow names one that is there and triggered by a form; the first that doesn't is returned. Not part
+/// of [`backend_ok`], which file open and every edit command run, so a designer can name a flow before making it or change a
+/// trigger before the form: export and serve run this, and the editor reports it as a problem.
+pub fn form_flows_ok(site: &Site) -> Result<(), BackendError> {
+    for page in &site.pages {
+        let mut todo: Vec<&Element> = page.body.iter().rev().collect();
+        while let Some(el) = todo.pop() {
+            if let Tag::Form { flow: Some(id), .. } = &el.tag {
+                let place = format!("form {:?} on page {:?}", el.name, page.slug);
+                match form_flow_fault(site, id) {
+                    Some(FormFlowFault::Missing) => return fail(place, format!("the form names the flow {id:?}, which doesn't exist")),
+                    Some(FormFlowFault::NotForm) => {
+                        return fail(place, format!("the form names the flow {id:?}, which isn't triggered by a form"));
+                    }
+                    None => {}
                 }
             }
             todo.extend(el.children.iter().rev());

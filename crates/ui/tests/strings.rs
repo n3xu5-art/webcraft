@@ -156,6 +156,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("details", "an HTML element name"),
     ("summary", "an HTML element name"),
     ("{title}: {} {px} {}", "format template of tr(…) words, a page's title and a width"),
+    ("{title}: {} {flow:?}{}", "template: a form-to-flow problem; the words are tr() arguments, the flow is its id"),
     ("widget", "a word in a tool's answer, read by a program"),
     ("page code", "a word in a tool's answer, read by a program"),
     ("accessibility", "a word in a tool's answer, read by a program"),

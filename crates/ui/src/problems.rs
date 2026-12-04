@@ -121,6 +121,16 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             format!("{title}: {}", tr("a form has no action, so it posts to the page it is on. Set its action, a path like /contact."))
         }
         Problem::FormNoSubmit { .. } => format!("{title}: {}", tr("a form has no send button, so it can't be sent without script.")),
+        Problem::FormFlow { flow, fault: webcraft_model::FormFlowFault::Missing, .. } => format!(
+            "{title}: {} {flow:?}{}",
+            tr("a form sends to the flow"),
+            tr(", which doesn't exist yet. Make the flow in Backend, or choose another, before publishing.")
+        ),
+        Problem::FormFlow { flow, fault: webcraft_model::FormFlowFault::NotForm, .. } => format!(
+            "{title}: {} {flow:?}{}",
+            tr("a form sends to the flow"),
+            tr(", which a form doesn't start. Set its trigger to a form in Backend, or choose another flow, before publishing.")
+        ),
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
             "{title}: {} {px} {}",
@@ -192,6 +202,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::EmptySelect { page, path }
         | Problem::FormNoAction { page, path }
         | Problem::FormNoSubmit { page, path }
+        | Problem::FormFlow { page, path, .. }
         | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),

@@ -218,3 +218,14 @@ fn every_target_matches_its_golden_folder() {
         }
     }
 }
+
+#[test]
+fn a_form_sent_to_a_flow_that_isnt_there_is_a_problem_and_export_refuses_it() {
+    // #61: editing allows the form before the flow; the check says so, and a published site can't have it.
+    let ghost = page_of(
+        Element::new(Tag::Form { action: "/x".into(), flow: Some("ghost".into()) }, "Contact form")
+            .with_children(vec![labelled("Name", input(InputKind::Text, "name")), Element::new(Tag::Submit, "").with_text("Send")]),
+    );
+    assert!(check(&ghost).iter().any(|p| matches!(p, Problem::FormFlow { flow, .. } if flow == "ghost")), "{:?}", check(&ghost));
+    assert!(matches!(export(&ghost), Err(ExportError::Backend(_))));
+}

@@ -171,6 +171,7 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::EmptySelect { page, path }
         | Problem::FormNoAction { page, path }
         | Problem::FormNoSubmit { page, path }
+        | Problem::FormFlow { page, path, .. }
         | Problem::TooWide { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
