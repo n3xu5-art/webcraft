@@ -659,7 +659,12 @@ impl App {
                     [(Key::ArrowUp, Shift::Up), (Key::ArrowDown, Shift::Down), (Key::ArrowLeft, Shift::Out), (Key::ArrowRight, Shift::In)]
                 {
                     while ui.input_mut(|i| i.consume_key(Modifiers::ALT, key)) {
-                        acts.push(Act::Shift(path.clone(), how));
+                        // A handover lock is said before the move is tried, so the status line has the reason at once.
+                        if let Some(reason) = moving::locked_move_reason(&self.doc, &path) {
+                            self.status = reason;
+                        } else {
+                            acts.push(Act::Shift(path.clone(), how));
+                        }
                     }
                 }
             }
