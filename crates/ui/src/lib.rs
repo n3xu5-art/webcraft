@@ -11,6 +11,7 @@ mod areas;
 mod asked;
 mod backend_area;
 mod backend_inspector;
+mod blocks;
 mod canvas;
 mod code;
 mod colours;

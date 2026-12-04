@@ -2,9 +2,9 @@
 //! name that isn't there is said so, and judged after it, by `webcraft_model::backend_ok`, so no command can leave a backend
 //! a file would refuse (a node wired to a kind it can't fill, a loop that isn't a `forEach`, a collection a node still uses).
 
-use webcraft_model::{BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Response, Site, ValueSource, inputs_of};
+use webcraft_model::{BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, Site, ValueSource, inputs_of};
 
-use crate::command::Command;
+use crate::command::{After, Command};
 use crate::{Document, EditError};
 
 fn refused(place: impl Into<String>, why: impl Into<String>) -> EditError {
@@ -66,6 +66,48 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
                 ))
             }
         }
+        Command::InsertNode { flow: f, node, after } => {
+            let found = flow(site, f)?;
+            if found.node(&node.id).is_some() {
+                return Err(refused(format!("flow {f}"), format!("the flow already has a node {:?}", node.id)));
+            }
+            let old = match after {
+                Some(After { node: from, port }) => {
+                    let before = found.node(from).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {from:?}")))?;
+                    if !before.kind.ports().contains(port) {
+                        return Err(refused(
+                            format!("flow {f}"),
+                            format!("a {} node has no {} exit to put a node after", before.kind.word(), port.word()),
+                        ));
+                    }
+                    before.next.get(port)
+                }
+                None => found.start.as_ref(),
+            };
+            match old {
+                Some(old) if !node.kind.ports().contains(&Port::Next) => Err(refused(
+                    format!("flow {f}"),
+                    format!("a {} node has no next exit, so it can't go in front of {old:?}; put it at the end of a stack", node.kind.word()),
+                )),
+                _ => Ok(()),
+            }
+        }
+        Command::LiftNode { flow: f, node } => {
+            let found = flow(site, f)?;
+            let lifted = found.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
+            if let Some(reader) =
+                found.nodes.iter().find(|n| n.id != *node && n.inputs.values().any(|i| matches!(i, Input::Wire { node: from, .. } if from == node)))
+            {
+                return Err(refused(format!("flow {f}"), format!("{:?} reads data from {node:?}; wire it to something else first", reader.id)));
+            }
+            if let Some((port, to)) = lifted.next.iter().find(|(port, _)| **port != Port::Next) {
+                return Err(refused(
+                    format!("flow {f}"),
+                    format!("{node:?} still has blocks at its {} exit (going to {to:?}); empty them first", port.word()),
+                ));
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
 }
@@ -90,6 +132,8 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetField { .. }
             | Command::SetTrigger { .. }
             | Command::SetNodeKind { .. }
+            | Command::InsertNode { .. }
+            | Command::LiftNode { .. }
     )
 }
 
@@ -235,6 +279,40 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             if let Some(keep) = keep {
                 n.inputs.retain(|name, _| keep.contains(name));
             }
+        }
+        Command::InsertNode { flow: f, mut node, after } => {
+            let flow = flow_mut(site, &f)?;
+            let old = match &after {
+                Some(After { node: from, port }) => flow.node(from).and_then(|n| n.next.get(port)).cloned(),
+                None => flow.start.clone(),
+            };
+            if let Some(old) = old
+                && node.kind.ports().contains(&Port::Next)
+            {
+                node.next.insert(Port::Next, old);
+            }
+            let id = node.id.clone();
+            flow.nodes.push(node);
+            match after {
+                Some(After { node: from, port }) => {
+                    node_mut(flow, &from)?.next.insert(port, id);
+                }
+                None => flow.start = Some(id),
+            }
+        }
+        Command::LiftNode { flow: f, node } => {
+            let flow = flow_mut(site, &f)?;
+            let onward = flow.node(&node).and_then(|n| n.next.get(&Port::Next)).cloned();
+            for other in &mut flow.nodes {
+                match &onward {
+                    Some(onward) => other.next.values_mut().filter(|to| **to == node).for_each(|to| to.clone_from(onward)),
+                    None => other.next.retain(|_, to| *to != node),
+                }
+            }
+            if flow.start.as_deref() == Some(node.as_str()) {
+                flow.start = onward;
+            }
+            flow.nodes.retain(|n| n.id != node);
         }
         _ => {}
     }

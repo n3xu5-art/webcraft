@@ -356,4 +356,27 @@ pub enum Command {
         node: String,
         kind: NodeKind,
     },
+    /// Adds `node` to a flow and links it in (WC-13d1a). With `after`, the new node's `next` exit takes over where
+    /// `after.node`'s `port` went, and that port now goes to the new node. Without it, the new node becomes the flow's start,
+    /// and its `next` goes to the old start. Refused for a node that ends the flow or branches (it has no `next` exit) when
+    /// something would have to follow it.
+    InsertNode {
+        flow: String,
+        node: Node,
+        after: Option<After>,
+    },
+    /// Removes a node and closes the gap (WC-13d1a): whatever went to it now goes where its `next` went, and a start at it moves
+    /// to its `next`. Refused while another node reads data from it, or while an exit other than `next` still goes somewhere.
+    LiftNode {
+        flow: String,
+        node: String,
+    },
+}
+
+/// Where [`Command::InsertNode`] puts a node: at this exit of this node.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct After {
+    pub node: String,
+    pub port: Port,
 }

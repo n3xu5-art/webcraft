@@ -4708,6 +4708,84 @@
         "kind"
       ],
       "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Adds a node and links it in, as one step; refused when a node that ends or branches the flow would have to go in front of another.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "description": "Where it goes: the new node's next exit takes over where this exit went, and this exit goes to it. Null or left out: it becomes the start.",
+              "properties": {
+                "node": {
+                  "description": "The node to put it after.",
+                  "type": "string"
+                },
+                "port": {
+                  "description": "The exit of that node; only the exits its kind has.",
+                  "enum": [
+                    "next",
+                    "then",
+                    "else",
+                    "each",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "const": "insertNode"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "node": {
+          "$ref": "#/$defs/node"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "node"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Removes a node and closes the gap: whatever went to it goes where its next went. Refused while a node reads data from it or an exit other than next still goes somewhere.",
+      "properties": {
+        "command": {
+          "const": "liftNode"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "node": {
+          "description": "The node.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "node"
+      ],
+      "type": "object"
     }
   ],
   "title": "WebCraft edit command"

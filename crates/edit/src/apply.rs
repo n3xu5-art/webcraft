@@ -357,7 +357,9 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetStart { .. }
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
-        | Command::SetNodeKind { .. } => Ok(()),
+        | Command::SetNodeKind { .. }
+        | Command::InsertNode { .. }
+        | Command::LiftNode { .. } => Ok(()),
     }
 }
 
@@ -615,7 +617,9 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::SetStart { .. }
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
-        | Command::SetNodeKind { .. } => {}
+        | Command::SetNodeKind { .. }
+        | Command::InsertNode { .. }
+        | Command::LiftNode { .. } => {}
     }
     Ok(())
 }

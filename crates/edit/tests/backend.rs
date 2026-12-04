@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use serde_json::json;
-use webcraft_edit::{Command, Document, EditError};
+use webcraft_edit::{After, Command, Document, EditError};
 use webcraft_model::{Collection, Element, Field, FieldKind, Flow, Input, Literal, Node, NodeKind, Port, Response, Tag, Trigger, backend_ok};
 
 fn contact() -> Document {
@@ -291,6 +291,89 @@ fn a_handed_over_site_leaves_the_backend_to_the_designer() {
     assert!(err.to_string().contains("only be changed by the designer"));
 }
 
+fn tell(id: &str) -> Node {
+    Node::new(id, NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("validate", "message"))
+}
+
+fn next_of<'a>(doc: &'a Document, id: &str) -> Option<&'a str> {
+    flow_node(doc, id).next.get(&Port::Next).map(String::as_str)
+}
+
+fn after(node: &str, port: Port) -> Option<After> {
+    Some(After { node: node.into(), port })
+}
+
+#[test]
+fn a_node_is_inserted_after_a_block_at_the_start_and_at_the_end() {
+    let mut doc = contact();
+    let insert = |node: Node, after: Option<After>| Command::InsertNode { flow: "contact".into(), node, after };
+    done(&mut doc, insert(tell("first"), after("validate", Port::Next)));
+    assert_eq!((next_of(&doc, "validate"), next_of(&doc, "first")), (Some("first"), Some("store")), "it takes over where the exit went");
+    // At the start: the new node becomes the start and goes on to the old one.
+    let value = Node::new("seed", NodeKind::Value { source: webcraft_model::ValueSource::Request { field: "email".into() } });
+    done(&mut doc, insert(value, None));
+    let flow = doc.site().backend.flow("contact").expect("flow");
+    assert_eq!(flow.start.as_deref(), Some("seed"));
+    assert_eq!(next_of(&doc, "seed"), Some("validate"));
+    // After a block with nothing after it, the new node ends the stack.
+    done(&mut doc, Command::LiftNode { flow: "contact".into(), node: "respond".into() });
+    done(&mut doc, insert(tell("last"), after("notify", Port::Next)));
+    assert_eq!((next_of(&doc, "notify"), next_of(&doc, "last")), (Some("last"), None));
+    // Into an empty flow, with no start.
+    done(&mut doc, Command::AddFlow { flow: Flow { id: "empty".into(), trigger: Trigger::Form, start: None, nodes: vec![] } });
+}
+
+#[test]
+fn inserting_a_node_is_refused_with_a_sentence() {
+    let mut doc = contact();
+    let insert = |node: Node, after: Option<After>| Command::InsertNode { flow: "contact".into(), node, after };
+    refused(&mut doc, insert(tell("validate"), after("store", Port::Next)), "already has a node \"validate\"");
+    refused(&mut doc, insert(tell("x"), after("ghost", Port::Next)), "has no node \"ghost\"");
+    refused(&mut doc, insert(tell("x"), after("store", Port::Then)), "has no then exit");
+    refused(&mut doc, insert(tell("x"), after("respond", Port::Next)), "has no next exit");
+    refused(&mut doc, Command::InsertNode { flow: "ghost".into(), node: tell("x"), after: None }, "there is no flow");
+    // Something that ends the flow can't go in front of what runs after.
+    let end = Node::new("end", NodeKind::Respond { response: Response::Redirect { to: "/".into() } });
+    refused(&mut doc, insert(end, after("validate", Port::Next)), "has no next exit, so it can't go in front of \"store\"");
+    // A wire to a node that runs later is judged by the model, as for every command.
+    let early = Node::new("early", NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("ghost", "message"));
+    refused(&mut doc, insert(early, after("validate", Port::Next)), "ghost");
+}
+
+#[test]
+fn a_node_is_lifted_and_the_gap_closes() {
+    let mut doc = contact();
+    let lift = |node: &str| Command::LiftNode { flow: "contact".into(), node: node.into() };
+    done(&mut doc, lift("store"));
+    assert_eq!(next_of(&doc, "validate"), Some("notify"));
+    assert!(doc.site().backend.flow("contact").expect("flow").node("store").is_none());
+    // The last block: what went to it now goes nowhere.
+    done(&mut doc, lift("respond"));
+    assert_eq!(next_of(&doc, "notify"), None);
+    // The start moves on to what the start went to.
+    done(&mut doc, Command::InsertNode { flow: "contact".into(), node: tell("seed"), after: None });
+    done(&mut doc, lift("seed"));
+    assert_eq!(doc.site().backend.flow("contact").and_then(|f| f.start.as_deref()), Some("validate"));
+}
+
+#[test]
+fn lifting_a_node_is_refused_while_it_is_read_or_holds_blocks() {
+    let mut doc = contact();
+    let lift = |node: &str| Command::LiftNode { flow: "contact".into(), node: node.into() };
+    refused(&mut doc, lift("validate"), "\"store\" reads data from \"validate\"");
+    refused(&mut doc, lift("ghost"), "has no node \"ghost\"");
+    refused(&mut doc, Command::LiftNode { flow: "ghost".into(), node: "x".into() }, "there is no flow");
+    let check = Node::new("check", NodeKind::If { op: webcraft_model::Compare::Eq })
+        .with_input("left", Input::Literal(Literal::Text("a".into())))
+        .with_input("right", Input::Literal(Literal::Text("a".into())))
+        .then(Port::Then, "respond");
+    doc.apply(Command::AddNode { flow: "contact".into(), node: check }).expect("added");
+    refused(&mut doc, lift("check"), "still has blocks at its then exit");
+    // Emptied, it can go.
+    doc.apply(Command::SetNext { flow: "contact".into(), node: "check".into(), port: Port::Then, to: None }).expect("emptied");
+    done(&mut doc, lift("check"));
+}
+
 #[test]
 fn commands_are_data() {
     let text = json!([
@@ -304,6 +387,9 @@ fn commands_are_data() {
         {"command": "setNodeKind", "flow": "add", "node": "done", "kind": {"type": "respond", "response": {"type": "json", "fields": [{"name": "ok", "kind": {"type": "bool"}}, {"name": "note", "kind": {"type": "text", "max": 20}}]}}},
         {"command": "setNext", "flow": "add", "node": "store", "port": "next", "to": "done"},
         {"command": "wireInput", "flow": "add", "node": "done", "input": "ok", "from": null},
+        {"command": "insertNode", "flow": "add", "node": {"id": "mid", "kind": {"type": "value", "source": {"type": "request", "field": "body"}}}, "after": {"node": "store", "port": "next"}},
+        {"command": "insertNode", "flow": "add", "node": {"id": "first", "kind": {"type": "value", "source": {"type": "request", "field": "body"}}}, "after": null},
+        {"command": "liftNode", "flow": "add", "node": "mid"},
     ]);
     let commands: Vec<Command> = serde_json::from_value(text).expect("they read");
     let mut doc = contact();
@@ -311,8 +397,9 @@ fn commands_are_data() {
         doc.apply(c).expect("applied");
     }
     let flow = doc.site().backend.flow("add").expect("the flow");
-    assert_eq!(flow.start.as_deref(), Some("store"));
+    assert_eq!(flow.start.as_deref(), Some("first"), "the last insert at the start");
     assert_eq!(flow.node("store").and_then(|n| n.next.get(&Port::Next)).map(String::as_str), Some("done"));
+    assert!(flow.node("mid").is_none(), "lifted");
     assert!(matches!(&flow.node("done").map(|n| &n.kind), Some(NodeKind::Respond { response: Response::Json { .. } })));
     // The whole site still saves and opens.
     let text = doc.to_json().expect("saves");

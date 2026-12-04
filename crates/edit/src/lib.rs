@@ -17,7 +17,7 @@ mod path;
 mod roles;
 
 pub use apply::{next_drawn_rect, valid_language, valid_slug};
-pub use command::Command;
+pub use command::{After, Command};
 pub use document::{Document, HISTORY_LIMIT};
 pub use error::EditError;
 

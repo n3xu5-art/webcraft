@@ -423,7 +423,7 @@ fn row_rect(rect: Rect, row_h: f32, slot: usize) -> Rect {
 }
 
 /// Draws a glyph of about `size` points across, centred on `centre`.
-fn paint_glyph(painter: &egui::Painter, centre: Pos2, size: f32, glyph: &Glyph) {
+pub(crate) fn paint_glyph(painter: &egui::Painter, centre: Pos2, size: f32, glyph: &Glyph) {
     let r = size / 2.0;
     let colour = glyph.colour;
     let polygon = |sides: usize, turn: f32| -> Vec<Pos2> {
