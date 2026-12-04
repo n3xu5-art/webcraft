@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The most addresses remembered at once. Past it, the table is emptied: a flood of addresses can't use more memory than this.
@@ -37,6 +38,8 @@ struct Bucket {
 pub struct Limiter {
     limit: RateLimit,
     buckets: Mutex<HashMap<IpAddr, Bucket>>,
+    /// Posts refused since the start.
+    limited: AtomicU64,
 }
 
 /// The address a bucket is kept under: an IPv6 address as its /64.
@@ -52,7 +55,7 @@ fn key(ip: IpAddr) -> IpAddr {
 
 impl Limiter {
     pub fn new(limit: RateLimit) -> Self {
-        Self { limit, buckets: Mutex::new(HashMap::new()) }
+        Self { limit, buckets: Mutex::new(HashMap::new()), limited: AtomicU64::new(0) }
     }
 
     /// Whether `ip` may post at `now`; takes a token when it may.
@@ -71,8 +74,14 @@ impl Limiter {
             bucket.tokens -= 1.0;
             true
         } else {
+            self.limited.fetch_add(1, Ordering::Relaxed);
             false
         }
+    }
+
+    /// How many posts have been refused since the start.
+    pub fn limited(&self) -> u64 {
+        self.limited.load(Ordering::Relaxed)
     }
 
     /// How long until `ip` has a token again, rounded up to whole seconds, for `Retry-After`.

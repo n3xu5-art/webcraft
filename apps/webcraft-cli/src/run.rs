@@ -87,7 +87,7 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
 
 /// Reads the site, which must be one that opens (the file's checks are the model's) and exports, warns on stderr about what
 /// `check` finds (they never stop it), and serves it until Ctrl+C.
-pub fn serve(site_file: &Path, listen: std::net::SocketAddr, data: &Path) -> Outcome {
+pub fn serve(site_file: &Path, listen: std::net::SocketAddr, data: &Path, status: Option<std::net::SocketAddr>, status_public: bool) -> Outcome {
     let text = read_limited(site_file)?;
     let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
     {
@@ -98,6 +98,8 @@ pub fn serve(site_file: &Path, listen: std::net::SocketAddr, data: &Path) -> Out
     }
     let mut options = webcraft_serve::Options::new(listen, data);
     options.assets = Some(webcraft_serve::assets_of(site_file));
+    options.status = status;
+    options.status_public = status_public;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)
 }

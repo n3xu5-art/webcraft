@@ -50,6 +50,14 @@ The formats are published as JSON Schema (draft 2020-12) in `docs/schema/`:
 A schema says what to write; a command or file that matches it can still be refused, by the same
 checks the editor makes.
 
+### Serving a site, and watching it
+
+`webcraft-cli serve <site.webcraft> [--listen ADDR] [--data DIR]` serves a site's pages and runs its backend flows. Add
+`--status 127.0.0.1:8081` to open a second listener that answers `GET /.well-known/webcraft-status` with counts as JSON (flow runs
+and failures, rows per collection, the outbox, posts refused by the rate limit) and nothing else. It is off unless given, has no
+password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
+says what is in it and what never is.
+
 ### An agent in your open window
 
 `webcraft-cli mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, so an AI agent can edit
