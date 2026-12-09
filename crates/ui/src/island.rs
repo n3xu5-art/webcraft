@@ -42,7 +42,7 @@ impl App {
         self.remove_code_dialog = Some(RemoveCodeDialog { page, fresh: true });
     }
 
-    /// The Code island dialog, while it is open: a radio group of the nine syntaxes, Insert and
+    /// The Code island dialog, while it is open: a radio group of the syntaxes, Insert and
     /// Cancel. Esc or Cancel closes it and gives the keyboard back to the layer tree.
     pub(crate) fn island_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.island_dialog.take() else { return };

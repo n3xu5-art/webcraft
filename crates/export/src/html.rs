@@ -199,16 +199,20 @@ impl Syntax {
     }
 
     /// Whether code of `syntax` is written as it is in this syntax, rather than kept as a comment: the
-    /// one rule the writer, the page code and the report share. Plain HTML and Web Components write
-    /// none. A TSX syntax writes its JSX twin's code too, since JSX is valid TSX; the reverse is not so.
+    /// one rule the writer, the page code and the report share. Plain HTML writes an HTML island as
+    /// it is, and so do the template targets (Nunjucks, Liquid, Hugo, askama), which pass HTML
+    /// through. The framework targets, including Web Components, write none of it: a comment stands
+    /// where the island was. A TSX syntax writes its JSX twin's code too, since JSX is valid TSX;
+    /// the reverse is not so.
     pub fn writes(self, syntax: IslandSyntax) -> bool {
         match self {
-            Syntax::Html | Syntax::WebComponent => false,
-            Syntax::Nunjucks => syntax == IslandSyntax::Nunjucks,
-            Syntax::Liquid => syntax == IslandSyntax::Liquid,
-            Syntax::Hugo => syntax == IslandSyntax::GoTemplate,
+            Syntax::Html => syntax == IslandSyntax::Html,
+            Syntax::WebComponent => false,
+            Syntax::Nunjucks => matches!(syntax, IslandSyntax::Nunjucks | IslandSyntax::Html),
+            Syntax::Liquid => matches!(syntax, IslandSyntax::Liquid | IslandSyntax::Html),
+            Syntax::Hugo => matches!(syntax, IslandSyntax::GoTemplate | IslandSyntax::Html),
             Syntax::Astro => syntax == IslandSyntax::Astro,
-            Syntax::Askama => syntax == IslandSyntax::Jinja,
+            Syntax::Askama => matches!(syntax, IslandSyntax::Jinja | IslandSyntax::Html),
             Syntax::Jsx => syntax == IslandSyntax::Jsx,
             Syntax::Tsx => matches!(syntax, IslandSyntax::Jsx | IslandSyntax::Tsx),
             Syntax::SolidJsx => syntax == IslandSyntax::SolidJsx,

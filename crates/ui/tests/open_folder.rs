@@ -37,7 +37,7 @@ fn hand_written() -> SiteFiles {
     SiteFiles {
         pages: vec![
             ("index.html".to_owned(), page("Home", "<p>Hello</p>")),
-            ("about.html".to_owned(), page("About", "<p class=intro>Hello <em>big</em> world</p>")),
+            ("about.html".to_owned(), page("About", "<p class=intro><em>big</em></p>")),
         ],
         css: String::new(),
         skipped: vec!["no style.css".to_owned()],
@@ -80,7 +80,10 @@ fn a_page_with_an_em_is_listed_and_enter_on_the_row_opens_its_page() {
     open_folder(&mut harness, &log, Ok(hand_written()));
     assert_eq!(harness.state().status(), "Opened 2 pages from \"golden\"; 2 things weren't kept (see Problems).");
     harness.get_by_role_and_label(Role::List, "Not kept when opening");
-    harness.get_by_role_and_label(Role::ListItem, "about.html: the `em` inside \"Intro\" — inline elements aren't in the model yet");
+    harness.get_by_role_and_label(
+        Role::ListItem,
+        "about.html: the HTML code \"<em>big</em>\" — kept as code: WebCraft can't draw it, so it is kept as written. The check reports it, and a site that holds this code rates X until the code is replaced",
+    );
     harness.get_by_role_and_label(Role::ListItem, "no style.css");
     assert_eq!(harness.state().document().page(), 0);
 

@@ -482,7 +482,7 @@ fn finish(
             if let Some((title, lang)) = shells.get(&slug) {
                 shell_into(&mut tree, title.as_deref(), lang.as_deref());
             }
-            Input { slug, file, tree, code }
+            Input { slug, file, tree, code, html_sources: Vec::new(), plain_html: false }
         })
         .collect();
     let (site, report) = assemble(sheet, report, inputs, islands, name);

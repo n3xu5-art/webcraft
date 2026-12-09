@@ -12,16 +12,17 @@ fn mentions(report: &ImportReport, what: &str, why: &str) -> bool {
 }
 
 #[test]
-fn an_em_in_a_paragraph_is_reported_and_its_text_stays_in_place() {
+fn an_em_in_a_paragraph_is_kept_as_html_and_the_text_after_it_is_reported() {
     let (site, report) = read("<p class=intro>Hello <em>big</em> world</p>", "");
     let p = &site.pages[0].body[0];
-    assert_eq!(p.text.as_deref(), Some("Hello big world"));
+    assert_eq!(p.text.as_deref(), Some("Hello"));
     assert_eq!(p.name, "Intro");
-    assert_eq!(report.items.len(), 1, "{:?}", report.items);
-    let item = &report.items[0];
-    assert_eq!((item.page.as_str(), item.path.clone()), ("index.html", vec![0]));
-    assert_eq!(item.what, "the `em` inside \"Intro\"");
-    assert_eq!(item.why, "inline elements aren't in the model yet");
+    match &p.children[0].tag {
+        Tag::Island { syntax: webcraft_model::IslandSyntax::Html, source } => assert_eq!(source, "<em>big</em>"),
+        other => panic!("em should be an island, got {other:?}"),
+    }
+    assert!(mentions(&report, "HTML code", "rates X"), "{:?}", report.items);
+    assert!(mentions(&report, "world", "text after"), "{:?}", report.items);
 }
 
 #[test]
@@ -51,10 +52,14 @@ fn an_em_unit_is_refused_by_name_and_the_other_declarations_are_read() {
 }
 
 #[test]
-fn an_unknown_tag_is_reported_and_its_children_stay() {
+fn an_unknown_tag_is_kept_as_an_html_island() {
     let (site, report) = read("<marquee><p>kept</p></marquee>", "");
-    assert_eq!(site.pages[0].body[0].tag, Tag::P);
-    assert!(mentions(&report, "`marquee`", "no `marquee` element"), "{:?}", report.items);
+    match &site.pages[0].body[0].tag {
+        Tag::Island { syntax: webcraft_model::IslandSyntax::Html, source } => assert_eq!(source, "<marquee><p>kept</p></marquee>"),
+        other => panic!("marquee should be an island, got {other:?}"),
+    }
+    assert!(mentions(&report, "HTML code", "rates X"), "{:?}", report.items);
+    assert_eq!(site.pages[0].body[0].children.len(), 0, "what the island holds is its source");
 }
 
 #[test]

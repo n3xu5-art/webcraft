@@ -13,9 +13,11 @@ pub const FORMAT: &str = "webcraft";
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
 /// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` and (WC-24a) `Backend::auth`, `Backend::roles`, `Flow::access`,
-/// `Page::access` and the `person` field kind were added: no WebCraft file exists outside this repository yet, every one of
-/// these is optional and left out when empty, so a file without them is byte for byte what it was and
-/// an older file opens unchanged.
+/// `Page::access` and the `person` field kind were added, and although `IslandSyntax::Html` was added: no WebCraft file
+/// exists outside this repository yet, every one of these is optional and left out when empty, so a file without them is
+/// byte for byte what it was and an older file opens unchanged. A file that does hold an `html` island is refused by an
+/// older build, not misread: that build's reader doesn't know the syntax word, so the file fails to parse. This build
+/// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
 pub const VERSION: u32 = 1;
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -129,6 +131,10 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
     // A kind this release doesn't know is said so, with the version the file is, before serde's own words for it.
     if let Some(why) = value.get("site").and_then(|site| crate::unknown_kind(site, version)) {
         return Err(FileError::BadBackend(why));
+    }
+    // A code syntax this release doesn't know, the same way: a sentence, not serde's list of variants.
+    if let Some(why) = value.get("site").and_then(|site| crate::unknown_syntax(site, version)) {
+        return Err(FileError::BadCode(why));
     }
     let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
     drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;

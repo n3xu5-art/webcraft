@@ -45,6 +45,7 @@ pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, Toke
 
 pub use code::{
     CodeError, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, PageCode, code_ok, island_source_error, page_code_error, page_code_ok,
+    unknown_syntax,
 };
 
 pub use font::{

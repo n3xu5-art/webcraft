@@ -1,6 +1,6 @@
 //! Reading back a video (`docs/design.md` §15.6, WC-17c): exactly what export writes, in both forms, and nothing else.
 //! An `iframe` or a `figure[data-video]` that differs in any way from what WebCraft writes is not a video: an `iframe`
-//! stays what it is today (reported, not kept), and the figure is read as any figure is.
+//! is kept as an HTML island, and the figure is read as any figure is.
 
 use webcraft_export::video::{ALLOW, LINK_AFTER, LINK_BEFORE, PLAY_LABEL, REFERRER_POLICY};
 use webcraft_htmlread::{Element as HtmlEl, Node as HtmlNode};

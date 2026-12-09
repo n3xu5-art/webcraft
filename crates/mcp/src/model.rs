@@ -162,8 +162,8 @@ fn base_defs() -> Vec<(&'static str, Value)> {
         (
             "islandSyntax",
             one_of_strings(
-                &["jsx", "tsx", "solidJsx", "solidTsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja"],
-                "The language a piece of code is written in.",
+                &["jsx", "tsx", "solidJsx", "solidTsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja", "html"],
+                "The language a piece of code is written in. html is an element only: a page's code is never HTML.",
             ),
         ),
         (
@@ -171,7 +171,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             obj(
                 json!({
                     "syntax": def("islandSyntax"),
-                    "source": string("The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx, tsx, solidJsx and solidTsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate."),
+                    "source": string("The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx, tsx, solidJsx and solidTsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate. html is not a page's code."),
                 }),
                 &["syntax", "source"],
                 "What is around a page's markup in a framework's component file.",

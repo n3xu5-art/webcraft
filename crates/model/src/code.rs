@@ -43,11 +43,15 @@ pub enum IslandSyntax {
     GoTemplate,
     /// Jinja, and askama's templates, which read the same.
     Jinja,
+    /// Plain HTML: an element, or a `<script>`, that a hand-written page holds and the model can't
+    /// draw. An element only — never a page's code ([`IslandSyntax::for_page`]).
+    Html,
 }
 
 impl IslandSyntax {
-    /// Every syntax, in the order the editor lists them.
-    pub const ALL: [IslandSyntax; 11] = [
+    /// Every syntax, in the order the editor lists them. HTML is last: it is the plain-page syntax,
+    /// and the framework and template syntaxes keep the order they had.
+    pub const ALL: [IslandSyntax; 12] = [
         IslandSyntax::Jsx,
         IslandSyntax::Tsx,
         IslandSyntax::SolidJsx,
@@ -59,6 +63,7 @@ impl IslandSyntax {
         IslandSyntax::Liquid,
         IslandSyntax::GoTemplate,
         IslandSyntax::Jinja,
+        IslandSyntax::Html,
     ];
 
     /// What the language is called, as a sentence says it ("JSX", "Vue template").
@@ -75,15 +80,44 @@ impl IslandSyntax {
             IslandSyntax::Liquid => "Liquid",
             IslandSyntax::GoTemplate => "Go template",
             IslandSyntax::Jinja => "Jinja",
+            IslandSyntax::Html => "HTML",
         }
+    }
+
+    /// The word this syntax has in a `.webcraft` file (`jsx`, `goTemplate`, `html`).
+    pub const fn word(self) -> &'static str {
+        match self {
+            IslandSyntax::Jsx => "jsx",
+            IslandSyntax::Tsx => "tsx",
+            IslandSyntax::SolidJsx => "solidJsx",
+            IslandSyntax::SolidTsx => "solidTsx",
+            IslandSyntax::Vue => "vue",
+            IslandSyntax::Svelte => "svelte",
+            IslandSyntax::Astro => "astro",
+            IslandSyntax::Nunjucks => "nunjucks",
+            IslandSyntax::Liquid => "liquid",
+            IslandSyntax::GoTemplate => "goTemplate",
+            IslandSyntax::Jinja => "jinja",
+            IslandSyntax::Html => "html",
+        }
+    }
+
+    /// Whether a page's code may be written in this syntax. HTML islands are elements only: a page
+    /// has no HTML code around its markup, so [`PageCode::marker_lines`] is 0 for HTML whatever the
+    /// source holds, and [`page_code_error`] refuses it.
+    pub const fn for_page(self) -> bool {
+        !matches!(self, IslandSyntax::Html)
     }
 
     /// The line page code holds where the page's markup goes: the language's own comment, holding
     /// `webcraft:content`.
+    ///
+    /// HTML is never page code, so it has no marker line. The HTML comment returned here is not
+    /// counted by [`PageCode::marker_lines`] and does not make HTML page code valid.
     pub fn marker(self) -> &'static str {
         match self {
             IslandSyntax::Jsx | IslandSyntax::Tsx | IslandSyntax::SolidJsx | IslandSyntax::SolidTsx => "{/* webcraft:content */}",
-            IslandSyntax::Vue | IslandSyntax::Svelte | IslandSyntax::Astro => "<!-- webcraft:content -->",
+            IslandSyntax::Vue | IslandSyntax::Svelte | IslandSyntax::Astro | IslandSyntax::Html => "<!-- webcraft:content -->",
             IslandSyntax::Nunjucks | IslandSyntax::Jinja => "{# webcraft:content #}",
             IslandSyntax::Liquid => "{% comment %}webcraft:content{% endcomment %}",
             IslandSyntax::GoTemplate => "{{/* webcraft:content */}}",
@@ -103,8 +137,12 @@ pub struct PageCode {
 
 impl PageCode {
     /// How many lines of the source hold only the marker (spaces around it don't count). A page's
-    /// code needs exactly one.
+    /// code needs exactly one. HTML is never page code, so this is 0 for it even when the source
+    /// holds the HTML comment [`IslandSyntax::marker`] returns: there is no marker to count.
     pub fn marker_lines(&self) -> usize {
+        if !self.syntax.for_page() {
+            return 0;
+        }
         let marker = self.syntax.marker();
         self.source.split('\n').filter(|line| line.trim() == marker).count()
     }
@@ -134,8 +172,12 @@ pub fn island_source_error(source: &str) -> Option<String> {
     (source.len() > MAX_ISLAND_BYTES).then(|| format!("a piece of code holds {} bytes; the limit is {MAX_ISLAND_BYTES}", source.len()))
 }
 
-/// The sentence for page code that is too long or lacks its marker, or `None`.
+/// The sentence for page code that is too long, is a syntax that isn't page code, or lacks its
+/// marker, or `None`.
 pub fn page_code_error(code: &PageCode) -> Option<String> {
+    if !code.syntax.for_page() {
+        return Some(format!("{} is kept as an element on the page, not as the page's code", code.syntax.name()));
+    }
     if code.source.len() > MAX_PAGE_CODE_BYTES {
         return Some(format!("the page's code holds {} bytes; the limit is {MAX_PAGE_CODE_BYTES}", code.source.len()));
     }
@@ -187,4 +229,35 @@ pub fn page_code_ok(page: &Page) -> Result<(), CodeError> {
 /// Checks the rules for code on a site, page by page; the first break is returned.
 pub fn code_ok(site: &Site) -> Result<(), CodeError> {
     site.pages.iter().try_for_each(page_code_ok)
+}
+
+/// A file that names a code syntax this release doesn't know, as a sentence: the first `syntax` of an
+/// island or of page code in `site` (a parsed file's `site`) that isn't one of [`IslandSyntax::ALL`],
+/// with the version the file says it is. `None` when every syntax is known.
+///
+/// An older build has no `html` variant, so serde refuses that word when it reads the syntax (the file
+/// does not open, and the island is not read as another syntax). This check is the same refusal, said
+/// in a sentence, for a syntax word this build doesn't list. The file version stays 1 either way.
+pub fn unknown_syntax(site: &serde_json::Value, version: u64) -> Option<String> {
+    let mut todo: Vec<&serde_json::Value> = vec![site];
+    while let Some(v) = todo.pop() {
+        match v {
+            serde_json::Value::Object(map) => {
+                // An island's value and a page's code are both `{ syntax, source }`. Nothing else in the
+                // file pairs those two keys.
+                if map.contains_key("source")
+                    && let Some(word) = map.get("syntax").and_then(serde_json::Value::as_str)
+                    && !IslandSyntax::ALL.iter().any(|syntax| syntax.word() == word)
+                {
+                    return Some(format!(
+                        "the code syntax {word:?} isn't one this release knows: the file says it is version {version}, and a WebCraft that reads that version, or a newer one, is needed"
+                    ));
+                }
+                todo.extend(map.values());
+            }
+            serde_json::Value::Array(items) => todo.extend(items),
+            _ => {}
+        }
+    }
+    None
 }

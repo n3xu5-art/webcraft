@@ -228,6 +228,7 @@ pub fn island_source(syntax: webcraft_model::IslandSyntax) -> &'static str {
         Liquid => "{% for item in items %}<li>{{ item.name | escape }}</li>{% endfor %}",
         GoTemplate => "{{ range .Items }}<li>{{ .Name }}</li>{{ end }}",
         Jinja => "{% for item in items %}<li>{{ item.name|e }}</li>{% endfor %}",
+        Html => "<strong>Important</strong>\n<iframe src=\"https://example.com/embed\" title=\"A demo\"></iframe>",
     }
 }
 
@@ -259,6 +260,8 @@ pub fn page_code(syntax: webcraft_model::IslandSyntax) -> webcraft_model::PageCo
         Liquid => "{% assign count = 5 %}\n<div>\n  <p>Count {{ count }}</p>\n  {% comment %}webcraft:content{% endcomment %}\n</div>\n",
         GoTemplate => "{{ define \"main\" }}\n  <p>Count {{ .Params.count }}</p>\n  {{/* webcraft:content */}}\n{{ end }}\n",
         Jinja => "{% extends \"base.html\" %}\n{% block content %}\n  <p>Count {{ count }}</p>\n  {# webcraft:content #}\n{% endblock %}\n",
+        // HTML is not page code. This text is only here so the match stays complete.
+        Html => "<!-- webcraft:content -->\n",
     };
     webcraft_model::PageCode { syntax, source: source.into() }
 }

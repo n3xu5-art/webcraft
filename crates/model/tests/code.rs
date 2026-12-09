@@ -51,12 +51,15 @@ fn an_island_and_page_code_round_trip_in_the_shape_the_brief_gives() {
 
 #[test]
 fn every_syntax_has_its_own_name_in_the_file_and_one_marker() {
-    let names = ["jsx", "tsx", "solidJsx", "solidTsx", "vue", "svelte", "astro", "nunjucks", "liquid", "goTemplate", "jinja"];
-    assert_eq!(IslandSyntax::ALL.len(), names.len());
-    for (syntax, name) in IslandSyntax::ALL.into_iter().zip(names) {
-        assert_eq!(serde_json::to_value(syntax).expect("json"), name);
+    for syntax in IslandSyntax::ALL {
+        assert_eq!(serde_json::to_value(syntax).expect("json"), syntax.word());
+        if !syntax.for_page() {
+            let site = site_with(vec![island(syntax, "<em>x</em>")], None);
+            assert_eq!(from_json(&to_json(&site).expect("saves")), Ok(site), "{}", syntax.word());
+            continue;
+        }
         let site = site_with(vec![island(syntax, "x")], Some(page_code(syntax, &["before", &format!("  {}  ", syntax.marker()), "after"])));
-        assert_eq!(from_json(&to_json(&site).expect("saves")), Ok(site), "{name}");
+        assert_eq!(from_json(&to_json(&site).expect("saves")), Ok(site), "{}", syntax.word());
     }
 }
 
@@ -111,7 +114,7 @@ fn the_reader_refuses_page_code_over_1_mib() {
 
 #[test]
 fn the_reader_refuses_page_code_without_exactly_one_marker_line() {
-    for syntax in IslandSyntax::ALL {
+    for syntax in IslandSyntax::ALL.into_iter().filter(|syntax| syntax.for_page()) {
         let marker = syntax.marker();
         let none = site_with(Vec::new(), Some(page_code(syntax, &["a", "b"])));
         assert!(refused(&none).contains("exactly one line"), "{syntax:?} none");
@@ -179,6 +182,31 @@ fn a_deep_tree_is_checked_without_recursion() {
     let site = site_with(vec![el], None);
     assert_eq!(code_ok(&site), Ok(()));
     std::mem::forget(site);
+}
+
+#[test]
+fn html_is_an_element_only_and_an_unknown_syntax_is_refused_without_a_new_file_version() {
+    use webcraft_model::file::VERSION;
+    assert_eq!(VERSION, 1, "an html island is a syntax word, not a new file version");
+    let site = site_with(vec![island(IslandSyntax::Html, "<em>x</em>")], None);
+    let text = to_json(&site).expect("saves");
+    assert!(text.contains("\"version\": 1") && text.contains("\"syntax\": \"html\""));
+    assert_eq!(from_json(&text).expect("opens"), site);
+
+    // HTML has no marker line, even when the source holds the comment the other syntaxes use.
+    let comment = IslandSyntax::Html.marker();
+    let code = PageCode { syntax: IslandSyntax::Html, source: format!("before\n  {comment}  \n") };
+    assert_eq!(code.marker_lines(), 0);
+    assert!(webcraft_model::page_code_error(&code).is_some_and(|why| why.contains("not as the page's code")));
+    assert!(refused(&site_with(Vec::new(), Some(code))).contains("not as the page's code"));
+
+    let changed = text.replacen("\"syntax\": \"html\"", "\"syntax\": \"cobol\"", 1);
+    match from_json(&changed) {
+        Err(FileError::BadCode(why)) => {
+            assert!(why.contains("cobol") && why.contains("version 1") && why.contains("isn't one this release knows"), "{why}");
+        }
+        other => panic!("an unknown syntax should be refused with a sentence, got {other:?}"),
+    }
 }
 
 #[test]

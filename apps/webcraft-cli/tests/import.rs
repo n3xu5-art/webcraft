@@ -64,7 +64,8 @@ fn what_was_not_kept_and_what_was_not_read_is_listed() {
     let text = String::from_utf8_lossy(&run_it.stdout).into_owned();
     assert!(text.starts_with(&format!("wrote {}: 1 page\n", out.display())), "{text}");
     assert!(text.contains("not kept: index.html at [0, 1]: the `style` attribute of the `div`"), "{text}");
-    assert!(text.contains("the `audio` inside the `main`"), "{text}");
+    assert!(text.contains("the HTML code \"<audio></audio>\""), "{text}");
+    assert!(text.contains("rates X"), "{text}");
     assert!(text.contains("not read: sub: a folder, not read"), "{text}");
     #[cfg(unix)]
     assert!(text.contains("not read: linked.html: a symbolic link, not read"), "{text}");
