@@ -24,6 +24,7 @@ use webcraft_ui::{App, CommandRef};
 fn site(host: Option<HostRef>) -> Site {
     Site {
         backend: Default::default(),
+        profile: Default::default(),
         fonts: Vec::new(),
         handover: false,
         designer: None,

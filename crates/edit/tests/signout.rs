@@ -13,6 +13,7 @@ fn plain() -> Document {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Site".into(),
         lang: "en".into(),

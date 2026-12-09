@@ -157,7 +157,8 @@ impl AppState {
                 }
             }
         }
-        let mut csp = PAGE_CSP.to_owned();
+        // The onion profile (WC-25a) sends the policy it writes into each page, so a header and a meta say the same thing.
+        let mut csp = if site.profile == webcraft_model::Profile::Onion { webcraft_model::ONION_CSP } else { PAGE_CSP }.to_owned();
         let extra = webcraft_export::video::csp_line(&webcraft_export::video::third_party(&site));
         if !extra.is_empty() {
             csp.push_str("; ");

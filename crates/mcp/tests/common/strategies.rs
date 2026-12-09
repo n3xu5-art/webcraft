@@ -311,13 +311,15 @@ pub fn site() -> impl Strategy<Value = Site> {
         theme(),
         any::<bool>(),
         prop::option::of(host()),
+        prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
     )
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host)| Site {
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile)| Site {
             fonts: Vec::new(),
             handover,
             designer: None,
             handover_note: None,
             backend: Default::default(),
+            profile,
             host,
             name,
             lang,
@@ -382,6 +384,11 @@ pub fn command() -> impl Strategy<Value = Command> {
     all.push((text(), token()).prop_map(|(id, token)| Command::EditToken { id, token }).boxed());
     all.push(text().prop_map(|id| Command::RemoveToken { id }).boxed());
     all.push(theme().prop_map(|theme| Command::SetTheme { theme }).boxed());
+    all.push(
+        prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)]
+            .prop_map(|profile| Command::SetProfile { profile })
+            .boxed(),
+    );
     all.push((text(), text()).prop_map(|(name, lang)| Command::EditSite { name, lang }).boxed());
     all.push((path(), prop::collection::vec(rect(), 0..4)).prop_map(|(path, rects)| Command::Unlayout { path, rects }).boxed());
     all.push((path(), rect(), group()).prop_map(|(path, rect, group)| Command::SetDrawn { path, rect, group }).boxed());

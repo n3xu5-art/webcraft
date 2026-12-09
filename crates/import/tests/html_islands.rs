@@ -94,6 +94,7 @@ fn a_site_this_program_exported_reads_back_with_no_html_island() {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
     };
     let out = export(&site).expect("exports");
@@ -121,6 +122,7 @@ fn a_mode_switch_and_its_script_are_not_html_islands() {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
     };
     site.theme.remember = Some("theme".into());

@@ -316,7 +316,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         }
         // Paints naming a colour the site doesn't have, and a font, a value or a key that breaks the
         // rule, are refused after the change, for every command.
-        Command::SetTheme { .. } => Ok(()),
+        Command::SetTheme { .. } | Command::SetProfile { .. } => Ok(()),
         Command::SetReviewMark { path, mark } => {
             let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
             match mark.as_ref().and_then(webcraft_model::ReviewMark::error) {
@@ -583,6 +583,9 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         Command::RemoveFont { id } => {
             let index = doc.site.fonts.iter().position(|f| f.id == id).ok_or_else(|| EditError::NoFont(id.clone()))?;
             doc.site.fonts.remove(index);
+        }
+        Command::SetProfile { profile } => {
+            doc.site.profile = profile;
         }
         Command::SetTheme { theme } => {
             doc.site.theme = theme;

@@ -211,11 +211,15 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
         json!({"command": "setRole", "path": [0], "role": "content"}),
         json!({"command": "setTokenRole", "id": "brand", "role": "locked"}),
         json!({"command": "setHandover", "on": true}),
+        json!({"command": "setProfile", "profile": "onion"}),
+        json!({"command": "setProfile", "profile": "none"}),
     ];
     for value in good {
         validate(&cmd, &value).unwrap_or_else(|why| panic!("{value}: {why}"));
         serde_json::from_value::<Command>(value).expect("reads");
     }
+    assert!(validate(&cmd, &json!({"command": "setProfile", "profile": "cluster"})).is_err(), "a profile this release doesn't know is refused");
+    assert!(validate(&cmd, &json!({"command": "setProfile"})).is_err());
     let edge = |id: String, label: String| json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": id, "label": label}});
     assert!(validate(&cmd, &edge("a".repeat(64), "x".repeat(500))).is_ok(), "the limits themselves are allowed");
     assert!(validate(&cmd, &edge("a".repeat(65), "x".into())).is_err());

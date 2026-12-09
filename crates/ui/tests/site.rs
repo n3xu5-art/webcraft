@@ -259,6 +259,7 @@ fn site_with_an_empty_link() -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Check".into(),
         lang: "en".into(),

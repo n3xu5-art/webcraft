@@ -32,6 +32,7 @@ fn site_with_islands() -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Islands".into(),
         lang: "en".into(),

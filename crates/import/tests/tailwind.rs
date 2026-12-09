@@ -207,6 +207,7 @@ fn an_exported_site_with_awkward_names_reads_back() {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: String::new(),
         lang: "en".into(),

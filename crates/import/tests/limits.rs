@@ -13,6 +13,7 @@ fn site(body: Vec<Element>) -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Home".into(),
         lang: "en".into(),

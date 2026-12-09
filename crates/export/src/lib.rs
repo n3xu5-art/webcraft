@@ -90,6 +90,9 @@ pub enum ExportError {
     /// The options of a review draft are refused: an address that isn't one a draft may talk to, an
     /// uploads address with no notes address, a shared word that can't be typed. The sentence says which.
     Review(String),
+    /// The site breaks a rule of its profile (WC-25a, `docs/design.md` §21): the first thing in document order. While editing, each
+    /// is a [`Problem::Profile`]; export and `serve` refuse the site.
+    Profile(webcraft_model::Finding),
 }
 
 impl std::fmt::Display for ExportError {
@@ -112,6 +115,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Form(err) => write!(f, "{err}"),
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
+            ExportError::Profile(finding) => write!(f, "the site's profile doesn't allow this: {finding}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -215,6 +219,19 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::form_flows_ok(site).map_err(ExportError::Backend)?;
     // A sign-out button needs a way to sign in, which a site may lack while it is edited.
     webcraft_model::sign_out_ok(site).map_err(ExportError::Backend)?;
+    // A profile's rules (WC-25a): a site that breaks one is refused, naming the first thing that does.
+    if let Some(finding) = webcraft_model::profile::first(site) {
+        return Err(ExportError::Profile(finding));
+    }
+    // The onion profile writes no script, and a review draft's feedback layer is script.
+    if review && onion(site) {
+        return Err(ExportError::Profile(webcraft_model::Finding {
+            rule: webcraft_model::RuleId::NoScript,
+            page: String::new(),
+            path: Vec::new(),
+            what: "a review draft, whose feedback layer is script".to_owned(),
+        }));
+    }
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -261,9 +278,18 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     })
 }
 
-/// The markup every page's `<head>` ends with: a link to each script the site needs, `mode.js` first.
+/// Whether the site holds itself to the onion profile: no script is written and no switch is drawn.
+fn onion(site: &Site) -> bool {
+    site.profile == webcraft_model::Profile::Onion
+}
+
+/// The markup every page's `<head>` ends with: under the onion profile its policy first (`docs/design.md` §21.1), then a link to each
+/// script the site needs, `mode.js` first.
 fn head_links(site: &Site) -> String {
     let mut head = String::new();
+    if onion(site) {
+        let _ = writeln!(head, "<meta http-equiv=\"Content-Security-Policy\" content=\"{}\">", webcraft_model::ONION_CSP);
+    }
     if !mode_script(site).is_empty() {
         let _ = writeln!(head, "<script src=\"{MODE_JS}\"></script>");
     }
@@ -285,7 +311,8 @@ pub const MODE_JS: &str = "mode.js";
 /// it works for switches a framework draws after the page loads. Its text has no `{{`, `{%`, `{#`
 /// or the closing ones, so no template engine reads it as its own syntax.
 fn mode_script(site: &Site) -> String {
-    if !webcraft_model::has_mode_switch(site) {
+    // Under the onion profile the switch has no button and the page follows `prefers-color-scheme` alone, so there is no script.
+    if onion(site) || !webcraft_model::has_mode_switch(site) {
         return String::new();
     }
     let key = site.theme.remember.as_deref().filter(|k| webcraft_model::remember_ok(k).is_ok());
@@ -441,6 +468,10 @@ impl PageBuild<'_> {
     fn node(&mut self, el: &Element, parent: Option<&Element>, depth: usize, index: usize) -> Result<Option<ir::Node>, ExportError> {
         let ask = matches!(el.review, Some(ReviewMark::Ask { .. }));
         if ask && !self.review {
+            return Ok(None);
+        }
+        // Under the onion profile the light/dark switch has no button: it would do nothing without script.
+        if matches!(el.tag, Tag::ModeSwitch { .. }) && onion(self.site) {
             return Ok(None);
         }
         self.path.push(index);
@@ -869,7 +900,8 @@ impl Css {
             }
         }
         s.push_str(&faces);
-        let switch = webcraft_model::has_mode_switch(site);
+        // With no script (the onion profile) there is no switch: the system's choice stands, as for a site with no switch.
+        let switch = webcraft_model::has_mode_switch(site) && !onion(site);
         // The site's colours: what the browser draws the page with, then the page itself.
         // `light dark` only when a colour the page uses changes in dark mode: a dark value on an
         // unused colour would tell the browser the page is dark-ready while its colours stay light.

@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Access, Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Provider,
-    Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Profile,
+    Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -265,6 +265,12 @@ pub enum Command {
         note: Option<String>,
         #[serde(skip)]
         designer: bool,
+    },
+    /// Sets the site's profile (WC-25a, `docs/design.md` §21): `none`, or `onion`, which makes a script, another origin or a sign-in
+    /// on another origin a problem, and a reason for export and `serve` to refuse the site. Open to agents; while the site is handed
+    /// over it is the designer's, as the theme is.
+    SetProfile {
+        profile: Profile,
     },
     /// Adds a collection to the end of the site's backend (`docs/design.md` §18.1). Refused when it breaks the backend's rules:
     /// a name used, a field kind that isn't valid, a `Ref` to a collection that doesn't exist.
