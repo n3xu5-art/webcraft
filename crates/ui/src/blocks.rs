@@ -18,19 +18,13 @@ use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
 use egui::accesskit::{self, NodeId, Role};
-use egui::{
-    Color32, Context, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, UiBuilder,
-    vec2,
-};
+use egui::{Color32, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, UiBuilder, vec2};
 use webcraft_edit::{After, Command};
-use webcraft_model::{
-    Compare, Every, Flow, Input, Literal, Node, NodeKind, Port, Response, Site, TRIGGER, Trigger, ValueSource, Want, assignable, backend_ok,
-    checkable, inputs_of, output_kind, trigger_fields,
-};
+use webcraft_model::{Flow, Node, NodeKind, Port, Site};
 
 use crate::App;
-use crate::backend_area::{Making, Pick, field_glyph, kind_phrase, method_word, node_glyph, node_labels, node_of, port_word, run_order, suggest};
-use crate::listbox::{Event as ListEvent, ListBox};
+use crate::backend_area::{Pick, node_glyph, port_word, run_order};
+use crate::flow_edit::{Asker, Fill, describe, hat_text, wire_sources};
 use crate::tr;
 use crate::tree::{Glyph, paint_glyph};
 
@@ -82,55 +76,23 @@ pub(crate) struct BlocksState {
     focus: bool,
     /// Scroll the cursor into view this frame.
     reveal: bool,
-    dialog: Option<BlocksDialog>,
 }
 
 impl BlocksState {
-    pub(crate) fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+    /// Puts the cursor on `stop` and scrolls to it.
+    pub(crate) fn go_to(&mut self, stop: Stop) {
+        self.cursor = Some(stop);
+        self.reveal = true;
     }
-}
 
-enum BlocksDialog {
-    Wire(WireDialog),
-    Place(PlaceDialog),
-}
-
-/// The list of what fits a slot.
-struct WireDialog {
-    flow: String,
-    node: String,
-    input: String,
-    /// What each row of the list wires: an output, or nothing (Clear).
-    entries: Vec<(String, Option<Input>)>,
-    active: usize,
-    fresh: bool,
-}
-
-/// The search list of the node library.
-struct PlaceDialog {
-    flow: String,
-    after: Option<After>,
-    text: String,
-    active: usize,
-    fresh: bool,
-    error: Option<String>,
+    /// Gives the view the keyboard this frame.
+    pub(crate) fn give_focus(&mut self) {
+        self.focus = true;
+    }
 }
 
 // -------------------------------------------------------------------------------------------
 // What is drawn
-
-/// What fills a slot.
-enum Fill {
-    /// Nothing: "empty" for a required input, "not set" for the rest.
-    Empty(String),
-    Literal(String),
-    /// Another node's output: a reporter chip, with the glyph of its kind.
-    Wire {
-        text: String,
-        glyph: Option<Glyph>,
-    },
-}
 
 enum What {
     Hat(String),
@@ -150,83 +112,6 @@ struct Line {
     what: What,
     /// The name for assistive technology: what it is and what it reads.
     name: String,
-    /// A block of the stack, as opposed to one of those nothing goes to.
-    reached: bool,
-}
-
-/// "validate" as "Validate": a node's name as a reporter shows it.
-fn capital(id: &str) -> String {
-    let mut chars = id.chars();
-    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
-}
-
-/// "Validate › email": where a value comes from.
-fn source_label(from: &str, output: &str) -> String {
-    let who = if from == TRIGGER { tr("Request").to_owned() } else { capital(from) };
-    format!("{} › {}", who, output)
-}
-
-fn literal_text(value: &Literal) -> String {
-    match value {
-        Literal::Bool(true) => tr("yes").to_owned(),
-        Literal::Bool(false) => tr("no").to_owned(),
-        Literal::Number(n) => n.to_string(),
-        Literal::Text(text) => format!("“{}”", text),
-    }
-}
-
-fn hat_text(flow: &Flow) -> String {
-    match &flow.trigger {
-        Trigger::Form => format!("{} {} {}", tr("When the"), flow.id, tr("form is sent")),
-        Trigger::Request { method, path, .. } => format!("{} {} {} {}", tr("When"), method_word(*method), path, tr("is asked")),
-        Trigger::Schedule { every } => {
-            let word = match every {
-                Every::Hour => tr("hour"),
-                Every::Day => tr("day"),
-                Every::Week => tr("week"),
-            };
-            format!("{} {}", tr("When it is time: every"), word)
-        }
-        Trigger::Message { name, .. } => format!("{} {} {}", tr("When the message"), name, tr("arrives")),
-    }
-}
-
-/// What a block says it does, in a few words.
-fn summary(kind: &NodeKind) -> String {
-    match kind {
-        NodeKind::Validate { .. } => tr("Validate").to_owned(),
-        NodeKind::Store { collection: c } => format!("{} {c}", tr("Store into")),
-        NodeKind::Get { collection: c } => format!("{} {c}", tr("Get from")),
-        NodeKind::List { collection: c, .. } => format!("{} {c}", tr("List")),
-        NodeKind::Respond { response } => match response {
-            Response::Page { page: to } => format!("{} {to}", tr("Respond with the page")),
-            Response::Redirect { to } => format!("{} {to}", tr("Respond with a redirect to")),
-            Response::Json { .. } => tr("Respond with JSON").to_owned(),
-        },
-        NodeKind::Notify { subject } => {
-            let name = subject;
-            format!("{} {name}", tr("Notify the owner:"))
-        }
-        NodeKind::If { op } => {
-            let how = match op {
-                Compare::Eq => tr("left equals right"),
-                Compare::Ne => tr("left differs from right"),
-                Compare::Lt => tr("left is less than right"),
-                Compare::Le => tr("left is at most right"),
-                Compare::Gt => tr("left is more than right"),
-                Compare::Ge => tr("left is at least right"),
-            };
-            format!("{} {}", tr("If"), how)
-        }
-        NodeKind::ForEach => tr("For each").to_owned(),
-        NodeKind::Value { source } => match source {
-            ValueSource::Literal { value, .. } => {
-                let name = literal_text(value);
-                format!("{} {name}", tr("Value:"))
-            }
-            ValueSource::Request { field: to } => format!("{} {to}", tr("Value from the request:")),
-        },
-    }
 }
 
 struct Builder<'a> {
@@ -244,51 +129,22 @@ impl<'a> Builder<'a> {
     }
 
     /// A block and its slots. Returns the block's line.
-    fn block(&mut self, node: &Node, depth: usize, reached: bool) -> usize {
-        let sockets = inputs_of(&node.kind, &self.site.backend).unwrap_or_default();
-        let mut slots: Vec<(String, Fill, String)> = Vec::new();
-        for socket in &sockets {
-            let (fill, words) = match node.inputs.get(&socket.name) {
-                Some(Input::Wire { node: from, output }) => {
-                    let text = source_label(from, output);
-                    let glyph = output_kind(self.site, self.flow, from, output).map(|k| field_glyph(&k, self.dark));
-                    let words = format!("{} {}", tr("from"), text);
-                    (Fill::Wire { text, glyph }, words)
-                }
-                Some(Input::Literal(value)) => {
-                    let text = literal_text(value);
-                    (Fill::Literal(text.clone()), text)
-                }
-                None => {
-                    let word = if socket.required { tr("empty") } else { tr("not set") };
-                    (Fill::Empty(word.to_owned()), word.to_owned())
-                }
-            };
-            slots.push((socket.name.clone(), fill, format!("{} {}", socket.name, words)));
-        }
-        let what = summary(&node.kind);
-        let name = if slots.is_empty() {
-            what.clone()
-        } else {
-            let pieces: Vec<&str> = slots.iter().map(|(_, _, piece)| piece.as_str()).collect();
-            format!("{}: {}", what, pieces.join(", "))
-        };
+    fn block(&mut self, node: &Node, depth: usize) -> usize {
+        let described = describe(self.site, self.flow, node, self.dark);
         let block = self.push(Line {
             stop: Some(Stop::Block(node.id.clone())),
             depth,
             parent: None,
-            what: What::Block { glyph: node_glyph(&node.kind, self.dark), summary: what },
-            name,
-            reached,
+            what: What::Block { glyph: node_glyph(&node.kind, self.dark), summary: described.summary },
+            name: described.name,
         });
-        for (input, fill, name) in slots {
+        for slot in described.slots {
             self.push(Line {
-                stop: Some(Stop::Slot(node.id.clone(), input.clone())),
+                stop: Some(Stop::Slot(node.id.clone(), slot.input.clone())),
                 depth,
                 parent: Some(block),
-                what: What::Slot { input, fill },
-                name,
-                reached,
+                what: What::Slot { input: slot.input, fill: slot.fill },
+                name: slot.name,
             });
         }
         block
@@ -302,7 +158,7 @@ impl<'a> Builder<'a> {
                 break;
             }
             let Some(node) = flow.node(id) else { break };
-            let block = self.block(node, depth, true);
+            let block = self.block(node, depth);
             at = match &node.kind {
                 NodeKind::If { .. } => {
                     self.branch(node, Port::Then, depth, block);
@@ -331,7 +187,6 @@ impl<'a> Builder<'a> {
             parent: Some(block),
             what: What::Branch { port, empty },
             name,
-            reached: true,
         });
         self.chain(target, depth + 1);
     }
@@ -341,19 +196,19 @@ impl<'a> Builder<'a> {
 fn build(site: &Site, flow: &Flow, dark: bool) -> Vec<Line> {
     let mut b = Builder { site, flow, dark, lines: Vec::new(), seen: HashSet::new() };
     let hat = hat_text(flow);
-    b.push(Line { stop: Some(Stop::Hat), depth: 0, parent: None, what: What::Hat(hat.clone()), name: hat, reached: true });
+    b.push(Line { stop: Some(Stop::Hat), depth: 0, parent: None, what: What::Hat(hat.clone()), name: hat });
     if flow.start.is_none() {
         let text = tr("Nothing runs yet. Insert adds the first block.").to_owned();
-        b.push(Line { stop: None, depth: 0, parent: None, what: What::Text(text.clone()), name: text, reached: true });
+        b.push(Line { stop: None, depth: 0, parent: None, what: What::Text(text.clone()), name: text });
     }
     b.chain(flow.start.as_deref(), 0);
     let (_, rest) = run_order(flow);
     let rest: Vec<&Node> = rest.into_iter().filter(|n| !b.seen.contains(&n.id)).collect();
     if !rest.is_empty() {
         let text = tr("Not run").to_owned();
-        b.push(Line { stop: None, depth: 0, parent: None, what: What::Rule(text.clone()), name: text, reached: true });
+        b.push(Line { stop: None, depth: 0, parent: None, what: What::Rule(text.clone()), name: text });
         for node in rest {
-            b.block(node, 0, false);
+            b.block(node, 0);
         }
     }
     b.lines
@@ -589,70 +444,10 @@ fn publish(ui: &mut Ui, view_id: Id, label: &str, rect: Rect, row_h: f32, lines:
 // -------------------------------------------------------------------------------------------
 // The column
 
-/// The outputs a node has, by name: what a slot may be wired from.
-fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
-    if node == TRIGGER {
-        return trigger_fields(site, flow).map(|fields| fields.into_iter().map(|f| f.name).collect()).unwrap_or_default();
-    }
-    let Some(n) = flow.node(node) else { return Vec::new() };
-    match &n.kind {
-        NodeKind::Validate { fields } => fields.iter().map(|f| f.name.clone()).collect(),
-        NodeKind::Store { .. } => vec!["id".to_owned()],
-        NodeKind::Get { collection } => {
-            let mut names = vec!["id".to_owned()];
-            names
-                .extend(site.backend.collection(collection).map(|c| c.fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>()).unwrap_or_default());
-            names
-        }
-        NodeKind::List { .. } => vec!["items".to_owned()],
-        NodeKind::Value { .. } => vec!["value".to_owned()],
-        NodeKind::ForEach => vec!["item".to_owned()],
-        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } => Vec::new(),
-    }
-}
-
-/// The ids of the blocks that run before `node`: those above it in the stack, or every block of the stack for one that
-/// isn't in it.
-fn before(lines: &[Line], node: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    for line in lines {
-        if let Some(Stop::Block(id)) = &line.stop {
-            if id == node {
-                if line.reached {
-                    return ids;
-                }
-                break;
-            }
-            if line.reached {
-                ids.push(id.clone());
-            }
-        }
-    }
-    lines
-        .iter()
-        .filter(|l| l.reached)
-        .filter_map(|l| match &l.stop {
-            Some(Stop::Block(id)) if id != node => Some(id.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 impl App {
-    /// The middle column of the Backend area: the "Blocks" toggle and the view of the flow picked in the list.
-    pub(crate) fn blocks_column(&mut self, ui: &mut Ui) {
+    /// The block view of the flow `flow_id`, in the middle column of the Backend area.
+    pub(crate) fn blocks_view(&mut self, ui: &mut Ui, flow_id: String) {
         let ctx = ui.ctx().clone();
-        // The only view in this slice; "Nodes" comes with WC-13d2.
-        if ui.selectable_label(true, tr("Blocks")).clicked() {
-            self.status = tr("Blocks is the only view so far.").to_owned();
-        }
-        let flow_id = match &self.backend.pick {
-            Some(Pick::Flow(f) | Pick::Node(f, _)) => f.clone(),
-            _ => {
-                ui.label(tr("Pick a flow or a node of one in the list to see its blocks."));
-                return;
-            }
-        };
         let dark = ui.visuals().dark_mode;
         let Some(flow) = self.doc.site().backend.flow(&flow_id) else { return };
         let lines = build(self.doc.site(), flow, dark);
@@ -741,12 +536,12 @@ impl App {
             })
             .inner;
         for act in acts {
-            self.blocks_act(&flow_id, act, &lines);
+            self.blocks_act(&flow_id, act);
         }
     }
 
     /// Does what a key or a click asked for.
-    fn blocks_act(&mut self, flow: &str, act: Act, lines: &[Line]) {
+    fn blocks_act(&mut self, flow: &str, act: Act) {
         match act {
             Act::Go(stop) => self.backend.blocks.cursor = Some(stop),
             Act::Say(sentence) => self.status = sentence,
@@ -770,7 +565,10 @@ impl App {
                 self.backend.reveal = true;
                 self.backend.blocks.cursor = Some(stop);
             }
-            Act::Wire(node, input) => self.open_wire(flow, &node, &input, lines),
+            Act::Wire(node, input) => {
+                let sources = self.doc.site().backend.flow(flow).map(|f| wire_sources(f, &node)).unwrap_or_default();
+                self.open_wire(Asker::Blocks, flow, &node, &input, sources);
+            }
             Act::Place(stop) => {
                 let after = match &stop {
                     Stop::Hat => None,
@@ -783,8 +581,7 @@ impl App {
                         Some(After { node: node.clone(), port })
                     }
                 };
-                self.backend.blocks.dialog =
-                    Some(BlocksDialog::Place(PlaceDialog { flow: flow.to_owned(), after, text: String::new(), active: 0, fresh: true, error: None }));
+                self.open_place(Asker::Blocks, flow, after);
             }
             Act::Lift(node, above) => {
                 let done = format!("{} {node}", tr("Lifted"));
@@ -795,225 +592,4 @@ impl App {
             }
         }
     }
-
-    /// Enter on a slot: lists the outputs of what runs before it that fit, and Clear.
-    fn open_wire(&mut self, flow_id: &str, node_id: &str, input: &str, lines: &[Line]) {
-        let site = self.doc.site();
-        let Some(flow) = site.backend.flow(flow_id) else { return };
-        let Some(node) = flow.node(node_id) else { return };
-        let Some(socket) = inputs_of(&node.kind, &site.backend).ok().and_then(|s| s.into_iter().find(|s| s.name == input)) else { return };
-        let mut sources = vec![TRIGGER.to_owned()];
-        sources.extend(before(lines, node_id));
-        let mut trial = site.clone();
-        let mut entries: Vec<(String, Option<Input>)> = Vec::new();
-        for source in sources {
-            for output in outputs_of(site, flow, &source) {
-                let Some(kind) = output_kind(site, flow, &source, &output) else { continue };
-                let fits = match &socket.want {
-                    Want::Kind(to) => assignable(&kind, to),
-                    Want::Check(to) => checkable(&kind, to),
-                    Want::AnyList => matches!(kind, webcraft_model::FieldKind::List { .. }),
-                    Want::Any => true,
-                };
-                if !fits {
-                    continue;
-                }
-                // What the model's own checks say about it, so only what the document would accept is offered.
-                let wire = Input::wire(&source, &output);
-                let node_in_trial =
-                    trial.backend.flows.iter_mut().find(|f| f.id == flow_id).and_then(|f| f.nodes.iter_mut().find(|n| n.id == node_id));
-                if let Some(n) = node_in_trial {
-                    n.inputs.insert(input.to_owned(), wire.clone());
-                }
-                if backend_ok(&trial).is_err() {
-                    continue;
-                }
-                entries.push((format!("{} ({})", source_label(&source, &output), kind_phrase(&kind)), Some(wire)));
-            }
-        }
-        let count = entries.len();
-        entries.push((tr("Clear").to_owned(), None));
-        self.status = if count == 1 { format!("{count} {}", tr("output fits")) } else { format!("{count} {}", tr("outputs fit")) };
-        self.backend.blocks.dialog = Some(BlocksDialog::Wire(WireDialog {
-            flow: flow_id.to_owned(),
-            node: node_id.to_owned(),
-            input: input.to_owned(),
-            entries,
-            active: 0,
-            fresh: true,
-        }));
-    }
-
-    /// The two questions the view asks, while there is one: what fills a slot, and what block to place.
-    pub(crate) fn blocks_modal(&mut self, ctx: &Context) {
-        let Some(mut dialog) = self.backend.blocks.dialog.take() else { return };
-        let mut answer: Option<bool> = None;
-        let site = self.doc.site().clone();
-        egui::Modal::new(Id::unique("webcraft-blocks-dialog")).show(ctx, |ui| {
-            let title = match &dialog {
-                BlocksDialog::Wire(_) => tr("Fill the slot"),
-                BlocksDialog::Place(_) => tr("Place a block"),
-            };
-            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
-                node.set_role(Role::Dialog);
-                node.set_modal();
-                node.set_label(title);
-            });
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                answer = Some(false);
-            }
-            ui.heading(title);
-            ui.add_space(4.0);
-            match &mut dialog {
-                BlocksDialog::Wire(wire) => {
-                    ui.label(format!("{} {}", tr("Choose what goes into"), wire.input));
-                    let labels: Vec<String> = wire.entries.iter().map(|(label, _)| label.clone()).collect();
-                    for event in ListBox::new(tr("Fits here"), &labels, Some(wire.active)).request_focus(std::mem::take(&mut wire.fresh)).show(ui) {
-                        match event {
-                            ListEvent::Move(index) => wire.active = index,
-                            ListEvent::Activate(index) => {
-                                wire.active = index;
-                                answer = Some(true);
-                            }
-                            ListEvent::Delete(_) | ListEvent::Shift(..) => {}
-                        }
-                    }
-                }
-                BlocksDialog::Place(place) => {
-                    let entries = library();
-                    // Up and Down choose in the list while the keyboard is in the search field.
-                    let mut shift = 0i32;
-                    while ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
-                        shift += 1;
-                    }
-                    while ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
-                        shift -= 1;
-                    }
-                    ui.label(tr("Type to search the blocks. Arrow keys choose, Enter places the block."));
-                    let prompt = ui.label(tr("Search"));
-                    let field = ui.add(TextEdit::singleline(&mut place.text).desired_width(320.0)).labelled_by(prompt.id);
-                    if std::mem::take(&mut place.fresh) {
-                        field.request_focus();
-                    }
-                    if field.changed() {
-                        place.active = 0;
-                        place.error = None;
-                    }
-                    let wanted = place.text.trim().to_lowercase();
-                    let shown: Vec<&(usize, &'static str, String)> = entries
-                        .iter()
-                        .filter(|(_, group, label)| {
-                            wanted.is_empty() || label.to_lowercase().contains(&wanted) || group.to_lowercase().contains(&wanted)
-                        })
-                        .collect();
-                    let last = shown.len().saturating_sub(1) as i32;
-                    place.active = (place.active as i32 + shift).clamp(0, last) as usize;
-                    let rows: Vec<String> = shown.iter().map(|(_, group, label)| format!("{} ({})", label, group)).collect();
-                    if rows.is_empty() {
-                        ui.label(tr("No block matches."));
-                    }
-                    let mut enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    for event in ListBox::new(tr("Blocks to place"), &rows, Some(place.active)).show(ui) {
-                        match event {
-                            ListEvent::Move(index) => place.active = index,
-                            ListEvent::Activate(index) => {
-                                place.active = index;
-                                enter = true;
-                            }
-                            ListEvent::Delete(_) | ListEvent::Shift(..) => {}
-                        }
-                    }
-                    if let Some(error) = &place.error {
-                        ui.label(RichText::new(error.as_str()).color(ui.visuals().error_fg_color));
-                    }
-                    if enter && answer.is_none() {
-                        answer = Some(true);
-                    }
-                }
-            }
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let button = if matches!(dialog, BlocksDialog::Wire(_)) { tr("Fill") } else { tr("Place") };
-                if ui.button(button).clicked() {
-                    answer = Some(true);
-                }
-                if ui.button(tr("Cancel")).clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
-        match answer {
-            None => self.backend.blocks.dialog = Some(dialog),
-            Some(false) => {
-                self.backend.blocks.focus = true;
-                self.status = tr("Cancelled.").to_owned();
-            }
-            Some(true) => {
-                match &mut dialog {
-                    BlocksDialog::Wire(wire) => {
-                        self.backend.blocks.focus = true;
-                        let from = wire.entries.get(wire.active).and_then(|(_, input)| input.clone());
-                        let done =
-                            if from.is_some() { format!("{} {}", tr("Filled"), wire.input) } else { format!("{} {}", tr("Cleared"), wire.input) };
-                        let command = Command::WireInput { flow: wire.flow.clone(), node: wire.node.clone(), input: wire.input.clone(), from };
-                        self.backend_apply(command, done);
-                    }
-                    BlocksDialog::Place(place) => {
-                        let wanted = place.text.trim().to_lowercase();
-                        let entries = library();
-                        let shown: Vec<&(usize, &'static str, String)> = entries
-                            .iter()
-                            .filter(|(_, group, label)| {
-                                wanted.is_empty() || label.to_lowercase().contains(&wanted) || group.to_lowercase().contains(&wanted)
-                            })
-                            .collect();
-                        let Some((kind, _, _)) = shown.get(place.active) else {
-                            place.error = Some(tr("No block matches.").to_owned());
-                            place.fresh = true;
-                            self.status = tr("No block matches.").to_owned();
-                            self.backend.blocks.dialog = Some(dialog);
-                            return;
-                        };
-                        let id = suggest(&site, &Making::Node(place.flow.clone(), *kind));
-                        match node_of(&site, *kind, &id) {
-                            Ok(node) => {
-                                let done = format!("{} {id}", tr("Placed"));
-                                let command = Command::InsertNode { flow: place.flow.clone(), node, after: place.after.clone() };
-                                if self.backend_apply(command, done) {
-                                    self.backend.blocks.cursor = Some(Stop::Block(id));
-                                    self.backend.blocks.reveal = true;
-                                    self.backend.blocks.focus = true;
-                                } else {
-                                    // The refusal is in the status line; the keyboard goes back to the view where it was.
-                                    self.backend.blocks.focus = true;
-                                }
-                            }
-                            Err(why) => {
-                                self.status = format!("{} {why}", tr("Couldn't place it:"));
-                                self.backend.blocks.focus = true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The node library as the palette groups it (`docs/design.md` §19.2): each kind's index in [`node_labels`], its group and its
-/// name.
-fn library() -> Vec<(usize, &'static str, String)> {
-    let labels = node_labels();
-    let pick = |kind: usize, group: &'static str| (kind, group, labels.get(kind).copied().unwrap_or_default().to_owned());
-    vec![
-        pick(0, tr("Data")),
-        pick(1, tr("Data")),
-        pick(2, tr("Data")),
-        pick(3, tr("Data")),
-        pick(8, tr("Data")),
-        pick(6, tr("Logic")),
-        pick(7, tr("Logic")),
-        pick(4, tr("Respond")),
-        pick(5, tr("Notify")),
-    ]
 }

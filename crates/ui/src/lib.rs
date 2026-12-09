@@ -25,6 +25,7 @@ mod files;
 #[cfg(feature = "publish")]
 mod files_area;
 mod fits;
+mod flow_edit;
 mod handover;
 mod i18n;
 mod island;
@@ -32,6 +33,8 @@ mod layers;
 mod layout_dialog;
 mod listbox;
 mod measure;
+mod node_layout;
+mod nodes;
 mod notes;
 mod pages;
 mod picture;

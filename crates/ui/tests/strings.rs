@@ -529,6 +529,14 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{who} {}", "format template of tr(…) words, names and ids the person typed"),
     ("{word} {} {}", "format template of tr(…) words, names and ids the person typed"),
     ("{word} {} {collection}", "format template of tr(…) words, names and ids the person typed"),
+    // The node view (WC-13d2a).
+    ("{} {}, {}", "format template of a socket's or exit's name, a tr(…) word and what it is wired to or from"),
+    ("{} · {}", "format template of a tr(…) kind word, a dot and the node's id"),
+    ("{} {}%", "format template of a tr(…) word and a percentage"),
+    ("{} {flow_id}", "format template of a tr(…) word and the id of the flow"),
+    ("webcraft-nodes", "egui id"),
+    ("webcraft-nodes-heading", "egui id"),
+    ("webcraft-nodes-holder", "egui id"),
     // Identifiers.
     ("index", "the slug of the first page"),
     ("en", "a language tag"),

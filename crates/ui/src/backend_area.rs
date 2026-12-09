@@ -44,14 +44,30 @@ pub(crate) struct BackendState {
     dialog: Option<Dialog>,
     /// The block view in the middle column (WC-13d1a).
     pub(crate) blocks: crate::blocks::BlocksState,
+    /// The node view in the middle column (WC-13d2a).
+    pub(crate) nodes: crate::nodes::NodesState,
+    /// The view each flow was last shown in, for the session; a flow not here is shown in `idle_mode`.
+    modes: HashMap<String, Mode>,
+    /// The view chosen while no flow is picked, which a flow with no choice of its own is shown in.
+    idle_mode: Mode,
+    /// The question a view is asking: what fills a socket, where an exit goes, or which node to place.
+    pub(crate) flow_dialog: Option<crate::flow_edit::FlowDialog>,
     /// What each inspector text field that applies when it is left is showing, by field.
     pub(crate) texts: HashMap<Id, String>,
 }
 
 impl BackendState {
     pub(crate) fn dialog_open(&self) -> bool {
-        self.dialog.is_some() || self.blocks.dialog_open()
+        self.dialog.is_some() || self.flow_dialog.is_some()
     }
+}
+
+/// The two views of a flow (`docs/design.md` §19.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Mode {
+    #[default]
+    Blocks,
+    Nodes,
 }
 
 enum Dialog {
@@ -377,9 +393,60 @@ impl App {
         ui.columns(3, |columns| {
             let [list, blocks, inspector] = columns else { return };
             self.backend_list(list);
-            self.blocks_column(blocks);
+            self.middle_column(blocks);
             self.backend_inspector(inspector);
         });
+    }
+
+    /// The middle column: the "Blocks" and "Nodes" toggles (Ctrl+1 and Ctrl+2 too) and the view of the flow picked in the list.
+    fn middle_column(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let flow_id = match &self.backend.pick {
+            Some(Pick::Flow(f) | Pick::Node(f, _)) => Some(f.clone()),
+            _ => None,
+        };
+        let mode = flow_id.as_ref().and_then(|f| self.backend.modes.get(f)).copied().unwrap_or(self.backend.idle_mode);
+        let mut chosen: Option<Mode> = None;
+        // While a menu or a dialog uses the keys, these are not ours.
+        if self.lists_listening(&ctx) {
+            if ctx.input_mut(|i| crate::nodes::chord(i, Key::Num1)) {
+                chosen = Some(Mode::Blocks);
+                self.backend.blocks.give_focus();
+            }
+            if ctx.input_mut(|i| crate::nodes::chord(i, Key::Num2)) {
+                chosen = Some(Mode::Nodes);
+                self.backend.nodes.give_focus();
+            }
+        }
+        ui.horizontal(|ui| {
+            if ui.selectable_label(mode == Mode::Blocks, tr("Blocks")).clicked() {
+                chosen = Some(Mode::Blocks);
+            }
+            if ui.selectable_label(mode == Mode::Nodes, tr("Nodes")).clicked() {
+                chosen = Some(Mode::Nodes);
+            }
+        });
+        let mode = match chosen {
+            Some(to) if to != mode => {
+                match &flow_id {
+                    Some(f) => {
+                        self.backend.modes.insert(f.clone(), to);
+                    }
+                    None => self.backend.idle_mode = to,
+                }
+                self.status = if to == Mode::Blocks { tr("Showing the blocks.") } else { tr("Showing the nodes.") }.to_owned();
+                to
+            }
+            _ => mode,
+        };
+        let Some(flow_id) = flow_id else {
+            ui.label(tr("Pick a flow or a node of one in the list to see it."));
+            return;
+        };
+        match mode {
+            Mode::Blocks => self.blocks_view(ui, flow_id),
+            Mode::Nodes => self.nodes_view(ui, flow_id),
+        }
     }
 
     fn backend_list(&mut self, ui: &mut Ui) {
