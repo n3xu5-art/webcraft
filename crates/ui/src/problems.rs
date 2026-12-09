@@ -131,6 +131,9 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             tr("a form sends to the flow"),
             tr(", which a form doesn't start. Set its trigger to a form in Backend, or choose another flow, before publishing.")
         ),
+        Problem::SignOutNoProvider { .. } => {
+            format!("{title}: {}", tr("a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"))
+        }
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
             "{title}: {} {px} {}",
@@ -203,6 +206,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::FormNoAction { page, path }
         | Problem::FormNoSubmit { page, path }
         | Problem::FormFlow { page, path, .. }
+        | Problem::SignOutNoProvider { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),

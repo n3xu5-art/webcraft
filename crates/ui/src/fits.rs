@@ -62,6 +62,10 @@ impl Trial {
     /// children, else nowhere (the sentence of the first refusal). With nothing selected, at the
     /// end of the page.
     pub fn place(&mut self, element: &Element) -> Result<(Command, Where), String> {
+        // The model lets the button be made before the provider (publishing judges it), but Insert doesn't offer it without one.
+        if element.tag == webcraft_model::Tag::SignOut && self.doc.site().backend.auth.is_empty() {
+            return Err(tr("Add a way to sign in first").to_owned());
+        }
         // A field a person inserts is named so that no other field of the page has its name: a form sends fields by name.
         let element = &self.with_free_names(element);
         let add = |parent: ElementPath, index: usize| Command::Add { parent, index, element: element.clone() };

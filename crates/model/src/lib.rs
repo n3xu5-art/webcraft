@@ -30,7 +30,7 @@ mod video;
 
 pub use auth::{
     Access, GOOGLE_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider, ProviderKind,
-    RESERVED, auth_ok, issuer_ok,
+    RESERVED, SIGN_OUT_NO_PROVIDER, auth_ok, issuer_ok, sign_out_ok,
 };
 
 pub use backend::{
@@ -395,7 +395,7 @@ pub enum Tag {
     Submit,
     /// A button that signs the person out (WC-24d, `docs/design.md` §20.1): export writes it as a form that posts to
     /// `/_webcraft/auth/sign-out`, so it needs no script. It stands where a button does but not inside a form, holds text and
-    /// images, and only a site with a way to sign in may have one ([`crate::auth_ok`]).
+    /// images, and only a site with a way to sign in may publish one ([`crate::sign_out_ok`]).
     SignOut,
     /// Code WebCraft can't draw (a loop, a condition, a component with props), kept as the source
     /// text of a framework. It holds no children and no text: its `source` is all of it. It is

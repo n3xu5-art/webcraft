@@ -48,10 +48,15 @@ fn what_export_writes_reads_back_as_the_element() {
     assert_eq!(body.len(), 2, "{body:?}");
     assert_eq!(body[1].tag, Tag::SignOut);
     assert_eq!(body[1].text.as_deref(), Some("Sign out"));
-    // HTML names no provider, so the site read is given one, and the report says so.
-    assert_eq!(read_back.backend.auth.len(), 1);
-    assert!(report.items.iter().any(|i| i.what.contains("sign-out button") && i.why.contains("needs a way to sign in")), "{:?}", report.items);
+    // HTML names no provider, and none is invented: the report says the site needs one before it can be published.
+    assert!(read_back.backend.auth.is_empty());
+    assert!(
+        report.items.iter().any(|i| i.what.contains("sign-out button") && i.why.contains("add one under Backend, Sign-in")),
+        "{:?}",
+        report.items
+    );
     assert_eq!(backend_ok(&read_back), Ok(()));
+    assert!(webcraft_model::sign_out_ok(&read_back).is_err());
     assert_eq!(forms_ok(&read_back), Ok(()));
 }
 

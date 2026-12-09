@@ -153,6 +153,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::NoteLabelRepeated { .. }
         | Problem::NotLaidOut { .. }
         | Problem::FormFlow { .. }
+        | Problem::SignOutNoProvider { .. }
         | Problem::FileUnusable { .. } => (Caps::default(), None),
     }
 }

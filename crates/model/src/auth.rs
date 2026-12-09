@@ -7,7 +7,8 @@
 //! - at most [`MAX_ROLES`] roles, unique, named as other names are;
 //! - an [`Access`] that names a role names one that exists, and one other than `anyone` needs at least one provider;
 //! - a flow triggered by a schedule or a message is `anyone`: nobody is asking;
-//! - a sign-out button ([`Tag::SignOut`]) needs at least one provider;
+//! - a sign-out button ([`Tag::SignOut`]) needs at least one provider, but only to be published: [`sign_out_ok`], run by export,
+//!   judges that, so a button can be made before the provider;
 //! - no page slug, form action or request path starts with the reserved `_webcraft` (§20.1's paths).
 
 use std::collections::BTreeSet;
@@ -210,11 +211,27 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
                     format!("the action {action:?} is WebCraft's own: paths under /{RESERVED}/ are kept for sign-in"),
                 );
             }
-            if el.tag == Tag::SignOut && backend.auth.is_empty() {
-                return fail(
-                    format!("sign-out button {:?} on page {:?}", el.name, page.slug),
-                    "a sign-out button needs a way to sign in: add a provider first, or remove the button",
-                );
+            todo.extend(el.children.iter().rev());
+        }
+    }
+    Ok(())
+}
+
+/// The sentence for a sign-out button on a site with no provider, shared by the model's refusal, export's check and the editor.
+pub const SIGN_OUT_NO_PROVIDER: &str = "a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing";
+
+/// A site with a sign-out button has a provider to sign in with; the first button that has none is refused. Not part of
+/// [`backend_ok`], so the button and the provider can be made in either order (as [`crate::form_flows_ok`]): export runs this,
+/// and the editor reports it as a problem.
+pub fn sign_out_ok(site: &Site) -> Result<(), BackendError> {
+    if !site.backend.auth.is_empty() {
+        return Ok(());
+    }
+    for page in &site.pages {
+        let mut todo: Vec<&Element> = page.body.iter().rev().collect();
+        while let Some(el) = todo.pop() {
+            if el.tag == Tag::SignOut {
+                return fail(format!("sign-out button {:?} on page {:?}", el.name, page.slug), SIGN_OUT_NO_PROVIDER);
             }
             todo.extend(el.children.iter().rev());
         }

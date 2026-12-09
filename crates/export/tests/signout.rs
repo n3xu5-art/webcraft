@@ -79,6 +79,19 @@ fn the_html_is_a_form_with_the_button_inside_and_no_script() {
 fn a_site_without_a_provider_is_refused() {
     let why = export(&site(false)).expect_err("refused").to_string();
     assert!(why.contains("sign-out button"), "{why}");
+    assert!(why.contains("the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"), "{why}");
+}
+
+#[test]
+fn the_check_reports_a_sign_out_button_on_a_site_with_no_provider() {
+    let problems = check(&site(false));
+    let found: Vec<_> = problems.iter().filter(|p| matches!(p, webcraft_export::Problem::SignOutNoProvider { .. })).collect();
+    assert_eq!(found.len(), 2, "{problems:?}");
+    assert_eq!(
+        found[0].to_string(),
+        "page \"index\" has a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"
+    );
+    assert!(!check(&site(true)).iter().any(|p| matches!(p, webcraft_export::Problem::SignOutNoProvider { .. })));
 }
 
 #[test]

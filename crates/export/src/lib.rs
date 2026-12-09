@@ -213,6 +213,8 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::backend_ok(site).map_err(ExportError::Backend)?;
     // Every form posts to a flow that is there and takes a form. Edits allow the two out of step; a published site can't.
     webcraft_model::form_flows_ok(site).map_err(ExportError::Backend)?;
+    // A sign-out button needs a way to sign in, which a site may lack while it is edited.
+    webcraft_model::sign_out_ok(site).map_err(ExportError::Backend)?;
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);

@@ -1,7 +1,7 @@
 //! WC-24d: the `signOut` element in the editor's commands: adding it is refused on a site with no way to sign in, with the model's
 //! sentence and no undo step, and allowed once a provider is added.
 
-use webcraft_edit::{Command, Document, EditError};
+use webcraft_edit::{Command, Document};
 use webcraft_model::{Element, Page, Provider, ProviderKind, Site, Tag};
 
 fn plain() -> Document {
@@ -28,17 +28,11 @@ fn add_sign_out() -> Command {
 }
 
 #[test]
-fn it_is_refused_without_a_provider_and_allowed_with_one() {
+fn it_may_be_made_before_the_provider_and_the_provider_may_go_after_it() {
     let mut doc = plain();
-    let (revision, undoable) = (doc.revision(), doc.can_undo());
-    let err = doc.apply(add_sign_out()).expect_err("refused");
-    assert!(matches!(err, EditError::Backend(_)), "{err:?}");
-    assert!(err.to_string().contains("add a provider first, or remove the button"), "{err}");
-    assert_eq!((doc.revision(), doc.can_undo()), (revision, undoable), "no history was made");
+    doc.apply(add_sign_out()).expect("allowed: publishing judges it, not editing");
     let provider = Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in with n3xu5".into() };
     doc.apply(Command::AddProvider { provider }).expect("a provider");
-    doc.apply(add_sign_out()).expect("now allowed");
-    // The last provider can't go while the button needs one.
-    let err = doc.apply(Command::RemoveProvider { id: "n3xu5".into() }).expect_err("refused");
-    assert!(err.to_string().contains("sign-out button"), "{err}");
+    doc.apply(Command::RemoveProvider { id: "n3xu5".into() }).expect("allowed too");
+    assert!(webcraft_model::sign_out_ok(doc.site()).is_err());
 }

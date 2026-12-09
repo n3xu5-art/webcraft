@@ -5052,8 +5052,9 @@ area, the page settings and an agent's commands say a change one way. Where the 
 - `SignOut` is rated as the `button` catalogue entry (it is one button inside a form the export adds), so no new entry or rating run was needed.
   It can't stand inside a form (it is one), and Insert greys it out on a site with no provider.
 - The export report gains `sign_out_pages` (a page and how many buttons), as `private_pages` says what a static export can't keep private.
-- Import reads back only the exact form export writes. HTML names no provider, so a site read with a sign-out button is given n3xu5's, and the import report says so,
-  so what import returns still passes `backend_ok`.
+- Import reads back only the exact form export writes. HTML names no provider, and import adds none (config the person never chose): the import report says the site needs a way to
+  sign in before it can be published. `backend_ok` does not judge the button; `sign_out_ok` does, run by export (as `form_flows_ok` is),
+  and `Problem::SignOutNoProvider` reports it while editing.
 
 **Done when:** `just check` passes.
 

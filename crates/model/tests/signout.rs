@@ -41,11 +41,12 @@ fn a_site_with_a_provider_may_have_a_sign_out_button() {
 }
 
 #[test]
-fn a_site_with_no_way_to_sign_in_refuses_it_and_says_what_to_do() {
+fn a_site_with_no_way_to_sign_in_may_have_it_while_editing_and_publishing_says_what_to_do() {
     let site = site(vec![], main_with(vec![sign_out()]));
-    let why = backend_ok(&site).expect_err("refused").to_string();
+    assert_eq!(backend_ok(&site), Ok(()), "the button can be made before the provider");
+    let why = webcraft_model::sign_out_ok(&site).expect_err("refused").to_string();
     assert!(why.contains("sign-out button \"Sign out\" on page \"index\""), "{why}");
-    assert!(why.contains("add a provider first, or remove the button"), "{why}");
+    assert!(why.contains("the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"), "{why}");
 }
 
 #[test]
