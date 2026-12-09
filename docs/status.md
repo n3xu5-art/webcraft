@@ -28,6 +28,9 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   `refused` (requests refused before any node ran: too big, the wrong kind, or failing the trigger's fields) and `last_failure` (or
   null). A visitor's request judged wrong by a `Validate` node, or a `Get` for a row that isn't there, is a run but not a failure.
 - `storage`: `db_bytes` (the SQLite file and its log), `rows` (a count for each collection) and `outbox` (`waiting` files and the `limit`).
+- `auth`, only when the site has sign-in providers: for each provider id, `sign_ins` (people signed in with it), `refused` (sign-ins that
+  came back and were refused: an unknown, used or old state, a refused code, an ID token that failed a check) and `sessions` (sessions made
+  through it that haven't ended; counted with the rows). Counts only: no person, name or address, and nothing a provider sent.
 - `rate`: `limited`, the posts refused by the per-address limit.
 
 All counts are since the server started. The count of rows is asked of the database at most once a second, however often status is

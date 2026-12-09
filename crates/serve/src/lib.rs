@@ -16,8 +16,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod app;
+mod auth;
 mod files;
 mod flow;
+mod oidc;
+mod people;
 mod rate;
 mod status;
 mod store;
@@ -47,6 +50,14 @@ const STOP_WAIT: Duration = Duration::from_secs(5);
 
 /// Where log lines go.
 pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Where environment variables are read from (the client id and secret of each sign-in provider).
+pub type Env = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// The process's own environment.
+pub fn process_env() -> Env {
+    Arc::new(|name| std::env::var(name).ok())
+}
 
 /// A log that writes each line to standard error. A closed standard error is not an error.
 pub fn stderr_log() -> Log {
@@ -89,12 +100,33 @@ pub struct Options {
     pub status: Option<SocketAddr>,
     /// Allow the status address to be one that isn't this machine's. Anyone who can reach it can read it.
     pub status_public: bool,
+    /// The address providers send people back to after they sign in, like `https://example.org` (`--public-url`). Required when the
+    /// site has providers, unless `listen` is a loopback address, which then stands for itself. Must be https unless it is loopback.
+    pub public_url: Option<String>,
+    /// Where `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `_SECRET` are read from; the process's environment unless a test says otherwise.
+    pub env: Env,
+    /// For tests: `(from, to)` origins. A request to a provider at `from` is sent to `to`, and a provider's own addresses may then be
+    /// `http://`. The model refuses an `http://` issuer, so a provider on a loopback port is reached through an `https://` name this
+    /// way. Empty in the command line.
+    #[doc(hidden)]
+    pub provider_rewrite: Vec<(String, String)>,
 }
 
 impl Options {
     /// Listening on `listen`, keeping data in `data`, with the default limit and the log on standard error.
     pub fn new(listen: SocketAddr, data: impl Into<PathBuf>) -> Self {
-        Self { listen, data: data.into(), assets: None, rate: RateLimit::default(), log: stderr_log(), status: None, status_public: false }
+        Self {
+            listen,
+            data: data.into(),
+            assets: None,
+            rate: RateLimit::default(),
+            log: stderr_log(),
+            status: None,
+            status_public: false,
+            public_url: None,
+            env: process_env(),
+            provider_rewrite: Vec::new(),
+        }
     }
 }
 
@@ -163,12 +195,11 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             "the status address {addr} is not on this machine: use an address like 127.0.0.1:8081, or add --status-public if anyone who can reach it may read it"
         )));
     }
-    // WC-24a put sign-in in the site file; WC-24b makes `serve` enforce it. Until then a page or flow for signed-in people would be
-    // served to everyone, so a site that has any is refused.
-    if !site.backend.auth.is_empty() || site.pages.iter().any(|p| !p.access.is_anyone()) || site.backend.flows.iter().any(|f| !f.access.is_anyone()) {
-        return Err(ServeError::new(
-            "this site has pages or flows for signed-in people; webcraft-cli serve can't sign people in yet (WC-24b), so it won't serve them to everyone",
-        ));
+    // A page or a flow that isn't for anyone needs a way to sign in: the model's check says so, and it is checked again here, since
+    // serving it to everyone is the one mistake that can't be undone.
+    let signing_in = !site.backend.auth.is_empty();
+    if !signing_in && (site.pages.iter().any(|p| !p.access.is_anyone()) || site.backend.flows.iter().any(|f| !f.access.is_anyone())) {
+        return Err(ServeError::new("this site has pages or flows for signed-in people and no way to sign in: add a provider first"));
     }
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
@@ -178,15 +209,27 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         log(w);
     }
     std::fs::create_dir_all(&options.data).map_err(|e| ServeError::new(format!("{}: {e}", options.data.display())))?;
-    let db = match migration {
-        Some(sql) if !site.backend.collections.is_empty() => Some(Db::open(&options.data, &sql, &site.backend.collections).await?),
-        _ => None,
+    let db = if signing_in || !site.backend.collections.is_empty() {
+        let sql = migration.filter(|_| !site.backend.collections.is_empty());
+        Some(Db::open(&options.data, sql.as_deref(), &site.backend.collections, signing_in).await?)
+    } else {
+        None
     };
     let outbox = Outbox::open(options.data.join("outbox"))?;
-    let state = Arc::new(AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone())?);
     let listener =
         tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
     let addr = listener.local_addr().map_err(|e| ServeError::new(e.to_string()))?;
+    // Sign-in: the public address, every provider's variables, then each provider's discovery document and keys. Anything wrong stops
+    // the start, with a sentence.
+    let auth = if signing_in {
+        let (origin, secure) = auth::public_origin(options.public_url.as_deref(), addr)?;
+        Some(auth::setup(&site, origin, secure, options.env.clone(), options.provider_rewrite.clone()).await?)
+    } else {
+        None
+    };
+    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone())?;
+    app.auth = auth;
+    let state = Arc::new(app);
     if !addr.ip().is_loopback() {
         log("listening beyond this machine, and without TLS: put it behind something that has it");
     }

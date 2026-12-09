@@ -4910,7 +4910,7 @@ such page, that only `webcraft-cli serve` keeps it private.
 
 **Done when:** `just check` passes.
 
-### WC-24b: sign-in in `webcraft-cli serve` · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-09)
+### WC-24b: sign-in in `webcraft-cli serve` · Sonnet (every line outside tests reviewed by the strongest model) · **done**
 
 `docs/design.md` §20.1 (every point there is decided); builds on WC-24a (`crates/model/src/auth.rs`) and WC-13c (`crates/serve`). Removes
 WC-24a's refusal to start.
