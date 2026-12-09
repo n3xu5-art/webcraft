@@ -1711,7 +1711,7 @@ and never a login form for another provider's accounts.
   SameSite=Lax, path `/`. Only its SHA-256 is stored (`_webcraft_sessions`). A session ends after 30 days, or
   after 7 days unused, or when the person signs out. On loopback (`127.0.0.1`, `::1`) over plain HTTP the
   cookie is `webcraft-session` without Secure, so it works while designing. Any other plain-HTTP address
-  refuses to start with sign-in on.
+  refuses to start with sign-in on. A sign-in is bound to the browser that started it: a short-lived cookie whose hash is kept with the pending state, checked at the callback.
 - **Requests that change something** (any method but GET and HEAD) from a signed-in session must be
   same-origin. `Sec-Fetch-Site` is `same-origin` or `none`; when it is missing, `Origin` matches the site's
   public address (n3xu5-rs's `origin_ok` rule, RS-133). This sits on top of SameSite=Lax.

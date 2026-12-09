@@ -51,6 +51,7 @@ const SESSIONS: &str = "CREATE TABLE IF NOT EXISTS _webcraft_sessions (
 const SESSIONS_BY_PERSON: &str = "CREATE INDEX IF NOT EXISTS _webcraft_sessions_person ON _webcraft_sessions (person)";
 const PENDING: &str = "CREATE TABLE IF NOT EXISTS _webcraft_pending (
     state_hash TEXT PRIMARY KEY NOT NULL,
+    browser_hash TEXT NOT NULL,
     provider TEXT NOT NULL,
     nonce TEXT NOT NULL,
     verifier TEXT NOT NULL,
@@ -97,19 +98,32 @@ pub struct Pending {
     pub next: String,
 }
 
+/// A sign-in being started: the hashes of its state and of the browser's cookie, and what the callback will need.
+pub struct NewPending<'a> {
+    pub state_hash: &'a str,
+    pub browser_hash: &'a str,
+    pub provider: &'a str,
+    pub nonce: &'a str,
+    pub verifier: &'a str,
+    pub next: &'a str,
+}
+
 /// Keeps a started sign-in under the hash of its state, and drops what is past its ten minutes or past the 10,000th newest.
-pub async fn pending_add(db: &Db, state_hash: &str, provider: &str, nonce: &str, verifier: &str, next: &str, now: i64) -> Result<(), DbFault> {
+pub async fn pending_add(db: &Db, new: &NewPending<'_>, now: i64) -> Result<(), DbFault> {
     let mut tx = db.pool().begin().await.map_err(|e| fault(&e))?;
-    sqlx::query("INSERT INTO _webcraft_pending (state_hash, provider, nonce, verifier, next, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
-        .bind(state_hash)
-        .bind(provider)
-        .bind(nonce)
-        .bind(verifier)
-        .bind(next)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| fault(&e))?;
+    sqlx::query(
+        "INSERT INTO _webcraft_pending (state_hash, browser_hash, provider, nonce, verifier, next, created) VALUES (?1, ?7, ?2, ?3, ?4, ?5, ?6)",
+    )
+    .bind(new.state_hash)
+    .bind(new.provider)
+    .bind(new.nonce)
+    .bind(new.verifier)
+    .bind(new.next)
+    .bind(now)
+    .bind(new.browser_hash)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| fault(&e))?;
     sqlx::query("DELETE FROM _webcraft_pending WHERE created < ?1").bind(now - PENDING_SECONDS).execute(&mut *tx).await.map_err(|e| fault(&e))?;
     sqlx::query("DELETE FROM _webcraft_pending WHERE rowid <= (SELECT rowid FROM _webcraft_pending ORDER BY rowid DESC LIMIT 1 OFFSET ?1)")
         .bind(MAX_PENDING)
@@ -120,14 +134,16 @@ pub async fn pending_add(db: &Db, state_hash: &str, provider: &str, nonce: &str,
 }
 
 /// Takes the sign-in started with the state whose hash this is: the row is deleted by the same statement that reads it, so a state
-/// answers once. `None` when there is none, when it was started for another provider, or when it is past its ten minutes (it is
+/// answers once, and only to the browser whose cookie hashes to `browser_hash`. `None` when there is none, when it was started for another provider, or when it is past its ten minutes (it is
 /// gone in every case).
-pub async fn pending_take(db: &Db, state_hash: &str, provider: &str, now: i64) -> Result<Option<Pending>, DbFault> {
-    let row = sqlx::query("DELETE FROM _webcraft_pending WHERE state_hash = ?1 RETURNING provider, nonce, verifier, next, created")
-        .bind(state_hash)
-        .fetch_optional(db.pool())
-        .await
-        .map_err(|e| fault(&e))?;
+pub async fn pending_take(db: &Db, state_hash: &str, browser_hash: &str, provider: &str, now: i64) -> Result<Option<Pending>, DbFault> {
+    let row =
+        sqlx::query("DELETE FROM _webcraft_pending WHERE state_hash = ?1 AND browser_hash = ?2 RETURNING provider, nonce, verifier, next, created")
+            .bind(state_hash)
+            .bind(browser_hash)
+            .fetch_optional(db.pool())
+            .await
+            .map_err(|e| fault(&e))?;
     let Some(row) = row else { return Ok(None) };
     let get = |at: usize| row.try_get::<String, _>(at).map_err(|e| fault(&e));
     let created: i64 = row.try_get(4).map_err(|e| fault(&e))?;

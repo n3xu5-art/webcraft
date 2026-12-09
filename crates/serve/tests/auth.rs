@@ -482,6 +482,8 @@ fn person_id(sub: &str) -> String {
 
 /// What the server redirected the browser to at the provider.
 struct Started {
+    /// The `webcraft-signin=…` pair the browser was given, as a `Cookie` header value.
+    browser: String,
     address: String,
     query: HashMap<String, String>,
 }
@@ -497,18 +499,20 @@ async fn begin(s: &Server, provider: &str, next: &str) -> Started {
     assert_eq!(reply.status, 303, "{}", reply.text());
     let address = reply.location();
     assert!(address.starts_with("http://127.0.0.1:"), "{address}");
-    Started { query: query_of(&address), address }
+    let browser = reply.cookie().expect("the sign-in cookie");
+    Started { query: query_of(&address), address, browser }
 }
 
-async fn callback(s: &Server, provider: &str, code: &str, state: &str) -> Reply {
-    request(s.addr, "GET", &format!("/_webcraft/auth/callback/{provider}?code={}&state={}", encode(code), encode(state)), &[], b"").await
+async fn callback(s: &Server, provider: &str, code: &str, state: &str, browser: Option<&str>) -> Reply {
+    let headers: Vec<(&str, &str)> = browser.map(|b| ("Cookie", b)).into_iter().collect();
+    request(s.addr, "GET", &format!("/_webcraft/auth/callback/{provider}?code={}&state={}", encode(code), encode(state)), &headers, b"").await
 }
 
 /// The whole sign-in, from the server's start link to its callback, as a browser would make it.
 async fn sign_in(s: &Server, idp: &Idp, provider: &str, next: &str, scenario: Scenario) -> Reply {
     let started = begin(s, provider, next).await;
     let code = idp.issue(&started.query, scenario);
-    callback(s, provider, &code, &started.state()).await
+    callback(s, provider, &code, &started.state(), Some(&started.browser)).await
 }
 
 fn same_origin(cookie: &str) -> Vec<(&str, &str)> {
@@ -566,11 +570,11 @@ async fn a_person_signs_in_uses_the_site_and_signs_out() {
 
     // The callback: the cookie is set and the person is sent on.
     let code = idp.issue(&started.query, Scenario::default());
-    let back = callback(&s, "alpha", &code, &started.state()).await;
+    let back = callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await;
     assert_eq!(back.status, 303, "{}", back.text());
     assert_eq!(back.location(), "/members.html");
     let set = back.all("set-cookie");
-    assert_eq!(set.len(), 1);
+    assert_eq!(set.len(), 2, "the session, and the sign-in cookie cleared");
     assert!(set[0].starts_with("webcraft-session="), "{}", set[0]);
     for attr in ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=2592000"] {
         assert!(set[0].contains(attr), "{}", set[0]);
@@ -680,7 +684,7 @@ async fn a_sign_in_that_fails_a_check_is_refused_in_words_and_signs_no_one_in() 
     for (what, scenario) in cases {
         let started = begin(&s, "alpha", "/").await;
         let code = idp.issue(&started.query, scenario);
-        let reply = callback(&s, "alpha", &code, &started.state()).await;
+        let reply = callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await;
         assert_eq!(reply.status, 400, "{what}: {}", reply.text());
         assert!(reply.all("set-cookie").is_empty(), "{what}: no cookie");
         let text = reply.text();
@@ -693,36 +697,43 @@ async fn a_sign_in_that_fails_a_check_is_refused_in_words_and_signs_no_one_in() 
 
     // A state nobody started; the provider is never asked.
     let hits = idp.token_hits.load(Ordering::Relaxed);
-    assert_eq!(callback(&s, "alpha", "some-code", &b64(&[7u8; 32])).await.status, 400);
+    assert_eq!(callback(&s, "alpha", "some-code", &b64(&[7u8; 32]), Some(&format!("webcraft-signin={}", b64(&[3u8; 32])))).await.status, 400);
     refused += 1;
     // A state that isn't the right shape.
-    assert_eq!(callback(&s, "alpha", "some-code", "short").await.status, 400);
+    assert_eq!(callback(&s, "alpha", "some-code", "short", None).await.status, 400);
     refused += 1;
     assert_eq!(idp.token_hits.load(Ordering::Relaxed), hits, "an unknown state never reaches the token endpoint");
 
     // A state is good once: the same link again is refused, and so is the state of another provider's sign-in.
     let started = begin(&s, "alpha", "/").await;
     let code = idp.issue(&started.query, Scenario::default());
-    assert_eq!(callback(&s, "alpha", &code, &started.state()).await.status, 303);
-    let again = callback(&s, "alpha", &code, &started.state()).await;
+    assert_eq!(callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await.status, 303);
+    let again = callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await;
     assert_eq!(again.status, 400);
     assert!(again.all("set-cookie").is_empty());
     refused += 1;
     let started = begin(&s, "alpha", "/").await;
     let code = idp.issue(&started.query, Scenario::default());
-    assert_eq!(callback(&s, "bravo", &code, &started.state()).await.status, 400, "alpha's state isn't bravo's");
-    assert_eq!(callback(&s, "alpha", &code, &started.state()).await.status, 400, "and it is spent by the try");
+    assert_eq!(callback(&s, "bravo", &code, &started.state(), Some(&started.browser)).await.status, 400, "alpha's state isn't bravo's");
+    assert_eq!(callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await.status, 400, "and it is spent by the try");
     refused += 1;
 
     // A provider that says no; and a state past its ten minutes.
     let started = begin(&s, "alpha", "/").await;
-    let denied = request(s.addr, "GET", &format!("/_webcraft/auth/callback/alpha?error=access_denied&state={}", started.state()), &[], b"").await;
+    let denied = request(
+        s.addr,
+        "GET",
+        &format!("/_webcraft/auth/callback/alpha?error=access_denied&state={}", started.state()),
+        &[("Cookie", &started.browser)],
+        b"",
+    )
+    .await;
     assert_eq!(denied.status, 400);
     refused += 1;
     let started = begin(&s, "alpha", "/").await;
     sql(&s.data, "UPDATE _webcraft_pending SET created = created - 700").await;
     let code = idp.issue(&started.query, Scenario::default());
-    assert_eq!(callback(&s, "alpha", &code, &started.state()).await.status, 400);
+    assert_eq!(callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await.status, 400);
     refused += 1;
 
     // alpha counted what it refused, and bravo the one state that wasn't its own.
@@ -875,7 +886,7 @@ async fn started_sign_ins_are_kept_for_ten_minutes_and_at_most_ten_thousand() {
     let pool = open_pool(&s.data).await;
     let mut tx = pool.begin().await.expect("begins");
     for i in 0..10_005 {
-        sqlx::query("INSERT INTO _webcraft_pending (state_hash, provider, nonce, verifier, next, created) VALUES (?1, 'alpha', 'n', 'v', '/', strftime('%s','now'))")
+        sqlx::query("INSERT INTO _webcraft_pending (state_hash, browser_hash, provider, nonce, verifier, next, created) VALUES (?1, 'b', 'alpha', 'n', 'v', '/', strftime('%s','now'))")
             .bind(format!("row-{i}"))
             .execute(&mut *tx)
             .await
@@ -901,7 +912,7 @@ async fn the_cookie_is_host_prefixed_and_secure_behind_an_https_public_address()
     let started = begin(&s, "alpha", "/").await;
     assert_eq!(started.query.get("redirect_uri").map(String::as_str), Some("https://site.example.org/_webcraft/auth/callback/alpha"));
     let code = idp.issue(&started.query, Scenario::default());
-    let back = callback(&s, "alpha", &code, &started.state()).await;
+    let back = callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await;
     assert_eq!(back.status, 303, "{}", back.text());
     let set = back.all("set-cookie");
     assert!(set[0].starts_with("__Host-webcraft-session="), "{}", set[0]);
@@ -998,5 +1009,53 @@ async fn the_sign_in_paths_answer_only_what_they_should() {
     // Every answer carries the page policy.
     let page = request(s.addr, "GET", "/_webcraft/auth/sign-in", &[], b"").await;
     assert!(page.header("content-security-policy").is_some_and(|c| c.contains("script-src 'self'")));
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_sign_in_belongs_to_the_browser_that_started_it() {
+    let idp = Idp::start().await;
+    let s = launch("bound", &idp).await;
+    // Start sets the cookie: HttpOnly, Lax, ten minutes, no Secure on loopback; only its hash is stored.
+    let reply = request(s.addr, "GET", "/_webcraft/auth/start/alpha", &[], b"").await;
+    let set = reply.all("set-cookie");
+    assert_eq!(set.len(), 1);
+    assert!(set[0].starts_with("webcraft-signin="), "{}", set[0]);
+    for attr in ["Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=600"] {
+        assert!(set[0].contains(attr), "{}", set[0]);
+    }
+    assert!(!set[0].contains("Secure"), "{}", set[0]);
+    let value = set[0].split(';').next().and_then(|p| p.split_once('=')).map(|(_, v)| v.to_owned()).expect("a value");
+    assert_eq!(value.len(), 43);
+    let pool = open_pool(&s.data).await;
+    let kept: i64 = sqlx::query("SELECT COUNT(*) FROM _webcraft_pending WHERE browser_hash = ?1")
+        .bind(b64(&Sha256::digest(value.as_bytes())))
+        .fetch_one(&pool)
+        .await
+        .expect("runs")
+        .get(0);
+    pool.close().await;
+    assert_eq!(kept, 1);
+    // The attacker's link, opened in a browser without the cookie, or with another sign-in cookie, is refused and no one is signed in.
+    let started = Started { query: query_of(&reply.location()), address: reply.location(), browser: reply.cookie().expect("a cookie") };
+    let code = idp.issue(&started.query, Scenario::default());
+    let none = callback(&s, "alpha", &code, &started.state(), None).await;
+    assert_eq!(none.status, 400);
+    assert!(none.text().contains("another browser"), "{}", none.text());
+    let other = format!("webcraft-signin={}", b64(&[9u8; 32]));
+    let wrong = callback(&s, "alpha", &code, &started.state(), Some(&other)).await;
+    assert_eq!(wrong.status, 400);
+    assert!(wrong.all("set-cookie").is_empty());
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_sessions").await, 0);
+    // The right browser still finishes it (the wrong tries didn't spend the state), and the sign-in cookie is cleared.
+    let ok = callback(&s, "alpha", &code, &started.state(), Some(&started.browser)).await;
+    assert_eq!(ok.status, 303, "{}", ok.text());
+    assert!(ok.all("set-cookie").iter().any(|c| c.starts_with("webcraft-signin=;") && c.contains("Max-Age=0")), "{:?}", ok.all("set-cookie"));
+    // Behind https it is host-prefixed and Secure.
+    s.running.stop().await;
+    let s = launch_with(members(), "bound-https", &idp, |o| o.public_url = Some("https://site.example.org".to_owned())).await;
+    let reply = request(s.addr, "GET", "/_webcraft/auth/start/alpha", &[], b"").await;
+    let set = reply.all("set-cookie");
+    assert!(set[0].starts_with("__Host-webcraft-signin=") && set[0].contains("Secure"), "{}", set[0]);
     s.running.stop().await;
 }

@@ -41,6 +41,11 @@ pub const PREFIX: &str = "/_webcraft/auth/";
 const COOKIE_SECURE: &str = "__Host-webcraft-session";
 /// The cookie on a loopback address over plain http, which is for designing.
 const COOKIE_LOOPBACK: &str = "webcraft-session";
+/// The cookie that ties a started sign-in to the browser that started it, on https and on loopback.
+const SIGNIN_SECURE: &str = "__Host-webcraft-signin";
+const SIGNIN_LOOPBACK: &str = "webcraft-signin";
+/// How long that cookie lives, in seconds (the pending state's ten minutes).
+const SIGNIN_SECONDS: u64 = 600;
 /// The length of a session id, a state, and a PKCE verifier as base64url of 32 bytes.
 const TOKEN_CHARS: usize = 43;
 /// The longest `next` taken.
@@ -55,6 +60,7 @@ pub struct Auth {
     origin: String,
     secure: bool,
     cookie: &'static str,
+    signin_cookie: &'static str,
 }
 
 /// What the public address is and whether the cookie is Secure, from `--public-url` or from the address listened on.
@@ -107,7 +113,13 @@ pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite:
             .map_err(|_| ServeError::new("finding a sign-in provider failed"))??;
         providers.push(Arc::new(found));
     }
-    Ok(Auth { oidc: Oidc { providers, http }, origin, secure, cookie: if secure { COOKIE_SECURE } else { COOKIE_LOOPBACK } })
+    Ok(Auth {
+        oidc: Oidc { providers, http },
+        origin,
+        secure,
+        cookie: if secure { COOKIE_SECURE } else { COOKIE_LOOPBACK },
+        signin_cookie: if secure { SIGNIN_SECURE } else { SIGNIN_LOOPBACK },
+    })
 }
 
 /// `next` as a path on this site, or `/`. It must start with `/` and not `//`, have no backslash, and nothing a browser strips or
@@ -168,11 +180,15 @@ pub enum Gate {
 
 impl Auth {
     fn token(&self, headers: &HeaderMap) -> Option<String> {
+        self.cookie_named(headers, self.cookie)
+    }
+
+    fn cookie_named(&self, headers: &HeaderMap, wanted: &str) -> Option<String> {
         for value in headers.get_all(header::COOKIE) {
             let Ok(text) = value.to_str() else { continue };
             for part in text.split(';') {
                 if let Some((name, value)) = part.trim().split_once('=')
-                    && name == self.cookie
+                    && name == wanted
                     && token_ok(value)
                 {
                     return Some(value.to_owned());
@@ -221,9 +237,9 @@ impl Auth {
         }
     }
 
-    fn cookie_value(&self, value: &str, max_age: u64) -> HeaderValue {
+    fn cookie_value(&self, name: &str, value: &str, max_age: u64) -> HeaderValue {
         let secure = if self.secure { "; Secure" } else { "" };
-        HeaderValue::try_from(format!("{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}", self.cookie))
+        HeaderValue::try_from(format!("{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"))
             .unwrap_or_else(|_| HeaderValue::from_static(""))
     }
 
@@ -269,7 +285,7 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: SocketAddr, req: Requ
     match (name, id) {
         ("sign-in", "") if reads => sign_in_page(st, auth, param("next")),
         ("start", id) if method == Method::GET => start(st, auth, id, peer, param("next")).await,
-        ("callback", id) if method == Method::GET => callback(st, auth, id, peer, &query).await,
+        ("callback", id) if method == Method::GET => callback(st, auth, id, peer, &query, req.headers()).await,
         ("sign-out", "") if method == Method::POST => sign_out(st, auth, peer, req.headers()).await,
         ("sign-in", "") | ("start", _) | ("callback", _) | ("sign-out", "") => {
             let mut r = plain(StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", "This address doesn't take that kind of request.");
@@ -306,16 +322,35 @@ async fn start(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, next
     if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
         return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
     }
-    let (Some(db), Ok(state), Ok(nonce), Ok(verifier)) = (st.db.as_ref(), random_token(), random_token(), random_token()) else {
+    let (Some(db), Ok(state), Ok(nonce), Ok(verifier), Ok(browser)) =
+        (st.db.as_ref(), random_token(), random_token(), random_token(), random_token())
+    else {
         st.log("sign-in: it couldn't be started");
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
     };
     let next = safe_next(next);
-    if people::pending_add(db, &people::hash_token(&state), &provider.id, &nonce, &verifier, &next, Utc::now().timestamp()).await.is_err() {
+    if people::pending_add(
+        db,
+        &people::NewPending {
+            state_hash: &people::hash_token(&state),
+            browser_hash: &people::hash_token(&browser),
+            provider: &provider.id,
+            nonce: &nonce,
+            verifier: &verifier,
+            next: &next,
+        },
+        Utc::now().timestamp(),
+    )
+    .await
+    .is_err()
+    {
         st.log("sign-in: the database couldn't keep a started sign-in");
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
     }
-    redirect(provider.authorize_url(&state, &nonce, &verifier).as_str())
+    // The sign-in belongs to this browser: only a callback that brings this cookie back can finish it.
+    let mut r = redirect(provider.authorize_url(&state, &nonce, &verifier).as_str());
+    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(auth.signin_cookie, &browser, SIGNIN_SECONDS));
+    r
 }
 
 /// A callback that can't be finished: counted for the provider, logged as a word, and answered in words.
@@ -325,7 +360,7 @@ fn refuse(st: &AppState, provider: &Provider, status: StatusCode, word: &str, wh
     plain(status, "That sign-in wasn't completed", why)
 }
 
-async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, query: &[(String, String)]) -> Response {
+async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, query: &[(String, String)], headers: &HeaderMap) -> Response {
     let Some(provider) = auth.oidc.provider(id).cloned() else {
         return plain(StatusCode::NOT_FOUND, "Not found", "There is no such way to sign in here.");
     };
@@ -343,9 +378,18 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, q
             &format!("This isn't a sign-in this site started. {again}"),
         );
     };
+    let Some(browser) = auth.cookie_named(headers, auth.signin_cookie) else {
+        return refuse(
+            st,
+            &provider,
+            StatusCode::BAD_REQUEST,
+            "the sign-in was not started in this browser",
+            &format!("This sign-in was started in another browser. {again}"),
+        );
+    };
     let now = Utc::now().timestamp();
     // The state is taken before anything else is looked at, so a link that goes wrong is spent.
-    let pending = match people::pending_take(db, &people::hash_token(state), &provider.id, now).await {
+    let pending = match people::pending_take(db, &people::hash_token(state), &people::hash_token(&browser), &provider.id, now).await {
         Ok(Some(p)) => p,
         Ok(None) => {
             return refuse(
@@ -353,7 +397,7 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, q
                 &provider,
                 StatusCode::BAD_REQUEST,
                 "the state was unknown, used, or too old",
-                &format!("This sign-in has expired or was already used. {again}"),
+                &format!("This sign-in has expired, was already used, or was started in another browser. {again}"),
             );
         }
         Err(_) => {
@@ -403,7 +447,8 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, q
     }
     provider.sign_ins.fetch_add(1, Ordering::Relaxed);
     let mut r = redirect(&safe_next(Some(&pending.next)));
-    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(&session, people::SESSION_SECONDS.unsigned_abs()));
+    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(auth.cookie, &session, people::SESSION_SECONDS.unsigned_abs()));
+    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(auth.signin_cookie, "", 0));
     r
 }
 
@@ -421,7 +466,7 @@ async fn sign_out(st: &Arc<AppState>, auth: &Auth, peer: SocketAddr, headers: &H
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing out isn't available just now. Please try again in a moment.");
     }
     let mut r = redirect("/");
-    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value("", 0));
+    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(auth.cookie, "", 0));
     r
 }
 
