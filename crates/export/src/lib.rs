@@ -93,6 +93,8 @@ pub enum ExportError {
     /// The site breaks a rule of its profile (WC-25a, `docs/design.md` §21): the first thing in document order. While editing, each
     /// is a [`Problem::Profile`]; export and `serve` refuse the site.
     Profile(webcraft_model::Finding),
+    /// The stylesheet island breaks its rule (`style_island_ok`); holds the sentence.
+    Style(String),
 }
 
 impl std::fmt::Display for ExportError {
@@ -116,6 +118,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::Profile(finding) => write!(f, "the site's profile doesn't allow this: {finding}"),
+            ExportError::Style(why) => write!(f, "{why}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -206,6 +209,7 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::content_ok(site).map_err(ExportError::Content)?;
     // Island and page-code source is only ever copied; the rules for it are the model's too.
     webcraft_model::code_ok(site).map_err(ExportError::Code)?;
+    webcraft_model::style_island_ok(site).map_err(ExportError::Style)?;
     // Fonts, text properties and the light/dark switch: the model's rule, so every value written is
     // one CSS reads as meant and every font named exists.
     webcraft_model::type_ok(site).map_err(ExportError::Type)?;
@@ -269,6 +273,7 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
         parts,
         layout,
         stylesheet,
+        style_island: site.style_island.clone().filter(|text| !text.is_empty()).unwrap_or_default(),
         css_map,
         rules,
         theming,
@@ -973,6 +978,18 @@ impl Css {
                 for (class, lines) in self.at_lines.get(&bp.id).map_or(&[][..], Vec::as_slice) {
                     rules.entry(class.clone()).or_default().push(shifted(*lines, before));
                 }
+            }
+        }
+        // After the last min-width block, so a kept rule wins an equal-specificity tie, and so no
+        // line already recorded in `rules` moves. The text is appended as it is, so a later import
+        // keeps the same bytes and a second export writes the same sheet.
+        if let Some(island) = site.style_island.as_deref().filter(|text| !text.is_empty()) {
+            if !s.ends_with('\n') {
+                s.push('\n');
+            }
+            s.push_str(island);
+            if !s.ends_with('\n') {
+                s.push('\n');
             }
         }
         let tokens = used.iter().map(|t| ir::TokenIr { id: t.id.clone(), light: t.light.hex(), dark: t.dark.as_ref().map(|d| d.hex()) }).collect();

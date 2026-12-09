@@ -856,6 +856,15 @@ pub fn restyle(ir: &SiteIr) -> Result<(SiteIr, Vec<Unmapped>), ExportError> {
         restyle_node(&mut part.node, &done, "", &mut reported, &mut unmapped);
     }
     out.stylesheet = input_css(ir);
+    if !ir.style_island.is_empty() {
+        if !out.stylesheet.ends_with('\n') {
+            out.stylesheet.push('\n');
+        }
+        out.stylesheet.push_str(&ir.style_island);
+        if !out.stylesheet.ends_with('\n') {
+            out.stylesheet.push('\n');
+        }
+    }
     out.styles = Styles::Tailwind;
     Ok((out, unmapped))
 }

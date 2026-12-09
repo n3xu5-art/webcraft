@@ -49,6 +49,12 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     for kept in &report.kept_code {
         let _ = writeln!(stderr, "warning: {kept}");
     }
+    if report.tailwind_style {
+        let _ = writeln!(
+            stderr,
+            "warning: stylesheet code is written at the end of the Tailwind input; its class names are the source's, so they won't match the utility classes"
+        );
+    }
     for question in &report.left_out {
         let _ = writeln!(stderr, "warning: {question}");
     }
