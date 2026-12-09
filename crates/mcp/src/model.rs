@@ -652,7 +652,7 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                 typed("google", json!({}), &[], "Sign in with Google. Takes no issuer."),
                 typed("github", json!({}), &[], "Sign in with GitHub, by OAuth 2. Takes no issuer."),
                 typed(
-                    "oidc",
+                    "openId",
                     json!({"issuer": json!({"type": "string", "pattern": "^https://[^@?#\\s\\\\]+$", "maxLength": webcraft_model::MAX_ISSUER_CHARS, "description": "The provider's address: https:// and a host, no user info, query or fragment."})}),
                     &["issuer"],
                     "Any OpenID Connect provider.",

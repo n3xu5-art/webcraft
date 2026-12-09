@@ -1379,8 +1379,10 @@ pub fn unknown_kind(site: &serde_json::Value, version: u64) -> Option<String> {
                         if !list.contains(&word) {
                             return Some(said(what, word));
                         }
-                        if provider && word != "oidc" && child.as_object().is_some_and(|o| o.len() > 1) {
-                            return Some(format!("the provider kind {word:?} takes no issuer or other setting: only an oidc provider has an issuer"));
+                        if provider && word != "openId" && child.as_object().is_some_and(|o| o.len() > 1) {
+                            return Some(format!(
+                                "the provider kind {word:?} takes no issuer or other setting: only an openId provider has an issuer"
+                            ));
                         }
                     }
                     todo.push(child);

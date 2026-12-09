@@ -2011,7 +2011,7 @@
               "type": "string"
             },
             "type": {
-              "const": "oidc"
+              "const": "openId"
             }
           },
           "required": [

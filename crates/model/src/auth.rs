@@ -2,7 +2,7 @@
 //! and **who may ask** ([`Access`]) of a page or a flow. The site file names providers and never credentials; `serve` (WC-24b)
 //! reads those from its environment. What the types can't say is judged here ([`auth_ok`], run by [`crate::backend_ok`]):
 //!
-//! - at most [`MAX_PROVIDERS`] providers, with unique ids, a label of 1 to [`MAX_LABEL_CHARS`] characters, and, for an `oidc`
+//! - at most [`MAX_PROVIDERS`] providers, with unique ids, a label of 1 to [`MAX_LABEL_CHARS`] characters, and, for an `openId`
 //!   provider, an `https://` issuer with a host and no query, fragment or user info (at most [`MAX_ISSUER_CHARS`] characters);
 //! - at most [`MAX_ROLES`] roles, unique, named as other names are;
 //! - an [`Access`] that names a role names one that exists, and one other than `anyone` needs at least one provider;
@@ -22,14 +22,14 @@ pub const MAX_PROVIDERS: usize = 8;
 pub const MAX_ROLES: usize = 32;
 /// The longest a provider's label is, in characters.
 pub const MAX_LABEL_CHARS: usize = 80;
-/// The longest an `oidc` issuer is, in characters.
+/// The longest an `openId` issuer is, in characters.
 pub const MAX_ISSUER_CHARS: usize = 512;
 /// n3xu5's issuer: its sign-in is OpenID Connect, found at this address. The one place it is written.
 pub const N3XU5_ISSUER: &str = "https://sso.n3xu5.art";
 /// Google's issuer.
 pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
 /// The provider kinds this release knows, as the file writes them.
-pub const PROVIDER_KINDS: [&str; 4] = ["n3xu5", "google", "github", "oidc"];
+pub const PROVIDER_KINDS: [&str; 4] = ["n3xu5", "google", "github", "openId"];
 /// What no page slug, form action or request path may start with: WebCraft's own paths are under `/_webcraft/`.
 pub const RESERVED: &str = "_webcraft";
 
@@ -46,13 +46,13 @@ pub struct Provider {
 
 impl Provider {
     /// The issuer whose `/.well-known/openid-configuration` describes the provider, when it has one: n3xu5's, Google's, or the
-    /// `oidc` provider's own. GitHub has no OpenID Connect for people.
+    /// `openId` provider's own. GitHub has no OpenID Connect for people.
     pub fn issuer(&self) -> Option<&str> {
         match &self.kind {
             ProviderKind::N3xu5 => Some(N3XU5_ISSUER),
             ProviderKind::Google => Some(GOOGLE_ISSUER),
             ProviderKind::Github => None,
-            ProviderKind::Oidc { issuer } => Some(issuer),
+            ProviderKind::OpenId { issuer } => Some(issuer),
         }
     }
 }
@@ -66,7 +66,7 @@ pub enum ProviderKind {
     Google,
     Github,
     /// Any OpenID Connect provider, found at `issuer` (an `https://` address).
-    Oidc {
+    OpenId {
         issuer: String,
     },
 }
@@ -91,7 +91,7 @@ impl Access {
     }
 }
 
-/// Whether `issuer` can be an `oidc` provider's issuer, or why not (a sentence): an `https://` address with a host, and no query,
+/// Whether `issuer` can be an `openId` provider's issuer, or why not (a sentence): an `https://` address with a host, and no query,
 /// fragment or user info.
 pub fn issuer_ok(issuer: &str) -> Result<(), String> {
     let bad = |why: &str| Err(format!("the issuer {issuer:?} {why}"));
@@ -167,7 +167,7 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
         if chars == 0 || chars > MAX_LABEL_CHARS || p.label.chars().any(char::is_control) || p.label.trim().is_empty() {
             return fail(place, format!("a provider's label is one line of plain text, 1 to {MAX_LABEL_CHARS} characters"));
         }
-        if let ProviderKind::Oidc { issuer } = &p.kind {
+        if let ProviderKind::OpenId { issuer } = &p.kind {
             issuer_ok(issuer).or_else(|why| fail(place, why))?;
         }
     }

@@ -54,12 +54,12 @@ fn each_provider_is_a_security_scheme() {
 }
 
 #[test]
-fn google_and_an_oidc_provider_are_discovered_from_their_issuer() {
+fn google_and_an_open_id_provider_are_discovered_from_their_issuer() {
     let mut site = example();
     let label = |s: &str| format!("Sign in with {s}");
     site.backend.auth = vec![
         Provider { id: "google".into(), kind: ProviderKind::Google, label: label("Google") },
-        Provider { id: "work".into(), kind: ProviderKind::Oidc { issuer: "https://id.example.org/realms/main/".into() }, label: label("work") },
+        Provider { id: "work".into(), kind: ProviderKind::OpenId { issuer: "https://id.example.org/realms/main/".into() }, label: label("work") },
     ];
     let schemes = &openapi(&site)["components"]["securitySchemes"];
     assert_eq!(schemes["google"]["openIdConnectUrl"], "https://accounts.google.com/.well-known/openid-configuration");

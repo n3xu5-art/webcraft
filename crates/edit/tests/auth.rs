@@ -45,12 +45,12 @@ fn refused(doc: &mut Document, command: Command, says: &str) {
 #[test]
 fn a_provider_is_added_set_and_removed() {
     let mut doc = members();
-    let corp = provider("corp", ProviderKind::Oidc { issuer: "https://id.example.org".into() });
+    let corp = provider("corp", ProviderKind::OpenId { issuer: "https://id.example.org".into() });
     done(&mut doc, Command::AddProvider { provider: corp.clone() });
     done(&mut doc, Command::AddProvider { provider: provider("google", ProviderKind::Google) });
     refused(&mut doc, Command::AddProvider { provider: provider("github", ProviderKind::Google) }, "two providers are called \"github\"");
     refused(&mut doc, Command::AddProvider { provider: provider("Bad Id", ProviderKind::Google) }, "provider id");
-    let bad_issuer = provider("plain", ProviderKind::Oidc { issuer: "http://id.example.org".into() });
+    let bad_issuer = provider("plain", ProviderKind::OpenId { issuer: "http://id.example.org".into() });
     refused(&mut doc, Command::AddProvider { provider: bad_issuer }, "https://");
     let mut no_label = provider("quiet", ProviderKind::Google);
     no_label.label = String::new();
@@ -62,7 +62,7 @@ fn a_provider_is_added_set_and_removed() {
     refused(&mut doc, Command::SetProvider { provider: provider("ghost", ProviderKind::Google) }, "there is no provider \"ghost\"");
     refused(
         &mut doc,
-        Command::SetProvider { provider: provider("corp", ProviderKind::Oidc { issuer: "https://id.example.org?x".into() }) },
+        Command::SetProvider { provider: provider("corp", ProviderKind::OpenId { issuer: "https://id.example.org?x".into() }) },
         "query or a fragment",
     );
     done(&mut doc, Command::RemoveProvider { id: "corp".into() });
@@ -212,8 +212,8 @@ fn under_a_handover_sign_in_is_the_designers_alone() {
 fn every_sign_in_command_writes_json_and_reads_back_as_itself() {
     let all = vec![
         (
-            Command::AddProvider { provider: provider("corp", ProviderKind::Oidc { issuer: "https://id.example.org".into() }) },
-            json!({"command": "addProvider", "provider": {"id": "corp", "kind": {"type": "oidc", "issuer": "https://id.example.org"}, "label": "Sign in with corp"}}),
+            Command::AddProvider { provider: provider("corp", ProviderKind::OpenId { issuer: "https://id.example.org".into() }) },
+            json!({"command": "addProvider", "provider": {"id": "corp", "kind": {"type": "openId", "issuer": "https://id.example.org"}, "label": "Sign in with corp"}}),
         ),
         (Command::RemoveProvider { id: "corp".into() }, json!({"command": "removeProvider", "id": "corp"})),
         (

@@ -31,7 +31,7 @@ const IDENT_PATTERN: &str = "^[A-Za-z0-9_-]{1,64}$";
 const ACTION_PATTERN: &str = "^(/[^\\s\"'<>\\\\?#`]*)?$";
 // A backend name: a collection, field, flow or node (`webcraft_model::name_ok`).
 const NAME_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
-// An `oidc` provider's issuer (`webcraft_model::issuer_ok`, its shape; the model judges the host), and a person's opaque id.
+// An `openId` provider's issuer (`webcraft_model::issuer_ok`, its shape; the model judges the host), and a person's opaque id.
 const ISSUER_PATTERN: &str = "^https://[^@?#\\s\\\\]+$";
 const PERSON_PATTERN: &str = "^[A-Za-z0-9_-]+$";
 // An element's `entry.hash`: a SHA-256 in lowercase hex.

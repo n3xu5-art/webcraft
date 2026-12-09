@@ -30,8 +30,10 @@ fn a_file_with_broken_sign_in_does_not_match_the_file_schema() {
             "a provider kind it doesn't know",
             (|v: &mut Value| v["site"]["backend"]["auth"][0]["kind"]["type"] = json!("carrierPigeon")) as fn(&mut Value),
         ),
-        ("an oidc provider with no issuer", |v| v["site"]["backend"]["auth"][0]["kind"] = json!({"type": "oidc"})),
-        ("an oidc issuer that isn't https", |v| v["site"]["backend"]["auth"][0]["kind"] = json!({"type": "oidc", "issuer": "http://id.example.org"})),
+        ("an openId provider with no issuer", |v| v["site"]["backend"]["auth"][0]["kind"] = json!({"type": "openId"})),
+        ("an openId issuer that isn't https", |v| {
+            v["site"]["backend"]["auth"][0]["kind"] = json!({"type": "openId", "issuer": "http://id.example.org"})
+        }),
         ("a provider with no label", |v| {
             v["site"]["backend"]["auth"][0].as_object_mut().expect("object").remove("label");
         }),
@@ -56,7 +58,7 @@ fn a_file_with_broken_sign_in_does_not_match_the_file_schema() {
 fn every_sign_in_command_matches_the_command_schema_and_reads() {
     let good = [
         json!({"command": "addProvider", "provider": {"id": "n3xu5", "kind": {"type": "n3xu5"}, "label": "Sign in with n3xu5"}}),
-        json!({"command": "addProvider", "provider": {"id": "work", "kind": {"type": "oidc", "issuer": "https://id.example.org/realms/main"}, "label": "Work"}}),
+        json!({"command": "addProvider", "provider": {"id": "work", "kind": {"type": "openId", "issuer": "https://id.example.org/realms/main"}, "label": "Work"}}),
         json!({"command": "removeProvider", "id": "work"}),
         json!({"command": "setProvider", "provider": {"id": "gh", "kind": {"type": "github"}, "label": "GitHub"}}),
         json!({"command": "addRole", "name": "editor"}),
@@ -80,7 +82,7 @@ fn every_sign_in_command_matches_the_command_schema_and_reads() {
         json!({"command": "addProvider", "provider": {"id": "x", "kind": {"type": "carrierPigeon"}, "label": "X"}}),
         json!({"command": "addProvider", "provider": {"id": "X Y", "kind": {"type": "google"}, "label": "X"}}),
         json!({"command": "addProvider", "provider": {"id": "x", "kind": {"type": "google"}}}),
-        json!({"command": "addProvider", "provider": {"id": "x", "kind": {"type": "oidc", "issuer": "ftp://example.org"}, "label": "X"}}),
+        json!({"command": "addProvider", "provider": {"id": "x", "kind": {"type": "openId", "issuer": "ftp://example.org"}, "label": "X"}}),
         json!({"command": "removeProvider"}),
         json!({"command": "addRole"}),
         json!({"command": "renameRole", "from": "a"}),

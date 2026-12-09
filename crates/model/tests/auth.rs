@@ -21,8 +21,8 @@ fn provider(id: &str, kind: ProviderKind) -> Provider {
     Provider { id: id.into(), kind, label: format!("Sign in with {id}") }
 }
 
-fn oidc(issuer: &str) -> ProviderKind {
-    ProviderKind::Oidc { issuer: issuer.into() }
+fn open_id(issuer: &str) -> ProviderKind {
+    ProviderKind::OpenId { issuer: issuer.into() }
 }
 
 fn page(slug: &str, access: Access) -> Page {
@@ -204,7 +204,7 @@ fn a_label_is_one_line_of_one_to_eighty_characters() {
 }
 
 #[test]
-fn an_oidc_issuer_is_an_https_address_with_a_host_and_nothing_else() {
+fn an_open_id_issuer_is_an_https_address_with_a_host_and_nothing_else() {
     for good in [
         "https://id.example.org",
         "https://id.example.org/",
@@ -214,7 +214,7 @@ fn an_oidc_issuer_is_an_https_address_with_a_host_and_nothing_else() {
     ] {
         assert_eq!(issuer_ok(good), Ok(()), "{good}");
         let mut site = with(vec![]);
-        site.backend.auth.push(provider("corp", oidc(good)));
+        site.backend.auth.push(provider("corp", open_id(good)));
         assert_eq!(backend_ok(&site), Ok(()), "{good}");
     }
     for bad in [
@@ -236,7 +236,7 @@ fn an_oidc_issuer_is_an_https_address_with_a_host_and_nothing_else() {
     ] {
         assert!(issuer_ok(bad).is_err(), "{bad} was accepted");
         let mut site = with(vec![]);
-        site.backend.auth.push(provider("corp", oidc(bad)));
+        site.backend.auth.push(provider("corp", open_id(bad)));
         let why = refused(&site);
         assert!(why.contains("issuer"), "{bad}: {why}");
     }
@@ -257,7 +257,7 @@ fn n3xu5_google_and_github_take_no_issuer_and_n3xu5s_is_one_constant() {
     assert_eq!(provider("a", ProviderKind::N3xu5).issuer(), Some(N3XU5_ISSUER));
     assert_eq!(N3XU5_ISSUER, "https://sso.n3xu5.art");
     assert_eq!(provider("a", ProviderKind::Github).issuer(), None);
-    assert_eq!(provider("a", oidc("https://id.example.org")).issuer(), Some("https://id.example.org"));
+    assert_eq!(provider("a", open_id("https://id.example.org")).issuer(), Some("https://id.example.org"));
 }
 
 #[test]

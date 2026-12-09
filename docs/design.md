@@ -1682,7 +1682,7 @@ and never a login form for another provider's accounts.
   them, as with axum and sqlx (`docs/design.md` §11.4; SLIM: one crate per job).
 - **The site file names providers, never credentials.** `Site.backend.auth` lists providers, each with:
   - an `id` (a name, as flows have);
-  - a `kind`: `n3xu5`, `google`, `github`, or `oidc` with an issuer URL;
+  - a `kind`: `n3xu5`, `google`, `github`, or `openId` with an issuer URL;
   - a label people see ("Sign in with n3xu5").
 
   The client id and secret come from `serve`'s environment (`WEBCRAFT_AUTH_<ID>_CLIENT_ID`,

@@ -372,7 +372,7 @@ pub enum Command {
         node: String,
     },
     /// Adds a way to sign in (WC-24a, `docs/design.md` §20.1) to the end of the site's providers. Refused for a used id, a label
-    /// that isn't plain text of 1 to 80 characters, an `oidc` issuer that isn't an `https://` address, or a ninth provider.
+    /// that isn't plain text of 1 to 80 characters, an `openId` issuer that isn't an `https://` address, or a ninth provider.
     AddProvider {
         provider: Provider,
     },
