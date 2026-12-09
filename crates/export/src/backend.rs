@@ -12,7 +12,10 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
-use webcraft_model::{Collection, Field, FieldKind, Flow, Method, NodeKind, Response, Site, Trigger, forms_naming, trigger_fields};
+use webcraft_model::{
+    Access, Collection, Field, FieldKind, Flow, Method, NodeKind, PERSON_ID_CHARS, Provider, ProviderKind, Response, Site, Trigger, forms_naming,
+    request_fields,
+};
 
 use crate::OutFile;
 
@@ -70,6 +73,13 @@ pub fn kind_schema(kind: &FieldKind, required: bool) -> Value {
             json!({"type": "string", "minLength": 1, "description": format!("The id of a row of {collection}.")})
         }
         FieldKind::List { of } => json!({"type": "array", "items": kind_schema(of, false), "maxItems": webcraft_model::MAX_LIST_LIMIT}),
+        FieldKind::Person => json!({
+            "type": "string",
+            "minLength": PERSON_ID_CHARS,
+            "maxLength": PERSON_ID_CHARS,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A person's opaque id, never their email or name.",
+        }),
     }
 }
 
@@ -151,6 +161,14 @@ fn operation(site: &Site, flow: &Flow, id: String, fields: &[Field], method: Met
         op.insert("requestBody".to_owned(), json!({"required": required, "content": {content: {"schema": object_schema(fields, None)}}}));
     }
     op.insert("responses".to_owned(), responses(site, flow));
+    if !flow.access.is_anyone() {
+        // Any one of the site's providers will do: each is an alternative.
+        let any: Vec<Value> = site.backend.auth.iter().map(|p| json!({ p.id.clone(): [] })).collect();
+        op.insert("security".to_owned(), Value::Array(any));
+        if let Access::Role { name } = &flow.access {
+            op.insert("description".to_owned(), json!(format!("Only signed-in people with the role {name} may ask.")));
+        }
+    }
     Value::Object(op)
 }
 
@@ -158,7 +176,8 @@ fn operation(site: &Site, flow: &Flow, id: String, fields: &[Field], method: Met
 pub fn openapi(site: &Site) -> Value {
     let mut paths: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     for flow in &site.backend.flows {
-        let fields = trigger_fields(site, flow).unwrap_or_default();
+        // Who is asking comes from the session, not from the request, so it is not in the request's schema.
+        let fields = request_fields(site, flow).unwrap_or_default();
         match &flow.trigger {
             Trigger::Request { method, path, .. } => {
                 let op = operation(site, flow, flow.id.clone(), &fields, *method, "application/json");
@@ -184,12 +203,38 @@ pub fn openapi(site: &Site) -> Value {
         }
     }
     let schemas: Map<String, Value> = site.backend.collections.iter().map(|c| (c.name.clone(), row_schema(c))).collect();
+    let mut components = Map::new();
+    components.insert("schemas".to_owned(), Value::Object(schemas));
+    if !site.backend.auth.is_empty() {
+        let schemes: Map<String, Value> = site.backend.auth.iter().map(|p| (p.id.clone(), security_scheme(p))).collect();
+        components.insert("securitySchemes".to_owned(), Value::Object(schemes));
+    }
     json!({
         "openapi": "3.1.0",
         "info": {"title": site.name, "version": "1.0.0", "description": "Written by WebCraft from the site's backend."},
         "paths": paths.into_iter().map(|(p, ops)| (p, Value::Object(ops))).collect::<Map<String, Value>>(),
-        "components": {"schemas": schemas},
+        "components": components,
     })
+}
+
+/// GitHub's OAuth 2 addresses: it has no OpenID Connect for people (`docs/design.md` §20.1).
+const GITHUB_AUTHORIZE: &str = "https://github.com/login/oauth/authorize";
+const GITHUB_TOKEN: &str = "https://github.com/login/oauth/access_token";
+
+/// The OpenAPI security scheme of one provider: `openIdConnect` where it has an issuer to discover from, `oauth2` for GitHub.
+fn security_scheme(p: &Provider) -> Value {
+    match (&p.kind, p.issuer()) {
+        (ProviderKind::Github, _) | (_, None) => json!({
+            "type": "oauth2",
+            "description": p.label,
+            "flows": {"authorizationCode": {"authorizationUrl": GITHUB_AUTHORIZE, "tokenUrl": GITHUB_TOKEN, "scopes": {}}},
+        }),
+        (_, Some(issuer)) => json!({
+            "type": "openIdConnect",
+            "description": p.label,
+            "openIdConnectUrl": format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/')),
+        }),
+    }
 }
 
 /// A string as an SQL literal.
@@ -225,6 +270,7 @@ fn column(f: &Field) -> String {
             ("TEXT", vec![format!("{name} IN ({})", list.join(", "))])
         }
         FieldKind::Ref { .. } => ("TEXT", Vec::new()),
+        FieldKind::Person => ("TEXT", vec![format!("length({name}) = {PERSON_ID_CHARS}")]),
         FieldKind::List { .. } => ("TEXT", vec![format!("json_valid({name}) AND json_type({name}) = 'array'")]),
     };
     let mut line = format!("  {name} {ty}");

@@ -22,8 +22,9 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use chrono::Utc;
-use webcraft_model::{Field, Flow, Site, Trigger, forms_naming, trigger_fields};
+use webcraft_model::{Access, Field, Flow, Site, Trigger, forms_naming, request_fields};
 
+use crate::auth::{self, Auth, Gate};
 use crate::files::Files;
 use crate::flow::{Answer, Message, Run, Stop};
 use crate::rate::Limiter;
@@ -104,6 +105,10 @@ pub struct AppState {
     pub status: Status,
     log: Log,
     csp: HeaderValue,
+    /// Sign-in, when the site has providers (WC-24b).
+    pub auth: Option<Auth>,
+    /// Who may read each page, by its file name (`members.html`), for the pages that aren't for anyone.
+    page_access: HashMap<String, Access>,
 }
 
 impl AppState {
@@ -121,7 +126,7 @@ impl AppState {
             Ok(())
         };
         for (i, flow) in site.backend.flows.iter().enumerate() {
-            fields.push(trigger_fields(&site, flow).map_err(ServeError::new)?);
+            fields.push(request_fields(&site, flow).map_err(ServeError::new)?);
             match &flow.trigger {
                 Trigger::Request { method, path, .. } => {
                     let method = match method {
@@ -160,7 +165,8 @@ impl AppState {
         }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
         let status = Status::new(&site, data);
-        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp })
+        let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
+        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp, auth: None, page_access })
     }
 
     /// The messages in the outbox now.
@@ -173,14 +179,14 @@ impl AppState {
     }
 }
 
-fn html_page(title: &str, message: &str) -> String {
+pub(crate) fn html_page(title: &str, message: &str) -> String {
     let (title, message) = (craft_html::escape(title), craft_html::escape(message));
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n</head>\n<body>\n<main>\n<h1>{title}</h1>\n<p>{message}</p>\n<p><a href=\"/\">Back to the site</a></p>\n</main>\n</body>\n</html>\n"
     )
 }
 
-fn respond(status: StatusCode, content_type: &'static str, body: impl Into<Body>) -> Response {
+pub(crate) fn respond(status: StatusCode, content_type: &'static str, body: impl Into<Body>) -> Response {
     let mut r = Response::new(body.into());
     *r.status_mut() = status;
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
@@ -188,7 +194,7 @@ fn respond(status: StatusCode, content_type: &'static str, body: impl Into<Body>
 }
 
 /// What a refusal of a request looks like to a person (a page) or a program (JSON).
-fn error(json: bool, status: StatusCode, title: &str, field: Option<&str>, why: &str) -> Response {
+pub(crate) fn error(json: bool, status: StatusCode, title: &str, field: Option<&str>, why: &str) -> Response {
     let mut r = if json {
         let mut o = serde_json::Map::new();
         o.insert("error".to_owned(), serde_json::Value::String(why.to_owned()));
@@ -266,10 +272,17 @@ async fn dispatch(st: &Arc<AppState>, peer: SocketAddr, req: Request) -> Respons
     if path == STATUS_PATH {
         return not_found();
     }
+    // Sign-in's own paths (`/_webcraft/auth/…`); a site without providers has none of them.
+    if path.starts_with(auth::PREFIX) {
+        return match &st.auth {
+            Some(a) => auth::handle(st, a, peer, req).await,
+            None => not_found(),
+        };
+    }
     if let Some(routes) = st.routes.get(&path) {
         return match routes.iter().find(|r| r.method == method) {
             Some(route) => flow_request(st, route.flow, peer, req).await,
-            None if method == Method::GET || method == Method::HEAD => static_file(st, &method, &path),
+            None if method == Method::GET || method == Method::HEAD => read_file(st, &method, &path, req.headers()).await,
             None => {
                 let allow = routes.iter().map(|r| r.method.as_str()).collect::<Vec<_>>().join(", ");
                 let mut r =
@@ -282,7 +295,7 @@ async fn dispatch(st: &Arc<AppState>, peer: SocketAddr, req: Request) -> Respons
         };
     }
     if method == Method::GET || method == Method::HEAD {
-        static_file(st, &method, &path)
+        read_file(st, &method, &path, req.headers()).await
     } else if st.files.has(&unescape(&path).unwrap_or_default()) {
         let mut r = error(false, StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", None, "This page can only be read.");
         r.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
@@ -294,6 +307,22 @@ async fn dispatch(st: &Arc<AppState>, peer: SocketAddr, req: Request) -> Respons
 
 fn not_found() -> Response {
     error(false, StatusCode::NOT_FOUND, "Not found", None, "There is nothing at this address.")
+}
+
+/// A page or file, after the gate: a page that isn't for anyone is shown to a person who may see it and to nobody else.
+async fn read_file(st: &AppState, method: &Method, path: &str, headers: &HeaderMap) -> Response {
+    let Some(auth) = &st.auth else { return static_file(st, method, path) };
+    let name = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) });
+    let Some(access) = name.as_deref().and_then(|n| st.page_access.get(n)) else { return static_file(st, method, path) };
+    match auth.gate(st, headers, access).await {
+        Gate::Open(_) => {
+            let mut r = static_file(st, method, path);
+            // What only some people may read is kept by nobody in between.
+            r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            r
+        }
+        refused => auth::turn_away(&refused, false, path),
+    }
 }
 
 fn static_file(st: &AppState, method: &Method, path: &str) -> Response {
@@ -380,13 +409,36 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: SocketAddr, req: R
         return r;
     }
     let counters = st.status.flow(index);
-    let request = match read_request(flow, fields, req).await {
+    // Who is asking, when the flow is for some and not others (WC-24b): the same-origin rule first, then the gate.
+    let mut person = None;
+    let headers = if st.auth.is_some() { req.headers().clone() } else { HeaderMap::new() };
+    if let Some(auth) = &st.auth {
+        let unsafe_method = !matches!(*req.method(), Method::GET | Method::HEAD);
+        if unsafe_method && auth.has_cookie(req.headers()) && !auth.same_origin(req.headers()) {
+            counters.inspect(|c| c.refused());
+            return auth::cross_site(json);
+        }
+        match auth.gate(st, req.headers(), &flow.access).await {
+            Gate::Open(who) => person = who,
+            refused => {
+                counters.inspect(|c| c.refused());
+                // A form can't be sent again after signing in, so it comes back to the site's front page, not to the form's address.
+                return auth::turn_away(&refused, json, "/");
+            }
+        }
+    }
+    let mut request = match read_request(flow, fields, req).await {
         Ok(r) => r,
         Err(response) => {
             counters.inspect(|c| c.refused());
             return *response;
         }
     };
+    if let Some(p) = person {
+        request.insert("person.id".to_owned(), crate::value::Value::Text(p.id));
+        request.insert("person.name".to_owned(), crate::value::Value::Text(p.name));
+        request.insert("person.roles".to_owned(), crate::value::Value::List(p.roles.into_iter().map(crate::value::Value::Text).collect()));
+    }
     counters.inspect(|c| c.ran());
     let run = Run::new(&st.site, flow, st.db.as_ref(), request).run();
     let result = match tokio::time::timeout(FLOW_TIME, run).await {
@@ -403,6 +455,15 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: SocketAddr, req: R
                 match st.outbox.write(&flow.id, message) {
                     Ok(name) => st.log(&format!("flow {}: wrote outbox/{name}", flow.id)),
                     Err(why) => st.log(&format!("flow {}: a message wasn't written: {why}", flow.id)),
+                }
+            }
+            // A flow for anyone may not hand out a page that isn't for anyone.
+            if let (Answer::Page(slug), Some(auth)) = (&done.answer, &st.auth)
+                && let Some(access) = st.page_access.get(&format!("{slug}.html"))
+            {
+                let gate = auth.gate(st, &headers, access).await;
+                if !matches!(gate, Gate::Open(_)) {
+                    return auth::turn_away(&gate, json, "/");
                 }
             }
             answer(st, flow, done.answer)

@@ -177,6 +177,7 @@ fn a_link_to_a_missing_page_replaces_the_panes_with_the_refusal() {
         title: "Home".into(),
         body: vec![Element::new(Tag::A { href: Href::Page("gone".into()) }, "").with_text("Gone")],
         code: None,
+        access: Default::default(),
     }];
     harness.state_mut().open_document(Document::new(site), None);
     harness.run();
@@ -196,6 +197,7 @@ fn a_drawing_that_is_not_laid_out_replaces_the_panes_with_the_refusal() {
         title: "Home".into(),
         body: vec![Element::new(Tag::Section, "Hero").with_layout(Layout::Free).with_children(vec![inner])],
         code: None,
+        access: Default::default(),
     }];
     harness.state_mut().open_document(Document::new(site), None);
     harness.run();

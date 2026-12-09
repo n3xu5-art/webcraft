@@ -21,7 +21,7 @@ fn site(body: Vec<Element>) -> Site {
     Site {
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
@@ -125,6 +125,7 @@ fn every_other_road_to_a_video_is_refused() {
         title: "More".into(),
         body: vec![Element::new(Tag::Main, "M").with_children(vec![video(VideoLoad::Player)])],
         code: None,
+        access: Default::default(),
     };
     refused(&mut plain(), Command::AddPage { index: 1, page });
 }

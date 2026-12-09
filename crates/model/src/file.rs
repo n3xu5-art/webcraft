@@ -12,12 +12,12 @@ pub const FORMAT: &str = "webcraft";
 /// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free`,
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
-/// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` were added, and although `IslandSyntax::Html`
-/// was added: no WebCraft file exists outside this repository yet, every one of these is optional and left
-/// out when empty, so a file without them is byte for byte what it was and an older file opens unchanged.
-/// A file that does hold an `html` island is refused by an older build, not misread: that build's reader
-/// doesn't know the syntax word, so the file fails to parse. This build refuses a syntax word it doesn't
-/// know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
+/// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` and (WC-24a) `Backend::auth`, `Backend::roles`, `Flow::access`,
+/// `Page::access` and the `person` field kind were added, and although `IslandSyntax::Html` was added: no WebCraft file
+/// exists outside this repository yet, every one of these is optional and left out when empty, so a file without them is
+/// byte for byte what it was and an older file opens unchanged. A file that does hold an `html` island is refused by an
+/// older build, not misread: that build's reader doesn't know the syntax word, so the file fails to parse. This build
+/// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
 pub const VERSION: u32 = 1;
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;

@@ -21,7 +21,7 @@ fn link_to(to: &str, children: Vec<Element>) -> Element {
 }
 
 fn page(slug: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body, code: None }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access: Default::default() }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -417,7 +417,13 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
         host: None,
         name: "Code".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main_with(vec![heading(1, "Title")])], code: None }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![main_with(vec![heading(1, "Title")])],
+            code: None,
+            access: Default::default(),
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -490,7 +496,13 @@ fn a_site_with_no_language_is_reported_once_per_page_as_ax_10() {
 
 #[test]
 fn a_page_with_no_title_and_no_site_name_has_no_title_but_the_site_name_stands_in() {
-    let mut s = site(vec![Page { slug: "about".into(), title: " ".into(), body: vec![main_with(vec![heading(1, "A")])], code: None }]);
+    let mut s = site(vec![Page {
+        slug: "about".into(),
+        title: " ".into(),
+        body: vec![main_with(vec![heading(1, "A")])],
+        code: None,
+        access: Default::default(),
+    }]);
     assert_eq!(check(&s), vec![], "export writes the site's name as the title");
     s.name = String::new();
     let problems = check(&s);

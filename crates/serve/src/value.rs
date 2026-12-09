@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Number};
-use webcraft_model::{Field, FieldKind, Literal, MAX_LIST_LIMIT, literal_ok};
+use webcraft_model::{Field, FieldKind, Literal, MAX_LIST_LIMIT, PERSON_ID_CHARS, literal_ok};
 
 /// A value in a request or between nodes.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +61,7 @@ pub fn expect(kind: &FieldKind) -> String {
         FieldKind::DateTime => "a date and time written as RFC 3339".to_owned(),
         FieldKind::Choice { options } => format!("one of: {}", options.join(", ")),
         FieldKind::Ref { .. } => "the id of a row".to_owned(),
+        FieldKind::Person => format!("a person's id: {PERSON_ID_CHARS} letters, digits, - and _"),
         FieldKind::List { of } => format!("a list of at most {MAX_LIST_LIMIT}, each {}", expect(of)),
     }
 }
@@ -69,6 +70,7 @@ pub fn expect(kind: &FieldKind) -> String {
 pub fn fits(kind: &FieldKind, value: &Value) -> bool {
     match (kind, value) {
         (FieldKind::Ref { .. }, Value::Text(t)) => !t.is_empty() && t.chars().count() <= MAX_ID_CHARS && !t.chars().any(char::is_control),
+        (FieldKind::Person, Value::Text(t)) => person_id_ok(t),
         (FieldKind::List { of }, Value::List(items)) => items.len() <= MAX_LIST_LIMIT as usize && items.iter().all(|i| fits(of, i)),
         (FieldKind::Number { .. }, Value::Number(n)) => literal_ok(kind, &Literal::Number(*n)).is_ok(),
         (FieldKind::Bool, Value::Bool(_)) => true,
@@ -84,6 +86,11 @@ pub fn fits(kind: &FieldKind, value: &Value) -> bool {
         ) => literal_ok(kind, &Literal::Text(t.clone())).is_ok(),
         _ => false,
     }
+}
+
+/// Whether `text` is a person's opaque id: base64url without padding, [`PERSON_ID_CHARS`] characters (a SHA-256).
+fn person_id_ok(text: &str) -> bool {
+    text.len() == PERSON_ID_CHARS as usize && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// A browser's line ends and tabs in a long text, as the one-character-for-one text the model's rule takes.
@@ -108,7 +115,7 @@ fn parse_text(kind: &FieldKind, raw: &str) -> Option<Value> {
         }
         FieldKind::Bool => Some(Value::Bool(!matches!(raw.trim(), "false" | "0" | "off" | "no"))),
         FieldKind::LongText { .. } => Some(Value::Text(long_text(raw))),
-        FieldKind::Email | FieldKind::Url | FieldKind::Date | FieldKind::DateTime => Some(Value::Text(raw.trim().to_owned())),
+        FieldKind::Email | FieldKind::Url | FieldKind::Date | FieldKind::DateTime | FieldKind::Person => Some(Value::Text(raw.trim().to_owned())),
         FieldKind::List { .. } => None,
         _ => Some(Value::Text(raw.to_owned())),
     }
@@ -311,5 +318,30 @@ mod tests {
         ] {
             assert!(from_json(&fields(), &body(bad)).is_err());
         }
+    }
+
+    #[test]
+    fn a_person_is_read_as_an_opaque_id_of_43_url_safe_characters() {
+        let id = "A".repeat(43);
+        let who = vec![Field::new("who", FieldKind::Person).required()];
+        let got = from_pairs(&who, &pairs(&[("who", &id)])).unwrap();
+        assert_eq!(got["who"], Value::Text(id.clone()));
+        let mixed = "abcDEF012-_".repeat(4)[..43].to_owned();
+        assert!(from_json(&who, &serde_json::json!({"who": mixed}).as_object().cloned().unwrap()).is_ok());
+        for bad in [
+            "",
+            "short",
+            &"A".repeat(42),
+            &"A".repeat(44),
+            &format!("{}+", "A".repeat(42)),
+            &format!("{}=", "A".repeat(42)),
+            &format!("{}é", "A".repeat(41)),
+        ] {
+            assert_eq!(from_pairs(&who, &pairs(&[("who", bad)])).unwrap_err().field, "who", "{bad:?}");
+        }
+        assert!(expect(&FieldKind::Person).contains("43"));
+        // As text a person fits the kind's own check, never another kind's.
+        assert!(fits(&FieldKind::Person, &Value::Text(id)));
+        assert!(!fits(&FieldKind::Person, &Value::Number(1.0)));
     }
 }

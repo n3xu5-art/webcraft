@@ -315,7 +315,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
         (
             "page",
             obj(
-                json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body."), "code": nullable(def("pageCode"))}),
+                json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body."), "code": nullable(def("pageCode")), "access": def("access")}),
                 &["slug", "title", "body"],
                 "One HTML file.",
             ),
@@ -595,6 +595,12 @@ fn field_kinds(with_list: bool) -> Value {
             &["collection"],
             "The id of a row of a collection.",
         ),
+        tagged(
+            "person",
+            json!({}),
+            &[],
+            "A person, by their opaque id (43 characters of a-z, A-Z, 0-9, - and _): never an email or a name. Kept as text.",
+        ),
     ];
     if with_list {
         kinds.push(tagged("list", json!({"of": def("itemKind")}), &["of"], "Several of one kind that is not itself a list."));
@@ -616,7 +622,7 @@ fn typed(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
 
 /// What the backend of a site holds (`docs/design.md` §18), as `webcraft-model` writes it.
 fn backend_defs() -> Vec<(&'static str, Value)> {
-    use webcraft_model::{MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_SUBJECT_CHARS};
+    use webcraft_model::{MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_PROVIDERS, MAX_ROLES, MAX_SUBJECT_CHARS};
     let fields = |desc: &str| json!({"type": "array", "items": def("field"), "maxItems": MAX_FIELDS, "description": desc});
     let value_ref = || {
         obj(
@@ -626,6 +632,45 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
         )
     };
     vec![
+        (
+            "access",
+            one_of(vec![
+                typed("anyone", json!({}), &[], "Everyone. The default: left out of the file."),
+                typed("signedIn", json!({}), &[], "A person who has signed in; the site needs a provider."),
+                typed(
+                    "role",
+                    json!({"name": backend_name("One of the site's roles.")}),
+                    &["name"],
+                    "A signed-in person with this role, which the site must declare. Never for a flow started by a schedule or a message.",
+                ),
+            ]),
+        ),
+        (
+            "providerKind",
+            one_of(vec![
+                typed("n3xu5", json!({}), &[], "Sign in with n3xu5 (https://sso.n3xu5.art). Takes no issuer."),
+                typed("google", json!({}), &[], "Sign in with Google. Takes no issuer."),
+                typed("github", json!({}), &[], "Sign in with GitHub, by OAuth 2. Takes no issuer."),
+                typed(
+                    "openId",
+                    json!({"issuer": json!({"type": "string", "pattern": "^https://[^@?#\\s\\\\]+$", "maxLength": webcraft_model::MAX_ISSUER_CHARS, "description": "The provider's address: https:// and a host, no user info, query or fragment."})}),
+                    &["issuer"],
+                    "Any OpenID Connect provider.",
+                ),
+            ]),
+        ),
+        (
+            "provider",
+            obj(
+                json!({
+                    "id": backend_name("It names the environment variables the server reads the provider's client id and secret from."),
+                    "kind": def("providerKind"),
+                    "label": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_LABEL_CHARS, "description": "What people see, as plain text on one line."}),
+                }),
+                &["id", "kind", "label"],
+                "A way to sign in.",
+            ),
+        ),
         ("fieldKind", field_kinds(true)),
         ("itemKind", field_kinds(false)),
         (
@@ -760,6 +805,7 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     "id": backend_name(""),
                     "trigger": def("trigger"),
                     "start": backend_name("The first node to run. Left out: none yet."),
+                    "access": def("access"),
                     "nodes": json!({"type": "array", "items": def("node"), "maxItems": MAX_NODES, "description": "The flow's nodes. Their next exits go among them and may only loop through a forEach's each."}),
                 }),
                 &["id", "trigger"],
@@ -772,6 +818,8 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                 json!({
                     "collections": json!({"type": "array", "items": def("collection"), "maxItems": MAX_COLLECTIONS}),
                     "flows": json!({"type": "array", "items": def("flow"), "maxItems": MAX_FLOWS}),
+                    "auth": json!({"type": "array", "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in. Never credentials: those come from the server's environment."}),
+                    "roles": json!({"type": "array", "items": backend_name("A role an access may name."), "maxItems": MAX_ROLES, "description": "The roles the site declares, each once."}),
                 }),
                 &[],
                 "What the site's server holds and does. Left out when there is nothing.",

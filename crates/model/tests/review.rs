@@ -15,7 +15,7 @@ fn site_with(body: Vec<Element>) -> Site {
         host: None,
         name: "Review".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         theme: Theme::default(),
@@ -138,7 +138,13 @@ fn an_id_is_unique_within_its_page_but_may_repeat_on_another() {
     assert!(review_ok(&site_with(notes)).is_ok());
     // The same id on two pages is two different ids.
     let mut site = site_with(vec![marked(Tag::P, fill("same")).with_text("a")]);
-    site.pages.push(Page { slug: "about".into(), title: "About".into(), body: vec![marked(Tag::P, fill("same")).with_text("b")], code: None });
+    site.pages.push(Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![marked(Tag::P, fill("same")).with_text("b")],
+        code: None,
+        access: Default::default(),
+    });
     assert!(review_ok(&site).is_ok());
 }
 

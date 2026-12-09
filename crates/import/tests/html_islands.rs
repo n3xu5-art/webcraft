@@ -85,7 +85,7 @@ fn a_site_this_program_exported_reads_back_with_no_html_island() {
     let site = Site {
         name: "Notes".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
@@ -112,7 +112,7 @@ fn a_mode_switch_and_its_script_are_not_html_islands() {
     let mut site = Site {
         name: "Notes".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),

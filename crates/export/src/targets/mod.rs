@@ -160,6 +160,33 @@ pub struct Report {
     pub third_party: Vec<crate::video::ThirdParty>,
     /// What a host's content security policy needs for them, in one line; empty with none.
     pub csp: String,
+    /// The pages whose `access` isn't `anyone`, in page order. A static export writes each as an ordinary file, open to
+    /// everyone: only `webcraft-cli serve` keeps it private (`docs/design.md` §20.1).
+    pub private_pages: Vec<PrivatePage>,
+}
+
+/// A page that is for some people only, and so isn't kept private by a static export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrivatePage {
+    /// The page's slug.
+    pub page: String,
+    pub access: webcraft_model::Access,
+}
+
+impl std::fmt::Display for PrivatePage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let who = match &self.access {
+            webcraft_model::Access::Anyone => "anyone".to_owned(),
+            webcraft_model::Access::SignedIn => "signed-in people".to_owned(),
+            webcraft_model::Access::Role { name } => format!("people with the role {name}"),
+        };
+        write!(f, "page {:?} is for {who}, but a static export is open to everyone: only webcraft-cli serve keeps it private", self.page)
+    }
+}
+
+/// The pages of `site` that are for some people only, in page order.
+pub fn private_pages(site: &Site) -> Vec<PrivatePage> {
+    site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| PrivatePage { page: p.slug.clone(), access: p.access.clone() }).collect()
 }
 
 /// An element that is a question for the client (a review mark of the kind `Ask`): it stays in the site
@@ -286,8 +313,9 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     let left_out = left_out(site);
     let third_party = crate::video::third_party(site);
     let csp = crate::video::csp_line(&third_party);
+    let private_pages = private_pages(site);
     match styles {
-        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp })),
+        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages })),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -301,7 +329,7 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp }))
+            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages }))
         }
     }
 }

@@ -92,15 +92,29 @@ fn the_openapi_document_has_a_path_for_each_http_trigger_and_none_for_the_rest()
         trigger: Trigger::Request { method: Method::Get, path: "/api/search".into(), fields: fields.clone() },
         start: Some("answer".into()),
         nodes: vec![Node::new("answer", NodeKind::Respond { response: Response::Json { fields: vec![Field::new("ok", FieldKind::Bool)] } })],
+        access: Default::default(),
     };
     let add = Flow {
         id: "add".into(),
         trigger: Trigger::Request { method: Method::Post, path: "/api/search".into(), fields },
         start: None,
         nodes: vec![Node::new("go", NodeKind::Respond { response: Response::Redirect { to: "/thanks.html".into() } })],
+        access: Default::default(),
     };
-    let nightly = Flow { id: "nightly".into(), trigger: Trigger::Schedule { every: webcraft_model::Every::Day }, start: None, nodes: vec![] };
-    let heard = Flow { id: "heard".into(), trigger: Trigger::Message { name: "heard".into(), fields: vec![] }, start: None, nodes: vec![] };
+    let nightly = Flow {
+        id: "nightly".into(),
+        trigger: Trigger::Schedule { every: webcraft_model::Every::Day },
+        start: None,
+        nodes: vec![],
+        access: Default::default(),
+    };
+    let heard = Flow {
+        id: "heard".into(),
+        trigger: Trigger::Message { name: "heard".into(), fields: vec![] },
+        start: None,
+        nodes: vec![],
+        access: Default::default(),
+    };
     site.backend.flows.extend([search, add, nightly, heard]);
     webcraft_model::backend_ok(&site).expect("valid");
     let doc = openapi(&site);

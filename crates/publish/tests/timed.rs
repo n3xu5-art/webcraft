@@ -145,6 +145,7 @@ fn site(host: Option<HostRef>) -> Site {
             title: "Home".into(),
             body: vec![Element::new(Tag::Heading(1), "").with_text("Chairs")],
             code: None,
+            access: Default::default(),
         }],
         breakpoints: vec![],
         tokens: vec![],

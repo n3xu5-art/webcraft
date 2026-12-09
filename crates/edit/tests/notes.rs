@@ -45,7 +45,7 @@ fn site() -> Site {
         host: None,
         name: "Chairs".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main], code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![main], code: None, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         theme: Theme::default(),

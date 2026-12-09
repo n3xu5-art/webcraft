@@ -23,9 +23,19 @@ craft-atomic = { workspace = true }
 getrandom = { workspace = true }
 # The time in an outbox file's name, and the order of two moments an `If` compares.
 chrono = { workspace = true, features = ["now"] }
+# Sign-in (WC-24b): OpenID Connect from the crate, its requests over the workspace's ureq 3 (see the workspace `Cargo.toml`).
+openidconnect = { workspace = true }
+ureq = { workspace = true }
+# A person's opaque id and the stored hash of a session id or a state: SHA-256, base64url.
+sha2 = { workspace = true }
+base64 = { workspace = true }
 
 [dev-dependencies]
 sqlx = { workspace = true }
+# The stand-in OpenID provider in `tests/auth.rs` signs real RS256 and ES256 tokens with these two. Both are already in the lockfile
+# (openidconnect verifies with them); here only their signing side is switched on, in tests.
+rsa = { workspace = true }
+p256 = { workspace = true }
 
 [lints]
 workspace = true

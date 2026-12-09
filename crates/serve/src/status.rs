@@ -60,6 +60,8 @@ impl FlowCounters {
 struct Counted {
     at: Instant,
     rows: BTreeMap<String, u64>,
+    /// The sessions that haven't ended, by provider (counted with the rows).
+    sessions: BTreeMap<String, u64>,
 }
 
 /// Everything status needs, built once at start.
@@ -131,25 +133,26 @@ impl Status {
     }
 
     /// The rows of each collection: kept for a second, and counted by one task at a time.
-    async fn rows(&self, st: &AppState) -> Option<BTreeMap<String, u64>> {
+    async fn rows(&self, st: &AppState) -> Option<(BTreeMap<String, u64>, BTreeMap<String, u64>)> {
         let Some(db) = &st.db else {
-            return Some(BTreeMap::new());
+            return Some((BTreeMap::new(), BTreeMap::new()));
         };
         let mut kept = self.counted.lock().await;
         if let Some(c) = kept.as_ref()
             && c.at.elapsed() < COUNT_KEPT
         {
-            return Some(c.rows.clone());
+            return Some((c.rows.clone(), c.sessions.clone()));
         }
         self.count_runs.fetch_add(1, Ordering::Relaxed);
         let rows = db.count_rows().await.ok()?;
-        *kept = Some(Counted { at: Instant::now(), rows: rows.clone() });
-        Some(rows)
+        let sessions = if st.auth.is_some() { crate::people::sessions_live(db, Utc::now().timestamp()).await.ok()? } else { BTreeMap::new() };
+        *kept = Some(Counted { at: Instant::now(), rows: rows.clone(), sessions: sessions.clone() });
+        Some((rows, sessions))
     }
 
     /// The answer, or `None` when the database couldn't be read.
     async fn body(&self, st: &AppState) -> Option<Value> {
-        let rows = self.rows(st).await?;
+        let (rows, sessions) = self.rows(st).await?;
         let seconds = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Secs, true);
         let mut flows = Map::new();
         for (id, c) in &self.flows {
@@ -165,7 +168,7 @@ impl Status {
                 }),
             );
         }
-        Some(json!({
+        let mut body = json!({
             "version": VERSION,
             "webcraft": env!("CARGO_PKG_VERSION"),
             "started": seconds(self.started),
@@ -178,7 +181,17 @@ impl Status {
                 "outbox": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
             },
             "rate": { "limited": st.limiter.limited() },
-        }))
+        });
+        // Sign-in, when the site has providers: counts per provider, by the provider's id from the site file.
+        if let (Some(auth), Some(object)) = (&st.auth, body.as_object_mut()) {
+            let mut providers = Map::new();
+            for (id, sign_ins, refused) in auth.counts() {
+                let live = sessions.get(&id).copied().unwrap_or(0);
+                providers.insert(id, json!({ "sign_ins": sign_ins, "refused": refused, "sessions": live }));
+            }
+            object.insert("auth".to_owned(), Value::Object(providers));
+        }
+        Some(body)
     }
 }
 

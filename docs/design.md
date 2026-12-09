@@ -1555,7 +1555,7 @@ rewrite (§17.3), so it is a graph from the first slice, even when the first sli
 
 A collection is a list of **fields**, each a `name` and a **kind** from a fixed set: `Text { max }`,
 `LongText { max }`, `Email`, `Url`, `Number { min, max, whole }`, `Bool`, `Date`, `DateTime`,
-`Choice { options }`, `Ref { collection }`, `List { of }`, plus `required`. Not free-form JSON Schema in the
+`Choice { options }`, `Ref { collection }`, `List { of }`, `Person` (a person's opaque id, §20.1), plus `required`. Not free-form JSON Schema in the
 site file: a fixed set is editable by hand and by agents without mistakes, every kind has a control in the
 editor and a socket colour in the node view, and **export generates the JSON Schema** (draft 2020-12) and
 the SQL table from it. New kinds are added to the set, never typed in by a site.
@@ -1689,7 +1689,7 @@ and never a login form for another provider's accounts.
   them, as with axum and sqlx (`docs/design.md` §11.4; SLIM: one crate per job).
 - **The site file names providers, never credentials.** `Site.backend.auth` lists providers, each with:
   - an `id` (a name, as flows have);
-  - a `kind`: `n3xu5`, `google`, `github`, or `oidc` with an issuer URL;
+  - a `kind`: `n3xu5`, `google`, `github`, or `openId` with an issuer URL;
   - a label people see ("Sign in with n3xu5").
 
   The client id and secret come from `serve`'s environment (`WEBCRAFT_AUTH_<ID>_CLIENT_ID`,
@@ -1718,7 +1718,7 @@ and never a login form for another provider's accounts.
   SameSite=Lax, path `/`. Only its SHA-256 is stored (`_webcraft_sessions`). A session ends after 30 days, or
   after 7 days unused, or when the person signs out. On loopback (`127.0.0.1`, `::1`) over plain HTTP the
   cookie is `webcraft-session` without Secure, so it works while designing. Any other plain-HTTP address
-  refuses to start with sign-in on.
+  refuses to start with sign-in on. A sign-in is bound to the browser that started it: a short-lived cookie whose hash is kept with the pending state, checked at the callback.
 - **Requests that change something** (any method but GET and HEAD) from a signed-in session must be
   same-origin. `Sec-Fetch-Site` is `same-origin` or `none`; when it is missing, `Origin` matches the site's
   public address (n3xu5-rs's `origin_ok` rule, RS-133). This sits on top of SameSite=Lax.

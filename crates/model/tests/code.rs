@@ -20,7 +20,7 @@ fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
         host: None,
         name: "Code".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         theme: Theme::default(),

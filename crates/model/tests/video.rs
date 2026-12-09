@@ -94,7 +94,7 @@ fn site(tag: Tag) -> Site {
     Site {
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(tag, "V")], code: None }],
+        pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(tag, "V")], code: None, access: Default::default() }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
