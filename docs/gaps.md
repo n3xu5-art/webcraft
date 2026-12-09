@@ -4910,6 +4910,73 @@ such page, that only `webcraft-cli serve` keeps it private.
 
 **Done when:** `just check` passes.
 
+### WC-24b: sign-in in `webcraft-cli serve` · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-09)
+
+`docs/design.md` §20.1 (every point there is decided); builds on WC-24a (`crates/model/src/auth.rs`) and WC-13c (`crates/serve`). Removes
+WC-24a's refusal to start.
+
+**1. Dependency.** `openidconnect` 4.1 with `default-features = false`, in `webcraft-serve` only. Its HTTP requests go through the
+`ureq` 3 the workspace already has, run with `spawn_blocking`, by implementing the crate's HTTP client trait, unless one of its own
+features already uses ureq 3. Use no second HTTP client and no OpenSSL. Write the reason in the `Cargo.toml` comment, as the others have.
+GitHub is WC-24e: a `github` provider is refused at start, in this slice, with a sentence.
+
+**2. Start.**
+- For each provider: read `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `_SECRET` (`<ID>` uppercased, `-` as `_`). A missing one is refused,
+  naming the variable and never its value.
+- Fetch the discovery document and the key set once, with a 10 s limit, and refresh the keys when a token names an unknown `kid`
+  (at most once a minute).
+- `--public-url https://…` is the address providers send people back to. It is required when there are providers, unless `--listen`
+  is loopback, where `http://<listen>` is assumed. A non-https public URL is refused unless it is loopback.
+
+**3. Paths** (under `/_webcraft/auth/`):
+- `sign-in?next=<path>`: a plain page in the site's stylesheet, with one link per provider and no script.
+- `start/<id>?next=`: a new state, nonce and PKCE verifier kept server-side (`_webcraft_pending`, 10 minutes, at most 10,000 rows,
+  the oldest dropped), then a redirect to the provider.
+- `callback/<id>`:
+  - check the state (once only), exchange the code, and verify the ID token's signature, `iss`, `aud`, `exp` and nonce with the crate;
+  - upsert the person;
+  - make the session, set the cookie, and redirect to `next`.
+- `sign-out` (POST): delete the session and clear the cookie.
+
+`next` is only ever a path on this site: it starts with `/` and not `//`, has no scheme and no backslash, else it is `/`. Every
+refusal is a plain page saying what happened in words, never echoing what was sent.
+
+**4. Tables** (made by `serve` in `site.db` beside the export's migration, with their own `_webcraft_` names, never in the export):
+- `_webcraft_people`: id, issuer, sub, name, roles as JSON, created;
+- `_webcraft_sessions`: the SHA-256 of the session id, the person, created, last used;
+- `_webcraft_pending`.
+
+Updating `last used` is throttled to once a minute per session.
+
+**5. Cookie and same-origin:** exactly §20.1. The session id comes from `getrandom` 32 bytes, base64url.
+
+**6. Enforcement.**
+- A page or form trigger the person may not see redirects to `sign-in?next=` (signed out) or answers a plain 403 page
+  (signed in without the role).
+- A request trigger answers 401 or 403 JSON.
+- `person.*` reaches the flow as trigger fields: the opaque id is base64url of SHA-256 over issuer, NUL, sub.
+
+**7. Logs and status:** no id, sub, name, email, code, token or state in any log line. Status (WC-22d) gains `auth`: per provider,
+`sign_ins`, `refused`, and `sessions` (the live count).
+
+**Not:** roles management (WC-24c, so roles in this slice are only those already in the table), the editor (WC-24d), GitHub (WC-24e).
+
+**Tests** (`crates/serve/tests/auth.rs`): a stand-in OpenID provider in process (axum on a free port; discovery, JWKS with an RS256
+and an ES256 key, token endpoint), no network. Cover:
+- the happy path from page, to sign-in, to provider, to callback, to `next`, with the cookie set, `person.id` reaching a Store, and
+  sign-out;
+- a wrong state, a reused state, a wrong nonce, a wrong `aud`, an expired token, a bad signature and an unknown `kid` (refetched once),
+  each refused;
+- `next` of `//evil.test`, `https://evil.test`, `/\evil.test` and `javascript:` all becoming `/`;
+- a cross-site POST with a session refused, and the same-origin one passing;
+- 401 and 403 JSON;
+- a member page without the role giving 403;
+- loopback cookie naming, and a non-loopback http public URL refused;
+- the missing-variable sentence not leaking the other variable's value;
+- the log holding none of the secrets or ids.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
