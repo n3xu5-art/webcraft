@@ -52,6 +52,7 @@ fn a_page_without_main_exports_with_a_warning() {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Lonely".into(),
         lang: "en".into(),

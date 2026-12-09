@@ -43,6 +43,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("SECRET", "the end of the environment variable `webcraft-cli serve` reads a provider's secret from"),
     ("WEBCRAFT_AUTH_{}_{suffix}", "the environment variable `webcraft-cli serve` reads a provider's credentials from"),
     ("https://id.example.org", "an address reserved for examples, which a provider made another OpenID provider starts with"),
+    // Profiles (WC-25a).
+    ("{place} {what}. {} {}", "format template of a place's words, what breaks a rule, and tr(…) words with the rule in words"),
     // The third-party features (WC-17c).
     ("iframe", "an HTML element name, as the layer tree's tag column writes every other one"),
     ("youtube-player", "a catalogue entry id"),

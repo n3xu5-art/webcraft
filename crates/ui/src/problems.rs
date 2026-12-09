@@ -151,6 +151,11 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             let what = if title.is_empty() { tr("the site's fonts refer to").to_owned() } else { format!("{title}: {}", tr("a file it refers to")) };
             format!("{what} {file} {why}")
         }
+        Problem::Profile { rule, page, what, .. } => {
+            // What belongs to the site (a font, a sign-in) isn't on a page, whatever page the row opens.
+            let place = if page.is_empty() { tr("The site has").to_owned() } else { format!("{title}: {}", tr("the page has")) };
+            format!("{place} {what}. {} {}", tr("The onion profile's rule:"), rule_words(*rule))
+        }
         Problem::NoteLabelRepeated { .. } => {
             format!("{title}: {}", tr("two sections ask for comments with the same name; clients' answers would be mixed up."))
         }
@@ -163,6 +168,15 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             let needs = if *ratio < 300 { tr("4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold") } else { tr("4.5:1") };
             format!("{title}: {} {}.{}:1 {} {mode}; {} {needs}.", tr("text has"), ratio / 100, ratio % 100 / 10, tr("contrast in"), tr("it needs"))
         }
+    }
+}
+
+/// A profile rule in a few words, for a row of the Problems list.
+pub(crate) fn rule_words(rule: webcraft_model::RuleId) -> &'static str {
+    match rule {
+        webcraft_model::RuleId::NoScript => tr("no script runs (noScript)."),
+        webcraft_model::RuleId::NoOtherOrigin => tr("nothing is loaded from another origin (noOtherOrigin)."),
+        webcraft_model::RuleId::NoClearnetSignIn => tr("no sign-in on another origin (noClearnetSignIn)."),
     }
 }
 
@@ -209,6 +223,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::SignOutNoProvider { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
+        Problem::Profile { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::CodeRuns { .. } => ("", None),
     }

@@ -25,6 +25,7 @@ mod font;
 mod form;
 mod handover;
 mod host;
+pub mod profile;
 mod review;
 mod video;
 
@@ -64,6 +65,8 @@ pub use host::{
     HostError, HostRef, MAX_ACCOUNT_CHARS, MAX_HOST_ID_CHARS, MAX_HOST_PATH_CHARS, MAX_HOST_URL_CHARS, MAX_N3XU5_SITE, MAX_NAME_CHARS,
     MAX_REMOTE_PATH_CHARS, MAX_WORKER_CHARS, PUBLIC_ADDRESS_SENTENCE, host_ref_ok, public_address_ok, site_host_ok,
 };
+
+pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, RuleId};
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
 
@@ -116,6 +119,10 @@ pub struct Site {
     /// the file when empty, so a site without one is written as it always was.
     #[serde(default, skip_serializing_if = "Backend::is_empty")]
     pub backend: Backend,
+    /// The profile the site holds itself to (WC-25a, `docs/design.md` §21): `none` unless set, and then left out of the file. Under
+    /// `onion`, what breaks a rule of the profile is a problem while editing, and export and `serve` refuse the site.
+    #[serde(default, skip_serializing_if = "Profile::is_none")]
+    pub profile: Profile,
 }
 
 fn is_false(value: &bool) -> bool {

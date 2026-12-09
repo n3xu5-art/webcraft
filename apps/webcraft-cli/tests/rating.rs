@@ -14,6 +14,7 @@ fn site_with(body: Vec<Element>) -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Rated".into(),
         lang: "en".into(),

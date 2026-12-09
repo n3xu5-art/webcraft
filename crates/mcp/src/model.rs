@@ -508,6 +508,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "handoverNote": json!({"type": "string", "maxLength": webcraft_model::MAX_HANDOVER_NOTE_CHARS, "description": "The designer's own words to the client. Agents may read it and never write it."}),
                     "host": def("host"),
                     "backend": def("backend"),
+                    "profile": def("profile"),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
@@ -644,6 +645,13 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     "A signed-in person with this role, which the site must declare. Never for a flow started by a schedule or a message.",
                 ),
             ]),
+        ),
+        (
+            "profile",
+            one_of_strings(
+                &["none", "onion"],
+                "The profile the site holds itself to. none is the default and is left out of the file. onion is a hidden service for Tor: no script (no code in the pages, no video, no review layer), nothing loaded from another origin, no sign-in provider on another origin, and a policy that allows nothing else. It proves what WebCraft writes and serves, not your Tor or your server.",
+            ),
         ),
         (
             "providerKind",

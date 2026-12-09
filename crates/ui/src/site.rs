@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui};
 use webcraft_edit::Command;
-use webcraft_model::{Breakpoint, Colour, Element, Page, Paint, Site, Tag, Theme, Token};
+use webcraft_model::{Breakpoint, Colour, Element, Page, Paint, Profile, Site, Tag, Theme, Token};
 
 use crate::App;
 use crate::colours::{Picker, PickerState, paint_picker};
@@ -25,6 +25,7 @@ pub fn blank_site() -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: tr("Untitled").into(),
         lang: "en".into(),
@@ -70,6 +71,8 @@ enum Field {
     NewColour(Col),
     /// The page background and page text.
     Theme,
+    /// The profile choice.
+    Profile,
 }
 
 /// The four fields of a colour.
@@ -231,6 +234,9 @@ impl App {
                 commits.push(Commit::Lang);
             }
             under(ui, &dialog.error, &Field::Lang);
+
+            ui.add_space(6.0);
+            self.profile_section(ui, &mut commits, &dialog.error);
 
             ui.add_space(6.0);
             ui.heading(tr("Breakpoints"));
@@ -414,6 +420,9 @@ impl App {
             Commit::Theme(theme) => {
                 self.site_change(dialog, Field::Theme, None, Command::SetTheme { theme }, tr("Changed the page colours."));
             }
+            Commit::Profile(profile) => {
+                self.site_change(dialog, Field::Profile, None, Command::SetProfile { profile }, tr("Changed the site's profile."));
+            }
             Commit::Add => {
                 let id = dialog.new_id.trim().to_owned();
                 let Ok(min_width) = dialog.new_width.trim().parse::<f64>() else {
@@ -430,7 +439,56 @@ impl App {
     }
 }
 
+/// What the editor calls a profile.
+fn profile_name(profile: Profile) -> &'static str {
+    match profile {
+        Profile::None => tr("None"),
+        Profile::Onion => tr("Onion (Tor, no script)"),
+    }
+}
+
 impl App {
+    /// The profile the site holds itself to (WC-25a): a choice, the chosen profile's rules in words, and, under a profile, the links
+    /// the site makes to other sites, each of which loads nothing until it is followed but which the designer should see.
+    fn profile_section(&mut self, ui: &mut Ui, commits: &mut Vec<Commit>, error: &Option<(Field, String)>) {
+        let site = self.doc.site();
+        let chosen = site.profile;
+        ui.heading(tr("Profile"));
+        ui.horizontal_wrapped(|ui| {
+            let group = tr("Profile choice");
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(Role::RadioGroup);
+                node.set_label(group);
+            });
+            for profile in Profile::ALL {
+                let name = format!("{} {}", tr("Profile:"), profile_name(profile));
+                if ui.radio(chosen == profile, name).clicked() && chosen != profile {
+                    commits.push(Commit::Profile(profile));
+                }
+            }
+        });
+        under(ui, error, &Field::Profile);
+        if chosen == Profile::None {
+            ui.label(tr("No profile: the site is held to nothing beyond its own problems."));
+            return;
+        }
+        ui.label(tr("The site is held to these rules. Breaking one is a problem, and the site can't be exported or served until it is mended."));
+        for rule in chosen.rules() {
+            ui.label(tr(rule.allows));
+        }
+        ui.label(tr(webcraft_model::ONION_LIMIT));
+        let links = site.outside_links();
+        ui.strong(tr("Links to other sites"));
+        if links.is_empty() {
+            ui.label(tr("No links to other sites."));
+        }
+        for link in links {
+            let title =
+                site.pages.iter().find(|p| p.slug == link.page).map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() });
+            ui.label(format!("{}: {}", title.unwrap_or(link.page.as_str()), link.url));
+        }
+    }
+
     /// Applies a change to one field of a colour as its own command (a new id rewrites every use).
     fn commit_colour(&mut self, dialog: &mut SiteDialog, id: String, col: Col, text: &str) {
         let Some(old) = self.doc.site().tokens.iter().find(|t| t.id == id).cloned() else { return };
@@ -509,6 +567,8 @@ enum Commit {
     /// Who may change a colour: the designer's choice.
     ColourRole(String, webcraft_model::Role),
     Theme(Theme),
+    /// The profile the site holds itself to.
+    Profile(Profile),
 }
 
 /// The refusal under `field`, if the last one is about it.

@@ -36,6 +36,7 @@ fn site() -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Chair Co.".into(),
         lang: "en".into(),

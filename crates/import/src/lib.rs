@@ -187,6 +187,7 @@ pub(crate) fn assemble(
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: site_name,
         lang: lang.flatten().unwrap_or_else(|| "en".to_owned()),

@@ -2103,6 +2103,14 @@
       ],
       "description": "A colour, or {\"token\": id} for a colour the site names."
     },
+    "profile": {
+      "description": "The profile the site holds itself to. none is the default and is left out of the file. onion is a hidden service for Tor: no script (no code in the pages, no video, no review layer), nothing loaded from another origin, no sign-in provider on another origin, and a policy that allows nothing else. It proves what WebCraft writes and serves, not your Tor or your server.",
+      "enum": [
+        "none",
+        "onion"
+      ],
+      "type": "string"
+    },
     "proposal": {
       "additionalProperties": false,
       "description": "A layout for one drawing, as the reflow step proposes it.",
@@ -2502,6 +2510,9 @@
             "$ref": "#/$defs/page"
           },
           "type": "array"
+        },
+        "profile": {
+          "$ref": "#/$defs/profile"
         },
         "theme": {
           "$ref": "#/$defs/theme"
@@ -4120,6 +4131,23 @@
       "required": [
         "command",
         "theme"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets the profile the site holds itself to: none, or onion (no script, nothing loaded from another origin, no sign-in on another origin). Under onion what breaks a rule is a problem, and export and serve refuse the site. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setProfile"
+        },
+        "profile": {
+          "$ref": "#/$defs/profile"
+        }
+      },
+      "required": [
+        "command",
+        "profile"
       ],
       "type": "object"
     },

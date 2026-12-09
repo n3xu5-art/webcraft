@@ -9,6 +9,7 @@ use webcraft_publish::{Approve, Memory, approval_words, make_draft};
 fn site(name: &str) -> Site {
     Site {
         backend: Default::default(),
+        profile: Default::default(),
         name: name.into(),
         lang: "en".into(),
         pages: vec![Page {

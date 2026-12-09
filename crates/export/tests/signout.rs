@@ -22,6 +22,7 @@ fn site(auth: bool) -> Site {
         handover: false,
         designer: None,
         handover_note: None,
+        profile: Default::default(),
         backend: Backend { auth: if auth { vec![provider] } else { vec![] }, roles: vec![], ..Default::default() },
         host: None,
         name: "Members".into(),

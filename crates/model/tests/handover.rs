@@ -23,6 +23,7 @@ fn site(designer: Option<&str>, note: Option<&str>) -> Site {
         designer: designer.map(str::to_owned),
         handover_note: note.map(str::to_owned),
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
     }
 }

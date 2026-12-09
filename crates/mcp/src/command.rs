@@ -136,6 +136,12 @@ pub fn command_schema() -> Value {
             "Sets the page's background and text paints, its font and line height, and where a light/dark switch saves its choice.",
         ),
         command(
+            "setProfile",
+            json!({"profile": def("profile")}),
+            &["profile"],
+            "Sets the profile the site holds itself to: none, or onion (no script, nothing loaded from another origin, no sign-in on another origin). Under onion what breaks a rule is a problem, and export and serve refuse the site. Refused while the site is handed over.",
+        ),
+        command(
             "editSite",
             json!({"name": string("Not empty."), "lang": string("A BCP 47 language tag.")}),
             &["name", "lang"],

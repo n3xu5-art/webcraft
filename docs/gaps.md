@@ -5058,7 +5058,7 @@ area, the page settings and an agent's commands say a change one way. Where the 
 
 **Done when:** `just check` passes.
 
-### WC-25a: profiles, and the onion profile's output rules · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-09)
+### WC-25a: profiles, and the onion profile's output rules · Sonnet (reviewed by the strongest model) · **done**
 
 `docs/design.md` §21.1 (rules 1–4 for the output) and §21.2 (WC-25a). No server change in this slice.
 **1. Data.** `Site.profile`: `none` (the default, left out of the file) or `onion`. The rules live in a new `crates/model/src/profile.rs` as
@@ -5088,6 +5088,17 @@ one new command, `SetProfile`, as data, designer-only under a handover, open to 
 - export: refused under the profile, and the goldens for the switch without script and the CSP meta;
 - edit and mcp: `SetProfile`;
 - ui: a kittest by keyboard for the choice, its words, and the Problems.
+
+**Built (choices the brief left):**
+- The rules, `Finding`, `Site::outside_links()` and `ONION_CSP` are in `crates/model/src/profile.rs`; `check` only turns a `Finding` into a
+  `Problem::Profile`, and export's `ExportError::Profile` carries the first one. The rule's checks walk the model with a stack.
+- An HTML island is read as tag soup: a `<script`, an `on…` attribute or a `javascript:` address breaks `noScript`; a `src`, `poster`,
+  `srcset`, `data` or `action` (and a `link`'s `href`) with a scheme or `//` breaks `noOtherOrigin`. An `a` link to another site is allowed.
+  An island in any other syntax breaks `noScript` too: nothing here can say what a build makes of it.
+- The light/dark switch element is not written under the profile and is not a problem; the `meta` policy is the first line of the `head`'s
+  extra markup, after the stylesheet link (`frame-ancestors` is ignored in a `meta`; the header `serve` sends carries it).
+- A review draft of an onion site is refused as `noScript` (its feedback layer is script).
+- `SetProfile` is refused while the site is handed over, as `SetTheme` is.
 
 **Done when:** `just check` passes.
 

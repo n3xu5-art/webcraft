@@ -88,6 +88,10 @@ pub enum Problem {
     /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
     /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
     FileUnusable { page: String, path: Vec<usize>, file: String, fault: crate::FileFault },
+    /// Something breaks a rule of the site's profile (WC-25a, `docs/design.md` §21): one per thing. `what` follows "page {page} has".
+    /// `page` and `path` are empty for what belongs to the site (a font file, a sign-in provider). A site with no profile has none.
+    /// Export and `serve` refuse a site that has any; while editing it is only reported.
+    Profile { rule: webcraft_model::RuleId, page: String, path: Vec<usize>, what: String },
 }
 
 impl Problem {
@@ -120,6 +124,7 @@ impl Problem {
             | Problem::FormNoSubmit { .. }
             | Problem::FormFlow { .. }
             | Problem::SignOutNoProvider { .. }
+            | Problem::Profile { .. }
             | Problem::FileUnusable { .. } => None,
         }
     }
@@ -202,6 +207,12 @@ impl std::fmt::Display for Problem {
                 )
             }
             Problem::SignOutNoProvider { page, .. } => write!(f, "page {page:?} has {}", webcraft_model::SIGN_OUT_NO_PROVIDER),
+            Problem::Profile { rule, page, what, .. } if page.is_empty() => {
+                write!(f, "the site has {what}, which the onion profile doesn't allow ({})", rule.word())
+            }
+            Problem::Profile { rule, page, what, .. } => {
+                write!(f, "page {page:?} has {what}, which the onion profile doesn't allow ({})", rule.word())
+            }
             Problem::TooWide { page, px, .. } => write!(
                 f,
                 "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
@@ -247,6 +258,8 @@ pub fn check(site: &Site) -> Vec<Problem> {
     for page in &site.pages {
         check_page(site, page, &mut out);
     }
+    // A site that holds itself to a profile (WC-25a): what breaks one of its rules, after the page's own problems.
+    out.extend(webcraft_model::profile::check(site).into_iter().map(|f| Problem::Profile { rule: f.rule, page: f.page, path: f.path, what: f.what }));
     let islands = out.iter().filter(|p| matches!(p, Problem::Island { .. })).count();
     let pages = site.pages.iter().filter(|p| p.code.is_some()).count();
     if islands > 0 || pages > 0 {

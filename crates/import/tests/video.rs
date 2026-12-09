@@ -34,6 +34,7 @@ fn site_with(videos: Vec<Element>) -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
     }
 }

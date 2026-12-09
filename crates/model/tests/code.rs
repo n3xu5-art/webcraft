@@ -17,6 +17,7 @@ fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
         designer: None,
         handover_note: None,
         backend: Default::default(),
+        profile: Default::default(),
         host: None,
         name: "Code".into(),
         lang: "en".into(),
