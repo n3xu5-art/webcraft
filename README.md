@@ -63,6 +63,15 @@ send them back (it can be left out on a loopback `--listen` address, which then 
 loopback). Each provider's client id and secret are read from the environment as `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and
 `WEBCRAFT_AUTH_<ID>_SECRET`, with the provider's id in capitals, and the site file never holds them.
 
+Who has which role is kept with the people, in the data folder's `site.db`, and is read at every request, so a change is seen by the
+next one. `webcraft-cli people <site.webcraft> --data DIR list` prints each person as an opaque id, a name, the provider's id and
+their roles (never the `sub` or the issuer's address; `--json` gives the same as JSON). `grant <ID> <ROLE>` and `revoke <ID> <ROLE>` take
+one of the site's roles and an id as `list` printed it, or its first 8 or more characters when they name one person. `forget <ID>`
+deletes the person and their sessions; rows they wrote keep the id, which then names no one. These work with no server running; if one
+is, a command waits up to 5 seconds for the file. To start a new site with someone able to moderate, add `--owner <provider-id>:<sub>`
+to `serve`: that person is given every role of the site at start, or at their first sign-in if they haven't signed in yet. A `Store`
+node can wire `person.id` into a `person` field to keep who wrote a row.
+
 ### An agent in your open window
 
 `webcraft-cli mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, so an AI agent can edit

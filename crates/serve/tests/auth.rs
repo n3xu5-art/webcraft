@@ -1059,3 +1059,236 @@ async fn a_sign_in_belongs_to_the_browser_that_started_it() {
     assert!(set[0].starts_with("__Host-webcraft-signin=") && set[0].contains("Secure"), "{}", set[0]);
     s.running.stop().await;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// WC-24c: roles, `--owner`, and who wrote a row.
+
+/// `webcraft_serve::admin` is blocking (it has a runtime of its own), so a test calls it off the async threads.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    tokio::task::spawn_blocking(work).await.expect("the work finished")
+}
+
+fn roles() -> Vec<String> {
+    vec!["editor".to_owned()]
+}
+
+/// What the log, the status and every sentence said must not hold: the `sub`, the person's id, the name, the issuer.
+fn assert_no_person(text: &str, what: &str) {
+    for secret in ["alice-subject", "Alice", "idp.test", person_id("alice-subject").as_str()] {
+        assert!(!text.contains(secret), "{what} holds {secret:?}: {text}");
+    }
+}
+
+#[tokio::test]
+async fn a_grant_or_a_revoke_from_the_command_line_is_seen_by_the_next_request() {
+    let idp = Idp::start().await;
+    let s = launch("grant-live", &idp).await;
+    let cookie = signed_in(&s, &idp, "alpha").await;
+    let who = person_id("alice-subject");
+    let first8 = who[..8].to_owned();
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 403);
+
+    // `people grant`, on the file the server is running on.
+    let (data, id) = (s.data.clone(), first8.clone());
+    let done = blocking(move || webcraft_serve::admin::grant(&data, &roles(), &id, "editor")).await.expect("granted");
+    assert_eq!(done, webcraft_serve::admin::Change::Done);
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 200, "the very next request");
+    let (data, id) = (s.data.clone(), who.clone());
+    let list = blocking(move || webcraft_serve::admin::list(&data)).await.expect("listed");
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].id.as_str(), list[0].name.as_deref(), list[0].provider.as_str()), (who.as_str(), Some("Alice Example"), "alpha"));
+    assert_eq!(list[0].roles, ["editor"]);
+
+    let data = s.data.clone();
+    let id2 = id.clone();
+    let again = blocking(move || webcraft_serve::admin::grant(&data, &roles(), &id2, "editor")).await.expect("said so");
+    assert_eq!(again, webcraft_serve::admin::Change::Nothing);
+
+    // The status counts people and roles, and names no one.
+    let status = status_of(&s).await;
+    assert_eq!(status["people"], json!(1));
+    assert_eq!(status["roles"], json!({"editor": 1}));
+    assert_no_person(&status.to_string(), "the status");
+
+    // `people revoke`: the next request is a 403 again.
+    let (data, id3) = (s.data.clone(), id.clone());
+    let revoked = blocking(move || webcraft_serve::admin::revoke(&data, &roles(), &id3, "editor")).await.expect("revoked");
+    assert_eq!(revoked, webcraft_serve::admin::Change::Done);
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 403);
+    // Regranting for the post that follows, so the forgotten person has a row behind them.
+    let data = s.data.clone();
+    blocking(move || webcraft_serve::admin::grant(&data, &roles(), "x", "editor")).await.expect_err("too short an id");
+    let (data, id4) = (s.data.clone(), id.clone());
+    blocking(move || webcraft_serve::admin::grant(&data, &roles(), &id4, "editor")).await.expect("granted");
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 200);
+
+    // `people forget`: the session is gone, the row they wrote keeps the id.
+    let (data, id5) = (s.data.clone(), first8);
+    blocking(move || webcraft_serve::admin::forget(&data, &id5)).await.expect("forgotten");
+    assert_eq!(request(s.addr, "GET", "/api/me", &[("Cookie", &cookie)], b"").await.status, 401);
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_people").await, 0);
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_sessions").await, 0);
+    let pool = open_pool(&s.data).await;
+    let author: String = sqlx::query("SELECT author FROM posts").fetch_one(&pool).await.expect("the post stayed").get(0);
+    pool.close().await;
+    assert_eq!(author, who, "the row keeps an id that names no one now");
+    // The status keeps its counts for a second.
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let status = status_of(&s).await;
+    assert_eq!((status["people"].clone(), status["roles"].clone()), (json!(0), json!({"editor": 0})));
+    assert_no_person(&log_text(&s), "the log");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_owner_gets_every_role_at_start_when_they_have_signed_in_before() {
+    let idp = Idp::start().await;
+    let s = launch("owner-after", &idp).await;
+    let cookie = signed_in(&s, &idp, "alpha").await;
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 403);
+    let data = s.data.clone();
+    s.running.stop().await;
+
+    // The same data folder, started again with `--owner`: the role is there before anyone asks, on the old session.
+    let owner = webcraft_serve::Owner::parse("alpha:alice-subject").expect("an owner");
+    let s = launch_with(members(), "owner-after-2", &idp, |o| {
+        o.data = data.clone();
+        o.owners = vec![owner.clone()];
+    })
+    .await;
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 200);
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_owner").await, 0, "nothing is pending: they had signed in");
+    let said = log_text(&s);
+    assert!(said.contains("an owner is set"), "{said}");
+    assert_eq!(said.matches("owner").count(), 1, "one line: {said}");
+    assert_no_person(&said, "the log");
+    assert!(!format!("{owner:?}").contains("alice"), "Debug hides the sub");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_owner_who_has_not_signed_in_yet_is_kept_pending_and_given_every_role_at_their_first_sign_in() {
+    let idp = Idp::start().await;
+    let owner = webcraft_serve::Owner::parse("alpha:alice-subject").expect("an owner");
+    let s = launch_with(members(), "owner-before", &idp, |o| o.owners = vec![owner]).await;
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_owner").await, 1);
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_people").await, 0);
+    let said = log_text(&s);
+    assert!(said.contains("an owner is set"), "{said}");
+    assert_no_person(&said, "the log");
+
+    // Someone else signing in gets nothing.
+    let other =
+        sign_in(&s, &idp, "alpha", "/", Scenario { sub: "bob-subject".to_owned(), name: Some("Bob".to_owned()), ..Scenario::default() }).await;
+    let bob = other.cookie().expect("a cookie");
+    assert_eq!(add_post(s.addr, &bob, &[("Sec-Fetch-Site", "same-origin")]).await.status, 403);
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_owner").await, 1, "still waiting");
+    // The same `sub` at another provider is another person, and gets nothing either.
+    let at_bravo = sign_in(&s, &idp, "bravo", "/", Scenario::default()).await;
+    let _ = at_bravo;
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_owner").await, 1, "still waiting");
+
+    // The owner's first sign-in: every role, and nothing is pending any more.
+    let cookie = signed_in(&s, &idp, "alpha").await;
+    assert_eq!(add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await.status, 200);
+    assert_eq!(count(&s.data, "SELECT COUNT(*) FROM _webcraft_owner").await, 0);
+    assert_eq!(status_of(&s).await["roles"], json!({"editor": 1}));
+    assert_no_person(&log_text(&s), "the log");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_owner_that_cant_be_used_is_refused_without_repeating_what_was_typed() {
+    let idp = Idp::start().await;
+    let opts = |name: &str| options(name, &idp, &Arc::new(Mutex::new(Vec::new())));
+    let refused = |site: Site, o: Options| async move { start(site, o).await.err().expect("refused").to_string() };
+
+    // A provider the site doesn't have.
+    let mut o = opts("owner-unknown");
+    o.owners = vec![webcraft_serve::Owner::parse("nobody:very-secret-sub").expect("it parses")];
+    let said = refused(members(), o).await;
+    assert!(said.contains("--owner") && said.contains("provider"), "{said}");
+    assert!(!said.contains("very-secret-sub") && !said.contains("nobody"), "{said}");
+    // A site with no sign-in.
+    let mut o = opts("owner-none");
+    o.owners = vec![webcraft_serve::Owner::parse("alpha:very-secret-sub").expect("it parses")];
+    let said = refused(from_json(CONTACT).expect("opens"), o).await;
+    assert!(said.contains("--owner") && !said.contains("very-secret-sub"), "{said}");
+    // A `sub` that is empty, too long or has a control character, or no colon at all.
+    for bad in ["alpha:", ":sub", "alpha", &format!("alpha:{}", "a".repeat(256)), "alpha:a\nb"] {
+        let said = webcraft_serve::Owner::parse(bad).expect_err("refused").to_string();
+        assert!(said.contains("<provider-id>:<sub>"), "{said}");
+        assert!(!said.contains("aaaa") && !said.contains("a\nb"), "{said}");
+    }
+    assert!(webcraft_serve::Owner::parse(&format!("alpha:{}", "a".repeat(255))).is_ok(), "255 characters is allowed");
+    assert!(webcraft_serve::Owner::parse("alpha:with:colons").is_ok(), "a sub may hold a colon");
+}
+
+/// The members example with a flow that reads a post back: `GET /api/post?post=<id>`, for the signed in.
+fn members_with_reading() -> Site {
+    let mut value: Value = serde_json::from_str(MEMBERS).expect("JSON");
+    let flows = value["site"]["backend"]["flows"].as_array_mut().expect("flows");
+    flows.push(json!({
+        "id": "read",
+        "trigger": {"type": "request", "method": "get", "path": "/api/post",
+            "fields": [{"name": "post", "kind": {"type": "ref", "collection": "posts"}, "required": true}]},
+        "start": "get",
+        "nodes": [
+            {"id": "get", "kind": {"type": "get", "collection": "posts"},
+             "inputs": {"id": {"node": "trigger", "output": "post"}}, "next": {"next": "respond"}},
+            {"id": "respond", "kind": {"type": "respond", "response": {"type": "json", "fields": [
+                {"name": "author", "kind": {"type": "person"}, "required": true},
+                {"name": "title", "kind": {"type": "text", "max": 100}, "required": true}]}},
+             "inputs": {"author": {"node": "get", "output": "author"}, "title": {"node": "get", "output": "title"}}}
+        ],
+        "access": {"type": "signedIn"}
+    }));
+    let mut site = from_json(&value.to_string()).expect("the example with a flow opens");
+    let openid = || ProviderKind::OpenId { issuer: ISSUER.to_owned() };
+    site.backend.auth = vec![Provider { id: "alpha".to_owned(), kind: openid(), label: "Sign in with Alpha".to_owned() }];
+    site
+}
+
+#[tokio::test]
+async fn a_store_wired_to_person_id_keeps_who_wrote_the_row_and_a_get_returns_the_opaque_id() {
+    let idp = Idp::start().await;
+    let s = launch_with(members_with_reading(), "person-field", &idp, |_| {}).await;
+    let cookie = signed_in(&s, &idp, "alpha").await;
+    sql(&s.data, EDITOR).await;
+    let who = person_id("alice-subject");
+    let made = add_post(s.addr, &cookie, &[("Sec-Fetch-Site", "same-origin")]).await;
+    assert_eq!(made.status, 200, "{}", made.text());
+    let post = made.json()["post"].as_str().expect("an id").to_owned();
+    let pool = open_pool(&s.data).await;
+    let stored: String = sqlx::query("SELECT author FROM posts WHERE id = ?1").bind(&post).fetch_one(&pool).await.expect("a post").get(0);
+    pool.close().await;
+    assert_eq!(stored, who, "the author is the opaque id, never the sub or the name");
+    let read = request(s.addr, "GET", &format!("/api/post?post={post}"), &[("Cookie", &cookie)], b"").await;
+    assert_eq!(read.status, 200, "{}", read.text());
+    assert_eq!(read.json(), json!({"author": who, "title": "Hello"}));
+    assert_no_person(&read.text().replace(&who, ""), "the answer");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_data_folder_made_before_roles_gets_its_provider_column_when_served_again() {
+    let idp = Idp::start().await;
+    let s = launch("old-folder", &idp).await;
+    let data = s.data.clone();
+    s.running.stop().await;
+    // A table as WC-24b made it: no `provider` column.
+    sql(&data, "DROP TABLE _webcraft_sessions").await;
+    sql(&data, "DROP TABLE _webcraft_people").await;
+    sql(
+        &data,
+        "CREATE TABLE _webcraft_people (id TEXT PRIMARY KEY NOT NULL, issuer TEXT NOT NULL, sub TEXT NOT NULL, name TEXT, roles TEXT NOT NULL DEFAULT '[]', created INTEGER NOT NULL, UNIQUE (issuer, sub))",
+    )
+    .await;
+    let s = launch_with(members(), "old-folder-2", &idp, |o| o.data = data.clone()).await;
+    let cookie = signed_in(&s, &idp, "bravo").await;
+    assert_eq!(request(s.addr, "GET", "/api/me", &[("Cookie", &cookie)], b"").await.status, 200);
+    let data = s.data.clone();
+    let list = blocking(move || webcraft_serve::admin::list(&data)).await.expect("listed");
+    assert_eq!(list[0].provider, "bravo");
+    s.running.stop().await;
+}

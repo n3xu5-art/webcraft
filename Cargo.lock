@@ -6632,6 +6632,8 @@ dependencies = [
  "clap",
  "craft-control",
  "serde_json",
+ "sqlx",
+ "tokio",
  "webcraft-catalogue",
  "webcraft-check",
  "webcraft-edit",

@@ -4977,7 +4977,7 @@ and an ES256 key, token endpoint), no network. Cover:
 
 **Done when:** `just check` passes.
 
-### WC-24c: roles, and who wrote a row · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-09)
+### WC-24c: roles, and who wrote a row · Sonnet (every line outside tests reviewed by the strongest model) · **done**
 
 `docs/design.md` §20.1 (roles, `--owner`, the `person` field); builds on WC-24b (`crates/serve/src/people.rs`).
 **1. `webcraft-cli people <site.webcraft> --data <dir>`**: works on the data folder's `site.db` with no server running. If a server

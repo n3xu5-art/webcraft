@@ -122,6 +122,23 @@ pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite:
     })
 }
 
+/// Gives each owner every role of the site now when they have signed in before, and otherwise keeps them pending until they do.
+pub async fn set_owners(auth: &Auth, db: &crate::store::Db, roles: &[String], owners: &[crate::Owner]) -> Result<(), ServeError> {
+    let broken = |_| ServeError::new("the database couldn't keep an owner");
+    for owner in owners {
+        let Some(provider) = auth.oidc.provider(&owner.provider) else {
+            return Err(ServeError::new("--owner names a provider this site doesn't have"));
+        };
+        let id = people::person_id(&provider.issuer, &owner.sub);
+        if people::person_exists(db.pool(), &id).await.map_err(broken)? {
+            people::grant_all(db.pool(), &id, roles).await.map_err(broken)?;
+        } else {
+            people::owner_add(db.pool(), &owner.provider, &owner.sub).await.map_err(broken)?;
+        }
+    }
+    Ok(())
+}
+
 /// `next` as a path on this site, or `/`. It must start with `/` and not `//`, have no backslash, and nothing a browser strips or
 /// reads as another character (a control character or a space: a tab or a newline in `//evil.test` would make it one). Anything else
 /// is `/`.
@@ -438,7 +455,9 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, q
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
     };
     let saved = async {
-        people::person_upsert(db, &person, &provider.issuer, &identity.sub, identity.name.as_deref(), now).await?;
+        people::person_upsert(db, &person, &provider.issuer, &identity.sub, identity.name.as_deref(), &provider.id, now).await?;
+        // An owner named by `--owner` who hadn't signed in yet gets every role now.
+        people::owner_apply(db, &provider.id, &identity.sub, &person, &st.site.backend.roles).await?;
         people::session_create(db, &people::hash_token(&session), &person, &provider.id, now).await
     };
     if saved.await.is_err() {

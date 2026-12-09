@@ -75,6 +75,16 @@
         }
       }
     },
+    "people": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Present only when the site has sign-in providers: how many people have signed in (and not been forgotten). A count; no id, name or sub."
+    },
+    "roles": {
+      "type": "object",
+      "description": "Present only when the site has sign-in providers: each role the site declares, with how many people have it (0 when no one does). Counts only.",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
     "rate": {
       "type": "object",
       "required": ["limited"],

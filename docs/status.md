@@ -31,6 +31,8 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `auth`, only when the site has sign-in providers: for each provider id, `sign_ins` (people signed in with it), `refused` (sign-ins that
   came back and were refused: an unknown, used or old state, a refused code, an ID token that failed a check) and `sessions` (sessions made
   through it that haven't ended; counted with the rows). Counts only: no person, name or address, and nothing a provider sent.
+- `people` and `roles`, only when the site has sign-in providers: how many people have signed in, and for each role the site declares how
+  many of them have it (0 when no one does; counted with the rows). Counts only: no id, name or `sub`.
 - `rate`: `limited`, the posts refused by the per-address limit.
 
 All counts are since the server started. The count of rows is asked of the database at most once a second, however often status is
