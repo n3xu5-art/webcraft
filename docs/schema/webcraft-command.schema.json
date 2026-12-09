@@ -2686,7 +2686,8 @@
                 "td",
                 "details",
                 "summary",
-                "submit"
+                "submit",
+                "signOut"
               ],
               "type": "string"
             }

@@ -95,6 +95,7 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } => "form field",
         Tag::SelectOption { .. } => "choice",
         Tag::Submit => "send button",
+        Tag::SignOut => "sign-out button",
         Tag::Video { .. } => "video",
         Tag::Island { .. } => "piece of code",
     }

@@ -196,5 +196,39 @@ pub(crate) fn assemble(
         theme: cx.theme.unwrap_or_default(),
     };
     typeface::guard(&mut site, &mut report);
+    sign_in_for_sign_out(&mut site, &mut report);
     (site, report.finish())
+}
+
+/// A sign-out button needs a way to sign in (`webcraft_model::auth_ok`), and HTML names none. A site read with a sign-out button
+/// and no provider is given n3xu5's, and the report says so, so what is returned always passes the model's check.
+fn sign_in_for_sign_out(site: &mut Site, report: &mut Report) {
+    if !site.backend.auth.is_empty() {
+        return;
+    }
+    let mut found = None;
+    for page in &site.pages {
+        let mut todo: Vec<(&webcraft_model::Element, Vec<usize>)> = page.body.iter().enumerate().map(|(i, e)| (e, vec![i])).collect();
+        while let Some((el, path)) = todo.pop() {
+            if el.tag == webcraft_model::Tag::SignOut && found.is_none() {
+                found = Some((format!("{}.html", page.slug), path.clone()));
+            }
+            todo.extend(el.children.iter().enumerate().map(|(i, c)| (c, [path.clone(), vec![i]].concat())));
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let Some((file, path)) = found else { return };
+    site.backend.auth.push(webcraft_model::Provider {
+        id: "n3xu5".to_owned(),
+        kind: webcraft_model::ProviderKind::N3xu5,
+        label: "Sign in with n3xu5".to_owned(),
+    });
+    report.add(
+        &file,
+        &path,
+        "the sign-out button".to_owned(),
+        "a sign-out button needs a way to sign in, and a page names none, so the site was given n3xu5's; change it under Backend, Sign-in".to_owned(),
+    );
 }

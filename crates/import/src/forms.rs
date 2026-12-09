@@ -49,6 +49,30 @@ pub(crate) fn read(el: &HtmlEl, in_form: bool, say: Say<'_>) -> Option<Result<Ta
     }
 }
 
+/// The button of a sign-out form, when `el` is exactly the form export writes for the `SignOut` element: a `form` that posts to
+/// `/_webcraft/auth/sign-out` with one `button` of type `submit` in it and nothing else (only a layer name is the importer's own).
+/// Anything that differs is a form as any other.
+pub(crate) fn sign_out_button(el: &HtmlEl) -> Option<&HtmlEl> {
+    if el.name != "form" || el.attr("method") != Some("post") || el.attr("action") != Some(webcraft_export::SIGN_OUT_PATH) {
+        return None;
+    }
+    if !el.attrs.iter().all(|(n, _)| matches!(n.as_str(), "method" | "action") || n == crate::page::NAME_ATTR) {
+        return None;
+    }
+    let mut buttons = Vec::new();
+    for node in &el.children {
+        match node {
+            webcraft_htmlread::Node::Element(e) => buttons.push(e),
+            webcraft_htmlread::Node::Text(t) if t.trim().is_empty() => {}
+            webcraft_htmlread::Node::Text(_) => return None,
+        }
+    }
+    match buttons.as_slice() {
+        [button] if button.name == "button" && button.attr("type") == Some("submit") => Some(button),
+        _ => None,
+    }
+}
+
 fn form(el: &HtmlEl, say: Say<'_>) -> Tag {
     let method = el.attr("method").map(str::trim);
     if !method.is_some_and(|m| m.eq_ignore_ascii_case("post")) {

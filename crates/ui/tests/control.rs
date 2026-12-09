@@ -99,6 +99,20 @@ fn get_element_is_the_models_json() {
     assert!(call(&mut harness, "get_element", json!({})).is_err(), "a path is required");
 }
 
+/// WC-24d: an agent's sign-in commands are said as the Backend area says them, not by one generic sentence.
+#[test]
+fn an_agents_sign_in_commands_are_said_in_the_words_the_editor_uses() {
+    let mut harness = open();
+    let provider = webcraft_model::Provider { id: "n3xu5".into(), kind: webcraft_model::ProviderKind::N3xu5, label: "Sign in with n3xu5".into() };
+    let commands = [
+        Command::AddProvider { provider },
+        Command::AddRole { name: "editor".into() },
+        Command::SetPageAccess { index: 1, access: webcraft_model::Access::Role { name: "editor".into() } },
+    ];
+    ok(&mut harness, "apply", json!({"commands": commands.iter().map(command).collect::<Vec<_>>()}));
+    assert_eq!(status(&harness), "An agent: Added the provider n3xu5; Added the role editor; The page About is now for people with the role editor");
+}
+
 #[test]
 fn apply_changes_the_document_as_one_undo_step_per_command_and_says_an_agent_did() {
     let mut harness = open();

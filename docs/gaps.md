@@ -5004,7 +5004,7 @@ each refusal with its sentence, an id prefix, and a prefix naming two people ref
 grant reaching a role-gated page on the next request. A Store wiring `person.id`. Status counts. No `sub` in any output or log.
 **Done when:** `just check` passes.
 
-### WC-24d: sign-in in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-09)
+### WC-24d: sign-in in the editor · Sonnet (reviewed by the strongest model) · **done**
 
 `docs/design.md` §20.1 and §19.1 (the Backend area); builds on WC-24a's commands. Uses no new command, only the eight WC-24a added.
 **1. The Backend area's list** gains two groups under Collections and Flows. **Sign-in** lists the providers by label, with
@@ -5038,6 +5038,23 @@ people"), replacing WC-24a's one generic sentence for an agent's sign-in command
 - `SignOut`'s export in HTML and one framework target (goldens), its import round trip, and the model refusing it without a
   provider;
 - every new string goes through `tr()`.
+**As built.** `crates/ui/src/signin.rs` holds the words (the kinds, who may ask, every status sentence, the environment variable names), so the Backend
+area, the page settings and an agent's commands say a change one way. Where the brief left room:
+- The Add question's suggested names are `provider`, `provider2`, `role`, `role2`: a name has only a to z, 0 to 9 and `_` (`name_ok`), so `provider-2` can't be one.
+- A new provider is n3xu5's, labelled "Sign in with n3xu5". Changing its kind keeps its label. "Another OpenID provider" starts with the issuer
+  `https://id.example.org` (an address reserved for examples), which the issuer field replaces.
+- No command changes a provider's id, and none was added. F2 on a provider adds it again under the new id and removes the old one: two undo steps, and it
+  moves to the end of the list.
+- Provider and role names appear in the interface as plain text kinds ("Google", "GitHub"), as factual statements of what a person signs in through (naming rule);
+  no logos, no brand colours, and no default label beyond n3xu5's.
+- The page's "Who may see this page" is a group of the Properties area, which is where a page's own settings (its code) already are.
+- The Pages list's lock is drawn with strokes in the row's text colour; its words ("members only", "for editor") are part of the row's text and accessible name.
+- `SignOut` is rated as the `button` catalogue entry (it is one button inside a form the export adds), so no new entry or rating run was needed.
+  It can't stand inside a form (it is one), and Insert greys it out on a site with no provider.
+- The export report gains `sign_out_pages` (a page and how many buttons), as `private_pages` says what a static export can't keep private.
+- Import reads back only the exact form export writes. HTML names no provider, so a site read with a sign-out button is given n3xu5's, and the import report says so,
+  so what import returns still passes `backend_ok`.
+
 **Done when:** `just check` passes.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)

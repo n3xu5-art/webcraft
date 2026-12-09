@@ -124,7 +124,8 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Ol => "ordered-list",
         Tag::Li => "list-item",
         Tag::A { .. } => "link",
-        Tag::Button => "button",
+        // A sign-out button is a button (its own form is the export's), so it is rated as the button entry is.
+        Tag::Button | Tag::SignOut => "button",
         Tag::ModeSwitch { .. } => "mode-switch",
         Tag::Img { .. } => "image",
         Tag::Figure => "figure",

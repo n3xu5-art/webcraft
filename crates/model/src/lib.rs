@@ -393,6 +393,10 @@ pub enum Tag {
     },
     /// A `<button type="submit">`: sends its form. It stands only inside one and holds text and images.
     Submit,
+    /// A button that signs the person out (WC-24d, `docs/design.md` §20.1): export writes it as a form that posts to
+    /// `/_webcraft/auth/sign-out`, so it needs no script. It stands where a button does but not inside a form, holds text and
+    /// images, and only a site with a way to sign in may have one ([`crate::auth_ok`]).
+    SignOut,
     /// Code WebCraft can't draw (a loop, a condition, a component with props), kept as the source
     /// text of a framework. It holds no children and no text: its `source` is all of it. It is
     /// never parsed or run here; see [`IslandSyntax`] and `docs/design.md` §12.5.

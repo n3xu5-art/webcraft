@@ -7,6 +7,7 @@
 //! - at most [`MAX_ROLES`] roles, unique, named as other names are;
 //! - an [`Access`] that names a role names one that exists, and one other than `anyone` needs at least one provider;
 //! - a flow triggered by a schedule or a message is `anyone`: nobody is asking;
+//! - a sign-out button ([`Tag::SignOut`]) needs at least one provider;
 //! - no page slug, form action or request path starts with the reserved `_webcraft` (§20.1's paths).
 
 use std::collections::BTreeSet;
@@ -207,6 +208,12 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
                 return fail(
                     format!("form {:?} on page {:?}", el.name, page.slug),
                     format!("the action {action:?} is WebCraft's own: paths under /{RESERVED}/ are kept for sign-in"),
+                );
+            }
+            if el.tag == Tag::SignOut && backend.auth.is_empty() {
+                return fail(
+                    format!("sign-out button {:?} on page {:?}", el.name, page.slug),
+                    "a sign-out button needs a way to sign in: add a provider first, or remove the button",
                 );
             }
             todo.extend(el.children.iter().rev());

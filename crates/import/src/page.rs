@@ -411,7 +411,7 @@ fn written_attrs(tag: &Tag) -> &'static [&'static str] {
         Tag::Textarea { .. } => &["name", "id", "required", "placeholder"],
         Tag::Select { .. } => &["name", "id", "required"],
         Tag::SelectOption { .. } => &["value"],
-        Tag::Submit => &["type"],
+        Tag::Submit | Tag::SignOut => &["type"],
         _ => &[],
     }
 }
@@ -531,6 +531,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     let mut html_pre = None;
     let (mut main_seen, mut root_kids) = (false, 0usize);
     let mut ids: BTreeSet<String> = BTreeSet::new();
+    // The buttons of sign-out forms, by address in the tree being read.
+    let mut sign_outs: BTreeSet<usize> = BTreeSet::new();
     let mut stack = vec![Frame { iter: tree.children.iter(), parent: None, skip: false }];
     while let Some(frame) = stack.last_mut() {
         let Some(node) = frame.iter.next() else {
@@ -635,6 +637,12 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             stack.push(Frame { iter: el.children.iter(), parent, skip: true });
             continue;
         }
+        // The form export writes around a sign-out button is not an element of the model: the button inside it is the element.
+        if let Some(button) = crate::forms::sign_out_button(el) {
+            sign_outs.insert(std::ptr::from_ref(button) as usize);
+            stack.push(Frame { iter: el.children.iter(), parent, skip });
+            continue;
+        }
         let mut notes = Notes { items: Vec::new() };
         let in_form = {
             let mut up = parent;
@@ -660,7 +668,12 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             }
             found
         };
-        match map_element(el, cx, &mut main_seen, &mut notes, in_form, in_switch, PlainHtml { sources, enabled: plain_html }) {
+        let mapped = if sign_outs.contains(&(std::ptr::from_ref(el) as usize)) {
+            Mapped::Tag(Tag::SignOut)
+        } else {
+            map_element(el, cx, &mut main_seen, &mut notes, in_form, in_switch, PlainHtml { sources, enabled: plain_html })
+        };
+        match mapped {
             Mapped::Unwrap(why) => {
                 let what = match parent.and_then(|p| nodes.get(p)) {
                     Some(p) => format!("the `{}` inside {}", el.name, describe(p)),

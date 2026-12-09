@@ -180,7 +180,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
         (
             "tag",
             one_of(vec![
-                json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary", "submit"]}}, "required": ["type"], "additionalProperties": false}),
+                json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary", "submit", "signOut"]}}, "required": ["type"], "additionalProperties": false}),
                 variant(
                     "heading",
                     json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "1 to 6; others are written as the nearest."}),

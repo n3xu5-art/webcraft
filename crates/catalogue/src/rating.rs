@@ -217,7 +217,7 @@ fn lower(digit: Option<u8>, caps: Caps, operable: bool) -> Option<u8> {
 
 /// An element a reader operates: a link, a button, the light/dark switch, the label of a disclosure.
 fn operable(tag: &Tag) -> bool {
-    matches!(tag, Tag::A { .. } | Tag::Button | Tag::ModeSwitch { .. } | Tag::Summary)
+    matches!(tag, Tag::A { .. } | Tag::Button | Tag::SignOut | Tag::ModeSwitch { .. } | Tag::Summary)
 }
 
 /// What an element's link to the catalogue is worth: the widget it names, when the element is still that widget's structure.

@@ -49,6 +49,7 @@ mod publish;
 mod publish;
 mod rating;
 mod regions;
+mod signin;
 mod site;
 mod tags;
 mod third_party;

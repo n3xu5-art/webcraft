@@ -177,12 +177,18 @@ enum PageEdit {
     Syntax(Option<IslandSyntax>),
     /// The source, as typed.
     Source(String, u64),
+    /// Who may see the page: the n-th entry of `signin::access_entries` (WC-24d).
+    Access(usize),
 }
 
 /// What the Page code group needs to know about the open page.
 struct PageFacts {
     index: usize,
     code: Option<PageCode>,
+    /// The entries of the "Who may see this page" choice, which of them is chosen, and whether the site has a way to sign in.
+    who: Vec<String>,
+    who_at: usize,
+    signing_in: bool,
 }
 
 /// What the form needs to know about the selection.
@@ -257,11 +263,22 @@ impl App {
         let nothing = tr("Select an element in Layers to see its properties.");
         let selected = self.doc.selection().cloned();
         let element = selected.as_ref().and_then(|path| self.doc.open_page().and_then(|page| element_at(&page.body, path))).cloned();
-        let page = PageFacts { index: self.doc.page(), code: self.doc.open_page().and_then(|p| p.code.clone()) };
+        let page = {
+            let site = self.doc.site();
+            let access = self.doc.open_page().map(|p| p.access.clone()).unwrap_or_default();
+            PageFacts {
+                index: self.doc.page(),
+                code: self.doc.open_page().and_then(|p| p.code.clone()),
+                who: crate::signin::access_entries(site),
+                who_at: crate::signin::access_index(site, &access),
+                signing_in: !site.backend.auth.is_empty(),
+            }
+        };
         let (Some(path), Some(element)) = (selected, element) else {
             let mut page_edits = Vec::new();
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(nothing);
+                page_access_group(ui, &page, &mut page_edits);
                 page_code_group(ui, &mut self.props, &page, &mut page_edits);
             });
             for edit in page_edits {
@@ -326,6 +343,7 @@ impl App {
             if !island {
                 style_group(ui, state, &facts, site, mode, &mut edits);
             }
+            page_access_group(ui, &page, &mut page_edits);
             page_code_group(ui, state, &page, &mut page_edits);
         });
         if let Some(width) = width {
@@ -354,6 +372,16 @@ impl App {
     /// Turns one change of the Page code group into a command on the open page.
     fn run_page_code(&mut self, edit: PageEdit) {
         let index = self.doc.page();
+        if let PageEdit::Access(chosen) = edit {
+            let access = crate::signin::access_of(self.doc.site(), chosen);
+            let command = Command::SetPageAccess { index, access };
+            let done = crate::signin::said(self.doc.site(), &command).unwrap_or_default();
+            self.status = match self.apply(command) {
+                Ok(()) => done,
+                Err(why) => format!("{} {why}", tr("Couldn't change who may see the page:")),
+            };
+            return;
+        }
         let Some(code) = self.doc.open_page().map(|page| page.code.clone()) else { return };
         match (edit, code) {
             // Asks first: the code is the person's work.
@@ -374,7 +402,7 @@ impl App {
                 let base = old.source.clone();
                 self.set_page_code(index, Some(PageCode { syntax: old.syntax, source }), Some(base), Some(group));
             }
-            (PageEdit::Source(..), None) => {}
+            (PageEdit::Source(..), None) | (PageEdit::Access(_), _) => {}
         }
     }
 
@@ -979,6 +1007,26 @@ impl App {
             }
         }
     }
+}
+
+/// Who may see the open page (WC-24d): anyone, signed-in people, or a role by name. While the site has no way to sign in the choice
+/// is there but greyed out, and the words say what to do first.
+fn page_access_group(ui: &mut Ui, page: &PageFacts, edits: &mut Vec<PageEdit>) {
+    group(ui, tr("Who may see this page"), |ui| {
+        let mut selected = page.who_at;
+        let response = ui
+            .add_enabled_ui(page.signing_in, |ui| {
+                craft_ui::ComboBox::new("webcraft-page-access", tr("Who may see this page"))
+                    .show_index(ui, &mut selected, page.who.len(), |i| page.who.get(i).map_or("", String::as_str).to_owned())
+            })
+            .inner;
+        if !page.signing_in {
+            note(ui, tr("Add a way to sign in first"));
+        }
+        if response.changed() && selected != page.who_at {
+            edits.push(PageEdit::Access(selected));
+        }
+    });
 }
 
 /// The open page's own section: the code around its content, with the syntax it is written in (or

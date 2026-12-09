@@ -387,7 +387,7 @@ impl<'a> Walk<'a> {
             Tag::Img { alt: Alt::Text(t), .. } if t.trim().is_empty() => {
                 self.found.push(Problem::BlankAlt { page: self.page.to_owned(), path: path.clone() });
             }
-            Tag::Button | Tag::Submit if !has_name(el, false, depth) => {
+            Tag::Button | Tag::Submit | Tag::SignOut if !has_name(el, false, depth) => {
                 self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
             }
             Tag::Summary if !has_name(el, true, depth) => {

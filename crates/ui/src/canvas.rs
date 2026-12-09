@@ -367,7 +367,7 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
         Tag::Ul | Tag::Ol => (Role::List, None),
         Tag::Li => (Role::ListItem, None),
         Tag::A { .. } => (Role::Link, None),
-        Tag::Button | Tag::Submit => (Role::Button, None),
+        Tag::Button | Tag::Submit | Tag::SignOut => (Role::Button, None),
         Tag::Form { .. } => (Role::Form, None),
         Tag::Label { .. } => (Role::Label, None),
         Tag::Input { kind: webcraft_model::InputKind::Checkbox, .. } => (Role::CheckBox, None),

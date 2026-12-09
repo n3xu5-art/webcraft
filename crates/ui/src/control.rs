@@ -428,7 +428,7 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetNodeKind { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. } => tr("Changed the backend.").to_owned(),
-        // Sign-in has no panel in the editor yet (WC-24d); an agent's change to it is only named.
+        // Sign-in is said as the Backend area says it (`signin.rs`).
         Command::AddProvider { .. }
         | Command::RemoveProvider { .. }
         | Command::SetProvider { .. }
@@ -436,7 +436,9 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
-        | Command::SetPageAccess { .. } => tr("Changed who may sign in or see what.").to_owned(),
+        | Command::SetPageAccess { .. } => {
+            crate::signin::said(doc.site(), command).unwrap_or_else(|| tr("Changed who may sign in or see what.").to_owned())
+        }
     }
 }
 
