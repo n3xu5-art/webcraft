@@ -306,6 +306,38 @@ fn a_click_on_a_problem_does_the_same() {
     assert_eq!(harness.state().document().selection(), Some(&vec![0, 1]));
 }
 
+#[test]
+fn stylesheet_code_is_reached_from_the_keyboard_and_a_refusal_is_shown_under_it() {
+    let mut harness = slice();
+    choose(&mut harness, SITE, "Site settings…");
+    tab_to(&mut harness, Role::MultilineTextInput, "Stylesheet code");
+    assert_eq!(focused_role(&harness), Some((Role::MultilineTextInput, "Stylesheet code".to_owned())));
+    let node = harness.get_by_role_and_label(Role::MultilineTextInput, "Stylesheet code");
+    assert!(node.accesskit_node().label().unwrap_or_default().starts_with("Stylesheet code"));
+
+    node.focus();
+    harness.run();
+    harness.get_by_role_and_label(Role::MultilineTextInput, "Stylesheet code").set_text_value_accesskit("@import \"other.css\";");
+    harness.run();
+    harness.get_by_label("stylesheet code can't use @import; nothing is fetched");
+    assert_eq!(harness.state().document().site().style_island, None);
+
+    harness.get_by_role_and_label(Role::MultilineTextInput, "Stylesheet code").set_text_value_accesskit("a:hover { color: red; }\n");
+    harness.run();
+    assert!(harness.query_by_label("stylesheet code can't use @import; nothing is fetched").is_none());
+    assert_eq!(harness.state().document().site().style_island.as_deref(), Some("a:hover { color: red; }\n"));
+}
+
+fn tab_to(harness: &mut Harness<'_, App>, role: Role, name: &str) {
+    for _ in 0..80 {
+        if focused_role(harness) == Some((role, name.to_owned())) {
+            return;
+        }
+        press(harness, Key::Tab);
+    }
+    panic!("Tab never reached {role:?} {name:?}; the keyboard is on {:?}", focused_role(harness));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Site settings
 
