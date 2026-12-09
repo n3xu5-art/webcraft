@@ -12,7 +12,8 @@ pub const FORMAT: &str = "webcraft";
 /// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free`,
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
-/// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` were added: no WebCraft file exists outside this repository yet, every one of
+/// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` and (WC-24a) `Backend::auth`, `Backend::roles`, `Flow::access`,
+/// `Page::access` and the `person` field kind were added: no WebCraft file exists outside this repository yet, every one of
 /// these is optional and left out when empty, so a file without them is byte for byte what it was and
 /// an older file opens unchanged.
 pub const VERSION: u32 = 1;

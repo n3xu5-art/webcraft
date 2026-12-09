@@ -241,6 +241,7 @@ fn site_with(fill: &str, question: &str, note: &str, slot: &str, ratio: Option<(
             title: "Home".into(),
             body: vec![header, Element::new(Tag::Main, "").with_children(vec![title, picture, ask("q", question)])],
             code: None,
+            access: Default::default(),
         }],
         ..slice::slice_site()
     }

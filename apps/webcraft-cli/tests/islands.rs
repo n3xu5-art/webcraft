@@ -24,6 +24,7 @@ fn site_with_islands() -> Site {
             syntax: IslandSyntax::Jsx,
             source: "export default function Home() {\n  return (\n    {/* webcraft:content */}\n  );\n}".into(),
         }),
+        access: Default::default(),
     };
     Site {
         fonts: Vec::new(),

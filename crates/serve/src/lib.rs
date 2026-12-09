@@ -163,6 +163,13 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             "the status address {addr} is not on this machine: use an address like 127.0.0.1:8081, or add --status-public if anyone who can reach it may read it"
         )));
     }
+    // WC-24a put sign-in in the site file; WC-24b makes `serve` enforce it. Until then a page or flow for signed-in people would be
+    // served to everyone, so a site that has any is refused.
+    if !site.backend.auth.is_empty() || site.pages.iter().any(|p| !p.access.is_anyone()) || site.backend.flows.iter().any(|f| !f.access.is_anyone()) {
+        return Err(ServeError::new(
+            "this site has pages or flows for signed-in people; webcraft-cli serve can't sign people in yet (WC-24b), so it won't serve them to everyone",
+        ));
+    }
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
     let migration = backend.iter().find(|f| f.path == webcraft_export::backend::MIGRATION).map(|f| f.contents.clone());

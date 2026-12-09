@@ -22,7 +22,7 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use chrono::Utc;
-use webcraft_model::{Field, Flow, Site, Trigger, forms_naming, trigger_fields};
+use webcraft_model::{Field, Flow, Site, Trigger, forms_naming, request_fields};
 
 use crate::files::Files;
 use crate::flow::{Answer, Message, Run, Stop};
@@ -121,7 +121,7 @@ impl AppState {
             Ok(())
         };
         for (i, flow) in site.backend.flows.iter().enumerate() {
-            fields.push(trigger_fields(&site, flow).map_err(ServeError::new)?);
+            fields.push(request_fields(&site, flow).map_err(ServeError::new)?);
             match &flow.trigger {
                 Trigger::Request { method, path, .. } => {
                     let method = match method {

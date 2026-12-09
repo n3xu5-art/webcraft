@@ -29,7 +29,7 @@ fn site_with(body: Vec<Element>) -> Site {
         host: None,
         name: "Catalogue fragment".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Catalogue fragment".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Catalogue fragment".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: Theme::default(),

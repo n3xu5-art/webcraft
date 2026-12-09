@@ -60,6 +60,7 @@ fn a_page_without_main_exports_with_a_warning() {
             title: "Lonely".into(),
             body: vec![Element::new(Tag::Heading(1), "").with_text("Alone")],
             code: None,
+            access: Default::default(),
         }],
         breakpoints: vec![],
         tokens: Vec::new(),

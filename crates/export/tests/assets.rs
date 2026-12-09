@@ -16,7 +16,7 @@ fn site(body: Vec<Element>) -> Site {
         backend: Default::default(),
         name: "Chair Co.".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: vec![],
         fonts: vec![],

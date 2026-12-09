@@ -118,6 +118,10 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         Command::EditSite { .. } | Command::MovePage { .. } => Ok(()),
         // A new page may not bring code with it, around its markup or among it.
         Command::AddPage { page, .. } if page.code.is_some() || page.body.iter().any(holds_island) => Err(code_is_the_designers()),
+        // Who may see a page is the backend's, so the designer's: a locked design can't have a page made private under it.
+        Command::AddPage { page, .. } if !page.access.is_anyone() => {
+            Err(protected("Who may see a page can only be changed by the designer; ask the designer.".to_owned()))
+        }
         Command::AddPage { page, .. } => no_new_roles(page.body.iter().any(holds_role)),
         Command::EditPage { index, slug, .. } => match doc.site.pages.get(*index) {
             Some(page) if page.slug != *slug && locked_link_to(&doc.site, &page.slug) => Err(protected(
@@ -176,7 +180,15 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
         | Command::InsertNode { .. }
-        | Command::LiftNode { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
+        | Command::LiftNode { .. }
+        | Command::AddProvider { .. }
+        | Command::RemoveProvider { .. }
+        | Command::SetProvider { .. }
+        | Command::AddRole { .. }
+        | Command::RemoveRole { .. }
+        | Command::RenameRole { .. }
+        | Command::SetFlowAccess { .. }
+        | Command::SetPageAccess { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
     }
 }
 

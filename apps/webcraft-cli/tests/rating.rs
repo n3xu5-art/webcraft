@@ -17,7 +17,7 @@ fn site_with(body: Vec<Element>) -> Site {
         host: None,
         name: "Rated".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),

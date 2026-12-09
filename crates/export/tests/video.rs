@@ -21,7 +21,13 @@ fn video(load: VideoLoad, title: &str, poster: Option<&str>) -> Element {
 fn page(slug: &str, title: &str, videos: Vec<Element>) -> Page {
     let mut kids = vec![Element::new(Tag::Heading(1), "Title").with_text(title)];
     kids.extend(videos);
-    Page { slug: slug.into(), title: title.into(), body: vec![Element::new(Tag::Main, "Main").with_children(kids)], code: None }
+    Page {
+        slug: slug.into(),
+        title: title.into(),
+        body: vec![Element::new(Tag::Main, "Main").with_children(kids)],
+        code: None,
+        access: Default::default(),
+    }
 }
 
 fn site(pages: Vec<Page>) -> Site {

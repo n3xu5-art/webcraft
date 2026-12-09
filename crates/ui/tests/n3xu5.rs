@@ -44,6 +44,7 @@ fn site() -> Site {
             title: "Home".into(),
             body: vec![Element::new(Tag::Heading(1), "Headline").with_text("Chairs")],
             code: None,
+            access: Default::default(),
         }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),

@@ -359,7 +359,15 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
         | Command::InsertNode { .. }
-        | Command::LiftNode { .. } => Ok(()),
+        | Command::LiftNode { .. }
+        | Command::AddProvider { .. }
+        | Command::RemoveProvider { .. }
+        | Command::SetProvider { .. }
+        | Command::AddRole { .. }
+        | Command::RemoveRole { .. }
+        | Command::RenameRole { .. }
+        | Command::SetFlowAccess { .. }
+        | Command::SetPageAccess { .. } => Ok(()),
     }
 }
 
@@ -619,7 +627,15 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
         | Command::InsertNode { .. }
-        | Command::LiftNode { .. } => {}
+        | Command::LiftNode { .. }
+        | Command::AddProvider { .. }
+        | Command::RemoveProvider { .. }
+        | Command::SetProvider { .. }
+        | Command::AddRole { .. }
+        | Command::RemoveRole { .. }
+        | Command::RenameRole { .. }
+        | Command::SetFlowAccess { .. }
+        | Command::SetPageAccess { .. } => {}
     }
     Ok(())
 }

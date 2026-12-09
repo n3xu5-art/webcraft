@@ -49,6 +49,7 @@ pub enum GlyphShape {
     /// A ring round a dot.
     Double,
     Triangle,
+    Pentagon,
 }
 
 /// A coloured shape before a row's label.
@@ -456,6 +457,9 @@ pub(crate) fn paint_glyph(painter: &egui::Painter, centre: Pos2, size: f32, glyp
         }
         GlyphShape::Triangle => {
             painter.add(Shape::convex_polygon(polygon(3, -std::f32::consts::FRAC_PI_2), colour, Stroke::NONE));
+        }
+        GlyphShape::Pentagon => {
+            painter.add(Shape::convex_polygon(polygon(5, -std::f32::consts::FRAC_PI_2), colour, Stroke::NONE));
         }
     }
 }

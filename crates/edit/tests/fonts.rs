@@ -15,7 +15,7 @@ fn site() -> Site {
         host: None,
         name: "Fonts".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: vec![Token { id: "ink".into(), name: "Ink".into(), light: Colour::rgb(0, 0, 0), dark: None, role: Default::default() }],
         theme: Theme::default(),

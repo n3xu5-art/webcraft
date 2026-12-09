@@ -13,8 +13,10 @@ fn site() -> Site {
             Element::new(Tag::P, "Last").with_text("Two"),
         ])],
         code: None,
+        access: Default::default(),
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None };
+    let about =
+        Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None, access: Default::default() };
     Site {
         fonts: Vec::new(),
         handover: false,

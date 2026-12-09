@@ -5,8 +5,13 @@ use webcraft_export::export;
 use webcraft_model::{Align, Alt, Direction, Element, Layout, Length, Page, Site, Stack, Tag};
 
 fn css_of(parent: Element) -> String {
-    let page =
-        Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content").with_children(vec![parent])], code: None };
+    let page = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![Element::new(Tag::Main, "Content").with_children(vec![parent])],
+        code: None,
+        access: Default::default(),
+    };
     let site = Site {
         fonts: Vec::new(),
         handover: false,
