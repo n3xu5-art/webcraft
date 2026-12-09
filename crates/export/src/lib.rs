@@ -213,6 +213,8 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::backend_ok(site).map_err(ExportError::Backend)?;
     // Every form posts to a flow that is there and takes a form. Edits allow the two out of step; a published site can't.
     webcraft_model::form_flows_ok(site).map_err(ExportError::Backend)?;
+    // A sign-out button needs a way to sign in, which a site may lack while it is edited.
+    webcraft_model::sign_out_ok(site).map_err(ExportError::Backend)?;
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -428,6 +430,9 @@ struct PageBuild<'a> {
     review: bool,
 }
 
+/// Where a sign-out button posts: `webcraft-cli serve` takes the POST (`docs/design.md` §20.1).
+pub const SIGN_OUT_PATH: &str = "/_webcraft/auth/sign-out";
+
 impl PageBuild<'_> {
     /// Builds the node for the element at `index` among its siblings, and its children: an island
     /// is a node of its own, with nothing built from it but its source. A question for the client
@@ -527,7 +532,14 @@ impl PageBuild<'_> {
         for (index, child) in el.children.iter().enumerate() {
             children.extend(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
-        Ok(ir::ElementIr { tag, attrs, children, path, void: false })
+        let button = ir::ElementIr { tag, attrs, children, path: path.clone(), void: false };
+        if el.tag == Tag::SignOut {
+            // The sign-out button is its own form, so it signs the person out with no script (`docs/design.md` §20.1). The
+            // button keeps the class and the words; the form has neither.
+            let form_attrs = vec![("method".to_owned(), "post".to_owned()), ("action".to_owned(), SIGN_OUT_PATH.to_owned())];
+            return Ok(ir::ElementIr { tag: "form", attrs: form_attrs, children: vec![ir::Node::Element(button)], path, void: false });
+        }
+        Ok(button)
     }
 
     /// The element name and its own attributes, raw.
@@ -614,7 +626,7 @@ impl PageBuild<'_> {
                 return Ok(("select", attrs));
             }
             Tag::SelectOption { value } => return Ok(("option", vec![("value".to_owned(), value.clone())])),
-            Tag::Submit => return Ok(("button", vec![("type".to_owned(), "submit".to_owned())])),
+            Tag::Submit | Tag::SignOut => return Ok(("button", vec![("type".to_owned(), "submit".to_owned())])),
             // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
             Tag::Island { .. } => "code",
         };
@@ -1065,6 +1077,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Select { .. } => "select",
         Tag::SelectOption { .. } => "option",
         Tag::Submit => "submit",
+        Tag::SignOut => "sign-out",
         Tag::Island { .. } => "code",
     }
 }

@@ -196,5 +196,29 @@ pub(crate) fn assemble(
         theme: cx.theme.unwrap_or_default(),
     };
     typeface::guard(&mut site, &mut report);
+    sign_out_needs_sign_in(&site, &mut report);
     (site, report.finish())
+}
+
+/// A sign-out button needs a way to sign in, and HTML names none. The site is left as read, with no provider the person never chose,
+/// and the report says it needs one before it can be published (export refuses it until then).
+fn sign_out_needs_sign_in(site: &Site, report: &mut Report) {
+    if !site.backend.auth.is_empty() {
+        return;
+    }
+    for page in &site.pages {
+        let mut todo: Vec<(&webcraft_model::Element, Vec<usize>)> = page.body.iter().enumerate().map(|(i, e)| (e, vec![i])).collect();
+        while let Some((el, path)) = todo.pop() {
+            if el.tag == webcraft_model::Tag::SignOut {
+                report.add(
+                    &format!("{}.html", page.slug),
+                    &path,
+                    "the sign-out button".to_owned(),
+                    "a sign-out button needs a way to sign in, and the page names none: add one under Backend, Sign-in before the site can be published".to_owned(),
+                );
+                return;
+            }
+            todo.extend(el.children.iter().enumerate().map(|(i, c)| (c, [path.clone(), vec![i]].concat())));
+        }
+    }
 }

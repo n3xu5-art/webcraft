@@ -48,6 +48,7 @@ pub struct ListBox<'a> {
     listening: bool,
     alt_arrows: bool,
     click_activates: bool,
+    locked: &'a [bool],
 }
 
 impl<'a> ListBox<'a> {
@@ -64,7 +65,15 @@ impl<'a> ListBox<'a> {
             listening: true,
             alt_arrows: false,
             click_activates: true,
+            locked: &[],
         }
+    }
+
+    /// Marks the rows that are `true` with a small lock before their words, for a row that is not for everyone. The caller puts the
+    /// same fact in the row's words, which are its accessible name: the lock is never the only sign.
+    pub fn locked(mut self, rows: &'a [bool]) -> Self {
+        self.locked = rows;
+        self
     }
 
     /// The roles of the list and of each row (a list box and its options by default).
@@ -239,7 +248,12 @@ impl<'a> ListBox<'a> {
             } else {
                 visuals.text_color()
             };
-            let x = band.left() + ui.spacing().button_padding.x;
+            let mut x = band.left() + ui.spacing().button_padding.x;
+            if self.locked.get(index).copied().unwrap_or(false) {
+                let size = font.size;
+                paint_lock(painter, Pos2::new(x + size / 2.0, band.center().y), size, ink);
+                x += size + 4.0;
+            }
             let mut job = LayoutJob::simple(text.clone(), font.clone(), ink, (band.right() - x - 2.0).max(0.0));
             job.wrap.max_rows = 1;
             job.wrap.break_anywhere = true;
@@ -295,6 +309,24 @@ impl<'a> ListBox<'a> {
             });
         }
     }
+}
+
+/// A closed padlock about `size` points tall, centred on `at`: a body, and a shackle above it. Drawn with strokes of `ink` so it
+/// follows the theme's contrast, and meant to stand beside words.
+fn paint_lock(painter: &egui::Painter, at: Pos2, size: f32, ink: Color32) {
+    let stroke = Stroke::new((size / 9.0).max(1.0), ink);
+    let body = Rect::from_center_size(Pos2::new(at.x, at.y + size * 0.16), vec2(size * 0.7, size * 0.5));
+    painter.rect_filled(body, 1.0, ink);
+    let (left, right, top) = (at.x - size * 0.22, at.x + size * 0.22, at.y - size * 0.34);
+    let shackle = vec![
+        Pos2::new(left, body.top()),
+        Pos2::new(left, top + size * 0.14),
+        Pos2::new(at.x - size * 0.12, top),
+        Pos2::new(at.x + size * 0.12, top),
+        Pos2::new(right, top + size * 0.14),
+        Pos2::new(right, body.top()),
+    ];
+    painter.add(egui::Shape::line(shackle, stroke));
 }
 
 fn row_rect(rect: Rect, row_h: f32, index: usize) -> Rect {

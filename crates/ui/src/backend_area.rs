@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use egui::accesskit::Role;
 use egui::{Color32, Context, Id, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
 use webcraft_edit::Command;
-use webcraft_model::{Collection, Field, FieldKind, Flow, Method, Node, NodeKind, Port, Response, Site, Trigger, name_ok};
+use webcraft_model::{Collection, Field, FieldKind, Flow, Method, Node, NodeKind, Port, Provider, ProviderKind, Response, Site, Trigger, name_ok};
 
 use crate::App;
 use crate::listbox::{Event as ListEvent, ListBox};
@@ -26,6 +26,12 @@ pub(crate) enum Pick {
     Flows,
     Flow(String),
     Node(String, String),
+    /// The Sign-in group (WC-24d), and a provider in it by id.
+    Providers,
+    Provider(String),
+    /// The Roles group, and a role in it by name.
+    Roles,
+    Role(String),
 }
 
 /// What the Backend area remembers. It is dropped when another document opens.
@@ -84,6 +90,10 @@ pub(crate) enum Making {
     Flow(usize),
     /// A node of the n-th kind in this flow.
     Node(String, usize),
+    /// A way to sign in (WC-24d): n3xu5's, which the inspector then changes.
+    Provider,
+    /// A role.
+    Role,
 }
 
 struct AddDialog {
@@ -314,6 +324,14 @@ fn rows_of(site: &Site, dark: bool) -> Vec<Row<Pick>> {
             });
         }
     }
+    rows.push(plain(Pick::Providers, 0, tr("Sign-in").to_owned(), !backend.auth.is_empty()));
+    for p in &backend.auth {
+        rows.push(plain(Pick::Provider(p.id.clone()), 1, format!("{}, {}", p.label, crate::signin::kind_word(&p.kind)), false));
+    }
+    rows.push(plain(Pick::Roles, 0, tr("Roles").to_owned(), !backend.roles.is_empty()));
+    for role in &backend.roles {
+        rows.push(plain(Pick::Role(role.clone()), 1, role.clone(), false));
+    }
     rows
 }
 
@@ -326,13 +344,18 @@ fn exists(site: &Site, pick: &Pick) -> bool {
         Pick::Field(c, f) => backend.collection(c).is_some_and(|c| c.field(f).is_some()),
         Pick::Flow(f) => backend.flow(f).is_some(),
         Pick::Node(f, n) => backend.flow(f).is_some_and(|f| f.node(n).is_some()),
+        Pick::Providers | Pick::Roles => true,
+        Pick::Provider(id) => backend.auth.iter().any(|p| p.id == *id),
+        Pick::Role(name) => backend.roles.contains(name),
     }
 }
 
 /// The row that holds this one, for when it goes.
 fn parent_of(pick: &Pick) -> Option<Pick> {
     match pick {
-        Pick::Collections | Pick::Flows => None,
+        Pick::Collections | Pick::Flows | Pick::Providers | Pick::Roles => None,
+        Pick::Provider(_) => Some(Pick::Providers),
+        Pick::Role(_) => Some(Pick::Roles),
         Pick::Collection(_) => Some(Pick::Collections),
         Pick::Field(c, _) => Some(Pick::Collection(c.clone())),
         Pick::Flow(_) => Some(Pick::Flows),
@@ -355,6 +378,8 @@ pub(crate) fn suggest(site: &Site, making: &Making) -> String {
         Making::Collection => fresh_name("collection", |n| backend.collection(n).is_some()),
         Making::Field(c) => fresh_name("field", |n| backend.collection(c).is_some_and(|c| c.field(n).is_some())),
         Making::Flow(_) => fresh_name("flow", |n| backend.flow(n).is_some()),
+        Making::Provider => fresh_name("provider", |n| backend.auth.iter().any(|p| p.id == n)),
+        Making::Role => fresh_name("role", |n| backend.roles.iter().any(|r| r == n)),
         Making::Node(f, kind) => {
             let base = ["validate", "store", "get", "list", "respond", "notify", "if", "foreach", "value"].get(*kind).copied().unwrap_or("node");
             fresh_name(base, |n| backend.flow(f).is_some_and(|f| f.node(n).is_some()))
@@ -492,6 +517,8 @@ impl App {
                 self.backend.pick = Some(pick.clone());
                 if matches!(pick, Pick::Collections | Pick::Flows) {
                     self.status = tr("Choose a collection or a flow to see its settings.").to_owned();
+                } else if matches!(pick, Pick::Providers | Pick::Roles) {
+                    self.status = tr("Choose a provider or a role to see its settings.").to_owned();
                 } else {
                     self.backend.focus_inspector = true;
                 }
@@ -523,6 +550,20 @@ impl App {
                 self.status = tr("Choose a collection, a field, a flow or a node to remove.").to_owned();
                 return;
             }
+            Pick::Providers | Pick::Roles => {
+                self.status = tr("Choose a provider or a role to remove.").to_owned();
+                return;
+            }
+            Pick::Provider(id) => {
+                let command = Command::RemoveProvider { id: id.clone() };
+                let done = crate::signin::said(self.doc.site(), &command).unwrap_or_default();
+                (command, done)
+            }
+            Pick::Role(name) => {
+                let command = Command::RemoveRole { name: name.clone() };
+                let done = crate::signin::said(self.doc.site(), &command).unwrap_or_default();
+                (command, done)
+            }
             Pick::Collection(c) => (Command::RemoveCollection { name: c.clone() }, format!("{} {c}", tr("Removed the collection"))),
             Pick::Field(c, f) => (Command::RemoveField { collection: c.clone(), name: f.clone() }, format!("{} {f}", tr("Removed the field"))),
             Pick::Flow(f) => (Command::RemoveFlow { id: f.clone() }, format!("{} {f}", tr("Removed the flow"))),
@@ -542,8 +583,14 @@ impl App {
                 self.status = tr("A flow or a node keeps the name it was given: remove it and add another to change it.").to_owned();
                 return;
             }
+            Pick::Provider(id) => id.clone(),
+            Pick::Role(name) => name.clone(),
             Pick::Collections | Pick::Flows => {
                 self.status = tr("Choose a collection or a field to rename.").to_owned();
+                return;
+            }
+            Pick::Providers | Pick::Roles => {
+                self.status = tr("Choose a provider or a role to rename.").to_owned();
                 return;
             }
         };
@@ -561,6 +608,8 @@ impl App {
             }
             Some(Pick::Flows) => flows(),
             Some(Pick::Flow(f) | Pick::Node(f, _)) => nodes(f).into_iter().chain(flows()).collect(),
+            Some(Pick::Providers | Pick::Provider(_)) => vec![(tr("A way to sign in"), Making::Provider)],
+            Some(Pick::Roles | Pick::Role(_)) => vec![(tr("A role"), Making::Role)],
             None => vec![(tr("A collection"), Making::Collection)].into_iter().chain(flows()).collect(),
         };
         let name = choices.first().map(|(_, making)| suggest(self.doc.site(), making)).unwrap_or_default();
@@ -593,6 +642,17 @@ impl App {
                 Pick::Node(f.clone(), name.to_owned()),
                 format!("{} {name}", tr("Added the node")),
             ),
+            Making::Provider => {
+                let provider = Provider { id: name.to_owned(), kind: ProviderKind::N3xu5, label: tr("Sign in with n3xu5").to_owned() };
+                let command = Command::AddProvider { provider };
+                let done = crate::signin::said(&site, &command).unwrap_or_default();
+                (command, Pick::Provider(name.to_owned()), done)
+            }
+            Making::Role => {
+                let command = Command::AddRole { name: name.to_owned() };
+                let done = crate::signin::said(&site, &command).unwrap_or_default();
+                (command, Pick::Role(name.to_owned()), done)
+            }
         };
         name_ok(tr("name"), name)?;
         self.doc.apply(command).map_err(|why| why.to_string())?;
@@ -728,23 +788,53 @@ impl App {
                 }
                 Dialog::Rename(rename) => {
                     let to = rename.name.clone();
-                    let command = match &rename.pick {
-                        Pick::Collection(c) => Some((Command::RenameCollection { from: c.clone(), to: to.clone() }, Pick::Collection(to.clone()))),
-                        Pick::Field(c, f) => Some((
-                            Command::RenameField { collection: c.clone(), from: f.clone(), to: to.clone() },
+                    let site = self.doc.site().clone();
+                    let (commands, pick, done): (Vec<Command>, Pick, String) = match &rename.pick {
+                        Pick::Collection(c) => (
+                            vec![Command::RenameCollection { from: c.clone(), to: to.clone() }],
+                            Pick::Collection(to.clone()),
+                            format!("{} {to}", tr("Renamed to")),
+                        ),
+                        Pick::Field(c, f) => (
+                            vec![Command::RenameField { collection: c.clone(), from: f.clone(), to: to.clone() }],
                             Pick::Field(c.clone(), to.clone()),
-                        )),
-                        _ => None,
+                            format!("{} {to}", tr("Renamed to")),
+                        ),
+                        Pick::Role(from) => {
+                            let command = Command::RenameRole { from: from.clone(), to: to.clone() };
+                            let done = crate::signin::said(&site, &command).unwrap_or_default();
+                            (vec![command], Pick::Role(to.clone()), done)
+                        }
+                        // There is no command that changes a provider's id (it names the environment variables `serve` reads), so
+                        // the provider is made again under the new id and the old one removed. It goes to the end of the list.
+                        Pick::Provider(from) => match site.backend.auth.iter().find(|p| p.id == *from) {
+                            Some(old) => (
+                                vec![
+                                    Command::AddProvider { provider: Provider { id: to.clone(), kind: old.kind.clone(), label: old.label.clone() } },
+                                    Command::RemoveProvider { id: from.clone() },
+                                ],
+                                Pick::Provider(to.clone()),
+                                format!("{} {from} {} {to}", tr("Renamed the provider"), tr("to")),
+                            ),
+                            None => return,
+                        },
+                        _ => return,
                     };
-                    let Some((command, pick)) = command else { return };
-                    match self.doc.apply(command) {
-                        Ok(()) => {
+                    let mut failed = None;
+                    for command in commands {
+                        if let Err(why) = self.doc.apply(command) {
+                            failed = Some(why);
+                            break;
+                        }
+                    }
+                    match failed {
+                        None => {
                             self.backend.pick = Some(pick);
                             self.backend.focus = true;
                             self.backend.reveal = true;
-                            self.status = format!("{} {to}", tr("Renamed to"));
+                            self.status = done;
                         }
-                        Err(why) => {
+                        Some(why) => {
                             self.status = format!("{} {why}", tr("Couldn't rename it:"));
                             rename.error = Some(why.to_string());
                             rename.fresh = true;

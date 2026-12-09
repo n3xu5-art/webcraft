@@ -51,6 +51,7 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Choice list"), Tag::Select { name: "choice".to_owned(), id: None, required: false }),
         (tr("Choice"), Tag::SelectOption { value: "choice".to_owned() }),
         (tr("Send button"), Tag::Submit),
+        (tr("Sign out button"), Tag::SignOut),
     ]
 }
 
@@ -91,6 +92,9 @@ pub fn fresh(label: &str, tag: Tag) -> Element {
     }
     if element.tag == Tag::Submit {
         element.text = Some(tr("Send").to_owned());
+    }
+    if element.tag == Tag::SignOut {
+        element.text = Some(tr("Sign out").to_owned());
     }
     element
 }

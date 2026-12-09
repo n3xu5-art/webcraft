@@ -54,7 +54,18 @@ impl App {
     /// The Pages area's contents.
     pub(crate) fn pages(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        let rows: Vec<String> = self.doc.site().pages.iter().map(|p| format!("{} ({})", p.title, p.slug)).collect();
+        // A page that isn't for anyone says so in its words, and a lock stands beside them (WC-24d).
+        let rows: Vec<String> = self
+            .doc
+            .site()
+            .pages
+            .iter()
+            .map(|p| match crate::signin::page_lock_words(&p.access) {
+                Some(who) => format!("{} ({}), {who}", p.title, p.slug),
+                None => format!("{} ({})", p.title, p.slug),
+            })
+            .collect();
+        let locked: Vec<bool> = self.doc.site().pages.iter().map(|p| !p.access.is_anyone()).collect();
         let open = self.doc.page();
         let focus = std::mem::take(&mut self.page_state.focus);
         let now = Some((self.generation, open));
@@ -69,6 +80,7 @@ impl App {
                     .request_focus(focus)
                     .listening(listening)
                     .shifting(true)
+                    .locked(&locked)
                     .reveal_active(reveal)
                     .show(ui)
             })

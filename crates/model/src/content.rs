@@ -86,6 +86,8 @@ enum K {
     Select,
     Option,
     Submit,
+    /// The sign-out button: a button that is its own form.
+    SignOut,
     Island,
 }
 
@@ -128,6 +130,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Select { .. } => K::Select,
         Tag::SelectOption { .. } => K::Option,
         Tag::Submit => K::Submit,
+        Tag::SignOut => K::SignOut,
         Tag::Island { .. } => K::Island,
     }
 }
@@ -171,6 +174,7 @@ fn phrase(k: K) -> &'static str {
         K::Select => "a select",
         K::Option => "an option",
         K::Submit => "a submit button",
+        K::SignOut => "a sign-out button",
         K::Island => "a piece of code",
     }
 }
@@ -213,7 +217,7 @@ fn word(k: K) -> &'static str {
         K::Textarea => "textarea",
         K::Select => "select",
         K::Option => "option",
-        K::Submit => "button",
+        K::Submit | K::SignOut => "button",
         K::Island => "code",
     }
 }
@@ -239,7 +243,7 @@ fn is_flow(k: K) -> bool {
 }
 
 fn is_phrasing(k: K) -> bool {
-    matches!(k, K::A | K::Button | K::Img | K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit)
+    matches!(k, K::A | K::Button | K::Img | K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit | K::SignOut)
 }
 
 /// A control a label can name: a field a reader fills in.
@@ -249,7 +253,7 @@ fn is_control(k: K) -> bool {
 
 /// What can't stand inside a link or a button: other interactive content.
 fn is_interactive(k: K) -> bool {
-    matches!(k, K::A | K::Button | K::Submit | K::Label | K::Input | K::Textarea | K::Select)
+    matches!(k, K::A | K::Button | K::Submit | K::SignOut | K::Label | K::Input | K::Textarea | K::Select)
 }
 
 /// What an element holds directly.
@@ -302,6 +306,8 @@ enum Why {
     OutsideForm,
     /// A form inside a form.
     FormInForm,
+    /// A sign-out button, which is a form of its own, inside a form.
+    SignOutInForm,
 }
 
 /// A place in a tree: what an element would sit in. It remembers the parts of its ancestors that
@@ -355,7 +361,7 @@ impl Place {
             K::Label => Kids::Labelled,
             K::Select => Kids::Options,
             K::Input | K::Hidden | K::Textarea | K::Option => Kids::Nothing,
-            K::Submit => Kids::Images,
+            K::Submit | K::SignOut => Kids::Images,
             K::Heading | K::P => Kids::Phrasing,
             K::Button => Kids::Images,
             // A link holds what the element it sits in holds, but never a part that needs its own parent.
@@ -374,7 +380,7 @@ impl Place {
             kids,
             parent: Some(k),
             holder: if k == K::A { self.holder } else { Some(k) },
-            interactive: if matches!(k, K::A | K::Button | K::Submit) { Some(k) } else { self.interactive },
+            interactive: if matches!(k, K::A | K::Button | K::Submit | K::SignOut) { Some(k) } else { self.interactive },
             // A main is "hierarchically correct" only with the page body and boxes (`div`) around it.
             no_main: if k == K::Div { self.no_main } else { Some(k) },
             banner: if matches!(k, K::Header | K::Footer) { Some(k) } else { self.banner },
@@ -424,6 +430,9 @@ impl Place {
         }
         if matches!(c, K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit) && !self.in_form {
             return Some(Why::OutsideForm);
+        }
+        if c == K::SignOut && self.in_form {
+            return Some(Why::SignOutInForm);
         }
         if c == K::Form && self.in_form {
             return Some(Why::FormInForm);
@@ -503,6 +512,7 @@ impl Place {
                 format!("{subject} can't be here: fields, labels and submit buttons go inside a form, so there is something to send them to")
             }
             Why::FormInForm => format!("{subject} can't be inside a form: a form is never inside another form"),
+            Why::SignOutInForm => format!("{subject} can't be inside a form: it is a form of its own, and a form is never inside another form"),
             Why::TableInCaption => format!("{subject} can't be inside a table caption: a caption holds no table"),
             Why::InHeaderCell => {
                 format!(
@@ -527,6 +537,7 @@ fn holds(k: K) -> &'static str {
         K::Img => "an image holds nothing",
         K::Summary => "a summary holds only text and images",
         K::Submit => "a submit button holds only text and images",
+        K::SignOut => "a sign-out button holds only text and images",
         K::Label => "a label holds only text, images and one field, text area or select",
         K::Select => "a select holds only options",
         K::Input | K::Hidden | K::Textarea | K::Option => "it holds nothing",

@@ -303,7 +303,7 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Textarea { .. } => "textarea",
         Tag::Select { .. } => "select",
         Tag::SelectOption { .. } => "option",
-        Tag::Submit => "button",
+        Tag::Submit | Tag::SignOut => "button",
         Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "iframe",
         Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "figure",
         Tag::Island { .. } => "code",

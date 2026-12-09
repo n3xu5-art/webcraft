@@ -310,7 +310,8 @@ fn old_tag(el: &Element) -> (String, String) {
         | Tag::Textarea { .. }
         | Tag::Select { .. }
         | Tag::SelectOption { .. }
-        | Tag::Submit => "div",
+        | Tag::Submit
+        | Tag::SignOut => "div",
         Tag::Island { .. } => "code",
     };
     (name.to_owned(), String::new())

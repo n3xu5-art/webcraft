@@ -197,7 +197,10 @@ fn the_contact_flow_is_built_by_keyboard() {
     harness.get_by_role_and_label(Role::Region, "Backend");
     assert_eq!(focused_role(&harness), Some((Role::Heading, "Backend".to_owned())), "choosing the area gives it the keyboard");
     press(&mut harness, Key::Tab);
-    assert_eq!(rows(&harness), [("Collections".to_owned(), false), ("Flows".to_owned(), false)]);
+    assert_eq!(
+        rows(&harness),
+        [("Collections".to_owned(), false), ("Flows".to_owned(), false), ("Sign-in".to_owned(), false), ("Roles".to_owned(), false)]
+    );
 
     // The flow, called what the form calls it: a form is sent.
     press(&mut harness, Key::ArrowDown);
@@ -324,6 +327,8 @@ fn the_list_shows_collections_fields_flows_and_nodes_in_the_order_they_run_with_
             "store: store",
             "notify: notify",
             "respond: respond",
+            "Sign-in",
+            "Roles",
         ]
     );
     let levels: Vec<usize> = harness
@@ -332,18 +337,18 @@ fn the_list_shows_collections_fields_flows_and_nodes_in_the_order_they_run_with_
         .filter(|n| n.accesskit_node().role() == Role::TreeItem)
         .map(|n| n.accesskit_node().data().level().unwrap_or(0))
         .collect();
-    assert_eq!(levels, [1, 2, 3, 3, 3, 3, 1, 2, 3, 3, 3, 3], "collections and flows hold fields and nodes");
+    assert_eq!(levels, [1, 2, 3, 3, 3, 3, 1, 2, 3, 3, 3, 3, 1, 1], "collections and flows hold fields and nodes");
     // Nothing is only colour: a node no exit reaches says so.
     walk_to(&mut harness, "contact");
     add(&mut harness, 8, "loose");
-    assert_eq!(labels(&harness).last().map(String::as_str), Some("loose: value, not reached"), "unreached nodes come after the others, marked");
+    assert_eq!(labels(&harness).get(12).map(String::as_str), Some("loose: value, not reached"), "unreached nodes come after the others, marked");
     assert_eq!(labels(&harness).iter().position(|l| l == "respond: respond"), Some(11));
     // Closing a row hides what it holds, and the tree says it is closed.
     walk_to(&mut harness, "messages");
     press(&mut harness, Key::ArrowLeft);
-    assert_eq!(labels(&harness).len(), 9, "the four fields are out of sight");
+    assert_eq!(labels(&harness).len(), 11, "the four fields are out of sight");
     press(&mut harness, Key::ArrowRight);
-    assert_eq!(labels(&harness).len(), 13);
+    assert_eq!(labels(&harness).len(), 15);
 }
 
 #[test]

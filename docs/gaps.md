@@ -5004,6 +5004,60 @@ each refusal with its sentence, an id prefix, and a prefix naming two people ref
 grant reaching a role-gated page on the next request. A Store wiring `person.id`. Status counts. No `sub` in any output or log.
 **Done when:** `just check` passes.
 
+### WC-24d: sign-in in the editor · Sonnet (reviewed by the strongest model) · **done**
+
+`docs/design.md` §20.1 and §19.1 (the Backend area); builds on WC-24a's commands. Uses no new command, only the eight WC-24a added.
+**1. The Backend area's list** gains two groups under Collections and Flows. **Sign-in** lists the providers by label, with
+their kind in words. **Roles** lists the roles by name. They take the same keys as the other groups: Enter opens, F2 renames (a role;
+a provider's id), Delete removes (refused with the model's sentence while in use), and Insert adds, with a fresh name such as
+`provider-2` or `role-2`.
+**2. The inspector:**
+- **For a provider:** its id, its label, and its kind as a choice of n3xu5, Google, GitHub or "Another OpenID provider". The last shows
+  an issuer field, judged with the model's `issuer_ok` while typing and said in words under the field. A note in plain words says the
+  client id and secret are set where the site is served, in `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `_SECRET` with the id written in,
+  never in the site file.
+- **For a role:** its name, and the pages and flows that name it, as links that pick them.
+- **For a flow:** a "Who may ask" choice of Anyone, Signed-in people, or a role by name. While the site has no provider, the choice
+  is there but greyed out, with the words "Add a way to sign in first". A schedule or message flow shows "Anyone (nobody is asking)".
+**3. Pages:** the Pages area's page settings gain the same "Who may see this page" choice (`SetPageAccess`). A page that isn't for
+anyone shows a lock glyph beside its name in the Pages list, with "members only" or "for <role>" in its accessible name. The glyph is
+never the only signal.
+**4. The `Sign out` element.** A new tag in the model, `SignOut`, a button: the export writes it as a plain
+`<form method="post" action="/_webcraft/auth/sign-out"><button>…</button></form>`, so it needs no script. It is allowed where a button
+is, and only on a site with a provider; the model's check refuses it otherwise. Its text is the element's text, by default "Sign out".
+`serve` already takes that POST. It is in the element palette under Forms, and import reads that exact form back as the element. Pages
+exported for other hosts report it like a private page (only `serve` signs people out).
+**5. Status words.** Every change is said in the status line ("Added the role editor", "The page Members is now for signed-in
+people"), replacing WC-24a's one generic sentence for an agent's sign-in commands.
+**Not:** GitHub's sign-in in `serve` (WC-24e). GitHub can be chosen in the editor, and `serve` refuses it at start, as now.
+**Tests (kittests by keyboard):**
+- a provider and a role are added, renamed and removed, and a removal refused while in use is said in the status line;
+- the issuer is judged while typing;
+- a flow and a page are set to a role, and the lock's accessible name changes;
+- the greyed choice without a provider;
+- `SignOut`'s export in HTML and one framework target (goldens), its import round trip, and the model refusing it without a
+  provider;
+- every new string goes through `tr()`.
+**As built.** `crates/ui/src/signin.rs` holds the words (the kinds, who may ask, every status sentence, the environment variable names), so the Backend
+area, the page settings and an agent's commands say a change one way. Where the brief left room:
+- The Add question's suggested names are `provider`, `provider2`, `role`, `role2`: a name has only a to z, 0 to 9 and `_` (`name_ok`), so `provider-2` can't be one.
+- A new provider is n3xu5's, labelled "Sign in with n3xu5". Changing its kind keeps its label. "Another OpenID provider" starts with the issuer
+  `https://id.example.org` (an address reserved for examples), which the issuer field replaces.
+- No command changes a provider's id, and none was added. F2 on a provider adds it again under the new id and removes the old one: two undo steps, and it
+  moves to the end of the list.
+- Provider and role names appear in the interface as plain text kinds ("Google", "GitHub"), as factual statements of what a person signs in through (naming rule);
+  no logos, no brand colours, and no default label beyond n3xu5's.
+- The page's "Who may see this page" is a group of the Properties area, which is where a page's own settings (its code) already are.
+- The Pages list's lock is drawn with strokes in the row's text colour; its words ("members only", "for editor") are part of the row's text and accessible name.
+- `SignOut` is rated as the `button` catalogue entry (it is one button inside a form the export adds), so no new entry or rating run was needed.
+  It can't stand inside a form (it is one), and Insert greys it out on a site with no provider.
+- The export report gains `sign_out_pages` (a page and how many buttons), as `private_pages` says what a static export can't keep private.
+- Import reads back only the exact form export writes. HTML names no provider, and import adds none (config the person never chose): the import report says the site needs a way to
+  sign in before it can be published. `backend_ok` does not judge the button; `sign_out_ok` does, run by export (as `form_flows_ok` is),
+  and `Problem::SignOutNoProvider` reports it while editing.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

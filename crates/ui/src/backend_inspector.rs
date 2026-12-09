@@ -9,8 +9,8 @@ use egui::accesskit::Role;
 use egui::{Button, Id, Key, Label, Response as Reply, RichText, ScrollArea, TextEdit, Ui};
 use webcraft_edit::Command;
 use webcraft_model::{
-    Collection, Compare, Every, Field, FieldKind, Flow, Input, Literal, Method, Node, NodeKind, Response, Site, TRIGGER, Trigger, ValueSource, Want,
-    assignable, checkable, forms_naming, inputs_of, output_kind, trigger_fields,
+    Access, Collection, Compare, Every, Field, FieldKind, Flow, Input, Literal, Method, Node, NodeKind, Provider, ProviderKind, Response, Site,
+    TRIGGER, Trigger, ValueSource, Want, assignable, checkable, forms_naming, inputs_of, issuer_ok, output_kind, trigger_fields,
 };
 
 use crate::App;
@@ -22,8 +22,18 @@ pub(crate) struct Form<'a> {
     texts: &'a mut HashMap<Id, String>,
     pub(crate) out: Vec<(Command, String)>,
     pub(crate) say: Option<String>,
+    /// A link was followed: where it goes (WC-24d).
+    go: Option<Go>,
     /// The next control drawn takes the keyboard.
     focus_first: bool,
+}
+
+/// Where a link in the inspector goes.
+enum Go {
+    /// The list's row for this flow.
+    Flow(String),
+    /// The page at this index, opened.
+    Page(usize),
 }
 
 impl Form<'_> {
@@ -34,6 +44,12 @@ impl Form<'_> {
     }
 
     fn ask(&mut self, command: Command, done: String) {
+        self.out.push((command, done));
+    }
+
+    /// As [`Form::ask`], with what the status line says taken from `signin::said`.
+    fn ask_said(&mut self, site: &Site, command: Command) {
+        let done = crate::signin::said(site, &command).unwrap_or_default();
         self.out.push((command, done));
     }
 
@@ -57,6 +73,31 @@ impl Form<'_> {
         let reply = ui.add(TextEdit::multiline(&mut text).id(id).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(name.id);
         self.first(&reply);
         self.leave(ui, id, &reply, text, current)
+    }
+
+    /// As [`Form::text`], and what the text is is judged each frame while it is typed, in words under the field: `judge` says `Ok`
+    /// or why not. A text that is judged badly when the field is left is not applied, and the sentence is said in the status line.
+    fn text_judged(&mut self, ui: &mut Ui, key: &str, label: &str, current: &str, judge: impl Fn(&str) -> Result<(), String>) -> Option<String> {
+        let id = ui.make_persistent_id(("webcraft-backend-text", key));
+        let had_focus = ui.memory(|m| m.has_focus(id));
+        let mut text = if had_focus { self.texts.get(&id).cloned().unwrap_or_else(|| current.to_owned()) } else { current.to_owned() };
+        let name = ui.label(label);
+        let reply = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(name.id);
+        self.first(&reply);
+        match judge(&text) {
+            Ok(()) => note(ui, tr("This address can be used.")),
+            Err(why) => {
+                ui.label(RichText::new(format!("{} {why}", tr("It can't be used yet:"))).color(ui.visuals().error_fg_color));
+            }
+        };
+        let left = self.leave(ui, id, &reply, text, current)?;
+        match judge(&left) {
+            Ok(()) => Some(left),
+            Err(why) => {
+                self.say = Some(format!("{} {why}", tr("Couldn't change the issuer:")));
+                None
+            }
+        }
     }
 
     fn leave(&mut self, ui: &Ui, id: Id, reply: &Reply, text: String, current: &str) -> Option<String> {
@@ -359,6 +400,7 @@ fn trigger_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
             }
         }
     });
+    who_may_ask(form, ui, site, flow);
     group(ui, tr("Start"), |ui| {
         let mut entries = vec![tr("No node yet").to_owned()];
         entries.extend(flow.nodes.iter().map(|n| n.id.clone()));
@@ -370,6 +412,89 @@ fn trigger_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
                 None => tr("The flow has no start.").to_owned(),
             };
             form.ask(Command::SetStart { flow: id.clone(), to }, done);
+        }
+    });
+}
+
+/// A flow's "Who may ask" choice (WC-24d): anyone, signed-in people, or a role by name. A flow that a schedule or a message starts
+/// is for anyone, since nobody is asking, and the choice shows that and can't change it. While the site has no way to sign in the
+/// choice is there and greyed out, with the words to say why.
+fn who_may_ask(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
+    group(ui, tr("Who may ask"), |ui| {
+        if matches!(flow.trigger, Trigger::Schedule { .. } | Trigger::Message { .. }) {
+            ui.add_enabled_ui(false, |ui| {
+                form.pick(ui, "flow/access", tr("Who may ask"), &[tr("Anyone (nobody is asking)").to_owned()], 0);
+            });
+            return;
+        }
+        let entries = crate::signin::access_entries(site);
+        let at = crate::signin::access_index(site, &flow.access);
+        let signing_in = !site.backend.auth.is_empty();
+        let chosen = ui.add_enabled_ui(signing_in, |ui| form.pick(ui, "flow/access", tr("Who may ask"), &entries, at)).inner;
+        if !signing_in {
+            note(ui, tr("Add a way to sign in first"));
+        }
+        if let Some(index) = chosen {
+            let command = Command::SetFlowAccess { flow: flow.id.clone(), access: crate::signin::access_of(site, index) };
+            form.ask_said(site, command);
+        }
+    });
+}
+
+/// A provider's settings (WC-24d): its label, how people sign in, an issuer for another OpenID provider, and where the site's
+/// client id and secret are set.
+fn provider_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, provider: &Provider) {
+    let set = |form: &mut Form<'_>, site: &Site, new: &Provider| form.ask_said(site, Command::SetProvider { provider: new.clone() });
+    group(ui, tr("Sign-in provider"), |ui| {
+        ui.label(format!("{} {}", tr("Id:"), provider.id));
+        note(ui, tr("F2 in the list changes the id."));
+        if let Some(label) = form.text(ui, "provider/label", tr("Label"), &provider.label) {
+            set(form, site, &Provider { label, ..provider.clone() });
+        }
+        let kinds: Vec<String> = crate::signin::kind_words().iter().map(|s| (*s).to_owned()).collect();
+        if let Some(chosen) = form.pick(ui, "provider/kind", tr("Kind"), &kinds, crate::signin::kind_index(&provider.kind)) {
+            set(form, site, &Provider { kind: crate::signin::kind_of(chosen, &provider.kind), ..provider.clone() });
+        }
+        match &provider.kind {
+            ProviderKind::OpenId { issuer } => {
+                if let Some(text) = form.text_judged(ui, "provider/issuer", tr("Issuer"), issuer, issuer_ok) {
+                    set(form, site, &Provider { kind: ProviderKind::OpenId { issuer: text }, ..provider.clone() });
+                }
+            }
+            ProviderKind::Github => {
+                note(ui, tr("Signing in with GitHub can be chosen here, and webcraft-cli serve refuses to start with it until it is built."));
+            }
+            ProviderKind::N3xu5 | ProviderKind::Google => {}
+        }
+        note(ui, tr("The client id and secret are set where the site is served, never in the site file, in these two variables:"));
+        note(ui, &crate::signin::variable(&provider.id, "CLIENT_ID"));
+        note(ui, &crate::signin::variable(&provider.id, "SECRET"));
+    });
+}
+
+/// A role's settings (WC-24d): its name, and the pages and flows that name it, as links that pick them.
+fn role_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, name: &str) {
+    group(ui, tr("Role"), |ui| {
+        if let Some(to) = form.text(ui, "role/name", tr("Role name"), name) {
+            form.ask_said(site, Command::RenameRole { from: name.to_owned(), to });
+        }
+        let names = |access: &Access| matches!(access, Access::Role { name: n } if n == name);
+        let flows: Vec<&Flow> = site.backend.flows.iter().filter(|f| names(&f.access)).collect();
+        let pages: Vec<(usize, &str)> = site.pages.iter().enumerate().filter(|(_, p)| names(&p.access)).map(|(i, p)| (i, p.title.as_str())).collect();
+        if flows.is_empty() && pages.is_empty() {
+            note(ui, tr("No page or flow is for this role yet."));
+            return;
+        }
+        ui.strong(tr("Used by"));
+        for (index, title) in pages {
+            if ui.link(format!("{} {title}", tr("Page"))).clicked() {
+                form.go = Some(Go::Page(index));
+            }
+        }
+        for flow in flows {
+            if ui.link(format!("{} {}", tr("Flow"), flow.id)).clicked() {
+                form.go = Some(Go::Flow(flow.id.clone()));
+            }
         }
     });
 }
@@ -701,13 +826,29 @@ impl App {
             return;
         };
         let focus_first = std::mem::take(&mut self.backend.focus_inspector);
-        let mut form = Form { texts: &mut self.backend.texts, out: Vec::new(), say: None, focus_first };
+        let mut form = Form { texts: &mut self.backend.texts, out: Vec::new(), say: None, go: None, focus_first };
         ScrollArea::vertical().id_salt("webcraft-backend-inspector").auto_shrink([false, false]).show(ui, |ui| match &pick {
             Pick::Collections => {
                 ui.label(tr("Collections hold rows of fields. Insert adds a collection."));
             }
             Pick::Flows => {
                 ui.label(tr("A flow runs when its trigger happens. Insert adds a flow."));
+            }
+            Pick::Providers => {
+                ui.label(tr("A provider is a way for people to sign in. Insert adds one."));
+            }
+            Pick::Roles => {
+                ui.label(tr("A role is a name that some signed-in people have. Insert adds one."));
+            }
+            Pick::Provider(id) => {
+                if let Some(provider) = site.backend.auth.iter().find(|p| p.id == *id) {
+                    provider_form(&mut form, ui, &site, provider);
+                }
+            }
+            Pick::Role(name) => {
+                if site.backend.roles.contains(name) {
+                    role_form(&mut form, ui, &site, name);
+                }
             }
             Pick::Collection(c) => {
                 if let Some(collection) = site.backend.collection(c) {
@@ -730,15 +871,28 @@ impl App {
                 }
             }
         });
-        let (out, say) = (form.out, form.say);
+        let (out, say, go) = (form.out, form.say, form.go);
         if let Some(sentence) = say {
             self.status = sentence;
+        }
+        match go {
+            Some(Go::Flow(id)) => {
+                self.status = format!("{} {id}", tr("Picked the flow"));
+                self.backend.pick = Some(Pick::Flow(id));
+                self.backend.reveal = true;
+            }
+            Some(Go::Page(index)) => match self.doc.set_page(index) {
+                Ok(()) => self.status = format!("{} {}", tr("Opened the page"), self.doc.open_page().map(|p| p.title.clone()).unwrap_or_default()),
+                Err(why) => self.status = format!("{} {why}", tr("Couldn't open the page:")),
+            },
+            None => {}
         }
         for (command, done) in out {
             // A renamed row stays selected under its new name.
             let renamed = match &command {
                 Command::RenameCollection { to, .. } => Some(Pick::Collection(to.clone())),
                 Command::RenameField { collection, to, .. } => Some(Pick::Field(collection.clone(), to.clone())),
+                Command::RenameRole { to, .. } => Some(Pick::Role(to.clone())),
                 _ => None,
             };
             if self.backend_apply(command, done)

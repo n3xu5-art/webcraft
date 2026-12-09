@@ -163,6 +163,44 @@ pub struct Report {
     /// The pages whose `access` isn't `anyone`, in page order. A static export writes each as an ordinary file, open to
     /// everyone: only `webcraft-cli serve` keeps it private (`docs/design.md` §20.1).
     pub private_pages: Vec<PrivatePage>,
+    /// The pages that hold a sign-out button, in page order: a static export writes its form, and only `webcraft-cli serve`
+    /// takes the POST, so there it signs no one out (WC-24d).
+    pub sign_out_pages: Vec<SignOutPage>,
+}
+
+/// A page with a sign-out button, which a static export can't make work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignOutPage {
+    /// The page's slug.
+    pub page: String,
+    /// How many sign-out buttons it holds.
+    pub buttons: usize,
+}
+
+impl std::fmt::Display for SignOutPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let what = if self.buttons == 1 { "a sign-out button".to_owned() } else { format!("{} sign-out buttons", self.buttons) };
+        write!(f, "page {:?} has {what}, but nobody signs in to a static export: only webcraft-cli serve signs people out", self.page)
+    }
+}
+
+/// The pages of `site` that hold a sign-out button, in page order.
+pub fn sign_out_pages(site: &Site) -> Vec<SignOutPage> {
+    let mut out = Vec::new();
+    for page in &site.pages {
+        let mut buttons = 0usize;
+        let mut todo: Vec<&webcraft_model::Element> = page.body.iter().collect();
+        while let Some(el) = todo.pop() {
+            if el.tag == webcraft_model::Tag::SignOut {
+                buttons = buttons.saturating_add(1);
+            }
+            todo.extend(el.children.iter());
+        }
+        if buttons > 0 {
+            out.push(SignOutPage { page: page.slug.clone(), buttons });
+        }
+    }
+    out
 }
 
 /// A page that is for some people only, and so isn't kept private by a static export.
@@ -314,8 +352,11 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     let third_party = crate::video::third_party(site);
     let csp = crate::video::csp_line(&third_party);
     let private_pages = private_pages(site);
+    let sign_out_pages = sign_out_pages(site);
     match styles {
-        Styles::Plain => Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages })),
+        Styles::Plain => {
+            Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages }))
+        }
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -329,7 +370,7 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages }))
+            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages }))
         }
     }
 }

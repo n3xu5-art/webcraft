@@ -81,6 +81,9 @@ pub enum Problem {
     /// A form names a flow that isn't there, or one a form doesn't trigger. Export and serve refuse the site until it is mended;
     /// while editing it is only reported, so the flow and the form can be made in either order.
     FormFlow { page: String, path: Vec<usize>, flow: String, fault: webcraft_model::FormFlowFault },
+    /// A Sign out button on a site with no way to sign in. Export refuses the site until a provider is added; while editing it
+    /// is only reported, so the button and the provider can be made in either order.
+    SignOutNoProvider { page: String, path: Vec<usize> },
     /// A local file a page (or the site's fonts) names can't be published with the site: it isn't in the site's folder, it
     /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
     /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
@@ -116,6 +119,7 @@ impl Problem {
             | Problem::FormNoAction { .. }
             | Problem::FormNoSubmit { .. }
             | Problem::FormFlow { .. }
+            | Problem::SignOutNoProvider { .. }
             | Problem::FileUnusable { .. } => None,
         }
     }
@@ -197,6 +201,7 @@ impl std::fmt::Display for Problem {
                     "page {page:?} has a form that sends to the flow {flow:?}, which a form doesn't start; the site can't be published until it does"
                 )
             }
+            Problem::SignOutNoProvider { page, .. } => write!(f, "page {page:?} has {}", webcraft_model::SIGN_OUT_NO_PROVIDER),
             Problem::TooWide { page, px, .. } => write!(
                 f,
                 "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
@@ -387,7 +392,13 @@ impl<'a> Walk<'a> {
             Tag::Img { alt: Alt::Text(t), .. } if t.trim().is_empty() => {
                 self.found.push(Problem::BlankAlt { page: self.page.to_owned(), path: path.clone() });
             }
-            Tag::Button | Tag::Submit if !has_name(el, false, depth) => {
+            Tag::SignOut if self.site.backend.auth.is_empty() => {
+                self.found.push(Problem::SignOutNoProvider { page: self.page.to_owned(), path: path.clone() });
+                if !has_name(el, false, depth) {
+                    self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
+                }
+            }
+            Tag::Button | Tag::Submit | Tag::SignOut if !has_name(el, false, depth) => {
                 self.found.push(Problem::EmptyButton { page: self.page.to_owned(), path: path.clone() });
             }
             Tag::Summary if !has_name(el, true, depth) => {

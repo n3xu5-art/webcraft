@@ -1,0 +1,19 @@
+{
+  "components": {
+    "schemas": {},
+    "securitySchemes": {
+      "n3xu5": {
+        "description": "Sign in with n3xu5",
+        "openIdConnectUrl": "https://sso.n3xu5.art/.well-known/openid-configuration",
+        "type": "openIdConnect"
+      }
+    }
+  },
+  "info": {
+    "description": "Written by WebCraft from the site's backend.",
+    "title": "Members",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {}
+}
