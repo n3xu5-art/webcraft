@@ -1756,3 +1756,52 @@ and never a login form for another provider's accounts.
 - **WC-24d, in the editor.** A Sign-in section in the Backend area (providers, roles), `access` in the page and
   trigger inspectors, and the `Sign out` element.
 - **WC-24e, GitHub.** Its OAuth 2 flow and user API, behind the same `access` rules.
+
+## 21. Tier 4, first slice: the onion profile (WC-25, designed 2026-12-09 by C)
+
+§17.2 tier 4: a hidden service with restrictive needs, such as a Dread-like forum. §17.3: **profiles are data, enforced by checks**,
+so "this works over Tor with no JavaScript" is something the tool proves, not a promise. Issue #28.
+
+### 21.1 Decided
+
+- **A profile is one field,** `Site.profile`. It is `none` (the default, and every site today) or `onion`. It is a list of rules the
+  checks apply, in `crates/model/src/profile.rs`, so a later `cluster` profile is more data, not another code path. Under a profile,
+  breaking a rule is a Problem while editing, and export and `serve` refuse it (the #61 pattern). The editor shows the profile's rules in words.
+- **The onion profile's rules for the output:**
+  1. **No script.** No HTML island holding a `<script>` (#83) and no page code that runs. No catalogue part with a script (§15).
+     The light/dark switch drops its button and follows `prefers-color-scheme` alone, which needs no script. No video embed (its player
+     is another origin). No review layer in what is published.
+  2. **No other origin is loaded.** Images, fonts and stylesheets come from the site's own files. Forms post to the site itself.
+     Links to other sites stay allowed, since they load nothing until followed, and the check lists them so the designer sees each
+     one (an onion site often links only to itself and its mirrors).
+  3. **Sign-in providers on other origins are refused,** because they would send readers off Tor or to a clearnet origin. Sign-in
+     on an onion site needs a local account kind. That is its own design (§21.2, WC-25d), and the strongest model writes it.
+  4. **The CSP** is `default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors
+     'none'; base-uri 'none'`.
+- **`serve --onion`.** It listens on loopback only and refuses any other address. Tor's onion service is the only way in.
+  - It keeps no address anywhere: in memory as well as in logs. Behind Tor every request comes from the local Tor process, so the
+    per-address limit would be one bucket for everyone.
+  - **Rate limiting is per circuit.** The operator's `torrc` sets `HiddenServiceExportCircuitID haproxy`, Tor sends the PROXY protocol
+    v2 header, and `serve` keys its token bucket on the circuit id. A connection without the header is refused, so a misconfigured
+    Tor fails closed.
+  - **Under load, Tor's own proof-of-work** (`HiddenServicePoWDefensesEnabled 1`, Tor 0.4.8 and later) is the queue. It runs in the
+    client's Tor and needs no script in the page. WebCraft writes no proof-of-work of its own (one way per job).
+  - `webcraft-cli serve --onion --print-torrc` prints the lines to add to `torrc` and changes nothing.
+  - No `Server` header, no timing headers, and no `Date` beyond what HTTP requires.
+- **A signed canary and a mirrors list.** WebCraft never holds the operator's key. The operator writes `canary.txt` and `mirrors.txt`,
+  clearsigns them with their own OpenPGP key, and puts the `.asc` files in the data folder. `serve` serves them at `/canary.txt` and
+  `/mirrors.txt` exactly as written. Status (WC-22d) says each file's age from its signed date, and warns past a number of days the
+  site sets (default 14). WebCraft reads the date with craft-libs' OpenPGP crate if it can, and otherwise reads only the clearsign
+  header's date line, and checks nothing it can't. The check says so.
+- **What it doesn't promise.** A profile proves what WebCraft writes and serves. It can't prove the operator's Tor, server or habits.
+  The profile's description says that in one sentence.
+
+### 21.2 Slices, in order
+
+- **WC-25a, the profile and its output rules:** `Site.profile`, the rules above as checks and Problems, export's refusal, and the
+  light/dark switch without script under the profile. The Site settings dialog gets a choice of profile, with its rules in words.
+- **WC-25b, `serve --onion`:** loopback only, the PROXY protocol v2 circuit id, the token bucket per circuit, no address kept, the onion
+  CSP and headers, and `--print-torrc`.
+- **WC-25c, canary and mirrors:** serving them, their ages in status, and the warning.
+- **WC-25d, local accounts:** designed separately (a name and a password hashed with Argon2id, no email, recovery by a phrase the
+  person keeps). n3xu5's own one-password decision applies (memory: one password). The strongest model writes it.
