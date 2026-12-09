@@ -91,6 +91,10 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
         Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
         Problem::Island { syntax, .. } => format!("{title}: {} {} {}", tr("holds"), tags::syntax_label(*syntax), tr("WebCraft can't check.")),
+        Problem::StyleIsland => tr("This site has stylesheet code WebCraft can't check: what it does to contrast, focus or layout.").to_owned(),
+        Problem::StyleIslandClass { class } => {
+            format!("{} {class}, {}", tr("Stylesheet code names the class"), tr("and no element is written with it."))
+        }
         Problem::CodeRuns { islands, pages } => {
             let n = islands.saturating_add(*pages);
             if n == 1 {
@@ -232,7 +236,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::Profile { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } => ("", None),
+        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::StyleIsland | Problem::StyleIslandClass { .. } => ("", None),
     }
 }
 

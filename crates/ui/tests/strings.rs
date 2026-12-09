@@ -181,6 +181,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{title}: {} {flow:?}{}", "template: a form-to-flow problem; the words are tr() arguments, the flow is its id"),
     ("widget", "a word in a tool's answer, read by a program"),
     ("page code", "a word in a tool's answer, read by a program"),
+    ("stylesheet code", "a word in a tool's answer, read by a program"),
     ("accessibility", "a word in a tool's answer, read by a program"),
     ("security", "a word in a tool's answer, read by a program"),
     ("{} {text:?}: {}", "format template of tr(…) words, what an agent sent and tr(…) words"),
@@ -345,6 +346,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{place}: {}: {} {} ({how})", "template: where, a declaration and what became of it; the words are tr() arguments"),
     ("{title}: {} {} {}", "template: a problem's sentence after the page's title; the words are tr() arguments"),
     ("{} {n} {}", "template; the words are tr() arguments"),
+    ("{} {class}, {}", "template; the words are tr() arguments"),
     ("edit.preferences", "command id"),
     // The tools an agent calls (control.rs): the names of the MCP tools, not words anyone reads here.
     ("outline", "tool name"),

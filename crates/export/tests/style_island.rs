@@ -2,8 +2,8 @@
 //! Tailwind's input. The class map is of the rules written before it, so its lines do not move.
 
 use webcraft_export::targets::{Target, export_report};
-use webcraft_export::{Styles, export, export_with_map};
-use webcraft_model::{Element, Page, Site, Tag};
+use webcraft_export::{Problem, Styles, check, export, export_with_map};
+use webcraft_model::{Colour, Element, Page, Paint, Site, Tag};
 
 const ISLAND: &str = "a:hover { color: red; }\n";
 
@@ -66,6 +66,26 @@ fn tailwind_appends_the_kept_text_and_says_the_class_names_will_not_match() {
     let (plain, plain_report) = export_report(&site(), Target::React, Styles::Plain).expect("exports");
     assert!(css_file(&plain).contains(ISLAND));
     assert!(!plain_report.tailwind_style);
+}
+
+#[test]
+fn stylesheet_code_is_reported_once_and_names_a_class_no_element_has() {
+    let mut card = Element::new(Tag::P, "Card").with_text("Hello");
+    card.style.color = Some(Paint::Colour(Colour::rgb(0x11, 0x11, 0x11)));
+    let mut site = site();
+    site.pages[0].body = vec![Element::new(Tag::Main, "Main").with_children(vec![card])];
+    site.style_island = Some(".card:hover { color: red; }\n.missing:focus { outline: none; }\n".into());
+    let problems = check(&site);
+    assert_eq!(problems.iter().filter(|p| matches!(p, Problem::StyleIsland)).count(), 1);
+    let classes: Vec<_> = problems
+        .iter()
+        .filter_map(|p| match p {
+            Problem::StyleIslandClass { class } => Some(class.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(classes, vec!["missing"], "{problems:?}");
+    assert!(!problems.iter().any(|p| matches!(p, Problem::CodeRuns { .. })), "stylesheet code runs nothing");
 }
 
 #[test]

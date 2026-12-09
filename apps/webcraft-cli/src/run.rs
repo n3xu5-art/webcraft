@@ -303,7 +303,7 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::TooWide { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } => ("", None),
+        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::StyleIsland | Problem::StyleIslandClass { .. } => ("", None),
     }
 }
 
@@ -352,6 +352,7 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
                 PartKind::Element { .. } => "element",
                 PartKind::Island => "code",
                 PartKind::PageCode => "page code",
+                PartKind::StyleIsland => "stylesheet code",
             };
             json!({"sets": sets, "page": by.page, "path": by.path, "kind": kind, "name": by.name})
         };

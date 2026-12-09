@@ -35,6 +35,8 @@ pub enum PartKind {
     Island,
     /// A page's own code (`Page::code`).
     PageCode,
+    /// Stylesheet code kept for the whole site. It sets the site's accessibility digit to X.
+    StyleIsland,
 }
 
 /// The part of a page that set a digit.
@@ -156,7 +158,11 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::SignOutNoProvider { .. }
         | Problem::MessageNotTaken { .. }
         | Problem::Profile { .. }
-        | Problem::FileUnusable { .. } => (Caps::default(), None),
+        | Problem::FileUnusable { .. }
+        // Stylesheet code is rated X for the site, by what it is, the way an island is. A class it
+        // names is a problem for the designer and does not lower a digit on its own.
+        | Problem::StyleIsland
+        | Problem::StyleIslandClass { .. } => (Caps::default(), None),
     }
 }
 
@@ -370,6 +376,14 @@ pub fn rate_site(site: &Site) -> SiteRating {
         }
         acc.a = weaker(acc.a, p.rated.rating.a);
         acc.s = weaker(acc.s, p.rated.rating.s);
+    }
+    // Stylesheet code can change contrast, hide things or take away a focus ring, and check can't see
+    // it. The accessibility digit is X while it is set. The security digit is left as the pages set it:
+    // a url() in the code can only name a file of the site, so it can't make a request.
+    if site.style_island.as_ref().is_some_and(|text| !text.is_empty()) {
+        acc.parts = acc.parts.saturating_add(1);
+        acc.a = None;
+        acc.a_by = Some(Part { page: String::new(), path: Vec::new(), kind: PartKind::StyleIsland, name: String::new(), tag: None });
     }
     // As for parts: a page's part that sets one digit and is as low on the other names both.
     let page_of = |part: &Part| pages.iter().find(|p| p.page == part.page).map(|p| p.rated.rating.clone());
