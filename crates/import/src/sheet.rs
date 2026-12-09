@@ -109,10 +109,14 @@ pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
     // and the selectors the reader skipped in them (`*::before`). A Tailwind input's base layer also
     // holds the rules that put back what preflight takes away.
     // The rule a plain player brings is WebCraft's own too.
+    // The light/dark switch's attribute blocks and its own rules are WebCraft's too. The reader skips
+    // them (attributes and `:not`), so without this a site with a switch would come back with them
+    // left unread.
+    let switch = format!("{}{}", webcraft_export::theme_attribute_rules(), webcraft_export::mode_switch_rules());
     let own = if tailwind {
-        format!("{}{}{}", base_rules(), webcraft_export::tailwind::restore_rules(), webcraft_export::video::VIDEO_RULES)
+        format!("{}{}{}{}", base_rules(), webcraft_export::tailwind::restore_rules(), webcraft_export::video::VIDEO_RULES, switch)
     } else {
-        format!("{}{}", base_rules(), webcraft_export::video::VIDEO_RULES)
+        format!("{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, switch)
     };
     let base = Sheet::parse(&own, CssLimits::default());
     sheet.rules.retain(|r| !base.rules.contains(r));

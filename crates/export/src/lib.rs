@@ -927,17 +927,18 @@ impl Css {
         };
         if switch {
             // With a light/dark switch the reader's choice, `data-theme` on the root element, wins
-            // over the system's; without one, the system's choice stands.
+            // over the system's; without one, the system's choice stands. The selectors are the ones
+            // [`theme_attribute_rules`] and [`mode_switch_rules`] export, so the importer can subtract them.
             if dark {
-                s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n");
+                let _ = write!(s, "\n@media (prefers-color-scheme: dark) {{\n  {ROOT_NOT_LIGHT} {{\n");
                 dark_values(&mut s, "    ");
                 s.push_str("  }\n}\n");
             }
-            s.push_str("\n:root[data-theme=\"light\"] {\n  color-scheme: light;\n}\n");
-            s.push_str("\n:root[data-theme=\"dark\"] {\n  color-scheme: dark;\n");
+            let _ = write!(s, "\n{ROOT_LIGHT} {{\n  color-scheme: light;\n}}\n");
+            let _ = write!(s, "\n{ROOT_DARK} {{\n  color-scheme: dark;\n");
             dark_values(&mut s, "  ");
             s.push_str("}\n");
-            s.push_str(MODE_SWITCH_RULES);
+            s.push_str(mode_switch_rules());
         } else if dark {
             s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root {\n");
             dark_values(&mut s, "    ");
@@ -990,8 +991,16 @@ impl Css {
     }
 }
 
+/// Selectors of the light/dark switch's colour blocks. The reader skips each of them (an attribute,
+/// or `:not`), so the dark colour values written inside never become rules. [`theme_attribute_rules`]
+/// repeats these selectors for the importer to subtract.
+const ROOT_NOT_LIGHT: &str = ":root:not([data-theme=\"light\"])";
+const ROOT_LIGHT: &str = ":root[data-theme=\"light\"]";
+const ROOT_DARK: &str = ":root[data-theme=\"dark\"]";
+
 /// The rules of the light/dark switch: it is hidden until the page's script runs (without script it
-/// would do nothing), and it shows the label for the other mode.
+/// would do nothing), and it shows the label for the other mode. The importer reads these back from
+/// [`mode_switch_rules`], so a selector that is exactly one of them isn't the designer's.
 const MODE_SWITCH_RULES: &str = "
 :root:not([data-mode-js]) [data-mode-switch] {
   display: none;
@@ -1019,6 +1028,27 @@ const MODE_SWITCH_RULES: &str = "
   display: inline;
 }
 ";
+
+/// The light/dark switch's own rules, as the stylesheet writes them. The importer subtracts these
+/// the way it subtracts [`base_rules`]: every selector here uses an attribute or `:not`, so the reader
+/// skips it, and a site WebCraft exported must not come back with the switch's rules left unread.
+pub fn mode_switch_rules() -> &'static str {
+    MODE_SWITCH_RULES
+}
+
+/// The `data-theme` blocks a light/dark switch writes, without the site's dark colour values.
+///
+/// Those values sit inside the selectors below. The reader skips the selectors before it reads
+/// declarations, so the values are not part of what is subtracted: the importer parses this text and
+/// takes out every skipped selector that matches. A site with a switch always writes the two
+/// `color-scheme` blocks, and one whose colours change in the dark also writes the
+/// `:root:not([data-theme="light"])` block. A site without a switch writes none of them, and
+/// subtracting selectors that aren't there changes nothing.
+pub fn theme_attribute_rules() -> String {
+    format!(
+        "\n@media (prefers-color-scheme: dark) {{\n  {ROOT_NOT_LIGHT} {{\n  }}\n}}\n\n{ROOT_LIGHT} {{\n  color-scheme: light;\n}}\n\n{ROOT_DARK} {{\n  color-scheme: dark;\n}}\n"
+    )
+}
 
 /// `v` rounded to `1 / scale`.
 fn round_to(v: f64, scale: f64) -> f64 {
