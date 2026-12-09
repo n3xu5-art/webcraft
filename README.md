@@ -58,6 +58,11 @@ and failures, rows per collection, the outbox, posts refused by the rate limit) 
 password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
 says what is in it and what never is.
 
+A site with sign-in providers needs one more thing: `--public-url https://example.org`, the address people reach it at, where providers
+send them back (it can be left out on a loopback `--listen` address, which then stands for itself, and it is `https` unless it is
+loopback). Each provider's client id and secret are read from the environment as `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and
+`WEBCRAFT_AUTH_<ID>_SECRET`, with the provider's id in capitals, and the site file never holds them.
+
 ### An agent in your open window
 
 `webcraft-cli mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, so an AI agent can edit

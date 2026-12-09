@@ -77,7 +77,7 @@ impl DbFault {
     }
 }
 
-fn fault(e: &sqlx::Error) -> DbFault {
+pub(crate) fn fault(e: &sqlx::Error) -> DbFault {
     match e {
         sqlx::Error::PoolTimedOut => DbFault::Busy,
         sqlx::Error::Database(db) if db.is_check_violation() || db.is_unique_violation() || db.is_foreign_key_violation() => DbFault::Constraint,
@@ -156,18 +156,22 @@ fn read_field(row: &SqliteRow, at: usize, kind: &FieldKind) -> Option<Value> {
 }
 
 impl Db {
-    /// Opens (making it if need be) the database in `dir`, and runs the migration `sql` over it. The migration is written to
-    /// `dir/migrations/0001_init.sql` first and run from there, so sqlx records its checksum: a data folder made by another
-    /// version of the site is refused, never changed behind the designer's back (`ALTER` migrations come later).
-    pub async fn open(dir: &Path, sql: &str, collections: &[Collection]) -> Result<Db, ServeError> {
+    /// Opens (making it if need be) the database in `dir`, and runs the migration `sql` over it, when the site has collections.
+    /// The migration is written to `dir/migrations/0001_init.sql` first and run from there, so sqlx records its checksum: a data
+    /// folder made by another version of the site is refused, never changed behind the designer's back (`ALTER` migrations come
+    /// later). With `sign_in`, the tables of people, sessions and pending sign-ins are made beside it (`crate::people`), under
+    /// names of their own that the export never uses.
+    pub async fn open(dir: &Path, sql: Option<&str>, collections: &[Collection], sign_in: bool) -> Result<Db, ServeError> {
         let mut tables = BTreeMap::new();
         for c in collections {
             tables.insert(c.name.clone(), Table::new(c)?);
         }
         let migrations = dir.join(MIGRATIONS);
-        std::fs::create_dir_all(&migrations).map_err(|e| ServeError::new(format!("{}: {e}", migrations.display())))?;
         let file = migrations.join(MIGRATION_FILE);
-        craft_atomic::atomic_write(&file, sql.as_bytes()).map_err(|e| ServeError::new(format!("{}: {e}", file.display())))?;
+        if let Some(sql) = sql {
+            std::fs::create_dir_all(&migrations).map_err(|e| ServeError::new(format!("{}: {e}", migrations.display())))?;
+            craft_atomic::atomic_write(&file, sql.as_bytes()).map_err(|e| ServeError::new(format!("{}: {e}", file.display())))?;
+        }
         let options = SqliteConnectOptions::new()
             .filename(dir.join(DB_FILE))
             .create_if_missing(true)
@@ -182,14 +186,21 @@ impl Db {
             .connect_with(options)
             .await
             .map_err(|_| ServeError::new(format!("the database {} couldn't be opened", dir.join(DB_FILE).display())))?;
-        let migrator =
-            Migrator::new(migrations.clone()).await.map_err(|_| ServeError::new(format!("the migration {} couldn't be read", file.display())))?;
-        migrator.run(&pool).await.map_err(|_| {
-            ServeError::new(format!(
-                "the data folder {} was made for a different version of this site's collections (or its database is damaged); use a new --data folder",
-                dir.display()
-            ))
-        })?;
+        if sql.is_some() {
+            let migrator =
+                Migrator::new(migrations.clone()).await.map_err(|_| ServeError::new(format!("the migration {} couldn't be read", file.display())))?;
+            migrator.run(&pool).await.map_err(|_| {
+                ServeError::new(format!(
+                    "the data folder {} was made for a different version of this site's collections (or its database is damaged); use a new --data folder",
+                    dir.display()
+                ))
+            })?;
+        }
+        if sign_in {
+            crate::people::create_tables(&pool)
+                .await
+                .map_err(|_| ServeError::new(format!("the sign-in tables couldn't be made in {}", dir.join(DB_FILE).display())))?;
+        }
         let reader = SqlitePoolOptions::new()
             .max_connections(1)
             .acquire_timeout(Duration::from_secs(2))
@@ -201,6 +212,16 @@ impl Db {
             counts.insert(c.name.clone(), format!("SELECT COUNT(*) FROM {}", quoted("collection name", &c.name)?));
         }
         Ok(Db { pool, reader, counts, tables })
+    }
+
+    /// The one read-write connection, for the tables `crate::people` keeps.
+    pub(crate) fn pool(&self) -> &SqlitePool {
+        &self.pool
+    }
+
+    /// The read-only connection, for the operator's status.
+    pub(crate) fn reader(&self) -> &SqlitePool {
+        &self.reader
     }
 
     /// Starts a transaction.

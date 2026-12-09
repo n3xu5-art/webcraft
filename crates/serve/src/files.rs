@@ -118,6 +118,11 @@ impl Files {
         self.by_path.get(path.strip_prefix('/')?)
     }
 
+    /// The file name of the page `/` shows: `index.html`, or the first page's.
+    pub fn home_file(&self) -> Option<String> {
+        self.home.as_ref().map(|slug| format!("{slug}.html"))
+    }
+
     /// The page with this slug.
     pub fn page(&self, slug: &str) -> Option<&File> {
         self.by_path.get(&format!("{slug}.html"))

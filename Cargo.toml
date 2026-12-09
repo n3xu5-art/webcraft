@@ -58,6 +58,17 @@ sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio
 # Reading what a form posts (`application/x-www-form-urlencoded`) and a query string, repeated names and all. Already in the lockfile
 # through `url` and axum; the crate those two read forms with.
 form_urlencoded = "1"
+# Sign-in in `webcraft-cli serve` (WC-24b, `webcraft-serve` only; `docs/design.md` §20.1): OpenID Connect discovery, PKCE and
+# ID-token verification (signature, `iss`, `aud`, `exp`, nonce, RS256 and ES256), so none of it is written by hand. MIT.
+# craft-libs has no OpenID Connect crate, and n3xu5-rs's `oidc-rp` is private and checks only n3xu5's keys. No default features:
+# those are `reqwest` and a second TLS stack. Its `ureq` feature is for ureq 2, and the workspace has ureq 3, so `serve`
+# implements the crate's `SyncHttpClient` over ureq 3 itself (run in `spawn_blocking`): one HTTP client, no OpenSSL.
+openidconnect = { version = "4.1", default-features = false }
+# Test-only signing for the stand-in provider's tokens (WC-24b, `webcraft-serve`'s dev-dependencies). openidconnect already depends on
+# both to verify, so neither is new to the lockfile. rsa (MIT OR Apache-2.0) signs RS256 with a PKCS#1 v1.5 key read from PEM;
+# p256 (MIT OR Apache-2.0) signs ES256 from fixed key bytes.
+rsa = { version = "0.9", default-features = false, features = ["std", "pem", "sha2"] }
+p256 = { version = "0.14", default-features = false, features = ["std", "ecdsa", "arithmetic"] }
 
 # JSX and TSX source read into a site (WC-14c2, `webcraft-import`'s `jsx`): oxc's parser (MIT; the fastest
 # JavaScript and TypeScript parser in Rust, and the one `docs/design.md` §12.1 names; craft-libs has none).

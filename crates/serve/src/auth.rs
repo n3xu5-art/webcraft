@@ -1,0 +1,471 @@
+//! Sign-in in `serve` (WC-24b, `docs/design.md` §20.1): the paths under `/_webcraft/auth/`, the session cookie, the same-origin rule
+//! and who may ask for what.
+//!
+//! - `sign-in?next=`: a plain page of links, one per provider, no script.
+//! - `start/<id>?next=`: a new state, nonce and PKCE verifier kept server-side (only the state's hash), then a redirect to the provider.
+//! - `callback/<id>`: the state is taken (once only), the code is exchanged and the ID token verified ([`crate::oidc`]), the person is
+//!   made or found, a session is made, the cookie is set, and the person is sent to `next`.
+//! - `sign-out` (POST): the session is deleted and the cookie cleared.
+//!
+//! **Cookie.** A random 256-bit id from `getrandom`, base64url; only its SHA-256 is stored. `__Host-webcraft-session`, HttpOnly,
+//! Secure, SameSite=Lax, path `/`; on a loopback address over plain HTTP it is `webcraft-session` without Secure.
+//!
+//! **Same origin.** A request that changes something (any method but GET and HEAD) and carries the session cookie must say it comes from
+//! this site: `Sec-Fetch-Site` is `same-origin` or `none`, or, when that header is missing, `Origin` is the site's public address.
+//!
+//! **Nothing about a person is logged or shown.** A refusal is a plain page in words that echo nothing that was sent.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::Response;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use chrono::Utc;
+use openidconnect::url::{Host, Url};
+use webcraft_model::{Access, Site};
+
+use crate::app::{AppState, error, respond};
+use crate::oidc::{Http, Oidc, Provider};
+use crate::people::{self, Person};
+use crate::store::DbFault;
+use crate::{Env, ServeError};
+
+/// Where every sign-in path is.
+pub const PREFIX: &str = "/_webcraft/auth/";
+/// The cookie on a site served over https.
+const COOKIE_SECURE: &str = "__Host-webcraft-session";
+/// The cookie on a loopback address over plain http, which is for designing.
+const COOKIE_LOOPBACK: &str = "webcraft-session";
+/// The length of a session id, a state, and a PKCE verifier as base64url of 32 bytes.
+const TOKEN_CHARS: usize = 43;
+/// The longest `next` taken.
+const MAX_NEXT: usize = 2048;
+/// The longest `code` taken.
+const MAX_CODE: usize = 2048;
+
+/// Everything sign-in needs, built at start.
+pub struct Auth {
+    pub oidc: Oidc,
+    /// The site's public address as a browser writes it in `Origin`: `https://example.org`, no path and no trailing slash.
+    origin: String,
+    secure: bool,
+    cookie: &'static str,
+}
+
+/// What the public address is and whether the cookie is Secure, from `--public-url` or from the address listened on.
+///
+/// A public address is `https://…`, or `http://…` on a loopback host (`localhost`, `127.x.x.x`, `::1`). It is only an origin: no user
+/// info, path, query or fragment. Without one, a loopback listen address stands for itself and anything else is refused.
+pub fn public_origin(public_url: Option<&str>, listen: SocketAddr) -> Result<(String, bool), ServeError> {
+    let Some(text) = public_url else {
+        if listen.ip().is_loopback() {
+            return Ok((format!("http://{listen}"), false));
+        }
+        return Err(ServeError::new(format!(
+            "sign-in needs --public-url https://… (the address people reach this site at): {listen} isn't a loopback address, so there is nothing to assume"
+        )));
+    };
+    let url = Url::parse(text).map_err(|_| ServeError::new("--public-url isn't an address; write it like https://example.org"))?;
+    let plain = || ServeError::new("--public-url is only the site's address, like https://example.org: no user info, path, query or fragment");
+    if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() || url.path() != "/" {
+        return Err(plain());
+    }
+    let loopback = match url.host() {
+        Some(Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        None => return Err(plain()),
+    };
+    match url.scheme() {
+        "https" => Ok((url.origin().ascii_serialization(), true)),
+        "http" if loopback => Ok((url.origin().ascii_serialization(), false)),
+        _ => Err(ServeError::new(
+            "--public-url must be https://…: sign-in over plain http is only allowed on a loopback address like http://127.0.0.1:8080",
+        )),
+    }
+}
+
+/// Finds every provider of the site. Every variable is checked before any provider is asked for anything.
+pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite: Vec<(String, String)>) -> Result<Auth, ServeError> {
+    let get = |name: &str| env(name);
+    let mut credentials = Vec::new();
+    for declared in &site.backend.auth {
+        credentials.push(Provider::credentials(declared, &get)?);
+    }
+    let http = Arc::new(Http::new(rewrite)?);
+    let mut providers = Vec::new();
+    for (declared, creds) in site.backend.auth.iter().cloned().zip(credentials) {
+        let redirect = format!("{origin}{PREFIX}callback/{}", declared.id);
+        let client = http.clone();
+        let found = tokio::task::spawn_blocking(move || Provider::discover(&declared, creds, &redirect, &client))
+            .await
+            .map_err(|_| ServeError::new("finding a sign-in provider failed"))??;
+        providers.push(Arc::new(found));
+    }
+    Ok(Auth { oidc: Oidc { providers, http }, origin, secure, cookie: if secure { COOKIE_SECURE } else { COOKIE_LOOPBACK } })
+}
+
+/// `next` as a path on this site, or `/`. It must start with `/` and not `//`, have no backslash, and nothing a browser strips or
+/// reads as another character (a control character or a space: a tab or a newline in `//evil.test` would make it one). Anything else
+/// is `/`.
+pub fn safe_next(next: Option<&str>) -> String {
+    match next {
+        Some(n)
+            if n.len() <= MAX_NEXT
+                && n.starts_with('/')
+                && !n.starts_with("//")
+                && !n.contains('\\')
+                && !n.chars().any(|c| c.is_control() || c.is_whitespace()) =>
+        {
+            n.to_owned()
+        }
+        _ => "/".to_owned(),
+    }
+}
+
+fn token_ok(token: &str) -> bool {
+    token.len() == TOKEN_CHARS && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// 32 random bytes as 43 base64url characters.
+fn random_token() -> Result<String, ()> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|_| ())?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+/// `/_webcraft/auth/sign-in?next=<path>`, the path percent-encoded.
+fn sign_in_address(next: &str) -> String {
+    let encoded: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
+    format!("{PREFIX}sign-in?next={encoded}")
+}
+
+fn redirect(to: &str) -> Response {
+    let mut r = respond(StatusCode::SEE_OTHER, "text/plain; charset=utf-8", Body::empty());
+    if let Ok(v) = HeaderValue::try_from(to) {
+        r.headers_mut().insert(header::LOCATION, v);
+    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+/// What the gate on a page or a flow decided.
+pub enum Gate {
+    /// Go on, as this person (`None` when the access is `anyone`).
+    Open(Option<Person>),
+    /// Nobody is signed in.
+    SignIn,
+    /// Someone is, and may not.
+    Forbidden,
+    /// The database couldn't be asked.
+    Unavailable,
+}
+
+impl Auth {
+    fn token(&self, headers: &HeaderMap) -> Option<String> {
+        for value in headers.get_all(header::COOKIE) {
+            let Ok(text) = value.to_str() else { continue };
+            for part in text.split(';') {
+                if let Some((name, value)) = part.trim().split_once('=')
+                    && name == self.cookie
+                    && token_ok(value)
+                {
+                    return Some(value.to_owned());
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether the request carries the session cookie at all (it may not be a good one).
+    pub fn has_cookie(&self, headers: &HeaderMap) -> bool {
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .any(|t| t.split(';').any(|p| p.trim().split_once('=').is_some_and(|(n, _)| n == self.cookie)))
+    }
+
+    /// The person signed in, when the request has a session that hasn't ended.
+    pub async fn person(&self, st: &AppState, headers: &HeaderMap) -> Result<Option<Person>, DbFault> {
+        let (Some(token), Some(db)) = (self.token(headers), st.db.as_ref()) else { return Ok(None) };
+        people::session_lookup(db, &people::hash_token(&token), Utc::now().timestamp()).await
+    }
+
+    /// Whether a person with `access` is let in. The answer is the same for every page or flow someone may not have.
+    pub async fn gate(&self, st: &AppState, headers: &HeaderMap, access: &Access) -> Gate {
+        if access.is_anyone() {
+            return Gate::Open(None);
+        }
+        let person = match self.person(st, headers).await {
+            Ok(Some(p)) => p,
+            Ok(None) => return Gate::SignIn,
+            Err(_) => return Gate::Unavailable,
+        };
+        match access {
+            Access::Role { name } if !person.roles.iter().any(|r| r == name) => Gate::Forbidden,
+            _ => Gate::Open(Some(person)),
+        }
+    }
+
+    /// Whether a request that changes something comes from this site (see the module's note).
+    pub fn same_origin(&self, headers: &HeaderMap) -> bool {
+        match headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+            Some(site) => site == "same-origin" || site == "none",
+            None => headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| o == self.origin),
+        }
+    }
+
+    fn cookie_value(&self, value: &str, max_age: u64) -> HeaderValue {
+        let secure = if self.secure { "; Secure" } else { "" };
+        HeaderValue::try_from(format!("{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}", self.cookie))
+            .unwrap_or_else(|_| HeaderValue::from_static(""))
+    }
+
+    /// The counters of every provider, for the status: `(id, sign-ins, refused)`.
+    pub fn counts(&self) -> Vec<(String, u64, u64)> {
+        self.oidc.providers.iter().map(|p| (p.id.clone(), p.sign_ins.load(Ordering::Relaxed), p.refused.load(Ordering::Relaxed))).collect()
+    }
+}
+
+/// The answer to a page or a form for someone who may not have it: a page that signs them in and brings them back, or a plain 403.
+pub fn turn_away(gate: &Gate, json: bool, next: &str) -> Response {
+    match gate {
+        Gate::SignIn if json => error(true, StatusCode::UNAUTHORIZED, "Sign in", None, "Sign in first."),
+        Gate::SignIn => redirect(&sign_in_address(next)),
+        Gate::Forbidden => error(json, StatusCode::FORBIDDEN, "Not for you", None, "You can't use this."),
+        Gate::Unavailable => error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment."),
+        Gate::Open(_) => error(json, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side."),
+    }
+}
+
+/// The refusal of a request that changes something and doesn't come from this site.
+pub fn cross_site(json: bool) -> Response {
+    error(json, StatusCode::FORBIDDEN, "That didn't come from this site", None, "This request didn't come from this site, so it wasn't done.")
+}
+
+fn plain(status: StatusCode, title: &str, why: &str) -> Response {
+    error(false, status, title, None, why)
+}
+
+/// The sign-in paths. `rest` is what follows `/_webcraft/auth/`.
+pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: SocketAddr, req: Request) -> Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let rest = path.strip_prefix(PREFIX).unwrap_or_default();
+    let (name, id) = rest.split_once('/').map_or((rest, ""), |(a, b)| (a, b));
+    let query: Vec<(String, String)> =
+        form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).take(16).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let param = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let reads = method == Method::GET || method == Method::HEAD;
+    if id.contains('/') {
+        return plain(StatusCode::NOT_FOUND, "Not found", "There is nothing at this address.");
+    }
+    match (name, id) {
+        ("sign-in", "") if reads => sign_in_page(st, auth, param("next")),
+        ("start", id) if method == Method::GET => start(st, auth, id, peer, param("next")).await,
+        ("callback", id) if method == Method::GET => callback(st, auth, id, peer, &query).await,
+        ("sign-out", "") if method == Method::POST => sign_out(st, auth, peer, req.headers()).await,
+        ("sign-in", "") | ("start", _) | ("callback", _) | ("sign-out", "") => {
+            let mut r = plain(StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", "This address doesn't take that kind of request.");
+            r.headers_mut().insert(header::ALLOW, HeaderValue::from_static(if name == "sign-out" { "POST" } else { "GET, HEAD" }));
+            r
+        }
+        _ => plain(StatusCode::NOT_FOUND, "Not found", "There is nothing at this address."),
+    }
+}
+
+fn sign_in_page(st: &AppState, auth: &Auth, next: Option<&str>) -> Response {
+    let next = safe_next(next);
+    let encoded: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
+    let mut links = String::new();
+    for p in &auth.oidc.providers {
+        let label = craft_html::escape(&p.label);
+        let id = craft_html::escape(&p.id);
+        links.push_str(&format!("<li><a href=\"{PREFIX}start/{id}?next={encoded}\">{label}</a></li>\n"));
+    }
+    let stylesheet = if st.files.has("/style.css") { "<link rel=\"stylesheet\" href=\"/style.css\">\n" } else { "" };
+    let lang = craft_html::escape(&st.site.lang);
+    let body = format!(
+        "<!doctype html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Sign in</title>\n{stylesheet}</head>\n<body>\n<main>\n<h1>Sign in</h1>\n<ul>\n{links}</ul>\n<p><a href=\"/\">Back to the site</a></p>\n</main>\n</body>\n</html>\n"
+    );
+    let mut r = respond(StatusCode::OK, "text/html; charset=utf-8", body);
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+async fn start(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, next: Option<&str>) -> Response {
+    let Some(provider) = auth.oidc.provider(id) else {
+        return plain(StatusCode::NOT_FOUND, "Not found", "There is no such way to sign in here.");
+    };
+    if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
+        return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
+    }
+    let (Some(db), Ok(state), Ok(nonce), Ok(verifier)) = (st.db.as_ref(), random_token(), random_token(), random_token()) else {
+        st.log("sign-in: it couldn't be started");
+        return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
+    };
+    let next = safe_next(next);
+    if people::pending_add(db, &people::hash_token(&state), &provider.id, &nonce, &verifier, &next, Utc::now().timestamp()).await.is_err() {
+        st.log("sign-in: the database couldn't keep a started sign-in");
+        return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
+    }
+    redirect(provider.authorize_url(&state, &nonce, &verifier).as_str())
+}
+
+/// A callback that can't be finished: counted for the provider, logged as a word, and answered in words.
+fn refuse(st: &AppState, provider: &Provider, status: StatusCode, word: &str, why: &str) -> Response {
+    provider.refused.fetch_add(1, Ordering::Relaxed);
+    st.log(&format!("sign-in with {}: refused: {word}", provider.id));
+    plain(status, "That sign-in wasn't completed", why)
+}
+
+async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, query: &[(String, String)]) -> Response {
+    let Some(provider) = auth.oidc.provider(id).cloned() else {
+        return plain(StatusCode::NOT_FOUND, "Not found", "There is no such way to sign in here.");
+    };
+    if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
+        return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
+    }
+    let get = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let again = "Go back to the site and sign in again.";
+    let (Some(db), Some(state)) = (st.db.as_ref(), get("state").filter(|s| token_ok(s))) else {
+        return refuse(
+            st,
+            &provider,
+            StatusCode::BAD_REQUEST,
+            "the state was missing or malformed",
+            &format!("This isn't a sign-in this site started. {again}"),
+        );
+    };
+    let now = Utc::now().timestamp();
+    // The state is taken before anything else is looked at, so a link that goes wrong is spent.
+    let pending = match people::pending_take(db, &people::hash_token(state), &provider.id, now).await {
+        Ok(Some(p)) => p,
+        Ok(None) => {
+            return refuse(
+                st,
+                &provider,
+                StatusCode::BAD_REQUEST,
+                "the state was unknown, used, or too old",
+                &format!("This sign-in has expired or was already used. {again}"),
+            );
+        }
+        Err(_) => {
+            st.log("sign-in: the database couldn't be read");
+            return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
+        }
+    };
+    if get("error").is_some() {
+        return refuse(
+            st,
+            &provider,
+            StatusCode::BAD_REQUEST,
+            "the provider reported an error",
+            &format!("The provider didn't sign you in. {again}"),
+        );
+    }
+    let Some(code) = get("code").filter(|c| !c.is_empty() && c.len() <= MAX_CODE) else {
+        return refuse(
+            st,
+            &provider,
+            StatusCode::BAD_REQUEST,
+            "there was no code",
+            &format!("The provider sent nothing to sign you in with. {again}"),
+        );
+    };
+    let (http, worker, code_text, verifier, nonce) = (auth.oidc.http.clone(), provider.clone(), code.to_owned(), pending.verifier, pending.nonce);
+    let identity = match tokio::task::spawn_blocking(move || worker.complete(&http, &code_text, &verifier, &nonce)).await {
+        Ok(Ok(identity)) => identity,
+        Ok(Err(fault)) => {
+            let status = if fault == crate::oidc::Fault::Unreachable { StatusCode::BAD_GATEWAY } else { StatusCode::BAD_REQUEST };
+            return refuse(st, &provider, status, fault.word(), &format!("The provider's answer wasn't accepted. {again}"));
+        }
+        Err(_) => return plain(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", "Something went wrong on our side."),
+    };
+    let person = people::person_id(&provider.issuer, &identity.sub);
+    let Ok(session) = random_token() else {
+        st.log("sign-in: no random bytes");
+        return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
+    };
+    let saved = async {
+        people::person_upsert(db, &person, &provider.issuer, &identity.sub, identity.name.as_deref(), now).await?;
+        people::session_create(db, &people::hash_token(&session), &person, &provider.id, now).await
+    };
+    if saved.await.is_err() {
+        st.log("sign-in: the database couldn't keep a person");
+        return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
+    }
+    provider.sign_ins.fetch_add(1, Ordering::Relaxed);
+    let mut r = redirect(&safe_next(Some(&pending.next)));
+    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(&session, people::SESSION_SECONDS.unsigned_abs()));
+    r
+}
+
+async fn sign_out(st: &Arc<AppState>, auth: &Auth, peer: SocketAddr, headers: &HeaderMap) -> Response {
+    if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
+        return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
+    }
+    if auth.has_cookie(headers) && !auth.same_origin(headers) {
+        return cross_site(false);
+    }
+    if let (Some(token), Some(db)) = (auth.token(headers), st.db.as_ref())
+        && people::session_delete(db, &people::hash_token(&token)).await.is_err()
+    {
+        st.log("sign-in: the database couldn't end a session");
+        return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing out isn't available just now. Please try again in a moment.");
+    }
+    let mut r = redirect("/");
+    r.headers_mut().append(header::SET_COOKIE, auth.cookie_value("", 0));
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_is_a_path_on_this_site_or_slash() {
+        for bad in ["//evil.test", "https://evil.test", "/\\evil.test", "javascript:alert(1)", "evil", "", "/\t/evil.test", "/a\nb", "/a b", "/\\"] {
+            assert_eq!(safe_next(Some(bad)), "/", "{bad:?}");
+        }
+        assert_eq!(safe_next(None), "/");
+        assert_eq!(safe_next(Some("/members?x=1")), "/members?x=1");
+        assert_eq!(safe_next(Some("/a/b.html")), "/a/b.html");
+        assert_eq!(safe_next(Some(&format!("/{}", "a".repeat(3000)))), "/");
+    }
+
+    fn listen(text: &str) -> SocketAddr {
+        text.parse().unwrap_or_else(|_| SocketAddr::from(([0, 0, 0, 0], 0)))
+    }
+
+    #[test]
+    fn the_public_address_is_https_or_loopback() {
+        assert_eq!(public_origin(None, listen("127.0.0.1:8080")).ok(), Some(("http://127.0.0.1:8080".to_owned(), false)));
+        assert_eq!(public_origin(None, listen("[::1]:8080")).ok(), Some(("http://[::1]:8080".to_owned(), false)));
+        assert!(public_origin(None, listen("0.0.0.0:8080")).is_err());
+        assert_eq!(public_origin(Some("https://example.org"), listen("0.0.0.0:8080")).ok(), Some(("https://example.org".to_owned(), true)));
+        assert_eq!(
+            public_origin(Some("https://example.org:8443/"), listen("0.0.0.0:8080")).ok(),
+            Some(("https://example.org:8443".to_owned(), true))
+        );
+        assert_eq!(public_origin(Some("http://localhost:3000"), listen("127.0.0.1:3000")).ok(), Some(("http://localhost:3000".to_owned(), false)));
+        for bad in [
+            "http://example.org",
+            "http://192.0.2.1:8080",
+            "ftp://example.org",
+            "https://example.org/path",
+            "https://u@example.org",
+            "https://example.org?x=1",
+            "example.org",
+            "https://",
+        ] {
+            assert!(public_origin(Some(bad), listen("127.0.0.1:1")).is_err(), "{bad}");
+        }
+    }
+}

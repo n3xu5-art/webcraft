@@ -61,6 +61,20 @@
         }
       }
     },
+    "auth": {
+      "type": "object",
+      "description": "Present only when the site has sign-in providers: one entry for each, by the provider's id. Counts only; no person, name or address.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["sign_ins", "refused", "sessions"],
+        "additionalProperties": false,
+        "properties": {
+          "sign_ins": { "type": "integer", "minimum": 0, "description": "People signed in with this provider since the start." },
+          "refused": { "type": "integer", "minimum": 0, "description": "Sign-ins that came back from this provider and were refused: an unknown, used or old state, a refused code, or an ID token that failed a check." },
+          "sessions": { "type": "integer", "minimum": 0, "description": "Sessions made through this provider that haven't ended (counted with the rows, at most once a second)." }
+        }
+      }
+    },
     "rate": {
       "type": "object",
       "required": ["limited"],
