@@ -4853,6 +4853,63 @@ contact example and on a flow with an `If` and a `ForEach`; the layout function 
 the same result twice); walking by `next` and by data; Tab through sockets; wiring an input and setting an exit by keyboard (and a loop
 refused with its sentence); placing and lifting; F fits; zoom limits. **Done when:** `just check` passes.
 
+### WC-24a: sign-in and roles in the model · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-09)
+
+`docs/design.md` §20.1 and §20.2 (WC-24a), §18 (the backend model this extends). No server change in this slice.
+**1. Data** (`crates/model`; serde, every new field defaulting to empty or `anyone`, so files written before open unchanged and
+files without sign-in are written as they were):
+- `Backend.auth: Vec<Provider>`. A provider has an `id` (`name_ok`), a `kind` (`n3xu5`, `google`, `github`, or `oidc { issuer }`)
+  and a `label` (1 to 80 characters, plain text).
+- `Backend.roles: Vec<String>`, each `name_ok`.
+- `Flow.access: Access` and `Page.access: Access`. `Access` is `anyone` (the default), `signed_in`, or `role { name }`.
+- A field kind `person`: a reference to a person by their opaque id, stored as text in SQL.
+
+**2. Checks** (`backend_ok`, plus a page check where pages are judged), each refused with a sentence:
+- provider ids are unique, at most 8 providers;
+- an `oidc` issuer is an `https://` URL with a host and no query, fragment or user info, at most 512 characters;
+- `n3xu5`, `google` and `github` take no issuer (n3xu5's is `https://sso.n3xu5.art`, written in one constant);
+- role names are unique, at most 32 roles;
+- an `access` naming a role names one that exists;
+- an `access` other than `anyone` needs at least one provider;
+- a flow triggered by a schedule or a message must be `anyone` (nobody is asking);
+- a page slug, form action or request path starting with `_webcraft` or `/_webcraft/` is refused (reserved for §20.1's paths).
+
+**3. Trigger fields.** When a flow's `access` isn't `anyone`, `trigger_fields` also gives `person.id` (text), `person.name`
+(text, not required) and `person.roles` (a list of text). Validate, If, Store and the rest read them as they read any field.
+The block and node views show them as the trigger's outputs with no change, since they read `trigger_fields`.
+
+**4. Commands** (`crates/edit`, as data, one undo step each, refused with the model's sentence, and listed for agents in
+`crates/mcp` with the schema re-blessed):
+- `AddProvider`, `RemoveProvider` (refused while it is the last provider and some `access` needs one), `SetProvider`;
+- `AddRole`, `RemoveRole` (refused while an `access` names it), `RenameRole` (reaches every `access`);
+- `SetFlowAccess`, `SetPageAccess`.
+
+All are designer-only under a handover (`roles.rs`), as the other backend commands are.
+
+**5. Export.** The OpenAPI (`crates/export/src/backend.rs`) gets:
+- `components.securitySchemes`: one per provider, `openIdConnect` with `openIdConnectUrl` (the issuer plus
+  `/.well-known/openid-configuration`) for n3xu5, google and oidc; `oauth2` with GitHub's authorization and token URLs for github;
+- `security` on each operation whose flow isn't `anyone`, listing every provider;
+- for a role, a sentence in the operation's `description`.
+
+A page whose `access` isn't `anyone` is still exported as a static file. Every static target's export report says, in one line per
+such page, that only `webcraft-cli serve` keeps it private.
+
+**6. The file's JSON Schema** (`docs/schema/`) gains the new fields; re-bless and read the diff.
+
+**Not:** the server, the editor's controls (WC-24d), `webcraft-cli people`.
+
+**Tests:**
+- model: each rule refused with its sentence and its allowed shape beside it; a file with no sign-in round-trips byte for byte;
+  `trigger_fields` with and without `access`;
+- edit: each command applied, undone and refused (`RenameRole` reaching every `access`), and the data round trip;
+- mcp: good and bad calls;
+- export: the security schemes and `security` lines in the golden OpenAPI of a new example
+  `docs/examples/wc24a/members.webcraft` (a members-only page, a flow for `signed_in`, one for a role `editor`), and the export
+  report line.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

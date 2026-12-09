@@ -1665,3 +1665,87 @@ Accessibility rule 5). The same colour and shape mark the kind in the block view
 - **WC-13d1**: the block view (§19.2, §19.4 for blocks).
 - **WC-13d2**: the node view (§19.3, §19.4 for nodes), with saved positions and automatic layout.
 - **WC-13d3**: frames and subgraphs.
+
+## 20. Tier 3, first slice: sign-in and roles (WC-24, designed 2026-12-09 by C)
+
+Tier 2 runs end to end: forms and requests reach flows, rows are stored, the operator can watch (§16.3, §18).
+Tier 3's first slice lets a site know **who** is asking. Pages and flows can then be for signed-in people, or
+for a role. §11.4 already decided the standard: OpenID Connect, with n3xu5 offered beside the usual providers
+and never a login form for another provider's accounts.
+
+### 20.1 Decided
+
+- **The relying-party code is the `openidconnect` crate** (MIT or Apache-2.0, maintained, discovery, PKCE,
+  RS256 and ES256). n3xu5's `crates/oidc-rp` checks only n3xu5's ES256 keys and lives in a private repository,
+  so it doesn't fit §11.4's "general enough" test. GitHub, which has no OpenID Connect for people, uses the
+  `oauth2` crate that `openidconnect` is built on, plus GitHub's user API. Only `webcraft-serve` depends on
+  them, as with axum and sqlx (`docs/design.md` §11.4; SLIM: one crate per job).
+- **The site file names providers, never credentials.** `Site.backend.auth` lists providers, each with:
+  - an `id` (a name, as flows have);
+  - a `kind`: `n3xu5`, `google`, `github`, or `oidc` with an issuer URL;
+  - a label people see ("Sign in with n3xu5").
+
+  The client id and secret come from `serve`'s environment (`WEBCRAFT_AUTH_<ID>_CLIENT_ID`,
+  `WEBCRAFT_AUTH_<ID>_SECRET`), so one site file runs in staging and in production, and a file shared or
+  committed carries nothing to steal. A provider whose variables are missing is refused at start, with a
+  sentence that names the variable (never its value).
+- **A person is keyed on the issuer and `sub`,** never on an email or a handle. `serve` keeps a table of
+  people in `site.db` (`_webcraft_people`). Each row holds:
+  - an opaque id: base64url of SHA-256 over the issuer, a NUL byte and `sub`. Flows see this id, never `sub`;
+  - the display name the provider gave, if any;
+  - the roles.
+
+  No email, no picture, and no token is kept once sign-in is done. **Roles** are names the site declares
+  (`Site.backend.roles`). The operator grants them with `webcraft-cli people` (list, grant, revoke) against
+  the data folder. The designer can name the first owner by provider and `sub` in `serve --owner`, so a new
+  site isn't left with nobody able to moderate.
+- **Who may ask** is one field, `access`, on a page and on a flow's trigger. It is one of:
+  - `anyone` (the default, and every site today);
+  - `signed_in`;
+  - `role` with a role's name.
+
+  A page or form the person may not see sends them to sign in, and then back. A request trigger answers 401
+  or 403 as JSON. A page is never sent to someone who may not see it, and its existence isn't hidden either:
+  the answer is the same for every page they may not see.
+- **Sessions are server-side.** A random 256-bit id in a cookie: `__Host-webcraft-session`, HttpOnly, Secure,
+  SameSite=Lax, path `/`. Only its SHA-256 is stored (`_webcraft_sessions`). A session ends after 30 days, or
+  after 7 days unused, or when the person signs out. On loopback (`127.0.0.1`, `::1`) over plain HTTP the
+  cookie is `webcraft-session` without Secure, so it works while designing. Any other plain-HTTP address
+  refuses to start with sign-in on.
+- **Requests that change something** (any method but GET and HEAD) from a signed-in session must be
+  same-origin. `Sec-Fetch-Site` is `same-origin` or `none`; when it is missing, `Origin` matches the site's
+  public address (n3xu5-rs's `origin_ok` rule, RS-133). This sits on top of SameSite=Lax.
+- **Reserved paths** live under `/_webcraft/auth/`:
+  - `sign-in`: a plain page listing the providers as links, no script;
+  - `start/<provider>`;
+  - `callback/<provider>`;
+  - `sign-out`: POST only, from a plain form on any page via a `Sign out` element.
+
+  A site's pages and triggers may not use `/_webcraft/`, which the model's check refuses.
+- **Flows see the person** as trigger fields that are always there when `access` isn't `anyone`:
+  - `person.id` (text);
+  - `person.name` (text, may be empty);
+  - `person.roles` (a list of text).
+
+  A field kind `person` (a reference to a person by id) lets a collection keep who wrote a row, and a `Store`
+  node fills it from `person.id`.
+- **Standards out.** The export's OpenAPI gains an `openIdConnect` security scheme per provider (`oauth2` for
+  GitHub), and `security` on each operation whose trigger needs it. A host that reads the OpenAPI knows what
+  to protect.
+- **Logs and status** carry no person id, name or `sub`. Status counts sign-ins and refusals per provider (§16.3).
+- **The onion profile (tier 4)** will refuse providers on other origins, and offer a local account kind
+  designed with it (#28). This slice leaves the door open: providers are a list of kinds.
+
+### 20.2 Slices, in order
+
+- **WC-24a, the model.** `auth`, `roles` and `access` in the site file, and the `person` field kind. The checks:
+  ids, issuer URLs (HTTPS only), roles named in `access` must exist, and the `/_webcraft/` reservation. The
+  commands to change them, one undo step each and open to agents. The OpenAPI security schemes. No server
+  change yet.
+- **WC-24b, sign-in in `serve`.** Discovery, PKCE, state and nonce, the callback, the people and sessions
+  tables, the cookie, sign-out, the same-origin rule, and `access` enforced on pages and triggers. Tested
+  against a stand-in OpenID provider in process (no network).
+- **WC-24c, roles.** `webcraft-cli people`, `--owner`, role checks, and the `person` field filled by `Store`.
+- **WC-24d, in the editor.** A Sign-in section in the Backend area (providers, roles), `access` in the page and
+  trigger inspectors, and the `Sign out` element.
+- **WC-24e, GitHub.** Its OAuth 2 flow and user API, behind the same `access` rules.
