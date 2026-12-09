@@ -14,14 +14,18 @@ approves a brief in `docs/gaps.md` (label `brief`), someone claims it with a com
 it after `just check` passes in CI and a maintainer reads every line. Small, clear fixes can go straight to a
 pull request; anything that adds a feature, a dependency or a new file format starts as an issue.
 
-## The three areas being opened now (2026-12-03)
+## Where things stand (2026-12-09)
 
-So WebCraft is useful end to end before any one part goes deep (`docs/design.md` §16):
-**the canvas as the editor** (WC-23: text in place first, then moving, sizes, placing), **the backend**
-(WC-13: forms, then data and endpoints, then `webcraft-cli serve`, then the node graph), and **watching and
-steering a live site** (WC-22: a health check first, then a Status tab for designers, a status page for
-clients, and a status endpoint for operators). Their later slices will become issues here; ideas for them are
-welcome as Proposals now.
+WebCraft now works end to end in each of the three areas opened on 12-03 (`docs/design.md` §16):
+
+- **The canvas is the editor:** text in place, moving, and sizes and spacing handles.
+- **The backend is built in the editor:** collections and flows in the Backend area, with a block view and a
+  node view of each flow. `webcraft-cli serve` runs it.
+- **Live sites can be watched:** the health check (`webcraft-cli check <url>`), the Status tab, the client's
+  status page, and an operator status listener on `serve`.
+
+Next is **tier 3** (§17.2, §20): sign-in through OpenID Connect providers, roles, and pages and flows for
+signed-in people (WC-24). After that comes the onion profile (#28).
 
 ## Now (claim these)
 
@@ -40,11 +44,13 @@ Each area has a pattern that's already in the code, so a new piece follows it an
 | **Opening projects** (`crates/import`) | WC-14c to WC-14e: reading a framework's project back into a site | The importer for a target the export already writes |
 | **Publishing hosts** (`crates/publish`) | The `Store` trait (`store.rs`) and its folder, SFTP, WebDAV, S3 and git providers (WC-16f) | Another place people put sites, with stand-in tests; credentials only through the keychain |
 | **The web build** (`apps/webcraft-web`) | WC-18a2 | What the browser build still can't do that the desktop can |
+| **Backend nodes** (`crates/model/src/backend.rs`, `crates/serve`) | The node library of §18.3: a kind in the model, its checks, its export (OpenAPI, SQL), its run in `serve`, its block and node drawing | A node a common site needs (sort a list, count rows, format a date, a page of results), with a test in each layer |
+| **Operator tools** (`crates/serve`, `docs/status.md`) | The status listener (WC-22d) | Something an operator needs to keep a served site healthy, without tracking visitors (#68 alerts, #69 the Status tab reading it) |
 | **Accessibility of the editor** | `AGENTS.md`, Accessibility; kittests that drive by keyboard | A keyboard path or screen-reader name that's missing or wrong, with a test |
 
 ## Needs a design first (comment, don't code yet)
 
-Live-preview editing (#3), the backend builder (WC-13: forms, data and routes as a graph), reading FigCraft
+Live-preview editing (#3), sign-in and roles (WC-24, `docs/design.md` §20: the slices are taken by the maintainers; ideas welcome), the onion profile (#28), reading FigCraft
 documents (WC-09, waiting on the ArtCraft maintainers), a narrow and touch layout (WC-18b).
 
 ## Out of scope (an issue for these will be closed)
