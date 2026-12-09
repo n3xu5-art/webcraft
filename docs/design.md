@@ -592,7 +592,14 @@ among the elements, and **page code** around them.
   layout (as a box the canvas shows labelled "JSX code", "Vue template code", …, at its set size, or
   48 px tall when it has none), and has no children and no text of its own: its `source` is all of it.
   `syntax` is one of `Jsx` (React, Preact), `SolidJsx`, `Vue`, `Svelte`, `Astro`, `Nunjucks`,
-  `Liquid`, `GoTemplate`, `Jinja` (askama): the language the source is written in.
+  `Liquid`, `GoTemplate`, `Jinja` (askama), and `Html`: the language the source is written in.
+  `Html` is an element only (a hand-written tag or `<script>` the model can't draw). It is never
+  page code, so it has no marker line. The plain importer keeps each one and lists it; the report
+  says the site rates X until the code is replaced. Stylesheet rules the importer can't read stay
+  reported, not kept. The HTML target and the template targets (Eleventy, Jekyll, Hugo, askama)
+  write an HTML island verbatim; the framework targets report it and write a placeholder. The file
+  version stays 1: an older build refuses an `html` island as an unknown syntax, and this build
+  refuses a syntax it doesn't know with a sentence, as it does an unknown backend kind.
 - **Page code is the rest of a component file** (`Page.code: Option<PageCode { syntax, source }>`):
   the imports, state, handlers and the function around the markup (JSX); the `<script>` and `<style>`
   blocks (Vue, Svelte); the front matter (Astro); the `extends` and `block` lines (template

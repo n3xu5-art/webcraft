@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use webcraft_export::{LAYOUT_PROPERTIES, read_decls, read_font_size, runs_code};
 use webcraft_htmlread::css::{At, Decl, Declared, Sheet};
 use webcraft_htmlread::{Element as HtmlEl, Node as HtmlNode, Tree};
-use webcraft_model::{Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, ReviewMark, Scope, Style, Tag, Theme};
+use webcraft_model::{
+    Alt, Colour, Element, Href, IslandSyntax, Layout, Length, Overrides, Page, Paint, ReviewMark, Scope, Style, Tag, Theme, island_source_error,
+};
 use webcraft_style::{Display, Resolved, Size, default_font_size, unresolve};
 
 use crate::report::Report;
@@ -263,10 +265,12 @@ fn tag_of(name: &str) -> Option<Tag> {
     })
 }
 
-/// What an element becomes: a tag, or the reason it is left out (its children stay in its place).
+/// What an element becomes: a tag, the reason it is left out (its children stay in its place), or the
+/// reason it is left out along with what it holds (an HTML island that is over the source limit).
 enum Mapped {
     Tag(Tag),
     Unwrap(String),
+    Omit(String),
 }
 
 struct Notes {
@@ -274,7 +278,30 @@ struct Notes {
     items: Vec<(String, String)>,
 }
 
-fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes, in_form: bool) -> Mapped {
+/// A `span` that is one label of a light/dark switch WebCraft wrote. Those spans are not islands:
+/// the switch is a button, and its labels stay what they were (reported, their words kept on the button).
+fn switch_label(el: &HtmlEl) -> bool {
+    el.name == "span" && matches!(el.attr("data-to"), Some("dark" | "light"))
+}
+
+/// An element the model can't hold, as an HTML island, or omitted when its markup is over the limit.
+fn html_island(el: &HtmlEl, sources: &[String], note: &mut impl FnMut(String, &str)) -> Mapped {
+    let source = crate::html_island::outer_html(el, sources);
+    if let Some(why) = island_source_error(&source) {
+        return Mapped::Omit(format!("{why}; it was left out"));
+    }
+    let what = format!("the HTML code {:?}", excerpt(&source));
+    note(what, crate::html_island::WHY);
+    Mapped::Tag(Tag::Island { syntax: IslandSyntax::Html, source })
+}
+
+/// Whether a plain HTML page turns what it can't hold into islands, and the scripts lifted from it.
+struct PlainHtml<'a> {
+    sources: &'a [String],
+    enabled: bool,
+}
+
+fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes, in_form: bool, in_switch: bool, plain: PlainHtml<'_>) -> Mapped {
     let mut note = |what: String, why: &str| notes.items.push((what, why.to_owned()));
     let name = el.name.as_str();
     if name == ISLAND_TAG {
@@ -354,8 +381,19 @@ fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes
             };
             Mapped::Tag(Tag::Th { scope })
         }
-        n if INLINE.contains(&n) => Mapped::Unwrap("inline elements aren't in the model yet".to_owned()),
-        n => Mapped::Unwrap(format!("WebCraft has no `{n}` element")),
+        n if INLINE.contains(&n) => {
+            // The switch's labels, and an inline element that carries a review hook, stay flattened:
+            // the words stay with the element around them, and the hook is reported. Any other inline
+            // element of a plain page is an island. A project page keeps the old flattening: its
+            // reader has already decided what is code.
+            if !plain.enabled || (in_switch && switch_label(el)) || hooked(el) {
+                Mapped::Unwrap("inline elements aren't in the model yet".to_owned())
+            } else {
+                html_island(el, plain.sources, &mut note)
+            }
+        }
+        n if !plain.enabled => Mapped::Unwrap(format!("WebCraft has no `{n}` element")),
+        _ => html_island(el, plain.sources, &mut note),
     }
 }
 
@@ -476,7 +514,7 @@ fn is_layout(name: &str) -> bool {
     LAYOUT_PROPERTIES.contains(&name)
 }
 
-pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str, tree: &Tree) -> PageRead {
+pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str, tree: &Tree, sources: &[String], plain_html: bool) -> PageRead {
     if tree.truncated {
         report.add(
             file,
@@ -581,13 +619,19 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 }
                 continue;
             }
+            // A script WebCraft wrote is dropped by the reader before it gets here. A hand-written
+            // script was lifted to a placeholder and is read below, including one that stood in the head.
             "meta" | "base" | "script" | "noscript" | "template" => {
                 stack.push(Frame { iter: el.children.iter(), parent, skip: true });
                 continue;
             }
             _ => {}
         }
-        if skip {
+        // A lifted script in the head (or in something else that is skipped, and not already inside an
+        // island) is still an island. One inside an island is part of that island's source.
+        let lifted_script =
+            el.name == crate::html_island::PLACEHOLDER && parent.is_none_or(|p| nodes.get(p).is_none_or(|n| !matches!(n.tag, Tag::Island { .. })));
+        if skip && !lifted_script {
             stack.push(Frame { iter: el.children.iter(), parent, skip: true });
             continue;
         }
@@ -604,7 +648,19 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             }
             found
         };
-        match map_element(el, cx, &mut main_seen, &mut notes, in_form) {
+        let in_switch = {
+            let mut up = parent;
+            let mut found = false;
+            while let Some(p) = up.and_then(|p| nodes.get(p)) {
+                if p.el.name == "button" && p.el.attr("data-mode-switch").is_some() {
+                    found = true;
+                    break;
+                }
+                up = p.parent;
+            }
+            found
+        };
+        match map_element(el, cx, &mut main_seen, &mut notes, in_form, in_switch, PlainHtml { sources, enabled: plain_html }) {
             Mapped::Unwrap(why) => {
                 let what = match parent.and_then(|p| nodes.get(p)) {
                     Some(p) => format!("the `{}` inside {}", el.name, describe(p)),
@@ -620,6 +676,14 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 }
                 report.add(file, &parent_path, what, why);
                 stack.push(Frame { iter: el.children.iter(), parent, skip: false });
+            }
+            Mapped::Omit(why) => {
+                let what = match parent.and_then(|p| nodes.get(p)) {
+                    Some(p) => format!("the `{}` inside {}", el.name, describe(p)),
+                    None => format!("the `{}` in the page body", el.name),
+                };
+                report.add(file, &parent_path, what, why);
+                stack.push(Frame { iter: el.children.iter(), parent, skip: true });
             }
             Mapped::Tag(tag) => {
                 let index = match parent.and_then(|p| nodes.get_mut(p)) {
@@ -683,11 +747,13 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 }
                 // A question holds its words and nothing else: what is inside it is not read.
                 let question = matches!(kept.mark, Some(ReviewMark::Ask { .. }));
+                // An island's source is all of it: what it holds is not read as elements of its own.
+                let island = matches!(kept.tag, Tag::Island { .. });
                 nodes.push(kept);
                 let id = nodes.len().saturating_sub(1);
                 // What is inside a video is what export wrote there: read as the video, not as elements of its own.
                 let video = nodes.get(id).is_some_and(|k| matches!(k.tag, Tag::Video { .. }));
-                stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: question || video });
+                stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: question || video || island });
             }
         }
     }

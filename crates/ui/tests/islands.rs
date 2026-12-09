@@ -146,6 +146,7 @@ fn every_syntax_has_one_label_on_the_canvas() {
         (IslandSyntax::Liquid, "Liquid code"),
         (IslandSyntax::GoTemplate, "Go template code"),
         (IslandSyntax::Jinja, "Jinja code"),
+        (IslandSyntax::Html, "HTML code"),
     ];
     for (index, (syntax, _)) in labels.iter().enumerate() {
         doc.apply(Command::Add { parent: vec![0], index, element: island(*syntax, "x", "") }).unwrap();

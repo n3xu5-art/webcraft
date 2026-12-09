@@ -151,6 +151,7 @@ pub fn syntax_name(syntax: IslandSyntax) -> &'static str {
         IslandSyntax::Liquid => tr("Liquid"),
         IslandSyntax::GoTemplate => tr("Go template"),
         IslandSyntax::Jinja => tr("Jinja"),
+        IslandSyntax::Html => tr("HTML"),
     }
 }
 
@@ -169,5 +170,6 @@ pub fn syntax_label(syntax: IslandSyntax) -> &'static str {
         IslandSyntax::Liquid => tr("Liquid code"),
         IslandSyntax::GoTemplate => tr("Go template code"),
         IslandSyntax::Jinja => tr("Jinja code"),
+        IslandSyntax::Html => tr("HTML code"),
     }
 }

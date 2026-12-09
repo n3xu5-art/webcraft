@@ -1113,7 +1113,7 @@
       "description": "What is wired to an input: another node's output, or a literal."
     },
     "islandSyntax": {
-      "description": "The language a piece of code is written in.",
+      "description": "The language a piece of code is written in. html is an element only: a page's code is never HTML.",
       "enum": [
         "jsx",
         "tsx",
@@ -1125,7 +1125,8 @@
         "nunjucks",
         "liquid",
         "goTemplate",
-        "jinja"
+        "jinja",
+        "html"
       ],
       "type": "string"
     },
@@ -1969,7 +1970,7 @@
       "description": "What is around a page's markup in a framework's component file.",
       "properties": {
         "source": {
-          "description": "The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx, tsx, solidJsx and solidTsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate.",
+          "description": "The rest of a component file, as text: kept as it is, never read or run by WebCraft; at most 1048576 bytes. Exactly one line holds only the syntax's marker, where the page's markup goes: {/* webcraft:content */} in jsx, tsx, solidJsx and solidTsx, <!-- webcraft:content --> in vue, svelte and astro, {# webcraft:content #} in nunjucks and jinja, {% comment %}webcraft:content{% endcomment %} in liquid, {{/* webcraft:content */}} in goTemplate. html is not a page's code.",
           "type": "string"
         },
         "syntax": {

@@ -991,9 +991,11 @@ fn page_code_group(ui: &mut Ui, state: &mut PropertiesState, page: &PageFacts, e
                 "The text around this page's content in a framework's file, kept as it is. The line with the marker is where the page's content goes.",
             ),
         );
+        // HTML islands are elements only, so the page's code can't be HTML.
+        let syntaxes: Vec<IslandSyntax> = IslandSyntax::ALL.into_iter().filter(|syntax| syntax.for_page()).collect();
         let mut entries = vec![tr("None")];
-        entries.extend(IslandSyntax::ALL.iter().map(|syntax| tags::syntax_name(*syntax)));
-        let before = page.code.as_ref().and_then(|c| IslandSyntax::ALL.iter().position(|s| *s == c.syntax)).map_or(0, |at| at.saturating_add(1));
+        entries.extend(syntaxes.iter().map(|syntax| tags::syntax_name(*syntax)));
+        let before = page.code.as_ref().and_then(|c| syntaxes.iter().position(|s| *s == c.syntax)).map_or(0, |at| at.saturating_add(1));
         let mut selected = before;
         let response =
             craft_ui::ComboBox::new("webcraft-page-code-syntax", tr("Page code syntax"))
@@ -1002,7 +1004,7 @@ fn page_code_group(ui: &mut Ui, state: &mut PropertiesState, page: &PageFacts, e
             response.request_focus();
         }
         if response.changed() && selected != before {
-            edits.push(PageEdit::Syntax(selected.checked_sub(1).and_then(|at| IslandSyntax::ALL.get(at)).copied()));
+            edits.push(PageEdit::Syntax(selected.checked_sub(1).and_then(|at| syntaxes.get(at)).copied()));
         }
         if let Some(code) = &page.code {
             ui.label(format!("{}: {}", tr("The marker line"), code.syntax.marker()));

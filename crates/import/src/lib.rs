@@ -3,7 +3,9 @@
 //!
 //! The bar: any site WebCraft exports reads back as the same site, but for the names export doesn't
 //! write (layer names, breakpoint ids, colour names). Hand-written pages read as far as the model
-//! holds them, and the [`ImportReport`] says where, and why, the rest was left out.
+//! holds them. An element or a `<script>` the model can't hold is kept as an HTML island, and the
+//! [`ImportReport`] lists each one (and says the site rates X); everything else it couldn't keep is
+//! listed there too, with why.
 //!
 //! The pages are read with `webcraft-htmlread`; layout and sizes come back through
 //! `webcraft_export::read_decls` and `webcraft_style::unresolve`, the inverses of what export writes.
@@ -13,6 +15,7 @@
 mod content;
 mod folder;
 mod forms;
+mod html_island;
 mod jsx;
 mod page;
 pub mod project;
@@ -30,6 +33,8 @@ use std::collections::BTreeSet;
 
 use webcraft_htmlread::{Limits, Tree, parse};
 use webcraft_model::{Breakpoint, PageCode, Site, page_code_error, page_content_ok, page_forms_ok, valid_slug};
+
+use html_island::lift_scripts;
 
 use report::Report;
 
@@ -69,6 +74,12 @@ pub(crate) struct Input {
     pub(crate) tree: Tree,
     /// The code around the page's markup, from a JSX project (`project.rs`).
     pub(crate) code: Option<PageCode>,
+    /// Hand-written `<script>` elements lifted out of the HTML before the tree was read, in the
+    /// order the placeholders in the tree number them. Empty for a project page.
+    pub(crate) html_sources: Vec<String>,
+    /// A plain HTML page: an element the model can't hold becomes an HTML island. A project page
+    /// is false, so the template and JSX readers keep the choice they already made.
+    pub(crate) plain_html: bool,
 }
 
 /// Reads `pages` (file name and HTML) and the stylesheet `css` into a site. Never fails.
@@ -95,7 +106,10 @@ pub fn import(pages: &[(String, String)], css: &str) -> (Site, ImportReport) {
     }
     let inputs = files
         .into_iter()
-        .map(|(slug, name, html)| Input { slug: slug.to_owned(), file: name.to_owned(), tree: parse(html, Limits::default()), code: None })
+        .map(|(slug, name, html)| {
+            let (html, html_sources) = lift_scripts(html);
+            Input { slug: slug.to_owned(), file: name.to_owned(), tree: parse(&html, Limits::default()), code: None, html_sources, plain_html: true }
+        })
         .collect();
     assemble(sheet, report, inputs, &[], None)
 }
@@ -135,7 +149,7 @@ pub(crate) fn assemble(
     let mut out_pages = Vec::with_capacity(inputs.len());
     let mut lang = None;
     for input in inputs {
-        let read = page::read(&mut cx, &mut report, &input.slug, &input.file, &input.tree);
+        let read = page::read(&mut cx, &mut report, &input.slug, &input.file, &input.tree, &input.html_sources, input.plain_html);
         if lang.is_none() {
             lang = Some(read.lang.clone());
         }

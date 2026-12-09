@@ -109,6 +109,40 @@ fn the_comment_is_the_targets_own_kind_and_says_which_code_stayed() {
 }
 
 #[test]
+fn an_html_island_is_verbatim_in_html_and_the_template_targets_and_a_comment_elsewhere() {
+    let source = "<strong>Important</strong>\n<iframe src=\"https://example.com/embed\" title=\"A demo\"></iframe>";
+    let island = Element::new(Tag::Island { syntax: IslandSyntax::Html, source: source.into() }, "Embed");
+    let body = vec![Element::new(Tag::Main, "").with_children(vec![Element::new(Tag::Heading(1), "").with_text("Notes"), island])];
+    let site = site(vec![page("index", "Notes", body)]);
+    let ir = site_ir(&site).expect("ir");
+    for target in [Target::Html, Target::Eleventy, Target::Jekyll, Target::Hugo, Target::Askama] {
+        let all = everything(&export_target(&site, target).expect("exports"));
+        assert!(holds_verbatim(&all, source), "{} should write the HTML island as it is\n{all}", target.id());
+        assert!(
+            kept_code(&ir, target).iter().all(|kept| !matches!(kept, KeptCode::Island { syntax: IslandSyntax::Html, .. })),
+            "{} reports an HTML island it wrote",
+            target.id()
+        );
+    }
+    for target in [Target::Astro, Target::React, Target::Solid, Target::Vue, Target::Svelte] {
+        let all = everything(&export_target(&site, target).expect("exports"));
+        assert!(!holds_verbatim(&all, source), "{} must not write the HTML island", target.id());
+        assert!(all.contains(&placeholder(target, IslandSyntax::Html)), "{}\n{all}", target.id());
+        assert!(
+            kept_code(&ir, target).iter().any(|kept| matches!(kept, KeptCode::Island { syntax: IslandSyntax::Html, .. })),
+            "{} should report the HTML island",
+            target.id()
+        );
+    }
+    // The page file is HTML, so the island is written there. A shared part is drawn in script and
+    // gets the placeholder; this page has no shared part holding the island. The target's syntax
+    // doesn't write HTML islands, so the report still names it.
+    let web = everything(&export_target(&site, Target::WebComponents).expect("exports"));
+    assert!(holds_verbatim(&web, source), "the web component page is HTML\n{web}");
+    assert!(kept_code(&ir, Target::WebComponents).iter().any(|kept| matches!(kept, KeptCode::Island { syntax: IslandSyntax::Html, .. })));
+}
+
+#[test]
 fn the_plain_export_and_web_components_never_write_island_source() {
     for target in [Target::Html, Target::WebComponents] {
         let site = island_site(IslandSyntax::Jsx);
