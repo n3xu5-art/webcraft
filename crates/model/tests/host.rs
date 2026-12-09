@@ -5,6 +5,7 @@ use webcraft_model::{Element, HostRef, Page, Site, Tag, Theme};
 
 fn site(host: Option<HostRef>) -> Site {
     Site {
+        style_island: None,
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page {

@@ -248,6 +248,7 @@ fn textarea_site() -> Site {
         Element::new(Tag::Submit, "Send").with_text("Send"),
     ]);
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

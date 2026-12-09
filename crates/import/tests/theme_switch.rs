@@ -16,6 +16,7 @@ fn site() -> Site {
     );
     let main = Element::new(Tag::Main, "Main").with_children(vec![title, switch, video]);
     Site {
+        style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],

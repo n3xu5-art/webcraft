@@ -8,6 +8,7 @@ use webcraft_model::{Align, Alt, Element, Href, Layout, Page, Site, Stack, Tag};
 
 fn site(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

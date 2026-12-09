@@ -10,6 +10,7 @@ use webcraft_model::{Element, IslandSyntax, Page, Profile, RuleId, Site, Tag, Th
 
 fn site(profile: Profile) -> Site {
     Site {
+        style_island: None,
         name: "Hidden".into(),
         lang: "en".into(),
         pages: vec![Page {

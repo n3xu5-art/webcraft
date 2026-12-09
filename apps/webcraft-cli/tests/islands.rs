@@ -27,6 +27,7 @@ fn site_with_islands() -> Site {
         access: Default::default(),
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

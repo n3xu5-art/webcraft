@@ -98,6 +98,7 @@ pub fn slice_site() -> Site {
         access: Default::default(),
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

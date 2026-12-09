@@ -13,6 +13,7 @@ fn site() -> Site {
         question("Is there parking?", "Yes, behind the shop."),
     ])];
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

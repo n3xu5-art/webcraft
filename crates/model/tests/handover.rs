@@ -6,6 +6,7 @@ use webcraft_model::{Element, MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, Page,
 
 fn site(designer: Option<&str>, note: Option<&str>) -> Site {
     Site {
+        style_island: None,
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page {

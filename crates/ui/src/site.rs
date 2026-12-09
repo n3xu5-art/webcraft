@@ -20,6 +20,7 @@ pub fn blank_site() -> Site {
     let home =
         Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")], code: None, access: Default::default() };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

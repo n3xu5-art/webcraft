@@ -13,6 +13,7 @@ fn link(url: &str) -> Element {
 
 fn site(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,

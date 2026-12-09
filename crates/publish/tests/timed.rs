@@ -138,6 +138,7 @@ fn a_normal_store_is_not_slowed_and_gives_the_same_answers() {
 
 fn site(host: Option<HostRef>) -> Site {
     Site {
+        style_island: None,
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page {

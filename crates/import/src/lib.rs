@@ -196,6 +196,7 @@ pub(crate) fn assemble(
         breakpoints: widths.iter().map(|w| Breakpoint { id: breakpoint_id(*w), min_width: *w }).collect(),
         tokens: sheet.tokens,
         theme: cx.theme.unwrap_or_default(),
+        style_island: None,
     };
     typeface::guard(&mut site, &mut report);
     sign_out_needs_sign_in(&site, &mut report);

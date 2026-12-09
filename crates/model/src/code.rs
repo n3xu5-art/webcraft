@@ -18,6 +18,9 @@ use crate::{Element, Page, Site, Tag};
 pub const MAX_ISLAND_BYTES: usize = 64 * 1024;
 /// The longest page code, in bytes.
 pub const MAX_PAGE_CODE_BYTES: usize = 1024 * 1024;
+/// The longest stylesheet island, in bytes. Separate from [`MAX_ISLAND_BYTES`]: a real sheet is larger
+/// than one element of code.
+pub const MAX_STYLE_ISLAND_BYTES: usize = 256 * 1024;
 
 /// The language an island's source, or a page's code, is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -260,4 +263,148 @@ pub fn unknown_syntax(site: &serde_json::Value, version: u64) -> Option<String> 
         }
     }
     None
+}
+
+/// Why `source` can't be kept as stylesheet code, or `None` when it can.
+///
+/// Longer than [`MAX_STYLE_ISLAND_BYTES`] is refused. So is an `@import`, and a `url(...)` that is not a
+/// file in the site's own folder: no scheme, no leading `/`, no `..`, the same path rule as
+/// [`crate::font_src_ok`] without the font-file extension, because a sheet's address may be an image.
+/// Nothing is fetched. A comment or a string is not an at-rule.
+pub fn style_island_error(source: &str) -> Option<String> {
+    if source.len() > MAX_STYLE_ISLAND_BYTES {
+        return Some(format!("the stylesheet code holds {} bytes; the limit is {MAX_STYLE_ISLAND_BYTES}", source.len()));
+    }
+    stylesheet_fetch(source)
+}
+
+/// The site's stylesheet island, when it has one, follows [`style_island_error`].
+pub fn style_island_ok(site: &Site) -> Result<(), String> {
+    match site.style_island.as_deref().and_then(style_island_error) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+/// `@import`, or a `url(...)` that isn't a file of the site's folder, as a sentence.
+fn stylesheet_fetch(source: &str) -> Option<String> {
+    let b = source.as_bytes();
+    let mut i = 0usize;
+    while i < b.len() {
+        match b[i] {
+            b'/' if b.get(i.saturating_add(1)) == Some(&b'*') => {
+                i = i.saturating_add(2);
+                while i < b.len() && !(b[i] == b'*' && b.get(i.saturating_add(1)) == Some(&b'/')) {
+                    i = i.saturating_add(1);
+                }
+                i = i.saturating_add(2);
+            }
+            b'"' | b'\'' => {
+                let quote = b[i];
+                i = i.saturating_add(1);
+                while i < b.len() && b[i] != quote && b[i] != b'\n' {
+                    if b[i] == b'\\' {
+                        i = i.saturating_add(2);
+                    } else {
+                        i = i.saturating_add(1);
+                    }
+                }
+                i = i.saturating_add(1);
+            }
+            b'@' => {
+                let end = ident_end(b, i.saturating_add(1));
+                if eq_ascii(&b[i.saturating_add(1)..end], b"import") {
+                    return Some("stylesheet code can't use @import; nothing is fetched".to_owned());
+                }
+                i = end;
+            }
+            c if ident_start(c) => {
+                let end = ident_end(b, i);
+                let is_url = eq_ascii(&b[i..end], b"url");
+                i = end;
+                if is_url {
+                    i = skip_ws(b, i);
+                    if b.get(i) == Some(&b'(') {
+                        i = i.saturating_add(1);
+                        if let Some(why) = url_argument(b, &mut i) {
+                            return Some(why);
+                        }
+                    }
+                }
+            }
+            _ => i = i.saturating_add(1),
+        }
+    }
+    None
+}
+
+fn ident_start(c: u8) -> bool {
+    c.is_ascii_alphabetic() || c == b'_' || c >= 0x80
+}
+
+fn ident_end(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'-' || c >= 0x80 {
+            i = i.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+    i
+}
+
+fn eq_ascii(text: &[u8], word: &[u8]) -> bool {
+    text.len() == word.len() && text.iter().zip(word).all(|(a, b)| a.to_ascii_lowercase() == *b)
+}
+
+fn skip_ws(b: &[u8], mut i: usize) -> usize {
+    while b.get(i).is_some_and(u8::is_ascii_whitespace) {
+        i = i.saturating_add(1);
+    }
+    i
+}
+
+/// The argument of one `url(`, and a sentence when it isn't a file in the site's folder.
+fn url_argument(b: &[u8], i: &mut usize) -> Option<String> {
+    *i = skip_ws(b, *i);
+    let raw = if matches!(b.get(*i), Some(b'"' | b'\'')) {
+        let quote = b[*i];
+        *i = i.saturating_add(1);
+        let start = *i;
+        while *i < b.len() && b[*i] != quote && b[*i] != b'\n' {
+            if b[*i] == b'\\' {
+                *i = i.saturating_add(2);
+            } else {
+                *i = i.saturating_add(1);
+            }
+        }
+        let raw = std::str::from_utf8(b.get(start..*i).unwrap_or_default()).unwrap_or("").to_owned();
+        *i = i.saturating_add(1);
+        raw
+    } else {
+        let start = *i;
+        while *i < b.len() && b[*i] != b')' && !b[*i].is_ascii_whitespace() {
+            *i = i.saturating_add(1);
+        }
+        std::str::from_utf8(b.get(start..*i).unwrap_or_default()).unwrap_or("").to_owned()
+    };
+    *i = skip_ws(b, *i);
+    if b.get(*i) == Some(&b')') {
+        *i = i.saturating_add(1);
+    }
+    local_css_url(raw.trim())
+}
+
+/// `None` when `src` is a file in the site's folder. A scheme, a leading `/`, `..` or an empty
+/// segment is a fetch or a path that leaves the folder.
+fn local_css_url(src: &str) -> Option<String> {
+    let bad = src.is_empty()
+        || src.len() > 512
+        || src.contains(':')
+        || src.starts_with('/')
+        || src.contains('\\')
+        || src.split('/').any(|seg| seg == ".." || seg.is_empty())
+        || src.chars().any(|c| c.is_control() || c.is_whitespace() || "\"'()<>{}".contains(c));
+    bad.then(|| format!("the address {src:?} isn't a file in the site's folder, and nothing is fetched"))
 }

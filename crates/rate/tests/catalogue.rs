@@ -21,6 +21,7 @@ fn text(tag: Tag, name: &str, text: &str) -> Element {
 
 fn site_with(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

@@ -32,6 +32,7 @@ fn page(slug: &str, title: &str, videos: Vec<Element>) -> Page {
 
 fn site(pages: Vec<Page>) -> Site {
     Site {
+        style_island: None,
         name: "Videos".into(),
         lang: "en".into(),
         pages,

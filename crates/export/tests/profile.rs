@@ -38,6 +38,7 @@ fn site_with(profile: Profile, body: Vec<Element>) -> Site {
     let mut main = vec![Element::new(Tag::Heading(1), "Title").with_text("Home")];
     main.extend(body);
     Site {
+        style_island: None,
         name: "Hidden".into(),
         lang: "en".into(),
         pages: vec![Page {

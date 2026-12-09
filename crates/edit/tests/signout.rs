@@ -8,6 +8,7 @@ fn plain() -> Document {
     let page =
         Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content")], code: None, access: Default::default() };
     Document::new(Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
