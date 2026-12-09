@@ -66,6 +66,40 @@ p:focus { color: red; }
 }
 
 #[test]
+fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
+    let site = Site {
+        style_island: Some("a:hover { color: red; }\n".into()),
+        name: "Notes".into(),
+        lang: "en".into(),
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Notes".into(),
+            body: vec![Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes")])],
+            code: None,
+            access: Default::default(),
+        }],
+        breakpoints: Vec::new(),
+        tokens: Vec::new(),
+        fonts: Vec::new(),
+        theme: Default::default(),
+        handover: false,
+        designer: None,
+        handover_note: None,
+        backend: Default::default(),
+        profile: Default::default(),
+        host: None,
+    };
+    let first = webcraft_export::export(&site).expect("exports");
+    let css = first.iter().find(|f| f.path == webcraft_export::STYLESHEET).map(|f| f.contents.clone()).unwrap_or_default();
+    let pages: Vec<_> = first.into_iter().filter(|f| f.path.ends_with(".html")).map(|f| (f.path, f.contents)).collect();
+    let (back, _) = import(&pages, &css);
+    assert_eq!(back.style_island.as_deref(), Some("a:hover { color: red; }\n"));
+    let second = webcraft_export::export(&back).expect("exports again");
+    let again = second.iter().find(|f| f.path == webcraft_export::STYLESHEET).map(|f| f.contents.clone()).unwrap_or_default();
+    assert_eq!(again, css);
+}
+
+#[test]
 fn an_exported_site_reads_back_with_no_stylesheet_island() {
     let main = Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes")]);
     let site = Site {

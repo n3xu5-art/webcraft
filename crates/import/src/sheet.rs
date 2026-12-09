@@ -297,7 +297,15 @@ fn take_style(css: &str, own: &Sheet, report: &mut Report) -> (String, Option<St
             "kept as written: WebCraft can't check what they do to contrast, focus or layout".to_owned(),
         );
     }
-    let style_island = (!kept.trim().is_empty()).then_some(kept);
+    // The slices include the line break that separated a kept rule from the rule before it. Trim that,
+    // and end with one line break, so the text written back is the rules themselves and a second export
+    // of the same site writes the same sheet.
+    let trimmed = kept.trim();
+    let style_island = (!trimmed.is_empty()).then(|| {
+        let mut text = trimmed.to_owned();
+        text.push('\n');
+        text
+    });
     (rest, style_island)
 }
 
