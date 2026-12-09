@@ -10,7 +10,8 @@
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
 //! - `schema command|file|notes|site-check` prints the JSON Schema of a command, of a site file, of a review draft's notes or of a live-site check's `--json` report.
 //! - `publish draft|versions|notes <SITE.webcraft>` uses the host the site names (`host` in the file) and the keychain: `draft` makes a private draft and prints its link, `versions` lists what the host keeps, `notes [--since TIME] [--out DIR]` reads the notes that came back. Going live and putting a version back are not here: only the editor window's confirmed button does those.
-//! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]] [--public-url URL]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. A site with sign-in providers (WC-24b) signs people in with OpenID Connect: each provider's client id and secret come from `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET` (a missing one is refused at start, naming the variable), and `--public-url https://…` is where providers send people back (needed unless `--listen` is loopback; plain http only on loopback). Ctrl+C stops it.
+//! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]] [--public-url URL] [--owner PROVIDER:SUB]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. A site with sign-in providers (WC-24b) signs people in with OpenID Connect: each provider's client id and secret come from `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET` (a missing one is refused at start, naming the variable), and `--public-url https://…` is where providers send people back (needed unless `--listen` is loopback; plain http only on loopback). Ctrl+C stops it.
+//! - `people <SITE.webcraft> [--data DIR] list [--json] | grant <ID> <ROLE> | revoke <ID> <ROLE> | forget <ID>` works on the people who signed in to a served site (WC-24c), in `--data`'s `site.db`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each person's opaque id, name, provider id and roles, and never their `sub` or the issuer; `grant` and `revoke` take one of the site's roles and a person's id as `list` printed it (or the first 8 or more characters, when they name one person); `forget` deletes the person and their sessions, and rows they wrote keep the id, which then names no one. `serve --owner <provider-id>:<sub>` gives that person every role at start, or at their first sign-in if they haven't signed in yet.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
 //! Everything that comes from a file is hostile: sizes are limited, nothing is trusted because it
@@ -70,6 +71,35 @@ pub enum PublishAction {
     Versions,
     /// Read the notes readers sent back
     Notes,
+}
+
+#[derive(Subcommand)]
+pub enum PeopleAction {
+    /// One line a person: the opaque id, the name, the provider id and the roles. Never their `sub` or the issuer's address
+    List {
+        /// Print a JSON array of {id, name, provider, roles} instead
+        #[arg(long)]
+        json: bool,
+    },
+    /// Give a person one of the site's roles. Takes effect on their next request
+    Grant {
+        /// A person's id as `list` printed it, or its first 8 or more characters when they name one person
+        id: String,
+        /// One of the site's roles
+        role: String,
+    },
+    /// Take one of the site's roles from a person. Takes effect on their next request
+    Revoke {
+        /// A person's id as `list` printed it, or its first 8 or more characters when they name one person
+        id: String,
+        /// One of the site's roles
+        role: String,
+    },
+    /// Delete a person and their sessions. Rows they wrote keep their id, which then names no one
+    Forget {
+        /// A person's id as `list` printed it, or its first 8 or more characters when they name one person
+        id: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -190,6 +220,19 @@ enum Command {
         /// The address people reach the site at, like https://example.org: where sign-in providers send them back. Needed when the site has sign-in providers, unless --listen is a loopback address (then http://ADDR is assumed). Must be https unless it is loopback. Each provider's client id and secret are read from WEBCRAFT_AUTH_<ID>_CLIENT_ID and WEBCRAFT_AUTH_<ID>_SECRET
         #[arg(long, value_name = "URL")]
         public_url: Option<String>,
+        /// Give this person every role of the site: <provider-id>:<sub>, the id of one of the site's sign-in providers and their `sub` there. Applied at start if they have signed in before, otherwise at their first sign-in, so a new site isn't left with nobody able to moderate. Can be given more than once. Their `sub` is never printed or logged
+        #[arg(long, value_name = "PROVIDER:SUB")]
+        owner: Vec<String>,
+    },
+    /// List, grant roles to, revoke roles from and forget the people who signed in to a served site, working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
+    People {
+        /// The .webcraft file whose roles are the ones that can be granted
+        site: PathBuf,
+        /// The folder the site is served with (its site.db holds the people)
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        #[command(subcommand)]
+        action: PeopleAction,
     },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
@@ -222,9 +265,10 @@ fn main() -> ExitCode {
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),
         Command::Publish { action, site, since, out } => run::publish(action, &site, since.as_deref(), out.as_deref()),
-        Command::Serve { site, listen, data, status, status_public, public_url } => {
-            run::serve(&site, listen, &data, status, status_public, public_url)
+        Command::Serve { site, listen, data, status, status_public, public_url, owner } => {
+            run::serve(&site, listen, &data, status, status_public, public_url, &owner)
         }
+        Command::People { site, data, action } => run::people(&site, &data, action),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {

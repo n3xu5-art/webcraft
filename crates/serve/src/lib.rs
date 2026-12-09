@@ -15,6 +15,7 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod admin;
 mod app;
 mod auth;
 mod files;
@@ -85,6 +86,40 @@ impl std::fmt::Display for ServeError {
 
 impl std::error::Error for ServeError {}
 
+/// The longest `sub` taken (OpenID Connect Core §2).
+const MAX_SUB: usize = 255;
+
+/// A person named by the provider's id and their `sub` there. The `sub` is secret enough to never be printed or logged, so [`Debug`]
+/// hides it and no sentence here repeats it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Owner {
+    provider: String,
+    sub: String,
+}
+
+impl std::fmt::Debug for Owner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Owner").field("provider", &self.provider).finish_non_exhaustive()
+    }
+}
+
+impl Owner {
+    /// `<provider-id>:<sub>`. The provider's id has no colon (it is a name), so everything after the first colon is `sub`: 1 to 255
+    /// characters, no control character.
+    pub fn parse(text: &str) -> Result<Self, ServeError> {
+        let wrong = || {
+            ServeError::new(
+                "--owner is <provider-id>:<sub>: the id of one of the site's sign-in providers, a colon, and the person's `sub` at that provider (1 to 255 characters)",
+            )
+        };
+        let (provider, sub) = text.split_once(':').ok_or_else(wrong)?;
+        if provider.is_empty() || sub.is_empty() || sub.chars().count() > MAX_SUB || sub.chars().any(char::is_control) {
+            return Err(wrong());
+        }
+        Ok(Self { provider: provider.to_owned(), sub: sub.to_owned() })
+    }
+}
+
 /// How to serve.
 #[derive(Clone)]
 pub struct Options {
@@ -105,6 +140,9 @@ pub struct Options {
     pub public_url: Option<String>,
     /// Where `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `_SECRET` are read from; the process's environment unless a test says otherwise.
     pub env: Env,
+    /// People to give every role of the site (`--owner <provider-id>:<sub>`): at start when they have signed in before, at their first
+    /// sign-in when they haven't. Needs a provider of that id in the site.
+    pub owners: Vec<Owner>,
     /// For tests: `(from, to)` origins. A request to a provider at `from` is sent to `to`, and a provider's own addresses may then be
     /// `http://`. The model refuses an `http://` issuer, so a provider on a loopback port is reached through an `https://` name this
     /// way. Empty in the command line.
@@ -125,6 +163,7 @@ impl Options {
             status_public: false,
             public_url: None,
             env: process_env(),
+            owners: Vec::new(),
             provider_rewrite: Vec::new(),
         }
     }
@@ -201,6 +240,14 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     if !signing_in && (site.pages.iter().any(|p| !p.access.is_anyone()) || site.backend.flows.iter().any(|f| !f.access.is_anyone())) {
         return Err(ServeError::new("this site has pages or flows for signed-in people and no way to sign in: add a provider first"));
     }
+    if !options.owners.is_empty() {
+        if !signing_in {
+            return Err(ServeError::new("--owner needs a site with sign-in providers: this one has none"));
+        }
+        if options.owners.iter().any(|o| !site.backend.auth.iter().any(|p| p.id == o.provider)) {
+            return Err(ServeError::new("--owner names a provider this site doesn't have: use the id of one of its sign-in providers"));
+        }
+    }
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
     let migration = backend.iter().find(|f| f.path == webcraft_export::backend::MIGRATION).map(|f| f.contents.clone());
@@ -227,6 +274,12 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     } else {
         None
     };
+    if let (Some(auth), Some(db)) = (&auth, &db)
+        && !options.owners.is_empty()
+    {
+        auth::set_owners(auth, db, &site.backend.roles, &options.owners).await?;
+        log("an owner is set: they have every role of the site, or will at their first sign-in");
+    }
     let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone())?;
     app.auth = auth;
     let state = Arc::new(app);

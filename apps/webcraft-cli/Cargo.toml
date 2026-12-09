@@ -24,6 +24,10 @@ webcraft-serve = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# `tests/people.rs` seeds a data folder's people (what a served site's sign-in writes) and reads them back: sqlx and tokio are the
+# workspace's own, the ones `webcraft-serve` uses.
+sqlx = { workspace = true }
+tokio = { workspace = true }
 # The end-to-end test of `mcp` stands up a window's side: the control server, and the editor's own `App::control`.
 craft-control = { workspace = true }
 webcraft-ui = { workspace = true }

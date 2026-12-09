@@ -94,6 +94,7 @@ pub fn serve(
     status: Option<std::net::SocketAddr>,
     status_public: bool,
     public_url: Option<String>,
+    owners: &[String],
 ) -> Outcome {
     let text = read_limited(site_file)?;
     let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
@@ -103,12 +104,60 @@ pub fn serve(
             let _ = writeln!(stderr, "warning: {problem}");
         }
     }
+    // Parsed here, and not by the argument parser, so a refusal never repeats what was typed (it holds a `sub`).
+    let owners = owners.iter().map(|o| webcraft_serve::Owner::parse(o)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let mut options = webcraft_serve::Options::new(listen, data);
+    options.owners = owners;
     options.assets = Some(webcraft_serve::assets_of(site_file));
     options.status = status;
     options.status_public = status_public;
     options.public_url = public_url;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// A provider's display name with anything that could move a terminal's cursor taken out.
+fn plain(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// `people`: list, grant, revoke and forget, on the data folder's `site.db`. The roles that can be granted are the site file's.
+pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Outcome {
+    use crate::PeopleAction;
+    use webcraft_serve::admin;
+    let roles = || -> Result<Vec<String>, String> {
+        let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+        Ok(site.backend.roles)
+    };
+    let changed = |done: admin::Change, did: &str, nothing: &str| say(if done == admin::Change::Done { did } else { nothing });
+    match action {
+        PeopleAction::List { json } => {
+            let all = admin::list(data).map_err(|e| e.to_string())?;
+            if json {
+                let rows: Vec<Value> = all.iter().map(|p| json!({"id": p.id, "name": p.name, "provider": p.provider, "roles": p.roles})).collect();
+                say(&serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?)?;
+            } else {
+                for p in &all {
+                    let name = p.name.as_deref().map(plain).filter(|n| !n.is_empty()).unwrap_or_else(|| "-".to_owned());
+                    let provider = if p.provider.is_empty() { "-" } else { &p.provider };
+                    let roles = if p.roles.is_empty() { "-".to_owned() } else { p.roles.join(",") };
+                    say(&format!("{}  {name}  {provider}  {roles}", p.id))?;
+                }
+            }
+        }
+        PeopleAction::Grant { id, role } => {
+            let done = admin::grant(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
+            changed(done, "granted: they have the role from their next request", "they already have that role; nothing changed")?;
+        }
+        PeopleAction::Revoke { id, role } => {
+            let done = admin::revoke(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
+            changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
+        }
+        PeopleAction::Forget { id } => {
+            admin::forget(data, &id).map_err(|e| e.to_string())?;
+            say("forgotten: the person and their sessions are deleted; rows they wrote keep the id, which no longer names anyone")?;
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 

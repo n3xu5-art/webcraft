@@ -80,6 +80,8 @@ impl DbFault {
 pub(crate) fn fault(e: &sqlx::Error) -> DbFault {
     match e {
         sqlx::Error::PoolTimedOut => DbFault::Busy,
+        // SQLite's own "locked" and "busy" (and their extended forms): another process, like `webcraft-cli people`, held the file.
+        sqlx::Error::Database(db) if db.code().and_then(|c| c.parse::<i32>().ok()).is_some_and(|c| matches!(c & 0xff, 5 | 6)) => DbFault::Busy,
         sqlx::Error::Database(db) if db.is_check_violation() || db.is_unique_violation() || db.is_foreign_key_violation() => DbFault::Constraint,
         _ => DbFault::Other,
     }

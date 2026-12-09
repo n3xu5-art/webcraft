@@ -9,6 +9,12 @@
 //!   PKCE verifier, and where to go afterwards. Ten minutes, at most 10,000 rows, the oldest dropped first. A state is taken (deleted)
 //!   by the one statement that reads it, so it can be used once.
 //!
+//! - `_webcraft_owner` (WC-24c): an owner named by `serve --owner` who hasn't signed in yet: the provider's id and `sub`. At their first
+//!   sign-in they are given every role of the site and the row is deleted. It holds a `sub`, so it is never printed or logged.
+//!
+//! Roles live only in `_webcraft_people.roles` and are read at each request (a session doesn't carry them), so a grant or a revoke,
+//! from `serve --owner` or from `webcraft-cli people` ([`crate::admin`]) on the same file, takes effect on the next request.
+//!
 //! Everything is looked up by a hash with an equality in SQL; no secret is compared in Rust. Every value is a bind. A failure is a
 //! [`DbFault`], a word that names no value.
 
@@ -39,7 +45,16 @@ const PEOPLE: &str = "CREATE TABLE IF NOT EXISTS _webcraft_people (
     name TEXT,
     roles TEXT NOT NULL DEFAULT '[]',
     created INTEGER NOT NULL,
+    provider TEXT NOT NULL DEFAULT '',
     UNIQUE (issuer, sub)
+)";
+/// A data folder made before WC-24c has no `provider` column.
+const PEOPLE_HAS_PROVIDER: &str = "SELECT COUNT(*) FROM pragma_table_info('_webcraft_people') WHERE name = 'provider'";
+const PEOPLE_ADD_PROVIDER: &str = "ALTER TABLE _webcraft_people ADD COLUMN provider TEXT NOT NULL DEFAULT ''";
+const OWNER: &str = "CREATE TABLE IF NOT EXISTS _webcraft_owner (
+    provider TEXT NOT NULL,
+    sub TEXT NOT NULL,
+    PRIMARY KEY (provider, sub)
 )";
 const SESSIONS: &str = "CREATE TABLE IF NOT EXISTS _webcraft_sessions (
     hash TEXT PRIMARY KEY NOT NULL,
@@ -61,8 +76,12 @@ const PENDING: &str = "CREATE TABLE IF NOT EXISTS _webcraft_pending (
 
 /// Makes the three tables, when they aren't there.
 pub async fn create_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    for sql in [PEOPLE, SESSIONS, SESSIONS_BY_PERSON, PENDING] {
+    for sql in [PEOPLE, SESSIONS, SESSIONS_BY_PERSON, PENDING, OWNER] {
         sqlx::query(sql).execute(pool).await?;
+    }
+    let has: i64 = sqlx::query(PEOPLE_HAS_PROVIDER).fetch_one(pool).await?.try_get(0)?;
+    if has == 0 {
+        sqlx::query(PEOPLE_ADD_PROVIDER).execute(pool).await?;
     }
     Ok(())
 }
@@ -153,21 +172,131 @@ pub async fn pending_take(db: &Db, state_hash: &str, browser_hash: &str, provide
     Ok(Some(Pending { nonce: get(1)?, verifier: get(2)?, next: get(3)? }))
 }
 
-/// Makes the person if they are new, and takes the name the provider gave when it gave one. Roles are never touched here.
-pub async fn person_upsert(db: &Db, id: &str, issuer: &str, sub: &str, name: Option<&str>, now: i64) -> Result<(), DbFault> {
+/// Makes the person if they are new, and takes the name the provider gave when it gave one and the id of the provider they signed in
+/// with last. Roles are never touched here.
+pub async fn person_upsert(db: &Db, id: &str, issuer: &str, sub: &str, name: Option<&str>, provider: &str, now: i64) -> Result<(), DbFault> {
     sqlx::query(
-        "INSERT INTO _webcraft_people (id, issuer, sub, name, roles, created) VALUES (?1, ?2, ?3, ?4, '[]', ?5) \
-         ON CONFLICT (id) DO UPDATE SET name = COALESCE(excluded.name, _webcraft_people.name)",
+        "INSERT INTO _webcraft_people (id, issuer, sub, name, roles, created, provider) VALUES (?1, ?2, ?3, ?4, '[]', ?5, ?6) \
+         ON CONFLICT (id) DO UPDATE SET name = COALESCE(excluded.name, _webcraft_people.name), provider = excluded.provider",
     )
     .bind(id)
     .bind(issuer)
     .bind(sub)
     .bind(name)
     .bind(now)
+    .bind(provider)
     .execute(db.pool())
     .await
     .map_err(|e| fault(&e))?;
     Ok(())
+}
+
+/// How many times a change of roles is tried again when another writer got in between the read and the write.
+const ROLE_TRIES: u32 = 8;
+
+/// Changes the roles of person `id`: reads the list, lets `change` edit it (it says whether it did), and writes it back only if no one
+/// else changed it meanwhile (the write names the text it read), trying again if someone did. `None` when there is no such person,
+/// `Some(false)` when `change` had nothing to do. This is how `serve --owner` and `webcraft-cli people` can both change a file a
+/// server is running on without losing each other's grants.
+pub async fn change_roles(pool: &SqlitePool, id: &str, change: &(dyn Fn(&mut Vec<String>) -> bool + Sync)) -> Result<Option<bool>, DbFault> {
+    for _ in 0..ROLE_TRIES {
+        let Some(row) = sqlx::query("SELECT roles FROM _webcraft_people WHERE id = ?1").bind(id).fetch_optional(pool).await.map_err(|e| fault(&e))?
+        else {
+            return Ok(None);
+        };
+        let before: String = row.try_get(0).map_err(|e| fault(&e))?;
+        let mut roles = serde_json::from_str::<Vec<String>>(&before).unwrap_or_default();
+        if !change(&mut roles) {
+            return Ok(Some(false));
+        }
+        let after = serde_json::to_string(&roles).map_err(|_| DbFault::Other)?;
+        let done = sqlx::query("UPDATE _webcraft_people SET roles = ?2 WHERE id = ?1 AND roles = ?3")
+            .bind(id)
+            .bind(after)
+            .bind(before)
+            .execute(pool)
+            .await
+            .map_err(|e| fault(&e))?;
+        if done.rows_affected() == 1 {
+            return Ok(Some(true));
+        }
+    }
+    Err(DbFault::Busy)
+}
+
+/// Gives person `id` every role in `all` (and keeps any they have).
+pub async fn grant_all(pool: &SqlitePool, id: &str, all: &[String]) -> Result<Option<bool>, DbFault> {
+    change_roles(pool, id, &|roles| {
+        let mut changed = false;
+        for role in all {
+            if !roles.contains(role) {
+                roles.push(role.clone());
+                changed = true;
+            }
+        }
+        changed
+    })
+    .await
+}
+
+/// Whether person `id` exists.
+pub async fn person_exists(pool: &SqlitePool, id: &str) -> Result<bool, DbFault> {
+    let row = sqlx::query("SELECT 1 FROM _webcraft_people WHERE id = ?1").bind(id).fetch_optional(pool).await.map_err(|e| fault(&e))?;
+    Ok(row.is_some())
+}
+
+/// Keeps an owner who hasn't signed in yet.
+pub async fn owner_add(pool: &SqlitePool, provider: &str, sub: &str) -> Result<(), DbFault> {
+    sqlx::query("INSERT OR IGNORE INTO _webcraft_owner (provider, sub) VALUES (?1, ?2)")
+        .bind(provider)
+        .bind(sub)
+        .execute(pool)
+        .await
+        .map_err(|e| fault(&e))?;
+    Ok(())
+}
+
+/// At a sign-in: if this person is a pending owner, gives them every role of the site and forgets the pending row. The roles are
+/// given before the row is deleted, so a failure in between leaves the owner pending, not lost.
+pub async fn owner_apply(db: &Db, provider: &str, sub: &str, id: &str, all: &[String]) -> Result<(), DbFault> {
+    let pending = sqlx::query("SELECT 1 FROM _webcraft_owner WHERE provider = ?1 AND sub = ?2")
+        .bind(provider)
+        .bind(sub)
+        .fetch_optional(db.pool())
+        .await
+        .map_err(|e| fault(&e))?;
+    if pending.is_none() {
+        return Ok(());
+    }
+    grant_all(db.pool(), id, all).await?;
+    sqlx::query("DELETE FROM _webcraft_owner WHERE provider = ?1 AND sub = ?2")
+        .bind(provider)
+        .bind(sub)
+        .execute(db.pool())
+        .await
+        .map_err(|e| fault(&e))?;
+    Ok(())
+}
+
+/// How many people there are and how many have each role, on the read-only connection. Counts only.
+pub async fn people_counts(db: &Db) -> Result<(u64, BTreeMap<String, u64>), DbFault> {
+    let total: i64 = sqlx::query("SELECT COUNT(*) FROM _webcraft_people")
+        .fetch_one(db.reader())
+        .await
+        .map_err(|e| fault(&e))?
+        .try_get(0)
+        .map_err(|e| fault(&e))?;
+    let rows = sqlx::query("SELECT j.value, COUNT(*) FROM _webcraft_people p, json_each(p.roles) j GROUP BY j.value")
+        .fetch_all(db.reader())
+        .await
+        .map_err(|e| fault(&e))?;
+    let mut roles = BTreeMap::new();
+    for row in rows {
+        let role: String = row.try_get(0).map_err(|e| fault(&e))?;
+        let n: i64 = row.try_get(1).map_err(|e| fault(&e))?;
+        roles.insert(role, u64::try_from(n).unwrap_or(0));
+    }
+    Ok((u64::try_from(total).unwrap_or(0), roles))
 }
 
 /// Makes a session for `person`, and drops the sessions that have ended.
