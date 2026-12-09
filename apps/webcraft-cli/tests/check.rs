@@ -18,8 +18,15 @@ fn untidy() -> Site {
                 .with_children(vec![Element::new(Tag::Heading(1), "").with_text("One"), Element::new(Tag::Heading(4), "").with_text("Four")]),
         ],
         code: None,
+        access: Default::default(),
     };
-    let lonely = Page { slug: "lonely".into(), title: "Lonely".into(), body: vec![Element::new(Tag::P, "").with_text("Alone")], code: None };
+    let lonely = Page {
+        slug: "lonely".into(),
+        title: "Lonely".into(),
+        body: vec![Element::new(Tag::P, "").with_text("Alone")],
+        code: None,
+        access: Default::default(),
+    };
     Site {
         fonts: Vec::new(),
         handover: false,

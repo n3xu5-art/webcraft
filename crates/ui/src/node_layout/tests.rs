@@ -5,7 +5,7 @@ use webcraft_model::{Compare, Flow, Input, Node, NodeKind, Port, Trigger};
 use super::{How, Layout, Who, layout};
 
 fn flow(start: Option<&str>, nodes: Vec<Node>) -> Flow {
-    Flow { id: "f".into(), trigger: Trigger::Form, start: start.map(str::to_owned), nodes }
+    Flow { id: "f".into(), trigger: Trigger::Form, start: start.map(str::to_owned), nodes, access: Default::default() }
 }
 
 fn notify(id: &str) -> Node {

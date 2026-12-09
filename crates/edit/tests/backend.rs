@@ -136,13 +136,15 @@ fn a_flow_is_added_and_removed_unless_a_form_names_it() {
         trigger: Trigger::Request { method: webcraft_model::Method::Get, path: "/ping".into(), fields: vec![] },
         start: None,
         nodes: vec![],
+        access: Default::default(),
     };
     done(&mut doc, Command::AddFlow { flow: flow.clone() });
     refused(&mut doc, Command::AddFlow { flow: flow.clone() }, "two flows are called");
     refused(&mut doc, Command::RemoveFlow { id: "contact".into() }, "a form sends to the flow \"contact\"");
     refused(&mut doc, Command::RemoveFlow { id: "ghost".into() }, "there is no flow");
     // A form that names a flow keeps it: the flow can go once the form is gone, or names another.
-    doc.apply(Command::AddFlow { flow: Flow { id: "other".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("added");
+    doc.apply(Command::AddFlow { flow: Flow { id: "other".into(), trigger: Trigger::Form, start: None, nodes: vec![], access: Default::default() } })
+        .expect("added");
     let form = Element::new(Tag::Form { action: "/other".into(), flow: Some("other".into()) }, "Other form");
     doc.apply(Command::Add { parent: vec![0], index: 0, element: form }).expect("a form names the flow");
     refused(&mut doc, Command::RemoveFlow { id: "other".into() }, "a form sends to the flow \"other\"");
@@ -162,7 +164,8 @@ fn a_form_may_name_a_flow_before_it_is_made() {
     doc.apply(Command::Add { parent: vec![0], index: 0, element: form }).expect("the form names a flow not made yet");
     assert!(doc.problems().iter().any(|p| p.to_string().contains("\"later\", which doesn't exist")), "{:?}", doc.problems());
     done(&mut doc, Command::AddCollection { collection: notes() });
-    doc.apply(Command::AddFlow { flow: Flow { id: "later".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("mended");
+    doc.apply(Command::AddFlow { flow: Flow { id: "later".into(), trigger: Trigger::Form, start: None, nodes: vec![], access: Default::default() } })
+        .expect("mended");
     assert!(!doc.problems().iter().any(|p| p.to_string().contains("\"later\"")), "{:?}", doc.problems());
 }
 
@@ -254,7 +257,8 @@ fn a_trigger_is_replaced_unless_a_wire_or_a_form_still_needs_it() {
     let set = |trigger: Trigger| Command::SetTrigger { flow: "contact".into(), trigger };
     refused(&mut doc, set(Trigger::Schedule { every: webcraft_model::Every::Day }), "which it doesn't have");
     let mut doc = contact();
-    doc.apply(Command::AddFlow { flow: Flow { id: "ping".into(), trigger: Trigger::Form, start: None, nodes: vec![] } }).expect("added");
+    doc.apply(Command::AddFlow { flow: Flow { id: "ping".into(), trigger: Trigger::Form, start: None, nodes: vec![], access: Default::default() } })
+        .expect("added");
     done(&mut doc, Command::SetTrigger { flow: "ping".into(), trigger: Trigger::Schedule { every: webcraft_model::Every::Week } });
     refused(&mut doc, Command::SetTrigger { flow: "ghost".into(), trigger: Trigger::Form }, "there is no flow");
     let request = Trigger::Request { method: webcraft_model::Method::Post, path: "no slash".into(), fields: vec![] };
@@ -320,7 +324,10 @@ fn a_node_is_inserted_after_a_block_at_the_start_and_at_the_end() {
     done(&mut doc, insert(tell("last"), after("notify", Port::Next)));
     assert_eq!((next_of(&doc, "notify"), next_of(&doc, "last")), (Some("last"), None));
     // Into an empty flow, with no start.
-    done(&mut doc, Command::AddFlow { flow: Flow { id: "empty".into(), trigger: Trigger::Form, start: None, nodes: vec![] } });
+    done(
+        &mut doc,
+        Command::AddFlow { flow: Flow { id: "empty".into(), trigger: Trigger::Form, start: None, nodes: vec![], access: Default::default() } },
+    );
 }
 
 #[test]

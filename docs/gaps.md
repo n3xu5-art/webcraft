@@ -4858,7 +4858,7 @@ refused with its sentence); placing and lifting; F fits; zoom limits. **Done whe
 `docs/design.md` §20.1 and §20.2 (WC-24a), §18 (the backend model this extends). No server change in this slice.
 **1. Data** (`crates/model`; serde, every new field defaulting to empty or `anyone`, so files written before open unchanged and
 files without sign-in are written as they were):
-- `Backend.auth: Vec<Provider>`. A provider has an `id` (`name_ok`), a `kind` (`n3xu5`, `google`, `github`, or `oidc { issuer }`)
+- `Backend.auth: Vec<Provider>`. A provider has an `id` (`name_ok`), a `kind` (`n3xu5`, `google`, `github`, or `openId { issuer }`)
   and a `label` (1 to 80 characters, plain text).
 - `Backend.roles: Vec<String>`, each `name_ok`.
 - `Flow.access: Access` and `Page.access: Access`. `Access` is `anyone` (the default), `signed_in`, or `role { name }`.
@@ -4866,7 +4866,7 @@ files without sign-in are written as they were):
 
 **2. Checks** (`backend_ok`, plus a page check where pages are judged), each refused with a sentence:
 - provider ids are unique, at most 8 providers;
-- an `oidc` issuer is an `https://` URL with a host and no query, fragment or user info, at most 512 characters;
+- an `openId` issuer is an `https://` URL with a host and no query, fragment or user info, at most 512 characters;
 - `n3xu5`, `google` and `github` take no issuer (n3xu5's is `https://sso.n3xu5.art`, written in one constant);
 - role names are unique, at most 32 roles;
 - an `access` naming a role names one that exists;
@@ -4888,7 +4888,7 @@ All are designer-only under a handover (`roles.rs`), as the other backend comman
 
 **5. Export.** The OpenAPI (`crates/export/src/backend.rs`) gets:
 - `components.securitySchemes`: one per provider, `openIdConnect` with `openIdConnectUrl` (the issuer plus
-  `/.well-known/openid-configuration`) for n3xu5, google and oidc; `oauth2` with GitHub's authorization and token URLs for github;
+  `/.well-known/openid-configuration`) for n3xu5, google and openId; `oauth2` with GitHub's authorization and token URLs for github;
 - `security` on each operation whose flow isn't `anyone`, listing every provider;
 - for a role, a sentence in the operation's `description`.
 

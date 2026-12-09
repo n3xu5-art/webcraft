@@ -150,7 +150,13 @@ fn a_part_the_designer_locked_refuses_a_widget_with_the_documents_own_sentence()
     let mut locked = Element::new(Tag::Header, "Banner").with_children(vec![Element::new(Tag::Heading(1), "Shop name").with_text("The Daily Bean")]);
     locked.role = Role::Locked;
     let mut site = webcraft_ui::blank_site();
-    site.pages = vec![Page { slug: "index".into(), title: "Home".into(), body: vec![locked, Element::new(Tag::Main, "Main")], code: None }];
+    site.pages = vec![Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![locked, Element::new(Tag::Main, "Main")],
+        code: None,
+        access: Default::default(),
+    }];
     site.handover = true;
     site.designer = Some("Nova".into());
     let mut harness = open_with(site);

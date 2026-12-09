@@ -1,0 +1,281 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Members",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "index",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Title",
+                "text": "index",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "members",
+        "title": "members",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Title",
+                "text": "members",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "signedIn"
+        }
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    },
+    "backend": {
+      "collections": [
+        {
+          "name": "posts",
+          "fields": [
+            {
+              "name": "title",
+              "kind": {
+                "type": "text",
+                "max": 100
+              },
+              "required": true
+            },
+            {
+              "name": "author",
+              "kind": {
+                "type": "person"
+              },
+              "required": true
+            }
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "id": "me",
+          "trigger": {
+            "type": "request",
+            "method": "get",
+            "path": "/api/me",
+            "fields": []
+          },
+          "start": "respond",
+          "nodes": [
+            {
+              "id": "respond",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "json",
+                  "fields": [
+                    {
+                      "name": "person",
+                      "kind": {
+                        "type": "person"
+                      },
+                      "required": true
+                    }
+                  ]
+                }
+              },
+              "inputs": {
+                "person": {
+                  "node": "trigger",
+                  "output": "person.id"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "signedIn"
+          }
+        },
+        {
+          "id": "write",
+          "trigger": {
+            "type": "request",
+            "method": "post",
+            "path": "/api/posts",
+            "fields": [
+              {
+                "name": "title",
+                "kind": {
+                  "type": "text",
+                  "max": 100
+                },
+                "required": true
+              }
+            ]
+          },
+          "start": "store",
+          "nodes": [
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "posts"
+              },
+              "inputs": {
+                "author": {
+                  "node": "trigger",
+                  "output": "person.id"
+                },
+                "title": {
+                  "node": "trigger",
+                  "output": "title"
+                }
+              },
+              "next": {
+                "next": "respond"
+              }
+            },
+            {
+              "id": "respond",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "json",
+                  "fields": [
+                    {
+                      "name": "post",
+                      "kind": {
+                        "type": "ref",
+                        "collection": "posts"
+                      },
+                      "required": true
+                    }
+                  ]
+                }
+              },
+              "inputs": {
+                "post": {
+                  "node": "store",
+                  "output": "id"
+                }
+              }
+            }
+          ],
+          "access": {
+            "type": "role",
+            "name": "editor"
+          }
+        }
+      ],
+      "auth": [
+        {
+          "id": "n3xu5",
+          "kind": {
+            "type": "n3xu5"
+          },
+          "label": "Sign in with n3xu5"
+        },
+        {
+          "id": "github",
+          "kind": {
+            "type": "github"
+          },
+          "label": "Sign in with github"
+        }
+      ],
+      "roles": [
+        "editor"
+      ]
+    }
+  }
+}

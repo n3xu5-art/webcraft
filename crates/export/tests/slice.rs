@@ -87,6 +87,7 @@ fn site() -> Site {
             Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
         ],
         code: None,
+        access: Default::default(),
     };
     let about = Page {
         slug: "about".into(),
@@ -99,6 +100,7 @@ fn site() -> Site {
             ]),
         ],
         code: None,
+        access: Default::default(),
     };
     Site {
         fonts: Vec::new(),
@@ -251,7 +253,7 @@ fn figures_and_tables_export_as_written() {
             Element::new(Tag::Tr, "").with_children(vec![row_head("Coffee"), cell(Tag::Td, "3.00")]),
         ]),
     ]);
-    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None };
+    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None, access: Default::default() };
     let site = Site {
         fonts: Vec::new(),
         handover: false,

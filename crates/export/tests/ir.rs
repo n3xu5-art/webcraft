@@ -16,7 +16,7 @@ use webcraft_model::{Alt, Direction, Element, Grid, Href, Layout, Length, Page, 
 mod slice;
 
 fn page(slug: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body, code: None }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access: Default::default() }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -383,7 +383,7 @@ fn generated_site() -> impl Strategy<Value = Site> {
                 body.extend(middle);
                 body.extend(pick(end));
                 let slug = slugs.next().unwrap_or("last");
-                Page { slug: slug.into(), title: name.clone().unwrap_or_default(), body, code: None }
+                Page { slug: slug.into(), title: name.clone().unwrap_or_default(), body, code: None, access: Default::default() }
             })
             .collect();
         let mut site = slice::slice_site();

@@ -82,6 +82,7 @@ pub fn slice_site() -> Site {
             Element::new(Tag::Footer, "").with_children(vec![Element::new(Tag::P, "").with_text("Made with WebCraft")]),
         ],
         code: None,
+        access: Default::default(),
     };
     let about = Page {
         slug: "about".into(),
@@ -94,6 +95,7 @@ pub fn slice_site() -> Site {
             ]),
         ],
         code: None,
+        access: Default::default(),
     };
     Site {
         fonts: Vec::new(),

@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+mod auth;
 mod backend;
 mod code;
 mod colour;
@@ -27,12 +28,17 @@ mod host;
 mod review;
 mod video;
 
+pub use auth::{
+    Access, GOOGLE_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider, ProviderKind,
+    RESERVED, auth_ok, issuer_ok,
+};
+
 pub use backend::{
     Backend, BackendError, Collection, Compare, EMAIL_BOUND, Every, FIELD_KINDS, Field, FieldKind, Flow, FormFlowFault, Input, Literal,
     MAX_BACKEND_NAME, MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_LITERAL_CHARS, MAX_LONG_TEXT, MAX_NODES, MAX_OPTION_CHARS,
-    MAX_OPTIONS, MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, Port, Response, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND,
-    ValueSource, Want, assignable, backend_ok, checkable, form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_word,
-    literal_ok, name_ok, output_kind, trigger_fields, unknown_kind,
+    MAX_OPTIONS, MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, PERSON_ID_CHARS, PERSON_NAME_CHARS, Port, Response, Socket,
+    TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, ValueSource, Want, assignable, backend_ok, checkable, form_fields, form_flow_fault, form_flows_ok,
+    forms_naming, inputs_of, kind_word, literal_ok, name_ok, output_kind, request_fields, trigger_fields, unknown_kind,
 };
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
@@ -145,6 +151,10 @@ pub struct Page {
     /// WebCraft can't draw it. See [`PageCode`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<PageCode>,
+    /// Who may see the page (WC-24a, `docs/design.md` §20.1); `anyone` unless set, and then left out of the file. A static
+    /// export can't keep a page private: only `webcraft-cli serve` can.
+    #[serde(default, skip_serializing_if = "Access::is_anyone")]
+    pub access: Access,
 }
 
 /// One element on a page.

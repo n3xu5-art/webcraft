@@ -42,8 +42,13 @@ fn site(handover: bool) -> Site {
         Element::new(Tag::Section, "Free box").with_children(vec![Element::new(Tag::P, "Free text").with_text("Anyone can change this")]),
         with_role(styled(Element::new(Tag::Div, "Locked box"), "brand"), Role::Locked),
     ]);
-    let about =
-        Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "About main").with_text("About us")], code: None };
+    let about = Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![Element::new(Tag::Main, "About main").with_text("About us")],
+        code: None,
+        access: Default::default(),
+    };
     Site {
         fonts: vec![Font { id: "head".into(), name: "Head".into(), families: vec!["Barlow".into()], generic: Generic::SansSerif, files: Vec::new() }],
         handover,
@@ -53,7 +58,7 @@ fn site(handover: bool) -> Site {
         host: None,
         name: "Chairs".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![banner, main], code: None }, about],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![banner, main], code: None, access: Default::default() }, about],
         breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
         tokens: vec![
             token("brand", "Brand", Role::Locked),
@@ -252,15 +257,27 @@ fn the_sites_colours_type_breakpoints_and_code_are_the_designers_while_handed_ov
 #[test]
 fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
     let code = webcraft_model::PageCode { syntax: webcraft_model::IslandSyntax::Jsx, source: "{/* webcraft:content */}".into() };
-    let with_code = Page { slug: "coded".into(), title: "Coded".into(), body: vec![Element::new(Tag::Main, "Coded main")], code: Some(code) };
+    let with_code = Page {
+        slug: "coded".into(),
+        title: "Coded".into(),
+        body: vec![Element::new(Tag::Main, "Coded main")],
+        code: Some(code),
+        access: Default::default(),
+    };
     let with_island = Page {
         slug: "island".into(),
         title: "Island".into(),
         body: vec![Element::new(Tag::Main, "Island main").with_children(vec![island()])],
         code: None,
+        access: Default::default(),
     };
-    let plain =
-        Page { slug: "plain".into(), title: "Plain".into(), body: vec![Element::new(Tag::Main, "Plain main").with_text("Hello")], code: None };
+    let plain = Page {
+        slug: "plain".into(),
+        title: "Plain".into(),
+        body: vec![Element::new(Tag::Main, "Plain main").with_text("Hello")],
+        code: None,
+        access: Default::default(),
+    };
     let mut handed = handed_over();
     for page in [with_code.clone(), with_island.clone()] {
         let sentence = refused(&mut handed, Command::AddPage { index: 0, page });
@@ -294,12 +311,24 @@ fn removing_moving_or_copying_what_holds_a_protected_part_is_refused() {
     let mut locked = Element::new(Tag::Div, "New");
     locked.role = Role::Locked;
     refused(&mut doc, Command::Add { parent: path(&FREE_BOX), index: 0, element: locked.clone() });
-    refused(&mut doc, Command::AddPage { index: 2, page: Page { slug: "new".into(), title: "New".into(), body: vec![locked], code: None } });
+    refused(
+        &mut doc,
+        Command::AddPage {
+            index: 2,
+            page: Page { slug: "new".into(), title: "New".into(), body: vec![locked], code: None, access: Default::default() },
+        },
+    );
     applied(
         &mut doc,
         Command::AddPage {
             index: 2,
-            page: Page { slug: "new".into(), title: "New".into(), body: vec![Element::new(Tag::Main, "Main")], code: None },
+            page: Page {
+                slug: "new".into(),
+                title: "New".into(),
+                body: vec![Element::new(Tag::Main, "Main")],
+                code: None,
+                access: Default::default(),
+            },
         },
     );
     applied(&mut doc, Command::RemovePage { index: 2 });
@@ -591,7 +620,7 @@ fn some_command() -> impl Strategy<Value = Command> {
         (0..3usize, 0..3usize).prop_map(|(from, to)| Command::MovePage { from, to }),
         (0..3usize, some_element()).prop_map(|(index, el)| Command::AddPage {
             index,
-            page: Page { slug: format!("p{index}"), title: "P".into(), body: vec![el], code: None }
+            page: Page { slug: format!("p{index}"), title: "P".into(), body: vec![el], code: None, access: Default::default() }
         }),
         (small_path(), prop::collection::vec(Just(Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 }), 0..4))
             .prop_map(|(path, rects)| Command::Unlayout { path, rects }),

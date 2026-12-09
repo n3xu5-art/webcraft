@@ -15,7 +15,7 @@ pub fn paths(files: &[OutFile]) -> Vec<&str> {
 }
 
 pub fn page(slug: &str, title: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: title.into(), body, code: None }
+    Page { slug: slug.into(), title: title.into(), body, code: None, access: Default::default() }
 }
 
 pub fn banner(tag: Tag, name: &str, text: &str) -> Element {
@@ -186,7 +186,8 @@ pub fn themed_site() -> Site {
     let main = Element::new(Tag::Main, "")
         .with_layout(stack(Direction::Column, 24.0, false, [0.0, 16.0, 0.0, 16.0], Align::Start, Align::Stretch))
         .with_children(vec![accent, grid, row, list, ordered, table, figure, quote]);
-    let page = |slug: &str, title: &str, body: Vec<Element>| Page { slug: slug.into(), title: title.into(), body, code: None };
+    let page =
+        |slug: &str, title: &str, body: Vec<Element>| Page { slug: slug.into(), title: title.into(), body, code: None, access: Default::default() };
     let two = Element::new(Tag::Main, "")
         .with_children(vec![Element::new(Tag::Heading(1), "").with_text("Two"), Element::new(Tag::P, "").with_text("Second page.")]);
     Site {

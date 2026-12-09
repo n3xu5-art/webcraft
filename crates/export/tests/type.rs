@@ -19,7 +19,7 @@ fn site(fonts: Vec<Font>, theme: Theme, body: Vec<Element>) -> Site {
         host: None,
         name: "Type".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: vec![Token {
             id: "ink".into(),

@@ -21,7 +21,7 @@ fn site() -> Site {
         host: None,
         name: "Help".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Help".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Help".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),

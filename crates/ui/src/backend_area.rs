@@ -107,7 +107,7 @@ struct RenameDialog {
 // Kinds, in words, colours and shapes (`docs/design.md` §19.5)
 
 /// The field kinds a person can choose, in the order of [`kind_index`].
-pub(crate) fn kind_labels() -> [&'static str; 11] {
+pub(crate) fn kind_labels() -> [&'static str; 12] {
     [
         tr("Text"),
         tr("Long text"),
@@ -120,6 +120,7 @@ pub(crate) fn kind_labels() -> [&'static str; 11] {
         tr("Choice"),
         tr("Reference"),
         tr("List"),
+        tr("Person"),
     ]
 }
 
@@ -136,6 +137,7 @@ pub(crate) fn kind_index(kind: &FieldKind) -> usize {
         FieldKind::Choice { .. } => 8,
         FieldKind::Ref { .. } => 9,
         FieldKind::List { .. } => 10,
+        FieldKind::Person => 11,
     }
 }
 
@@ -150,7 +152,7 @@ pub(crate) fn kind_phrase(kind: &FieldKind) -> String {
 }
 
 /// The shape and colour of a kind: a circle for text, a diamond for a number, a square for yes or no, a hexagon for a date, a
-/// rounded bar for a reference and a ringed dot for a list. The row's words say the kind too, so colour is never the only sign.
+/// rounded bar for a reference, a ringed dot for a list and a pentagon for a person. The row's words say the kind too, so colour is never the only sign.
 pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
     let pick = |light: [u8; 3], bright: [u8; 3]| {
         let [r, g, b] = if dark { bright } else { light };
@@ -165,6 +167,7 @@ pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
         FieldKind::Date | FieldKind::DateTime => Glyph { shape: GlyphShape::Hexagon, colour: pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]) },
         FieldKind::Ref { .. } => Glyph { shape: GlyphShape::Rounded, colour: pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]) },
         FieldKind::List { .. } => Glyph { shape: GlyphShape::Double, colour: pick([0x4A, 0x4A, 0x4A], [0xC8, 0xC8, 0xC8]) },
+        FieldKind::Person => Glyph { shape: GlyphShape::Pentagon, colour: pick([0x00, 0x6A, 0x7A], [0x6F, 0xD3, 0xE0]) },
     }
 }
 
@@ -579,7 +582,9 @@ impl App {
                 format!("{} {name}", tr("Added the field")),
             ),
             Making::Flow(kind) => (
-                Command::AddFlow { flow: Flow { id: name.to_owned(), trigger: trigger_of(*kind, name), start: None, nodes: Vec::new() } },
+                Command::AddFlow {
+                    flow: Flow { id: name.to_owned(), trigger: trigger_of(*kind, name), start: None, nodes: Vec::new(), access: Default::default() },
+                },
                 Pick::Flow(name.to_owned()),
                 format!("{} {name}", tr("Added the flow")),
             ),
@@ -749,5 +754,48 @@ impl App {
                 }
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One of each kind, in the order of `webcraft_model::FIELD_KINDS`.
+    fn every_kind() -> Vec<FieldKind> {
+        vec![
+            FieldKind::Text { max: 1 },
+            FieldKind::LongText { max: 1 },
+            FieldKind::Email,
+            FieldKind::Url,
+            FieldKind::Number { min: None, max: None, whole: false },
+            FieldKind::Bool,
+            FieldKind::Date,
+            FieldKind::DateTime,
+            FieldKind::Choice { options: vec![] },
+            FieldKind::Ref { collection: String::new() },
+            FieldKind::List { of: Box::new(FieldKind::Bool) },
+            FieldKind::Person,
+        ]
+    }
+
+    #[test]
+    fn every_kind_has_a_place_in_the_list_and_the_person_has_its_own_word_and_shape() {
+        let kinds = every_kind();
+        assert_eq!(kinds.len(), webcraft_model::FIELD_KINDS.len());
+        assert_eq!(kinds.len(), kind_labels().len());
+        for (at, kind) in kinds.iter().enumerate() {
+            assert_eq!(kind_index(kind), at, "{kind:?}");
+        }
+        assert_eq!(kind_labels()[kind_index(&FieldKind::Person)], tr("Person"));
+        assert_eq!(kind_phrase(&FieldKind::Person), "person");
+        assert_eq!(kind_phrase(&FieldKind::List { of: Box::new(FieldKind::Person) }), "list of person");
+        let person = field_glyph(&FieldKind::Person, false).shape;
+        for kind in kinds.iter().filter(|k| **k != FieldKind::Person) {
+            assert_ne!(field_glyph(kind, false).shape, person, "{kind:?} shares the person's shape");
+        }
+        // A node's mark is a triangle too, so a person is never mistaken for a step.
+        assert_ne!(node_glyph(&NodeKind::ForEach, false).shape, person);
+        assert_ne!(field_glyph(&FieldKind::Person, true).colour, field_glyph(&FieldKind::Person, false).colour);
     }
 }

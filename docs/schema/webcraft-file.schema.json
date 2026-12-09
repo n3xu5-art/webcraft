@@ -1,5 +1,54 @@
 {
   "$defs": {
+    "access": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Everyone. The default: left out of the file.",
+          "properties": {
+            "type": {
+              "const": "anyone"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A person who has signed in; the site needs a provider.",
+          "properties": {
+            "type": {
+              "const": "signedIn"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A signed-in person with this role, which the site must declare. Never for a flow started by a schedule or a message.",
+          "properties": {
+            "name": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. One of the site's roles.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "role"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "align": {
       "enum": [
         "start",
@@ -47,6 +96,14 @@
       "additionalProperties": false,
       "description": "What the site's server holds and does. Left out when there is nothing.",
       "properties": {
+        "auth": {
+          "description": "The ways to sign in. Never credentials: those come from the server's environment.",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
         "collections": {
           "items": {
             "$ref": "#/$defs/collection"
@@ -59,6 +116,16 @@
             "$ref": "#/$defs/flow"
           },
           "maxItems": 256,
+          "type": "array"
+        },
+        "roles": {
+          "description": "The roles the site declares, each once.",
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. A role an access may name.",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 32,
           "type": "array"
         }
       },
@@ -443,6 +510,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A person, by their opaque id (43 characters of a-z, A-Z, 0-9, - and _): never an email or a name. Kept as text.",
+          "properties": {
+            "type": {
+              "const": "person"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Several of one kind that is not itself a list.",
           "properties": {
             "of": {
@@ -464,6 +544,9 @@
       "additionalProperties": false,
       "description": "A trigger and the nodes that follow it.",
       "properties": {
+        "access": {
+          "$ref": "#/$defs/access"
+        },
         "id": {
           "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
           "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -1304,6 +1387,19 @@
             "collection"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A person, by their opaque id (43 characters of a-z, A-Z, 0-9, - and _): never an email or a name. Kept as text.",
+          "properties": {
+            "type": {
+              "const": "person"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1762,6 +1858,9 @@
       "additionalProperties": false,
       "description": "One HTML file.",
       "properties": {
+        "access": {
+          "$ref": "#/$defs/access"
+        },
         "body": {
           "description": "The children of body.",
           "items": {
@@ -1833,6 +1932,95 @@
         }
       ],
       "description": "A colour, or {\"token\": id} for a colour the site names."
+    },
+    "provider": {
+      "additionalProperties": false,
+      "description": "A way to sign in.",
+      "properties": {
+        "id": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. It names the environment variables the server reads the provider's client id and secret from.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/providerKind"
+        },
+        "label": {
+          "description": "What people see, as plain text on one line.",
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label"
+      ],
+      "type": "object"
+    },
+    "providerKind": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Sign in with n3xu5 (https://sso.n3xu5.art). Takes no issuer.",
+          "properties": {
+            "type": {
+              "const": "n3xu5"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sign in with Google. Takes no issuer.",
+          "properties": {
+            "type": {
+              "const": "google"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Sign in with GitHub, by OAuth 2. Takes no issuer.",
+          "properties": {
+            "type": {
+              "const": "github"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Any OpenID Connect provider.",
+          "properties": {
+            "issuer": {
+              "description": "The provider's address: https:// and a host, no user info, query or fragment.",
+              "maxLength": 512,
+              "pattern": "^https://[^@?#\\s\\\\]+$",
+              "type": "string"
+            },
+            "type": {
+              "const": "openId"
+            }
+          },
+          "required": [
+            "type",
+            "issuer"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "rect": {
       "additionalProperties": false,

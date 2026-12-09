@@ -125,6 +125,9 @@ fn named(who: &str, word: &str) -> String {
 // -------------------------------------------------------------------------------------------
 // Kinds
 
+/// Where [`kind_labels`] puts the list.
+const LIST_AT: usize = 10;
+
 /// A kind of the n-th sort with settings that are valid, or why there is none.
 fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
     Ok(match index {
@@ -145,7 +148,8 @@ fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
                 .map(|c| c.name.clone())
                 .ok_or_else(|| tr("Add a collection first, for it to refer to.").to_owned())?,
         },
-        _ => FieldKind::List { of: Box::new(FieldKind::Text { max: 100 }) },
+        10 => FieldKind::List { of: Box::new(FieldKind::Text { max: 100 }) },
+        _ => FieldKind::Person,
     })
 }
 
@@ -154,11 +158,14 @@ fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
 fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str, kind: &FieldKind, nested: bool) -> Option<FieldKind> {
     let mut labels: Vec<String> = kind_labels().iter().map(|s| (*s).to_owned()).collect();
     if nested {
-        // A list is of one thing, never of lists.
-        labels.truncate(10);
+        // A list is of one thing, never of lists: the list's own entry is left out of the choice.
+        labels.remove(LIST_AT);
     }
+    let shown = if nested && kind_index(kind) > LIST_AT { kind_index(kind) - 1 } else { kind_index(kind) };
     let mut result = None;
-    if let Some(chosen) = form.pick(ui, &format!("{key}/kind"), &named(who, tr("Kind")), &labels, kind_index(kind)) {
+    if let Some(chosen) = form.pick(ui, &format!("{key}/kind"), &named(who, tr("Kind")), &labels, shown) {
+        // What the choice's n-th entry stands for, in the order of [`kind_labels`].
+        let chosen = if nested && chosen >= LIST_AT { chosen + 1 } else { chosen };
         match default_kind(chosen, site) {
             Ok(fresh) => result = Some(fresh),
             Err(why) => form.say = Some(why),
@@ -214,7 +221,7 @@ fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str
                 result = Some(FieldKind::List { of: Box::new(changed) });
             }
         }
-        FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime => {}
+        FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime | FieldKind::Person => {}
     }
     result
 }
@@ -617,9 +624,9 @@ fn inputs_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node:
             };
             form.ask(command, done);
         }
-        // A value written here, for what can be written: not for a row or a list.
+        // A value written here, for what can be written: not for a row, a list or a person.
         let literal_kind = match &socket.want {
-            Want::Kind(k) | Want::Check(k) if !matches!(k, FieldKind::Ref { .. } | FieldKind::List { .. }) => Some(k.clone()),
+            Want::Kind(k) | Want::Check(k) if !matches!(k, FieldKind::Ref { .. } | FieldKind::List { .. } | FieldKind::Person) => Some(k.clone()),
             Want::Any => Some(FieldKind::Text { max: webcraft_model::MAX_TEXT }),
             _ => None,
         };

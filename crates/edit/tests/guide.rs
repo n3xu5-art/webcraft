@@ -38,8 +38,9 @@ fn cafe() -> Site {
                 title: "Home".into(),
                 body: vec![banner, Element::new(Tag::Main, "Home main").with_children(vec![hero, hours, notices])],
                 code: None,
+                access: Default::default(),
             },
-            Page { slug: "menu".into(), title: "Menu".into(), body: vec![menu], code: None },
+            Page { slug: "menu".into(), title: "Menu".into(), body: vec![menu], code: None, access: Default::default() },
         ],
         breakpoints: vec![],
         tokens: vec![
