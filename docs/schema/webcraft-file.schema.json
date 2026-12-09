@@ -2410,6 +2410,11 @@
         "profile": {
           "$ref": "#/$defs/profile"
         },
+        "styleIsland": {
+          "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched.",
+          "maxLength": 262144,
+          "type": "string"
+        },
         "theme": {
           "$ref": "#/$defs/theme"
         },
@@ -3309,7 +3314,7 @@
       "$ref": "#/$defs/site"
     },
     "version": {
-      "description": "The file version; this release writes 2 for a site with services and 1 for every other, and reads up to 2.",
+      "description": "The file version; this release writes 2 for a site with services or stylesheet code, and 1 for every other, and reads up to 2.",
       "enum": [
         1,
         2
