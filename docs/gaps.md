@@ -4977,6 +4977,33 @@ and an ES256 key, token endpoint), no network. Cover:
 
 **Done when:** `just check` passes.
 
+### WC-24c: roles, and who wrote a row · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-09)
+
+`docs/design.md` §20.1 (roles, `--owner`, the `person` field); builds on WC-24b (`crates/serve/src/people.rs`).
+**1. `webcraft-cli people <site.webcraft> --data <dir>`**: works on the data folder's `site.db` with no server running. If a server
+is running on it, SQLite's busy timeout makes the command wait up to 5 s, and then it says so. Subcommands:
+- `list`: one line per person, with the opaque id, the name, the provider id and the roles. It shows never `sub` and never the issuer
+  URL. `--json` gives the same as JSON.
+- `grant <person-id> <role>` and `revoke <person-id> <role>`: the role must be one of the site's roles and the person must exist. Each
+  is refused with a sentence otherwise. Granting a role the person already has, or revoking one they don't have, says so and changes nothing.
+- `forget <person-id>`: deletes the person and their sessions. Rows they wrote keep the id, which no longer names anyone. That is
+  said in `--help`.
+
+A person id is only ever one that `list` printed. A prefix of 8 or more characters that names exactly one person is accepted.
+**2. `serve --owner <provider-id>:<sub>`**: at start, give that person every role of the site. If they haven't signed in yet, keep it
+pending in `_webcraft_owner` and apply it at their first sign-in. A `sub` is up to 255 characters. One log line says an owner is set,
+naming neither the `sub` nor the id.
+**3. Roles are read at each request** from the people table (a session doesn't carry them), so a grant or revoke takes effect on the
+next request.
+**4. `Store` fills a `person` field** wired from `person.id`, and the model already refuses a literal. `Get` and `List` return a `person`
+field as its opaque id.
+**5. Status** (WC-22d) gains `people` (a count) and `roles` (people per role, counts only).
+**Not:** the editor (WC-24d).
+**Tests** (`apps/webcraft-cli/tests/people.rs` and `crates/serve/tests/auth.rs`): list, grant, revoke and forget on a data folder,
+each refusal with its sentence, an id prefix, and a prefix naming two people refused. `--owner` before and after a first sign-in. A
+grant reaching a role-gated page on the next request. A Store wiring `person.id`. Status counts. No `sub` in any output or log.
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
