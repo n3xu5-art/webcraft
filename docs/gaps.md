@@ -5058,6 +5058,39 @@ area, the page settings and an agent's commands say a change one way. Where the 
 
 **Done when:** `just check` passes.
 
+### WC-25a: profiles, and the onion profile's output rules · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-09)
+
+`docs/design.md` §21.1 (rules 1–4 for the output) and §21.2 (WC-25a). No server change in this slice.
+**1. Data.** `Site.profile`: `none` (the default, left out of the file) or `onion`. The rules live in a new `crates/model/src/profile.rs` as
+data: each rule has an id (`noScript`, `noOtherOrigin`, `noClearnetSignIn`), a sentence saying what it allows, and a check. A site
+without a profile is written exactly as before.
+**2. Checks** (`webcraft_export::check`, one Problem per thing that breaks a rule, `Problem::Profile { rule, page, path, what }`):
+- **`noScript`:** an HTML island holding `<script` (case-insensitive) or an `on…=` attribute; page code in any syntax; a catalogue part
+  that writes a script; a video element; a review layer in the published output.
+- **`noOtherOrigin`:** an image, font or stylesheet source that isn't a file of the site; a form action with a scheme or `//`.
+- **`noClearnetSignIn`:** any provider (none are local yet).
+
+Under the profile, export (and so `serve`) refuses a site with any of these, naming the first. While editing they are Problems. A site
+without a profile reports none of them. **Links to other origins** aren't a Problem. The check gives them as a site-level list, so the
+editor can show them (`Site::outside_links()`).
+**3. The light/dark switch without script.** Under the onion profile, export writes the dark colours under
+`@media (prefers-color-scheme: dark)` only, with no switch button, no `mode.js` and no `data-theme` rules. Whether the site has dark
+mode is unchanged. Goldens for the HTML target with and without the profile.
+**4. The CSP.** Export writes the onion CSP of §21.1 into each page's `<meta http-equiv="Content-Security-Policy">` under the profile,
+and `PAGE_CSP` is otherwise unchanged. `serve` sends the same header under the profile; that is the only `serve` change.
+**5. The editor.** The Site settings dialog gets "Profile: None / Onion (Tor, no script)", with the rules listed in words under the
+choice. The Problems list shows the profile's problems with their rule in words. An outside-links list goes in the same dialog. It uses
+one new command, `SetProfile`, as data, designer-only under a handover, open to agents, and in the schema.
+**Not:** `serve --onion`, the canary, local accounts.
+**Tests:**
+- model: the round trip, and a file without a profile writing byte for byte as before;
+- check: each rule with its failing shape and its allowed shape beside it, and nothing reported without the profile;
+- export: refused under the profile, and the goldens for the switch without script and the CSP meta;
+- edit and mcp: `SetProfile`;
+- ui: a kittest by keyboard for the choice, its words, and the Problems.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
