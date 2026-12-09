@@ -1548,7 +1548,7 @@ rewrite (§17.3), so it is a graph from the first slice, even when the first sli
 
 A collection is a list of **fields**, each a `name` and a **kind** from a fixed set: `Text { max }`,
 `LongText { max }`, `Email`, `Url`, `Number { min, max, whole }`, `Bool`, `Date`, `DateTime`,
-`Choice { options }`, `Ref { collection }`, `List { of }`, plus `required`. Not free-form JSON Schema in the
+`Choice { options }`, `Ref { collection }`, `List { of }`, `Person` (a person's opaque id, §20.1), plus `required`. Not free-form JSON Schema in the
 site file: a fixed set is editable by hand and by agents without mistakes, every kind has a control in the
 editor and a socket colour in the node view, and **export generates the JSON Schema** (draft 2020-12) and
 the SQL table from it. New kinds are added to the set, never typed in by a site.

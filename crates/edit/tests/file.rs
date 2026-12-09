@@ -26,8 +26,15 @@ fn site() -> Site {
             Element::new(Tag::Img { src: "hero.png".into(), alt: Alt::Text("A page being drawn".into()) }, "Hero"),
         ],
         code: None,
+        access: Default::default(),
     };
-    let about = Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Heading(1), "").with_text("About")], code: None };
+    let about = Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![Element::new(Tag::Heading(1), "").with_text("About")],
+        code: None,
+        access: Default::default(),
+    };
     Site {
         fonts: Vec::new(),
         handover: false,

@@ -1,0 +1,164 @@
+{
+  "components": {
+    "schemas": {
+      "posts": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "description": "A person's opaque id, never their email or name.",
+            "maxLength": 43,
+            "minLength": 43,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "id": {
+            "description": "Made by the server.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "author"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "github": {
+        "description": "Sign in with github",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://github.com/login/oauth/authorize",
+            "scopes": {},
+            "tokenUrl": "https://github.com/login/oauth/access_token"
+          }
+        },
+        "type": "oauth2"
+      },
+      "n3xu5": {
+        "description": "Sign in with n3xu5",
+        "openIdConnectUrl": "https://sso.n3xu5.art/.well-known/openid-configuration",
+        "type": "openIdConnect"
+      }
+    }
+  },
+  "info": {
+    "description": "Written by WebCraft from the site's backend.",
+    "title": "Members",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/me": {
+      "get": {
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "person": {
+                      "description": "A person's opaque id, never their email or name.",
+                      "maxLength": 43,
+                      "minLength": 43,
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "person"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A JSON object."
+          },
+          "400": {
+            "description": "The request didn't match the fields: nothing ran."
+          }
+        },
+        "security": [
+          {
+            "n3xu5": []
+          },
+          {
+            "github": []
+          }
+        ],
+        "summary": "Runs the flow me."
+      }
+    },
+    "/api/posts": {
+      "post": {
+        "description": "Only signed-in people with the role editor may ask.",
+        "operationId": "write",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "post": {
+                      "description": "The id of a row of posts.",
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "post"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A JSON object."
+          },
+          "400": {
+            "description": "The request didn't match the fields: nothing ran."
+          }
+        },
+        "security": [
+          {
+            "n3xu5": []
+          },
+          {
+            "github": []
+          }
+        ],
+        "summary": "Runs the flow write."
+      }
+    }
+  }
+}

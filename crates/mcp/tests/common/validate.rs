@@ -31,6 +31,9 @@ const IDENT_PATTERN: &str = "^[A-Za-z0-9_-]{1,64}$";
 const ACTION_PATTERN: &str = "^(/[^\\s\"'<>\\\\?#`]*)?$";
 // A backend name: a collection, field, flow or node (`webcraft_model::name_ok`).
 const NAME_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
+// An `oidc` provider's issuer (`webcraft_model::issuer_ok`, its shape; the model judges the host), and a person's opaque id.
+const ISSUER_PATTERN: &str = "^https://[^@?#\\s\\\\]+$";
+const PERSON_PATTERN: &str = "^[A-Za-z0-9_-]+$";
 // An element's `entry.hash`: a SHA-256 in lowercase hex.
 const HASH_PATTERN: &str = "^[0-9a-f]{64}$";
 
@@ -140,6 +143,19 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                 };
                 if !v.as_str().is_some_and(fine) {
                     return Err(format!("{at}: not an action"));
+                }
+            }
+            "pattern" if rule == ISSUER_PATTERN => {
+                let ok = v.as_str().is_some_and(|s| {
+                    s.starts_with("https://") && s.len() > "https://".len() && !s.chars().any(|c| c.is_whitespace() || "@?#\\".contains(c))
+                });
+                if !ok {
+                    return Err(format!("{at}: not an issuer address"));
+                }
+            }
+            "pattern" if rule == PERSON_PATTERN => {
+                if !v.as_str().is_some_and(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && !s.is_empty()) {
+                    return Err(format!("{at}: not a person's id"));
                 }
             }
             "pattern" if rule == DATA_PATTERN => {

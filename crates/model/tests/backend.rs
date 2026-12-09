@@ -39,8 +39,8 @@ fn site_with(backend: Backend, body: Vec<Element>) -> Site {
         name: "Contact".into(),
         lang: "en".into(),
         pages: vec![
-            Page { slug: "index".into(), title: "Contact".into(), body, code: None },
-            Page { slug: "thanks".into(), title: "Thanks".into(), body: Vec::new(), code: None },
+            Page { slug: "index".into(), title: "Contact".into(), body, code: None, access: Default::default() },
+            Page { slug: "thanks".into(), title: "Thanks".into(), body: Vec::new(), code: None, access: Default::default() },
         ],
         breakpoints: vec![],
         tokens: vec![],
@@ -56,6 +56,7 @@ fn with_flow(flow: Flow) -> Site {
     site(Backend {
         collections: vec![collection("notes", vec![Field::new("body", text(100)).required(), Field::new("size", number())])],
         flows: vec![flow],
+        ..Default::default()
     })
 }
 
@@ -69,6 +70,7 @@ fn request(id: &str, nodes: Vec<Node>) -> Flow {
         },
         start: nodes.first().map(|n| n.id.clone()),
         nodes,
+        access: Default::default(),
     }
 }
 
@@ -141,7 +143,9 @@ fn contact() -> Site {
             trigger: Trigger::Form,
             start: Some("validate".into()),
             nodes: vec![validate, store, notify, respond],
+            access: Default::default(),
         }],
+        ..Default::default()
     };
     site_with(backend, vec![Element::new(Tag::Main, "Content").with_children(vec![contact_form()])])
 }
@@ -229,14 +233,17 @@ fn a_site_without_a_backend_is_written_as_it_always_was() {
 #[test]
 fn the_limits_are_refused() {
     let many = |n: usize| (0..n).map(|i| collection(&format!("c{i}"), vec![])).collect::<Vec<_>>();
-    assert_eq!(backend_ok(&site(Backend { collections: many(64), flows: vec![] })), Ok(()));
-    assert!(refused(&site(Backend { collections: many(65), flows: vec![] })).contains("at most 64 collections"));
+    assert_eq!(backend_ok(&site(Backend { collections: many(64), flows: vec![], ..Default::default() })), Ok(()));
+    assert!(refused(&site(Backend { collections: many(65), flows: vec![], ..Default::default() })).contains("at most 64 collections"));
     let fields = |n: usize| (0..n).map(|i| Field::new(format!("f{i}"), FieldKind::Bool)).collect::<Vec<_>>();
-    assert_eq!(backend_ok(&site(Backend { collections: vec![collection("c", fields(128))], flows: vec![] })), Ok(()));
-    assert!(refused(&site(Backend { collections: vec![collection("c", fields(129))], flows: vec![] })).contains("at most 128 fields"));
+    assert_eq!(backend_ok(&site(Backend { collections: vec![collection("c", fields(128))], flows: vec![], ..Default::default() })), Ok(()));
+    assert!(
+        refused(&site(Backend { collections: vec![collection("c", fields(129))], flows: vec![], ..Default::default() }))
+            .contains("at most 128 fields")
+    );
     let flows = |n: usize| (0..n).map(|i| request(&format!("f{i}"), vec![])).collect::<Vec<_>>();
-    assert_eq!(backend_ok(&site(Backend { collections: vec![], flows: flows(256) })), Ok(()));
-    assert!(refused(&site(Backend { collections: vec![], flows: flows(257) })).contains("at most 256 flows"));
+    assert_eq!(backend_ok(&site(Backend { collections: vec![], flows: flows(256), ..Default::default() })), Ok(()));
+    assert!(refused(&site(Backend { collections: vec![], flows: flows(257), ..Default::default() })).contains("at most 256 flows"));
     let nodes = |n: usize| (0..n).map(|i| value(&format!("n{i}"), FieldKind::Bool, Literal::Bool(true))).collect::<Vec<_>>();
     assert_eq!(backend_ok(&with_flow(request("f", nodes(512)))), Ok(()));
     assert!(refused(&with_flow(request("f", nodes(513)))).contains("at most 512 nodes"));
@@ -245,11 +252,12 @@ fn the_limits_are_refused() {
 #[test]
 fn names_follow_the_rule() {
     for bad in ["Notes", "1notes", "no-tes", "", "no tes", &"a".repeat(33)] {
-        let why = refused(&site(Backend { collections: vec![collection(bad, vec![])], flows: vec![] }));
+        let why = refused(&site(Backend { collections: vec![collection(bad, vec![])], flows: vec![], ..Default::default() }));
         assert!(why.contains("must start with a-z"), "{bad:?}: {why}");
     }
-    assert_eq!(backend_ok(&site(Backend { collections: vec![collection(&"a".repeat(32), vec![])], flows: vec![] })), Ok(()));
-    let why = refused(&site(Backend { collections: vec![collection("c", vec![Field::new("Bad", FieldKind::Bool)])], flows: vec![] }));
+    assert_eq!(backend_ok(&site(Backend { collections: vec![collection(&"a".repeat(32), vec![])], flows: vec![], ..Default::default() })), Ok(()));
+    let why =
+        refused(&site(Backend { collections: vec![collection("c", vec![Field::new("Bad", FieldKind::Bool)])], flows: vec![], ..Default::default() }));
     assert!(why.contains("field name"), "{why}");
     let why = refused(&with_flow(request("Bad Flow", vec![])));
     assert!(why.contains("flow id"), "{why}");
@@ -259,14 +267,17 @@ fn names_follow_the_rule() {
 
 #[test]
 fn names_are_unique_and_the_reserved_ones_are_refused() {
-    let dup = site(Backend { collections: vec![collection("a", vec![]), collection("a", vec![])], flows: vec![] });
+    let dup = site(Backend { collections: vec![collection("a", vec![]), collection("a", vec![])], flows: vec![], ..Default::default() });
     assert!(refused(&dup).contains("two collections are called"));
-    let id = site(Backend { collections: vec![collection("a", vec![Field::new("id", FieldKind::Bool)])], flows: vec![] });
+    let id = site(Backend { collections: vec![collection("a", vec![Field::new("id", FieldKind::Bool)])], flows: vec![], ..Default::default() });
     assert!(refused(&id).contains("can't be called id"));
-    let twice =
-        site(Backend { collections: vec![collection("a", vec![Field::new("x", FieldKind::Bool), Field::new("x", FieldKind::Bool)])], flows: vec![] });
+    let twice = site(Backend {
+        collections: vec![collection("a", vec![Field::new("x", FieldKind::Bool), Field::new("x", FieldKind::Bool)])],
+        flows: vec![],
+        ..Default::default()
+    });
     assert!(refused(&twice).contains("is there twice"));
-    let flows = site(Backend { collections: vec![], flows: vec![request("f", vec![]), request("f", vec![])] });
+    let flows = site(Backend { collections: vec![], flows: vec![request("f", vec![]), request("f", vec![])], ..Default::default() });
     assert!(refused(&flows).contains("two flows are called"));
     let nodes = with_flow(request("f", vec![value("n", FieldKind::Bool, Literal::Bool(true)), value("n", FieldKind::Bool, Literal::Bool(true))]));
     assert!(refused(&nodes).contains("two nodes are called"));
@@ -279,10 +290,19 @@ fn names_are_unique_and_the_reserved_ones_are_refused() {
             f.trigger = request("a", vec![]).trigger;
             f
         }],
+        ..Default::default()
     });
     assert!(refused(&routes).contains("already triggered by post /api/a"));
-    let messages = |id: &str| Flow { id: id.into(), trigger: Trigger::Message { name: "m".into(), fields: vec![] }, start: None, nodes: vec![] };
-    assert!(refused(&site(Backend { collections: vec![], flows: vec![messages("a"), messages("b")] })).contains("take the message"));
+    let messages = |id: &str| Flow {
+        id: id.into(),
+        trigger: Trigger::Message { name: "m".into(), fields: vec![] },
+        start: None,
+        nodes: vec![],
+        access: Default::default(),
+    };
+    assert!(
+        refused(&site(Backend { collections: vec![], flows: vec![messages("a"), messages("b")], ..Default::default() })).contains("take the message")
+    );
 }
 
 #[test]
@@ -298,7 +318,9 @@ fn request_paths_are_paths_on_the_server() {
 
 #[test]
 fn field_kinds_are_judged() {
-    let bad = |kind: FieldKind| refused(&site(Backend { collections: vec![collection("c", vec![Field::new("x", kind)])], flows: vec![] }));
+    let bad = |kind: FieldKind| {
+        refused(&site(Backend { collections: vec![collection("c", vec![Field::new("x", kind)])], flows: vec![], ..Default::default() }))
+    };
     assert!(bad(text(0)).contains("1 to 1000"));
     assert!(bad(text(1001)).contains("1 to 1000"));
     assert!(bad(FieldKind::LongText { max: 100_001 }).contains("1 to 100000"));
@@ -310,7 +332,9 @@ fn field_kinds_are_judged() {
     assert!(bad(FieldKind::Number { min: Some(f64::NAN), max: None, whole: false }).contains("are numbers"));
     assert!(bad(FieldKind::Ref { collection: "ghost".into() }).contains("no collection \"ghost\""));
     assert!(bad(FieldKind::List { of: Box::new(FieldKind::List { of: Box::new(FieldKind::Bool) }) }).contains("not of lists"));
-    let fine = |kind: FieldKind| backend_ok(&site(Backend { collections: vec![collection("c", vec![Field::new("x", kind)])], flows: vec![] }));
+    let fine = |kind: FieldKind| {
+        backend_ok(&site(Backend { collections: vec![collection("c", vec![Field::new("x", kind)])], flows: vec![], ..Default::default() }))
+    };
     assert_eq!(fine(text(1000)), Ok(()));
     assert_eq!(fine(FieldKind::List { of: Box::new(FieldKind::Ref { collection: "c".into() }) }), Ok(()));
 }
@@ -521,8 +545,8 @@ fn a_form_names_a_flow_that_exists_and_takes_a_form() {
         Element::new(Tag::Form { action: "/c".into(), flow: Some(flow.into()) }, "F")
             .with_children(vec![Element::new(input(InputKind::Text, name, false), "")])
     };
-    let flow = |id: &str, trigger: Trigger| Flow { id: id.into(), trigger, start: None, nodes: vec![] };
-    let with = |flows, body| site_with(Backend { collections: vec![], flows }, body);
+    let flow = |id: &str, trigger: Trigger| Flow { id: id.into(), trigger, start: None, nodes: vec![], access: Default::default() };
+    let with = |flows, body| site_with(Backend { collections: vec![], flows, ..Default::default() }, body);
     assert_eq!(backend_ok(&with(vec![flow("c", Trigger::Form)], vec![form("c", "a")])), Ok(()));
     // A form naming a flow that isn't there (or doesn't take a form) opens and edits, so it can be mended in any order (#61);
     // export and serve refuse it through `form_flows_ok`.

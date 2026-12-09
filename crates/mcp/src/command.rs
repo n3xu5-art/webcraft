@@ -329,6 +329,54 @@ pub fn command_schema() -> Value {
             &["flow", "node"],
             "Removes a node and closes the gap: whatever went to it goes where its next went. Refused while a node reads data from it or an exit other than next still goes somewhere.",
         ),
+        command(
+            "addProvider",
+            json!({"provider": def("provider")}),
+            &["provider"],
+            "Adds a way to sign in; refused for a used id, a bad label or issuer, or a ninth provider.",
+        ),
+        command(
+            "removeProvider",
+            json!({"id": string("The provider's id.")}),
+            &["id"],
+            "Removes a provider; refused while it is the last and a page or flow still needs sign-in.",
+        ),
+        command(
+            "setProvider",
+            json!({"provider": def("provider")}),
+            &["provider"],
+            "Replaces the provider that has this id with this one (its kind and label).",
+        ),
+        command(
+            "addRole",
+            json!({"name": string("The role's name: a-z first, then a-z, 0-9 and _, at most 32.")}),
+            &["name"],
+            "Adds a role for an access to name.",
+        ),
+        command(
+            "removeRole",
+            json!({"name": string("The role.")}),
+            &["name"],
+            "Removes a role; refused while an access of a page or a flow names it.",
+        ),
+        command(
+            "renameRole",
+            json!({"from": string("The role."), "to": string("Its new name.")}),
+            &["from", "to"],
+            "Renames a role, and every access that named it.",
+        ),
+        command(
+            "setFlowAccess",
+            json!({"flow": string("The flow."), "access": def("access")}),
+            &["flow", "access"],
+            "Sets who may ask for a flow; refused for a role the site doesn't have, with no provider, and for a flow a schedule or a message starts.",
+        ),
+        command(
+            "setPageAccess",
+            json!({"index": index("The page."), "access": def("access")}),
+            &["index", "access"],
+            "Sets who may see a page, as setFlowAccess does for a flow. A static export can't keep it private: only webcraft-cli serve does.",
+        ),
     ];
     let mut defs_list = model_defs();
     defs_list.extend(proposal_defs());

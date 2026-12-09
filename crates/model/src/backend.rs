@@ -12,6 +12,7 @@
 //!   id) and a node is never called `trigger` (the name a flow's request values are wired from).
 //! - **Fields:** a text has a length between 1 and its cap, a choice 1 to 64 options, a number's smallest is at most its
 //!   largest, a `Ref` names a collection that exists, a list is of one thing that is not itself a list.
+//! - **Sign-in** (WC-24a, [`auth_ok`], run first): providers, roles and every `access` ([`crate::Access`]); see `auth.rs`.
 //! - **`next` is acyclic** except through a `ForEach`: take away every `each` edge and what is left has no cycle, so a
 //!   loop is a `ForEach` and nothing else.
 //! - **Every wire's kinds match** ([`assignable`]): a node's output is wired only to an input of a kind it can fill, a
@@ -28,7 +29,7 @@ use std::fmt;
 use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::{Element, InputKind, Site, Tag, action_ok};
+use crate::{Access, Element, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok};
 
 /// The most collections a site has.
 pub const MAX_COLLECTIONS: usize = 64;
@@ -65,7 +66,11 @@ pub const NODE_KINDS: [&str; 9] = ["validate", "store", "get", "list", "respond"
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
-pub const FIELD_KINDS: [&str; 11] = ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list"];
+pub const FIELD_KINDS: [&str; 12] = ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person"];
+/// The length of a person's opaque id: base64url of a SHA-256 (`docs/design.md` §20.1), without padding.
+pub const PERSON_ID_CHARS: u32 = 43;
+/// The longest a person's display name is, in characters, as a trigger field.
+pub const PERSON_NAME_CHARS: u32 = 200;
 
 /// What a site's server holds and does. Left out of the file when empty, so a site without a backend is written as it was.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -75,12 +80,18 @@ pub struct Backend {
     pub collections: Vec<Collection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flows: Vec<Flow>,
+    /// The ways to sign in (WC-24a, `docs/design.md` §20.1). Never credentials.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auth: Vec<Provider>,
+    /// The roles the site declares, which an [`Access::Role`] may name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
 }
 
 impl Backend {
     /// Whether there is nothing here.
     pub fn is_empty(&self) -> bool {
-        self.collections.is_empty() && self.flows.is_empty()
+        self.collections.is_empty() && self.flows.is_empty() && self.auth.is_empty() && self.roles.is_empty()
     }
 
     /// The collection called `name`.
@@ -178,6 +189,8 @@ pub enum FieldKind {
     List {
         of: Box<FieldKind>,
     },
+    /// A person, by their opaque id (`docs/design.md` §20.1): kept as text, and never an email or a name.
+    Person,
 }
 
 /// A way in: when a flow runs.
@@ -246,6 +259,9 @@ pub struct Flow {
     pub start: Option<String>,
     #[serde(default)]
     pub nodes: Vec<Node>,
+    /// Who may ask for this flow (WC-24a); `anyone` unless set, and then left out of the file.
+    #[serde(default, skip_serializing_if = "Access::is_anyone")]
+    pub access: Access,
 }
 
 impl Flow {
@@ -470,6 +486,7 @@ fn text_bound(kind: &FieldKind) -> Option<u32> {
         FieldKind::Text { max } | FieldKind::LongText { max } => Some(*max),
         FieldKind::Email => Some(EMAIL_BOUND),
         FieldKind::Url => Some(URL_BOUND),
+        FieldKind::Person => Some(PERSON_ID_CHARS),
         FieldKind::Choice { options } => Some(options.iter().map(|o| u32::try_from(o.chars().count()).unwrap_or(u32::MAX)).max().unwrap_or(0)),
         _ => None,
     }
@@ -482,11 +499,13 @@ fn text_bound(kind: &FieldKind) -> Option<u32> {
 pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
     use FieldKind as K;
     match (from, to) {
-        (K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Choice { .. }, K::Text { max } | K::LongText { max }) => {
+        (K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Choice { .. } | K::Person, K::Text { max } | K::LongText { max }) => {
             let long_into_line = matches!(from, K::LongText { .. }) && matches!(to, K::Text { .. });
             !long_into_line && text_bound(from).is_some_and(|b| b <= *max)
         }
-        (K::Email, K::Email) | (K::Url, K::Url) | (K::Bool, K::Bool) | (K::Date, K::Date) | (K::DateTime, K::DateTime) => true,
+        (K::Email, K::Email) | (K::Url, K::Url) | (K::Person, K::Person) | (K::Bool, K::Bool) | (K::Date, K::Date) | (K::DateTime, K::DateTime) => {
+            true
+        }
         (K::Number { min: a, max: b, whole: w }, K::Number { min: c, max: d, whole: v }) => (!*v || *w) && lower_ok(*a, *c) && upper_ok(*b, *d),
         (K::Choice { options: a }, K::Choice { options: b }) => a.iter().all(|o| b.contains(o)),
         (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
@@ -500,7 +519,8 @@ pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
 /// one, text or a row id into a reference, a list into a list of something checkable.
 pub fn checkable(from: &FieldKind, to: &FieldKind) -> bool {
     use FieldKind as K;
-    let texty = |k: &FieldKind| matches!(k, K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Date | K::DateTime | K::Choice { .. });
+    let texty =
+        |k: &FieldKind| matches!(k, K::Text { .. } | K::LongText { .. } | K::Email | K::Url | K::Date | K::DateTime | K::Choice { .. } | K::Person);
     match (from, to) {
         (K::Number { .. }, K::Number { .. }) | (K::Bool, K::Bool) => true,
         (K::List { of: a }, K::List { of: b }) => checkable(a, b),
@@ -574,6 +594,7 @@ pub fn literal_ok(kind: &FieldKind, value: &Literal) -> Result<(), String> {
             }
         }
         (K::Ref { .. } | K::List { .. }, _) => Err("a row or a list can't be written as a literal".to_owned()),
+        (K::Person, _) => Err("a person can't be written as a literal: their id comes from signing in".to_owned()),
         _ => Err(format!("the value isn't the kind of value {} takes", kind_word(kind))),
     }
 }
@@ -592,6 +613,7 @@ pub fn kind_word(kind: &FieldKind) -> &'static str {
         FieldKind::Choice { .. } => "a choice",
         FieldKind::Ref { .. } => "a reference",
         FieldKind::List { .. } => "a list",
+        FieldKind::Person => "a person",
     }
 }
 
@@ -609,7 +631,9 @@ enum Class {
 
 fn class_of(kind: &FieldKind) -> Class {
     match kind {
-        FieldKind::Text { .. } | FieldKind::LongText { .. } | FieldKind::Email | FieldKind::Url | FieldKind::Choice { .. } => Class::Str,
+        FieldKind::Text { .. } | FieldKind::LongText { .. } | FieldKind::Email | FieldKind::Url | FieldKind::Choice { .. } | FieldKind::Person => {
+            Class::Str
+        }
         FieldKind::Number { .. } => Class::Num,
         FieldKind::Bool => Class::Bool,
         FieldKind::Date => Class::Date,
@@ -687,9 +711,23 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
     })
 }
 
-/// The values a flow's request carries, as fields: a request's or a message's own, and for a form trigger the fields the
-/// controls of the forms that name the flow make ([`form_fields`]). Empty for a schedule.
+/// The values a flow's trigger gives its nodes: what the request carries ([`request_fields`]) and, when the flow's `access`
+/// isn't `anyone`, who is asking: `person.id` (a person), `person.name` (text, not required) and `person.roles` (a list of
+/// text), which `serve` fills from the session and never from the request (`docs/design.md` §20.1).
 pub fn trigger_fields(site: &Site, flow: &Flow) -> Result<Vec<Field>, String> {
+    let mut fields = request_fields(site, flow)?;
+    if !flow.access.is_anyone() {
+        fields.push(Field::new("person.id", FieldKind::Person).required());
+        fields.push(Field::new("person.name", FieldKind::Text { max: PERSON_NAME_CHARS }));
+        fields.push(Field::new("person.roles", FieldKind::List { of: Box::new(FieldKind::Text { max: MAX_BACKEND_NAME as u32 }) }).required());
+    }
+    Ok(fields)
+}
+
+/// The values a flow's request carries, as fields: a request's or a message's own, and for a form trigger the fields the
+/// controls of the forms that name the flow make ([`form_fields`]). Empty for a schedule. Not who is asking: that is
+/// [`trigger_fields`]'s, and no request carries it.
+pub fn request_fields(site: &Site, flow: &Flow) -> Result<Vec<Field>, String> {
     match &flow.trigger {
         Trigger::Request { fields, .. } | Trigger::Message { fields, .. } => Ok(fields.clone()),
         Trigger::Schedule { .. } => Ok(Vec::new()),
@@ -939,6 +977,7 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
     if backend.collections.len() > MAX_COLLECTIONS {
         return fail("collections", format!("a site has at most {MAX_COLLECTIONS} collections, not {}", backend.collections.len()));
     }
+    auth_ok(site)?;
     if backend.flows.len() > MAX_FLOWS {
         return fail("flows", format!("a site has at most {MAX_FLOWS} flows, not {}", backend.flows.len()));
     }
@@ -1310,7 +1349,12 @@ pub fn unknown_kind(site: &serde_json::Value, version: u64) -> Option<String> {
         match v {
             serde_json::Value::Object(map) => {
                 for (key, child) in map {
+                    // A provider has an id, a kind and a label; a node has an id and a kind; a field has a name and a kind.
+                    let provider = key == "kind" && map.contains_key("label");
                     let known = match key.as_str() {
+                        "kind" if provider => {
+                            child.get("type").and_then(serde_json::Value::as_str).map(|w| (w, "provider kind", PROVIDER_KINDS.as_slice()))
+                        }
                         "kind" => child.get("type").and_then(serde_json::Value::as_str).map(|w| (w, "node kind", NODE_KINDS.as_slice())),
                         "trigger" => child.get("type").and_then(serde_json::Value::as_str).map(|w| (w, "trigger kind", TRIGGER_KINDS.as_slice())),
                         _ => None,
@@ -1318,10 +1362,25 @@ pub fn unknown_kind(site: &serde_json::Value, version: u64) -> Option<String> {
                     if let Some((word, what, list)) = known {
                         // A `kind` is a field kind when it sits in a field or a literal value; the node kinds are in a node.
                         let in_node = map.contains_key("id") && map.contains_key("kind") && !map.contains_key("name");
-                        let list = if key == "kind" && !in_node { FIELD_KINDS.as_slice() } else { list };
-                        let what = if key == "kind" && !in_node { "field kind" } else { what };
+                        let list = if provider {
+                            list
+                        } else if key == "kind" && !in_node {
+                            FIELD_KINDS.as_slice()
+                        } else {
+                            list
+                        };
+                        let what = if provider {
+                            what
+                        } else if key == "kind" && !in_node {
+                            "field kind"
+                        } else {
+                            what
+                        };
                         if !list.contains(&word) {
                             return Some(said(what, word));
+                        }
+                        if provider && word != "oidc" && child.as_object().is_some_and(|o| o.len() > 1) {
+                            return Some(format!("the provider kind {word:?} takes no issuer or other setting: only an oidc provider has an issuer"));
                         }
                     }
                     todo.push(child);

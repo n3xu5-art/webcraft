@@ -2,7 +2,7 @@
 //! name that isn't there is said so, and judged after it, by `webcraft_model::backend_ok`, so no command can leave a backend
 //! a file would refuse (a node wired to a kind it can't fill, a loop that isn't a `forEach`, a collection a node still uses).
 
-use webcraft_model::{BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, Site, ValueSource, inputs_of};
+use webcraft_model::{Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, Site, ValueSource, inputs_of};
 
 use crate::command::{After, Command};
 use crate::{Document, EditError};
@@ -26,6 +26,21 @@ fn flow_mut<'a>(site: &'a mut Site, id: &str) -> Result<&'a mut Flow, EditError>
 fn node_mut<'a>(flow: &'a mut Flow, id: &str) -> Result<&'a mut webcraft_model::Node, EditError> {
     let name = flow.id.clone();
     flow.nodes.iter_mut().find(|n| n.id == id).ok_or_else(|| refused(format!("flow {name}"), format!("the flow has no node {id:?}")))
+}
+
+fn role(site: &Site, name: &str) -> Result<(), EditError> {
+    site.backend.roles.iter().any(|r| r == name).then_some(()).ok_or_else(|| refused(format!("role {name}"), format!("there is no role {name:?}")))
+}
+
+/// The first flow or page, in words, whose `access` names the role `name`.
+fn access_naming(site: &Site, name: &str) -> Option<String> {
+    let names = |a: &Access| matches!(a, Access::Role { name: n } if n == name);
+    site.backend
+        .flows
+        .iter()
+        .find(|f| names(&f.access))
+        .map(|f| format!("the flow {:?}", f.id))
+        .or_else(|| site.pages.iter().find(|p| names(&p.access)).map(|p| format!("the page {:?}", p.slug)))
 }
 
 /// Says why `command` can't be applied to what is there, or `Ok`. Changes nothing.
@@ -92,6 +107,26 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
                 _ => Ok(()),
             }
         }
+        Command::AddProvider { .. } | Command::AddRole { .. } => Ok(()),
+        Command::RemoveProvider { id } | Command::SetProvider { provider: webcraft_model::Provider { id, .. } } => site
+            .backend
+            .auth
+            .iter()
+            .any(|p| p.id == *id)
+            .then_some(())
+            .ok_or_else(|| refused(format!("provider {id}"), format!("there is no provider {id:?}"))),
+        Command::RemoveRole { name } => {
+            role(site, name)?;
+            match access_naming(site, name) {
+                Some(place) => Err(refused(format!("role {name}"), format!("{place} is for the role {name:?}; change who may ask for it first"))),
+                None => Ok(()),
+            }
+        }
+        Command::RenameRole { from, .. } => role(site, from),
+        Command::SetFlowAccess { flow: f, .. } => flow(site, f).map(|_| ()),
+        Command::SetPageAccess { index, .. } => {
+            site.pages.get(*index).map(|_| ()).ok_or_else(|| refused(format!("page {index}"), format!("there is no page at {index}")))
+        }
         Command::LiftNode { flow: f, node } => {
             let found = flow(site, f)?;
             let lifted = found.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
@@ -134,6 +169,14 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetNodeKind { .. }
             | Command::InsertNode { .. }
             | Command::LiftNode { .. }
+            | Command::AddProvider { .. }
+            | Command::RemoveProvider { .. }
+            | Command::SetProvider { .. }
+            | Command::AddRole { .. }
+            | Command::RemoveRole { .. }
+            | Command::RenameRole { .. }
+            | Command::SetFlowAccess { .. }
+            | Command::SetPageAccess { .. }
     )
 }
 
@@ -298,6 +341,35 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                     node_mut(flow, &from)?.next.insert(port, id);
                 }
                 None => flow.start = Some(id),
+            }
+        }
+        Command::AddProvider { provider } => site.backend.auth.push(provider),
+        Command::RemoveProvider { id } => site.backend.auth.retain(|p| p.id != id),
+        Command::SetProvider { provider } => {
+            if let Some(slot) = site.backend.auth.iter_mut().find(|p| p.id == provider.id) {
+                *slot = provider;
+            }
+        }
+        Command::AddRole { name } => site.backend.roles.push(name),
+        Command::RemoveRole { name } => site.backend.roles.retain(|r| *r != name),
+        Command::RenameRole { from, to } => {
+            for r in site.backend.roles.iter_mut().filter(|r| **r == from) {
+                r.clone_from(&to);
+            }
+            let rename = |access: &mut Access| {
+                if let Access::Role { name } = access
+                    && *name == from
+                {
+                    name.clone_from(&to);
+                }
+            };
+            site.backend.flows.iter_mut().for_each(|f| rename(&mut f.access));
+            site.pages.iter_mut().for_each(|p| rename(&mut p.access));
+        }
+        Command::SetFlowAccess { flow: f, access } => flow_mut(site, &f)?.access = access,
+        Command::SetPageAccess { index, access } => {
+            if let Some(page) = site.pages.get_mut(index) {
+                page.access = access;
             }
         }
         Command::LiftNode { flow: f, node } => {

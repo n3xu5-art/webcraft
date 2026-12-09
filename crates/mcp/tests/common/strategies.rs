@@ -183,6 +183,7 @@ fn page() -> impl Strategy<Value = Page> {
         title,
         body,
         code,
+        access: Default::default(),
     })
 }
 

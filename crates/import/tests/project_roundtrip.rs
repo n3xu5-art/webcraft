@@ -261,6 +261,7 @@ fn textarea_site() -> Site {
             title: "Contact".into(),
             body: vec![Element::new(Tag::Main, "Content").with_children(vec![form])],
             code: None,
+            access: Default::default(),
         }],
         breakpoints: vec![],
         tokens: vec![],

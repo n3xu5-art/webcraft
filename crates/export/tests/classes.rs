@@ -10,7 +10,13 @@ fn sized(name: &str, height: f64) -> Element {
 }
 
 fn files(body: Vec<Element>) -> (String, String) {
-    let page = Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content").with_children(body)], code: None };
+    let page = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![Element::new(Tag::Main, "Content").with_children(body)],
+        code: None,
+        access: Default::default(),
+    };
     let site = Site {
         fonts: Vec::new(),
         handover: false,

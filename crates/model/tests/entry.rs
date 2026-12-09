@@ -13,7 +13,7 @@ fn site(body: Vec<Element>) -> Site {
         host: None,
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
         breakpoints: vec![],
         tokens: vec![],
         theme: Theme::default(),

@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Rect, ReviewMark,
-    Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Provider,
+    Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -370,6 +370,43 @@ pub enum Command {
     LiftNode {
         flow: String,
         node: String,
+    },
+    /// Adds a way to sign in (WC-24a, `docs/design.md` §20.1) to the end of the site's providers. Refused for a used id, a label
+    /// that isn't plain text of 1 to 80 characters, an `oidc` issuer that isn't an `https://` address, or a ninth provider.
+    AddProvider {
+        provider: Provider,
+    },
+    /// Removes a provider, refused while it is the last and a page or flow still needs sign-in.
+    RemoveProvider {
+        id: String,
+    },
+    /// Replaces a provider (found by the id the new one has) with this one: its kind and its label. The id stays.
+    SetProvider {
+        provider: Provider,
+    },
+    /// Adds a role to the site's roles, for an `access` to name.
+    AddRole {
+        name: String,
+    },
+    /// Removes a role, refused while an `access` of a page or a flow names it.
+    RemoveRole {
+        name: String,
+    },
+    /// Renames a role, and every `access` that named it, in one step.
+    RenameRole {
+        from: String,
+        to: String,
+    },
+    /// Sets who may ask for a flow: `anyone`, `signedIn` or a `role`. Refused for a role the site doesn't have, with no provider
+    /// to sign in with, and for a flow a schedule or a message starts.
+    SetFlowAccess {
+        flow: String,
+        access: Access,
+    },
+    /// Sets who may see the page at `index`, as [`Command::SetFlowAccess`] does for a flow.
+    SetPageAccess {
+        index: usize,
+        access: Access,
     },
 }
 

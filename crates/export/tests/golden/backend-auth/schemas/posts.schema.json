@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "author": {
+      "description": "A person's opaque id, never their email or name.",
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "id": {
+      "description": "Made by the server.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "author"
+  ],
+  "title": "posts",
+  "type": "object"
+}
