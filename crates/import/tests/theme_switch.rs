@@ -51,9 +51,10 @@ fn an_exported_site_with_a_switch_dark_colours_and_a_video_leaves_no_stylesheet_
     assert!(css.contains(":root:not([data-mode-js]) [data-mode-switch]"), "{css}");
     assert!(css.contains(":where(iframe)"), "{css}");
     let pages: Vec<_> = out.into_iter().filter(|f| f.path.ends_with(".html")).map(|f| (f.path, f.contents)).collect();
-    let (_back, report) = import(&pages, &css);
+    let (back, report) = import(&pages, &css);
     // The switch's labels and `data-mode-switch` attribute stay reported: the importer does not read a
     // switch back as one yet. The stylesheet itself contributes nothing.
     let sheet: Vec<_> = report.items.iter().filter(|item| item.page.is_empty()).map(|item| item.what.clone()).collect();
     assert!(sheet.is_empty(), "WebCraft's own rules are not the designer's: {sheet:?}");
+    assert_eq!(back.style_island, None, "a site WebCraft exported grows no stylesheet island");
 }
