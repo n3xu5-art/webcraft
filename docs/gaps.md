@@ -5470,8 +5470,8 @@ recovers (not one per try).
 - **A peer is needed for each service this one sends to,** not for every other service: a pure receiver (`mail`) needs none. A peer that nothing here
   sends to is allowed and shows in the status. `--peer` with no `--service`, a peer that isn't a service of the site, one that names this service, and
   one given twice are refused at start. An address can't hold a name, password, query or fragment, and the refusal never repeats it. Under the
-  onion profile only loopback `http://` and `.onion` peers are allowed (https to a clearnet name is refused), as §22.1 says; plain `http://….onion`
-  is refused outside that profile. A `.onion` peer needs a SOCKS proxy that this ureq build doesn't have: sending to one is not exercised here.
+  onion profile only loopback `http://` peers are allowed. An `.onion` peer is refused at start for now (C's review, 2026-12-10): reaching
+  one needs Tor's SOCKS proxy, which this ureq build doesn't have, and accepting it would let every message to it fail for 7 days and die.
 - **The key** is base64 (standard or URL-safe, padded or not) and must decode to at least 32 bytes.
 - **The signature header** is exactly `v1=` and the hex of the MAC (upper or lower case read); the MAC covers the timestamp header's text as
   received, then `.`, then the body bytes. The timestamp is decimal digits only.

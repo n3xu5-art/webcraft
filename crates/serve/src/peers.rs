@@ -214,6 +214,13 @@ fn event_url(service: &str, text: &str, onion_profile: bool) -> Result<String, S
         None => return Err(wrong("has no host")),
     };
     let onion = matches!(url.host(), Some(Host::Domain(d)) if d.to_ascii_lowercase().ends_with(".onion"));
+    // Reaching an .onion address needs Tor's SOCKS proxy, and the HTTP client here has none: accepting one would let every message to
+    // it fail for seven days and then die. Refused until that exists; services under the onion profile run on one machine meanwhile.
+    if onion {
+        return Err(wrong(
+            "is an .onion address, which needs Tor's SOCKS proxy, and webcraft-cli serve can't use one yet: run these services on one machine",
+        ));
+    }
     let allowed = match url.scheme() {
         "https" => !onion_profile || onion,
         "http" => loopback || (onion_profile && onion),
@@ -221,7 +228,7 @@ fn event_url(service: &str, text: &str, onion_profile: bool) -> Result<String, S
     };
     if !allowed {
         return Err(wrong(if onion_profile {
-            "must be http:// on this machine, or a .onion address: the onion profile allows services only on one machine or over onion addresses"
+            "must be http:// on this machine: the onion profile allows services only on one machine for now (between machines they will go over onion addresses)"
         } else {
             "must be https://, or http:// on this machine (loopback)"
         }));
@@ -611,7 +618,9 @@ mod tests {
         assert!(ok("http://localhost:9000", false).is_ok());
         assert!(ok("http://orders.example.org", false).is_err());
         assert!(ok("http://abcdefgh.onion", false).is_err());
-        assert!(ok("http://abcdefgh.onion", true).is_ok());
+        // An .onion peer is refused in either case until serve can reach one through Tor's SOCKS proxy.
+        assert!(ok("http://abcdefgh.onion", true).unwrap_err().to_string().contains("SOCKS"));
+        assert!(ok("https://abcdefgh.onion", true).is_err());
         assert!(ok("https://orders.example.org", true).is_err());
         assert!(ok("http://127.0.0.1:9000", true).is_ok());
         assert!(ok("ftp://127.0.0.1", false).is_err());

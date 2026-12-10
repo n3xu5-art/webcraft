@@ -109,7 +109,7 @@ its own, possibly on another machine: its request triggers, its message triggers
 its outbox and its dispatcher. Pages and files are served only by the front service, and a site with sign-in providers can only run its
 front service apart (the people live there). `--peer <service-id>=<address>`, repeated, says where each other service is, and every
 service this one sends a message to needs one (start is refused naming it, "mail has no --peer"). An address is `https://…`, or
-`http://` on this machine (loopback), or `http://….onion` under the onion profile (which allows nothing else); any other is refused, and
+`http://` on this machine (loopback; the only kind the onion profile allows, since an `.onion` peer needs Tor's SOCKS proxy, which serve can't use yet); any other is refused, and
 a refusal never repeats the address. `WEBCRAFT_CLUSTER_KEY` must be set in the environment of every `--service` process, the same in
 all of them: at least 32 random bytes in base64 (`openssl rand -base64 32`). It is read from the environment only, is never printed or
 logged, and a start without it, or with a short one, is refused. Without `--service`, `serve` runs every service in the one process, as
