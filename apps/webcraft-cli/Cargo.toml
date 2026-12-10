@@ -30,7 +30,7 @@ sqlx = { workspace = true }
 tokio = { workspace = true }
 # The end-to-end test of `mcp` stands up a window's side: the control server, and the editor's own `App::control`.
 craft-control = { workspace = true }
-webcraft-ui = { workspace = true }
+webcraft-ui = { workspace = true, features = ["publish"] }
 
 [lints]
 workspace = true
