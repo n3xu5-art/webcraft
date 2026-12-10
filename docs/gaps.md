@@ -5305,6 +5305,64 @@ and node views show it like other nodes. The full editor is WC-26e.
   newest version read is 2. `file_version(site)` in `crates/model/src/file.rs` is the one place that decides, so another feature (the open
   stylesheet-island PR) can add its condition there. An older build refuses a split site as `TooNew` instead of flattening it.
 
+### WC-26b: messages between services, in one process · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+
+`docs/design.md` §22.1 (the outbox, the inbox, delivery) and §22.2 (WC-26b); builds on WC-26a and `crates/serve`. Removes WC-26a's
+refusal to start a site with a `Send`. Services on separate machines are WC-26c: this slice runs them all in one `serve`.
+**1. One database per service.** With services, the data folder holds `services/<id>/site.db` for each service, made from that
+service's own migration (WC-26a's per-service export, in memory). The site-wide database isn't made. Without services, nothing
+changes: `site.db` as today. A flow's transaction is its own service's database. The people and session tables (sign-in) live in the
+`front` service's database (or the page-serving service's), the one that answers sign-in.
+**2. The outbox.**
+- A `Send` node writes one row into its service's `_webcraft_outbox_events`, in the flow's own transaction:
+  - `id` is 128 random bits, base64url;
+  - `message`, and `data` (the wired fields as JSON);
+  - `created`, `attempts`, `next_try`, `dead_reason`.
+- A flow that fails sends nothing.
+- When the transaction commits, the dispatcher is woken through an in-memory channel. A poll every 5 s catches anything missed, and
+  anything left from before a restart.
+- At most 10,000 rows waiting per service. Past that, a `Send` fails the flow with "the outbox of service X is full". It never drops.
+**3. The dispatcher** (one task per sending service). For each row whose `next_try` has come, oldest first:
+- **Find the receiving flow** by message name, in its service. With none (the site changed), mark the row dead: "no flow takes it".
+- **Judge `data` against the trigger's fields** with the same `literal_ok` reading a request gets. A row that fails is dead, with the
+  field named. It is never retried, because it can't get better.
+- **Run the flow** in the receiving service's database, in one transaction that also inserts `id` into its `_webcraft_inbox`
+  (`INSERT … ON CONFLICT DO NOTHING`). When the id was already there, roll back: the message ran before, so it is marked delivered.
+- **On success,** delete the outbox row. If that delete fails after the receiving side committed, the next try finds the id in the
+  inbox and only deletes. That is the exactly-once effect.
+- **On a node fault or a busy database,** `attempts`+1 and `next_try` = now + 1 s × 2^attempts, capped at 5 minutes. After 7 days
+  from `created` the row is dead, with the last fault in a few words.
+- **Messages are not ordered** across tries. The docs say so.
+
+A flow run by a message has no person (`access` is `anyone`, WC-24a). Its `Respond` is ignored, and its `Notify` writes after its
+commit, as now. A message sent by a message-run flow goes through the same outbox.
+**4. Bounds:** at most 16 flows run from messages at once per service. A message chain loops only as fast as the dispatcher, because
+every hop is a row and a new try. A row's `data` is capped at 64 KiB, the same as a request body.
+**5. Status** (WC-22d) gains `services`, one entry per service (and one, `site`, without services):
+- the outbox's `waiting`, `oldest_age_s` and `dead`;
+- the inbox's `count`.
+
+Update `docs/status.md` and the schema. **Dead rows** stay in the table for the operator. `webcraft-cli people` isn't the place for
+them: add `webcraft-cli messages <site> --data <dir> list | retry <id> | drop <id>`, which works on the data folder like `people`.
+`list` shows id, service, message, attempts and the reason. It never shows `data`, which may hold what a visitor sent.
+**6. Logs:** one line per dead row, with the service, the message name and the reason, never `data`. No line per delivery.
+**Not:** HTTP between services, `--service`, `--peer`, signing (all WC-26c), containers (WC-26d), the editor (WC-26e).
+**Tests** (`crates/serve/tests/messages.rs`, the shop example from WC-26a). A test clock seam and a fault seam are allowed, hidden as
+other seams are.
+- a form post on `web` leads to a stored row in `orders` and a notify file from `mail`;
+- each service's data is in its own database;
+- a flow that fails after a `Send` sends nothing;
+- a delivery that crashes after the receiver commits but before the outbox delete runs the flow once;
+- the same id delivered twice runs once;
+- bad `data` is dead at once;
+- a faulting receiver is retried with backoff, then dead after 7 days on the test clock;
+- a full outbox fails the flow;
+- the status fields, and the `messages` command's list, retry and drop;
+- no `data` in the log or the list;
+- a site without services is unchanged (the existing serve tests pass untouched).
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
