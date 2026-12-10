@@ -5492,7 +5492,7 @@ recovers (not one per try).
 - **Status:** `peers` and `refused` are required properties of every service entry (no version bump: it only adds); a process that runs every service
   has `peers` empty and `refused` zero. A service run apart reports only itself.
 
-### WC-26e: services in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-10)
+### WC-26e: services in the editor · Sonnet (reviewed by the strongest model) · **done** (brief C, 2026-12-10; review by the strongest model waits)
 
 `docs/design.md` §19 (the Backend area and its views) and §22.1; builds on WC-26a's commands (`AddService`, `RemoveService`,
 `RenameService`, `MoveToService`, `SetFront`). Uses no new command. A site without services looks and works exactly as it does now.

@@ -146,7 +146,11 @@ pub(crate) fn describe(site: &Site, flow: &Flow, node: &Node, dark: bool) -> Des
         };
         slots.push(SlotInfo { input: socket.name.clone(), fill, name: format!("{} {}", socket.name, words) });
     }
-    let what = summary(&node.kind);
+    // A `Send` says where its message goes when the site has services (WC-26e).
+    let what = match &node.kind {
+        NodeKind::Send { message } => crate::services::send_words(site, message),
+        kind => summary(kind),
+    };
     let name = if slots.is_empty() {
         what.clone()
     } else {
