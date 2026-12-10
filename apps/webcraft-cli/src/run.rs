@@ -97,6 +97,8 @@ pub fn serve(
     public_url: Option<String>,
     owners: &[String],
     onion: bool,
+    service: Option<String>,
+    peers: &[String],
 ) -> Outcome {
     let text = read_limited(site_file)?;
     let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
@@ -115,6 +117,8 @@ pub fn serve(
     options.status_public = status_public;
     options.public_url = public_url;
     options.onion = onion;
+    options.service = service;
+    options.peers = peers.iter().map(|p| webcraft_serve::parse_peer(p)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)
 }

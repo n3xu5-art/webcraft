@@ -394,7 +394,10 @@ async fn status_has_an_entry_for_each_service() {
     let names: Vec<&String> = status["services"].as_object().expect("services").keys().collect();
     assert_eq!(names, ["mail", "orders", "web"]);
     for id in ["web", "orders", "mail"] {
-        assert_eq!(status["services"][id], json!({"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}}));
+        assert_eq!(
+            status["services"][id],
+            json!({"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}, "peers": {}, "refused": {"signature": 0, "timestamp": 0, "format": 0, "unknown": 0}})
+        );
     }
     s.order(ORDER).await;
     until("mail has told someone", || async { !notified(&s.data).is_empty() }).await;

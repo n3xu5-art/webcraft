@@ -148,7 +148,7 @@ impl Status {
         let now = (st.clock)();
         let mut rows = BTreeMap::new();
         let mut messages = BTreeMap::new();
-        for id in crate::store::service_ids(&st.site.backend) {
+        for id in st.local_ids() {
             let stats = match st.db_of(&id) {
                 Some(db) => {
                     rows.extend(db.count_rows().await.ok()?);
@@ -191,9 +191,26 @@ impl Status {
         let services: Map<String, Value> = messages
             .iter()
             .map(|(id, m)| {
+                // What a service run apart (WC-26c) has with its peers and refused from them; nothing of either in a process that runs
+                // every service.
+                let mut peers = Map::new();
+                let mut refused = [0u64; 4];
+                if let Some(cluster) = &st.cluster {
+                    refused = cluster.refused().counts();
+                    for (peer, state) in &cluster.peers {
+                        let s = cluster.stats(state);
+                        let at = s.last_delivered.and_then(|t| DateTime::from_timestamp(t, 0)).map(seconds);
+                        peers.insert(
+                            peer.clone(),
+                            json!({ "last_delivered": at, "failures": s.failures, "last_failure_reason": s.last_failure_reason }),
+                        );
+                    }
+                }
                 let entry = json!({
                     "outbox": { "waiting": m.waiting, "oldest_age_s": m.oldest_age_s, "dead": m.dead },
                     "inbox": { "count": m.inbox },
+                    "peers": peers,
+                    "refused": { "signature": refused[0], "timestamp": refused[1], "format": refused[2], "unknown": refused[3] },
                 });
                 (id.clone(), entry)
             })

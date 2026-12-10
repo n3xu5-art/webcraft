@@ -66,7 +66,7 @@
       "description": "One entry for each service of the site (WC-26b), by the service's id; a site that lists no services has one, `site`. Messages between services wait in the sending service's outbox and are marked in the receiving service's inbox. Counts and ages only: never a message's data.",
       "additionalProperties": {
         "type": "object",
-        "required": ["outbox", "inbox"],
+        "required": ["outbox", "inbox", "peers", "refused"],
         "additionalProperties": false,
         "properties": {
           "outbox": {
@@ -85,6 +85,32 @@
             "additionalProperties": false,
             "properties": {
               "count": { "type": "integer", "minimum": 0, "description": "Messages this service has taken: the ids kept so that one message runs once (dropped after 14 days)." }
+            }
+          },
+          "peers": {
+            "type": "object",
+            "description": "WC-26c, a service run apart (`serve --service`): one entry for each `--peer`, by the peer's service id. Empty when every service runs in the one process.",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["last_delivered", "failures", "last_failure_reason"],
+              "additionalProperties": false,
+              "properties": {
+                "last_delivered": { "type": ["string", "null"], "format": "date-time", "description": "When a message was last delivered to this peer, or null when none has been since the start." },
+                "failures": { "type": "integer", "minimum": 0, "description": "Tries to deliver to this peer that failed, since the start." },
+                "last_failure_reason": { "type": ["string", "null"], "description": "A few words about the last failed try (the peer's service id and a status number, or that it didn't answer); never a message or its data. Null when none has failed." }
+              }
+            }
+          },
+          "refused": {
+            "type": "object",
+            "description": "WC-26c: events this service refused to run since the start, by kind. All 0 when every service runs in the one process.",
+            "required": ["signature", "timestamp", "format", "unknown"],
+            "additionalProperties": false,
+            "properties": {
+              "signature": { "type": "integer", "minimum": 0, "description": "A signature that didn't verify, or none." },
+              "timestamp": { "type": "integer", "minimum": 0, "description": "A timestamp more than 300 seconds from now, or missing or not a number." },
+              "format": { "type": "integer", "minimum": 0, "description": "Too big, the wrong content type, or not a CloudEvent 1.0 of a webcraft message with data that fits." },
+              "unknown": { "type": "integer", "minimum": 0, "description": "A message this service doesn't take." }
             }
           }
         }

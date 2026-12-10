@@ -5396,7 +5396,7 @@ other seams are.
 - **WC-26a's refusal test** in `tests/services.rs` (the shop is refused) is replaced by one saying the shop now starts, since the refusal is
   what this slice removes. Every other serve test is unchanged.
 
-### WC-26c: services apart, over CloudEvents · Sonnet (the signing and the receiving reviewed line by line by the strongest model) · brief (C, 2026-12-10)
+### WC-26c: services apart, over CloudEvents · Sonnet (the signing and the receiving reviewed line by line by the strongest model) · **done** (brief C, 2026-12-10; the line-by-line review of `crates/serve/src/peers.rs` by the strongest model waits)
 
 `docs/design.md` §22.1 (the wire, running); builds on WC-26b. Each service can run in its own `serve`, on its own machine. The
 in-process delivery of WC-26b stays for services in the same process.
@@ -5459,6 +5459,38 @@ recovers (not one per try).
 - HMAC: a unit test against a fixed known vector.
 
 **Done when:** `just check` passes.
+
+**As built (choices where the brief left room):**
+- **Code:** `crates/serve/src/peers.rs` (key, peers, signing, sending, receiving, the HMAC unit tests), `messages::run_message` (the one place a
+  message's flow is run, for both an in-process message and an incoming event), `--service` and `--peer` in `lib.rs`, `app.rs`, `status.rs` and
+  `apps/webcraft-cli`. Tests: `crates/serve/tests/peers.rs`. `hmac` 0.12 is a workspace dependency (comment in the root `Cargo.toml`) and a direct one of
+  `webcraft-serve`; the lockfile already had it.
+- **`--service` on a site with sign-in providers** runs only the front service (people and sessions are in its database): any other is refused at
+  start naming the front. A site with no services has one, `site`.
+- **A peer is needed for each service this one sends to,** not for every other service: a pure receiver (`mail`) needs none. A peer that nothing here
+  sends to is allowed and shows in the status. `--peer` with no `--service`, a peer that isn't a service of the site, one that names this service, and
+  one given twice are refused at start. An address can't hold a name, password, query or fragment, and the refusal never repeats it. Under the
+  onion profile only loopback `http://` and `.onion` peers are allowed (https to a clearnet name is refused), as §22.1 says; plain `http://….onion`
+  is refused outside that profile. A `.onion` peer needs a SOCKS proxy that this ureq build doesn't have: sending to one is not exercised here.
+- **The key** is base64 (standard or URL-safe, padded or not) and must decode to at least 32 bytes.
+- **The signature header** is exactly `v1=` and the hex of the MAC (upper or lower case read); the MAC covers the timestamp header's text as
+  received, then `.`, then the body bytes. The timestamp is decimal digits only.
+- **Receiving's answers beyond the brief's list:** 413 for a body over 64 KiB (from its declared length, or when more than that arrives), 415 for a
+  content type that isn't `application/cloudevents+json` (parameters like `charset` are ignored), 405 (`Allow: POST`) for another method, 408 for a
+  body that never finishes, and 429 (`Retry-After`) for an address whose bad signatures or timestamps have used up its rate-limit bucket. Valid events
+  are never counted against it. These come before the signature, so they are not a signature oracle.
+- **What a CloudEvent needs:** `specversion` `1.0`; `id`, `source` and `type` as text of 1 to 256 characters with no control character; `time`, if
+  there, an RFC 3339 time; `datacontenttype`, if there, `application/json`; no `data_base64`; `data` a JSON object, or absent (as `{}`). Other
+  (extension) attributes are ignored. `source` is not matched to a service, since any holder of the key may send.
+- **Refusal counts** (`refused`) are on the service entry: the 413, 415 and every 400 are `format`; a 401 is `signature` or `timestamp` by what failed
+  (a missing or unreadable timestamp is `timestamp`, a missing signature `signature`) though the answer is the same; a 404 is `unknown`. The 429 is
+  counted as the 401 it replaces. Refusals are not logged (the count is the signal), so a flood can't fill a log.
+- **A 503 from the receiver** is logged once on the receiving side ("an event couldn't be run") with the same few words the dead reasons use.
+- **Sending:** the event is built from the row's `data` as stored (an object), one at a time per row, side by side as in a round; an event over 64 KiB
+  once wrapped is dead at once ("the event is over 64 KiB"). A peer that answers 409 without `{"seen": true}`, 408, 429, a 3xx, a 5xx, or nothing is
+  tried again. `failures` counts each failed try, dead or not, and `last_failure_reason` is kept after the peer recovers.
+- **Status:** `peers` and `refused` are required properties of every service entry (no version bump: it only adds); a process that runs every service
+  has `peers` empty and `refused` zero. A service run apart reports only itself.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
