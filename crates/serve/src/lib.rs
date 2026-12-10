@@ -11,6 +11,11 @@
 //! flood from one address, a flow that loops: each is refused or bounded, and none panics. **Logs** carry no request value and no
 //! address.
 //!
+//! A site with services (WC-26a) runs them all in this one process, each with its own database (`services/<id>/site.db`), and its
+//! services talk by messages (WC-26b, `messages`): a `Send` writes an outbox row in the sending flow's transaction, and a dispatcher
+//! runs the flow that takes it in a transaction that also records the message's id in the receiving service's inbox. A message's data is
+//! never logged, listed or put in the status.
+//!
 //! With `--onion` (WC-25b, `docs/design.md` §21.1) it is a Tor onion service: loopback only, each connection begins with Tor's PROXY
 //! protocol line (`proxy`), requests are limited per circuit and no address is kept, and the pages carry the onion headers.
 //!
@@ -28,6 +33,7 @@ mod canary;
 mod files;
 mod flow;
 mod local;
+mod messages;
 mod oidc;
 mod people;
 mod proxy;
@@ -49,6 +55,8 @@ use webcraft_model::Site;
 
 pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
 pub use canary::{Clock, KEY_FILE, MAX_FILE, RECHECK_SECONDS, system_clock};
+#[doc(hidden)]
+pub use messages::Seams as MessageSeams;
 pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
 pub use status::STATUS_PATH;
@@ -173,6 +181,9 @@ pub struct Options {
     /// way. Empty in the command line.
     #[doc(hidden)]
     pub provider_rewrite: Vec<(String, String)>,
+    /// For tests: how often the dispatchers look, and two faults to cause (`messages::Seams`). Inert in the command line.
+    #[doc(hidden)]
+    pub message_seams: MessageSeams,
 }
 
 impl Options {
@@ -193,6 +204,7 @@ impl Options {
             clock: system_clock(),
             onion_header_wait: HEADER_WAIT,
             provider_rewrite: Vec::new(),
+            message_seams: MessageSeams::default(),
         }
     }
 }
@@ -208,6 +220,8 @@ pub struct Running {
     sweeper: Option<tokio::task::JoinHandle<()>>,
     /// Looks at the signed canary's files once a minute, so a stale canary is logged though no one asks for it.
     canary_watch: tokio::task::JoinHandle<()>,
+    /// Hand messages between services (WC-26b).
+    dispatchers: Vec<tokio::task::JoinHandle<()>>,
 }
 
 /// The status listener, when there is one.
@@ -252,7 +266,11 @@ impl Running {
             sweeper.abort();
         }
         self.canary_watch.abort();
-        if let Some(db) = &self.state.db {
+        // A delivery that is stopped here leaves its row, and the inbox sorts out whether it ran: the next start finds out.
+        for d in &self.dispatchers {
+            d.abort();
+        }
+        for (_, db) in self.state.all_dbs() {
             db.close().await;
         }
     }
@@ -262,10 +280,6 @@ impl Running {
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
-    // Messages between services are written and exported (WC-26a) but not run until WC-26b.
-    if site.backend.flows.iter().any(|f| f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))) {
-        return Err(ServeError::new("this site sends messages between services; webcraft-cli serve runs them from WC-26b"));
-    }
     check_onion_flags(&site, &options)?;
     if let Some(addr) = options.status
         && !addr.ip().is_loopback()
@@ -291,18 +305,42 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     }
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
-    let migration = backend.iter().find(|f| f.path == webcraft_export::backend::MIGRATION).map(|f| f.contents.clone());
     let (files, warnings) = Files::new(&site, exported, &backend, options.assets.as_deref());
     for w in &warnings {
         log(w);
     }
     std::fs::create_dir_all(&options.data).map_err(|e| ServeError::new(format!("{}: {e}", options.data.display())))?;
-    let db = if signing_in || !site.backend.collections.is_empty() {
-        let sql = migration.filter(|_| !site.backend.collections.is_empty());
-        Some(Db::open(&options.data, sql.as_deref(), &site.backend.collections, signing_in).await?)
-    } else {
-        None
-    };
+    // One database for each service (WC-26b): the data folder's own `site.db` when the site lists none, as before, else
+    // `services/<id>/site.db`, made from that service's own migration. The people and sessions of sign-in live in the front service's.
+    let split = !site.backend.services.is_empty();
+    let messaging = split
+        || site.backend.flows.iter().any(|f| {
+            matches!(f.trigger, webcraft_model::Trigger::Message { .. })
+                || f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))
+        });
+    let front = store::front_service(&site.backend);
+    let service_ids = store::service_ids(&site.backend);
+    let mut dbs: std::collections::BTreeMap<String, Db> = std::collections::BTreeMap::new();
+    for id in &service_ids {
+        let collections: Vec<webcraft_model::Collection> = match site.backend.service(id) {
+            Some(service) if split => service.collections.iter().filter_map(|c| site.backend.collection(c).cloned()).collect(),
+            _ => site.backend.collections.clone(),
+        };
+        let sign_in = signing_in && *id == front;
+        if !(split || sign_in || messaging || !collections.is_empty()) {
+            continue;
+        }
+        let path = if split {
+            format!("{}/{id}/{}", store::SERVICES_DIR, webcraft_export::backend::MIGRATION)
+        } else {
+            webcraft_export::backend::MIGRATION.to_owned()
+        };
+        let migration = backend.iter().find(|f| f.path == path).map(|f| f.contents.clone()).filter(|_| !collections.is_empty());
+        let dir = store::db_dir(&site.backend, &options.data, id);
+        std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
+        dbs.insert(id.clone(), Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?);
+    }
+    let db = dbs.remove(&front);
     let outbox = Outbox::open(options.data.join("outbox"))?;
     let listener =
         tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
@@ -326,8 +364,15 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     }
     // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.
     let canary = Arc::new(canary::Canary::new(options.data.clone(), site.canary_days, options.clock.clone(), log.clone()));
-    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone(), canary.clone())?;
+    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone(), canary.clone())?;
     app.auth = auth;
+    app.others = dbs;
+    app.clock = options.clock.clone();
+    app.seams = options.message_seams.clone();
+    if messaging {
+        app.wakes = service_ids.iter().map(|id| (id.clone(), Arc::new(tokio::sync::Notify::new()))).collect();
+        app.slots = Arc::new(messages::slots(&service_ids));
+    }
     let state = Arc::new(app);
     if !addr.ip().is_loopback() {
         log("listening beyond this machine, and without TLS: put it behind something that has it");
@@ -338,6 +383,12 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         }
         None => None,
     };
+    // One dispatcher for each service that has an outbox (WC-26b): woken by the flows that send, and by a poll.
+    let dispatchers: Vec<tokio::task::JoinHandle<()>> = state
+        .wakes
+        .iter()
+        .map(|(id, wake)| tokio::spawn(messages::dispatcher(Arc::downgrade(&state), id.clone(), wake.clone(), state.seams.poll)))
+        .collect();
     let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let served_log = log.clone();
@@ -402,7 +453,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         }
         None => None,
     };
-    Ok(Running { addr, stop: Some(stop), task, status, state, sweeper, canary_watch })
+    Ok(Running { addr, stop: Some(stop), task, status, state, sweeper, canary_watch, dispatchers })
 }
 
 /// Serves `router` on `listener` until `stopped`, with each request's [`Peer`] as its connection info.

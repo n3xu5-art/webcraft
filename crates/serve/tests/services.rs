@@ -1,5 +1,5 @@
-//! WC-26a: `serve` refuses a site that sends messages between services, until WC-26b runs them (`docs/design.md` §22). A site
-//! without a `Send` starts as it did, with or without services.
+//! WC-26a/b: a site with services starts, with or without a `Send` (`docs/design.md` §22). WC-26a refused one that sends messages
+//! until WC-26b ran them; `tests/messages.rs` has the delivery.
 
 use std::path::PathBuf;
 
@@ -20,16 +20,16 @@ fn options(name: &str) -> Options {
 }
 
 #[tokio::test]
-async fn a_site_that_sends_messages_is_refused_with_a_sentence() {
+async fn a_site_that_sends_messages_now_starts_and_makes_a_database_for_each_service() {
+    // WC-26b removed the refusal: the shop runs (`tests/messages.rs` runs an order through it).
     let site: Site = from_json(SHOP).expect("the example opens");
-    let err = match start(site, options("shop")).await {
-        Ok(running) => {
-            running.stop().await;
-            panic!("the shop started")
-        }
-        Err(err) => err,
-    };
-    assert_eq!(err.to_string(), "this site sends messages between services; webcraft-cli serve runs them from WC-26b");
+    let o = options("shop");
+    let data = o.data.clone();
+    let running = start(site, o).await.expect("starts");
+    for service in ["web", "orders", "mail"] {
+        assert!(data.join("services").join(service).join("site.db").is_file(), "{service}");
+    }
+    running.stop().await;
 }
 
 #[tokio::test]

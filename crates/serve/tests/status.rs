@@ -375,3 +375,25 @@ async fn a_burst_of_status_requests_counts_the_rows_at_most_once_a_second() {
     assert_eq!(body["storage"]["rows"]["messages"], 1);
     s.running.stop().await;
 }
+
+#[tokio::test]
+async fn a_site_with_services_answers_with_an_entry_for_each_and_matches_its_schema() {
+    // WC-26b: the shop example has three services; the contact example, which lists none, has the one called `site`.
+    let shop: Site = from_json(include_str!("../../../docs/examples/wc26a/shop.webcraft")).expect("the example opens");
+    let s = launch(shop, "services", RateLimit::default()).await;
+    let body = status(&s).await.json();
+    let errors = matches_schema(&body);
+    assert!(errors.is_empty(), "{errors:?} in {body}");
+    let ids: Vec<&String> = body["services"].as_object().expect("services").keys().collect();
+    assert_eq!(ids, ["mail", "orders", "web"]);
+    s.running.stop().await;
+
+    let s = contact_server("services-none").await;
+    let body = status(&s).await.json();
+    assert_eq!(
+        body["services"],
+        json!({"site": {"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}}}),
+        "a site without services is one service, site"
+    );
+    s.running.stop().await;
+}
