@@ -5102,6 +5102,45 @@ one new command, `SetProfile`, as data, designer-only under a handover, open to 
 
 **Done when:** `just check` passes.
 
+### WC-25b: `webcraft-cli serve --onion` · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+
+`docs/design.md` §21.1 (`serve --onion`); builds on WC-25a (`Site.profile`) and WC-13c, WC-22d and WC-24b (`crates/serve`).
+**1. The flag.** `--onion` is refused unless the site's profile is `onion`, and an `onion` site is refused without `--onion`, so the
+two always go together. Under it, `--listen` must be loopback, `--status` must be loopback (`--status-public` is refused), and
+`--public-url` is refused. The site has no sign-in yet: WC-25a's `noClearnetSignIn` already refuses any provider.
+**2. The PROXY protocol v2 header.** Each connection must start with it, or it is closed with nothing sent. Parse it by hand in
+`crates/serve/src/proxy.rs`, with no new dependency:
+- the 12-byte signature, version 2, command PROXY (LOCAL is refused), and any address family;
+- the TLVs, keeping only Tor's circuit id;
+- a length over 512 bytes, a short read within 5 s, or a missing circuit id is refused.
+
+Tor writes the circuit id as an IPv6 source address (`fc00:dead:beef:4dad::<global circuit id>`) with
+`HiddenServiceExportCircuitID haproxy`. Read the id from the source address's last 32 bits, and say so in a comment linking Tor's
+`torrc` manual. Serving the site after the header is axum as now, through a listener that strips the header first (a `tower` or
+`hyper-util` serve loop with the crates already in the lockfile).
+**3. Rate limiting per circuit.** The token bucket's key is the circuit id, kept only in the in-memory bucket map and only while the
+bucket isn't full, so an idle circuit's key drops at once. No address is kept anywhere. Status's `rate.limited` count is unchanged.
+**4. Headers.** No `Server` header. The onion CSP header (WC-25a) stays. Add `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`
+and `Cross-Origin-Opener-Policy: same-origin`, and no other new headers.
+**5. `--print-torrc <dir>`** prints the lines to add to `torrc` and starts nothing: `HiddenServiceDir <dir>`,
+`HiddenServicePort 80 <listen>`, `HiddenServiceExportCircuitID haproxy`, `HiddenServicePoWDefensesEnabled 1` and
+`HiddenServiceMaxStreams 64`. Each line has a comment above it saying what it does, and the output says which Tor version proof-of-work
+needs (0.4.8).
+**6. Logs:** never a circuit id.
+**Not:** the canary and mirrors (WC-25c), local accounts (WC-25d).
+**Tests** (`crates/serve/tests/onion.rs`, real listeners; a test writes the PROXY header itself):
+- a good header passes and serves a page with the headers above;
+- no header, a v1 text header, a LOCAL command, a bad signature, an oversized length and a slow header (over 5 s, with a short test
+  timeout seam) are each closed with nothing sent;
+- two circuits have separate buckets, and one circuit's flood doesn't limit another;
+- the flag rules each refused with a sentence;
+- the `--print-torrc` output (golden);
+- no circuit id in the log;
+- the header parser's unit tests, including truncated and garbage input fuzzed for 10,000 cases with the crate's existing test RNG,
+  never panicking.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
