@@ -1928,3 +1928,68 @@ later, as nodes and profiles on this base.
   `serve --private-network` for plain http between services by name inside a network the operator keeps private.
 - **WC-26e, in the editor (done):** services in the Backend area's list, a Service choice for a flow and a collection, the `Send` block and
   node, and message wires drawn between services in the node view.
+
+## 23. The escape hatch: nodes as WebAssembly components (WC-27, designed 2026-12-10 by C)
+
+§17.3: when the node library lacks something, a node can be a WebAssembly component with declared capabilities, run sandboxed by
+`serve`, and **no code from a site file ever runs outside such a sandbox**. This is what keeps "theoretically possible to build
+anything" (§17) true without the node library growing without end, or a site file carrying code that runs with the server's rights.
+
+### 23.1 Decided
+
+- **The standard is the WebAssembly Component Model with WASI 0.2.** A component is written in any language that builds one: Rust
+  with `cargo component`, JavaScript with `jco`, Python with `componentize-py`, Go with TinyGo, and others. WebCraft doesn't compile
+  components. It runs them, and it publishes the interface they implement as a WIT file, `wit/webcraft-node.wit`, in the repository
+  and in every export that uses one, so a component can be built without WebCraft's source.
+- **The interface** (`package webcraft:node@0.1.0`, world `node`):
+  - **Values** are a variant that mirrors §18's field kinds: text, number, yes-no, date, a reference, a list.
+  - **The component exports** `run: func(inputs: list<tuple<string, value>>) -> result<list<tuple<string, value>>, string>`. It takes
+    the inputs wired to the node and gives back its outputs, or a reason in a few words. A component keeps no state between runs.
+  - **It may import only** the host interfaces a grant opens (below), plus `wasi:clocks` and `wasi:random`. Any other import makes the
+    component refused when the site is loaded. The imports are read with craft-libs' `wasm` crate (house rule 16), which reads and
+    validates and never runs.
+- **The runtime is `wasmtime`**, the reference implementation of the component model (`Apache-2.0 WITH LLVM-exception`, on the
+  allowlist), in `webcraft-serve` only. craft-libs has no runtime, and nothing else in the stack runs WebAssembly, so this is the one way.
+  `SLIM.md` gets the line.
+- **In the site file,** a component is a file in the site's folder, `components/<name>.wasm`, named by a new node kind:
+  `Component { file, sha256, inputs: Vec<Field>, outputs: Vec<Field>, grants: Grants }`.
+  - The SHA-256 pins the exact bytes. A file that changes doesn't run until the designer accepts the new hash in the editor.
+  - The declared inputs and outputs are typed like any node's (§18), so wiring is checked as usual. At run time, an output that isn't
+    what it declared is a fault.
+- **Capabilities are granted, never assumed.** `Grants` holds three kinds:
+  - `read` and `write`: lists of the site's collections, reached through a host interface, `webcraft:node/store` (`get`, `list`,
+    `insert`, `update`), limited to those collections and bound to the flow's own transaction and service (§22: only its own service's
+    collections);
+  - `http`: a list of `https://` origins, reached through `wasi:http/outgoing-handler`, with every request checked against the list.
+    There are no redirects to elsewhere, the same limits as WC-24b's client, and nothing to private or loopback addresses;
+  - nothing else. No filesystem, no sockets, no environment, no secrets, no other component, no process.
+
+  A grant is shown to the designer in words ("can read and change Orders; can send requests to https://api.example.org"). Grants are
+  **designer-only**: an agent can add a `Component` node, but only the person can grant it anything (as with handover roles).
+- **Bounds on every run:** 64 MiB of memory, a fuel budget, and a 2 s wall clock (an epoch deadline). A run over any of these, a trap,
+  or a malformed output is a node fault, and the flow fails as any flow does: one transaction, nothing stored. A component file is at
+  most 16 MiB. Components are compiled once at start, with wasmtime's cache off, and a fresh instance runs each call, so nothing leaks
+  between runs. At most 8 component runs at once per service.
+- **Profiles.** The onion profile (§21) refuses `http` grants: a component on an onion site can't reach the clearnet. Ratings (§15)
+  treat a component as code they can't see inside, so it rates `X` for what it could do, and the grants are listed beside the rating.
+- **Standards out:** the component file is copied into the export beside the backend files, and `wit/webcraft-node.wit` with it. The
+  OpenAPI and AsyncAPI are unchanged, since a component is a node, not an interface. The container export (WC-26d) copies
+  `components/` into the image.
+
+### 23.2 Slices, in order
+
+- **WC-27a, the model and the interface:**
+  - the `Component` node kind, `Grants`, and the checks (file name, hash format, typed inputs and outputs, grants naming real
+    collections of the flow's service, `https` origins, and the onion profile);
+  - `wit/webcraft-node.wit`;
+  - the designer-only grant command;
+  - `serve` refuses a site with a component until WC-27b.
+- **WC-27b, running pure components:** wasmtime in `serve` with no grants yet (inputs in, outputs out), the import check with
+  craft-libs' `wasm`, the hash check, every bound, and a fault for each way a run can go wrong. Test components are built in the repo
+  from tiny Rust sources by the test build, or kept as small reviewed `.wasm` files with their source beside them.
+- **WC-27c, grants:** `webcraft:node/store` bound to the flow's transaction and service, and `wasi:http` limited to the granted
+  origins. The strongest model writes or reviews every line.
+- **WC-27d, in the editor:** the `Component` node in both views, its inputs and outputs, accepting a new hash, the grants in words
+  with the designer-only command, and the rating's `X` with the grants listed.
+- **WC-27e, for authors:** `docs/components.md` (build one in Rust, JavaScript and Python against the WIT, with the limits) and two
+  example components (a slug maker, and a price formatter with no grants).
