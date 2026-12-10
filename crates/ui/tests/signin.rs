@@ -13,7 +13,7 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Access, Backend, Element, Provider, ProviderKind, Site, Tag, Trigger};
+use webcraft_model::{Access, Backend, Element, Provider, ProviderKind, SignUp, Site, Tag, Trigger};
 use webcraft_ui::{App, CommandRef};
 
 fn example() -> Site {
@@ -423,4 +423,50 @@ fn sign_out_is_in_the_insert_menu_and_is_not_offered_without_a_provider() {
     let found = sign_outs(&harness);
     assert_eq!(found.len(), 1, "{}", status(&harness));
     assert_eq!(found[0].text.as_deref(), Some("Sign out"));
+}
+
+fn here() -> Provider {
+    Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Closed }, label: "Sign in here".into() }
+}
+
+#[test]
+fn accounts_on_this_site_and_who_may_make_one_are_chosen_by_keyboard() {
+    let mut harness = loaded(vec![n3xu5()], &[]);
+    walk_to(&mut harness, "Sign in with n3xu5");
+    press(&mut harness, Key::Enter);
+    choose(&mut harness, "Kind", "Accounts on this site (name and password)");
+    assert_eq!(status(&harness), "The provider n3xu5 now signs people in through accounts on this site (name and password)");
+    assert_eq!(backend(&harness).auth[0].kind, ProviderKind::Local { sign_up: SignUp::Closed });
+    // The choice, its three sentences, how the codes are made, and the loss that can't be undone, all in words.
+    harness.get_by_role_and_label(Role::ComboBox, "Who may make an account");
+    harness.get_by_label_contains("Only people I give a code to: I make a code for one name");
+    harness.get_by_label_contains("Anyone with an invite code: I make invite codes");
+    harness.get_by_label_contains("Anyone: anyone who finds the site can make an account");
+    harness.get_by_label_contains("webcraft-cli people add <name>");
+    harness.get_by_label_contains("webcraft-cli people invite");
+    harness.get_by_label_contains("There is no email");
+    // No client id or secret: a local provider has none.
+    assert!(harness.query_by_label_contains("WEBCRAFT_AUTH_N3XU5_SECRET").is_none());
+    choose(&mut harness, "Who may make an account", "Anyone with an invite code");
+    assert_eq!(backend(&harness).auth[0].kind, ProviderKind::Local { sign_up: SignUp::Invite });
+    choose(&mut harness, "Who may make an account", "Anyone");
+    assert_eq!(backend(&harness).auth[0].kind, ProviderKind::Local { sign_up: SignUp::Open });
+    choose(&mut harness, "Who may make an account", "Only people I give a code to");
+    assert_eq!(backend(&harness).auth[0].kind, ProviderKind::Local { sign_up: SignUp::Closed });
+}
+
+#[test]
+fn a_second_provider_of_accounts_is_greyed_out_with_the_reason() {
+    let mut harness = loaded(vec![here(), n3xu5()], &[]);
+    walk_to(&mut harness, "Sign in with n3xu5");
+    press(&mut harness, Key::Enter);
+    let who = harness.get_by_role_and_label(Role::ComboBox, "Who may make an account");
+    assert!(who.accesskit_node().is_disabled(), "greyed out");
+    harness.get_by_label_contains("already has accounts on this site");
+    // And the kind can't be chosen: the entry isn't there, so nothing is refused after the fact.
+    tab_to(&mut harness, Role::ComboBox, "Kind");
+    press(&mut harness, Key::Enter);
+    assert!(!has(&harness, Role::Button, "Accounts on this site (name and password)"));
+    press(&mut harness, Key::Escape);
+    assert_eq!(backend(&harness).auth.iter().filter(|p| p.is_local()).count(), 1);
 }

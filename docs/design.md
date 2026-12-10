@@ -1802,7 +1802,7 @@ An onion site can't send readers to another origin to sign in, so it keeps its o
 §20's, so `access`, roles, sessions, `person.*` and `webcraft-cli people` work unchanged.
 
 - **The kind is `local`,** with one setting: who may make an account.
-  - `closed` (the default): only the operator, with `webcraft-cli people add`.
+  - `closed` (the default): only someone holding a code the operator made for that one name with `webcraft-cli people add <name>`.
   - `invite`: anyone holding a code from `webcraft-cli people invite`. A code works once and expires after 7 days.
   - `open`: anyone. Under the onion profile Tor's proof-of-work stands in front of it (§21.1). Elsewhere the per-address limit does.
 
@@ -1823,7 +1823,8 @@ An onion site can't send readers to another origin to sign in, so it keeps its o
   as well. No account is ever locked, because locking would let anyone lock out anyone.
 - **Recovery without email.**
   - At sign-up the person is shown a recovery code once: 24 characters of Crockford base32 from 120 random bits, grouped in fours.
-    Only its Argon2id hash is kept.
+    Only its SHA-256 is kept: 120 random bits can't be guessed, so the code needs no slow hash (Argon2id is for the password, which a person
+    chose).
   - `recover` takes the name, the code and a new password. It sets the password, ends every session, and shows a new code, because
     the old one is used up.
   - A person who loses both the password and the code has lost the account. The sign-up page says so plainly before the account is

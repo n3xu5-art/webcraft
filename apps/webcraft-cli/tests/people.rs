@@ -232,3 +232,48 @@ fn a_data_folder_with_no_people_lists_nothing_and_serve_help_names_owner() {
     assert!(out(&serve).contains("--owner"), "{}", out(&serve));
     std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
 }
+
+/// The members example with its providers replaced by one of local accounts that lets people in as `sign_up` says.
+fn local_site_file(folder: &Path, sign_up: webcraft_model::SignUp) -> PathBuf {
+    let mut site = from_json(MEMBERS).expect("the example opens");
+    site.backend.auth =
+        vec![webcraft_model::Provider { id: "here".into(), kind: webcraft_model::ProviderKind::Local { sign_up }, label: "Sign in here".into() }];
+    let path = folder.join("local.webcraft");
+    std::fs::write(&path, to_json(&site).expect("saves")).expect("writes the site");
+    path
+}
+
+#[test]
+fn add_prints_a_code_for_one_name_and_a_closed_site_refuses_invite() {
+    let folder = fresh_folder("people-local-closed");
+    let site = local_site_file(&folder, webcraft_model::SignUp::Closed);
+    let data = seed(&folder);
+
+    let added = people(&site, &data, &["add", "Ada_1"]);
+    assert!(added.status.success(), "{}", err(&added));
+    let first = out(&added).lines().next().expect("a code line").to_owned();
+    // 24 characters of Crockford base32 in six groups of four, joined by five dashes.
+    assert_eq!(first.chars().count(), 29, "{first}");
+    assert!(first.split('-').all(|g| g.len() == 4 && g.chars().all(|c| c.is_ascii_alphanumeric())), "{first}");
+    assert_eq!(first.matches('-').count(), 5, "{first}");
+    assert!(out(&added).contains("only for that name"), "{}", out(&added));
+    // Only its hash is kept: the code isn't in the database.
+    assert_eq!(count(&data, "SELECT COUNT(*) FROM _webcraft_invites"), 1);
+
+    let invite = people(&site, &data, &["invite"]);
+    refused(&invite, "sign-up on this site is closed: make a code for one name with `people add <name>`");
+    assert_eq!(count(&data, "SELECT COUNT(*) FROM _webcraft_invites"), 1, "a refusal makes no code");
+
+    let bad = people(&site, &data, &["add", "no"]);
+    refused(&bad, "a name is 3 to 32 of a to z, 0 to 9, _ and -");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}
+
+#[test]
+fn a_site_with_no_local_provider_says_to_add_one() {
+    let folder = fresh_folder("people-local-none");
+    let site = site_file(&folder);
+    let data = seed(&folder);
+    refused(&people(&site, &data, &["add", "ada"]), "this site has no local accounts: add a provider of the local kind first");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}

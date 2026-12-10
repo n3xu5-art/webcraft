@@ -68,6 +68,20 @@ fn google_and_an_open_id_provider_are_discovered_from_their_issuer() {
 }
 
 #[test]
+fn a_local_provider_is_an_api_key_in_the_session_cookie() {
+    let mut site = example();
+    site.backend.auth =
+        vec![Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: webcraft_model::SignUp::Invite }, label: "Sign in here".into() }];
+    let doc = openapi(&site);
+    assert_eq!(
+        doc["components"]["securitySchemes"]["here"],
+        json!({"type": "apiKey", "in": "cookie", "name": "__Host-webcraft-session", "description": "Sign in here"}),
+        "nothing is discovered from an address: signing in is the site's own form, and what a client then carries is the cookie"
+    );
+    assert_eq!(doc["components"]["securitySchemes"].as_object().map(serde_json::Map::len), Some(1));
+}
+
+#[test]
 fn an_operation_that_isnt_for_anyone_lists_every_provider_and_a_role_is_said() {
     let doc = openapi(&example());
     let me = &doc["paths"]["/api/me"]["get"];

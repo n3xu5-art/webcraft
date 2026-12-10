@@ -37,6 +37,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("provider/label", "an egui id key"),
     ("provider/kind", "an egui id key"),
     ("provider/issuer", "an egui id key"),
+    ("provider/sign-up", "an egui id key"),
+    ("provider/sign-up-taken", "an egui id key"),
     ("role/name", "an egui id key"),
     ("webcraft-page-access", "egui id"),
     ("CLIENT_ID", "the end of the environment variable `webcraft-cli serve` reads a provider's client id from"),

@@ -198,25 +198,6 @@ pub fn forget(data: &Path, who: &str) -> Result<(), ServeError> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(id: &str) -> Entry {
-        Entry { id: id.to_owned(), name: None, provider: String::new(), roles: Vec::new() }
-    }
-
-    #[test]
-    fn an_id_is_whole_or_a_prefix_that_names_one_person() {
-        let all = [entry("abcdefgh1111"), entry("abcdefgh2222"), entry("zyxwvuts3333")];
-        assert_eq!(resolve(&all, "zyxwvuts").ok().as_deref(), Some("zyxwvuts3333"));
-        assert_eq!(resolve(&all, "abcdefgh1111").ok().as_deref(), Some("abcdefgh1111"));
-        assert!(resolve(&all, "abcdefgh").is_err(), "two people start with it");
-        assert!(resolve(&all, "zyxwvut").is_err(), "too short");
-        assert!(resolve(&all, "nobodyatall").is_err());
-    }
-}
-
 /// What [`code`] makes: a code for one name (`people add`) or for anyone (`people invite`).
 pub enum CodeFor<'a> {
     Name(&'a str),
@@ -257,4 +238,23 @@ pub fn code(data: &Path, sign_up: Option<webcraft_model::SignUp>, wanted: CodeFo
         pool.close().await;
         outcome
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str) -> Entry {
+        Entry { id: id.to_owned(), name: None, provider: String::new(), roles: Vec::new() }
+    }
+
+    #[test]
+    fn an_id_is_whole_or_a_prefix_that_names_one_person() {
+        let all = [entry("abcdefgh1111"), entry("abcdefgh2222"), entry("zyxwvuts3333")];
+        assert_eq!(resolve(&all, "zyxwvuts").ok().as_deref(), Some("zyxwvuts3333"));
+        assert_eq!(resolve(&all, "abcdefgh1111").ok().as_deref(), Some("abcdefgh1111"));
+        assert!(resolve(&all, "abcdefgh").is_err(), "two people start with it");
+        assert!(resolve(&all, "zyxwvut").is_err(), "too short");
+        assert!(resolve(&all, "nobodyatall").is_err());
+    }
 }

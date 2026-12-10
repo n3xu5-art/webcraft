@@ -620,6 +620,7 @@ async fn signed_in_local(st: &AppState, auth: &Auth, headers: &HeaderMap) -> Opt
 }
 
 /// Makes a session for `person` and sends them to `to` (or shows `body`), with the session cookie set and the sign-in cookie cleared.
+#[allow(clippy::too_many_arguments)]
 async fn start_session(st: &AppState, auth: &Auth, local: &Local, db: &Db, person: &str, name: &str, sub: &str, then: Then<'_>) -> Response {
     let now = Utc::now().timestamp();
     let Ok(session) = crate::auth::random_token() else { return busy() };

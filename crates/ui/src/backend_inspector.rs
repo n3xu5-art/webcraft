@@ -451,7 +451,7 @@ fn provider_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, provider: &Provi
         if let Some(label) = form.text(ui, "provider/label", tr("Label"), &provider.label) {
             set(form, site, &Provider { label, ..provider.clone() });
         }
-        let kinds: Vec<String> = crate::signin::kind_words().iter().map(|s| (*s).to_owned()).collect();
+        let kinds = crate::signin::kind_choices(site, provider);
         if let Some(chosen) = form.pick(ui, "provider/kind", tr("Kind"), &kinds, crate::signin::kind_index(&provider.kind)) {
             set(form, site, &Provider { kind: crate::signin::kind_of(chosen, &provider.kind), ..provider.clone() });
         }
@@ -464,7 +464,34 @@ fn provider_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, provider: &Provi
             ProviderKind::Github => {
                 note(ui, tr("Signing in with GitHub can be chosen here, and webcraft-cli serve refuses to start with it until it is built."));
             }
+            ProviderKind::Local { sign_up } => {
+                let words: Vec<String> = crate::signin::sign_up_words().iter().map(|s| (*s).to_owned()).collect();
+                if let Some(chosen) = form.pick(ui, "provider/sign-up", tr("Who may make an account"), &words, crate::signin::sign_up_index(*sign_up))
+                {
+                    set(form, site, &Provider { kind: ProviderKind::Local { sign_up: crate::signin::sign_up_of(chosen) }, ..provider.clone() });
+                }
+                for sentence in crate::signin::sign_up_sentences() {
+                    note(ui, sentence);
+                }
+                note(
+                    ui,
+                    tr(
+                        "The codes are made on the server's machine: webcraft-cli people add <name> makes one for a name, and webcraft-cli people invite makes an invite code.",
+                    ),
+                );
+                note(ui, tr("There is no email, so a person who loses both their password and their recovery code can't get the account back."));
+            }
             ProviderKind::N3xu5 | ProviderKind::Google => {}
+        }
+        if crate::signin::other_local(site, provider).is_some() {
+            // "Accounts on this site" is left out of the Kind list; the choice it would bring is shown greyed out, with the reason.
+            ui.add_enabled_ui(false, |ui| {
+                form.pick(ui, "provider/sign-up-taken", tr("Who may make an account"), &[crate::signin::sign_up_words()[0].to_owned()], 0);
+            });
+            note(ui, tr("Another provider of this site already has accounts on this site (name and password). A site has only one."));
+        }
+        if provider.is_local() {
+            return;
         }
         note(ui, tr("The client id and secret are set where the site is served, never in the site file, in these two variables:"));
         note(ui, &crate::signin::variable(&provider.id, "CLIENT_ID"));

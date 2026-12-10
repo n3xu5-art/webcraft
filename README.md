@@ -83,6 +83,13 @@ is, a command waits up to 5 seconds for the file. To start a new site with someo
 to `serve`: that person is given every role of the site at start, or at their first sign-in if they haven't signed in yet. A `Store`
 node can wire `person.id` into a `person` field to keep who wrote a row.
 
+**Accounts on the site itself.** A site whose sign-in provider is the `local` kind keeps names and passwords in `site.db`, with no email
+(a person who loses both their password and their recovery code loses the account), under `/_webcraft/auth/local/`. Who may make one is
+the provider's `signUp` setting. `webcraft-cli people <site.webcraft> --data DIR add <NAME>` prints a code that lets that one name make
+an account: it works once, for 7 days, and is the only way in on a `closed` site. `people ... invite` prints a code that works once for
+any name, on a site whose sign-up is `invite`; it is refused on a closed site (use `add`) and on an open one (needs none). The codes are
+shown once and only their SHA-256 is kept. A site has at most one local provider; the onion profile allows it.
+
 ### An agent in your open window
 
 `webcraft-cli mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, so an AI agent can edit
