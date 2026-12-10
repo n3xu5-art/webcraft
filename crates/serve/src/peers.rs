@@ -201,7 +201,10 @@ pub struct Cluster {
 
 /// An address a peer may have, as the address events are POSTed to. `service` is only named in a refusal, never the address, which can
 /// hold what shouldn't be repeated.
-fn event_url(service: &str, text: &str, onion_profile: bool) -> Result<String, ServeError> {
+///
+/// With `private_network` (`--private-network`, WC-26d), `http://` is also allowed to a host that is a single DNS label (no dot: a
+/// container's or a Compose service's name) or a private address (RFC 1918, RFC 4193 or loopback). See [`private_host`].
+fn event_url(service: &str, text: &str, onion_profile: bool, private_network: bool) -> Result<String, ServeError> {
     let wrong = |why: &str| ServeError::new(format!("the --peer address of {service} {why}"));
     let url = Url::parse(text.trim()).map_err(|_| wrong("isn't an address"))?;
     if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
@@ -214,6 +217,8 @@ fn event_url(service: &str, text: &str, onion_profile: bool) -> Result<String, S
         None => return Err(wrong("has no host")),
     };
     let onion = matches!(url.host(), Some(Host::Domain(d)) if d.to_ascii_lowercase().ends_with(".onion"));
+    // `--private-network` is refused under the onion profile before this is reached; it is also not honoured here, whatever the caller says.
+    let private = private_network && !onion_profile && url.host().as_ref().is_some_and(private_host);
     // Reaching an .onion address needs Tor's SOCKS proxy, and the HTTP client here has none: accepting one would let every message to
     // it fail for seven days and then die. Refused until that exists; services under the onion profile run on one machine meanwhile.
     if onion {
@@ -223,17 +228,37 @@ fn event_url(service: &str, text: &str, onion_profile: bool) -> Result<String, S
     }
     let allowed = match url.scheme() {
         "https" => !onion_profile || onion,
-        "http" => loopback || (onion_profile && onion),
+        "http" => loopback || private || (onion_profile && onion),
         _ => false,
     };
     if !allowed {
         return Err(wrong(if onion_profile {
             "must be http:// on this machine: the onion profile allows services only on one machine for now (between machines they will go over onion addresses)"
+        } else if private_network {
+            "must be https://, or http:// to a service name with no dot or a private address (with --private-network), or loopback"
         } else {
-            "must be https://, or http:// on this machine (loopback)"
+            "must be https://, or http:// on this machine (loopback); inside a private network that you keep private, --private-network allows a service name or a private address"
         }));
     }
     Ok(format!("{}{EVENTS_PATH}", url.as_str().trim_end_matches('/')))
+}
+
+/// Whether a peer's host is one `--private-network` allows plain `http://` to (WC-26d, `docs/design.md` §22.1): a single DNS label with no
+/// dot (a container's or a Compose service's name, which only that network resolves), an RFC 1918 IPv4 address (`10/8`, `172.16/12`,
+/// `192.168/16`), an RFC 4193 IPv6 address (`fc00::/7`), or a loopback address. A name with a dot is public DNS's to answer, so it is not
+/// allowed, and neither is a link-local address, an IPv4 address written inside an IPv6 one, or anything unspecified.
+fn private_host(host: &Host<&str>) -> bool {
+    match host {
+        Host::Domain(d) => {
+            !d.is_empty()
+                && !d.contains('.')
+                && d.len() <= 63
+                && d.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                && !d.bytes().all(|b| b.is_ascii_digit())
+        }
+        Host::Ipv4(a) => a.is_private() || a.is_loopback(),
+        Host::Ipv6(a) => a.is_unique_local() || a.is_loopback(),
+    }
 }
 
 /// `--peer <service-id>=<address>` as `(id, address)`. A refusal never repeats what was typed.
@@ -247,9 +272,14 @@ pub fn parse_peer(text: &str) -> Result<(String, String), ServeError> {
 impl Cluster {
     /// Checks everything a service run apart needs and makes it: the key, each peer's address, and a peer for each service this one
     /// sends to.
-    pub fn setup(site: &Site, local: &str, peers: &[(String, String)], env: &Env, log: Log) -> Result<Self, ServeError> {
+    pub fn setup(site: &Site, local: &str, peers: &[(String, String)], private_network: bool, env: &Env, log: Log) -> Result<Self, ServeError> {
         let key = Key::from_env(env)?;
         let onion_profile = site.profile == Profile::Onion;
+        if private_network && onion_profile {
+            return Err(ServeError::new(
+                "--private-network can't be used with a site that has the onion profile: its peers are on one machine or over onion addresses, never on a network read in plain",
+            ));
+        }
         let mut known = BTreeMap::new();
         for (id, address) in peers {
             let others = crate::store::service_ids(&site.backend);
@@ -262,7 +292,7 @@ impl Cluster {
             if known.contains_key(id) {
                 return Err(ServeError::new(format!("--peer {id} is given twice")));
             }
-            let url = event_url(id, address, onion_profile)?;
+            let url = event_url(id, address, onion_profile, private_network)?;
             known.insert(
                 id.clone(),
                 PeerState {
@@ -611,7 +641,7 @@ mod tests {
 
     #[test]
     fn peer_addresses_follow_the_rules() {
-        let ok = |t: &str, onion: bool| event_url("orders", t, onion);
+        let ok = |t: &str, onion: bool| event_url("orders", t, onion, false);
         assert_eq!(ok("https://orders.example.org", false).unwrap(), "https://orders.example.org/_webcraft/events");
         assert_eq!(ok("http://127.0.0.1:9000/", false).unwrap(), "http://127.0.0.1:9000/_webcraft/events");
         assert!(ok("http://[::1]:9000", false).is_ok());
@@ -629,8 +659,62 @@ mod tests {
     }
 
     #[test]
+    fn a_private_network_allows_plain_http_to_a_service_name_or_a_private_address_only() {
+        let ok = |t: &str, private: bool| event_url("orders", t, false, private);
+        for allowed in [
+            "http://orders:8080",
+            "http://orders",
+            "http://my-orders_2:8080/",
+            "http://ORDERS:8080",
+            "http://10.1.2.3:8080",
+            "http://172.16.0.1",
+            "http://172.31.255.255",
+            "http://192.168.1.20:9000",
+            "http://127.0.0.1:9000",
+            "http://[::1]:9000",
+            "http://[fc00::1]:8080",
+            "http://[fd12:3456:789a::1]:8080",
+        ] {
+            assert!(ok(allowed, true).is_ok(), "{allowed} is allowed with --private-network");
+        }
+        assert_eq!(ok("http://orders:8080", true).unwrap(), "http://orders:8080/_webcraft/events");
+        // The same addresses are refused without the flag, except loopback.
+        for needs_flag in ["http://orders:8080", "http://10.1.2.3:8080", "http://192.168.1.20", "http://[fd12::1]:8080"] {
+            assert!(ok(needs_flag, false).is_err(), "{needs_flag} needs --private-network");
+        }
+        assert!(ok("http://127.0.0.1:9000", false).is_ok());
+        // Not allowed even with it: public names (any dot, a trailing one too), public and edge addresses.
+        for refused in [
+            "http://orders.example.org",
+            "http://orders.local",
+            "http://orders.",
+            "http://orders.internal:8080",
+            "http://8.8.8.8",
+            "http://172.15.0.1",
+            "http://172.32.0.1",
+            "http://192.169.0.1",
+            "http://11.0.0.1",
+            "http://169.254.1.1",
+            "http://0.0.0.0",
+            "http://[fe80::1]:8080",
+            "http://[2001:db8::1]:8080",
+            "http://[::ffff:10.0.0.1]:8080",
+            "http://[::]:8080",
+            "http://abcdefgh.onion",
+        ] {
+            assert!(ok(refused, true).is_err(), "{refused} is refused even with --private-network");
+        }
+        // https and a password's refusal are as before.
+        assert!(ok("https://orders.example.org", true).is_ok());
+        assert!(ok("http://user:pw@orders:8080", true).is_err());
+        assert!(ok("http://orders:8080?x=1", true).is_err());
+        // The flag is not honoured under the onion profile, even if it got this far.
+        assert!(event_url("orders", "http://orders:8080", true, true).is_err());
+    }
+
+    #[test]
     fn a_refusal_of_an_address_never_repeats_it() {
-        let e = event_url("orders", "http://user:hunter2@example.org", false).unwrap_err().to_string();
+        let e = event_url("orders", "http://user:hunter2@example.org", false, false).unwrap_err().to_string();
         assert!(!e.contains("hunter2") && e.contains("orders"), "{e}");
     }
 

@@ -68,6 +68,10 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         if ir.backend_files.iter().any(|f| f.path.starts_with("services/")) {
             copied.push(crate::backend::SERVICES);
         }
+        if ir.backend_files.iter().any(|f| f.path.starts_with("deploy/")) {
+            // Its README is not a page.
+            copied.push(crate::containers::DIR);
+        }
     }
     for name in copied {
         // A site's scripts and data are copied through like the stylesheet.

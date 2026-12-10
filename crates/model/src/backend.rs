@@ -131,6 +131,19 @@ impl Backend {
             && self.front.is_none()
     }
 
+    /// The service that serves the pages (and holds sign-in): the one `front` names, else the only one that owns no collections, else
+    /// the first; [`SITE_SERVICE`] when the backend lists none.
+    pub fn front_service(&self) -> String {
+        if let Some(front) = &self.front {
+            return front.clone();
+        }
+        let mut bare = self.services.iter().filter(|s| s.collections.is_empty());
+        match (bare.next(), bare.next()) {
+            (Some(only), None) => only.id.clone(),
+            _ => self.services.first().map_or_else(|| SITE_SERVICE.to_owned(), |s| s.id.clone()),
+        }
+    }
+
     /// The service called `id`.
     pub fn service(&self, id: &str) -> Option<&Service> {
         self.services.iter().find(|s| s.id == id)

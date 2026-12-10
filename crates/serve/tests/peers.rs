@@ -155,11 +155,12 @@ struct Spec<'a> {
     key: Option<String>,
     listen: Option<SocketAddr>,
     burst: u32,
+    private_network: bool,
 }
 
 impl<'a> Spec<'a> {
     fn new(name: &'a str, service: &'a str) -> Self {
-        Self { name, service, peers: Vec::new(), key: Some(key_text()), listen: None, burst: 1000 }
+        Self { name, service, peers: Vec::new(), key: Some(key_text()), listen: None, burst: 1000, private_network: false }
     }
     fn peer(mut self, id: &'a str, at: SocketAddr) -> Self {
         self.peers.push((id, format!("http://{at}")));
@@ -185,6 +186,7 @@ async fn node(spec: Spec<'_>, clock: &Arc<AtomicI64>) -> Result<Node, String> {
     options.env = Arc::new(move |name| if name == "WEBCRAFT_CLUSTER_KEY" { key.clone() } else { None });
     options.message_seams = MessageSeams { poll: Duration::from_millis(40), ..MessageSeams::default() };
     options.service = Some(spec.service.to_owned());
+    options.private_network = spec.private_network;
     options.peers = spec.peers.iter().map(|(id, url)| ((*id).to_owned(), url.clone())).collect();
     let running = start(shop(), options).await.map_err(|e| e.to_string())?;
     let (addr, status) = (running.addr(), running.status_addr().expect("a status address"));
@@ -558,5 +560,68 @@ async fn a_whole_site_in_one_process_needs_no_key_and_has_no_events_path() {
     match start(shop(), options).await {
         Ok(_) => panic!("it started"),
         Err(e) => assert!(e.to_string().contains("--service"), "{e}"),
+    }
+}
+
+#[tokio::test]
+async fn private_network_allows_a_service_name_logs_one_line_and_is_refused_elsewhere() {
+    let clock = clock();
+    let line = webcraft_serve::PRIVATE_NETWORK_LINE;
+
+    // A Compose service's name over plain http: refused without the flag, started with it, with the one line in the log.
+    let mut named = Spec::new("pn-off", "web");
+    named.peers = vec![("orders", "http://orders:8080".to_owned())];
+    let e = node(named, &clock).await.err().expect("refused without the flag");
+    assert!(e.contains("orders") && e.contains("--private-network"), "{e}");
+
+    let mut named = Spec::new("pn-on", "web");
+    named.peers = vec![("orders", "http://orders:8080".to_owned())];
+    named.private_network = true;
+    let started = node(named, &clock).await.expect("a service name is allowed with the flag");
+    let log = started.log();
+    assert_eq!(log.matches(line).count(), 1, "one line says so: {log}");
+    assert!(log.contains("plain http") && log.contains("signed"), "{log}");
+    started.running.stop().await;
+
+    // A private address too; a node with no flag logs no such line.
+    let mut address = Spec::new("pn-addr", "web");
+    address.peers = vec![("orders", "http://10.0.0.7:8080".to_owned())];
+    address.private_network = true;
+    node(address, &clock).await.expect("a private address is allowed").running.stop().await;
+    let plain = node(Spec::new("pn-none", "mail"), &clock).await.expect("starts");
+    assert!(!plain.log().contains("--private-network"), "{}", plain.log());
+    plain.running.stop().await;
+
+    // A public name is refused even with the flag.
+    let mut public = Spec::new("pn-public", "web");
+    public.peers = vec![("orders", "http://orders.example.org".to_owned())];
+    public.private_network = true;
+    let e = node(public, &clock).await.err().expect("a public name is refused");
+    assert!(e.contains("orders") && e.contains("--private-network"), "{e}");
+    let mut public = Spec::new("pn-public-ip", "web");
+    public.peers = vec![("orders", "http://203.0.113.9:8080".to_owned())];
+    public.private_network = true;
+    assert!(node(public, &clock).await.is_err());
+
+    // It needs --service.
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), folder("pn-noservice"));
+    options.private_network = true;
+    let e = start(shop(), options).await.err().expect("refused without --service").to_string();
+    assert!(e.contains("--private-network") && e.contains("--service"), "{e}");
+}
+
+#[tokio::test]
+async fn private_network_is_refused_under_the_onion_profile() {
+    let mut site = shop();
+    site.profile = webcraft_model::Profile::Onion;
+    for onion in [false, true] {
+        let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), folder("pn-onion"));
+        options.private_network = true;
+        options.onion = onion;
+        options.service = Some("web".to_owned());
+        options.env = Arc::new(|name| if name == "WEBCRAFT_CLUSTER_KEY" { Some(key_text()) } else { None });
+        options.peers = vec![("orders".to_owned(), "http://orders:8080".to_owned())];
+        let e = start(site.clone(), options).await.err().expect("refused").to_string();
+        assert!(e.contains("--private-network") && e.contains("onion"), "{e}");
     }
 }

@@ -59,6 +59,9 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     if !report.csp.is_empty() {
         let _ = writeln!(stderr, "third-party: content security policy additions for a host: {}", report.csp);
     }
+    if let Some(note) = &report.containers_skipped {
+        let _ = writeln!(stderr, "note: {note}");
+    }
     for entry in &report.unmapped {
         let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
         let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
@@ -99,6 +102,7 @@ pub fn serve(
     onion: bool,
     service: Option<String>,
     peers: &[String],
+    private_network: bool,
 ) -> Outcome {
     let text = read_limited(site_file)?;
     let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
@@ -118,6 +122,7 @@ pub fn serve(
     options.public_url = public_url;
     options.onion = onion;
     options.service = service;
+    options.private_network = private_network;
     options.peers = peers.iter().map(|p| webcraft_serve::parse_peer(p)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)

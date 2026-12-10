@@ -32,7 +32,7 @@ mod video;
 
 pub use auth::{
     Access, GOOGLE_ISSUER, LOCAL_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider,
-    ProviderKind, RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, SignUp, auth_ok, issuer_ok, sign_out_ok,
+    ProviderKind, RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, SignUp, auth_ok, client_id_variable, issuer_ok, secret_variable, sign_out_ok,
 };
 
 pub use backend::{

@@ -197,6 +197,11 @@ pub struct Options {
     pub service: Option<String>,
     /// Where the other services are, as `(service id, address)` (`--peer <id>=<address>`, [`parse_peer`]). Only with `service`.
     pub peers: Vec<(String, String)>,
+    /// Allow a `--peer` over plain `http://` to a host with no dot in its name (a container's or a Compose service's) or to a private address
+    /// (RFC 1918, RFC 4193, loopback) (`--private-network`, WC-26d). A relaxation: messages stay signed and timestamped, but without TLS
+    /// anyone who can read that network can read them, so the operator says it keeps it private. Only with `service`, and refused under
+    /// the onion profile.
+    pub private_network: bool,
 }
 
 impl Options {
@@ -220,6 +225,7 @@ impl Options {
             message_seams: MessageSeams::default(),
             service: None,
             peers: Vec::new(),
+            private_network: false,
         }
     }
 }
@@ -331,7 +337,14 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
                     store::front_service(&site.backend)
                 )));
             }
-            Some(peers::Cluster::setup(&site, local, &options.peers, &options.env, log.clone())?)
+            let cluster = peers::Cluster::setup(&site, local, &options.peers, options.private_network, &options.env, log.clone())?;
+            if options.private_network {
+                log(PRIVATE_NETWORK_LINE);
+            }
+            Some(cluster)
+        }
+        None if options.private_network => {
+            return Err(ServeError::new("--private-network needs --service: without it no message leaves this process"));
         }
         None if !options.peers.is_empty() => return Err(ServeError::new("--peer needs --service: without it every service runs in this process")),
         None => None,
@@ -509,8 +522,16 @@ where
 
 /// The rules `--onion` goes with (`docs/design.md` §21.1): the flag and the site's profile always go together, and nothing that
 /// would show who is visiting, or send them elsewhere, is allowed beside it.
+/// The one line logged at the start of a service run with `--private-network`.
+pub const PRIVATE_NETWORK_LINE: &str = "--private-network: peers may be reached over plain http inside a network you keep private; messages stay signed and timestamped, but without TLS anyone who can read that network can read them";
+
 fn check_onion_flags(site: &Site, options: &Options) -> Result<(), ServeError> {
     let is_onion_site = site.profile == webcraft_model::Profile::Onion;
+    if options.private_network && (is_onion_site || options.onion) {
+        return Err(ServeError::new(
+            "--private-network can't be used with the onion profile: it lets peers be reached over plain http, and an onion site's services stay on one machine or go over onion addresses",
+        ));
+    }
     if options.onion && !is_onion_site {
         return Err(ServeError::new(
             "--onion needs a site with the onion profile: choose Onion in the site's settings (or set \"profile\": \"onion\") first",

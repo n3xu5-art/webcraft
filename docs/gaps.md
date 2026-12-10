@@ -5492,7 +5492,7 @@ recovers (not one per try).
 - **Status:** `peers` and `refused` are required properties of every service entry (no version bump: it only adds); a process that runs every service
   has `peers` empty and `refused` zero. A service run apart reports only itself.
 
-### WC-26d: containers for services · Sonnet (`--private-network` reviewed by the strongest model) · brief (C, 2026-12-10)
+### WC-26d: containers for services · Sonnet (`--private-network` reviewed by the strongest model; the review waits) · **done** (brief C, 2026-12-10)
 
 `docs/design.md` §22.1 (Standards out: OCI); builds on WC-26c. The export writes what is needed to run each service in a container
 with the OCI and Compose standards. It writes no orchestrator-specific files. No Docker or Podman is needed in tests.
@@ -5546,6 +5546,28 @@ onion sites is a later slice (Tor in a container is its own design). Without ser
 - The onion refusal of `deploy/`.
 
 **Done when:** `just check` passes.
+
+**Done (2026-12-10).** Choices the brief left open:
+- `--private-network` needs `--service` (it is refused without, as `--peer` is), is refused for the onion profile and with `--onion`, and logs
+  `PRIVATE_NETWORK_LINE` once at start. A single label is ASCII letters, digits, `-` and `_`, at most 63 characters, and not all digits;
+  the private ranges are `Ipv4Addr::is_private` and `is_loopback`, `Ipv6Addr::is_unique_local` and `is_loopback`. Link-local and an IPv4
+  address inside an IPv6 one are not allowed. The flag is not honoured inside `event_url` under the onion profile either.
+- `deploy/` is written by `backend::files`, so every target puts it beside its stylesheet; Eleventy copies it through. The commit is
+  `containers::files(site, rev)`: `backend::files` passes `option_env!("WEBCRAFT_GIT_REV")` (`crates/export/build.rs`, which also takes a
+  `WEBCRAFT_GIT_REV` from the environment, needs a full commit id, and never fails), a test passes `None` for `main`.
+- The site file is not in the export, so the `Containerfile` copies `site.webcraft` from its own folder and the README says to put it
+  there. Pictures and fonts are not copied (the README says so). The runtime stage installs `ca-certificates`, which https peers and
+  sign-in need, and makes `/data` owned by 65532 so a named volume is writable. The image has a `org.opencontainers.image.title` label, and
+  so does each Compose service (the site name is the one free string, so it is the one the escaping test uses).
+- `.env.example` holds the cluster key, and for a site with sign-in `WEBCRAFT_PUBLIC_URL` (Compose passes it as the front's `--public-url`,
+  and refuses to start without it) and each provider's `_CLIENT_ID` and `_SECRET`, except a local provider's (none) and GitHub's (`serve`
+  can't sign in with it yet). The variable names moved to `webcraft-model` (`client_id_variable`, `secret_variable`), and the front service's
+  rule to `Backend::front_service`, so export and serve share them. `crates/serve/tests/containers.rs` leaves each variable out in turn and
+  checks the start is refused naming it.
+- The Compose file is read back by a small reader in the test (the lockfile has no YAML reader). The report has `containers_skipped`, which
+  `webcraft-cli export` prints as a note.
+- Not done: the strongest model's review of the `--private-network` rule (`peers.rs`, `event_url` and `private_host`); a real build of the
+  image (no Docker here, and the install line is the brief's).
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
