@@ -51,3 +51,30 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
    The desktop build publishes AccessKit, but the web build doesn't, so it fails the house accessibility rules outright. Fix: turn on
    eframe's web AccessKit adapter, if this egui fork has one, or publish a parallel DOM tree. Until then, the web build should say
    that it isn't yet usable with a screen reader.
+9. **Blocks: no "one design, two mirrors".** The clearnet and onion mirrors should be one site with two profiles. WebCraft has one
+   `profile` per site file, so both mirrors come from a generator script (`quiet-ledger/generate.py`), and an edit made in the editor
+   to one doesn't reach the other. Fix: a site keeps one design with several **targets**, each a profile plus its own sign-in and
+   links, exported side by side.
+10. **Papercut: file errors don't say where.** "the file could not be read: missing field `value`" doesn't name the page or element.
+    Serde's path should go in the sentence (a label with no `value`, in this case).
+11. **Papercut: an assignability refusal hides the reason.** "the input "contact" takes a text, and trigger.contact is a text" was a
+    length mismatch: a form's text field is text of up to 1000 characters, and the message field said 200. The sentence should name
+    both limits.
+12. **Works around: a form's number field can't carry "whole numbers" or a range into the flow.** `form_fields` gives
+    `Number { min, max }` only from the input's attributes, and never `whole`. Stars (1 to 5) needs a `Validate` node.
+13. **Works around: no node composes text.** `Notify` takes a long text input or a literal. Nothing makes "A new tip, #<id>" from parts.
+    Needed for notifications, receipts and slugs. A `Text` node (a template with `{field}` holes, each one a typed input) would fix it.
+14. **Works around: the canary and mirrors links break the file check.** A page linking to `/canary.txt` or `/mirrors.txt`, which
+    `serve` answers itself (WC-25c), is reported as a missing file in the site's folder. Those two reserved paths should pass the file
+    check.
+15. **Works around: sign-in can't be tried while designing.** The clearnet mirror won't start without `WEBCRAFT_AUTH_N3XU5_CLIENT_ID`
+    and a reachable provider. A `--dev-sign-in` stand-in provider on loopback only, never allowed with `--public-url`, would let a
+    designer try a members page and the roles.
+16. **Papercut: the Backend area opens in a corner.** At 1600×1000 it took the bottom-right panel, about 210 px wide, too narrow for
+    its three columns until Code and Problems were hidden. In the node view, the inspector draws over the graph.
+17. **Blocks (tipline): tips are stored in plain text.** A tip lands in `tips` as plain text in the `tips` service's database. A
+    journalist's tipline needs tips encrypted to the journalist's key on arrival, so the server, its backups or a seized disk never
+    hold them readable. No node does this. It is the first real use of the component escape hatch (§23): an "encrypt to this OpenPGP
+    key" component with no grants, using craft-libs' OpenPGP. Or it becomes a built-in node, since every tipline needs it.
+18. **Papercut: the default form asks for "Your name".** Insert › Form brings a "Your name" field. For a tipline that is the wrong
+    default. It should be an empty form with a Send button, or ask what the form is for.
