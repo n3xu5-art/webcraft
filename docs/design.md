@@ -1796,6 +1796,49 @@ so "this works over Tor with no JavaScript" is something the tool proves, not a 
 - **What it doesn't promise.** A profile proves what WebCraft writes and serves. It can't prove the operator's Tor, server or habits.
   The profile's description says that in one sentence.
 
+### 21.3 Local accounts (WC-25d, designed 2026-12-10 by C)
+
+An onion site can't send readers to another origin to sign in, so it keeps its own accounts. They are another provider kind beside
+§20's, so `access`, roles, sessions, `person.*` and `webcraft-cli people` work unchanged.
+
+- **The kind is `local`,** with one setting: who may make an account.
+  - `closed` (the default): only the operator, with `webcraft-cli people add`.
+  - `invite`: anyone holding a code from `webcraft-cli people invite`. A code works once and expires after 7 days.
+  - `open`: anyone. Under the onion profile Tor's proof-of-work stands in front of it (§21.1). Elsewhere the per-address limit does.
+
+  `local` is the one kind `noClearnetSignIn` allows. A site may have at most one `local` provider.
+- **An account is a name and a password. No email, no phone, nothing else.**
+  - A name is 3 to 32 characters of `a-z`, `0-9`, `_` and `-`, unique once lower-cased. Two names that look the same can't exist,
+    because only those characters are allowed.
+  - A password is 12 to 128 characters, any Unicode, normalised to NFC. There are no composition rules and no expiry (NIST SP 800-63B).
+  - The person's `sub` is a random 128-bit id, not the name, so a name can change later without changing who wrote what.
+    The issuer is `webcraft:local`.
+- **Hashing is Argon2id,** with the `argon2` crate (already in the lockfile), at OWASP's parameters: 19 MiB, two passes, one lane.
+  - The PHC string is stored, so parameters can rise later. A hash with older parameters is rehashed at the next good sign-in.
+  - At most four hashes run at once (`spawn_blocking` behind a semaphore), so sign-in floods can't exhaust memory.
+  - A sign-in for a name that doesn't exist still runs one hash against a fixed dummy, so timing doesn't tell names apart. The answer
+    is the same sentence either way: "That name and password don't match."
+- **Slowing guessing.** After five failed sign-ins for one name, each further try for that name waits: 1 s, doubling, up to
+  15 minutes. The wait is kept per name, in memory only. A good sign-in clears it. The per-address or per-circuit limit (§21.1) applies
+  as well. No account is ever locked, because locking would let anyone lock out anyone.
+- **Recovery without email.**
+  - At sign-up the person is shown a recovery code once: 24 characters of Crockford base32 from 120 random bits, grouped in fours.
+    Only its Argon2id hash is kept.
+  - `recover` takes the name, the code and a new password. It sets the password, ends every session, and shows a new code, because
+    the old one is used up.
+  - A person who loses both the password and the code has lost the account. The sign-up page says so plainly before the account is
+    made.
+- **Pages,** all plain HTML forms with no script, under `/_webcraft/auth/local/`:
+  - `sign-up` (with the invite field when the kind is `invite`);
+  - `sign-in`;
+  - `recover`;
+  - `password` (change it while signed in, which needs the current password and ends every other session).
+
+  Every POST is same-origin (§20.1) and carries a form token tied to the short-lived sign-in cookie (§20.1's browser binding), so
+  login CSRF is closed here too. The site's `sign-in` page lists the local form beside any other providers.
+- **Never logged or shown:** a password, a code, a hash or a name that failed. Status counts sign-ups, sign-ins, failures and recoveries.
+- **Agents:** none of these pages is reachable through WebCraft's agent tools. Accounts are people's own.
+
 ### 21.2 Slices, in order
 
 - **WC-25a, the profile and its output rules:** `Site.profile`, the rules above as checks and Problems, export's refusal, and the
@@ -1803,5 +1846,4 @@ so "this works over Tor with no JavaScript" is something the tool proves, not a 
 - **WC-25b, `serve --onion`:** loopback only, the circuit id from Tor's PROXY protocol line, the token bucket per circuit, no address kept, the onion
   CSP and headers, and `--print-torrc`.
 - **WC-25c, canary and mirrors:** serving them, their ages in status, and the warning.
-- **WC-25d, local accounts:** designed separately (a name and a password hashed with Argon2id, no email, recovery by a phrase the
-  person keeps). n3xu5's own one-password decision applies (memory: one password). The strongest model writes it.
+- **WC-25d, local accounts:** as §21.3. The strongest model writes it.
