@@ -5396,6 +5396,70 @@ other seams are.
 - **WC-26a's refusal test** in `tests/services.rs` (the shop is refused) is replaced by one saying the shop now starts, since the refusal is
   what this slice removes. Every other serve test is unchanged.
 
+### WC-26c: services apart, over CloudEvents · Sonnet (the signing and the receiving reviewed line by line by the strongest model) · brief (C, 2026-12-10)
+
+`docs/design.md` §22.1 (the wire, running); builds on WC-26b. Each service can run in its own `serve`, on its own machine. The
+in-process delivery of WC-26b stays for services in the same process.
+**1. Running one service.**
+- **`serve --service <id>`** runs that service alone: its request triggers, its message triggers, its database
+  (`services/<id>/site.db` in `--data`), its outbox and its dispatcher. Pages and files are served only when it is the front service.
+- **`--peer <id>=<url>`,** repeated, gives each other service's base URL. It is `https://`, or `http://` on loopback, or `http://…onion`
+  under the onion profile (§22.1 Profiles). Any other address is refused at start. A message whose receiver isn't this service and has
+  no peer is refused at start, naming the service ("orders has no --peer").
+- **`WEBCRAFT_CLUSTER_KEY`** must be set with `--service`: at least 32 bytes after base64 decoding, read from the environment, never
+  printed. When it is missing or short, start is refused, naming the variable. `serve` without `--service` needs no key and no peers,
+  as now.
+**2. Sending.** The dispatcher of WC-26b, for a receiver in another process, POSTs the message to `<peer>/_webcraft/events` as a
+CloudEvent in structured mode (`Content-Type: application/cloudevents+json`):
+- `specversion` `1.0`, `id` the outbox id, `source` `/services/<sender>`, `type` `webcraft.message.<name>`;
+- `time` (RFC 3339), `datacontenttype` `application/json`, and `data` the fields.
+
+Headers: `X-WebCraft-Timestamp` (unix seconds) and `X-WebCraft-Signature` (`v1=` then the hex of HMAC-SHA256 over
+`timestamp + "." + body`, keyed with the cluster key). It uses the workspace's ureq 3 in `spawn_blocking`, as WC-24b does: no
+redirects, a 10 s limit, at most 1 MiB read back.
+- A 2xx is delivered.
+- A 409 with `{"seen": true}` is delivered (the receiver ran it before).
+- A 4xx other than 408, 409 or 429 is dead at once, with the status in the reason.
+- Anything else, or no answer, is retried with WC-26b's backoff.
+**3. Receiving:** `POST /_webcraft/events`, checked in this order, each refusal said in a few words and never echoing the body:
+- the body is at most 64 KiB, and `Content-Type` is CloudEvents JSON;
+- the timestamp is within 300 s of now (the clock seam applies);
+- the signature verifies with `hmac`'s constant-time `verify_slice`;
+- the JSON is a CloudEvent 1.0 with every required attribute, `type` starts `webcraft.message.`, and the message is one this service
+  takes;
+- then exactly WC-26b's delivery: `data` judged against the trigger's fields, and the flow run in one transaction with the inbox insert.
+
+The answers:
+- **202:** run.
+- **409 `{"seen": true}`:** the id was in the inbox.
+- **400:** the CloudEvent or its data is bad, with the reason in a few words.
+- **401:** the signature or the timestamp is bad. One answer for both, so neither is told apart.
+- **404:** a message this service doesn't take.
+- **503:** busy, and the sender retries.
+
+The receiving flow's `Respond` is ignored, as in WC-26b. The path is only on a service with message triggers. The per-address (or
+per-circuit) rate limit doesn't apply to signed events, but a bad signature counts against it.
+**4. The HMAC crate:** `hmac` 0.12 (already in the lockfile, same RustCrypto family as `sha2`), in `webcraft-serve` only, with the reason
+in the `Cargo.toml` comment.
+**5. Status:** each service's entry gains `peers`, one per peer: `last_delivered` (RFC 3339 or null), `failures` (since start) and
+`last_failure_reason` (a few words). The receiver gains `refused` counts by kind: `signature`, `timestamp`, `format`, `unknown`.
+Update `docs/status.md` and the schema.
+**6. Logs:** never the key, a signature, a body or `data`. One line per dead row as now, and one per peer that starts failing or
+recovers (not one per try).
+**Not:** mutual TLS (later, as another way to a standard), containers (WC-26d), the editor (WC-26e).
+**Tests** (`crates/serve/tests/peers.rs`): the shop example as three `serve --service` instances on free loopback ports with a test key.
+- A form on `web` reaches `orders`, then `mail`, across processes (in-process tasks with separate `Running`s).
+- These are refused with nothing run: a wrong key (401), a timestamp 301 s off (401, the same answer), a body over 64 KiB, a broken
+  CloudEvent (400), and an unknown message (404).
+- A replayed event gets 409 `seen`.
+- A peer down then up is retried, then delivered; a 4xx is dead at once.
+- The start refusals: no key, a short key, a missing peer, and a non-https non-loopback peer.
+- The status fields.
+- Neither the key nor `data` appears in the log.
+- HMAC: a unit test against a fixed known vector.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
