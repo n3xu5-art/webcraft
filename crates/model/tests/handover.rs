@@ -24,6 +24,7 @@ fn site(designer: Option<&str>, note: Option<&str>) -> Site {
         handover_note: note.map(str::to_owned),
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
     }
 }

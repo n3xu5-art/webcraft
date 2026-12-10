@@ -19,6 +19,7 @@ fn css_of(parent: Element) -> String {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: "Sizes".into(),
         lang: "en".into(),

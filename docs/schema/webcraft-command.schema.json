@@ -2475,6 +2475,12 @@
           },
           "type": "array"
         },
+        "canaryDays": {
+          "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14.",
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer"
+        },
         "designer": {
           "description": "Who the client should ask, in one line. Agents may read it and never write it.",
           "maxLength": 300,
@@ -4148,6 +4154,26 @@
       "required": [
         "command",
         "profile"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets after how many days the signed canary is called stale (14 unless set). Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setCanaryDays"
+        },
+        "days": {
+          "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, 1 to 365.",
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command",
+        "days"
       ],
       "type": "object"
     },

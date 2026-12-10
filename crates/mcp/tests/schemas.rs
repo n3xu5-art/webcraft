@@ -213,6 +213,8 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
         json!({"command": "setHandover", "on": true}),
         json!({"command": "setProfile", "profile": "onion"}),
         json!({"command": "setProfile", "profile": "none"}),
+        json!({"command": "setCanaryDays", "days": 1}),
+        json!({"command": "setCanaryDays", "days": 365}),
     ];
     for value in good {
         validate(&cmd, &value).unwrap_or_else(|why| panic!("{value}: {why}"));
@@ -220,6 +222,10 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
     }
     assert!(validate(&cmd, &json!({"command": "setProfile", "profile": "cluster"})).is_err(), "a profile this release doesn't know is refused");
     assert!(validate(&cmd, &json!({"command": "setProfile"})).is_err());
+    for days in [json!(0), json!(366), json!(-1), json!(1.5), json!("14")] {
+        assert!(validate(&cmd, &json!({"command": "setCanaryDays", "days": days})).is_err(), "{days}");
+    }
+    assert!(validate(&cmd, &json!({"command": "setCanaryDays"})).is_err());
     let edge = |id: String, label: String| json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": id, "label": label}});
     assert!(validate(&cmd, &edge("a".repeat(64), "x".repeat(500))).is_ok(), "the limits themselves are allowed");
     assert!(validate(&cmd, &edge("a".repeat(65), "x".into())).is_err());

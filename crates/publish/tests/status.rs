@@ -10,6 +10,7 @@ fn site(name: &str) -> Site {
     Site {
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         name: name.into(),
         lang: "en".into(),
         pages: vec![Page {

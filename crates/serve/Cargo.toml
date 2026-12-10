@@ -29,6 +29,8 @@ ureq = { workspace = true }
 # A person's opaque id and the stored hash of a session id or a state: SHA-256, base64url.
 sha2 = { workspace = true }
 base64 = { workspace = true }
+# The operator's signed canary and mirrors list (WC-25c): signatures are checked by craft-libs' OpenPGP crate and nothing else.
+craft-openpgp = { workspace = true }
 
 [dev-dependencies]
 sqlx = { workspace = true }
@@ -36,6 +38,9 @@ sqlx = { workspace = true }
 # (openidconnect verifies with them); here only their signing side is switched on, in tests.
 rsa = { workspace = true }
 p256 = { workspace = true }
+# The canary tests make a key and sign with rPGP (see the workspace `Cargo.toml`).
+pgp = { workspace = true }
+rand08 = { workspace = true }
 
 [lints]
 workspace = true

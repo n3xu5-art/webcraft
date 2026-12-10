@@ -2278,6 +2278,12 @@
           },
           "type": "array"
         },
+        "canaryDays": {
+          "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14.",
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer"
+        },
         "designer": {
           "description": "Who the client should ask, in one line. Agents may read it and never write it.",
           "maxLength": 300,

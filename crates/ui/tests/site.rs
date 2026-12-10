@@ -260,6 +260,7 @@ fn site_with_an_empty_link() -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: "Check".into(),
         lang: "en".into(),
@@ -342,6 +343,39 @@ fn an_empty_site_name_is_refused_under_the_field() {
     press(&mut harness, Key::Enter);
     harness.get_by_label("a site needs a name");
     assert_eq!(harness.state().document().site().name, "Slice");
+}
+
+#[test]
+fn the_canary_age_is_a_number_field_with_or_without_the_onion_profile() {
+    let mut harness = slice();
+    choose(&mut harness, SITE, "Site settings…");
+    harness.get_by_role_and_label(Role::TextInput, "Canary is stale after (days)");
+    assert_eq!(field_value(&harness, "Canary is stale after (days)"), "14", "the default is shown");
+    assert_eq!(harness.state().document().site().profile, webcraft_model::Profile::None, "and no profile is chosen");
+
+    replace_text(&mut harness, "Canary is stale after (days)", "30");
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().site().canary_days, 30);
+    harness.get_by_label("Changed when the canary is called stale.");
+
+    // A refusal goes under the field and changes nothing; so does a word.
+    replace_text(&mut harness, "Canary is stale after (days)", "400");
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().site().canary_days, 30);
+    // Said under the field and, with "Couldn't change the site:" first, in the status line.
+    assert_eq!(harness.query_all_by_label_contains("1 to 365 days, not 400").count(), 2);
+    replace_text(&mut harness, "Canary is stale after (days)", "soon");
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().site().canary_days, 30);
+    harness.get_by_label("A number of days, from 1 to 365.");
+
+    // Under the onion profile the field is still there, beside the profile's rules.
+    harness.state_mut().document_mut().apply(webcraft_edit::Command::SetProfile { profile: webcraft_model::Profile::Onion }).expect("applies");
+    harness.run();
+    harness.get_by_role_and_label(Role::TextInput, "Canary is stale after (days)");
+    replace_text(&mut harness, "Canary is stale after (days)", "7");
+    press(&mut harness, Key::Enter);
+    assert_eq!(harness.state().document().site().canary_days, 7);
 }
 
 #[test]

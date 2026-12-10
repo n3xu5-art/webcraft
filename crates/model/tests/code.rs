@@ -18,6 +18,7 @@ fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: "Code".into(),
         lang: "en".into(),

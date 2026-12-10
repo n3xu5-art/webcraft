@@ -15,6 +15,7 @@ fn site(auth: Vec<Provider>, body: Vec<Element>) -> Site {
         designer: None,
         handover_note: None,
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         backend: Backend { auth, ..Default::default() },
         host: None,
         name: "Members".into(),

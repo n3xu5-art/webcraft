@@ -26,6 +26,7 @@ pub fn blank_site() -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: tr("Untitled").into(),
         lang: "en".into(),
@@ -73,6 +74,8 @@ enum Field {
     Theme,
     /// The profile choice.
     Profile,
+    /// The number of days after which the canary is called stale.
+    Canary,
 }
 
 /// The four fields of a colour.
@@ -127,6 +130,8 @@ pub struct SiteDialog {
     widths: HashMap<String, String>,
     new_id: String,
     new_width: String,
+    /// What is typed in the Canary field: the number of days the site has, until it is changed.
+    canary: String,
     /// What is typed in each colour's fields, by id and field. A field that isn't here shows the
     /// colour's own value.
     colours: HashMap<(String, Col), String>,
@@ -150,6 +155,7 @@ impl App {
             widths: HashMap::new(),
             new_id: String::new(),
             new_width: String::new(),
+            canary: site.canary_days.to_string(),
             colours: HashMap::new(),
             new_colour: Default::default(),
             pickers: PickerState::default(),
@@ -237,6 +243,19 @@ impl App {
 
             ui.add_space(6.0);
             self.profile_section(ui, &mut commits, &dialog.error);
+
+            // The canary's age (WC-25c): shown with the onion profile and without it.
+            ui.add_space(6.0);
+            ui.heading(tr("Canary"));
+            ui.horizontal(|ui| {
+                let label = ui.label(tr("Canary is stale after (days)"));
+                let field = ui.add(TextEdit::singleline(&mut dialog.canary).desired_width(60.0)).labelled_by(label.id);
+                if field.lost_focus() && dialog.canary.trim() != self.doc.site().canary_days.to_string() {
+                    commits.push(Commit::Canary(dialog.canary.clone()));
+                }
+            });
+            ui.label(tr("The server's status says when the signed canary the operator keeps with it is older than this, 1 to 365 days."));
+            under(ui, &dialog.error, &Field::Canary);
 
             ui.add_space(6.0);
             ui.heading(tr("Breakpoints"));
@@ -423,6 +442,15 @@ impl App {
             Commit::Profile(profile) => {
                 self.site_change(dialog, Field::Profile, None, Command::SetProfile { profile }, tr("Changed the site's profile."));
             }
+            Commit::Canary(text) => match text.trim().parse::<u16>() {
+                Ok(days) => {
+                    if self.site_change(dialog, Field::Canary, None, Command::SetCanaryDays { days }, tr("Changed when the canary is called stale."))
+                    {
+                        dialog.canary = days.to_string();
+                    }
+                }
+                Err(_) => dialog.error = Some((Field::Canary, tr("A number of days, from 1 to 365.").to_owned())),
+            },
             Commit::Add => {
                 let id = dialog.new_id.trim().to_owned();
                 let Ok(min_width) = dialog.new_width.trim().parse::<f64>() else {
@@ -569,6 +597,8 @@ enum Commit {
     Theme(Theme),
     /// The profile the site holds itself to.
     Profile(Profile),
+    /// What was typed in the Canary field.
+    Canary(String),
 }
 
 /// The refusal under `field`, if the last one is about it.

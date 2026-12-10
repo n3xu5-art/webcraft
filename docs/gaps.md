@@ -5142,6 +5142,68 @@ needs (0.4.8).
 
 **Done when:** `just check` passes.
 
+### WC-25c: a signed canary and mirrors list · Sonnet (every line outside tests reviewed by the strongest model) · **done** (brief C, 2026-12-10; review by the strongest model waits)
+
+`docs/design.md` §21.1 (canary and mirrors); builds on WC-25b. This slice serves the files and reports their age and whether they verify.
+WebCraft never holds a secret key.
+**1. Files** in the data folder (`--data`):
+- `canary.txt.asc` and `mirrors.txt.asc`: cleartext-signed (RFC 9580 §7), written and signed by the operator;
+- `operator.pub.asc`: the operator's public key. Its fingerprint is printed at start and in status: public, and useful for readers to
+  compare.
+
+All three are optional. Read them at start and again when their modification time changes, checked at most once a minute.
+**2. Served** at `/canary.txt` and `/mirrors.txt`, byte for byte as the operator wrote the `.asc` file, `text/plain; charset=utf-8`,
+`no-store`. They are served on any site, onion or not. A missing file is a 404, like any path the site doesn't have. The two paths are
+reserved: the model's `/_webcraft/` reservation gains `canary.txt` and `mirrors.txt` as page slugs, so a page can't take them.
+**3. Verified** with craft-libs' OpenPGP crate (`storytold/craft-libs` `crates/openpgp`, its cleartext reading and `verify`), the same
+git revision as the other craft-libs crates in `Cargo.toml`. Nothing else may verify signatures (one way per job). Note the reason in
+the `Cargo.toml` comment.
+- Each file is `verified` only when the signature verifies against `operator.pub.asc` and the key is valid at the signature's time.
+- Its `signed` time is the signature's creation time, and only when verified.
+- A file that doesn't verify is still served as written (the reader checks it themselves), and status says `"verified": false` with
+  a reason in a few words.
+
+**4. Status** (WC-22d) gains `canary`:
+- `operator_key`: the fingerprint, or null;
+- `canary` and `mirrors`: each `{ "present", "verified", "signed", "age_days", "stale" }`.
+
+`stale` is true past `Site.canary_days`, a new field in the model (default 14, left out of the file at the default, 1 to 365, with a
+check). Update `docs/status.md` and the schema. When the canary goes stale, log one line, once per day: "the canary is N days old".
+**5. Editor:** Site settings gets "Canary is stale after N days" (a number field, `SetCanaryDays` as data, in the schema), shown under
+the onion profile and also without it.
+**Not:** writing or signing the files (the operator does that with their own tools), alerts (#68).
+**Tests:**
+- a key and signature made in the test with the same OpenPGP crate (its `CleartextSignedMessage::sign`);
+- served byte for byte;
+- verified, unverified with a wrong key, a tampered body, and no key file;
+- the age and `stale` against a test clock seam;
+- a changed file picked up;
+- the reserved slugs refused;
+- the model's `canary_days` check;
+- the edit command;
+- a UI kittest for the field.
+
+**Built (choices the brief left):**
+- `crates/serve/src/canary.rs` holds the files, the key and the verdicts; `Options::clock` (hidden, for tests) is the one clock, and it paces
+  the once-a-minute look as well as dating the age. Requests and status look again when a minute has passed; a task also looks once a minute
+  so a stale canary is logged though no one asks. A file is read again when its modification time or size changes; a new key judges both
+  files again.
+- Verification is `craft_openpgp::verify` on the file with a one-line plain-text header in front (the crate checks messages), the operator's
+  one key as its whole key ring, and no hand-written check. A file is `verified` only when the crate says valid and the block is all the text
+  (`coverage.whole`); the reader's "marked Verified for this address" step has no meaning for the operator's own key, so it is passed as true.
+  `operator.pub.asc` must hold exactly one key; none, junk or two gives a null `operator_key` and files that are not verified.
+- A file over 64 KiB or that is a link is not served (a 404) and one log line says so. `operator_key` and a file's `reason` are in the schema
+  (`reason` is a few words, or null); `stale` is false for a file that isn't verified, since its age isn't known, and is "signed more than
+  `canaryDays` ago" to the second. A canary dated in the future has age 0.
+- `Site.canary_days` is a `u16` in the model (`crates/model/src/canary.rs`, checked by `file` and by every command); `SetCanaryDays` is
+  open to agents and the designer's alone while handed over, like `SetProfile`. `canary.txt` and `mirrors.txt`, with or without a slash, are
+  refused as a page slug, a form action and a request path, not only as slugs.
+- The tests make keys and signatures with rPGP itself (`pgp` and `rand` 0.8 as dev-dependencies of `serve`, at the versions craft-openpgp
+  pins and already in the tree), since craft-openpgp re-exports nothing to sign with. The signature's date is the real time, so the clock seam
+  moves the server's clock instead.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

@@ -95,6 +95,8 @@ pub enum EditError {
     Protected(String),
     /// The designer's line or note to the client breaks its rule; holds the sentence.
     Handover(String),
+    /// The number of days after which the canary is called stale is out of range; holds the sentence.
+    Canary(String),
     /// The command would leave a video that breaks its rule (its id, title or poster).
     Video(VideoError),
     /// A form, label or control breaks its rule (`webcraft_model::forms_ok`): a name or id that can't be used, a label that points
@@ -166,7 +168,7 @@ impl fmt::Display for EditError {
             EditError::Code(err) => write!(f, "{err}"),
             EditError::NotAnIsland(path) => write!(f, "the element at {path:?} is not a piece of code, so it has no source to set"),
             EditError::Review(err) => write!(f, "{err}"),
-            EditError::Protected(why) | EditError::Handover(why) | EditError::ThirdParty(why) => f.write_str(why),
+            EditError::Protected(why) | EditError::Handover(why) | EditError::Canary(why) | EditError::ThirdParty(why) => f.write_str(why),
             EditError::Video(err) => write!(f, "{err}"),
             EditError::Form(err) => write!(f, "{err}"),
             EditError::Backend(err) => write!(f, "{err}"),

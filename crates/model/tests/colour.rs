@@ -16,6 +16,7 @@ fn site(tokens: Vec<Token>, body: Vec<Element>) -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: "Colours".into(),
         lang: "en".into(),

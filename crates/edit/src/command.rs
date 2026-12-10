@@ -272,6 +272,11 @@ pub enum Command {
     SetProfile {
         profile: Profile,
     },
+    /// Sets after how many days the operator's signed canary is called stale in `serve`'s status (WC-25c, `docs/design.md` §21.1):
+    /// 1 to 365 (14 is the default and is left out of the file). Open to agents; while the site is handed over it is the designer's.
+    SetCanaryDays {
+        days: u16,
+    },
     /// Adds a collection to the end of the site's backend (`docs/design.md` §18.1). Refused when it breaks the backend's rules:
     /// a name used, a field kind that isn't valid, a `Ref` to a collection that doesn't exist.
     AddCollection {

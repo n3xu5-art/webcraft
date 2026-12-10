@@ -14,6 +14,9 @@
 //! With `--onion` (WC-25b, `docs/design.md` §21.1) it is a Tor onion service: loopback only, each connection begins with Tor's PROXY
 //! protocol line (`proxy`), requests are limited per circuit and no address is kept, and the pages carry the onion headers.
 //!
+//! The operator's signed canary and mirrors list (WC-25c, `canary`) is served from the data folder as written and checked against the
+//! operator's public key by craft-libs' OpenPGP crate; WebCraft never holds a secret key.
+//!
 //! Only this crate and the command line depend on the HTTP server and the database: the web build never sees them.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -21,6 +24,7 @@
 pub mod admin;
 mod app;
 mod auth;
+mod canary;
 mod files;
 mod flow;
 mod oidc;
@@ -43,6 +47,7 @@ use tower::limit::ConcurrencyLimitLayer;
 use webcraft_model::Site;
 
 pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
+pub use canary::{Clock, KEY_FILE, MAX_FILE, RECHECK_SECONDS, system_clock};
 pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
 pub use status::STATUS_PATH;
@@ -155,6 +160,10 @@ pub struct Options {
     /// line, requests are counted per circuit, and no address is kept. Needs a site with the onion profile, and a site with that profile
     /// is served only with this. `listen` and `status` must be loopback, `status_public` and `public_url` are refused.
     pub onion: bool,
+    /// For tests: where the time comes from, in seconds since 1970. It dates how old the signed canary is and paces how often its files are
+    /// looked at again. [`system_clock`] in the command line.
+    #[doc(hidden)]
+    pub clock: Clock,
     /// For tests: how long an onion connection has for its PROXY line. [`HEADER_WAIT`] in the command line.
     #[doc(hidden)]
     pub onion_header_wait: Duration,
@@ -180,6 +189,7 @@ impl Options {
             env: process_env(),
             owners: Vec::new(),
             onion: false,
+            clock: system_clock(),
             onion_header_wait: HEADER_WAIT,
             provider_rewrite: Vec::new(),
         }
@@ -195,6 +205,8 @@ pub struct Running {
     state: Arc<AppState>,
     /// Drops the onion buckets that have filled up again (only under `--onion`).
     sweeper: Option<tokio::task::JoinHandle<()>>,
+    /// Looks at the signed canary's files once a minute, so a stale canary is logged though no one asks for it.
+    canary_watch: tokio::task::JoinHandle<()>,
 }
 
 /// The status listener, when there is one.
@@ -238,6 +250,7 @@ impl Running {
         if let Some(sweeper) = self.sweeper.take() {
             sweeper.abort();
         }
+        self.canary_watch.abort();
         if let Some(db) = &self.state.db {
             db.close().await;
         }
@@ -306,7 +319,9 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         auth::set_owners(auth, db, &site.backend.roles, &options.owners).await?;
         log("an owner is set: they have every role of the site, or will at their first sign-in");
     }
-    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone())?;
+    // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.
+    let canary = Arc::new(canary::Canary::new(options.data.clone(), site.canary_days, options.clock.clone(), log.clone()));
+    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, options.data.clone(), log.clone(), canary.clone())?;
     app.auth = auth;
     let state = Arc::new(app);
     if !addr.ip().is_loopback() {
@@ -333,6 +348,16 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             }
         })
     });
+    let canary_watch = {
+        let weak = Arc::downgrade(&canary);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(canary::RECHECK_SECONDS.unsigned_abs())).await;
+                let Some(canary) = weak.upgrade() else { return };
+                canary.refreshed().await;
+            }
+        })
+    };
     let task = if options.onion {
         let listener = proxy::OnionListener::new(listener, options.onion_header_wait, log.clone());
         tokio::spawn(serve(listener, router, stopped, served_log))
@@ -372,7 +397,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         }
         None => None,
     };
-    Ok(Running { addr, stop: Some(stop), task, status, state, sweeper })
+    Ok(Running { addr, stop: Some(stop), task, status, state, sweeper, canary_watch })
 }
 
 /// Serves `router` on `listener` until `stopped`, with each request's [`Peer`] as its connection info.

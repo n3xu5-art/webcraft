@@ -312,14 +312,16 @@ pub fn site() -> impl Strategy<Value = Site> {
         any::<bool>(),
         prop::option::of(host()),
         prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
+        prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365],
     )
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile)| Site {
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, canary_days)| Site {
             fonts: Vec::new(),
             handover,
             designer: None,
             handover_note: None,
             backend: Default::default(),
             profile,
+            canary_days,
             host,
             name,
             lang,
@@ -389,6 +391,7 @@ pub fn command() -> impl Strategy<Value = Command> {
             .prop_map(|profile| Command::SetProfile { profile })
             .boxed(),
     );
+    all.push((1u16..=365).prop_map(|days| Command::SetCanaryDays { days }).boxed());
     all.push((text(), text()).prop_map(|(name, lang)| Command::EditSite { name, lang }).boxed());
     all.push((path(), prop::collection::vec(rect(), 0..4)).prop_map(|(path, rects)| Command::Unlayout { path, rects }).boxed());
     all.push((path(), rect(), group()).prop_map(|(path, rect, group)| Command::SetDrawn { path, rect, group }).boxed());

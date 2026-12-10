@@ -82,6 +82,8 @@ impl Document {
             // And for the backend: no command can leave a node wired to a kind it can't fill, a loop that isn't a forEach, a
             // collection a node still uses, or a form naming a flow that isn't there.
             .and_then(|()| backend_ok(&self.site).map_err(EditError::Backend))
+            // And for the canary's age: no command can leave a number of days outside 1 to 365.
+            .and_then(|()| webcraft_model::site_canary_ok(&self.site).map_err(|e| EditError::Canary(e.to_string())))
             // And the one gate: whatever the command is, the site doesn't end up holding more third-party elements than
             // it did, unless it was the designer's own `AddThirdParty`, which adds exactly one. Removing one is always
             // allowed.
@@ -317,6 +319,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         // Paints naming a colour the site doesn't have, and a font, a value or a key that breaks the
         // rule, are refused after the change, for every command.
         Command::SetTheme { .. } | Command::SetProfile { .. } => Ok(()),
+        Command::SetCanaryDays { days } => webcraft_model::canary_days_ok(*days).map_err(|e| EditError::Canary(e.to_string())),
         Command::SetReviewMark { path, mark } => {
             let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
             match mark.as_ref().and_then(webcraft_model::ReviewMark::error) {
@@ -586,6 +589,9 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetProfile { profile } => {
             doc.site.profile = profile;
+        }
+        Command::SetCanaryDays { days } => {
+            doc.site.canary_days = days;
         }
         Command::SetTheme { theme } => {
             doc.site.theme = theme;

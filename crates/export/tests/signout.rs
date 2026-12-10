@@ -23,6 +23,7 @@ fn site(auth: bool) -> Site {
         designer: None,
         handover_note: None,
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         backend: Backend { auth: if auth { vec![provider] } else { vec![] }, roles: vec![], ..Default::default() },
         host: None,
         name: "Members".into(),

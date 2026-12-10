@@ -142,6 +142,12 @@ pub fn command_schema() -> Value {
             "Sets the profile the site holds itself to: none, or onion (no script, nothing loaded from another origin, no sign-in on another origin). Under onion what breaks a rule is a problem, and export and serve refuse the site. Refused while the site is handed over.",
         ),
         command(
+            "setCanaryDays",
+            json!({"days": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, 1 to 365."})}),
+            &["days"],
+            "Sets after how many days the signed canary is called stale (14 unless set). Refused while the site is handed over.",
+        ),
+        command(
             "editSite",
             json!({"name": string("Not empty."), "lang": string("A BCP 47 language tag.")}),
             &["name", "lang"],

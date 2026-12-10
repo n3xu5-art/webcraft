@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 mod auth;
 mod backend;
+mod canary;
 mod code;
 mod colour;
 mod content;
@@ -31,7 +32,7 @@ mod video;
 
 pub use auth::{
     Access, GOOGLE_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider, ProviderKind,
-    RESERVED, SIGN_OUT_NO_PROVIDER, auth_ok, issuer_ok, sign_out_ok,
+    RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, auth_ok, issuer_ok, sign_out_ok,
 };
 
 pub use backend::{
@@ -58,6 +59,8 @@ pub use form::{
     FormError, InputFields, InputKind, MAX_ACTION_BYTES, MAX_IDENT_CHARS, MAX_PLACEHOLDER_CHARS, MAX_VALUE_CHARS, action_ok, forms_ok, ident_ok,
     input_error, label_error, option_error, page_forms_ok, select_error, textarea_error,
 };
+
+pub use canary::{CanaryError, DEFAULT_CANARY_DAYS, MAX_CANARY_DAYS, MIN_CANARY_DAYS, canary_days_ok, site_canary_ok};
 
 pub use handover::{HandoverError, MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, designer_ok, handover_note_ok, site_handover_ok};
 
@@ -123,6 +126,10 @@ pub struct Site {
     /// `onion`, what breaks a rule of the profile is a problem while editing, and export and `serve` refuse the site.
     #[serde(default, skip_serializing_if = "Profile::is_none")]
     pub profile: Profile,
+    /// After how many days the operator's signed canary is called stale in `serve`'s status (WC-25c, `docs/design.md` §21.1): 1 to
+    /// 365, 14 unless set, and then left out of the file.
+    #[serde(default = "canary::default_days", skip_serializing_if = "canary::is_default_days")]
+    pub canary_days: u16,
 }
 
 fn is_false(value: &bool) -> bool {

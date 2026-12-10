@@ -4,7 +4,7 @@
   "title": "The operator's status from webcraft-cli serve",
   "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
   "type": "object",
-  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "storage", "rate"],
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "storage", "rate", "canary"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1, "description": "The version of this shape." },
@@ -91,6 +91,36 @@
       "additionalProperties": false,
       "properties": {
         "limited": { "type": "integer", "minimum": 0, "description": "Posts refused by the per-address limit since the start." }
+      }
+    },
+    "canary": {
+      "type": "object",
+      "description": "The operator's signed canary and mirrors list (WC-25c): the files canary.txt.asc and mirrors.txt.asc and the key operator.pub.asc in the data folder. Nothing from a file's text is in it.",
+      "required": ["operator_key", "canary", "mirrors"],
+      "additionalProperties": false,
+      "properties": {
+        "operator_key": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9A-F]{40}$|^[0-9A-F]{64}$",
+          "description": "The fingerprint of operator.pub.asc, upper-case hexadecimal (public, and for readers to compare), or null when there is no key file or it can't be used."
+        },
+        "canary": { "$ref": "#/$defs/signedFile" },
+        "mirrors": { "$ref": "#/$defs/signedFile" }
+      }
+    }
+  },
+  "$defs": {
+    "signedFile": {
+      "type": "object",
+      "required": ["present", "verified", "signed", "age_days", "stale", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "present": { "type": "boolean", "description": "Whether the file is in the data folder and is served." },
+        "verified": { "type": "boolean", "description": "True only when its signature verifies against operator.pub.asc, over all of its text, with a key that was valid when it was signed." },
+        "signed": { "type": ["string", "null"], "format": "date-time", "description": "When the signature was made, RFC 3339, whole seconds, UTC; null unless verified." },
+        "age_days": { "type": ["integer", "null"], "minimum": 0, "description": "Whole days since it was signed; null unless verified." },
+        "stale": { "type": "boolean", "description": "True when it was signed more than the site's canaryDays (14 unless set) ago. False when it isn't verified: nothing is known of its age." },
+        "reason": { "type": ["string", "null"], "description": "A few words saying why a file that is present isn't verified; null when it is verified or isn't present." }
       }
     }
   }

@@ -188,6 +188,7 @@ pub(crate) fn assemble(
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: site_name,
         lang: lang.flatten().unwrap_or_else(|| "en".to_owned()),

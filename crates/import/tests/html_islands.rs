@@ -95,6 +95,7 @@ fn a_site_this_program_exported_reads_back_with_no_html_island() {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
     };
     let out = export(&site).expect("exports");
@@ -123,6 +124,7 @@ fn a_mode_switch_and_its_script_are_not_html_islands() {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
     };
     site.theme.remember = Some("theme".into());

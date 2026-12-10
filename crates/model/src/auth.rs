@@ -9,7 +9,8 @@
 //! - a flow triggered by a schedule or a message is `anyone`: nobody is asking;
 //! - a sign-out button ([`Tag::SignOut`]) needs at least one provider, but only to be published: [`sign_out_ok`], run by export,
 //!   judges that, so a button can be made before the provider;
-//! - no page slug, form action or request path starts with the reserved `_webcraft` (§20.1's paths).
+//! - no page slug, form action or request path starts with the reserved `_webcraft` (§20.1's paths), or is `canary.txt` or
+//!   `mirrors.txt` (the operator's signed files, WC-25c).
 
 use std::collections::BTreeSet;
 
@@ -34,6 +35,9 @@ pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
 pub const PROVIDER_KINDS: [&str; 4] = ["n3xu5", "google", "github", "openId"];
 /// What no page slug, form action or request path may start with: WebCraft's own paths are under `/_webcraft/`.
 pub const RESERVED: &str = "_webcraft";
+/// The two files `webcraft-cli serve` answers itself, the operator's signed canary and mirrors list (WC-25c, `docs/design.md` §21.1):
+/// no page slug, form action or request path may be either, with or without the leading slash.
+pub const RESERVED_FILES: [&str; 2] = ["canary.txt", "mirrors.txt"];
 
 /// A way to sign in. Credentials are never here (`docs/design.md` §20.1).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -128,10 +132,10 @@ pub fn issuer_ok(issuer: &str) -> Result<(), String> {
 }
 
 /// Whether `text` is, or starts a path with, the reserved word: `_webcraft`, `/_webcraft` or `/_webcraft/...`, but not
-/// `_webcrafty`.
+/// `_webcrafty`; or is one of [`RESERVED_FILES`] (`canary.txt`, `/mirrors.txt`).
 fn reserved(text: &str) -> bool {
     let bare = text.strip_prefix('/').unwrap_or(text);
-    bare.strip_prefix(RESERVED).is_some_and(|after| after.is_empty() || after.starts_with('/'))
+    RESERVED_FILES.contains(&bare) || bare.strip_prefix(RESERVED).is_some_and(|after| after.is_empty() || after.starts_with('/'))
 }
 
 fn fail<T>(place: impl Into<String>, why: impl Into<String>) -> Result<T, BackendError> {
@@ -192,14 +196,25 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
         if let Trigger::Request { path, .. } = &flow.trigger
             && reserved(path)
         {
-            return fail(place, format!("the path {path:?} is WebCraft's own: paths under /{RESERVED}/ are kept for sign-in"));
+            return fail(
+                place,
+                format!(
+                    "the path {path:?} is WebCraft's own: paths under /{RESERVED}/ are kept for sign-in, and /canary.txt and /mirrors.txt for the operator's signed files"
+                ),
+            );
         }
     }
     for page in &site.pages {
         let place = format!("page {:?}", page.slug);
         access_ok(site, &page.access, &place)?;
         if reserved(&page.slug) {
-            return fail(place, format!("the page name {:?} is WebCraft's own: names starting {RESERVED} are kept for sign-in", page.slug));
+            return fail(
+                place,
+                format!(
+                    "the page name {:?} is WebCraft's own: names starting {RESERVED} are kept for sign-in, and canary.txt and mirrors.txt for the operator's signed files",
+                    page.slug
+                ),
+            );
         }
         let mut todo: Vec<&Element> = page.body.iter().rev().collect();
         while let Some(el) = todo.pop() {
@@ -208,7 +223,9 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
             {
                 return fail(
                     format!("form {:?} on page {:?}", el.name, page.slug),
-                    format!("the action {action:?} is WebCraft's own: paths under /{RESERVED}/ are kept for sign-in"),
+                    format!(
+                        "the action {action:?} is WebCraft's own: paths under /{RESERVED}/ are kept for sign-in, and /canary.txt and /mirrors.txt for the operator's signed files"
+                    ),
                 );
             }
             todo.extend(el.children.iter().rev());
