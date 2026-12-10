@@ -58,6 +58,17 @@ and failures, rows per collection, the outbox, posts refused by the rate limit) 
 password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
 says what is in it and what never is.
 
+**As a Tor onion service.** A site with the onion profile (Site settings, Profile) is served only with `--onion`, and `--onion` is
+refused for any other site, so the two always go together. `--listen` and `--status` must be loopback, and `--status-public` and
+`--public-url` are refused. Tor must be told `HiddenServiceExportCircuitID haproxy`: it then starts every connection with a PROXY
+protocol version 1 line (one text line) whose source address carries the circuit's id, and `serve` closes, sending nothing, a
+connection that doesn't begin with exactly that line (at most 107 bytes, read within 5 seconds). Posts are limited per circuit, since
+every visitor reaches the server from Tor's own address; the circuit id lives only in the limiter's memory, only while its bucket isn't
+full, and is never logged, and no address is kept. Answers carry the onion page policy, `Referrer-Policy: no-referrer`,
+`X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`, and no `Server` header. `webcraft-cli serve site.webcraft --onion
+--print-torrc /var/lib/tor/my-site` prints the `torrc` lines to add (each with a comment; proof of work needs Tor 0.4.8) and starts
+nothing. The signed canary and mirrors list (WC-25c) and local accounts (WC-25d) come later.
+
 A site with sign-in providers needs one more thing: `--public-url https://example.org`, the address people reach it at, where providers
 send them back (it can be left out on a loopback `--listen` address, which then stands for itself, and it is `https` unless it is
 loopback). Each provider's client id and secret are read from the environment as `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and

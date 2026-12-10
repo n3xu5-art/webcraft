@@ -1781,8 +1781,8 @@ so "this works over Tor with no JavaScript" is something the tool proves, not a 
 - **`serve --onion`.** It listens on loopback only and refuses any other address. Tor's onion service is the only way in.
   - It keeps no address anywhere: in memory as well as in logs. Behind Tor every request comes from the local Tor process, so the
     per-address limit would be one bucket for everyone.
-  - **Rate limiting is per circuit.** The operator's `torrc` sets `HiddenServiceExportCircuitID haproxy`, Tor sends the PROXY protocol
-    v2 header, and `serve` keys its token bucket on the circuit id. A connection without the header is refused, so a misconfigured
+  - **Rate limiting is per circuit.** The operator's `torrc` sets `HiddenServiceExportCircuitID haproxy`, Tor sends a PROXY protocol
+    version 1 line whose source address carries the circuit id, and `serve` keys its token bucket on that id. A connection without the header is refused, so a misconfigured
     Tor fails closed.
   - **Under load, Tor's own proof-of-work** (`HiddenServicePoWDefensesEnabled 1`, Tor 0.4.8 and later) is the queue. It runs in the
     client's Tor and needs no script in the page. WebCraft writes no proof-of-work of its own (one way per job).
@@ -1800,7 +1800,7 @@ so "this works over Tor with no JavaScript" is something the tool proves, not a 
 
 - **WC-25a, the profile and its output rules:** `Site.profile`, the rules above as checks and Problems, export's refusal, and the
   light/dark switch without script under the profile. The Site settings dialog gets a choice of profile, with its rules in words.
-- **WC-25b, `serve --onion`:** loopback only, the PROXY protocol v2 circuit id, the token bucket per circuit, no address kept, the onion
+- **WC-25b, `serve --onion`:** loopback only, the circuit id from Tor's PROXY protocol line, the token bucket per circuit, no address kept, the onion
   CSP and headers, and `--print-torrc`.
 - **WC-25c, canary and mirrors:** serving them, their ages in status, and the warning.
 - **WC-25d, local accounts:** designed separately (a name and a password hashed with Argon2id, no email, recovery by a phrase the

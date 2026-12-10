@@ -287,7 +287,7 @@ fn plain(status: StatusCode, title: &str, why: &str) -> Response {
 }
 
 /// The sign-in paths. `rest` is what follows `/_webcraft/auth/`.
-pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: SocketAddr, req: Request) -> Response {
+pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
     let rest = path.strip_prefix(PREFIX).unwrap_or_default();
@@ -332,11 +332,11 @@ fn sign_in_page(st: &AppState, auth: &Auth, next: Option<&str>) -> Response {
     r
 }
 
-async fn start(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, next: Option<&str>) -> Response {
+async fn start(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::Peer, next: Option<&str>) -> Response {
     let Some(provider) = auth.oidc.provider(id) else {
         return plain(StatusCode::NOT_FOUND, "Not found", "There is no such way to sign in here.");
     };
-    if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
+    if !st.limiter.allow(peer, std::time::Instant::now()) {
         return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
     }
     let (Some(db), Ok(state), Ok(nonce), Ok(verifier), Ok(browser)) =
@@ -377,11 +377,11 @@ fn refuse(st: &AppState, provider: &Provider, status: StatusCode, word: &str, wh
     plain(status, "That sign-in wasn't completed", why)
 }
 
-async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, query: &[(String, String)], headers: &HeaderMap) -> Response {
+async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::Peer, query: &[(String, String)], headers: &HeaderMap) -> Response {
     let Some(provider) = auth.oidc.provider(id).cloned() else {
         return plain(StatusCode::NOT_FOUND, "Not found", "There is no such way to sign in here.");
     };
-    if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
+    if !st.limiter.allow(peer, std::time::Instant::now()) {
         return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
     }
     let get = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
@@ -471,8 +471,8 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: SocketAddr, q
     r
 }
 
-async fn sign_out(st: &Arc<AppState>, auth: &Auth, peer: SocketAddr, headers: &HeaderMap) -> Response {
-    if !st.limiter.allow(peer.ip(), std::time::Instant::now()) {
+async fn sign_out(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, headers: &HeaderMap) -> Response {
+    if !st.limiter.allow(peer, std::time::Instant::now()) {
         return plain(StatusCode::TOO_MANY_REQUESTS, "Slow down", "Too many requests from here. Wait a moment and try again.");
     }
     if auth.has_cookie(headers) && !auth.same_origin(headers) {

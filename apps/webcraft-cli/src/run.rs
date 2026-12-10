@@ -87,6 +87,7 @@ pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Ou
 
 /// Reads the site, which must be one that opens (the file's checks are the model's) and exports, warns on stderr about what
 /// `check` finds (they never stop it), and serves it until Ctrl+C.
+#[allow(clippy::too_many_arguments)] // one argument per flag of `serve`
 pub fn serve(
     site_file: &Path,
     listen: std::net::SocketAddr,
@@ -95,6 +96,7 @@ pub fn serve(
     status_public: bool,
     public_url: Option<String>,
     owners: &[String],
+    onion: bool,
 ) -> Outcome {
     let text = read_limited(site_file)?;
     let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
@@ -112,7 +114,15 @@ pub fn serve(
     options.status = status;
     options.status_public = status_public;
     options.public_url = public_url;
+    options.onion = onion;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `serve --onion --print-torrc DIR`: the lines to add to Tor's `torrc`, on standard output. Starts nothing and reads no site.
+pub fn print_torrc(dir: &Path, listen: std::net::SocketAddr) -> Outcome {
+    let lines = webcraft_serve::torrc(dir, listen).map_err(|e| e.to_string())?;
+    print!("{lines}");
     Ok(ExitCode::SUCCESS)
 }
 
