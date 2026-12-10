@@ -273,8 +273,8 @@ fn check_no_other_origin(site: &Site, out: &mut Vec<Finding>) {
 }
 
 fn check_no_clearnet_sign_in(site: &Site, out: &mut Vec<Finding>) {
-    // No sign-in kind is local yet, so every provider is on another origin.
-    for provider in &site.backend.auth {
+    // Local accounts are kept on the site itself (§21.3); every other kind signs in on another origin.
+    for provider in site.backend.auth.iter().filter(|p| !p.is_local()) {
         out.push(finding(
             RuleId::NoClearnetSignIn,
             "",

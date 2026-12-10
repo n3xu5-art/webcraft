@@ -666,6 +666,15 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     &["issuer"],
                     "Any OpenID Connect provider.",
                 ),
+                typed(
+                    "local",
+                    json!({"signUp": one_of_strings(
+                        &["closed", "invite", "open"],
+                        "Who may make an account. closed (the default): only someone holding a code made for one name by `webcraft-cli people add <name>`. invite: anyone holding a code from `webcraft-cli people invite`, which works once, for any name. open: anyone.",
+                    )}),
+                    &[],
+                    "Accounts kept by the site itself: a name and a password, no email, so a lost password and recovery code can't be recovered. The one kind an onion site may use. A site has at most one.",
+                ),
             ]),
         ),
         (

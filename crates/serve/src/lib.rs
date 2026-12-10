@@ -27,6 +27,7 @@ mod auth;
 mod canary;
 mod files;
 mod flow;
+mod local;
 mod oidc;
 mod people;
 mod proxy;

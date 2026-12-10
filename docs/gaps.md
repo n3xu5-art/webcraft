@@ -5204,6 +5204,37 @@ the onion profile and also without it.
 
 **Done when:** `just check` passes.
 
+### WC-25d: local accounts · Sonnet for the editor and plumbing (server core by the strongest model, commit 4d806df, review waits) · **done** (brief C, 2026-12-10)
+
+`docs/design.md` §21.3; builds on WC-24 (sign-in) and WC-25a (the onion profile's `noClearnetSignIn`). An onion site can't send readers to
+another origin to sign in, so it keeps its own accounts: a name and a password, no email.
+
+- **Model:** `ProviderKind::Local { sign_up: SignUp }`, `SignUp { Closed (default), Invite, Open }`, issuer `webcraft:local`; at most one
+  local provider per site; the onion profile allows it.
+- **Serve** (`crates/serve/src/local.rs`): plain forms with no script under `/_webcraft/auth/local/`: `sign-up`, `sign-in`, `recover`
+  and `password`. Each POST is same-origin and carries a token that must equal the short-lived sign-in cookie. Argon2id at OWASP's
+  parameters, at most four hashes at once; an unknown name costs one hash and gets the same sentence as a wrong password; after five
+  failures for a name each try waits 1 s doubling to 15 minutes, in memory only; no account is ever locked.
+- **Recovery:** a 120-bit Crockford code (24 characters in six groups of four, 29 with the dashes) shown once and kept as its **SHA-256**.
+  Using it sets a new password, ends every session and shows a new code. Changing the password ends every other session.
+- **Codes from the operator:** `webcraft-cli people <site> --data DIR add <name>` prints a one-use code, good 7 days, for that one name
+  (the only way in on a `closed` site); `people ... invite` prints a one-use code for any name (a site whose sign-up is `invite`) and is
+  refused, with its sentence, on a closed or open site.
+- **Editor** (`crates/ui/src/signin.rs`, `backend_inspector.rs`): the provider's Kind choice gains "Accounts on this site (name and
+  password)". For it, "Who may make an account" has three choices with a sentence for each (only people I give a code to; anyone with an
+  invite code; anyone), a note that `people add` and `people invite` make the codes, and one that with no email a lost password and
+  recovery code can't be recovered. While another provider is already local, the entry is left out of the Kind list and the choice is
+  shown greyed out with the reason. A local provider shows no client id or secret variables. Every string goes through `tr`.
+- **Agents:** `local` with `signUp` in the `providerKind` schema (`docs/schema/webcraft-command.schema.json`,
+  `webcraft-file.schema.json`). None of the local pages is reachable through agent tools.
+- **Export:** the OpenAPI scheme of a local provider is `apiKey` in the cookie `__Host-webcraft-session`.
+
+**Tests:** `crates/serve/tests/local.rs`; `crates/ui/tests/signin.rs` (the kind and the sign-up setting by keyboard, the greyed-out second
+provider); `crates/export/tests/auth.rs` (the cookie scheme); `apps/webcraft-cli/tests/people.rs` (the real binary prints a 29-character code;
+`invite` refused on a closed site; no local provider says to add one).
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

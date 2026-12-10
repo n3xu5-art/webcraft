@@ -3,7 +3,7 @@
 //! and an agent's change to any of them all say it here, so one change is never told two ways.
 
 use webcraft_edit::Command;
-use webcraft_model::{Access, Provider, ProviderKind, Site};
+use webcraft_model::{Access, Provider, ProviderKind, SignUp, Site};
 
 use crate::tr;
 
@@ -13,8 +13,52 @@ use crate::tr;
 pub(crate) const PLACEHOLDER_ISSUER: &str = "https://id.example.org";
 
 /// The words for a provider's kind, as a choice and in the list.
-pub(crate) fn kind_words() -> [&'static str; 4] {
-    [tr("n3xu5"), tr("Google"), tr("GitHub"), tr("Another OpenID provider")]
+pub(crate) fn kind_words() -> [&'static str; 5] {
+    [tr("n3xu5"), tr("Google"), tr("GitHub"), tr("Another OpenID provider"), tr("Accounts on this site (name and password)")]
+}
+
+/// The kinds `provider` may be changed to: all of them, except that "accounts on this site" is left out while another provider of
+/// the site already is that (a site has at most one; it is the last entry, so the others keep their places).
+pub(crate) fn kind_choices(site: &Site, provider: &Provider) -> Vec<String> {
+    let taken = other_local(site, provider).is_some();
+    kind_words().iter().take(if taken { 4 } else { 5 }).map(|s| (*s).to_owned()).collect()
+}
+
+/// The id of another provider of the site that is already "accounts on this site", if there is one.
+pub(crate) fn other_local<'a>(site: &'a Site, provider: &Provider) -> Option<&'a str> {
+    site.backend.auth.iter().find(|p| p.is_local() && p.id != provider.id).map(|p| p.id.as_str())
+}
+
+/// The words for who may make an account, as a choice.
+pub(crate) fn sign_up_words() -> [&'static str; 3] {
+    [tr("Only people I give a code to"), tr("Anyone with an invite code"), tr("Anyone")]
+}
+
+/// One plain sentence for each of [`sign_up_words`].
+pub(crate) fn sign_up_sentences() -> [&'static str; 3] {
+    [
+        tr("Only people I give a code to: I make a code for one name, and only that name can make an account with it."),
+        tr("Anyone with an invite code: I make invite codes, each works once for any name, and whoever holds one can make an account."),
+        tr("Anyone: anyone who finds the site can make an account, with no code."),
+    ]
+}
+
+/// Where [`sign_up_words`] puts a setting.
+pub(crate) fn sign_up_index(sign_up: SignUp) -> usize {
+    match sign_up {
+        SignUp::Closed => 0,
+        SignUp::Invite => 1,
+        SignUp::Open => 2,
+    }
+}
+
+/// The setting the n-th entry of [`sign_up_words`] stands for.
+pub(crate) fn sign_up_of(index: usize) -> SignUp {
+    match index {
+        0 => SignUp::Closed,
+        1 => SignUp::Invite,
+        _ => SignUp::Open,
+    }
 }
 
 /// Where [`kind_words`] puts a kind.
@@ -24,6 +68,7 @@ pub(crate) fn kind_index(kind: &ProviderKind) -> usize {
         ProviderKind::Google => 1,
         ProviderKind::Github => 2,
         ProviderKind::OpenId { .. } => 3,
+        ProviderKind::Local { .. } => 4,
     }
 }
 
@@ -33,9 +78,13 @@ pub(crate) fn kind_of(index: usize, old: &ProviderKind) -> ProviderKind {
         0 => ProviderKind::N3xu5,
         1 => ProviderKind::Google,
         2 => ProviderKind::Github,
-        _ => match old {
+        3 => match old {
             ProviderKind::OpenId { .. } => old.clone(),
             _ => ProviderKind::OpenId { issuer: PLACEHOLDER_ISSUER.to_owned() },
+        },
+        _ => match old {
+            ProviderKind::Local { .. } => old.clone(),
+            _ => ProviderKind::Local { sign_up: SignUp::default() },
         },
     }
 }
@@ -115,6 +164,7 @@ pub(crate) fn said(site: &Site, command: &Command) -> Option<String> {
 fn kind_in_sentence(kind: &ProviderKind) -> &'static str {
     match kind {
         ProviderKind::OpenId { .. } => tr("another OpenID provider"),
+        ProviderKind::Local { .. } => tr("accounts on this site (name and password)"),
         other => kind_word(other),
     }
 }

@@ -224,6 +224,13 @@ const GITHUB_TOKEN: &str = "https://github.com/login/oauth/access_token";
 /// The OpenAPI security scheme of one provider: `openIdConnect` where it has an issuer to discover from, `oauth2` for GitHub.
 fn security_scheme(p: &Provider) -> Value {
     match (&p.kind, p.issuer()) {
+        // A local account signs in on the site's own forms; what it then carries is the session cookie.
+        (ProviderKind::Local { .. }, _) => json!({
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "__Host-webcraft-session",
+            "description": p.label,
+        }),
         (ProviderKind::Github, _) | (_, None) => json!({
             "type": "oauth2",
             "description": p.label,

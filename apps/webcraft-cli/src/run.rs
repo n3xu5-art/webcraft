@@ -132,6 +132,15 @@ fn plain(text: &str) -> String {
 }
 
 /// `people`: list, grant, revoke and forget, on the data folder's `site.db`. The roles that can be granted are the site file's.
+/// The site's local provider's sign-up setting, `None` when it has no local accounts.
+fn local_sign_up(site_file: &Path) -> Result<Option<webcraft_model::SignUp>, String> {
+    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    Ok(site.backend.auth.iter().find_map(|p| match p.kind {
+        webcraft_model::ProviderKind::Local { sign_up } => Some(sign_up),
+        _ => None,
+    }))
+}
+
 pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Outcome {
     use crate::PeopleAction;
     use webcraft_serve::admin;
@@ -162,6 +171,14 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Out
         PeopleAction::Revoke { id, role } => {
             let done = admin::revoke(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
             changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
+        }
+        PeopleAction::Add { name } => {
+            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
+            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name"))?;
+        }
+        PeopleAction::Invite => {
+            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
+            say(&format!("{code}\nthis code lets one person make an account: it works once, for 7 days"))?;
         }
         PeopleAction::Forget { id } => {
             admin::forget(data, &id).map_err(|e| e.to_string())?;

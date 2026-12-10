@@ -95,6 +95,13 @@ pub enum PeopleAction {
         /// One of the site's roles
         role: String,
     },
+    /// Make a code that lets one name make a local account (works once, for 7 days). Prints the code to hand to that person
+    Add {
+        /// The name the account will have: 3 to 32 of a to z, 0 to 9, _ and -
+        name: String,
+    },
+    /// Make a code that lets anyone make a local account, on a site whose sign-up is by invite (works once, for 7 days)
+    Invite,
     /// Delete a person and their sessions. Rows they wrote keep their id, which then names no one
     Forget {
         /// A person's id as `list` printed it, or its first 8 or more characters when they name one person

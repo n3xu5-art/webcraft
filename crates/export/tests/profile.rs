@@ -166,6 +166,10 @@ fn a_provider_breaks_no_clearnet_sign_in_and_none_does_not() {
     assert_eq!(found(&site), [(RuleId::NoClearnetSignIn, vec![])]);
     let text = check(&site).into_iter().map(|p| p.to_string()).collect::<Vec<_>>().join("\n");
     assert!(text.contains("the site has the sign-in \"Sign in with n3xu5\" on another origin"), "{text}");
+    // Local accounts (WC-25d) are the site's own, so the onion profile takes them.
+    site.backend.auth =
+        vec![Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: webcraft_model::SignUp::Open }, label: "Sign in here".into() }];
+    assert_eq!(found(&site), []);
 }
 
 #[test]

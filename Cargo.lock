@@ -7654,6 +7654,7 @@ dependencies = [
 name = "webcraft-serve"
 version = "0.0.1"
 dependencies = [
+ "argon2",
  "axum",
  "base64 0.23.1",
  "chrono",
@@ -7670,8 +7671,10 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "subtle",
  "tokio",
  "tower",
+ "unicode-normalization",
  "ureq",
  "webcraft-export",
  "webcraft-model",
