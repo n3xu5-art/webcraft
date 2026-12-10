@@ -14,7 +14,7 @@ path = "src/main.rs"
 webcraft-model = { workspace = true }
 webcraft-edit = { workspace = true }
 webcraft-export = { workspace = true }
-webcraft-ui = { workspace = true }
+webcraft-ui = { workspace = true, features = ["publish"] }
 webcraft-import = { workspace = true }
 egui = { workspace = true }
 eframe = { workspace = true }
