@@ -5142,6 +5142,49 @@ needs (0.4.8).
 
 **Done when:** `just check` passes.
 
+### WC-25c: a signed canary and mirrors list · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+
+`docs/design.md` §21.1 (canary and mirrors); builds on WC-25b. This slice serves the files and reports their age and whether they verify.
+WebCraft never holds a secret key.
+**1. Files** in the data folder (`--data`):
+- `canary.txt.asc` and `mirrors.txt.asc`: cleartext-signed (RFC 9580 §7), written and signed by the operator;
+- `operator.pub.asc`: the operator's public key. Its fingerprint is printed at start and in status: public, and useful for readers to
+  compare.
+
+All three are optional. Read them at start and again when their modification time changes, checked at most once a minute.
+**2. Served** at `/canary.txt` and `/mirrors.txt`, byte for byte as the operator wrote the `.asc` file, `text/plain; charset=utf-8`,
+`no-store`. They are served on any site, onion or not. A missing file is a 404, like any path the site doesn't have. The two paths are
+reserved: the model's `/_webcraft/` reservation gains `canary.txt` and `mirrors.txt` as page slugs, so a page can't take them.
+**3. Verified** with craft-libs' OpenPGP crate (`storytold/craft-libs` `crates/openpgp`, its cleartext reading and `verify`), the same
+git revision as the other craft-libs crates in `Cargo.toml`. Nothing else may verify signatures (one way per job). Note the reason in
+the `Cargo.toml` comment.
+- Each file is `verified` only when the signature verifies against `operator.pub.asc` and the key is valid at the signature's time.
+- Its `signed` time is the signature's creation time, and only when verified.
+- A file that doesn't verify is still served as written (the reader checks it themselves), and status says `"verified": false` with
+  a reason in a few words.
+
+**4. Status** (WC-22d) gains `canary`:
+- `operator_key`: the fingerprint, or null;
+- `canary` and `mirrors`: each `{ "present", "verified", "signed", "age_days", "stale" }`.
+
+`stale` is true past `Site.canary_days`, a new field in the model (default 14, left out of the file at the default, 1 to 365, with a
+check). Update `docs/status.md` and the schema. When the canary goes stale, log one line, once per day: "the canary is N days old".
+**5. Editor:** Site settings gets "Canary is stale after N days" (a number field, `SetCanaryDays` as data, in the schema), shown under
+the onion profile and also without it.
+**Not:** writing or signing the files (the operator does that with their own tools), alerts (#68).
+**Tests:**
+- a key and signature made in the test with the same OpenPGP crate (its `CleartextSignedMessage::sign`);
+- served byte for byte;
+- verified, unverified with a wrong key, a tampered body, and no key file;
+- the age and `stale` against a test clock seam;
+- a changed file picked up;
+- the reserved slugs refused;
+- the model's `canary_days` check;
+- the edit command;
+- a UI kittest for the field.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
