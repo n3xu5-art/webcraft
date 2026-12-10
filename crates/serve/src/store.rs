@@ -41,14 +41,7 @@ pub fn db_dir(backend: &Backend, data: &Path, service: &str) -> PathBuf {
 /// The service whose database holds the people and sessions of sign-in, and that answers it: `front` when the site names one, else the
 /// one service that owns no collections (the one that serves pages), else the first.
 pub fn front_service(backend: &Backend) -> String {
-    if let Some(front) = &backend.front {
-        return front.clone();
-    }
-    let mut bare = backend.services.iter().filter(|s| s.collections.is_empty());
-    match (bare.next(), bare.next()) {
-        (Some(only), None) => only.id.clone(),
-        _ => backend.services.first().map_or_else(|| SITE_SERVICE.to_owned(), |s| s.id.clone()),
-    }
+    backend.front_service()
 }
 
 /// The statements of one collection.

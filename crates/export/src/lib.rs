@@ -24,6 +24,7 @@ use webcraft_style::{
 pub mod assets;
 pub mod backend;
 pub mod check;
+pub mod containers;
 pub mod html;
 pub mod into;
 pub mod ir;

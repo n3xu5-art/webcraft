@@ -52,6 +52,20 @@ pub struct Provider {
     pub label: String,
 }
 
+/// The variable a provider's client id is read from: `WEBCRAFT_AUTH_<ID>_CLIENT_ID`, the id upper case and `-` as `_`.
+pub fn client_id_variable(id: &str) -> String {
+    format!("WEBCRAFT_AUTH_{}_CLIENT_ID", variable_part(id))
+}
+
+/// The variable a provider's client secret is read from: `WEBCRAFT_AUTH_<ID>_SECRET`.
+pub fn secret_variable(id: &str) -> String {
+    format!("WEBCRAFT_AUTH_{}_SECRET", variable_part(id))
+}
+
+fn variable_part(id: &str) -> String {
+    id.chars().map(|c| if c == '-' { '_' } else { c.to_ascii_uppercase() }).collect()
+}
+
 impl Provider {
     /// The issuer whose `/.well-known/openid-configuration` describes the provider, when it has one: n3xu5's, Google's, or the
     /// `openId` provider's own. GitHub has no OpenID Connect for people.

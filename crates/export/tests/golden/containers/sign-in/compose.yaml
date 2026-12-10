@@ -1,0 +1,80 @@
+# Written by WebCraft for the site Shop. A Compose file (the Compose specification), read by Docker Compose and by
+# Podman Compose: one service for each service of the site, each with its own volume.
+# Fill in .env (copy .env.example) first. Only the front service publishes a port, on this machine, for your own
+# TLS proxy to reach: the services talk to each other over this network in plain http, so keep it private.
+services:
+  "web":
+    build:
+      context: "."
+      dockerfile: "Containerfile"
+    command:
+      - "--service"
+      - "web"
+      - "--peer"
+      - "orders=http://orders:8080"
+      - "--private-network"
+      - "--public-url"
+      - "${WEBCRAFT_PUBLIC_URL:?set WEBCRAFT_PUBLIC_URL in .env, like https://example.org}"
+    env_file: ".env"
+    volumes:
+      - "web-data:/data"
+    restart: "unless-stopped"
+    read_only: true
+    tmpfs:
+      - "/tmp"
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    labels:
+      "org.opencontainers.image.title": "Shop"
+  "orders":
+    build:
+      context: "."
+      dockerfile: "Containerfile"
+    command:
+      - "--service"
+      - "orders"
+      - "--peer"
+      - "mail=http://mail:8080"
+      - "--private-network"
+    env_file: ".env"
+    volumes:
+      - "orders-data:/data"
+    restart: "unless-stopped"
+    read_only: true
+    tmpfs:
+      - "/tmp"
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    labels:
+      "org.opencontainers.image.title": "Shop"
+  "mail":
+    build:
+      context: "."
+      dockerfile: "Containerfile"
+    command:
+      - "--service"
+      - "mail"
+      - "--private-network"
+    env_file: ".env"
+    volumes:
+      - "mail-data:/data"
+    restart: "unless-stopped"
+    read_only: true
+    tmpfs:
+      - "/tmp"
+    cap_drop:
+      - "ALL"
+    security_opt:
+      - "no-new-privileges:true"
+    labels:
+      "org.opencontainers.image.title": "Shop"
+volumes:
+  "web-data": {}
+  "orders-data": {}
+  "mail-data": {}

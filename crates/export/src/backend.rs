@@ -16,6 +16,9 @@
 //! and a site that lists services has, for each, `services/<id>/openapi.json` (that service's request triggers) and
 //! `services/<id>/migrations/0001_init.sql` (that service's collections), beside the whole-site files, which stay as they are.
 //!
+//! and a site that lists services (and has no onion profile) also has `deploy/`: a `Containerfile`, a `compose.yaml`, an `.env.example`
+//! and a `README.md` to run each service in a container (WC-26d, [`crate::containers`]).
+//!
 //! All of them are generated from the same fields, written by hand as data (no schema or SQL crate), and are the same text
 //! for the same site: maps are sorted, and nothing but the site goes in.
 
@@ -59,6 +62,7 @@ pub fn files(site: &Site) -> Vec<OutFile> {
         out.push(OutFile { path: format!("{SERVICES}/{}/{OPENAPI}", service.id), contents: pretty(&openapi_of(site, Some(service))) });
         out.push(OutFile { path: format!("{SERVICES}/{}/{MIGRATION}", service.id), contents: migration_of(site, Some(service)) });
     }
+    out.extend(crate::containers::files(site, crate::containers::BUILT_FROM));
     out
 }
 
