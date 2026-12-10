@@ -8,6 +8,7 @@ use webcraft_publish::{Approve, Memory, approval_words, make_draft};
 
 fn site(name: &str) -> Site {
     Site {
+        style_island: None,
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,

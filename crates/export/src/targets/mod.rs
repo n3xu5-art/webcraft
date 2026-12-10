@@ -166,6 +166,8 @@ pub struct Report {
     /// The pages that hold a sign-out button, in page order: a static export writes its form, and only `webcraft-cli serve`
     /// takes the POST, so there it signs no one out (WC-24d).
     pub sign_out_pages: Vec<SignOutPage>,
+    /// The Tailwind input includes kept stylesheet code. Its class names are the source's, so they won't match utilities.
+    pub tailwind_style: bool,
 }
 
 /// A page with a sign-out button, which a static export can't make work.
@@ -354,9 +356,10 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     let private_pages = private_pages(site);
     let sign_out_pages = sign_out_pages(site);
     match styles {
-        Styles::Plain => {
-            Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages }))
-        }
+        Styles::Plain => Ok((
+            render(&ir, target)?,
+            Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages, tailwind_style: false },
+        )),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -370,7 +373,8 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages }))
+            let tailwind_style = !ir.style_island.is_empty();
+            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages, tailwind_style }))
         }
     }
 }

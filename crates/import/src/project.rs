@@ -475,7 +475,7 @@ fn finish(
         }
     }
     let Project { mut report, skipped, .. } = project;
-    let sheet = sheet::prepare(&css, &mut report);
+    let sheet = sheet::prepare(&css, &mut report, false);
     let inputs: Vec<Input> = inputs
         .into_iter()
         .map(|(slug, file, mut tree, code)| {

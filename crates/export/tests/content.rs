@@ -6,6 +6,7 @@ use webcraft_model::{Element, Page, Site, Tag};
 
 fn site(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

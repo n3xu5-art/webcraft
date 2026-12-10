@@ -191,6 +191,7 @@ pub fn themed_site() -> Site {
     let two = Element::new(Tag::Main, "")
         .with_children(vec![Element::new(Tag::Heading(1), "").with_text("Two"), Element::new(Tag::P, "").with_text("Second page.")]);
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

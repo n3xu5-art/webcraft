@@ -425,6 +425,9 @@ pub(crate) fn report_sentences(site: &Site, report: &Report) -> Vec<String> {
             }
         }
     }
+    if report.tailwind_style {
+        out.push(tr("Stylesheet code is written at the end of the Tailwind input. Its class names are the source's, so they won't match the utility classes.").to_owned());
+    }
     for entry in &report.unmapped {
         let place = if entry.page.is_empty() {
             tr("a shared part").to_owned()

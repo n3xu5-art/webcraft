@@ -21,6 +21,7 @@ fn site() -> Site {
     let about =
         Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None, access: Default::default() };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -148,6 +149,7 @@ fn a_page_index_that_does_not_exist_is_refused() {
 fn the_last_page_cannot_be_removed() {
     let only = Page { slug: "only".into(), title: String::new(), body: vec![], code: None, access: Default::default() };
     let mut doc = Document::new(Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

@@ -28,6 +28,7 @@ fn untidy() -> Site {
         access: Default::default(),
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

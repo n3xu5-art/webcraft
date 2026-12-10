@@ -18,6 +18,7 @@ fn site(auth: bool) -> Site {
     ])];
     let provider = Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in with n3xu5".into() };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

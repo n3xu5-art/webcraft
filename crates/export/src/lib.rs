@@ -93,6 +93,8 @@ pub enum ExportError {
     /// The site breaks a rule of its profile (WC-25a, `docs/design.md` §21): the first thing in document order. While editing, each
     /// is a [`Problem::Profile`]; export and `serve` refuse the site.
     Profile(webcraft_model::Finding),
+    /// The stylesheet island breaks its rule (`style_island_ok`); holds the sentence.
+    Style(String),
 }
 
 impl std::fmt::Display for ExportError {
@@ -116,6 +118,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::Profile(finding) => write!(f, "the site's profile doesn't allow this: {finding}"),
+            ExportError::Style(why) => write!(f, "{why}"),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -206,6 +209,7 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     webcraft_model::content_ok(site).map_err(ExportError::Content)?;
     // Island and page-code source is only ever copied; the rules for it are the model's too.
     webcraft_model::code_ok(site).map_err(ExportError::Code)?;
+    webcraft_model::style_island_ok(site).map_err(ExportError::Style)?;
     // Fonts, text properties and the light/dark switch: the model's rule, so every value written is
     // one CSS reads as meant and every font named exists.
     webcraft_model::type_ok(site).map_err(ExportError::Type)?;
@@ -269,6 +273,7 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
         parts,
         layout,
         stylesheet,
+        style_island: site.style_island.clone().filter(|text| !text.is_empty()).unwrap_or_default(),
         css_map,
         rules,
         theming,
@@ -927,17 +932,18 @@ impl Css {
         };
         if switch {
             // With a light/dark switch the reader's choice, `data-theme` on the root element, wins
-            // over the system's; without one, the system's choice stands.
+            // over the system's; without one, the system's choice stands. The selectors are the ones
+            // [`theme_attribute_rules`] and [`mode_switch_rules`] export, so the importer can subtract them.
             if dark {
-                s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) {\n");
+                let _ = write!(s, "\n@media (prefers-color-scheme: dark) {{\n  {ROOT_NOT_LIGHT} {{\n");
                 dark_values(&mut s, "    ");
                 s.push_str("  }\n}\n");
             }
-            s.push_str("\n:root[data-theme=\"light\"] {\n  color-scheme: light;\n}\n");
-            s.push_str("\n:root[data-theme=\"dark\"] {\n  color-scheme: dark;\n");
+            let _ = write!(s, "\n{ROOT_LIGHT} {{\n  color-scheme: light;\n}}\n");
+            let _ = write!(s, "\n{ROOT_DARK} {{\n  color-scheme: dark;\n");
             dark_values(&mut s, "  ");
             s.push_str("}\n");
-            s.push_str(MODE_SWITCH_RULES);
+            s.push_str(mode_switch_rules());
         } else if dark {
             s.push_str("\n@media (prefers-color-scheme: dark) {\n  :root {\n");
             dark_values(&mut s, "    ");
@@ -974,6 +980,18 @@ impl Css {
                 }
             }
         }
+        // After the last min-width block, so a kept rule wins an equal-specificity tie, and so no
+        // line already recorded in `rules` moves. The text is appended as it is, so a later import
+        // keeps the same bytes and a second export writes the same sheet.
+        if let Some(island) = site.style_island.as_deref().filter(|text| !text.is_empty()) {
+            if !s.ends_with('\n') {
+                s.push('\n');
+            }
+            s.push_str(island);
+            if !s.ends_with('\n') {
+                s.push('\n');
+            }
+        }
         let tokens = used.iter().map(|t| ir::TokenIr { id: t.id.clone(), light: t.light.hex(), dark: t.dark.as_ref().map(|d| d.hex()) }).collect();
         let theming = ir::Theming {
             tokens,
@@ -990,8 +1008,16 @@ impl Css {
     }
 }
 
+/// Selectors of the light/dark switch's colour blocks. The reader skips each of them (an attribute,
+/// or `:not`), so the dark colour values written inside never become rules. [`theme_attribute_rules`]
+/// repeats these selectors for the importer to subtract.
+const ROOT_NOT_LIGHT: &str = ":root:not([data-theme=\"light\"])";
+const ROOT_LIGHT: &str = ":root[data-theme=\"light\"]";
+const ROOT_DARK: &str = ":root[data-theme=\"dark\"]";
+
 /// The rules of the light/dark switch: it is hidden until the page's script runs (without script it
-/// would do nothing), and it shows the label for the other mode.
+/// would do nothing), and it shows the label for the other mode. The importer reads these back from
+/// [`mode_switch_rules`], so a selector that is exactly one of them isn't the designer's.
 const MODE_SWITCH_RULES: &str = "
 :root:not([data-mode-js]) [data-mode-switch] {
   display: none;
@@ -1019,6 +1045,27 @@ const MODE_SWITCH_RULES: &str = "
   display: inline;
 }
 ";
+
+/// The light/dark switch's own rules, as the stylesheet writes them. The importer subtracts these
+/// the way it subtracts [`base_rules`]: every selector here uses an attribute or `:not`, so the reader
+/// skips it, and a site WebCraft exported must not come back with the switch's rules left unread.
+pub fn mode_switch_rules() -> &'static str {
+    MODE_SWITCH_RULES
+}
+
+/// The `data-theme` blocks a light/dark switch writes, without the site's dark colour values.
+///
+/// Those values sit inside the selectors below. The reader skips the selectors before it reads
+/// declarations, so the values are not part of what is subtracted: the importer parses this text and
+/// takes out every skipped selector that matches. A site with a switch always writes the two
+/// `color-scheme` blocks, and one whose colours change in the dark also writes the
+/// `:root:not([data-theme="light"])` block. A site without a switch writes none of them, and
+/// subtracting selectors that aren't there changes nothing.
+pub fn theme_attribute_rules() -> String {
+    format!(
+        "\n@media (prefers-color-scheme: dark) {{\n  {ROOT_NOT_LIGHT} {{\n  }}\n}}\n\n{ROOT_LIGHT} {{\n  color-scheme: light;\n}}\n\n{ROOT_DARK} {{\n  color-scheme: dark;\n}}\n"
+    )
+}
 
 /// `v` rounded to `1 / scale`.
 fn round_to(v: f64, scale: f64) -> f64 {

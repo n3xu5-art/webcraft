@@ -47,8 +47,8 @@ pub use backend::{
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
 pub use code::{
-    CodeError, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, PageCode, code_ok, island_source_error, page_code_error, page_code_ok,
-    unknown_syntax,
+    CodeError, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, MAX_STYLE_ISLAND_BYTES, PageCode, code_ok, island_source_error, page_code_error,
+    page_code_ok, style_island_error, style_island_ok, unknown_syntax,
 };
 
 pub use font::{
@@ -131,6 +131,11 @@ pub struct Site {
     /// 365, 14 unless set, and then left out of the file.
     #[serde(default = "canary::default_days", skip_serializing_if = "canary::is_default_days")]
     pub canary_days: u16,
+    /// Stylesheet rules the model can't hold (a `:hover`, a `max-width` query, `@keyframes`), kept as
+    /// text and written at the end of `style.css`. Left out when empty. A file that holds one is version
+    /// 2, so an older build refuses it instead of dropping the rules. WebCraft never parses or runs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_island: Option<String>,
 }
 
 fn is_false(value: &bool) -> bool {

@@ -89,7 +89,7 @@ pub(crate) struct Input {
 /// the first page's `lang` and its name is `index`'s title; the caller may rename it.
 pub fn import(pages: &[(String, String)], css: &str) -> (Site, ImportReport) {
     let mut report = Report::default();
-    let sheet = sheet::prepare(css, &mut report);
+    let sheet = sheet::prepare(css, &mut report, true);
 
     // Which files are pages.
     let mut files: Vec<(&str, &str, &str)> = Vec::new(); // (slug, file name, html)
@@ -196,6 +196,7 @@ pub(crate) fn assemble(
         breakpoints: widths.iter().map(|w| Breakpoint { id: breakpoint_id(*w), min_width: *w }).collect(),
         tokens: sheet.tokens,
         theme: cx.theme.unwrap_or_default(),
+        style_island: sheet.style_island,
     };
     typeface::guard(&mut site, &mut report);
     sign_out_needs_sign_in(&site, &mut report);

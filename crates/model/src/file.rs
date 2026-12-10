@@ -6,15 +6,16 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_canary_ok, site_handover_ok, site_host_ok, tokens_ok, type_ok,
-    video_ok,
+    Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_canary_ok, site_handover_ok, site_host_ok, style_island_ok,
+    tokens_ok, type_ok, video_ok,
 };
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
-/// The newest version this release reads. A file is written as 1 unless it needs 2 ([`file_version`]); 2 is written only for a site
-/// with services (WC-26a), so every other file is byte for byte what it was, and an older build refuses a split site as
-/// [`FileError::TooNew`] instead of reading it without its services. Version 1 stayed 1 although `Layout::Free`,
+/// The newest version this release reads. A file is written as 1 unless it needs 2 ([`file_version`]); 2 is written for a site
+/// with services (WC-26a) or a stylesheet island, so every other file is byte for byte what it was. An older build refuses either
+/// as [`FileError::TooNew`] instead of reading a split site without its services, or opening a version-1 file and dropping the
+/// rules (`Site` has no `deny_unknown_fields`). Version 1 stayed 1 although `Layout::Free`,
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
 /// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` and (WC-24a) `Backend::auth`, `Backend::roles`, `Flow::access`,
@@ -25,10 +26,10 @@ pub const FORMAT: &str = "webcraft";
 /// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
 pub const VERSION: u32 = 2;
 
-/// The version `site` is written as: 2 when it has services, else 1. The one place that decides it, so a later feature that an older
-/// build must not misread adds its condition here.
+/// The version `site` is written as: 2 when it has services or a stylesheet island, else 1. The one place that decides it, so a later
+/// feature that an older build must not misread adds its condition here.
 pub fn file_version(site: &Site) -> u32 {
-    if site.backend.services.is_empty() { 1 } else { 2 }
+    if !site.backend.services.is_empty() || site.style_island.is_some() { 2 } else { 1 }
 }
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -83,6 +84,8 @@ pub enum FileError {
     /// The backend breaks a rule ([`backend_ok`]), or names a kind this release doesn't know ([`crate::unknown_kind`]);
     /// holds the sentence.
     BadBackend(String),
+    /// The stylesheet island breaks its rule ([`crate::style_island_ok`]); holds the sentence.
+    BadStyle(String),
 }
 
 impl fmt::Display for FileError {
@@ -104,6 +107,7 @@ impl fmt::Display for FileError {
             FileError::BadVideo(why) => write!(f, "the file has a video that can't be used: {why}"),
             FileError::BadForm(why) => write!(f, "the file has a form that can't be used: {why}"),
             FileError::BadBackend(why) => write!(f, "the file has a backend that can't be used: {why}"),
+            FileError::BadStyle(why) => write!(f, "the file has stylesheet code that can't be kept: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -169,5 +173,6 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     video_ok(&file.site).map_err(|e| FileError::BadVideo(e.to_string()))?;
     forms_ok(&file.site).map_err(|e| FileError::BadForm(e.to_string()))?;
     backend_ok(&file.site).map_err(|e| FileError::BadBackend(e.to_string()))?;
+    style_island_ok(&file.site).map_err(FileError::BadStyle)?;
     Ok(file.site)
 }

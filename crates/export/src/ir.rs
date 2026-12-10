@@ -31,6 +31,9 @@ pub struct SiteIr {
     pub layout: Option<LayoutIr>,
     /// The contents of `style.css`.
     pub stylesheet: String,
+    /// Stylesheet rules kept as text, already written at the end of [`SiteIr::stylesheet`]. A Tailwind
+    /// input is built separately and appends this again.
+    pub style_island: String,
     /// The lines of each class's rules in the stylesheet.
     pub css_map: BTreeMap<String, Vec<Lines>>,
     /// What each class's rules declare, as data (the stylesheet holds them as text): a target that

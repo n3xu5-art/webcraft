@@ -174,6 +174,14 @@ pub enum Command {
         name: String,
         lang: String,
     },
+    /// Sets the site's stylesheet code, kept as text and written at the end of `style.css`, or clears
+    /// it with an empty `source`. It is never parsed. Capped at [`webcraft_model::MAX_STYLE_ISLAND_BYTES`],
+    /// with no `@import` and `url()` only to a file in the site's folder. `group` ties together the
+    /// edits of one typing session, as for [`Command::SetText`].
+    SetStyleIsland {
+        source: String,
+        group: Option<u64>,
+    },
     /// Makes the element `Free` (drawn, not laid out) and gives its children, in order, these
     /// drawn rectangles. Refused when `rects` isn't one per child, a rectangle breaks the drawing
     /// rule, or the element has layout overrides.

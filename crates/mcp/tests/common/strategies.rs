@@ -315,6 +315,7 @@ pub fn site() -> impl Strategy<Value = Site> {
         prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365],
     )
         .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, canary_days)| Site {
+            style_island: None,
             fonts: Vec::new(),
             handover,
             designer: None,

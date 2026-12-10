@@ -50,6 +50,7 @@ fn site(handover: bool) -> Site {
         access: Default::default(),
     };
     Site {
+        style_island: None,
         fonts: vec![Font { id: "head".into(), name: "Head".into(), families: vec!["Barlow".into()], generic: Generic::SansSerif, files: Vec::new() }],
         handover,
         designer: None,

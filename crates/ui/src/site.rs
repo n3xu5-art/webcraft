@@ -20,6 +20,7 @@ pub fn blank_site() -> Site {
     let home =
         Page { slug: "index".into(), title: tr("Home").into(), body: vec![Element::new(Tag::Main, "")], code: None, access: Default::default() };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -76,6 +77,8 @@ enum Field {
     Profile,
     /// The number of days after which the canary is called stale.
     Canary,
+    /// The stylesheet code.
+    Style,
 }
 
 /// The four fields of a colour.
@@ -143,6 +146,10 @@ pub struct SiteDialog {
     fresh: bool,
     /// The last refusal and the field it is about.
     error: Option<(Field, String)>,
+    /// The stylesheet code field, including text the document refused.
+    style: String,
+    /// The typing group of the current stay in that field.
+    style_group: u64,
 }
 
 impl App {
@@ -161,6 +168,8 @@ impl App {
             pickers: PickerState::default(),
             fresh: true,
             error: None,
+            style: site.style_island.clone().unwrap_or_default(),
+            style_group: 0,
         });
     }
 
@@ -371,6 +380,37 @@ impl App {
             under(ui, &dialog.error, &Field::Theme);
 
             ui.add_space(6.0);
+            ui.heading(tr("Stylesheet"));
+            let label = ui.label(tr("Stylesheet code"));
+            let mut text = dialog.style.clone();
+            let font = egui::TextStyle::Monospace.resolve(ui.style());
+            let ink = ui.visuals().text_color();
+            let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+                let job = egui::text::LayoutJob::simple(buf.as_str().to_owned(), font.clone(), ink, f32::INFINITY);
+                ui.fonts_mut(|f| f.layout_job(job))
+            };
+            let response = ui
+                .add(
+                    TextEdit::multiline(&mut text)
+                        .font(egui::TextStyle::Monospace)
+                        .layouter(&mut layouter)
+                        .desired_rows(6)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(label.id);
+            if response.gained_focus() {
+                dialog.style_group = dialog.style_group.saturating_add(1);
+            }
+            if response.changed() {
+                if dialog.style_group == 0 {
+                    dialog.style_group = 1;
+                }
+                dialog.style = text.clone();
+                commits.push(Commit::Style(text));
+            }
+            under(ui, &dialog.error, &Field::Style);
+
+            ui.add_space(6.0);
             if ui.button(tr("Close")).clicked() {
                 close = true;
             }
@@ -451,6 +491,10 @@ impl App {
                 }
                 Err(_) => dialog.error = Some((Field::Canary, tr("A number of days, from 1 to 365.").to_owned())),
             },
+            Commit::Style(source) => {
+                let command = Command::SetStyleIsland { source, group: Some(dialog.style_group) };
+                self.site_change(dialog, Field::Style, None, command, tr("Changed the stylesheet code."));
+            }
             Commit::Add => {
                 let id = dialog.new_id.trim().to_owned();
                 let Ok(min_width) = dialog.new_width.trim().parse::<f64>() else {
@@ -599,6 +643,8 @@ enum Commit {
     Profile(Profile),
     /// What was typed in the Canary field.
     Canary(String),
+    /// The stylesheet code field.
+    Style(String),
 }
 
 /// The refusal under `field`, if the last one is about it.

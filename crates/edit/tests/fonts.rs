@@ -7,6 +7,7 @@ use webcraft_model::{Colour, Element, Font, Generic, Page, Site, Style, Tag, The
 fn site() -> Site {
     let body = vec![Element::new(Tag::Main, "Content").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Hello")])];
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

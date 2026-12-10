@@ -148,6 +148,15 @@ pub fn command_schema() -> Value {
             "Sets after how many days the signed canary is called stale (14 unless set). Refused while the site is handed over.",
         ),
         command(
+            "setStyleIsland",
+            json!({
+                "source": string("The stylesheet code, or empty to clear it. At most 262144 bytes. No @import, and url() only to a file in the site's folder."),
+                "group": group()
+            }),
+            &["source"],
+            "Sets the site's stylesheet code, kept as text and written at the end of style.css, or clears it. It is never parsed.",
+        ),
+        command(
             "editSite",
             json!({"name": string("Not empty."), "lang": string("A BCP 47 language tag.")}),
             &["name", "lang"],

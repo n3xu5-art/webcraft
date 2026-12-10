@@ -19,6 +19,7 @@ fn site() -> Site {
     let about =
         Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None, access: Default::default() };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

@@ -11,6 +11,7 @@ fn site() -> Site {
             Element::new(Tag::SignOut, "Sign out").with_text("Sign out"),
         ])];
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

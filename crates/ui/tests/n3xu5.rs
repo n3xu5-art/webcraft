@@ -31,6 +31,7 @@ use webcraft_ui::{App, CommandRef};
 
 fn site() -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

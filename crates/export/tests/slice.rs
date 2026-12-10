@@ -103,6 +103,7 @@ fn site() -> Site {
         access: Default::default(),
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -257,6 +258,7 @@ fn figures_and_tables_export_as_written() {
     ]);
     let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None, access: Default::default() };
     let site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

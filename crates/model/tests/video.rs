@@ -92,6 +92,7 @@ fn a_poster_is_a_picture_inside_the_sites_folder() {
 
 fn site(tag: Tag) -> Site {
     Site {
+        style_island: None,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(tag, "V")], code: None, access: Default::default() }],

@@ -12,6 +12,7 @@ fn island(syntax: IslandSyntax, source: &str) -> Element {
 
 fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

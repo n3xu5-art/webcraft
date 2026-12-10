@@ -404,6 +404,7 @@ fn says(doc: &Document, command: &Command) -> String {
         }
         Command::AddFont { .. } | Command::EditFont { .. } | Command::RemoveFont { .. } => tr("Changed the fonts.").to_owned(),
         Command::EditSite { .. } => tr("Changed the site's name or language.").to_owned(),
+        Command::SetStyleIsland { .. } => tr("Changed the stylesheet code.").to_owned(),
         Command::SetProfile { .. } => tr("Changed the site's profile.").to_owned(),
         Command::SetCanaryDays { .. } => tr("Changed when the canary is called stale.").to_owned(),
         // Review marks and who may change what have no panel in the editor yet (WC-16); until they do,

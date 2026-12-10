@@ -32,6 +32,7 @@ fn site() -> Site {
         access: Default::default(),
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -92,6 +93,64 @@ fn a_newer_version_with_fields_it_does_not_know_is_still_too_new() {
 }
 
 #[test]
+fn a_site_without_a_style_island_is_still_written_as_version_1() {
+    let text = to_json(&site()).expect("writes");
+    assert!(text.contains("\n  \"version\": 1,\n"), "{text}");
+    assert!(!text.contains("styleIsland"), "{text}");
+    let back = from_json(&text).expect("reads");
+    assert_eq!(back.style_island, None);
+    assert_eq!(to_json(&back).expect("writes again"), text, "the bytes do not move when there is no stylesheet code");
+}
+
+#[test]
+fn a_site_with_a_style_island_is_version_2_and_reads_back_equal() {
+    let mut site = site();
+    site.style_island = Some("a:hover { color: red; }\n".into());
+    let text = to_json(&site).expect("writes");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(value["version"], 2);
+    assert_eq!(value["site"]["styleIsland"], "a:hover { color: red; }\n");
+    assert_eq!(from_json(&text).expect("reads"), site);
+}
+
+#[test]
+fn style_island_refuses_an_import_a_remote_address_and_an_oversize_source() {
+    use webcraft_model::{MAX_STYLE_ISLAND_BYTES, style_island_error};
+    assert_eq!(style_island_error("a:hover { color: red; }\n"), None);
+    assert_eq!(style_island_error("a { background: url(\"images/a.png\"); }\n"), None);
+    assert!(style_island_error("@import \"other.css\";\n").unwrap().contains("@import"));
+    assert!(style_island_error("a { background: url(\"https://example.com/a.png\"); }\n").unwrap().contains("isn't a file"));
+    assert!(style_island_error("a { background: url(../secret.png); }\n").unwrap().contains("isn't a file"));
+    let over = "a".repeat(MAX_STYLE_ISLAND_BYTES + 1);
+    assert!(style_island_error(&over).unwrap().contains(&MAX_STYLE_ISLAND_BYTES.to_string()));
+    let mut site = site();
+    site.style_island = Some("@import \"x.css\";".into());
+    assert!(matches!(to_json(&site), Err(FileError::WouldNotReopen(_))));
+    let file = serde_json::json!({"format": "webcraft", "version": 2, "site": site});
+    assert!(matches!(from_json(&file.to_string()), Err(FileError::BadStyle(_))));
+}
+
+#[test]
+fn style_island_refuses_an_escaped_url_an_escaped_import_and_a_remote_image_set_string() {
+    use webcraft_model::style_island_error;
+    let escaped_url = style_island_error(r"\75 rl(https://evil.test/x)").expect("an escaped url is refused");
+    assert!(escaped_url.contains("CSS escapes"), "{escaped_url}");
+    let escaped_import = style_island_error("@\\69mport \"https://evil.test/a.css\";").expect("an escaped import is refused");
+    assert!(escaped_import.contains("CSS escapes"), "{escaped_import}");
+    let remote = style_island_error("a { background-image: image-set(\"https://example.com/a.png\" 1x); }\n").expect("a remote image-set is fetched");
+    assert!(remote.contains("isn't a file"), "{remote}");
+    assert_eq!(style_island_error("a { background-image: image-set(\"images/a.png\" 1x); }\n"), None);
+    // The same string check for a vendor prefix and for `src()`, and not for a string that nothing fetches.
+    let webkit = style_island_error("a { background-image: -webkit-image-set(\"https://example.com/a.png\" 1x); }\n").expect("webkit image-set");
+    assert!(webkit.contains("isn't a file"), "{webkit}");
+    let src = style_island_error("a { background-image: SRC(\"https://example.com/a.png\"); }\n").expect("src()");
+    assert!(src.contains("isn't a file"), "{src}");
+    assert_eq!(style_island_error("a { background-image: image-set(\"images/a.png\" 1x, \"images/b.png\" 2x); }\n"), None);
+    assert_eq!(style_island_error("a::before { content: \"https://example.com/a.png\"; }\n"), None);
+    assert_eq!(style_island_error("/* \\75 rl(https://evil.test/x) */ a { color: red; }\n"), None);
+}
+
+#[test]
 fn refuses_text_that_is_not_a_site() {
     assert!(matches!(from_json("not json"), Err(FileError::Json(_))));
     assert!(matches!(from_json("{\"format\":\"webcraft\",\"version\":1}"), Err(FileError::Json(_))));
@@ -122,6 +181,7 @@ fn drawing() -> Site {
     b.drawn = Some(rect(120.0, 0.0, 100.0, 40.0));
     let card = Element::new(Tag::Section, "Card").with_layout(Layout::Free).with_children(vec![a, b]);
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

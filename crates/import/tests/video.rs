@@ -23,6 +23,7 @@ fn site_with(videos: Vec<Element>) -> Site {
         main.children.extend(videos);
     }
     Site {
+        style_island: None,
         name: "Videos".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Videos".into(), body, code: None, access: Default::default() }],

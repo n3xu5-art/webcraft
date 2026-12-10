@@ -202,6 +202,7 @@ fn an_exported_site_with_awkward_names_reads_back() {
         })
         .collect();
     let site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

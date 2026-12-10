@@ -95,6 +95,12 @@ pub enum Problem {
     /// `page` and `path` are empty for what belongs to the site (a font file, a sign-in provider). A site with no profile has none.
     /// Export and `serve` refuse a site that has any; while editing it is only reported.
     Profile { rule: webcraft_model::RuleId, page: String, path: Vec<usize>, what: String },
+    /// The site holds stylesheet code WebCraft can't check. Once per site. It runs nothing, so it is not
+    /// counted in [`Problem::CodeRuns`].
+    StyleIsland,
+    /// A class named by that stylesheet code, which no element is written with. The names are read from
+    /// the selectors, and compared with the classes export writes.
+    StyleIslandClass { class: String },
 }
 
 impl Problem {
@@ -129,7 +135,9 @@ impl Problem {
             | Problem::SignOutNoProvider { .. }
             | Problem::MessageNotTaken { .. }
             | Problem::Profile { .. }
-            | Problem::FileUnusable { .. } => None,
+            | Problem::FileUnusable { .. }
+            | Problem::StyleIsland
+            | Problem::StyleIslandClass { .. } => None,
         }
     }
 }
@@ -236,6 +244,12 @@ impl std::fmt::Display for Problem {
                 };
                 write!(f, "{whose} refers to the file {file}, {why}")
             }
+            Problem::StyleIsland => {
+                write!(f, "this site has stylesheet code WebCraft can't check: what it does to contrast, focus or layout")
+            }
+            Problem::StyleIslandClass { class } => {
+                write!(f, "stylesheet code names the class {class}, and no element is written with it")
+            }
             Problem::LowContrast { page, mode, ratio, .. } => {
                 let mode = match mode {
                     Mode::Light => "light",
@@ -278,6 +292,105 @@ pub fn check(site: &Site) -> Vec<Problem> {
     let pages = site.pages.iter().filter(|p| p.code.is_some()).count();
     if islands > 0 || pages > 0 {
         out.push(Problem::CodeRuns { islands, pages });
+    }
+    // Stylesheet code is site-wide. Its classes are compared with what export writes, not with the
+    // names the importer saw.
+    if site.style_island.as_ref().is_some_and(|text| !text.is_empty()) {
+        out.push(Problem::StyleIsland);
+        if let Ok(ir) = crate::site_ir(site) {
+            let written = classes_written(&ir);
+            for class in classes_in_stylesheet(site.style_island.as_deref().unwrap_or("")) {
+                if !written.contains(&class) {
+                    out.push(Problem::StyleIslandClass { class });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The class names export writes on elements.
+fn classes_written(ir: &crate::ir::SiteIr) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for page in &ir.pages {
+        for node in &page.body {
+            classes_of_node(node, &mut names);
+        }
+    }
+    for part in &ir.parts {
+        classes_of_node(&part.node, &mut names);
+    }
+    names
+}
+
+fn classes_of_node(node: &crate::ir::Node, names: &mut BTreeSet<String>) {
+    let crate::ir::Node::Element(el) = node else { return };
+    if let Some((_, value)) = el.attrs.iter().find(|(name, _)| name == "class") {
+        names.extend(value.split_ascii_whitespace().map(str::to_owned));
+    }
+    for child in &el.children {
+        classes_of_node(child, names);
+    }
+}
+
+/// Class names in `css`, from selectors the reader accepts and from selectors it skips. A class is
+/// whatever the reader returns for that `.name`, so escapes are its, not a pattern's.
+fn classes_in_stylesheet(css: &str) -> BTreeSet<String> {
+    use webcraft_htmlread::css::{CssLimits, Sheet};
+    let sheet = Sheet::parse(css, CssLimits::default());
+    let mut names = BTreeSet::new();
+    for rule in &sheet.rules {
+        for selector in &rule.selectors {
+            names.extend(selector.classes.iter().cloned());
+        }
+    }
+    for skipped in &sheet.skipped {
+        names.extend(classes_in_selector(&skipped.text));
+    }
+    names
+}
+
+/// `.class` tokens in one selector, outside strings and attribute brackets. Each token is given to
+/// the reader; the class is the one it reads back.
+fn classes_in_selector(selector: &str) -> Vec<String> {
+    use webcraft_htmlread::css::{CssLimits, Sheet};
+    let b = selector.as_bytes();
+    let mut i = 0usize;
+    let mut bracket = 0usize;
+    let mut out = Vec::new();
+    while i < b.len() {
+        match b[i] {
+            b'"' | b'\'' => {
+                let quote = b[i];
+                i = i.saturating_add(1);
+                while i < b.len() && b[i] != quote && b[i] != b'\n' {
+                    i = if b[i] == b'\\' { i.saturating_add(2) } else { i.saturating_add(1) };
+                }
+                i = i.saturating_add(1);
+            }
+            b'[' => {
+                bracket = bracket.saturating_add(1);
+                i = i.saturating_add(1);
+            }
+            b']' => {
+                bracket = bracket.saturating_sub(1);
+                i = i.saturating_add(1);
+            }
+            b'.' if bracket == 0 => {
+                let start = i;
+                i = i.saturating_add(1);
+                while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'-' || b[i] >= 0x80 || b[i] == b'\\') {
+                    i = if b[i] == b'\\' { i.saturating_add(2) } else { i.saturating_add(1) };
+                }
+                if let Some(piece) = selector.get(start..i) {
+                    let sheet = Sheet::parse(&format!("{piece} {{}}"), CssLimits::default());
+                    if let Some(class) = sheet.rules.first().and_then(|rule| rule.selectors.first()).and_then(|sel| sel.classes.first()) {
+                        out.push(class.clone());
+                    }
+                }
+            }
+            _ => i = i.saturating_add(1),
+        }
     }
     out
 }

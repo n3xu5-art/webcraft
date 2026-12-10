@@ -19,6 +19,7 @@ fn video(load: VideoLoad) -> Element {
 
 fn site(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],

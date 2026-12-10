@@ -83,6 +83,7 @@ fn a_site_this_program_exported_reads_back_with_no_html_island() {
         video,
     ]);
     let site = Site {
+        style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
@@ -112,6 +113,7 @@ fn a_mode_switch_and_its_script_are_not_html_islands() {
     let switch = Element::new(Tag::ModeSwitch { to_dark: "Dark".into(), to_light: "Light".into() }, "Switch");
     let main = Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "").with_text("Notes"), switch]);
     let mut site = Site {
+        style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],

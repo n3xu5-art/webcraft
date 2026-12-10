@@ -510,6 +510,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "backend": def("backend"),
                     "profile": def("profile"),
                     "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
+                    "styleIsland": json!({"type": "string", "maxLength": webcraft_model::MAX_STYLE_ISLAND_BYTES, "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched."}),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
