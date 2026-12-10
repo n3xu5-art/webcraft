@@ -102,8 +102,31 @@ flow takes, is dead at once. At most 10,000 messages wait per service; past that
 full") and nothing is dropped. `GET /.well-known/webcraft-status` (the status listener) has a `services` entry with each outbox's waiting,
 oldest age and dead messages and each inbox's count. The dead stay in the table for you: `webcraft-cli messages <site.webcraft> --data DIR
 list` prints each one's id, service, name, tries and reason (never its data, which may hold what a visitor sent), `retry <ID>` puts one
-back with a fresh 7 days, and `drop <ID>` deletes it. They work with no server running, like `people`. Services in separate processes
-come later (WC-26c).
+back with a fresh 7 days, and `drop <ID>` deletes it. They work with no server running, like `people`.
+
+**Services apart.** `webcraft-cli serve site.webcraft --service orders --peer mail=https://mail.example.org` runs one service of the site on
+its own, possibly on another machine: its request triggers, its message triggers, its database (`--data DIR/services/orders/site.db`),
+its outbox and its dispatcher. Pages and files are served only by the front service, and a site with sign-in providers can only run its
+front service apart (the people live there). `--peer <service-id>=<address>`, repeated, says where each other service is, and every
+service this one sends a message to needs one (start is refused naming it, "mail has no --peer"). An address is `https://…`, or
+`http://` on this machine (loopback; the only kind the onion profile allows, since an `.onion` peer needs Tor's SOCKS proxy, which serve can't use yet); any other is refused, and
+a refusal never repeats the address. `WEBCRAFT_CLUSTER_KEY` must be set in the environment of every `--service` process, the same in
+all of them: at least 32 random bytes in base64 (`openssl rand -base64 32`). It is read from the environment only, is never printed or
+logged, and a start without it, or with a short one, is refused. Without `--service`, `serve` runs every service in the one process, as
+before, with no key and no peers. A message for a service run elsewhere is POSTed to `<peer>/_webcraft/events` as a
+[CloudEvent](https://cloudevents.io) (structured mode, `application/cloudevents+json`, `specversion` 1.0, `type`
+`webcraft.message.<name>`, `source` `/services/<sender>`, `id` the outbox id, `data` the fields), with `X-WebCraft-Timestamp` (unix seconds)
+and `X-WebCraft-Signature` (`v1=` and the hex of HMAC-SHA256 over `timestamp + "." + body`). A 2xx, or a 409 `{"seen": true}` (the peer ran
+it before), is delivered; a 4xx other than 408, 409 or 429 is dead at once; anything else, or no answer, is tried again with the backoff
+above. The receiver checks, in this order and refusing in a few words: the body (at most 64 KiB) and its content type (413, 415), the
+timestamp (within 300 s of its own clock), the signature (in constant time), and only then reads the JSON: a CloudEvent 1.0 whose `type`
+begins `webcraft.message.` and whose message this service takes (400 for a bad event or data, 404 for a message it doesn't take). A bad
+signature and a bad timestamp get the same 401, and each counts against the sender's address in the rate limit; a good event doesn't.
+Then it runs the flow exactly as in one process: 202, or 409 `{"seen": true}` for an id it has run, or 503 if it is busy and the sender
+should try again. Any other system that speaks CloudEvents and holds the key can send to a service. The status gains, for each service,
+`peers` (when each peer was last delivered to, how many tries failed and the last reason) and `refused` (events refused, by kind), and
+the log gets one line when a peer starts failing and one when it answers again. Neither the key, a signature, a body nor a message's data
+is in any log, status or answer. Mutual TLS, containers and the editor come later (WC-26d, WC-26e).
 
 ### An agent in your open window
 

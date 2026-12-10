@@ -127,9 +127,14 @@ pub struct AppState {
     page_access: HashMap<String, Access>,
     /// The operator's signed canary and mirrors list (WC-25c).
     pub canary: Arc<Canary>,
+    /// The one service this process runs (`serve --service`, WC-26c); `None` when it runs them all.
+    pub service: Option<String>,
+    /// The key, the peers and the HTTP client of a service run apart (WC-26c).
+    pub cluster: Option<crate::peers::Cluster>,
 }
 
 impl AppState {
+    #[allow(clippy::too_many_arguments)] // one argument for each thing a server is built from
     pub fn new(
         site: Site,
         files: Files,
@@ -138,6 +143,7 @@ impl AppState {
         outbox: Outbox,
         log: Log,
         canary: Arc<Canary>,
+        service: Option<String>,
     ) -> Result<Self, ServeError> {
         let mut fields = Vec::new();
         let mut routes: HashMap<String, Vec<Route>> = HashMap::new();
@@ -153,6 +159,12 @@ impl AppState {
         };
         for (i, flow) in site.backend.flows.iter().enumerate() {
             fields.push(request_fields(&site, flow).map_err(ServeError::new)?);
+            // A service run apart answers only its own flows' requests.
+            if let Some(local) = &service
+                && site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE) != local
+            {
+                continue;
+            }
             match &flow.trigger {
                 Trigger::Request { method, path, .. } => {
                     let method = match method {
@@ -216,7 +228,24 @@ impl AppState {
             auth: None,
             page_access,
             canary,
+            service,
+            cluster: None,
         })
+    }
+
+    /// Whether `service` is run by this process: every one when it runs them all, else the one it was given.
+    pub fn is_local(&self, service: &str) -> bool {
+        self.service.as_deref().is_none_or(|s| s == service)
+    }
+
+    /// The services this process runs.
+    pub fn local_ids(&self) -> Vec<String> {
+        crate::store::service_ids(&self.site.backend).into_iter().filter(|s| self.is_local(s)).collect()
+    }
+
+    /// Whether pages and files are served here: always, unless this process runs one service that is not the front one.
+    pub fn serves_pages(&self) -> bool {
+        self.service.as_deref().is_none_or(|s| s == self.front_service)
     }
 
     /// The database of `service`.
@@ -354,6 +383,10 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     if let Some(which) = Which::of_path(&path) {
         return signed_file(st, which, &method).await;
     }
+    // Events from the other services (WC-26c): only on a service run apart that takes messages.
+    if path == crate::peers::EVENTS_PATH && crate::peers::takes_messages(st) {
+        return crate::peers::receive(st, peer, req).await;
+    }
     // Sign-in's own paths (`/_webcraft/auth/…`); a site without providers has none of them.
     if path.starts_with(auth::PREFIX) {
         return match &st.auth {
@@ -378,7 +411,7 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     }
     if method == Method::GET || method == Method::HEAD {
         read_file(st, &method, &path, req.headers()).await
-    } else if st.files.has(&unescape(&path).unwrap_or_default()) {
+    } else if st.serves_pages() && st.files.has(&unescape(&path).unwrap_or_default()) {
         let mut r = error(false, StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", None, "This page can only be read.");
         r.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
         r
@@ -413,6 +446,9 @@ fn not_found() -> Response {
 
 /// A page or file, after the gate: a page that isn't for anyone is shown to a person who may see it and to nobody else.
 async fn read_file(st: &AppState, method: &Method, path: &str, headers: &HeaderMap) -> Response {
+    if !st.serves_pages() {
+        return not_found();
+    }
     let Some(auth) = &st.auth else { return static_file(st, method, path) };
     let name = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) });
     let Some(access) = name.as_deref().and_then(|n| st.page_access.get(n)) else { return static_file(st, method, path) };

@@ -47,6 +47,11 @@ craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e
 # MIT OR Apache-2.0, RustCrypto.
 sha2 = { version = "0.10", default-features = false, features = ["std"] }
 
+# Signing and checking the events services send each other (WC-26c, `webcraft-serve` only): HMAC-SHA256, whose `verify_slice` compares in
+# constant time. RustCrypto, the family `sha2` above is from, at the 0.12 that shares its `digest` 0.10 (it was already in the lockfile,
+# through other crates); no default features. MIT OR Apache-2.0.
+hmac = { version = "0.12", default-features = false }
+
 # `webcraft-cli serve` (WC-13c, `webcraft-serve` only: nothing in the web build or any other crate depends on these). craft-libs has no
 # HTTP server crate (its `craft-control` is a loopback channel for one window, `craft-http-url` only parses addresses) and no database
 # crate, so these are the ones `docs/design.md` §11.4 decided on, the same crates at the same versions as n3xu5-rs, so one stack has one of

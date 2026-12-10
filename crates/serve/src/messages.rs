@@ -4,7 +4,8 @@
 //! flow that fails sends nothing. A dispatcher (one task per service) reads the rows that are due and hands each to the flow that takes
 //! its message, **in the transaction of that flow**, which also writes the row's id into the receiving service's inbox. Delivery is
 //! therefore at least once, and the inbox makes the effect exactly once: an id that is already there has run, so the row is only
-//! deleted. Nothing is ever delivered outside those two transactions.
+//! deleted. Nothing is ever delivered outside those two transactions. A message for a service that another process runs (WC-26c) is sent to
+//! that peer by `crate::peers`, which runs the same [`run_message`] on the receiving side, so the inbox works the same way.
 //!
 //! - **The outbox, `_webcraft_outbox_events`:** `id` (128 random bits, base64url), `message` (the name), `data` (the wired fields as JSON),
 //!   `created`, `attempts`, `next_try` and `dead_reason` (null while the row is waiting). At most [`MAX_WAITING`] rows wait; past that a
@@ -33,6 +34,7 @@ use webcraft_model::{Flow, SITE_SERVICE, Trigger};
 
 use crate::app::AppState;
 use crate::flow::{Here, Run, Stop};
+use crate::peers::Sent;
 use crate::store::{Db, DbFault, Tx, fault};
 use crate::value::{Refusal, from_json};
 
@@ -195,7 +197,7 @@ struct Due {
 }
 
 /// How one delivery ended.
-enum Outcome {
+pub(crate) enum Outcome {
     /// The receiving flow ran and committed.
     Delivered,
     /// The id was in the inbox: it ran before.
@@ -211,7 +213,7 @@ pub fn plain(text: &str, max: usize) -> String {
     text.chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
-fn refusal(r: &Refusal) -> String {
+pub(crate) fn refusal(r: &Refusal) -> String {
     if r.field.is_empty() { r.why.clone() } else { format!("{} {}", r.field, r.why) }
 }
 
@@ -238,17 +240,15 @@ async fn due(db: &Db, now: i64) -> Result<Vec<Due>, DbFault> {
 }
 
 /// The service whose flow takes the message, and the flow.
-fn taker<'a>(st: &'a AppState, message: &str) -> Option<(&'a str, &'a Flow)> {
+pub(crate) fn taker<'a>(st: &'a AppState, message: &str) -> Option<(&'a str, &'a Flow)> {
     let flow = st.site.backend.flow_taking(message)?;
     Some((st.site.backend.service_of_flow(&flow.id).unwrap_or(SITE_SERVICE), flow))
 }
 
-/// Takes one row to the flow that takes its message.
-async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphore>>) -> Outcome {
+/// Takes one row to the flow that takes its message: in this process when the receiving service is run here, else to its peer over
+/// CloudEvents (WC-26c, `crate::peers`).
+async fn deliver(st: &AppState, sender: &str, row: &Due, slots: &BTreeMap<String, Arc<Semaphore>>) -> Outcome {
     let Some((receiver, flow)) = taker(st, &row.message) else { return Outcome::Dead("no flow takes it".to_owned()) };
-    let (Trigger::Message { fields, .. }, Some(db)) = (&flow.trigger, st.db_of(receiver)) else {
-        return Outcome::Dead("the flow that takes it can't be run".to_owned());
-    };
     if row.data.len() > MAX_DATA {
         return Outcome::Dead(format!("the data is over {} KiB", MAX_DATA / 1024));
     }
@@ -256,8 +256,37 @@ async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphor
         Ok(serde_json::Value::Object(o)) => o,
         _ => return Outcome::Dead("the data isn't a JSON object".to_owned()),
     };
+    if !st.is_local(receiver) {
+        return remote(st, sender, receiver, row, object).await;
+    }
+    run_message(st, receiver, flow, &row.id, &object, slots).await
+}
+
+/// Sends one row to the peer that runs the receiving service.
+async fn remote(st: &AppState, sender: &str, receiver: &str, row: &Due, object: serde_json::Map<String, serde_json::Value>) -> Outcome {
+    let Some(cluster) = &st.cluster else { return Outcome::Dead("the flow that takes it can't be run".to_owned()) };
+    match cluster.send(st, sender, receiver, &row.id, &row.message, object).await {
+        Sent::Delivered | Sent::Again => Outcome::Delivered,
+        Sent::Dead(reason) => Outcome::Dead(reason),
+        Sent::Retry(reason) => Outcome::Retry(reason),
+    }
+}
+
+/// Runs the flow `flow` of `receiver` for the message `id` whose data is `object`, in one transaction that also writes the id into the
+/// receiving service's inbox. The same for a message handed over in this process and for one that came in as a CloudEvent.
+pub(crate) async fn run_message(
+    st: &AppState,
+    receiver: &str,
+    flow: &Flow,
+    id: &str,
+    object: &serde_json::Map<String, serde_json::Value>,
+    slots: &BTreeMap<String, Arc<Semaphore>>,
+) -> Outcome {
+    let (Trigger::Message { fields, .. }, Some(db)) = (&flow.trigger, st.db_of(receiver)) else {
+        return Outcome::Dead("the flow that takes it can't be run".to_owned());
+    };
     // The same reading a request gets: each field judged by its kind, and nothing the trigger doesn't name.
-    let request = match from_json(fields, &object) {
+    let request = match from_json(fields, object) {
         Ok(r) => r,
         Err(r) => return Outcome::Dead(refusal(&r)),
     };
@@ -274,7 +303,7 @@ async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphor
         Ok(tx) => tx,
         Err(f) => return Outcome::Retry(f.word().to_owned()),
     };
-    match inbox_take(&mut tx, &row.id, now).await {
+    match inbox_take(&mut tx, id, now).await {
         Ok(true) => {}
         // It ran before: dropping the transaction rolls it back, and the caller only deletes the row.
         Ok(false) => return Outcome::Again,
@@ -356,7 +385,7 @@ async fn round(st: &Arc<AppState>, service: &str, slots: &Arc<BTreeMap<String, A
     for row in rows {
         let (st, slots, service) = (st.clone(), slots.clone(), service.to_owned());
         tasks.spawn(async move {
-            let outcome = deliver(&st, &row, &slots).await;
+            let outcome = deliver(&st, &service, &row, &slots).await;
             match st.db_of(&service) {
                 Some(db) => settle(&st, &service, db, &row, outcome, (st.clock)()).await,
                 None => false,

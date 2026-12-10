@@ -29,6 +29,9 @@ ureq = { workspace = true }
 # A person's opaque id and the stored hash of a session id or a state: SHA-256, base64url.
 sha2 = { workspace = true }
 base64 = { workspace = true }
+# Services run apart (WC-26c): each event is signed with HMAC-SHA256 and checked with `verify_slice`, which compares in constant time, so a
+# signature is never compared with `==` (see the workspace `Cargo.toml`). Same RustCrypto family and `digest` as `sha2` above.
+hmac = { workspace = true }
 # The operator's signed canary and mirrors list (WC-25c): signatures are checked by craft-libs' OpenPGP crate and nothing else.
 craft-openpgp = { workspace = true }
 # Local accounts (WC-25d, `docs/design.md` §21.3): passwords hashed with Argon2id, compared hashes in constant time, and passwords

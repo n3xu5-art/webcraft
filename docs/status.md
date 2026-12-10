@@ -34,7 +34,13 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   run: `waiting` is those not yet delivered and not given up (at most 10,000: past it a flow that sends fails), `oldest_age_s` the age of
   the oldest of them in seconds (0 when none waits) and `dead` those that gave up and are kept for the operator (`webcraft-cli messages
   list`). The inbox holds the ids of messages the service has taken, so one message runs once; `count` is how many (an id is dropped after 14
-  days). Counted with the rows. Counts and an age only: never a message's name or data.
+  days). Counted with the rows. Counts and an age only: never a message's name or data. A service run apart (`serve --service`, WC-26c) reports
+  only itself, and each entry also has `peers` and `refused`. `peers` has one entry for each `--peer`, by the service's id: `last_delivered`
+  (RFC 3339, or null when none has been delivered since the start), `failures` (tries that failed, since the start) and
+  `last_failure_reason` (a few words, like "the peer orders answered 503", or null). `refused` counts the events the service refused since
+  the start, by kind: `signature` (didn't verify, or none), `timestamp` (more than 300 s from now, missing or not a number), `format` (too
+  big, the wrong content type, or not a CloudEvent of a message with data that fits) and `unknown` (a message the service doesn't take).
+  A process that runs every service has `peers` empty and `refused` all 0.
 - `auth`, only when the site has sign-in providers: for each provider id, `sign_ins` (people signed in with it), `refused` (sign-ins that
   came back and were refused: an unknown, used or old state, a refused code, an ID token that failed a check) and `sessions` (sessions made
   through it that haven't ended; counted with the rows). Counts only: no person, name or address, and nothing a provider sent.
@@ -45,7 +51,7 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
   age_days, stale, reason }`.
 
-All counts are since the server started, except those of `services`, which are what the databases hold now. The count of rows (and of `services`) is asked of the database at most once a second, however often status is
+All counts are since the server started, except `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
 
 ## What is never in it

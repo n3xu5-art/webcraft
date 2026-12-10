@@ -392,7 +392,7 @@ async fn a_site_with_services_answers_with_an_entry_for_each_and_matches_its_sch
     let body = status(&s).await.json();
     assert_eq!(
         body["services"],
-        json!({"site": {"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}}}),
+        json!({"site": {"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}, "peers": {}, "refused": {"signature": 0, "timestamp": 0, "format": 0, "unknown": 0}}}),
         "a site without services is one service, site"
     );
     s.running.stop().await;

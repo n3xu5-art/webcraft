@@ -14,7 +14,9 @@
 //! A site with services (WC-26a) runs them all in this one process, each with its own database (`services/<id>/site.db`), and its
 //! services talk by messages (WC-26b, `messages`): a `Send` writes an outbox row in the sending flow's transaction, and a dispatcher
 //! runs the flow that takes it in a transaction that also records the message's id in the receiving service's inbox. A message's data is
-//! never logged, listed or put in the status.
+//! never logged, listed or put in the status. With `--service <id>` (WC-26c, `peers`) a process runs one service on its own, and a message to
+//! a service run elsewhere goes to that peer as a signed CloudEvent over HTTP, which the receiver checks (size and type, timestamp, signature
+//! in constant time, and only then the JSON) before it runs the same delivery.
 //!
 //! With `--onion` (WC-25b, `docs/design.md` §21.1) it is a Tor onion service: loopback only, each connection begins with Tor's PROXY
 //! protocol line (`proxy`), requests are limited per circuit and no address is kept, and the pages carry the onion headers.
@@ -35,6 +37,7 @@ mod flow;
 mod local;
 mod messages;
 mod oidc;
+mod peers;
 mod people;
 mod proxy;
 mod rate;
@@ -57,6 +60,10 @@ pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
 pub use canary::{Clock, KEY_FILE, MAX_FILE, RECHECK_SECONDS, system_clock};
 #[doc(hidden)]
 pub use messages::Seams as MessageSeams;
+pub use peers::{
+    CONTENT_TYPE as EVENT_CONTENT_TYPE, EVENTS_PATH, KEY_VARIABLE as CLUSTER_KEY_VARIABLE, MAX_EVENT, SIGNATURE_HEADER, SKEW as EVENT_SKEW,
+    TIMESTAMP_HEADER, parse_peer,
+};
 pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
 pub use status::STATUS_PATH;
@@ -184,6 +191,12 @@ pub struct Options {
     /// For tests: how often the dispatchers look, and two faults to cause (`messages::Seams`). Inert in the command line.
     #[doc(hidden)]
     pub message_seams: MessageSeams,
+    /// Run only this service of the site (`--service <id>`, WC-26c, `docs/design.md` §22.1): its request triggers, its message triggers,
+    /// its database, its outbox and its dispatcher, and the pages only when it is the front service. Needs `WEBCRAFT_CLUSTER_KEY` in
+    /// `env`. `None` runs every service in this process, as before, with no key and no peers.
+    pub service: Option<String>,
+    /// Where the other services are, as `(service id, address)` (`--peer <id>=<address>`, [`parse_peer`]). Only with `service`.
+    pub peers: Vec<(String, String)>,
 }
 
 impl Options {
@@ -205,6 +218,8 @@ impl Options {
             onion_header_wait: HEADER_WAIT,
             provider_rewrite: Vec::new(),
             message_seams: MessageSeams::default(),
+            service: None,
+            peers: Vec::new(),
         }
     }
 }
@@ -303,6 +318,25 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             return Err(ServeError::new("--owner names a provider this site doesn't have: use the id of one of its sign-in providers"));
         }
     }
+    // Services apart (WC-26c): this process runs one, with a key and a peer for each service it sends to. Anything missing stops the start.
+    let service_ids = store::service_ids(&site.backend);
+    let cluster = match &options.service {
+        Some(local) => {
+            if !service_ids.contains(local) {
+                return Err(ServeError::new(format!("this site has no service called {local:?}: its services are {}", service_ids.join(", "))));
+            }
+            if signing_in && *local != store::front_service(&site.backend) {
+                return Err(ServeError::new(format!(
+                    "this site has sign-in providers, which live in its front service ({}): run that one, not {local}",
+                    store::front_service(&site.backend)
+                )));
+            }
+            Some(peers::Cluster::setup(&site, local, &options.peers, &options.env, log.clone())?)
+        }
+        None if !options.peers.is_empty() => return Err(ServeError::new("--peer needs --service: without it every service runs in this process")),
+        None => None,
+    };
+    let local_ids: Vec<String> = service_ids.iter().filter(|id| options.service.as_ref().is_none_or(|s| s == *id)).cloned().collect();
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
     let (files, warnings) = Files::new(&site, exported, &backend, options.assets.as_deref());
@@ -319,9 +353,8 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
                 || f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))
         });
     let front = store::front_service(&site.backend);
-    let service_ids = store::service_ids(&site.backend);
     let mut dbs: std::collections::BTreeMap<String, Db> = std::collections::BTreeMap::new();
-    for id in &service_ids {
+    for id in &local_ids {
         let collections: Vec<webcraft_model::Collection> = match site.backend.service(id) {
             Some(service) if split => service.collections.iter().filter_map(|c| site.backend.collection(c).cloned()).collect(),
             _ => site.backend.collections.clone(),
@@ -364,14 +397,15 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     }
     // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.
     let canary = Arc::new(canary::Canary::new(options.data.clone(), site.canary_days, options.clock.clone(), log.clone()));
-    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone(), canary.clone())?;
+    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone(), canary.clone(), options.service.clone())?;
+    app.cluster = cluster;
     app.auth = auth;
     app.others = dbs;
     app.clock = options.clock.clone();
     app.seams = options.message_seams.clone();
     if messaging {
-        app.wakes = service_ids.iter().map(|id| (id.clone(), Arc::new(tokio::sync::Notify::new()))).collect();
-        app.slots = Arc::new(messages::slots(&service_ids));
+        app.wakes = local_ids.iter().map(|id| (id.clone(), Arc::new(tokio::sync::Notify::new()))).collect();
+        app.slots = Arc::new(messages::slots(&local_ids));
     }
     let state = Arc::new(app);
     if !addr.ip().is_loopback() {
