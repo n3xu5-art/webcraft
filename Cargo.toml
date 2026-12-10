@@ -17,7 +17,9 @@ webcraft-edit = { path = "crates/edit" }
 webcraft-reflow = { path = "crates/reflow" }
 webcraft-htmlread = { path = "crates/htmlread" }
 webcraft-import = { path = "crates/import" }
-webcraft-ui = { path = "crates/ui" }
+# Default features off here: since edition 2024 a member can't turn off a workspace dependency's defaults (Rust 1.98, the
+# `rust-version`, refuses it), so the desktop app and the command line ask for `publish` themselves and the web build doesn't.
+webcraft-ui = { path = "crates/ui", default-features = false }
 webcraft-mcp = { path = "crates/mcp" }
 webcraft-rate = { path = "crates/rate" }
 webcraft-catalogue = { path = "crates/catalogue" }
