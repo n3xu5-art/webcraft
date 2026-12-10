@@ -1848,3 +1848,83 @@ An onion site can't send readers to another origin to sign in, so it keeps its o
   CSP and headers, and `--print-torrc`.
 - **WC-25c, canary and mirrors:** serving them, their ages in status, and the warning.
 - **WC-25d, local accounts:** as §21.3. The strongest model writes it.
+
+## 22. Tier 5, first slice: one site as several services (WC-26, designed 2026-12-10 by C)
+
+§17.2 tier 5 is a platform giant: the graph split into services along its subgraphs, with queues and events between them, and many
+`serve` processes or containers, OpenAPI and AsyncAPI between them. §17.3: one format, layered, so tier 5's graph is tier 2's graph
+with more in it. The first slice is the smallest thing that makes a site **more than one service that work together**: the split,
+messages between services that don't get lost, and the standards that describe them. Caches, search, payments and autoscaling come
+later, as nodes and profiles on this base.
+
+### 22.1 Decided
+
+- **A service is a named part of the backend.** `Backend.services` lists them. Each has an `id` (a name) and a list of the collections
+  and flows it owns. **Every collection and flow belongs to exactly one service.** A site that lists no services is one service,
+  `site`, holding everything. Every site written before tier 5 is that site and opens, runs and writes as it did. Services are view
+  data over the same backend (§18), not a second format. When frames and subgraphs land (WC-13d3), a frame can be made a service in one step.
+- **A service keeps its own data.** A flow may use only its own service's collections (`Store`, `Get`, `List`), and the model's check
+  refuses anything else, naming both services. Each service has its own database and its own migration. A collection that two
+  services need belongs to one of them, and the other asks it by message.
+- **Services talk by messages only.** A new node, **`Send`** (`{ message }`), publishes the message `message` with the fields wired to
+  it. A flow whose trigger is `Message { name }` takes it. This is the trigger §18 already has: `serve` logs those flows as "not run
+  yet" today, and tier 5 runs them.
+  - The check judges the wiring the way a node's inputs are judged: the fields a `Send` wires must fit the receiving trigger's fields.
+  - A message name is taken by exactly one flow in the whole site.
+  - A `Send` whose message no flow takes is a Problem while editing, and export refuses it (the #61 pattern).
+  - A message may stay within one service: the same rules hold, and it never leaves the process.
+- **Messages don't get lost, and a message is handled once.**
+  - **Transactional outbox.** A `Send` writes the message into the sending service's own `_webcraft_outbox_events` table in the same
+    transaction as the flow's other writes. A flow that fails sends nothing, and one that commits always sends.
+  - **Delivery.** A dispatcher in the sending `serve` delivers it, retrying with backoff (1 s doubling to 5 minutes, for 7 days, then
+    it is kept as dead and shown in status).
+  - **Inbox.** The receiving service records each message's id in `_webcraft_inbox` in the same transaction as the flow it runs, so a
+    message delivered twice runs once.
+  - The result is at-least-once delivery with exactly-once effect, the standard pattern, with no broker to run.
+- **The wire is CloudEvents over HTTP** (CNCF, structured mode, JSON). A message is POSTed to the receiving service's
+  `/_webcraft/events`:
+  - `id` is a random 128-bit value, `source` is `/services/<sender>`, `type` is `webcraft.message.<name>`, `time` is when it was sent,
+    and `data` holds the fields;
+  - it is signed with HMAC-SHA256 over the body and a timestamp, with a key shared by the services (`WEBCRAFT_CLUSTER_KEY` in each
+    one's environment, never in the site file);
+  - more than 5 minutes of clock skew, a bad signature, or an unknown message is refused, with nothing run.
+
+  Any other system that speaks CloudEvents and holds the key can send to a WebCraft service. Mutual TLS can come later, as another
+  way that supports a standard (D-50).
+- **Running.**
+  - `webcraft-cli serve --service <id>` runs one service: its request triggers, its message triggers and its data.
+  - `--peer <id>=<url>`, repeated, says where the other services are.
+  - Pages and static files are served by the service that owns no collections, or, when there is none, by the one the site names as
+    `front`.
+  - `webcraft-cli serve` with no `--service` still runs the whole site in one process, all services together, with messages handed
+    over in memory but still through each service's outbox and inbox. A site behaves the same on one machine as on many, and needs no
+    peers or key to try.
+- **Standards out.**
+  - **AsyncAPI 3.0** (`asyncapi.yaml`): a channel per message, with its sender and receiver, and its payload as the JSON Schema of the
+    receiving trigger's fields.
+  - **OpenAPI** per service: each service's request triggers.
+  - **SQL migrations** per service: each its own collections.
+  - **OCI:** one `Containerfile` that builds an image running `webcraft-cli serve --service "$SERVICE"`, and a `compose.yaml` (the
+    Compose spec, which Docker and Podman both read) with one service per WebCraft service, each with its own volume, its peers and
+    the key from an `.env` the operator writes. No orchestrator-specific files: Kubernetes and the like read the image and the
+    standard documents.
+- **Status** (WC-22d) per service: the outbox (waiting, oldest age, dead), the inbox's count, and each peer's last delivery time
+  and failures.
+- **Profiles.** The onion profile (§21) allows services only on loopback peers in one machine, or over onion addresses between
+  machines (peers' URLs must be `.onion`). Its no-address rule holds for peers too.
+
+### 22.2 Slices, in order
+
+- **WC-26a, the model:**
+  - `Backend.services`, ownership, and the check that a flow uses only its own service's data;
+  - the `Send` node and the message checks;
+  - the AsyncAPI export, and the OpenAPI and migrations per service;
+  - the commands, as data.
+- **WC-26b, messages in one process:** `serve` runs message triggers, with the outbox, the inbox and the dispatcher, all services in
+  one process. The model's at-least-once, run-once behaviour is tested here, where it can be.
+- **WC-26c, services apart:** `serve --service` and `--peer`, CloudEvents over HTTP with the signature and the skew check, retries
+  and dead messages, and status per service. The strongest model reviews the signing.
+- **WC-26d, containers:** the `Containerfile` and `compose.yaml` export, with a test that reads them back against the Compose spec's
+  schema (no Docker in tests).
+- **WC-26e, in the editor:** services in the Backend area's list, a Service choice for a flow and a collection, the `Send` block and
+  node, and message wires drawn between services in the node view.

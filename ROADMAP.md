@@ -25,7 +25,7 @@ WebCraft now works end to end in each of the three areas opened on 12-03 (`docs/
   status page, and an operator status listener on `serve`.
 
 Next is **tier 3** (§17.2, §20): sign-in through OpenID Connect providers, roles, and pages and flows for
-signed-in people (WC-24). After that comes the onion profile (#28).
+signed-in people (WC-24). After that came the onion profile (§21, done). Next is **tier 5** (§22): one site as several services, with messages between them that don't get lost, and AsyncAPI, OpenAPI, SQL and OCI out.
 
 ## Now (claim these)
 
