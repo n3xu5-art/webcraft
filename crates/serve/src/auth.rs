@@ -56,6 +56,8 @@ const MAX_CODE: usize = 2048;
 /// Everything sign-in needs, built at start.
 pub struct Auth {
     pub oidc: Oidc,
+    /// The site's local accounts (WC-25d, `docs/design.md` §21.3), when it offers them.
+    pub local: Option<Arc<crate::local::Local>>,
     /// The site's public address as a browser writes it in `Origin`: `https://example.org`, no path and no trailing slash.
     origin: String,
     secure: bool,
@@ -100,12 +102,14 @@ pub fn public_origin(public_url: Option<&str>, listen: SocketAddr) -> Result<(St
 pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite: Vec<(String, String)>) -> Result<Auth, ServeError> {
     let get = |name: &str| env(name);
     let mut credentials = Vec::new();
-    for declared in &site.backend.auth {
+    // Local accounts need no credentials and no discovery: they are this site's own.
+    let remote: Vec<_> = site.backend.auth.iter().filter(|p| !p.is_local()).cloned().collect();
+    for declared in &remote {
         credentials.push(Provider::credentials(declared, &get)?);
     }
     let http = Arc::new(Http::new(rewrite)?);
     let mut providers = Vec::new();
-    for (declared, creds) in site.backend.auth.iter().cloned().zip(credentials) {
+    for (declared, creds) in remote.into_iter().zip(credentials) {
         let redirect = format!("{origin}{PREFIX}callback/{}", declared.id);
         let client = http.clone();
         let found = tokio::task::spawn_blocking(move || Provider::discover(&declared, creds, &redirect, &client))
@@ -113,8 +117,15 @@ pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite:
             .map_err(|_| ServeError::new("finding a sign-in provider failed"))??;
         providers.push(Arc::new(found));
     }
+    let auth_list = site.backend.auth.clone();
+    let local = tokio::task::spawn_blocking(move || crate::local::Local::new(&auth_list))
+        .await
+        .map_err(|_| ServeError::new("local accounts couldn't be set up"))?
+        .map_err(|e| ServeError::new(format!("local accounts couldn't be set up: {e}")))?
+        .map(Arc::new);
     Ok(Auth {
         oidc: Oidc { providers, http },
+        local,
         origin,
         secure,
         cookie: if secure { COOKIE_SECURE } else { COOKIE_LOOPBACK },
@@ -127,6 +138,9 @@ pub async fn set_owners(auth: &Auth, db: &crate::store::Db, roles: &[String], ow
     let broken = |_| ServeError::new("the database couldn't keep an owner");
     for owner in owners {
         let Some(provider) = auth.oidc.provider(&owner.provider) else {
+            if auth.local.as_ref().is_some_and(|l| l.id == owner.provider) {
+                return Err(ServeError::new("--owner can't name a local account: make it, then give it roles with webcraft-cli people grant"));
+            }
             return Err(ServeError::new("--owner names a provider this site doesn't have"));
         };
         let id = people::person_id(&provider.issuer, &owner.sub);
@@ -162,7 +176,7 @@ fn token_ok(token: &str) -> bool {
 }
 
 /// 32 random bytes as 43 base64url characters.
-fn random_token() -> Result<String, ()> {
+pub(crate) fn random_token() -> Result<String, ()> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|_| ())?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
@@ -215,6 +229,28 @@ impl Auth {
         None
     }
 
+    /// The session cookie's value, when it is well formed.
+    pub fn session_token(&self, headers: &HeaderMap) -> Option<String> {
+        self.token(headers)
+    }
+
+    /// The sign-in cookie's value, when it is well formed: what a local account's form must carry back.
+    pub fn signin_token(&self, headers: &HeaderMap) -> Option<String> {
+        self.cookie_named(headers, self.signin_cookie)
+    }
+
+    pub fn signin_cookie_value(&self, token: &str) -> HeaderValue {
+        self.cookie_value(self.signin_cookie, token, SIGNIN_SECONDS)
+    }
+
+    pub fn signin_cookie_clear(&self) -> HeaderValue {
+        self.cookie_value(self.signin_cookie, "", 0)
+    }
+
+    pub fn session_cookie_value(&self, token: &str) -> HeaderValue {
+        self.cookie_value(self.cookie, token, people::SESSION_SECONDS.unsigned_abs())
+    }
+
     /// Whether the request carries the session cookie at all (it may not be a good one).
     pub fn has_cookie(&self, headers: &HeaderMap) -> bool {
         headers
@@ -262,7 +298,12 @@ impl Auth {
 
     /// The counters of every provider, for the status: `(id, sign-ins, refused)`.
     pub fn counts(&self) -> Vec<(String, u64, u64)> {
-        self.oidc.providers.iter().map(|p| (p.id.clone(), p.sign_ins.load(Ordering::Relaxed), p.refused.load(Ordering::Relaxed))).collect()
+        let mut out: Vec<(String, u64, u64)> =
+            self.oidc.providers.iter().map(|p| (p.id.clone(), p.sign_ins.load(Ordering::Relaxed), p.refused.load(Ordering::Relaxed))).collect();
+        if let Some(l) = &self.local {
+            out.push((l.id.clone(), l.sign_ins.load(Ordering::Relaxed), l.failures.load(Ordering::Relaxed)));
+        }
+        out
     }
 }
 
@@ -296,6 +337,15 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, re
         form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).take(16).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
     let param = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
     let reads = method == Method::GET || method == Method::HEAD;
+    if name == "local" {
+        return match &auth.local {
+            Some(local) if !id.contains('/') => {
+                let (local, id) = (local.clone(), id.to_owned());
+                crate::local::handle(st, auth, &local, peer, req, &id).await
+            }
+            _ => plain(StatusCode::NOT_FOUND, "Not found", "There is nothing at this address."),
+        };
+    }
     if id.contains('/') {
         return plain(StatusCode::NOT_FOUND, "Not found", "There is nothing at this address.");
     }
@@ -317,6 +367,10 @@ fn sign_in_page(st: &AppState, auth: &Auth, next: Option<&str>) -> Response {
     let next = safe_next(next);
     let encoded: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
     let mut links = String::new();
+    if let Some(local) = &auth.local {
+        let label = craft_html::escape(&local.label);
+        links.push_str(&format!("<li><a href=\"{PREFIX}local/sign-in?next={encoded}\">{label}</a></li>\n"));
+    }
     for p in &auth.oidc.providers {
         let label = craft_html::escape(&p.label);
         let id = craft_html::escape(&p.id);

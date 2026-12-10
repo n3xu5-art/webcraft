@@ -107,6 +107,11 @@ craft-mcp-server = { git = "https://github.com/storytold/craft-libs", rev = "62f
 # checked (rule 16: no second OpenPGP code, and none hand-written); it wraps rPGP (MIT OR Apache-2.0) with every size capped. WebCraft
 # never signs and never holds a secret key. Default features; it depends on rPGP, `sha2`, `sha3` and `thiserror` only.
 craft-openpgp = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38" }
+# Local accounts in `webcraft-serve` (WC-25d): Argon2id (no `rand`; salts come from getrandom), constant-time comparison, NFC.
+# Already in the lockfile through craft-openpgp's rPGP; no new crate.
+argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "password-hash"] }
+subtle = "2.6.1"
+unicode-normalization = "0.1.26"
 # Tests only (`webcraft-serve`'s dev-dependencies): the keys and signatures the tests make are made with rPGP itself, at the version
 # craft-openpgp pins (it re-exports nothing to sign with), so no crate is added to the tree.
 pgp = { version = "=0.21.0", default-features = false }

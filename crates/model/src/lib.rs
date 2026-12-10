@@ -31,8 +31,8 @@ mod review;
 mod video;
 
 pub use auth::{
-    Access, GOOGLE_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider, ProviderKind,
-    RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, auth_ok, issuer_ok, sign_out_ok,
+    Access, GOOGLE_ISSUER, LOCAL_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider,
+    ProviderKind, RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, SignUp, auth_ok, issuer_ok, sign_out_ok,
 };
 
 pub use backend::{

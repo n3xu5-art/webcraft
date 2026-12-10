@@ -32,7 +32,9 @@ pub const N3XU5_ISSUER: &str = "https://sso.n3xu5.art";
 /// Google's issuer.
 pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
 /// The provider kinds this release knows, as the file writes them.
-pub const PROVIDER_KINDS: [&str; 4] = ["n3xu5", "google", "github", "openId"];
+pub const PROVIDER_KINDS: [&str; 5] = ["n3xu5", "google", "github", "openId", "local"];
+/// The issuer of a person who signed in with a local account (`docs/design.md` §21.3): not an address, since nothing is fetched.
+pub const LOCAL_ISSUER: &str = "webcraft:local";
 /// What no page slug, form action or request path may start with: WebCraft's own paths are under `/_webcraft/`.
 pub const RESERVED: &str = "_webcraft";
 /// The two files `webcraft-cli serve` answers itself, the operator's signed canary and mirrors list (WC-25c, `docs/design.md` §21.1):
@@ -59,8 +61,27 @@ impl Provider {
             ProviderKind::Google => Some(GOOGLE_ISSUER),
             ProviderKind::Github => None,
             ProviderKind::OpenId { issuer } => Some(issuer),
+            ProviderKind::Local { .. } => None,
         }
     }
+
+    /// Whether people sign in on this site itself, with a name and a password ([`ProviderKind::Local`]), rather than on another origin.
+    pub fn is_local(&self) -> bool {
+        matches!(self.kind, ProviderKind::Local { .. })
+    }
+}
+
+/// Who may make a local account (`docs/design.md` §21.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SignUp {
+    /// Only someone holding a code the operator made for one name (`webcraft-cli people add <name>`). The default.
+    #[default]
+    Closed,
+    /// Anyone holding a code from `webcraft-cli people invite`, which works once, for any name.
+    Invite,
+    /// Anyone. Under the onion profile Tor's proof-of-work stands in front of it; elsewhere the per-address limit does.
+    Open,
 }
 
 /// What a provider is. `n3xu5`, `google` and `github` take no issuer: a file that gives one is refused when it is read
@@ -74,6 +95,11 @@ pub enum ProviderKind {
     /// Any OpenID Connect provider, found at `issuer` (an `https://` address).
     OpenId {
         issuer: String,
+    },
+    /// Accounts kept by the site itself: a name and a password, no email (`docs/design.md` §21.3). The one kind an onion site may use.
+    Local {
+        #[serde(default)]
+        sign_up: SignUp,
     },
 }
 
@@ -162,6 +188,9 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
     if backend.auth.len() > MAX_PROVIDERS {
         return fail("sign-in", format!("a site has at most {MAX_PROVIDERS} sign-in providers, not {}", backend.auth.len()));
     }
+    if backend.auth.iter().filter(|p| p.is_local()).count() > 1 {
+        return fail("sign-in", "a site has at most one provider of local accounts");
+    }
     let mut ids = BTreeSet::new();
     for p in &backend.auth {
         let place = format!("provider {}", p.id);
@@ -174,7 +203,7 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
             return fail(place, format!("a provider's label is one line of plain text, 1 to {MAX_LABEL_CHARS} characters"));
         }
         if let ProviderKind::OpenId { issuer } = &p.kind {
-            issuer_ok(issuer).or_else(|why| fail(place, why))?;
+            issuer_ok(issuer).or_else(|why| fail(place.clone(), why))?;
         }
     }
     if backend.roles.len() > MAX_ROLES {

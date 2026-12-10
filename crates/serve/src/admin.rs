@@ -216,3 +216,45 @@ mod tests {
         assert!(resolve(&all, "nobodyatall").is_err());
     }
 }
+
+/// What [`code`] makes: a code for one name (`people add`) or for anyone (`people invite`).
+pub enum CodeFor<'a> {
+    Name(&'a str),
+    Anyone,
+}
+
+/// Makes a code that lets someone make a local account (WC-25d, `docs/design.md` §21.3), and gives it to show once. It works once and
+/// ends after 7 days; only its SHA-256 is kept. `sign_up` is the site's local provider's setting, `None` when it has none.
+pub fn code(data: &Path, sign_up: Option<webcraft_model::SignUp>, wanted: CodeFor<'_>) -> Result<String, ServeError> {
+    use webcraft_model::SignUp;
+    let Some(sign_up) = sign_up else {
+        return Err(ServeError::new("this site has no local accounts: add a provider of the local kind first"));
+    };
+    let name = match wanted {
+        CodeFor::Name(raw) => Some(crate::local::normal_name(raw).ok_or_else(|| ServeError::new("a name is 3 to 32 of a to z, 0 to 9, _ and -"))?),
+        CodeFor::Anyone if sign_up == SignUp::Invite => None,
+        CodeFor::Anyone if sign_up == SignUp::Open => {
+            return Err(ServeError::new(
+                "anyone can make an account on this site, so it needs no invite: use `people add <name>` to keep a name for someone",
+            ));
+        }
+        CodeFor::Anyone => return Err(ServeError::new("sign-up on this site is closed: make a code for one name with `people add <name>`")),
+    };
+    runtime()?.block_on(async {
+        let pool = open(data).await?;
+        let outcome = async {
+            people::create_tables(&pool).await.map_err(|e| failed(&e))?;
+            if let Some(n) = &name {
+                let taken =
+                    sqlx::query("SELECT 1 FROM _webcraft_local WHERE name = ?1").bind(n).fetch_optional(&pool).await.map_err(|e| failed(&e))?;
+                if taken.is_some() {
+                    return Err(ServeError::new("that name already has an account"));
+                }
+            }
+            crate::local::invite_add(&pool, name.as_deref(), chrono::Utc::now().timestamp()).await.map_err(fail)
+        }
+        .await;
+        pool.close().await;
+        outcome
+    })
+}

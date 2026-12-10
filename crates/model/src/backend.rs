@@ -1379,9 +1379,15 @@ pub fn unknown_kind(site: &serde_json::Value, version: u64) -> Option<String> {
                         if !list.contains(&word) {
                             return Some(said(what, word));
                         }
-                        if provider && word != "openId" && child.as_object().is_some_and(|o| o.len() > 1) {
+                        // Each kind takes only its own settings: an openId provider an issuer, a local one who may sign up.
+                        let allowed: &[&str] = match word {
+                            "openId" => &["type", "issuer"],
+                            "local" => &["type", "signUp"],
+                            _ => &["type"],
+                        };
+                        if provider && child.as_object().is_some_and(|o| o.keys().any(|k| !allowed.contains(&k.as_str()))) {
                             return Some(format!(
-                                "the provider kind {word:?} takes no issuer or other setting: only an openId provider has an issuer"
+                                "the provider kind {word:?} takes a setting it doesn't have: an openId provider has an issuer, a local one has signUp, and the others have none"
                             ));
                         }
                     }

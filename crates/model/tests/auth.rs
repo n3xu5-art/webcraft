@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use webcraft_model::file::{FileError, from_json, to_json};
 use webcraft_model::{
     Access, Backend, Collection, Element, Every, Field, FieldKind, Flow, Input, Literal, Method, N3XU5_ISSUER, Node, NodeKind, Page, Port, Provider,
-    ProviderKind, Response, Site, Tag, Trigger, assignable, backend_ok, checkable, issuer_ok, literal_ok, output_kind, request_fields,
+    ProviderKind, Response, SignUp, Site, Tag, Trigger, assignable, backend_ok, checkable, issuer_ok, literal_ok, output_kind, request_fields,
     trigger_fields,
 };
 
@@ -254,7 +254,10 @@ fn n3xu5_google_and_github_take_no_issuer_and_n3xu5s_is_one_constant() {
         let text = to_json(&with(vec![]))
             .expect("saves")
             .replace("\"type\": \"n3xu5\"", &format!("\"type\": \"{kind}\",\n        \"issuer\": \"https://x.example\""));
-        assert!(matches!(&from_json(&text), Err(FileError::BadBackend(why)) if why.contains("takes no issuer")), "{kind} took an issuer");
+        assert!(
+            matches!(&from_json(&text), Err(FileError::BadBackend(why)) if why.contains("takes a setting it doesn't have")),
+            "{kind} took an issuer"
+        );
     }
     assert_eq!(provider("a", ProviderKind::N3xu5).issuer(), Some(N3XU5_ISSUER));
     assert_eq!(N3XU5_ISSUER, "https://sso.n3xu5.art");
@@ -451,4 +454,38 @@ fn canary_and_mirrors_are_reserved_as_slugs_actions_and_paths() {
         site.pages.push(page(fine, Access::Anyone));
         assert_eq!(backend_ok(&site), Ok(()), "{fine}");
     }
+}
+
+// ---- local accounts (WC-25d) ------------------------------------------------------------------------------------------------
+
+fn local(sign_up: SignUp) -> ProviderKind {
+    ProviderKind::Local { sign_up }
+}
+
+#[test]
+fn a_local_provider_round_trips_defaults_to_closed_and_takes_only_sign_up() {
+    let mut site = with(vec![]);
+    site.backend.auth = vec![provider("here", local(SignUp::Invite))];
+    assert_eq!(backend_ok(&site), Ok(()));
+    let text = to_json(&site).expect("saves");
+    assert!(text.contains("\"type\": \"local\"") && text.contains("\"signUp\": \"invite\""), "{text}");
+    assert_eq!(from_json(&text).expect("opens"), site);
+    // Without `signUp` it is closed: only the operator's codes make accounts.
+    let bare: String = text.lines().filter(|l| !l.contains("\"signUp\"")).collect::<Vec<_>>().join("\n").replace("\"local\",\n", "\"local\"\n");
+    let opened = from_json(&bare).expect("opens without signUp");
+    assert_eq!(opened.backend.auth[0].kind, local(SignUp::Closed), "{bare}");
+    // An issuer, or any other setting, is refused when the file is read.
+    let issuer = text.replace("\"signUp\": \"invite\"", "\"signUp\": \"invite\",\n        \"issuer\": \"https://x.example\"");
+    assert!(matches!(&from_json(&issuer), Err(FileError::BadBackend(why)) if why.contains("local one has signUp")), "{issuer}");
+    assert!(provider("here", local(SignUp::Open)).is_local());
+    assert_eq!(provider("here", local(SignUp::Open)).issuer(), None);
+}
+
+#[test]
+fn a_site_has_at_most_one_local_provider() {
+    let mut site = with(vec![]);
+    site.backend.auth = vec![provider("here", local(SignUp::Open)), provider("there", local(SignUp::Closed))];
+    assert!(refused(&site).contains("at most one provider of local accounts"));
+    site.backend.auth = vec![provider("here", local(SignUp::Open)), provider("n3xu5", ProviderKind::N3xu5)];
+    assert_eq!(backend_ok(&site), Ok(()), "a local provider beside another kind is fine");
 }

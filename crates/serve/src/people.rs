@@ -74,9 +74,26 @@ const PENDING: &str = "CREATE TABLE IF NOT EXISTS _webcraft_pending (
     created INTEGER NOT NULL
 )";
 
-/// Makes the three tables, when they aren't there.
+/// Local accounts (WC-25d, `docs/design.md` §21.3): the random `sub`, the person's opaque id, the name (lower case, unique), the
+/// password's Argon2id PHC string and the recovery code's SHA-256. No email.
+const LOCAL: &str = "CREATE TABLE IF NOT EXISTS _webcraft_local (
+    sub TEXT PRIMARY KEY NOT NULL,
+    person TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL UNIQUE,
+    password TEXT NOT NULL,
+    recovery TEXT NOT NULL,
+    created INTEGER NOT NULL
+)";
+/// Codes that let someone make a local account: their SHA-256, the one name they are for (or none, for any), and when they end.
+const INVITES: &str = "CREATE TABLE IF NOT EXISTS _webcraft_invites (
+    hash TEXT PRIMARY KEY NOT NULL,
+    name TEXT,
+    expires INTEGER NOT NULL
+)";
+
+/// Makes the sign-in tables, when they aren't there.
 pub async fn create_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    for sql in [PEOPLE, SESSIONS, SESSIONS_BY_PERSON, PENDING, OWNER] {
+    for sql in [PEOPLE, SESSIONS, SESSIONS_BY_PERSON, PENDING, OWNER, LOCAL, INVITES] {
         sqlx::query(sql).execute(pool).await?;
     }
     let has: i64 = sqlx::query(PEOPLE_HAS_PROVIDER).fetch_one(pool).await?.try_get(0)?;
@@ -356,6 +373,17 @@ pub async fn session_lookup(db: &Db, hash: &str, now: i64) -> Result<Option<Pers
 /// Ends a session.
 pub async fn session_delete(db: &Db, hash: &str) -> Result<(), DbFault> {
     sqlx::query("DELETE FROM _webcraft_sessions WHERE hash = ?1").bind(hash).execute(db.pool()).await.map_err(|e| fault(&e))?;
+    Ok(())
+}
+
+/// Ends every session of `person`, except the one whose hash is `keep`.
+pub async fn sessions_end(db: &Db, person: &str, keep: Option<&str>) -> Result<(), DbFault> {
+    sqlx::query("DELETE FROM _webcraft_sessions WHERE person = ?1 AND hash IS NOT ?2")
+        .bind(person)
+        .bind(keep)
+        .execute(db.pool())
+        .await
+        .map_err(|e| fault(&e))?;
     Ok(())
 }
 
