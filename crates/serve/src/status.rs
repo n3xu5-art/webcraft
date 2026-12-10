@@ -5,7 +5,6 @@
 //! rows is one `SELECT COUNT(*)` per collection, run at most once a second however often status is asked.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -19,7 +18,7 @@ use webcraft_model::Site;
 
 use crate::MAX_OUTBOX;
 use crate::app::AppState;
-use crate::store::DB_FILE;
+use crate::messages::{self, Stats};
 
 /// The one path the status listener answers.
 pub const STATUS_PATH: &str = "/.well-known/webcraft-status";
@@ -64,7 +63,13 @@ struct Counted {
     sessions: BTreeMap<String, u64>,
     /// How many people there are, and how many have each role.
     people: (u64, BTreeMap<String, u64>),
+    /// The outbox and inbox of each service (WC-26b).
+    messages: BTreeMap<String, Stats>,
 }
+
+/// What one count of the rows gives: the rows of each collection, the live sessions by provider, the people and their roles, and each
+/// service's messages.
+type Counts = (BTreeMap<String, u64>, BTreeMap<String, u64>, (u64, BTreeMap<String, u64>), BTreeMap<String, Stats>);
 
 /// Everything status needs, built once at start.
 pub struct Status {
@@ -75,7 +80,6 @@ pub struct Status {
     problems: BTreeMap<String, u64>,
     /// By flow index, beside the flow ids.
     flows: Vec<(String, FlowCounters)>,
-    data: PathBuf,
     counted: tokio::sync::Mutex<Option<Counted>>,
     /// How many times the rows were counted (for the test of the once-a-second rule).
     count_runs: AtomicU64,
@@ -100,7 +104,7 @@ fn kind_of(problem: &webcraft_export::Problem) -> String {
 }
 
 impl Status {
-    pub fn new(site: &Site, data: PathBuf) -> Self {
+    pub fn new(site: &Site) -> Self {
         let mut problems = BTreeMap::new();
         for p in webcraft_export::check(site) {
             *problems.entry(kind_of(&p)).or_insert(0) += 1;
@@ -112,7 +116,6 @@ impl Status {
             pages: site.pages.len(),
             problems,
             flows,
-            data,
             counted: tokio::sync::Mutex::new(None),
             count_runs: AtomicU64::new(0),
         }
@@ -128,34 +131,48 @@ impl Status {
         self.count_runs.load(Ordering::Relaxed)
     }
 
-    /// The size of the database file and its write-ahead log, in bytes; 0 for what isn't there.
-    fn db_bytes(&self) -> u64 {
-        let size = |name: String| std::fs::metadata(self.data.join(name)).map(|m| m.len()).unwrap_or(0);
-        size(DB_FILE.to_owned()) + size(format!("{DB_FILE}-wal"))
+    /// The size of every service's database file and its write-ahead log, in bytes.
+    fn db_bytes(st: &AppState) -> u64 {
+        st.all_dbs().iter().map(|(_, db)| db.bytes()).sum()
     }
 
-    /// The rows of each collection: kept for a second, and counted by one task at a time.
-    async fn rows(&self, st: &AppState) -> Option<(BTreeMap<String, u64>, BTreeMap<String, u64>, (u64, BTreeMap<String, u64>))> {
-        let Some(db) = &st.db else {
-            return Some((BTreeMap::new(), BTreeMap::new(), (0, BTreeMap::new())));
-        };
+    /// The rows of each collection and each service's messages: kept for a second, and counted by one task at a time.
+    async fn rows(&self, st: &AppState) -> Option<Counts> {
         let mut kept = self.counted.lock().await;
         if let Some(c) = kept.as_ref()
             && c.at.elapsed() < COUNT_KEPT
         {
-            return Some((c.rows.clone(), c.sessions.clone(), c.people.clone()));
+            return Some((c.rows.clone(), c.sessions.clone(), c.people.clone(), c.messages.clone()));
         }
         self.count_runs.fetch_add(1, Ordering::Relaxed);
-        let rows = db.count_rows().await.ok()?;
-        let sessions = if st.auth.is_some() { crate::people::sessions_live(db, Utc::now().timestamp()).await.ok()? } else { BTreeMap::new() };
-        let people = if st.auth.is_some() { crate::people::people_counts(db).await.ok()? } else { (0, BTreeMap::new()) };
-        *kept = Some(Counted { at: Instant::now(), rows: rows.clone(), sessions: sessions.clone(), people: people.clone() });
-        Some((rows, sessions, people))
+        let now = (st.clock)();
+        let mut rows = BTreeMap::new();
+        let mut messages = BTreeMap::new();
+        for id in crate::store::service_ids(&st.site.backend) {
+            let stats = match st.db_of(&id) {
+                Some(db) => {
+                    rows.extend(db.count_rows().await.ok()?);
+                    messages::stats(db, now).await.ok()?
+                }
+                None => Stats::default(),
+            };
+            messages.insert(id, stats);
+        }
+        // Sign-in is kept in the front service's database.
+        let (sessions, people) = match (&st.auth, &st.db) {
+            (Some(_), Some(db)) => {
+                (crate::people::sessions_live(db, Utc::now().timestamp()).await.ok()?, crate::people::people_counts(db).await.ok()?)
+            }
+            _ => (BTreeMap::new(), (0, BTreeMap::new())),
+        };
+        *kept =
+            Some(Counted { at: Instant::now(), rows: rows.clone(), sessions: sessions.clone(), people: people.clone(), messages: messages.clone() });
+        Some((rows, sessions, people, messages))
     }
 
     /// The answer, or `None` when the database couldn't be read.
     async fn body(&self, st: &AppState) -> Option<Value> {
-        let (rows, sessions, (people, by_role)) = self.rows(st).await?;
+        let (rows, sessions, (people, by_role), messages) = self.rows(st).await?;
         let seconds = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Secs, true);
         let mut flows = Map::new();
         for (id, c) in &self.flows {
@@ -171,6 +188,16 @@ impl Status {
                 }),
             );
         }
+        let services: Map<String, Value> = messages
+            .iter()
+            .map(|(id, m)| {
+                let entry = json!({
+                    "outbox": { "waiting": m.waiting, "oldest_age_s": m.oldest_age_s, "dead": m.dead },
+                    "inbox": { "count": m.inbox },
+                });
+                (id.clone(), entry)
+            })
+            .collect();
         let mut body = json!({
             "version": VERSION,
             "webcraft": env!("CARGO_PKG_VERSION"),
@@ -179,10 +206,11 @@ impl Status {
             "site": { "pages": self.pages, "problems": self.problems },
             "flows": flows,
             "storage": {
-                "db_bytes": self.db_bytes(),
+                "db_bytes": Self::db_bytes(st),
                 "rows": rows,
                 "outbox": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
             },
+            "services": services,
             "rate": { "limited": st.limiter.limited() },
             "canary": st.canary.status().await,
         });

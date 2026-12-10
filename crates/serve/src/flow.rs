@@ -6,7 +6,9 @@
 //! `ForEach` goes round at most [`MAX_EACH`] times, and loops nest at most [`MAX_DEPTH`] deep.
 //!
 //! A run is one transaction: if anything fails, nothing it stored stays. A `Notify` is not sent as it runs: the messages are
-//! handed back with the answer, and the caller writes them once the transaction has been committed.
+//! handed back with the answer, and the caller writes them once the transaction has been committed. A `Send` (WC-26b) writes a row
+//! into the outbox of the flow's own service in that same transaction (`crate::messages`), and wakes the service's dispatcher once the
+//! transaction has been committed.
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -14,9 +16,11 @@ use std::pin::Pin;
 
 use chrono::{DateTime, NaiveDate};
 use webcraft_model::{
-    Compare, Flow, Input, Literal, MAX_LIST_LIMIT, MAX_SUBJECT_CHARS, Node, NodeKind, Port, Response, Site, TRIGGER, ValueSource, action_ok,
+    Compare, Flow, Input, Literal, MAX_LIST_LIMIT, MAX_SUBJECT_CHARS, Node, NodeKind, Port, Response, Site, TRIGGER, Trigger, ValueSource, action_ok,
 };
 
+use crate::canary::Clock;
+use crate::messages::{self, MAX_DATA, Push};
 use crate::store::{Db, DbFault, Tx};
 use crate::value::{Refusal, Value, expect, fits, to_json};
 
@@ -63,6 +67,8 @@ pub enum Stop {
     NotFound,
     /// A node couldn't do its work: a 500. Never holds a value of the request.
     Fault { node: String, what: &'static str },
+    /// A `Send` found the outbox of this service full (`crate::messages::MAX_WAITING`): the flow fails, and nothing is dropped.
+    OutboxFull(String),
     /// The database was busy: a 503.
     Busy,
 }
@@ -89,6 +95,14 @@ enum End {
 
 type Chain<'r> = Pin<Box<dyn Future<Output = Result<End, Stop>> + Send + 'r>>;
 
+/// Where a run is, for a `Send`: the service it is in, the time, and the dispatcher to wake after it commits.
+#[derive(Clone, Copy)]
+pub struct Here<'a> {
+    pub service: &'a str,
+    pub clock: &'a Clock,
+    pub wake: &'a tokio::sync::Notify,
+}
+
 /// One run of one flow.
 pub struct Run<'a> {
     site: &'a Site,
@@ -99,6 +113,9 @@ pub struct Run<'a> {
     outputs: HashMap<(String, String), Value>,
     steps: usize,
     outbox: Vec<Message>,
+    here: Option<Here<'a>>,
+    /// Whether a `Send` wrote a row.
+    sent: bool,
 }
 
 fn literal(l: &Literal) -> Value {
@@ -112,7 +129,20 @@ fn literal(l: &Literal) -> Value {
 impl<'a> Run<'a> {
     /// A run of `flow` for a request whose fields, already checked against the trigger's, are `request`.
     pub fn new(site: &'a Site, flow: &'a Flow, db: Option<&'a Db>, request: BTreeMap<String, Value>) -> Self {
-        Run { site, flow, db, tx: None, request, outputs: HashMap::new(), steps: 0, outbox: Vec::new() }
+        Run { site, flow, db, tx: None, request, outputs: HashMap::new(), steps: 0, outbox: Vec::new(), here: None, sent: false }
+    }
+
+    /// Says which service the run is in and how to wake its dispatcher, which a `Send` needs.
+    pub fn here(mut self, here: Here<'a>) -> Self {
+        self.here = Some(here);
+        self
+    }
+
+    /// Starts from a transaction already begun, so what the caller wrote in it (a message's id in the inbox) commits or rolls back with
+    /// the run.
+    pub fn begun(mut self, tx: Tx) -> Self {
+        self.tx = Some(tx);
+        self
     }
 
     /// Runs the flow. On success the transaction is committed before this returns.
@@ -127,6 +157,12 @@ impl<'a> Run<'a> {
         };
         if let Some(tx) = self.tx.take() {
             tx.commit().await.map_err(|_| fault("(commit)", "the database couldn't save"))?;
+        }
+        // Only now, with the rows committed, is the dispatcher woken.
+        if self.sent
+            && let Some(here) = &self.here
+        {
+            here.wake.notify_one();
         }
         Ok(Done { answer, outbox: self.outbox })
     }
@@ -288,8 +324,35 @@ impl<'a> Run<'a> {
                     self.put(id, "value", v);
                 }
             }
-            // `start` refuses a site with a `Send` until WC-26b runs them, so no run gets here.
-            NodeKind::Send { .. } => return Err(fault(id, "messages between services aren't run yet")),
+            NodeKind::Send { message } => {
+                let Some(here) = self.here else { return Err(fault(id, "there is no service to send from")) };
+                // What is sent is the receiving trigger's fields, each judged by its kind, and nothing else.
+                let Some(Trigger::Message { fields, .. }) = self.site.backend.flow_taking(message).map(|f| &f.trigger) else {
+                    return Err(fault(id, "no flow takes this message"));
+                };
+                let mut data = serde_json::Map::new();
+                for f in fields {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => {
+                            data.insert(f.name.clone(), to_json(&v));
+                        }
+                        Some(_) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(fault(id, "a field of the message has nothing wired to it")),
+                        None => {}
+                    }
+                }
+                let data = serde_json::Value::Object(data).to_string();
+                if data.len() > MAX_DATA {
+                    return Err(fault(id, "the message's data is over 64 KiB"));
+                }
+                let (_, tx) = self.tx(id).await?;
+                let now = (here.clock)();
+                messages::push(tx, message, &data, now).await.map_err(|e| match e {
+                    Push::Full => Stop::OutboxFull(here.service.to_owned()),
+                    Push::Db(f) => db_stop(id, f),
+                })?;
+                self.sent = true;
+            }
             // Handled by `chain`.
             NodeKind::Respond { .. } | NodeKind::If { .. } | NodeKind::ForEach => return Err(fault(id, "a node ran as the wrong kind")),
         }

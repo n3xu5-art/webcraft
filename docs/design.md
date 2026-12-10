@@ -1920,7 +1920,7 @@ later, as nodes and profiles on this base.
   - the `Send` node and the message checks;
   - the AsyncAPI export, and the OpenAPI and migrations per service;
   - the commands, as data.
-- **WC-26b, messages in one process:** `serve` runs message triggers, with the outbox, the inbox and the dispatcher, all services in
+- **WC-26b, messages in one process (done):** `serve` runs message triggers, with the outbox, the inbox and the dispatcher, all services in
   one process. The model's at-least-once, run-once behaviour is tested here, where it can be.
 - **WC-26c, services apart:** `serve --service` and `--peer`, CloudEvents over HTTP with the signature and the skew check, retries
   and dead messages, and status per service. The strongest model reviews the signing.

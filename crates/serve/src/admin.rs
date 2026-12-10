@@ -6,8 +6,12 @@
 //! **A person is only ever named by an id that [`list`] printed** (a prefix of 8 or more characters that names exactly one person is
 //! taken too). Nothing here returns or prints a person's `sub` or the issuer's address, and no sentence echoes what was typed.
 //! Every value is a bind and every table name is a constant.
+//!
+//! **Messages between services** (WC-26b) are looked after here too: [`dead_messages`], [`retry_message`] and [`drop_message`] work on the
+//! outbox of each service's database (`services/<id>/site.db`, or `site.db` for a site with no services). A message is named by an id
+//! that [`dead_messages`] printed. **`data`, which may hold what a visitor sent, is never read:** no query here selects it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -15,12 +19,18 @@ use sqlx::{Row, SqlitePool};
 
 use crate::ServeError;
 use crate::people;
-use crate::store::{DB_FILE, DbFault};
+use crate::store::{self, DB_FILE, DbFault};
 
 /// The shortest start of an id that is taken for one.
 pub const MIN_PREFIX: usize = 8;
 /// How long a command waits for a server that holds the file.
 const WAIT: Duration = Duration::from_secs(5);
+
+/// The folder whose `site.db` holds the people of `site`: `data` itself, or the front service's folder in it when the site has services
+/// (WC-26b).
+pub fn people_dir(site: &webcraft_model::Site, data: &Path) -> PathBuf {
+    store::db_dir(&site.backend, data, &store::front_service(&site.backend))
+}
 
 /// One person, as the operator sees them: never `sub`, never the issuer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,6 +248,140 @@ pub fn code(data: &Path, sign_up: Option<webcraft_model::SignUp>, wanted: CodeFo
         pool.close().await;
         outcome
     })
+}
+
+/// A message that gave up, as the operator sees it: never its `data`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeadMessage {
+    pub id: String,
+    /// The service whose outbox holds it.
+    pub service: String,
+    /// The message's name.
+    pub message: String,
+    pub attempts: u32,
+    pub reason: String,
+}
+
+/// Each service's folder that has a database, with the service's id. An error when none has.
+fn service_dirs(site: &webcraft_model::Site, data: &Path) -> Result<Vec<(String, PathBuf)>, ServeError> {
+    let found: Vec<(String, PathBuf)> = store::service_ids(&site.backend)
+        .into_iter()
+        .map(|id| {
+            let dir = store::db_dir(&site.backend, data, &id);
+            (id, dir)
+        })
+        .filter(|(_, dir)| dir.join(DB_FILE).is_file())
+        .collect();
+    if found.is_empty() {
+        return Err(ServeError::new(format!(
+            "there is no {DB_FILE} in {}: it is made when the site is first served with this --data",
+            data.display()
+        )));
+    }
+    Ok(found)
+}
+
+/// Whether the file has an outbox yet (it has once a site with messages, or with services, has been served on it).
+async fn has_outbox(pool: &SqlitePool) -> Result<bool, ServeError> {
+    let row = sqlx::query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_webcraft_outbox_events'")
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| failed(&e))?;
+    Ok(row.is_some())
+}
+
+async fn dead_in(site: &webcraft_model::Site, data: &Path) -> Result<Vec<DeadMessage>, ServeError> {
+    let mut out = Vec::new();
+    for (service, dir) in service_dirs(site, data)? {
+        let pool = open(&dir).await?;
+        let got = async {
+            if !has_outbox(&pool).await? {
+                return Ok(Vec::new());
+            }
+            // Never `data`: the columns are named.
+            let rows = sqlx::query(
+                "SELECT id, message, attempts, dead_reason FROM _webcraft_outbox_events WHERE dead_reason IS NOT NULL ORDER BY created, rowid",
+            )
+            .fetch_all(&pool)
+            .await
+            .map_err(|e| failed(&e))?;
+            let mut found = Vec::new();
+            for row in rows {
+                let attempts: i64 = row.try_get(2).map_err(|e| failed(&e))?;
+                let reason: String = row.try_get(3).map_err(|e| failed(&e))?;
+                let message: String = row.try_get(1).map_err(|e| failed(&e))?;
+                found.push(DeadMessage {
+                    id: row.try_get(0).map_err(|e| failed(&e))?,
+                    service: service.clone(),
+                    message: crate::messages::plain(&message, 64),
+                    attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
+                    reason: crate::messages::plain(&reason, 200),
+                });
+            }
+            Ok::<_, ServeError>(found)
+        }
+        .await;
+        pool.close().await;
+        out.extend(got?);
+    }
+    Ok(out)
+}
+
+/// The messages that gave up, oldest first, in every service. Their `data` is not read.
+pub fn dead_messages(site: &webcraft_model::Site, data: &Path) -> Result<Vec<DeadMessage>, ServeError> {
+    runtime()?.block_on(dead_in(site, data))
+}
+
+/// The dead message `who` names: a whole id as [`dead_messages`] printed it, or at least [`MIN_PREFIX`] characters that start one id.
+fn resolve_message<'a>(all: &'a [DeadMessage], who: &str) -> Result<&'a DeadMessage, ServeError> {
+    if who.chars().count() < MIN_PREFIX {
+        return Err(ServeError::new(format!(
+            "give a message's id as `messages list` prints it, or at least the first {MIN_PREFIX} characters of it"
+        )));
+    }
+    let mut found = all.iter().filter(|m| m.id.starts_with(who));
+    match (found.next(), found.next()) {
+        (Some(m), None) => Ok(m),
+        (None, _) => Err(ServeError::new("there is no such dead message: use an id that `messages list` printed")),
+        (Some(_), Some(_)) => Err(ServeError::new("that is the start of more than one message's id: give more of it")),
+    }
+}
+
+/// Changes the one dead message `who` names, in the outbox it is in: `retry` puts it back to be delivered (a fresh 7 days, no
+/// attempts), else it is deleted. `now` is seconds since 1970.
+async fn change_message(site: &webcraft_model::Site, data: &Path, who: &str, retry: bool, now: i64) -> Result<(), ServeError> {
+    let all = dead_in(site, data).await?;
+    let message = resolve_message(&all, who)?;
+    let dir = store::db_dir(&site.backend, data, &message.service);
+    let pool = open(&dir).await?;
+    let done = async {
+        let done = if retry {
+            sqlx::query(
+                "UPDATE _webcraft_outbox_events SET dead_reason = NULL, attempts = 0, created = ?2, next_try = ?2 WHERE id = ?1 AND dead_reason IS NOT NULL",
+            )
+            .bind(&message.id)
+            .bind(now)
+            .execute(&pool)
+            .await
+        } else {
+            sqlx::query("DELETE FROM _webcraft_outbox_events WHERE id = ?1 AND dead_reason IS NOT NULL").bind(&message.id).execute(&pool).await
+        }
+        .map_err(|e| failed(&e))?;
+        if done.rows_affected() == 1 { Ok(()) } else { Err(ServeError::new("that message isn't dead any more: nothing was changed")) }
+    }
+    .await;
+    pool.close().await;
+    done
+}
+
+/// Puts the dead message `who` back to be delivered, with a fresh 7 days and no attempts; the running server takes it at its next look.
+pub fn retry_message(site: &webcraft_model::Site, data: &Path, who: &str, now: i64) -> Result<(), ServeError> {
+    runtime()?.block_on(change_message(site, data, who, true, now))
+}
+
+/// Deletes the dead message `who` names. Only a dead message can be dropped here.
+pub fn drop_message(site: &webcraft_model::Site, data: &Path, who: &str) -> Result<(), ServeError> {
+    runtime()?.block_on(change_message(site, data, who, false, 0))
 }
 
 #[cfg(test)]

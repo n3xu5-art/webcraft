@@ -27,7 +27,14 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `flows`: for each flow id, `runs` (requests whose first node began), `failures` (a node fault, a busy database or the time limit),
   `refused` (requests refused before any node ran: too big, the wrong kind, or failing the trigger's fields) and `last_failure` (or
   null). A visitor's request judged wrong by a `Validate` node, or a `Get` for a row that isn't there, is a run but not a failure.
-- `storage`: `db_bytes` (the SQLite file and its log), `rows` (a count for each collection) and `outbox` (`waiting` files and the `limit`).
+- `storage`: `db_bytes` (the SQLite file and its log; with services, every service's together), `rows` (a count for each collection) and
+  `outbox` (`waiting` files and the `limit`: the files `Notify` writes, not messages between services).
+- `services` (WC-26b): one entry for each service of the site, by its id (a site with none has one, `site`), each `{ outbox: { waiting,
+  oldest_age_s, dead }, inbox: { count } }`. The outbox is where the service's `Send` nodes put messages until the flow that takes them has
+  run: `waiting` is those not yet delivered and not given up (at most 10,000: past it a flow that sends fails), `oldest_age_s` the age of
+  the oldest of them in seconds (0 when none waits) and `dead` those that gave up and are kept for the operator (`webcraft-cli messages
+  list`). The inbox holds the ids of messages the service has taken, so one message runs once; `count` is how many (an id is dropped after 14
+  days). Counted with the rows. Counts and an age only: never a message's name or data.
 - `auth`, only when the site has sign-in providers: for each provider id, `sign_ins` (people signed in with it), `refused` (sign-ins that
   came back and were refused: an unknown, used or old state, a refused code, an ID token that failed a check) and `sessions` (sessions made
   through it that haven't ended; counted with the rows). Counts only: no person, name or address, and nothing a provider sent.
@@ -38,12 +45,12 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
   age_days, stale, reason }`.
 
-All counts are since the server started. The count of rows is asked of the database at most once a second, however often status is
+All counts are since the server started, except those of `services`, which are what the databases hold now. The count of rows (and of `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
 
 ## What is never in it
 
-A field's value, a row, the text of a message, a path a visitor asked for, an address, a header. Flow ids and collection names come from
+A field's value, a row, the text or data of a message, a path a visitor asked for, an address, a header. Flow ids and collection names come from
 the site file, not from visitors. The log lines about status say the same: the address you gave, and nothing a visitor sent.
 
 Every answer has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and no CORS headers, so a web page on another origin

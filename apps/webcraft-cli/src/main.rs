@@ -11,6 +11,7 @@
 //! - `schema command|file|notes|site-check` prints the JSON Schema of a command, of a site file, of a review draft's notes or of a live-site check's `--json` report.
 //! - `publish draft|versions|notes <SITE.webcraft>` uses the host the site names (`host` in the file) and the keychain: `draft` makes a private draft and prints its link, `versions` lists what the host keeps, `notes [--since TIME] [--out DIR]` reads the notes that came back. Going live and putting a version back are not here: only the editor window's confirmed button does those.
 //! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]] [--public-url URL] [--owner PROVIDER:SUB] [--onion [--print-torrc DIR]]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. A site with sign-in providers (WC-24b) signs people in with OpenID Connect: each provider's client id and secret come from `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET` (a missing one is refused at start, naming the variable), and `--public-url https://…` is where providers send people back (needed unless `--listen` is loopback; plain http only on loopback). `--onion` (WC-25b) serves a site with the onion profile as a Tor hidden service: it listens on loopback only, each connection must begin with Tor's PROXY protocol line (`HiddenServiceExportCircuitID haproxy`) or is closed, requests are limited per circuit, no address is kept or logged, and every answer carries `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin` beside the page policy and no `Server` header; `--status` must be loopback, and `--status-public` and `--public-url` are refused. `--onion --print-torrc DIR` prints the `torrc` lines for it and starts nothing. Ctrl+C stops it.
+//! - `messages <SITE.webcraft> [--data DIR] list [--json] | retry <ID> | drop <ID>` looks after the messages between services that gave up (WC-26b), in each service's outbox in `--data`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each dead message's id, service, name, tries and reason, and never its data, which may hold what a visitor sent; `retry` puts one back to be delivered with a fresh 7 days; `drop` deletes one. A message is named by the id `list` printed, or its first 8 or more characters when they name one message.
 //! - `people <SITE.webcraft> [--data DIR] list [--json] | grant <ID> <ROLE> | revoke <ID> <ROLE> | forget <ID>` works on the people who signed in to a served site (WC-24c), in `--data`'s `site.db`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each person's opaque id, name, provider id and roles, and never their `sub` or the issuer; `grant` and `revoke` take one of the site's roles and a person's id as `list` printed it (or the first 8 or more characters, when they name one person); `forget` deletes the person and their sessions, and rows they wrote keep the id, which then names no one. `serve --owner <provider-id>:<sub>` gives that person every role at start, or at their first sign-in if they haven't signed in yet.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
@@ -105,6 +106,26 @@ pub enum PeopleAction {
     /// Delete a person and their sessions. Rows they wrote keep their id, which then names no one
     Forget {
         /// A person's id as `list` printed it, or its first 8 or more characters when they name one person
+        id: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum MessagesAction {
+    /// One line a message that gave up: its id, the service, the message's name, the tries and why. Never the message's data
+    List {
+        /// Print a JSON array of {id, service, message, attempts, reason} instead
+        #[arg(long)]
+        json: bool,
+    },
+    /// Put a dead message back to be delivered, with a fresh 7 days. A running server takes it at its next look (within 5 seconds)
+    Retry {
+        /// A message's id as `list` printed it, or its first 8 or more characters when they name one message
+        id: String,
+    },
+    /// Delete a dead message. It can't be undone
+    Drop {
+        /// A message's id as `list` printed it, or its first 8 or more characters when they name one message
         id: String,
     },
 }
@@ -247,6 +268,16 @@ enum Command {
         #[command(subcommand)]
         action: PeopleAction,
     },
+    /// List, retry and drop the messages between services that gave up (WC-26b), working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
+    Messages {
+        /// The .webcraft file whose services say where each outbox is
+        site: PathBuf,
+        /// The folder the site is served with (each service's site.db is in it, or in services/<id>/)
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        #[command(subcommand)]
+        action: MessagesAction,
+    },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
         /// Don't look for the window: answer every call with a sentence saying it is needed
@@ -283,6 +314,7 @@ fn main() -> ExitCode {
             None => run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion),
         },
         Command::People { site, data, action } => run::people(&site, &data, action),
+        Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {

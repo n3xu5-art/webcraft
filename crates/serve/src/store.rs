@@ -4,13 +4,13 @@
 //! ([`webcraft_model::name_ok`]) has passed; every value goes in as a bind, never into the text of a statement.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteRow, SqliteSynchronous};
 use sqlx::{Row, Sqlite, SqlitePool, Transaction};
-use webcraft_model::{Collection, FieldKind, name_ok};
+use webcraft_model::{Backend, Collection, FieldKind, SITE_SERVICE, name_ok};
 
 use crate::ServeError;
 use crate::value::{Value, from_stored_list};
@@ -21,6 +21,35 @@ pub const DB_FILE: &str = "site.db";
 pub const MIGRATIONS: &str = "migrations";
 /// The migration's file name.
 pub const MIGRATION_FILE: &str = "0001_init.sql";
+/// The folder of the data folder that holds one folder, and one database, for each service (WC-26b).
+pub const SERVICES_DIR: &str = "services";
+
+/// The ids of the services a site runs: its own list, or the one service `site` when it lists none.
+pub fn service_ids(backend: &Backend) -> Vec<String> {
+    if backend.services.is_empty() {
+        return vec![SITE_SERVICE.to_owned()];
+    }
+    backend.services.iter().map(|s| s.id.clone()).collect()
+}
+
+/// The folder the database of `service` is kept in: the data folder itself when the site lists no services (as before WC-26b), else
+/// `services/<id>/` in it. A service id is a name the model's check has passed, so it is a plain folder name.
+pub fn db_dir(backend: &Backend, data: &Path, service: &str) -> PathBuf {
+    if backend.services.is_empty() { data.to_path_buf() } else { data.join(SERVICES_DIR).join(service) }
+}
+
+/// The service whose database holds the people and sessions of sign-in, and that answers it: `front` when the site names one, else the
+/// one service that owns no collections (the one that serves pages), else the first.
+pub fn front_service(backend: &Backend) -> String {
+    if let Some(front) = &backend.front {
+        return front.clone();
+    }
+    let mut bare = backend.services.iter().filter(|s| s.collections.is_empty());
+    match (bare.next(), bare.next()) {
+        (Some(only), None) => only.id.clone(),
+        _ => backend.services.first().map_or_else(|| SITE_SERVICE.to_owned(), |s| s.id.clone()),
+    }
+}
 
 /// The statements of one collection.
 struct Table {
@@ -47,6 +76,10 @@ pub struct Db {
     /// `SELECT COUNT(*)` of each collection, built with the other statements.
     counts: BTreeMap<String, String>,
     tables: BTreeMap<String, Table>,
+    /// The folder the file is in.
+    dir: PathBuf,
+    /// Whether the tables of messages between services (`crate::messages`) are in the file.
+    messaging: bool,
 }
 
 /// A transaction of one flow: it is committed when the flow finishes and dropped (rolled back) when it fails.
@@ -163,7 +196,9 @@ impl Db {
     /// folder made by another version of the site is refused, never changed behind the designer's back (`ALTER` migrations come
     /// later). With `sign_in`, the tables of people, sessions and pending sign-ins are made beside it (`crate::people`), under
     /// names of their own that the export never uses.
-    pub async fn open(dir: &Path, sql: Option<&str>, collections: &[Collection], sign_in: bool) -> Result<Db, ServeError> {
+    ///
+    /// With `messaging` (WC-26b), the tables of the outbox and the inbox are made too (`crate::messages`).
+    pub async fn open(dir: &Path, sql: Option<&str>, collections: &[Collection], sign_in: bool, messaging: bool) -> Result<Db, ServeError> {
         let mut tables = BTreeMap::new();
         for c in collections {
             tables.insert(c.name.clone(), Table::new(c)?);
@@ -203,6 +238,11 @@ impl Db {
                 .await
                 .map_err(|_| ServeError::new(format!("the sign-in tables couldn't be made in {}", dir.join(DB_FILE).display())))?;
         }
+        if messaging {
+            crate::messages::create_tables(&pool)
+                .await
+                .map_err(|_| ServeError::new(format!("the message tables couldn't be made in {}", dir.join(DB_FILE).display())))?;
+        }
         let reader = SqlitePoolOptions::new()
             .max_connections(1)
             .acquire_timeout(Duration::from_secs(2))
@@ -213,12 +253,23 @@ impl Db {
         for c in collections {
             counts.insert(c.name.clone(), format!("SELECT COUNT(*) FROM {}", quoted("collection name", &c.name)?));
         }
-        Ok(Db { pool, reader, counts, tables })
+        Ok(Db { pool, reader, counts, tables, dir: dir.to_path_buf(), messaging })
     }
 
     /// The one read-write connection, for the tables `crate::people` keeps.
     pub(crate) fn pool(&self) -> &SqlitePool {
         &self.pool
+    }
+
+    /// Whether the outbox and inbox tables are in this database.
+    pub(crate) fn messaging(&self) -> bool {
+        self.messaging
+    }
+
+    /// The size of the database file and its write-ahead log, in bytes; 0 for what isn't there.
+    pub(crate) fn bytes(&self) -> u64 {
+        let size = |name: String| std::fs::metadata(self.dir.join(name)).map(|m| m.len()).unwrap_or(0);
+        size(DB_FILE.to_owned()) + size(format!("{DB_FILE}-wal"))
     }
 
     /// The read-only connection, for the operator's status.

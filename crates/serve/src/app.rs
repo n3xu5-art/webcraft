@@ -10,7 +10,7 @@
 //! Logs: one line when something goes wrong, naming the flow and node (ids from the site file) and what went wrong in a few
 //! words. No request value, no path of a request, no address, no circuit id.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,9 +24,10 @@ use chrono::Utc;
 use webcraft_model::{Access, Field, Flow, Site, Trigger, forms_naming, request_fields};
 
 use crate::auth::{self, Auth, Gate};
+use crate::canary::Clock;
 use crate::canary::{Canary, Which};
 use crate::files::Files;
-use crate::flow::{Answer, Message, Run, Stop};
+use crate::flow::{Answer, Here, Message, Run, Stop};
 use crate::rate::{Limiter, Peer};
 use crate::status::{STATUS_PATH, Status};
 use crate::store::Db;
@@ -96,7 +97,19 @@ impl Outbox {
 pub struct AppState {
     pub site: Site,
     pub files: Files,
+    /// The database of the front service (`crate::store::front_service`): the whole site's when it lists no services. It also holds
+    /// the people and sessions of sign-in. The other services' databases are in `others`; [`AppState::db_of`] finds either.
     pub db: Option<Db>,
+    pub others: BTreeMap<String, Db>,
+    front_service: String,
+    /// The dispatcher of each service that has an outbox, to wake after a flow that sent commits (WC-26b).
+    pub wakes: BTreeMap<String, Arc<tokio::sync::Notify>>,
+    /// Flows that may run from messages at once, by service.
+    pub slots: Arc<BTreeMap<String, Arc<tokio::sync::Semaphore>>>,
+    /// Where the time comes from (seconds since 1970): the outbox's `created` and `next_try`.
+    pub clock: Clock,
+    /// For tests (`crate::messages::Seams`); inert in the command line.
+    pub seams: crate::messages::Seams,
     /// The fields of each flow's trigger, by flow index.
     fields: Vec<Vec<Field>>,
     routes: HashMap<String, Vec<Route>>,
@@ -117,14 +130,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         site: Site,
         files: Files,
         db: Option<Db>,
         limiter: Limiter,
         outbox: Outbox,
-        data: PathBuf,
         log: Log,
         canary: Arc<Canary>,
     ) -> Result<Self, ServeError> {
@@ -166,10 +177,10 @@ impl AppState {
                         log(&format!("the flow {} has no form with an action to post to", flow.id));
                     }
                 }
-                // Schedules and messages from other flows come with the job runner (tier 3).
-                Trigger::Schedule { .. } | Trigger::Message { .. } => {
-                    log(&format!("the flow {} isn't triggered by a request: it is not run yet", flow.id))
-                }
+                // A message is taken by the dispatcher of the service that sends it (WC-26b, `crate::messages`).
+                Trigger::Message { .. } => {}
+                // Schedules come with the job runner (tier 3).
+                Trigger::Schedule { .. } => log(&format!("the flow {} isn't triggered by a request: it is not run yet", flow.id)),
             }
         }
         // The onion profile (WC-25a) sends the policy it writes into each page, so a header and a meta say the same thing.
@@ -180,10 +191,54 @@ impl AppState {
             csp.push_str(&extra);
         }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
-        let status = Status::new(&site, data);
+        let status = Status::new(&site);
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
         let onion = site.profile == webcraft_model::Profile::Onion;
-        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp, onion, auth: None, page_access, canary })
+        let front_service = crate::store::front_service(&site.backend);
+        Ok(Self {
+            site,
+            files,
+            db,
+            others: BTreeMap::new(),
+            front_service,
+            wakes: BTreeMap::new(),
+            slots: Arc::new(BTreeMap::new()),
+            clock: crate::system_clock(),
+            seams: crate::messages::Seams::default(),
+            fields,
+            routes,
+            limiter,
+            outbox,
+            status,
+            log,
+            csp,
+            onion,
+            auth: None,
+            page_access,
+            canary,
+        })
+    }
+
+    /// The database of `service`.
+    pub fn db_of(&self, service: &str) -> Option<&Db> {
+        if service == self.front_service { self.db.as_ref() } else { self.others.get(service) }
+    }
+
+    /// Each service's id and database, the front service first.
+    pub fn all_dbs(&self) -> Vec<(&str, &Db)> {
+        let mut out: Vec<(&str, &Db)> = self.db.iter().map(|d| (self.front_service.as_str(), d)).collect();
+        out.extend(self.others.iter().map(|(k, v)| (k.as_str(), v)));
+        out
+    }
+
+    /// Writes what the `Notify` nodes of a committed run made, one file each, and logs each.
+    pub fn write_notifications(&self, flow: &str, messages: &[Message]) {
+        for message in messages {
+            match self.outbox.write(flow, message) {
+                Ok(name) => self.log(&format!("flow {flow}: wrote outbox/{name}")),
+                Err(why) => self.log(&format!("flow {flow}: a message wasn't written: {why}")),
+            }
+        }
     }
 
     /// The messages in the outbox now.
@@ -487,7 +542,12 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
         request.insert("person.roles".to_owned(), crate::value::Value::List(p.roles.into_iter().map(crate::value::Value::Text).collect()));
     }
     counters.inspect(|c| c.ran());
-    let run = Run::new(&st.site, flow, st.db.as_ref(), request).run();
+    let service = st.site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE);
+    let mut run = Run::new(&st.site, flow, st.db_of(service), request);
+    if let Some(wake) = st.wakes.get(service) {
+        run = run.here(Here { service, clock: &st.clock, wake });
+    }
+    let run = run.run();
     let result = match tokio::time::timeout(FLOW_TIME, run).await {
         Ok(r) => r,
         Err(_) => {
@@ -498,12 +558,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     };
     match result {
         Ok(done) => {
-            for message in &done.outbox {
-                match st.outbox.write(&flow.id, message) {
-                    Ok(name) => st.log(&format!("flow {}: wrote outbox/{name}", flow.id)),
-                    Err(why) => st.log(&format!("flow {}: a message wasn't written: {why}", flow.id)),
-                }
-            }
+            st.write_notifications(&flow.id, &done.outbox);
             // A flow for anyone may not hand out a page that isn't for anyone.
             if let (Answer::Page(slug), Some(auth)) = (&done.answer, &st.auth)
                 && let Some(access) = st.page_access.get(&format!("{slug}.html"))
@@ -527,6 +582,19 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             counters.inspect(|c| c.failed());
             let mut r = error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
             r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            r
+        }
+        Err(Stop::OutboxFull(service)) => {
+            counters.inspect(|c| c.failed());
+            st.log(&format!("flow {}: the outbox of service {service} is full", flow.id));
+            let mut r = error(
+                json,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Try again later",
+                None,
+                "The site can't take this right now. Nothing was saved; please try again later.",
+            );
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
             r
         }
         Err(Stop::Fault { node, what }) => {

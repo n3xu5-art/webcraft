@@ -4,7 +4,7 @@
   "title": "The operator's status from webcraft-cli serve",
   "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
   "type": "object",
-  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "storage", "rate", "canary"],
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "storage", "services", "rate", "canary"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1, "description": "The version of this shape." },
@@ -44,10 +44,10 @@
       "required": ["db_bytes", "rows", "outbox"],
       "additionalProperties": false,
       "properties": {
-        "db_bytes": { "type": "integer", "minimum": 0, "description": "The size of the SQLite file and its write-ahead log." },
+        "db_bytes": { "type": "integer", "minimum": 0, "description": "The size of the SQLite file and its write-ahead log; with services (WC-26b), of every service's file and log together." },
         "rows": {
           "type": "object",
-          "description": "The number of rows in each collection, by the collection's name. Counts only.",
+          "description": "The number of rows in each collection, by the collection's name (a collection of any service). Counts only.",
           "additionalProperties": { "type": "integer", "minimum": 0 }
         },
         "outbox": {
@@ -57,6 +57,35 @@
           "properties": {
             "waiting": { "type": "integer", "minimum": 0, "description": "Files in the outbox." },
             "limit": { "type": "integer", "minimum": 1, "description": "The most the outbox holds; past it a message isn't written." }
+          }
+        }
+      }
+    },
+    "services": {
+      "type": "object",
+      "description": "One entry for each service of the site (WC-26b), by the service's id; a site that lists no services has one, `site`. Messages between services wait in the sending service's outbox and are marked in the receiving service's inbox. Counts and ages only: never a message's data.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["outbox", "inbox"],
+        "additionalProperties": false,
+        "properties": {
+          "outbox": {
+            "type": "object",
+            "required": ["waiting", "oldest_age_s", "dead"],
+            "additionalProperties": false,
+            "properties": {
+              "waiting": { "type": "integer", "minimum": 0, "description": "Messages sent by this service that haven't been delivered, and haven't given up. At most 10,000: past it a flow that sends fails." },
+              "oldest_age_s": { "type": "integer", "minimum": 0, "description": "Seconds since the oldest waiting message was sent; 0 when none waits." },
+              "dead": { "type": "integer", "minimum": 0, "description": "Messages that gave up (can't be delivered, or 7 days of faults) and are kept for the operator: `webcraft-cli messages`." }
+            }
+          },
+          "inbox": {
+            "type": "object",
+            "required": ["count"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": "integer", "minimum": 0, "description": "Messages this service has taken: the ids kept so that one message runs once (dropped after 14 days)." }
+            }
           }
         }
       }

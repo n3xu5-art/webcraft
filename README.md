@@ -90,6 +90,21 @@ an account: it works once, for 7 days, and is the only way in on a `closed` site
 any name, on a site whose sign-up is `invite`; it is refused on a closed site (use `add`) and on an open one (needs none). The codes are
 shown once and only their SHA-256 is kept. A site has at most one local provider; the onion profile allows it.
 
+**Messages between services.** A site that lists services (WC-26a) runs them all in the one `serve` process, each with its own database:
+`--data DIR/services/<id>/site.db`, made from that service's own migration, instead of one `site.db` (a site with no services is one
+service, `site`, with its `site.db` as before; the people and sessions of sign-in are in the front service's database, and
+`webcraft-cli people` looks there). A `Send` node writes the message into its service's outbox in the same transaction as the flow that
+sends it, so a flow that fails sends nothing. Then a dispatcher hands it to the flow that takes it, in that flow's transaction, which also
+records the message's id in the receiving service's inbox: an id already there has run, so it is only cleared from the outbox. That is
+delivery that is exactly once in effect, and is **not ordered**. A fault (a node fault, a busy database) is tried again after 1 s, 2 s,
+4 s and so on up to 5 minutes, and after 7 days the message is dead; data that doesn't fit the receiving trigger's fields, or a message no
+flow takes, is dead at once. At most 10,000 messages wait per service; past that the flow that sends fails ("the outbox of service X is
+full") and nothing is dropped. `GET /.well-known/webcraft-status` (the status listener) has a `services` entry with each outbox's waiting,
+oldest age and dead messages and each inbox's count. The dead stay in the table for you: `webcraft-cli messages <site.webcraft> --data DIR
+list` prints each one's id, service, name, tries and reason (never its data, which may hold what a visitor sent), `retry <ID>` puts one
+back with a fresh 7 days, and `drop <ID>` deletes it. They work with no server running, like `people`. Services in separate processes
+come later (WC-26c).
+
 ### An agent in your open window
 
 `webcraft-cli mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, so an AI agent can edit

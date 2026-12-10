@@ -144,10 +144,10 @@ fn local_sign_up(site_file: &Path) -> Result<Option<webcraft_model::SignUp>, Str
 pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Outcome {
     use crate::PeopleAction;
     use webcraft_serve::admin;
-    let roles = || -> Result<Vec<String>, String> {
-        let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
-        Ok(site.backend.roles)
-    };
+    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    // With services (WC-26b) the people are in the front service's database, not the data folder's own.
+    let data = &admin::people_dir(&site, data);
+    let roles = || -> Result<Vec<String>, String> { Ok(site.backend.roles.clone()) };
     let changed = |done: admin::Change, did: &str, nothing: &str| say(if done == admin::Change::Done { did } else { nothing });
     match action {
         PeopleAction::List { json } => {
@@ -183,6 +183,41 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Out
         PeopleAction::Forget { id } => {
             admin::forget(data, &id).map_err(|e| e.to_string())?;
             say("forgotten: the person and their sessions are deleted; rows they wrote keep the id, which no longer names anyone")?;
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `messages`: list, retry and drop the messages between services that gave up, in each service's outbox in the data folder. Nothing it
+/// prints is a message's data.
+pub fn messages(site_file: &Path, data: &Path, action: crate::MessagesAction) -> Outcome {
+    use crate::MessagesAction;
+    use webcraft_serve::admin;
+    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    match action {
+        MessagesAction::List { json } => {
+            let all = admin::dead_messages(&site, data).map_err(|e| e.to_string())?;
+            if json {
+                let rows: Vec<Value> = all
+                    .iter()
+                    .map(|m| json!({"id": m.id, "service": m.service, "message": m.message, "attempts": m.attempts, "reason": m.reason}))
+                    .collect();
+                say(&serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?)?;
+            } else {
+                for m in &all {
+                    say(&format!("{}  {}  {}  {}  {}", m.id, m.service, m.message, m.attempts, plain(&m.reason)))?;
+                }
+            }
+        }
+        MessagesAction::Retry { id } => {
+            let now =
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+            admin::retry_message(&site, data, &id, now).map_err(|e| e.to_string())?;
+            say("retried: it is back in the outbox, with a fresh 7 days; a running server takes it at its next look")?;
+        }
+        MessagesAction::Drop { id } => {
+            admin::drop_message(&site, data, &id).map_err(|e| e.to_string())?;
+            say("dropped: the message is deleted")?;
         }
     }
     Ok(ExitCode::SUCCESS)
