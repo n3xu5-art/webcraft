@@ -81,6 +81,9 @@ pub enum Problem {
     /// A form names a flow that isn't there, or one a form doesn't trigger. Export and serve refuse the site until it is mended;
     /// while editing it is only reported, so the flow and the form can be made in either order.
     FormFlow { page: String, path: Vec<usize>, flow: String, fault: webcraft_model::FormFlowFault },
+    /// A `Send` node whose message no flow takes (WC-26a, `docs/design.md` §22). Export refuses the site until a flow is triggered by that
+    /// message; while editing it is only reported, so the node and the flow can be made in either order. One per node; not on a page.
+    MessageNotTaken { flow: String, node: String, message: String },
     /// A Sign out button on a site with no way to sign in. Export refuses the site until a provider is added; while editing it
     /// is only reported, so the button and the provider can be made in either order.
     SignOutNoProvider { page: String, path: Vec<usize> },
@@ -124,6 +127,7 @@ impl Problem {
             | Problem::FormNoSubmit { .. }
             | Problem::FormFlow { .. }
             | Problem::SignOutNoProvider { .. }
+            | Problem::MessageNotTaken { .. }
             | Problem::Profile { .. }
             | Problem::FileUnusable { .. } => None,
         }
@@ -207,6 +211,10 @@ impl std::fmt::Display for Problem {
                 )
             }
             Problem::SignOutNoProvider { page, .. } => write!(f, "page {page:?} has {}", webcraft_model::SIGN_OUT_NO_PROVIDER),
+            Problem::MessageNotTaken { flow, node, message } => write!(
+                f,
+                "the node {node:?} of the flow {flow:?} sends the message {message:?}, which no flow takes; the site can't be published until a flow is triggered by it"
+            ),
             Problem::Profile { rule, page, what, .. } if page.is_empty() => {
                 write!(f, "the site has {what}, which the onion profile doesn't allow ({})", rule.word())
             }
@@ -258,6 +266,12 @@ pub fn check(site: &Site) -> Vec<Problem> {
     for page in &site.pages {
         check_page(site, page, &mut out);
     }
+    // A message sent that no flow takes: a fact about a node, not a page, after the pages' problems.
+    out.extend(webcraft_model::untaken_messages(site).into_iter().map(|u| Problem::MessageNotTaken {
+        flow: u.flow,
+        node: u.node,
+        message: u.message,
+    }));
     // A site that holds itself to a profile (WC-25a): what breaks one of its rules, after the page's own problems.
     out.extend(webcraft_model::profile::check(site).into_iter().map(|f| Problem::Profile { rule: f.rule, page: f.page, path: f.path, what: f.what }));
     let islands = out.iter().filter(|p| matches!(p, Problem::Island { .. })).count();

@@ -262,6 +262,10 @@ impl Running {
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
+    // Messages between services are written and exported (WC-26a) but not run until WC-26b.
+    if site.backend.flows.iter().any(|f| f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))) {
+        return Err(ServeError::new("this site sends messages between services; webcraft-cli serve runs them from WC-26b"));
+    }
     check_onion_flags(&site, &options)?;
     if let Some(addr) = options.status
         && !addr.ip().is_loopback()

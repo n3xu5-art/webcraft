@@ -112,6 +112,7 @@ fn members() -> Site {
         flows: vec![me, write],
         auth: vec![provider("n3xu5", ProviderKind::N3xu5), provider("github", ProviderKind::Github)],
         roles: vec!["editor".into()],
+        ..Default::default()
     };
     base(backend, vec![page("index", Access::Anyone), page("members", Access::SignedIn)])
 }

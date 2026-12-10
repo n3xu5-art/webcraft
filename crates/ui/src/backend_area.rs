@@ -194,13 +194,14 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
         NodeKind::If { .. } | NodeKind::ForEach => pick([0x8A, 0x5A, 0x00], [0xE8, 0xC0, 0x60]),
         NodeKind::Respond { .. } => pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]),
         NodeKind::Notify { .. } => pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]),
+        NodeKind::Send { .. } => pick([0x5A, 0x3E, 0xA8], [0xB9, 0xA3, 0xF0]),
     };
     Glyph { shape: GlyphShape::Triangle, colour }
 }
 
 /// The node kinds a person can add, in the order of `webcraft_model::NODE_KINDS`.
-pub(crate) fn node_labels() -> [&'static str; 9] {
-    [tr("Validate"), tr("Store"), tr("Get"), tr("List"), tr("Respond"), tr("Notify"), tr("If"), tr("For each"), tr("Value")]
+pub(crate) fn node_labels() -> [&'static str; 10] {
+    [tr("Validate"), tr("Store"), tr("Get"), tr("List"), tr("Respond"), tr("Notify"), tr("If"), tr("For each"), tr("Value"), tr("Send")]
 }
 
 /// The word for a node's kind, as the list says it.
@@ -215,6 +216,7 @@ pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
         NodeKind::If { .. } => 6,
         NodeKind::ForEach => 7,
         NodeKind::Value { .. } => 8,
+        NodeKind::Send { .. } => 9,
     };
     node_labels()[at]
 }
@@ -399,6 +401,17 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
         5 => NodeKind::Notify { subject: tr("A message from the site").to_owned() },
         6 => NodeKind::If { op: webcraft_model::Compare::Eq },
         7 => NodeKind::ForEach,
+        9 => NodeKind::Send {
+            message: site
+                .backend
+                .flows
+                .iter()
+                .find_map(|f| match &f.trigger {
+                    Trigger::Message { name, .. } => Some(name.clone()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "message".to_owned()),
+        },
         _ => NodeKind::Value {
             source: webcraft_model::ValueSource::Literal { kind: FieldKind::Text { max: 100 }, value: webcraft_model::Literal::Text(String::new()) },
         },
@@ -599,7 +612,7 @@ impl App {
 
     /// Insert: asks what to add where the selection is, and what to call it.
     fn backend_add(&mut self, at: Option<Pick>) {
-        let nodes = |f: &String| (0..9).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
+        let nodes = |f: &String| (0..10).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
         let flows = || (0..4).map(|i| (trigger_labels()[i], Making::Flow(i))).collect::<Vec<_>>();
         let choices: Vec<(&'static str, Making)> = match &at {
             Some(Pick::Collections) => vec![(tr("A collection"), Making::Collection)],

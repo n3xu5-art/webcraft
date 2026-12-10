@@ -1,0 +1,401 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Shop",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Shop",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "form",
+                  "value": {
+                    "action": "/order",
+                    "flow": "place_order"
+                  }
+                },
+                "name": "Order form",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "What you want",
+                    "text": "What you want",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "text",
+                            "name": "item",
+                            "required": true
+                          }
+                        },
+                        "name": "Field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "label",
+                      "value": {}
+                    },
+                    "name": "Your email",
+                    "text": "Your email",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "input",
+                          "value": {
+                            "kind": "email",
+                            "name": "email",
+                            "required": true
+                          }
+                        },
+                        "name": "Field",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "submit"
+                    },
+                    "name": "Order",
+                    "text": "Order",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "thanks",
+        "title": "Thanks",
+        "body": []
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    },
+    "backend": {
+      "collections": [
+        {
+          "name": "orders",
+          "fields": [
+            {
+              "name": "item",
+              "kind": {
+                "type": "text",
+                "max": 1000
+              },
+              "required": true
+            },
+            {
+              "name": "email",
+              "kind": {
+                "type": "email"
+              },
+              "required": true
+            }
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "id": "place_order",
+          "trigger": {
+            "type": "form"
+          },
+          "start": "placed",
+          "nodes": [
+            {
+              "id": "placed",
+              "kind": {
+                "type": "send",
+                "message": "order_placed"
+              },
+              "inputs": {
+                "email": {
+                  "node": "trigger",
+                  "output": "email"
+                },
+                "item": {
+                  "node": "trigger",
+                  "output": "item"
+                }
+              },
+              "next": {
+                "next": "thanks"
+              }
+            },
+            {
+              "id": "thanks",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "thanks"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "take_order",
+          "trigger": {
+            "type": "message",
+            "name": "order_placed",
+            "fields": [
+              {
+                "name": "item",
+                "kind": {
+                  "type": "text",
+                  "max": 1000
+                },
+                "required": true
+              },
+              {
+                "name": "email",
+                "kind": {
+                  "type": "email"
+                },
+                "required": true
+              }
+            ]
+          },
+          "start": "store",
+          "nodes": [
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "orders"
+              },
+              "inputs": {
+                "email": {
+                  "node": "trigger",
+                  "output": "email"
+                },
+                "item": {
+                  "node": "trigger",
+                  "output": "item"
+                }
+              },
+              "next": {
+                "next": "stored"
+              }
+            },
+            {
+              "id": "stored",
+              "kind": {
+                "type": "send",
+                "message": "order_stored"
+              },
+              "inputs": {
+                "email": {
+                  "node": "trigger",
+                  "output": "email"
+                },
+                "order": {
+                  "node": "store",
+                  "output": "id"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "send_receipt",
+          "trigger": {
+            "type": "message",
+            "name": "order_stored",
+            "fields": [
+              {
+                "name": "email",
+                "kind": {
+                  "type": "email"
+                },
+                "required": true
+              },
+              {
+                "name": "order",
+                "kind": {
+                  "type": "ref",
+                  "collection": "orders"
+                },
+                "required": true
+              }
+            ]
+          },
+          "start": "tell",
+          "nodes": [
+            {
+              "id": "tell",
+              "kind": {
+                "type": "notify",
+                "subject": "A new order"
+              },
+              "inputs": {
+                "message": {
+                  "node": "trigger",
+                  "output": "email"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "services": [
+        {
+          "id": "web",
+          "flows": [
+            "place_order"
+          ]
+        },
+        {
+          "id": "orders",
+          "collections": [
+            "orders"
+          ],
+          "flows": [
+            "take_order"
+          ]
+        },
+        {
+          "id": "mail",
+          "flows": [
+            "send_receipt"
+          ]
+        }
+      ],
+      "front": "web"
+    }
+  }
+}

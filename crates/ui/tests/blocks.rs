@@ -299,7 +299,8 @@ fn a_block_is_placed_after_the_one_that_has_the_keyboard_at_the_start_and_in_an_
             "If (Logic)",
             "For each (Logic)",
             "Respond (Respond)",
-            "Notify (Notify)"
+            "Notify (Notify)",
+            "Send (Services)"
         ]
     );
     type_search(&mut harness, "notif");

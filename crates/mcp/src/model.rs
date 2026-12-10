@@ -624,7 +624,9 @@ fn typed(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
 
 /// What the backend of a site holds (`docs/design.md` §18), as `webcraft-model` writes it.
 fn backend_defs() -> Vec<(&'static str, Value)> {
-    use webcraft_model::{MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_PROVIDERS, MAX_ROLES, MAX_SUBJECT_CHARS};
+    use webcraft_model::{
+        MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_PROVIDERS, MAX_ROLES, MAX_SERVICES, MAX_SUBJECT_CHARS,
+    };
     let fields = |desc: &str| json!({"type": "array", "items": def("field"), "maxItems": MAX_FIELDS, "description": desc});
     let value_ref = || {
         obj(
@@ -797,6 +799,12 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     &["source"],
                     "A value; its output is value.",
                 ),
+                typed(
+                    "send",
+                    json!({"message": backend_name("The message's name; the flow whose trigger is that message takes it. One input per field of that trigger.")}),
+                    &["message"],
+                    "Publishes a message to the flow that takes it, which may be in another service. No outputs.",
+                ),
             ]),
         ),
         (
@@ -831,6 +839,18 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
             ),
         ),
         (
+            "service",
+            obj(
+                json!({
+                    "id": backend_name(""),
+                    "collections": json!({"type": "array", "items": backend_name("A collection of this service."), "maxItems": MAX_COLLECTIONS}),
+                    "flows": json!({"type": "array", "items": backend_name("A flow of this service."), "maxItems": MAX_FLOWS}),
+                }),
+                &["id"],
+                "A named part of the backend that keeps its own data: its flows use only its collections, and it talks to other services by messages.",
+            ),
+        ),
+        (
             "backend",
             obj(
                 json!({
@@ -838,6 +858,8 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     "flows": json!({"type": "array", "items": def("flow"), "maxItems": MAX_FLOWS}),
                     "auth": json!({"type": "array", "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in. Never credentials: those come from the server's environment."}),
                     "roles": json!({"type": "array", "items": backend_name("A role an access may name."), "maxItems": MAX_ROLES, "description": "The roles the site declares, each once."}),
+                    "services": json!({"type": "array", "items": def("service"), "maxItems": MAX_SERVICES, "description": "The named parts of the backend. Left out: one service, site, that has everything. Otherwise every collection and flow is in exactly one."}),
+                    "front": backend_name("The service that serves the pages, when more than one owns no collections."),
                 }),
                 &[],
                 "What the site's server holds and does. Left out when there is nothing.",

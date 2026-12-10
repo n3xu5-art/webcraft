@@ -21,6 +21,9 @@
 //! - **A form names a flow** (`form.flow`) that exists and is triggered by a form ([`form_flows_ok`], run by export and serve,
 //!   a problem while editing so the two can be made in any order); the flow's trigger fields are the form's controls
 //!   ([`trigger_fields`]), so those controls must be named as fields are.
+//! - **Services** (WC-26a, `docs/design.md` §22): at most [`MAX_SERVICES`], each a name; when there are any, every collection and flow
+//!   is in exactly one; a `Store`, `Get` or `List` uses only its own flow's service's collections; a `Send`'s message is a name and
+//!   its wired inputs fit the taking flow's trigger fields. A message no flow takes is [`messages_ok`]'s, like a form's flow.
 //! - **Unknown node kinds are refused on load** ([`unknown_kind`]), saying which version of the file would need them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,8 +64,12 @@ pub const TRIGGER: &str = "trigger";
 pub const EMAIL_BOUND: u32 = 254;
 /// The longest an address is.
 pub const URL_BOUND: u32 = 2048;
+/// The most services a site has (WC-26a, `docs/design.md` §22).
+pub const MAX_SERVICES: usize = 32;
+/// The service a site is when it lists none: everything is in it.
+pub const SITE_SERVICE: &str = "site";
 /// The node kinds this release knows, as the file writes them.
-pub const NODE_KINDS: [&str; 9] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value"];
+pub const NODE_KINDS: [&str; 10] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send"];
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
@@ -86,12 +93,72 @@ pub struct Backend {
     /// The roles the site declares, which an [`Access::Role`] may name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
+    /// The named parts the backend is split into (WC-26a, `docs/design.md` §22). Empty is one service, [`SITE_SERVICE`], that holds
+    /// everything; otherwise every collection and every flow is in exactly one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<Service>,
+    /// The service that serves the pages, when more than one owns no collections.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front: Option<String>,
+}
+
+/// A named part of the backend: the collections and flows it owns. Services talk by messages only ([`NodeKind::Send`]).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Service {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<String>,
+}
+
+impl Service {
+    /// A service that owns nothing yet.
+    pub fn new(id: impl Into<String>) -> Self {
+        Self { id: id.into(), collections: Vec::new(), flows: Vec::new() }
+    }
 }
 
 impl Backend {
     /// Whether there is nothing here.
     pub fn is_empty(&self) -> bool {
-        self.collections.is_empty() && self.flows.is_empty() && self.auth.is_empty() && self.roles.is_empty()
+        self.collections.is_empty()
+            && self.flows.is_empty()
+            && self.auth.is_empty()
+            && self.roles.is_empty()
+            && self.services.is_empty()
+            && self.front.is_none()
+    }
+
+    /// The service called `id`.
+    pub fn service(&self, id: &str) -> Option<&Service> {
+        self.services.iter().find(|s| s.id == id)
+    }
+
+    /// The service the flow `id` is in: [`SITE_SERVICE`] when the backend lists no services (and the flow exists), `None` for a
+    /// flow that isn't there or that no service owns.
+    pub fn service_of_flow(&self, id: &str) -> Option<&str> {
+        self.flow(id)?;
+        if self.services.is_empty() {
+            return Some(SITE_SERVICE);
+        }
+        self.services.iter().find(|s| s.flows.iter().any(|f| f == id)).map(|s| s.id.as_str())
+    }
+
+    /// The service the collection `name` is in: [`SITE_SERVICE`] when the backend lists no services (and the collection exists),
+    /// `None` for a collection that isn't there or that no service owns.
+    pub fn service_of_collection(&self, name: &str) -> Option<&str> {
+        self.collection(name)?;
+        if self.services.is_empty() {
+            return Some(SITE_SERVICE);
+        }
+        self.services.iter().find(|s| s.collections.iter().any(|c| c == name)).map(|s| s.id.as_str())
+    }
+
+    /// The flow whose trigger takes the message `name`.
+    pub fn flow_taking(&self, name: &str) -> Option<&Flow> {
+        self.flows.iter().find(|f| matches!(&f.trigger, Trigger::Message { name: n, .. } if n == name))
     }
 
     /// The collection called `name`.
@@ -361,6 +428,9 @@ pub enum NodeKind {
     ForEach,
     /// A value: a literal, or a field of the request. Its output is `value`.
     Value { source: ValueSource },
+    /// Publishes the message `message` (WC-26a, `docs/design.md` §22): the flow whose trigger is that message takes it. One input
+    /// for each field of that trigger; no outputs; it goes on at `next`.
+    Send { message: String },
 }
 
 impl NodeKind {
@@ -376,6 +446,7 @@ impl NodeKind {
             NodeKind::If { .. } => "if",
             NodeKind::ForEach => "forEach",
             NodeKind::Value { .. } => "value",
+            NodeKind::Send { .. } => "send",
         }
     }
 
@@ -674,7 +745,8 @@ pub struct Socket {
 }
 
 /// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, `Get`'s `id`, `List`'s `value`
-/// when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`.
+/// when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`, and each field of the trigger of the
+/// flow that takes a `Send`'s message.
 pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, String> {
     let of_fields =
         |fields: &[Field]| fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Kind(f.kind.clone()), required: f.required }).collect();
@@ -708,6 +780,11 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
             Socket { name: "right".to_owned(), want: Want::Any, required: true },
         ],
         NodeKind::ForEach => vec![Socket { name: "items".to_owned(), want: Want::AnyList, required: true }],
+        // What the taking flow's trigger carries. A message no flow takes has no inputs: it is a Problem, not a refusal.
+        NodeKind::Send { message } => match backend.flow_taking(message).map(|f| &f.trigger) {
+            Some(Trigger::Message { fields, .. }) => of_fields(fields),
+            _ => Vec::new(),
+        },
     })
 }
 
@@ -901,7 +978,7 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
                 _ => None,
             }
         }
-        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } => None,
+        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => None,
     }
 }
 
@@ -990,6 +1067,7 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
         }
         fields_ok(&c.fields, backend).or_else(|why| fail(place, why))?;
     }
+    services_ok(backend)?;
     let mut ids = BTreeSet::new();
     let mut routes: BTreeMap<(Method, String), &str> = BTreeMap::new();
     let mut messages = BTreeSet::new();
@@ -1022,6 +1100,103 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
         flow_ok(site, flow).or_else(|why| fail(place, why))?;
     }
     forms_ok_for_flows(site, &mut routes)
+}
+
+/// The services (WC-26a): their ids, that every collection and flow is in exactly one and none that isn't there is named, and
+/// that `front` names one. The data rule (a flow reads only its own service's collections) is [`flow_ok`]'s.
+fn services_ok(backend: &Backend) -> Result<(), BackendError> {
+    if backend.services.is_empty() {
+        return match &backend.front {
+            Some(front) => fail("front", format!("the front service is {front:?}, and the site has no services")),
+            None => Ok(()),
+        };
+    }
+    if backend.services.len() > MAX_SERVICES {
+        return fail("services", format!("a site has at most {MAX_SERVICES} services, not {}", backend.services.len()));
+    }
+    let mut ids = BTreeSet::new();
+    for s in &backend.services {
+        let place = format!("service {}", s.id);
+        name_ok("service id", &s.id).or_else(|why| fail(place.clone(), why))?;
+        if !ids.insert(s.id.as_str()) {
+            return fail(place, format!("two services are called {:?}", s.id));
+        }
+        for c in &s.collections {
+            if backend.collection(c).is_none() {
+                return fail(place, format!("it owns the collection {c:?}, which doesn't exist"));
+            }
+        }
+        for f in &s.flows {
+            if backend.flow(f).is_none() {
+                return fail(place, format!("it owns the flow {f:?}, which doesn't exist"));
+            }
+        }
+    }
+    for c in &backend.collections {
+        let owners: Vec<&str> = backend.services.iter().filter(|s| s.collections.contains(&c.name)).map(|s| s.id.as_str()).collect();
+        match owners.as_slice() {
+            [_] => {}
+            [] => return fail(format!("collection {}", c.name), "no service owns it; every collection is in exactly one service".to_owned()),
+            _ => {
+                return fail(format!("collection {}", c.name), format!("{} own it; every collection is in exactly one service", list_words(&owners)));
+            }
+        }
+    }
+    for f in &backend.flows {
+        let owners: Vec<&str> = backend.services.iter().filter(|s| s.flows.contains(&f.id)).map(|s| s.id.as_str()).collect();
+        match owners.as_slice() {
+            [_] => {}
+            [] => return fail(format!("flow {}", f.id), "no service owns it; every flow is in exactly one service".to_owned()),
+            _ => return fail(format!("flow {}", f.id), format!("{} own it; every flow is in exactly one service", list_words(&owners))),
+        }
+    }
+    if let Some(front) = &backend.front
+        && !ids.contains(front.as_str())
+    {
+        return fail("front", format!("the front service is {front:?}, which isn't one of the site's services"));
+    }
+    Ok(())
+}
+
+fn list_words(ids: &[&str]) -> String {
+    ids.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>().join(" and ")
+}
+
+/// A `Send` whose message no flow takes: where it is and what it sends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UntakenMessage {
+    pub flow: String,
+    pub node: String,
+    pub message: String,
+}
+
+/// Every `Send` whose message no flow's trigger takes, flow by flow, node by node. Not a refusal of [`backend_ok`]: a message can be
+/// sent before the flow that takes it is made, so it is a problem while editing and [`messages_ok`]'s at export.
+pub fn untaken_messages(site: &Site) -> Vec<UntakenMessage> {
+    let backend = &site.backend;
+    let mut found = Vec::new();
+    for flow in &backend.flows {
+        for node in &flow.nodes {
+            if let NodeKind::Send { message } = &node.kind
+                && backend.flow_taking(message).is_none()
+            {
+                found.push(UntakenMessage { flow: flow.id.clone(), node: node.id.clone(), message: message.clone() });
+            }
+        }
+    }
+    found
+}
+
+/// Every message sent is taken by a flow; the first that isn't is returned. Not part of [`backend_ok`], for the reason
+/// [`form_flows_ok`] isn't: export and serve run this, and the editor reports it as a problem.
+pub fn messages_ok(site: &Site) -> Result<(), BackendError> {
+    match untaken_messages(site).into_iter().next() {
+        Some(u) => fail(
+            format!("flow {}, node {}", u.flow, u.node),
+            format!("the node sends the message {:?}, which no flow takes; a flow triggered by that message has to exist", u.message),
+        ),
+        None => Ok(()),
+    }
 }
 
 /// Every form that names a flow that is there and triggered by a form has its controls named as fields are; two flows never
@@ -1172,6 +1347,7 @@ fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
     for n in &flow.nodes {
         let at = |why: String| format!("node {}: {why}", n.id);
         node_config_ok(site, &n.kind, &trigger).map_err(at)?;
+        service_data_ok(&site.backend, flow, &n.kind).map_err(at)?;
         for (port, to) in exits(n) {
             if !n.kind.ports().contains(&port) {
                 return Err(at(format!("a {} node has no {} exit", n.kind.word(), port.word())));
@@ -1189,6 +1365,24 @@ fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
         return Err("a node's value depends on itself through the wires".to_owned());
     }
     Ok(())
+}
+
+/// A `Store`, `Get` or `List` uses only a collection of its own flow's service (WC-26a). Ownership itself is [`services_ok`]'s, so a
+/// flow or collection no service owns is not judged here.
+fn service_data_ok(backend: &Backend, flow: &Flow, kind: &NodeKind) -> Result<(), String> {
+    if backend.services.is_empty() {
+        return Ok(());
+    }
+    let (NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::List { collection, .. }) = kind else {
+        return Ok(());
+    };
+    match (backend.service_of_flow(&flow.id), backend.service_of_collection(collection)) {
+        (Some(mine), Some(theirs)) if mine != theirs => Err(format!(
+            "the flow {:?} is in the service {mine:?}, and the collection {collection:?} is in the service {theirs:?}; a service keeps its own data, so ask {theirs:?} by message (a send node) instead",
+            flow.id
+        )),
+        _ => Ok(()),
+    }
 }
 
 fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(), String> {
@@ -1227,6 +1421,7 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
             Ok(())
         }
         NodeKind::If { .. } | NodeKind::ForEach => Ok(()),
+        NodeKind::Send { message } => name_ok("message name", message),
         NodeKind::Value { source } => match source {
             ValueSource::Literal { kind, value } => {
                 kind_ok(kind, backend, false)?;

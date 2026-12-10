@@ -2,7 +2,9 @@
 //! name that isn't there is said so, and judged after it, by `webcraft_model::backend_ok`, so no command can leave a backend
 //! a file would refuse (a node wired to a kind it can't fill, a loop that isn't a `forEach`, a collection a node still uses).
 
-use webcraft_model::{Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, Site, ValueSource, inputs_of};
+use webcraft_model::{
+    Access, BackendError, Collection, Field, FieldKind, Flow, Input, NodeKind, Port, Response, Service, Site, ValueSource, inputs_of,
+};
 
 use crate::command::{After, Command};
 use crate::{Document, EditError};
@@ -26,6 +28,10 @@ fn flow_mut<'a>(site: &'a mut Site, id: &str) -> Result<&'a mut Flow, EditError>
 fn node_mut<'a>(flow: &'a mut Flow, id: &str) -> Result<&'a mut webcraft_model::Node, EditError> {
     let name = flow.id.clone();
     flow.nodes.iter_mut().find(|n| n.id == id).ok_or_else(|| refused(format!("flow {name}"), format!("the flow has no node {id:?}")))
+}
+
+fn service<'a>(site: &'a Site, id: &str) -> Result<&'a Service, EditError> {
+    site.backend.service(id).ok_or_else(|| refused(format!("service {id}"), format!("there is no service {id:?}")))
 }
 
 fn role(site: &Site, name: &str) -> Result<(), EditError> {
@@ -127,6 +133,52 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
         Command::SetPageAccess { index, .. } => {
             site.pages.get(*index).map(|_| ()).ok_or_else(|| refused(format!("page {index}"), format!("there is no page at {index}")))
         }
+        Command::AddService { id } => match site.backend.service(id) {
+            Some(_) => Err(refused(format!("service {id}"), format!("there is already a service {id:?}"))),
+            None => Ok(()),
+        },
+        Command::RemoveService { id } => {
+            let s = service(site, id)?;
+            match (s.collections.first(), s.flows.first()) {
+                (Some(c), _) => Err(refused(
+                    format!("service {id}"),
+                    format!("the service {id:?} owns the collection {c:?}; move what it owns to another service first"),
+                )),
+                (None, Some(f)) => Err(refused(
+                    format!("service {id}"),
+                    format!("the service {id:?} owns the flow {f:?}; move what it owns to another service first"),
+                )),
+                (None, None) => Ok(()),
+            }
+        }
+        Command::RenameService { from, to } => {
+            service(site, from)?;
+            if from != to && site.backend.service(to).is_some() {
+                return Err(refused(format!("service {from}"), format!("there is already a service {to:?}")));
+            }
+            Ok(())
+        }
+        Command::MoveToService { flow: f, collection: c, service: to } => {
+            service(site, to)?;
+            if f.is_none() && c.is_none() {
+                return Err(refused("move", "give the flow or the collection to move"));
+            }
+            // A flow and the collection it uses may go together: either alone would leave the flow reading another service's data.
+            if let Some(f) = f {
+                flow(site, f)?;
+                if site.backend.service_of_flow(f) == Some(to.as_str()) {
+                    return Err(refused(format!("flow {f}"), format!("it is already in the service {to:?}")));
+                }
+            }
+            if let Some(c) = c {
+                collection(site, c)?;
+                if site.backend.service_of_collection(c) == Some(to.as_str()) {
+                    return Err(refused(format!("collection {c}"), format!("it is already in the service {to:?}")));
+                }
+            }
+            Ok(())
+        }
+        Command::SetFront { service: Some(id) } => service(site, id).map(|_| ()),
         Command::LiftNode { flow: f, node } => {
             let found = flow(site, f)?;
             let lifted = found.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
@@ -177,6 +229,11 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::RenameRole { .. }
             | Command::SetFlowAccess { .. }
             | Command::SetPageAccess { .. }
+            | Command::AddService { .. }
+            | Command::RemoveService { .. }
+            | Command::RenameService { .. }
+            | Command::MoveToService { .. }
+            | Command::SetFront { .. }
     )
 }
 
@@ -213,14 +270,30 @@ fn each_kind(site: &mut Site, mut change: impl FnMut(&mut FieldKind)) {
     }
 }
 
+/// The service that takes what is added to a backend that has services: the front, or the first. `None` for one without.
+fn new_owner(site: &mut Site) -> Option<&mut Service> {
+    let front = site.backend.front.clone();
+    let at = front.and_then(|f| site.backend.services.iter().position(|s| s.id == f)).unwrap_or(0);
+    site.backend.services.get_mut(at)
+}
+
 /// The change itself. Called after [`validate`]; the backend's rules are judged by the caller afterwards.
 pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
     let site = &mut doc.site;
     match command {
-        Command::AddCollection { collection } => site.backend.collections.push(collection),
+        Command::AddCollection { collection } => {
+            // A site split into services never has a collection that nobody owns: it goes where the pages are served, or the first.
+            if let Some(owner) = new_owner(site) {
+                owner.collections.push(collection.name.clone());
+            }
+            site.backend.collections.push(collection);
+        }
         Command::RenameCollection { from, to } => {
             if let Some(c) = site.backend.collections.iter_mut().find(|c| c.name == from) {
                 c.name.clone_from(&to);
+            }
+            for s in &mut site.backend.services {
+                s.collections.iter_mut().filter(|c| **c == from).for_each(|c| c.clone_from(&to));
             }
             each_kind(site, |kind| {
                 if let FieldKind::Ref { collection } = kind
@@ -239,7 +312,10 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                 }
             }
         }
-        Command::RemoveCollection { name } => site.backend.collections.retain(|c| c.name != name),
+        Command::RemoveCollection { name } => {
+            site.backend.collections.retain(|c| c.name != name);
+            site.backend.services.iter_mut().for_each(|s| s.collections.retain(|c| *c != name));
+        }
         Command::AddField { collection: c, field } => {
             let found = site.backend.collections.iter_mut().find(|x| x.name == c);
             found.ok_or_else(|| refused(format!("collection {c}"), "there is no such collection"))?.fields.push(field);
@@ -280,8 +356,16 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                 x.fields.retain(|f| f.name != name);
             }
         }
-        Command::AddFlow { flow } => site.backend.flows.push(flow),
-        Command::RemoveFlow { id } => site.backend.flows.retain(|f| f.id != id),
+        Command::AddFlow { flow } => {
+            if let Some(owner) = new_owner(site) {
+                owner.flows.push(flow.id.clone());
+            }
+            site.backend.flows.push(flow);
+        }
+        Command::RemoveFlow { id } => {
+            site.backend.flows.retain(|f| f.id != id);
+            site.backend.services.iter_mut().for_each(|s| s.flows.retain(|f| *f != id));
+        }
         Command::AddNode { flow: f, node } => flow_mut(site, &f)?.nodes.push(node),
         Command::RemoveNode { flow: f, node } => flow_mut(site, &f)?.nodes.retain(|n| n.id != node),
         Command::WireInput { flow: f, node, input, from } => {
@@ -372,6 +456,45 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                 page.access = access;
             }
         }
+        Command::AddService { id } => {
+            let mut fresh = Service::new(id);
+            // The first service takes everything, so the site is never half in a service and half in none.
+            if site.backend.services.is_empty() {
+                fresh.collections = site.backend.collections.iter().map(|c| c.name.clone()).collect();
+                fresh.flows = site.backend.flows.iter().map(|f| f.id.clone()).collect();
+            }
+            site.backend.services.push(fresh);
+        }
+        Command::RemoveService { id } => {
+            site.backend.services.retain(|s| s.id != id);
+            if site.backend.front.as_deref() == Some(id.as_str()) {
+                site.backend.front = None;
+            }
+        }
+        Command::RenameService { from, to } => {
+            if let Some(s) = site.backend.services.iter_mut().find(|s| s.id == from) {
+                s.id.clone_from(&to);
+            }
+            if site.backend.front.as_deref() == Some(from.as_str()) {
+                site.backend.front = Some(to);
+            }
+        }
+        Command::MoveToService { flow: f, collection: c, service: to } => {
+            // Moving into a service that owns it is refused by `validate`, so each is in exactly one place afterwards.
+            for s in &mut site.backend.services {
+                if let Some(f) = &f {
+                    s.flows.retain(|x| x != f);
+                }
+                if let Some(c) = &c {
+                    s.collections.retain(|x| x != c);
+                }
+            }
+            if let Some(s) = site.backend.services.iter_mut().find(|s| s.id == to) {
+                s.flows.extend(f);
+                s.collections.extend(c);
+            }
+        }
+        Command::SetFront { service } => site.backend.front = service,
         Command::LiftNode { flow: f, node } => {
             let flow = flow_mut(site, &f)?;
             let onward = flow.node(&node).and_then(|n| n.next.get(&Port::Next)).cloned();

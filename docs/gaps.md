@@ -5235,7 +5235,7 @@ provider); `crates/export/tests/auth.rs` (the cookie scheme); `apps/webcraft-cli
 
 **Done when:** `just check` passes.
 
-### WC-26a: services and messages in the model · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+### WC-26a: services and messages in the model · Sonnet (every line outside tests reviewed by the strongest model, review waits) · **done** (brief C, 2026-12-10)
 
 `docs/design.md` §22.1 and §22.2 (WC-26a), §18 (the backend model this extends). There is no `serve` change in this slice beyond what a
 new node kind needs to compile. `serve` refuses a site with a `Send` at start, with the sentence "this site sends messages between
@@ -5287,6 +5287,22 @@ and node views show it like other nodes. The full editor is WC-26e.
 - serve: the start refusal.
 
 **Done when:** `just check` passes.
+
+**As built (choices where the brief left room):**
+- Message names are `name_ok` names (`order_placed`, no dots), so the example's messages are `order_placed` and `order_stored`; the CloudEvents
+  `type` of WC-26c will be `webcraft.message.order_placed`.
+- **`asyncapi.json`, not YAML:** the workspace has no YAML writer and takes no new dependency. Channel and operation keys: one channel
+  per message name; operations `<service>_sends_<message>` and `<service>_takes_<message>`.
+- A `Send` with no taking flow has no inputs to wire, so wiring it is refused ("has no input"); with nothing wired it is the `MessageNotTaken`
+  Problem and export's refusal (`messages_ok`).
+- With services present, `AddCollection` and `AddFlow` put the new one in the `front` service, or the first; remove and rename keep the lists
+  in step. `MoveToService` takes a flow, a collection, or both (both together is how a flow goes with the collection it uses, since either
+  alone breaks the data rule). `RemoveService` clears a `front` that named it.
+- A per-service migration writes a `Ref` to another service's collection as a plain id (no `REFERENCES`: the table isn't in that database).
+  The whole-site migration is as it was. A service with no request triggers still gets an `openapi.json` with empty `paths`.
+- The model does not refuse a `Ref` field that points into another service's collection; only `Store`, `Get` and `List` are judged.
+- The file `version` stays 1: an older release would read the file and ignore `services` (as it would any unknown key), which is why the strongest
+  model should decide whether this slice bumps it.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

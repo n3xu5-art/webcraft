@@ -429,7 +429,12 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
         | Command::InsertNode { .. }
-        | Command::LiftNode { .. } => tr("Changed the backend.").to_owned(),
+        | Command::LiftNode { .. }
+        | Command::AddService { .. }
+        | Command::RemoveService { .. }
+        | Command::RenameService { .. }
+        | Command::MoveToService { .. }
+        | Command::SetFront { .. } => tr("Changed the backend.").to_owned(),
         // Sign-in is said as the Backend area says it (`signin.rs`).
         Command::AddProvider { .. }
         | Command::RemoveProvider { .. }
