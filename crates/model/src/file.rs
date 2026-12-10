@@ -12,7 +12,9 @@ use crate::{
 
 /// The `format` every `.webcraft` file carries.
 pub const FORMAT: &str = "webcraft";
-/// The version this release writes, and the newest it reads. It stays 1 although `Layout::Free`,
+/// The newest version this release reads. A file is written as 1 unless it needs 2 ([`file_version`]); 2 is written only for a site
+/// with services (WC-26a), so every other file is byte for byte what it was, and an older build refuses a split site as
+/// [`FileError::TooNew`] instead of reading it without its services. Version 1 stayed 1 although `Layout::Free`,
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
 /// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` and (WC-24a) `Backend::auth`, `Backend::roles`, `Flow::access`,
@@ -21,7 +23,13 @@ pub const FORMAT: &str = "webcraft";
 /// byte for byte what it was and an older file opens unchanged. A file that does hold an `html` island is refused by an
 /// older build, not misread: that build's reader doesn't know the syntax word, so the file fails to parse. This build
 /// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+
+/// The version `site` is written as: 2 when it has services, else 1. The one place that decides it, so a later feature that an older
+/// build must not misread adds its condition here.
+pub fn file_version(site: &Site) -> u32 {
+    if site.backend.services.is_empty() { 1 } else { 2 }
+}
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -109,7 +117,7 @@ fn json_error(e: serde_json::Error) -> FileError {
 
 /// Writes a site as pretty-printed `.webcraft` JSON.
 pub fn to_json(site: &Site) -> Result<String, FileError> {
-    let file = SiteFile { format: FORMAT.to_owned(), version: VERSION, site: site.clone() };
+    let file = SiteFile { format: FORMAT.to_owned(), version: file_version(site), site: site.clone() };
     let text = serde_json::to_string_pretty(&file).map_err(json_error)?;
     // JSON has no NaN or infinity: serde_json writes them as `null`, which then can't be read
     // back as a number. Reading the text back here refuses the save instead of writing a file
@@ -123,6 +131,12 @@ pub fn to_json(site: &Site) -> Result<String, FileError> {
 /// The header is checked before the site is read, so a file from a newer version is refused as
 /// [`FileError::TooNew`] even when it has fields this release doesn't know.
 pub fn from_json(text: &str) -> Result<Site, FileError> {
+    from_json_up_to(text, VERSION)
+}
+
+/// Reads as [`from_json`] does, as a build whose newest version is `newest` would: a file of a later version is refused as
+/// [`FileError::TooNew`]. For tests of what an older build does.
+pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     if text.len() > MAX_FILE_BYTES {
         return Err(FileError::TooLarge(text.len()));
     }
@@ -131,7 +145,7 @@ pub fn from_json(text: &str) -> Result<Site, FileError> {
         return Err(FileError::BadFormat);
     }
     let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
-    if version > u64::from(VERSION) {
+    if version > u64::from(newest) {
         return Err(FileError::TooNew(version));
     }
     // A kind this release doesn't know is said so, with the version the file is, before serde's own words for it.

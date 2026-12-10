@@ -5301,8 +5301,9 @@ and node views show it like other nodes. The full editor is WC-26e.
 - A per-service migration writes a `Ref` to another service's collection as a plain id (no `REFERENCES`: the table isn't in that database).
   The whole-site migration is as it was. A service with no request triggers still gets an `openapi.json` with empty `paths`.
 - The model does not refuse a `Ref` field that points into another service's collection; only `Store`, `Get` and `List` are judged.
-- The file `version` stays 1: an older release would read the file and ignore `services` (as it would any unknown key), which is why the strongest
-  model should decide whether this slice bumps it.
+- **File version (decided by C):** a site with services is written as version 2 and every other file stays version 1, byte for byte; the
+  newest version read is 2. `file_version(site)` in `crates/model/src/file.rs` is the one place that decides, so another feature (the open
+  stylesheet-island PR) can add its condition there. An older build refuses a split site as `TooNew` instead of flattening it.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

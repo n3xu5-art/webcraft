@@ -329,3 +329,24 @@ fn a_file_with_services_and_a_send_opens_and_a_newer_kind_is_still_refused() {
     let why = from_json(&changed).expect_err("refused").to_string();
     assert!(why.contains("node kind") && why.contains("teleport"), "{why}");
 }
+
+#[test]
+fn a_site_with_services_is_version_2_and_every_other_is_version_1() {
+    use webcraft_model::file::{FileError, file_version, from_json_up_to};
+    let split = shop();
+    assert_eq!(file_version(&split), 2);
+    let text = to_json(&split).expect("saves");
+    assert!(text.contains("\"version\": 2"), "{text}");
+    assert_eq!(from_json(&text).expect("reads back"), split);
+    // A build whose newest version is 1 refuses it rather than dropping the services.
+    assert_eq!(from_json_up_to(&text, 1), Err(FileError::TooNew(2)));
+    // No services: version 1, and a build of version 1 reads it.
+    let mut backend = shop_backend();
+    backend.services.clear();
+    backend.front = None;
+    let whole = shop_with(backend);
+    assert_eq!(file_version(&whole), 1);
+    let plain = to_json(&whole).expect("saves");
+    assert!(plain.contains("\"version\": 1"));
+    assert_eq!(from_json_up_to(&plain, 1).expect("an older build reads it"), whole);
+}

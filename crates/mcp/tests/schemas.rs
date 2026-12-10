@@ -163,7 +163,7 @@ fn what_is_not_a_command_or_a_file_is_refused() {
     let good: Value = serde_json::from_str(&text).expect("json");
     for (what, mutate) in [
         ("another format", (|v: &mut Value| v["format"] = json!("figcraft")) as fn(&mut Value)),
-        ("another version", |v| v["version"] = json!(2)),
+        ("another version", |v| v["version"] = json!(3)),
         ("no site", |v| {
             v.as_object_mut().expect("object").remove("site");
         }),

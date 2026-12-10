@@ -3309,8 +3309,11 @@
       "$ref": "#/$defs/site"
     },
     "version": {
-      "const": 1,
-      "description": "The file version; this release writes 1 and reads up to 1."
+      "description": "The file version; this release writes 2 for a site with services and 1 for every other, and reads up to 2.",
+      "enum": [
+        1,
+        2
+      ]
     }
   },
   "required": [

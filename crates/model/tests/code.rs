@@ -188,8 +188,7 @@ fn a_deep_tree_is_checked_without_recursion() {
 
 #[test]
 fn html_is_an_element_only_and_an_unknown_syntax_is_refused_without_a_new_file_version() {
-    use webcraft_model::file::VERSION;
-    assert_eq!(VERSION, 1, "an html island is a syntax word, not a new file version");
+    assert_eq!(webcraft_model::file::file_version(&site_with(vec![], None)), 1, "an html island is a syntax word, not a new file version");
     let site = site_with(vec![island(IslandSyntax::Html, "<em>x</em>")], None);
     let text = to_json(&site).expect("saves");
     assert!(text.contains("\"version\": 1") && text.contains("\"syntax\": \"html\""));
