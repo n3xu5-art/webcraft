@@ -6,8 +6,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_canary_ok, site_handover_ok, site_host_ok, style_island_ok, tokens_ok,
-    type_ok, video_ok,
+    Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_canary_ok, site_handover_ok, site_host_ok, style_island_ok,
+    tokens_ok, type_ok, video_ok,
 };
 
 /// The `format` every `.webcraft` file carries.

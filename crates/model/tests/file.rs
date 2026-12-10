@@ -131,6 +131,26 @@ fn style_island_refuses_an_import_a_remote_address_and_an_oversize_source() {
 }
 
 #[test]
+fn style_island_refuses_an_escaped_url_an_escaped_import_and_a_remote_image_set_string() {
+    use webcraft_model::style_island_error;
+    let escaped_url = style_island_error(r"\75 rl(https://evil.test/x)").expect("an escaped url is refused");
+    assert!(escaped_url.contains("CSS escapes"), "{escaped_url}");
+    let escaped_import = style_island_error("@\\69mport \"https://evil.test/a.css\";").expect("an escaped import is refused");
+    assert!(escaped_import.contains("CSS escapes"), "{escaped_import}");
+    let remote = style_island_error("a { background-image: image-set(\"https://example.com/a.png\" 1x); }\n").expect("a remote image-set is fetched");
+    assert!(remote.contains("isn't a file"), "{remote}");
+    assert_eq!(style_island_error("a { background-image: image-set(\"images/a.png\" 1x); }\n"), None);
+    // The same string check for a vendor prefix and for `src()`, and not for a string that nothing fetches.
+    let webkit = style_island_error("a { background-image: -webkit-image-set(\"https://example.com/a.png\" 1x); }\n").expect("webkit image-set");
+    assert!(webkit.contains("isn't a file"), "{webkit}");
+    let src = style_island_error("a { background-image: SRC(\"https://example.com/a.png\"); }\n").expect("src()");
+    assert!(src.contains("isn't a file"), "{src}");
+    assert_eq!(style_island_error("a { background-image: image-set(\"images/a.png\" 1x, \"images/b.png\" 2x); }\n"), None);
+    assert_eq!(style_island_error("a::before { content: \"https://example.com/a.png\"; }\n"), None);
+    assert_eq!(style_island_error("/* \\75 rl(https://evil.test/x) */ a { color: red; }\n"), None);
+}
+
+#[test]
 fn refuses_text_that_is_not_a_site() {
     assert!(matches!(from_json("not json"), Err(FileError::Json(_))));
     assert!(matches!(from_json("{\"format\":\"webcraft\",\"version\":1}"), Err(FileError::Json(_))));

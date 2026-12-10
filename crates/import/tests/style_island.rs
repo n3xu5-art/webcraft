@@ -87,6 +87,7 @@ fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
     };
     let first = webcraft_export::export(&site).expect("exports");
@@ -116,6 +117,7 @@ fn an_exported_site_reads_back_with_no_stylesheet_island() {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
     };
     let out = webcraft_export::export(&site).expect("exports");
