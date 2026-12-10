@@ -78,6 +78,17 @@ fn every_backend_command_matches_the_command_schema_and_reads() {
         json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}, "after": null}),
         json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}}),
         json!({"command": "liftNode", "flow": "f", "node": "n"}),
+        json!({"command": "addNode", "flow": "f", "node": {"id": "n", "kind": {"type": "send", "message": "order_placed"}, "inputs": {"item": {"node": "trigger", "output": "item"}}}}),
+        json!({"command": "setNodeKind", "flow": "f", "node": "n", "kind": {"type": "send", "message": "order_stored"}}),
+        json!({"command": "addService", "id": "orders"}),
+        json!({"command": "removeService", "id": "orders"}),
+        json!({"command": "renameService", "from": "orders", "to": "sales"}),
+        json!({"command": "moveToService", "flow": "f", "service": "orders"}),
+        json!({"command": "moveToService", "collection": "notes", "service": "orders"}),
+        json!({"command": "moveToService", "flow": "f", "collection": "notes", "service": "orders"}),
+        json!({"command": "moveToService", "flow": null, "collection": "notes", "service": "orders"}),
+        json!({"command": "setFront", "service": "web"}),
+        json!({"command": "setFront", "service": null}),
     ];
     for value in good {
         validate(&command_schema(), &value).unwrap_or_else(|e| panic!("{e} for {value}"));
@@ -95,6 +106,12 @@ fn every_backend_command_matches_the_command_schema_and_reads() {
         json!({"command": "insertNode", "flow": "f", "node": {"id": "n", "kind": {"type": "forEach"}}, "after": {"node": "m", "port": "sideways"}}),
         json!({"command": "liftNode", "flow": "f"}),
         json!({"command": "setTrigger", "flow": "f", "trigger": {"type": "carrierPigeon"}}),
+        json!({"command": "addService"}),
+        json!({"command": "addService", "id": "orders", "extra": 1}),
+        json!({"command": "moveToService", "flow": "f"}),
+        json!({"command": "setFront"}),
+        json!({"command": "addNode", "flow": "f", "node": {"id": "n", "kind": {"type": "send"}}}),
+        json!({"command": "addNode", "flow": "f", "node": {"id": "n", "kind": {"type": "send", "message": "Order Placed"}}}),
     ];
     for value in bad {
         assert!(validate(&command_schema(), &value).is_err(), "the schema accepted {value}");
@@ -187,4 +204,24 @@ fn the_files_are_written_only_for_a_site_with_a_backend() {
     let mut none = site;
     none.backend = Default::default();
     assert!(files(&none).is_empty());
+}
+
+#[test]
+fn the_shop_example_with_services_and_a_send_matches_the_file_schema() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/wc26a/shop.webcraft");
+    let site = from_json(&std::fs::read_to_string(path).expect("the example")).expect("opens");
+    let good: Value = serde_json::from_str(&to_json(&site).expect("saves")).expect("json");
+    validate(&file_schema(), &good).expect("the file matches its schema");
+    assert!(good["site"]["backend"]["services"].is_array() && good["site"]["backend"]["front"] == "web");
+    for (what, mutate) in [
+        ("a service with no id", (|v: &mut Value| v["site"]["backend"]["services"][0] = json!({"flows": []})) as fn(&mut Value)),
+        ("a service that isn't a name", |v| v["site"]["backend"]["services"][0]["id"] = json!("Web Shop")),
+        ("a service listing a thing that isn't a name", |v| v["site"]["backend"]["services"][0]["flows"] = json!(["Bad Flow"])),
+        ("a front that isn't a name", |v| v["site"]["backend"]["front"] = json!("Web Shop")),
+        ("a send with no message", |v| v["site"]["backend"]["flows"][0]["nodes"][0]["kind"] = json!({"type": "send"})),
+    ] {
+        let mut v = good.clone();
+        mutate(&mut v);
+        assert!(validate(&file_schema(), &v).is_err(), "the schema accepted a file with {what}");
+    }
 }

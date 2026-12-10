@@ -1,0 +1,118 @@
+{
+  "asyncapi": "3.0.0",
+  "channels": {
+    "order_placed": {
+      "address": "order_placed",
+      "messages": {
+        "order_placed": {
+          "name": "order_placed",
+          "payload": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "format": "email",
+                "maxLength": 254,
+                "minLength": 1,
+                "type": "string"
+              },
+              "item": {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "item",
+              "email"
+            ],
+            "type": "object"
+          }
+        }
+      }
+    },
+    "order_stored": {
+      "address": "order_stored",
+      "messages": {
+        "order_stored": {
+          "name": "order_stored",
+          "payload": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "format": "email",
+                "maxLength": 254,
+                "minLength": 1,
+                "type": "string"
+              },
+              "order": {
+                "description": "The id of a row of orders.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "email",
+              "order"
+            ],
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "info": {
+    "description": "Written by WebCraft from the messages between the site's flows.",
+    "title": "Shop",
+    "version": "1.0.0"
+  },
+  "operations": {
+    "mail_takes_order_stored": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/order_stored"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/order_stored/messages/order_stored"
+        }
+      ],
+      "summary": "The service mail takes order_stored in the flow send_receipt."
+    },
+    "orders_sends_order_stored": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/order_stored"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/order_stored/messages/order_stored"
+        }
+      ],
+      "summary": "The service orders sends order_stored."
+    },
+    "orders_takes_order_placed": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/order_placed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/order_placed/messages/order_placed"
+        }
+      ],
+      "summary": "The service orders takes order_placed in the flow take_order."
+    },
+    "web_sends_order_placed": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/order_placed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/order_placed/messages/order_placed"
+        }
+      ],
+      "summary": "The service web sends order_placed."
+    }
+  }
+}

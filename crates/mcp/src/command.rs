@@ -389,6 +389,35 @@ pub fn command_schema() -> Value {
             &["index", "access"],
             "Sets who may see a page, as setFlowAccess does for a flow. A static export can't keep it private: only webcraft-cli serve does.",
         ),
+        command(
+            "addService",
+            json!({"id": string("The service's name: a-z first, then a-z, 0-9 and _, at most 32.")}),
+            &["id"],
+            "Adds a service. The first one takes every collection and flow the backend has; a later one starts empty.",
+        ),
+        command("removeService", json!({"id": string("The service.")}), &["id"], "Removes a service; refused while it owns a collection or a flow."),
+        command(
+            "renameService",
+            json!({"from": string("The service."), "to": string("Its new name.")}),
+            &["from", "to"],
+            "Renames a service, and the front that named it.",
+        ),
+        command(
+            "moveToService",
+            json!({
+                "flow": nullable(string("The flow to move.")),
+                "collection": nullable(string("The collection to move.")),
+                "service": string("The service it goes to."),
+            }),
+            &["service"],
+            "Moves a flow, a collection or both (give at least one; both together is how a flow goes with the collection it uses) to another service. Refused when a flow would then read a collection of another service; the sentence names the node.",
+        ),
+        command(
+            "setFront",
+            json!({"service": nullable(string("The service that serves the pages."))}),
+            &["service"],
+            "Sets the service that serves the pages, or clears it with null.",
+        ),
     ];
     let mut defs_list = model_defs();
     defs_list.extend(proposal_defs());

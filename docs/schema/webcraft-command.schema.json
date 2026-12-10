@@ -118,12 +118,25 @@
           "maxItems": 256,
           "type": "array"
         },
+        "front": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. The service that serves the pages, when more than one owns no collections.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
         "roles": {
           "description": "The roles the site declares, each once.",
           "items": {
             "description": "a-z first, then a-z, 0-9 and _, at most 32. A role an access may name.",
             "pattern": "^[a-z][a-z0-9_]{0,31}$",
             "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "services": {
+          "description": "The named parts of the backend. Left out: one service, site, that has everything. Otherwise every collection and flow is in exactly one.",
+          "items": {
+            "$ref": "#/$defs/service"
           },
           "maxItems": 32,
           "type": "array"
@@ -1906,6 +1919,25 @@
             "source"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Publishes a message to the flow that takes it, which may be in another service. No outputs.",
+          "properties": {
+            "message": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The message's name; the flow whose trigger is that message takes it. One input per field of that trigger.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "send"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2483,6 +2515,39 @@
         "row"
       ],
       "type": "string"
+    },
+    "service": {
+      "additionalProperties": false,
+      "description": "A named part of the backend that keeps its own data: its flows use only its collections, and it talks to other services by messages.",
+      "properties": {
+        "collections": {
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. A collection of this service.",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. A flow of this service.",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "id": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
     },
     "site": {
       "additionalProperties": false,
@@ -5206,6 +5271,130 @@
         "command",
         "index",
         "access"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Adds a service. The first one takes every collection and flow the backend has; a later one starts empty.",
+      "properties": {
+        "command": {
+          "const": "addService"
+        },
+        "id": {
+          "description": "The service's name: a-z first, then a-z, 0-9 and _, at most 32.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "id"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Removes a service; refused while it owns a collection or a flow.",
+      "properties": {
+        "command": {
+          "const": "removeService"
+        },
+        "id": {
+          "description": "The service.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "id"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Renames a service, and the front that named it.",
+      "properties": {
+        "command": {
+          "const": "renameService"
+        },
+        "from": {
+          "description": "The service.",
+          "type": "string"
+        },
+        "to": {
+          "description": "Its new name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Moves a flow, a collection or both (give at least one; both together is how a flow goes with the collection it uses) to another service. Refused when a flow would then read a collection of another service; the sentence names the node.",
+      "properties": {
+        "collection": {
+          "anyOf": [
+            {
+              "description": "The collection to move.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "const": "moveToService"
+        },
+        "flow": {
+          "anyOf": [
+            {
+              "description": "The flow to move.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "service": {
+          "description": "The service it goes to.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "service"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets the service that serves the pages, or clears it with null.",
+      "properties": {
+        "command": {
+          "const": "setFront"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "description": "The service that serves the pages.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "service"
       ],
       "type": "object"
     }

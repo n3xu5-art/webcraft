@@ -118,12 +118,25 @@
           "maxItems": 256,
           "type": "array"
         },
+        "front": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. The service that serves the pages, when more than one owns no collections.",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        },
         "roles": {
           "description": "The roles the site declares, each once.",
           "items": {
             "description": "a-z first, then a-z, 0-9 and _, at most 32. A role an access may name.",
             "pattern": "^[a-z][a-z0-9_]{0,31}$",
             "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "services": {
+          "description": "The named parts of the backend. Left out: one service, site, that has everything. Otherwise every collection and flow is in exactly one.",
+          "items": {
+            "$ref": "#/$defs/service"
           },
           "maxItems": 32,
           "type": "array"
@@ -1825,6 +1838,25 @@
             "source"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Publishes a message to the flow that takes it, which may be in another service. No outputs.",
+          "properties": {
+            "message": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The message's name; the flow whose trigger is that message takes it. One input per field of that trigger.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "send"
+            }
+          },
+          "required": [
+            "type",
+            "message"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2286,6 +2318,39 @@
         "row"
       ],
       "type": "string"
+    },
+    "service": {
+      "additionalProperties": false,
+      "description": "A named part of the backend that keeps its own data: its flows use only its collections, and it talks to other services by messages.",
+      "properties": {
+        "collections": {
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. A collection of this service.",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array"
+        },
+        "flows": {
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. A flow of this service.",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "id": {
+          "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
     },
     "site": {
       "additionalProperties": false,
@@ -3244,8 +3309,11 @@
       "$ref": "#/$defs/site"
     },
     "version": {
-      "const": 1,
-      "description": "The file version; this release writes 1 and reads up to 1."
+      "description": "The file version; this release writes 2 for a site with services and 1 for every other, and reads up to 2.",
+      "enum": [
+        1,
+        2
+      ]
     }
   },
   "required": [

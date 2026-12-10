@@ -370,7 +370,12 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
-        | Command::SetPageAccess { .. } => Ok(()),
+        | Command::SetPageAccess { .. }
+        | Command::AddService { .. }
+        | Command::RemoveService { .. }
+        | Command::RenameService { .. }
+        | Command::MoveToService { .. }
+        | Command::SetFront { .. } => Ok(()),
     }
 }
 
@@ -644,7 +649,12 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
-        | Command::SetPageAccess { .. } => {}
+        | Command::SetPageAccess { .. }
+        | Command::AddService { .. }
+        | Command::RemoveService { .. }
+        | Command::RenameService { .. }
+        | Command::MoveToService { .. }
+        | Command::SetFront { .. } => {}
     }
     Ok(())
 }

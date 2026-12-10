@@ -62,6 +62,12 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     if !ir.backend_files.is_empty() {
         // The backend's description of itself is data to Eleventy, not a page: copy it through as it is.
         copied.extend([crate::backend::OPENAPI, crate::backend::SCHEMAS, "migrations"]);
+        if ir.backend_files.iter().any(|f| f.path == crate::backend::ASYNCAPI) {
+            copied.push(crate::backend::ASYNCAPI);
+        }
+        if ir.backend_files.iter().any(|f| f.path.starts_with("services/")) {
+            copied.push(crate::backend::SERVICES);
+        }
     }
     for name in copied {
         // A site's scripts and data are copied through like the stylesheet.

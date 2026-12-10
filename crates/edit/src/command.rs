@@ -419,6 +419,34 @@ pub enum Command {
         index: usize,
         access: Access,
     },
+    /// Adds a service to the backend (WC-26a, `docs/design.md` §22): a name, owning nothing. The first service takes everything the
+    /// backend has (every collection and flow), so a site never sits half-split; a later one starts empty.
+    AddService {
+        id: String,
+    },
+    /// Removes a service, refused while it owns a collection or a flow: move them first. If it was the front, there is none.
+    RemoveService {
+        id: String,
+    },
+    /// Renames a service, and the `front` that named it.
+    RenameService {
+        from: String,
+        to: String,
+    },
+    /// Moves a flow, a collection, or both (give `flow`, `collection` or both) to another service. Both in one step is how a flow
+    /// goes with the collection it uses. Refused when it would break the data rule: a flow only reads its own service's
+    /// collections, and the sentence names the node that would.
+    MoveToService {
+        #[serde(default)]
+        flow: Option<String>,
+        #[serde(default)]
+        collection: Option<String>,
+        service: String,
+    },
+    /// Sets the service that serves the pages (`front`), or clears it with `null`.
+    SetFront {
+        service: Option<String>,
+    },
 }
 
 /// Where [`Command::InsertNode`] puts a node: at this exit of this node.

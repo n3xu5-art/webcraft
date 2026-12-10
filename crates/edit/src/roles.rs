@@ -192,7 +192,12 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::RemoveRole { .. }
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
-        | Command::SetPageAccess { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
+        | Command::SetPageAccess { .. }
+        | Command::AddService { .. }
+        | Command::RemoveService { .. }
+        | Command::RenameService { .. }
+        | Command::MoveToService { .. }
+        | Command::SetFront { .. } => Err(protected("The backend can only be changed by the designer; ask the designer.".to_owned())),
     }
 }
 

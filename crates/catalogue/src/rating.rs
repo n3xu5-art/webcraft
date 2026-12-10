@@ -142,7 +142,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         Problem::LowContrast { page, path, .. } => (Caps { contrast: true, ..Caps::default() }, Some((page, path))),
         Problem::TooWide { page, path, .. } => (Caps { wide: true, ..Caps::default() }, Some((page, path))),
         // Whole-page facts, code (rated `X` by what it is), review marks (not part of the live site) and a drawing that
-        // export refuses, and a form sent to a flow that isn't ready (export refuses that too): none of them is a fact about how an element works for a reader.
+        // export refuses, and a form sent to a flow that isn't ready (export refuses that too), and a message sent that no flow takes (the same): none of them is a fact about how an element works for a reader.
         Problem::NoMain { .. }
         | Problem::NoH1 { .. }
         | Problem::NoLang { .. }
@@ -154,6 +154,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::NotLaidOut { .. }
         | Problem::FormFlow { .. }
         | Problem::SignOutNoProvider { .. }
+        | Problem::MessageNotTaken { .. }
         | Problem::Profile { .. }
         | Problem::FileUnusable { .. } => (Caps::default(), None),
     }

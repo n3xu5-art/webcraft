@@ -1,0 +1,1 @@
+-- Written by WebCraft from the service web of the site's backend. 0001: one table per collection.

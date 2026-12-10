@@ -288,6 +288,8 @@ impl<'a> Run<'a> {
                     self.put(id, "value", v);
                 }
             }
+            // `start` refuses a site with a `Send` until WC-26b runs them, so no run gets here.
+            NodeKind::Send { .. } => return Err(fault(id, "messages between services aren't run yet")),
             // Handled by `chain`.
             NodeKind::Respond { .. } | NodeKind::If { .. } | NodeKind::ForEach => return Err(fault(id, "a node ran as the wrong kind")),
         }

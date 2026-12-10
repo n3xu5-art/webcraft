@@ -5235,6 +5235,76 @@ provider); `crates/export/tests/auth.rs` (the cookie scheme); `apps/webcraft-cli
 
 **Done when:** `just check` passes.
 
+### WC-26a: services and messages in the model · Sonnet (every line outside tests reviewed by the strongest model, review waits) · **done** (brief C, 2026-12-10)
+
+`docs/design.md` §22.1 and §22.2 (WC-26a), §18 (the backend model this extends). There is no `serve` change in this slice beyond what a
+new node kind needs to compile. `serve` refuses a site with a `Send` at start, with the sentence "this site sends messages between
+services; webcraft-cli serve runs them from WC-26b", as WC-24a's refusal did.
+**1. Data** (`crates/model`). Every new field is left out of the file when it is empty, so a file without services is written byte for
+byte as before.
+- **`Backend.services: Vec<Service>`.** A `Service` is `{ id, collections: Vec<String>, flows: Vec<String> }`. `id` is a name, as
+  flows have.
+- **`Backend.front: Option<String>`:** the service that serves pages when more than one owns no collections.
+- **`NodeKind::Send { message }`.** Its inputs are the receiving trigger's fields. It has no outputs. Its exits are `next`.
+- **`Backend::service_of_flow(id)` and `service_of_collection(name)`.** They give `"site"` when `services` is empty.
+**2. Checks** (`backend_ok`), each refused with a sentence:
+- service ids are unique and `name_ok`, with at most 32 services;
+- when `services` isn't empty, every collection and every flow is in exactly one service, and none is named that doesn't exist;
+- a `Store`, `Get` or `List` uses only a collection of its own flow's service. The sentence names both services and says to ask by message;
+- a `Send`'s `message` is `name_ok`;
+- a message name is taken by at most one flow (this rule already exists; keep it);
+- `front`, when set, names a service;
+- a `Send`'s wired inputs fit the receiving flow's trigger fields, judged as any node's inputs are (`assignable`).
+
+**A `Send` whose message no flow takes** isn't a refusal: it is a Problem (`Problem::MessageNotTaken { flow, node, message }`), and
+export refuses it with the #61 pattern (`messages_ok(site)`, run by export).
+**3. Export** (`crates/export/src/backend.rs`):
+- **`asyncapi.yaml`, AsyncAPI 3.0,** when the site has any message trigger or `Send`:
+  - `info` from the site's name;
+  - a channel and an operation per message: `send` from each service with a `Send` for it, and `receive` on the receiving flow's
+    service;
+  - the payload as the JSON Schema of the receiving trigger's fields, the same schema the OpenAPI writes;
+  - written as YAML with the export's existing writer if it has one, otherwise as JSON named `asyncapi.json`.
+- **Per service, when `services` isn't empty:** one OpenAPI file with that service's request triggers, and one migration with that
+  service's collections, in `services/<id>/`. The whole-site files stay as they are. With no services, nothing new is written.
+- Goldens for a new example, `docs/examples/wc26a/shop.webcraft`, with three services:
+  - `web`: pages and a form flow that `Send`s `order.placed`;
+  - `orders`: it takes `order.placed`, `Store`s it, and `Send`s `order.stored`;
+  - `mail`: it takes `order.stored` and `Notify`s.
+**4. Commands** (`crates/edit`, as data, one undo step each, open to agents through the schema, designer-only under a handover):
+- `AddService`, `RemoveService` (refused while it owns anything), `RenameService` (reaches `front`);
+- `MoveToService { flow | collection, service }` (refused when it would break the data rule; the sentence names the node);
+- `SetFront`.
+
+Adding the first service puts everything into it, so a site never sits half-split.
+**5. Editor:** none beyond compiling with the new kind. The UI's node and kind lists get `Send` with a word and a glyph, and the block
+and node views show it like other nodes. The full editor is WC-26e.
+**Tests:**
+- model: each rule refused with its sentence beside the allowed shape; a file without services written byte for byte; the `Send`
+  wiring check;
+- export: the AsyncAPI and per-service goldens for the shop example; the Problem and the refusal for an untaken message;
+- edit and mcp: each command applied, undone and refused;
+- serve: the start refusal.
+
+**Done when:** `just check` passes.
+
+**As built (choices where the brief left room):**
+- Message names are `name_ok` names (`order_placed`, no dots), so the example's messages are `order_placed` and `order_stored`; the CloudEvents
+  `type` of WC-26c will be `webcraft.message.order_placed`.
+- **`asyncapi.json`, not YAML:** the workspace has no YAML writer and takes no new dependency. Channel and operation keys: one channel
+  per message name; operations `<service>_sends_<message>` and `<service>_takes_<message>`.
+- A `Send` with no taking flow has no inputs to wire, so wiring it is refused ("has no input"); with nothing wired it is the `MessageNotTaken`
+  Problem and export's refusal (`messages_ok`).
+- With services present, `AddCollection` and `AddFlow` put the new one in the `front` service, or the first; remove and rename keep the lists
+  in step. `MoveToService` takes a flow, a collection, or both (both together is how a flow goes with the collection it uses, since either
+  alone breaks the data rule). `RemoveService` clears a `front` that named it.
+- A per-service migration writes a `Ref` to another service's collection as a plain id (no `REFERENCES`: the table isn't in that database).
+  The whole-site migration is as it was. A service with no request triggers still gets an `openapi.json` with empty `paths`.
+- The model does not refuse a `Ref` field that points into another service's collection; only `Store`, `Get` and `List` are judged.
+- **File version (decided by C):** a site with services is written as version 2 and every other file stays version 1, byte for byte; the
+  newest version read is 2. `file_version(site)` in `crates/model/src/file.rs` is the one place that decides, so another feature (the open
+  stylesheet-island PR) can add its condition there. An older build refuses a split site as `TooNew` instead of flattening it.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

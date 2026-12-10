@@ -461,6 +461,7 @@ fn insert_asks_what_to_add_for_where_the_row_is_and_says_why_when_it_cannot() {
             "If",
             "For each",
             "Value",
+            "Send",
             "A form is sent",
             "A request arrives",
             "A schedule",

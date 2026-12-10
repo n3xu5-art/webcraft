@@ -85,6 +85,7 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
             format!("{} {}", tr("If"), how)
         }
         NodeKind::ForEach => tr("For each").to_owned(),
+        NodeKind::Send { message } => format!("{} {message}", tr("Send the message")),
         NodeKind::Value { source } => match source {
             ValueSource::Literal { value, .. } => {
                 let name = literal_text(value);
@@ -173,7 +174,7 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
         NodeKind::List { .. } => vec!["items".to_owned()],
         NodeKind::Value { .. } => vec!["value".to_owned()],
         NodeKind::ForEach => vec!["item".to_owned()],
-        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } => Vec::new(),
+        NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
     }
 }
 
@@ -192,6 +193,7 @@ pub(crate) fn library() -> Vec<(usize, &'static str, String)> {
         pick(7, tr("Logic")),
         pick(4, tr("Respond")),
         pick(5, tr("Notify")),
+        pick(9, tr("Services")),
     ]
 }
 

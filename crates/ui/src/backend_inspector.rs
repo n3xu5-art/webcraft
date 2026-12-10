@@ -619,6 +619,11 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
                 set(form, NodeKind::Notify { subject: text });
             }
         }
+        NodeKind::Send { message } => {
+            if let Some(text) = form.text(ui, "node/message", tr("Message"), message) {
+                set(form, NodeKind::Send { message: text });
+            }
+        }
         NodeKind::If { op } => {
             let all = [Compare::Eq, Compare::Ne, Compare::Lt, Compare::Le, Compare::Gt, Compare::Ge];
             let labels = [tr("is equal to"), tr("is not equal to"), tr("is less than"), tr("is at most"), tr("is more than"), tr("is at least")]
@@ -725,7 +730,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
             NodeKind::List { .. } => vec!["items".to_owned()],
             NodeKind::ForEach => vec!["item".to_owned()],
             NodeKind::Value { .. } => vec!["value".to_owned()],
-            NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } => Vec::new(),
+            NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
         };
         for name in names {
             add(&other.id, &name);

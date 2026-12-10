@@ -6,15 +6,25 @@
 //! - `schemas/<collection>.schema.json`, JSON Schema 2020-12, one per collection: the shape of a stored row.
 //! - `migrations/0001_init.sql`, SQLite, one `CREATE TABLE` per collection.
 //!
-//! All three are generated from the same fields, written by hand as data (no schema or SQL crate), and are the same text
+//! A site with messages between flows (WC-26a, `docs/design.md` §22) also has:
+//!
+//! - `asyncapi.json`, AsyncAPI 3.0: a channel and a message for each message name, an operation to send it from each service that
+//!   has a `Send` for it, and one to receive it on the service whose flow takes it. The payload is the JSON Schema of the taking
+//!   trigger's fields, the one the OpenAPI writes. This workspace has no YAML writer and takes no new dependency, so it is JSON,
+//!   which AsyncAPI allows.
+//!
+//! and a site that lists services has, for each, `services/<id>/openapi.json` (that service's request triggers) and
+//! `services/<id>/migrations/0001_init.sql` (that service's collections), beside the whole-site files, which stay as they are.
+//!
+//! All of them are generated from the same fields, written by hand as data (no schema or SQL crate), and are the same text
 //! for the same site: maps are sorted, and nothing but the site goes in.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 use webcraft_model::{
-    Access, Collection, Field, FieldKind, Flow, Method, NodeKind, PERSON_ID_CHARS, Provider, ProviderKind, Response, Site, Trigger, forms_naming,
-    request_fields,
+    Access, Collection, Field, FieldKind, Flow, Method, NodeKind, PERSON_ID_CHARS, Provider, ProviderKind, Response, SITE_SERVICE, Service, Site,
+    Trigger, forms_naming, request_fields,
 };
 
 use crate::OutFile;
@@ -25,6 +35,10 @@ pub const OPENAPI: &str = "openapi.json";
 pub const SCHEMAS: &str = "schemas";
 /// The first migration.
 pub const MIGRATION: &str = "migrations/0001_init.sql";
+/// The AsyncAPI document, for a site with messages.
+pub const ASYNCAPI: &str = "asyncapi.json";
+/// The folder of the per-service files.
+pub const SERVICES: &str = "services";
 /// The JSON Schema dialect.
 pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
@@ -38,6 +52,13 @@ pub fn files(site: &Site) -> Vec<OutFile> {
         out.push(OutFile { path: format!("{SCHEMAS}/{}.schema.json", c.name), contents: pretty(&collection_schema(c)) });
     }
     out.push(OutFile { path: MIGRATION.to_owned(), contents: migration(site) });
+    if let Some(doc) = asyncapi(site) {
+        out.push(OutFile { path: ASYNCAPI.to_owned(), contents: pretty(&doc) });
+    }
+    for service in &site.backend.services {
+        out.push(OutFile { path: format!("{SERVICES}/{}/{OPENAPI}", service.id), contents: pretty(&openapi_of(site, Some(service))) });
+        out.push(OutFile { path: format!("{SERVICES}/{}/{MIGRATION}", service.id), contents: migration_of(site, Some(service)) });
+    }
     out
 }
 
@@ -174,8 +195,13 @@ fn operation(site: &Site, flow: &Flow, id: String, fields: &[Field], method: Met
 
 /// The OpenAPI 3.1 document for the site's backend.
 pub fn openapi(site: &Site) -> Value {
+    openapi_of(site, None)
+}
+
+/// The OpenAPI 3.1 document of one service: its flows' request triggers and its collections' rows. With `None`, the whole site's.
+pub fn openapi_of(site: &Site, service: Option<&Service>) -> Value {
     let mut paths: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
-    for flow in &site.backend.flows {
+    for flow in site.backend.flows.iter().filter(|f| service.is_none_or(|s| s.flows.contains(&f.id))) {
         // Who is asking comes from the session, not from the request, so it is not in the request's schema.
         let fields = request_fields(site, flow).unwrap_or_default();
         match &flow.trigger {
@@ -202,16 +228,26 @@ pub fn openapi(site: &Site) -> Value {
             Trigger::Schedule { .. } | Trigger::Message { .. } => {}
         }
     }
-    let schemas: Map<String, Value> = site.backend.collections.iter().map(|c| (c.name.clone(), row_schema(c))).collect();
+    let schemas: Map<String, Value> = site
+        .backend
+        .collections
+        .iter()
+        .filter(|c| service.is_none_or(|s| s.collections.contains(&c.name)))
+        .map(|c| (c.name.clone(), row_schema(c)))
+        .collect();
     let mut components = Map::new();
     components.insert("schemas".to_owned(), Value::Object(schemas));
     if !site.backend.auth.is_empty() {
         let schemes: Map<String, Value> = site.backend.auth.iter().map(|p| (p.id.clone(), security_scheme(p))).collect();
         components.insert("securitySchemes".to_owned(), Value::Object(schemes));
     }
+    let (title, description) = match service {
+        None => (site.name.clone(), "Written by WebCraft from the site's backend.".to_owned()),
+        Some(s) => (format!("{} ({})", site.name, s.id), format!("Written by WebCraft from the service {} of the site's backend.", s.id)),
+    };
     json!({
         "openapi": "3.1.0",
-        "info": {"title": site.name, "version": "1.0.0", "description": "Written by WebCraft from the site's backend."},
+        "info": {"title": title, "version": "1.0.0", "description": description},
         "paths": paths.into_iter().map(|(p, ops)| (p, Value::Object(ops))).collect::<Map<String, Value>>(),
         "components": components,
     })
@@ -250,7 +286,7 @@ fn sql_text(text: &str) -> String {
 }
 
 /// The SQL column of one field: its name, type and what is checked (`NOT NULL` when required).
-fn column(f: &Field) -> String {
+fn column(f: &Field, here: Option<&BTreeSet<&str>>) -> String {
     let name = format!("\"{}\"", f.name);
     let (ty, checks): (&str, Vec<String>) = match &f.kind {
         FieldKind::Text { max } | FieldKind::LongText { max } => {
@@ -284,7 +320,10 @@ fn column(f: &Field) -> String {
     if f.required {
         line.push_str(" NOT NULL");
     }
-    if let FieldKind::Ref { collection } = &f.kind {
+    // A service's database holds only its own tables: a reference to another service's collection is a plain id there.
+    if let FieldKind::Ref { collection } = &f.kind
+        && here.is_none_or(|h| h.contains(collection.as_str()))
+    {
         line.push_str(&format!(" REFERENCES \"{collection}\" (\"id\")"));
     }
     for check in checks {
@@ -295,14 +334,95 @@ fn column(f: &Field) -> String {
 
 /// The first migration: one `CREATE TABLE` per collection, each with its `id` and its fields.
 pub fn migration(site: &Site) -> String {
-    let mut sql = String::from("-- Written by WebCraft from the site's backend. 0001: one table per collection.\n");
-    for c in &site.backend.collections {
+    migration_of(site, None)
+}
+
+/// The first migration of one service: a `CREATE TABLE` for each of its collections only. With `None`, the whole site's.
+pub fn migration_of(site: &Site, service: Option<&Service>) -> String {
+    let here: Option<BTreeSet<&str>> = service.map(|s| s.collections.iter().map(String::as_str).collect());
+    let mut sql = match service {
+        None => String::from("-- Written by WebCraft from the site's backend. 0001: one table per collection.\n"),
+        Some(s) => format!("-- Written by WebCraft from the service {} of the site's backend. 0001: one table per collection.\n", s.id),
+    };
+    for c in site.backend.collections.iter().filter(|c| here.as_ref().is_none_or(|h| h.contains(c.name.as_str()))) {
         sql.push_str(&format!("\nCREATE TABLE \"{}\" (\n  \"id\" TEXT PRIMARY KEY NOT NULL", c.name));
         for f in &c.fields {
             sql.push_str(",\n");
-            sql.push_str(&column(f));
+            sql.push_str(&column(f, here.as_ref()));
         }
         sql.push_str("\n);\n");
     }
     sql
+}
+
+/// The AsyncAPI 3.0 document for the site's messages, or `None` when no flow takes a message and none sends one.
+///
+/// One channel for each message name, with its payload the JSON Schema of the taking trigger's fields (an empty object when no flow
+/// takes it, which export refuses before this is written). One `send` operation for each service that has a `Send` of it, and
+/// one `receive` for the service whose flow takes it; a site with no services is the one service `site`.
+pub fn asyncapi(site: &Site) -> Option<Value> {
+    let backend = &site.backend;
+    let mut names: BTreeSet<&str> = BTreeSet::new();
+    let mut senders: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for flow in &backend.flows {
+        if let Trigger::Message { name, .. } = &flow.trigger {
+            names.insert(name);
+        }
+        for node in &flow.nodes {
+            if let NodeKind::Send { message } = &node.kind {
+                names.insert(message);
+                senders.entry(message).or_default().insert(backend.service_of_flow(&flow.id).unwrap_or(SITE_SERVICE));
+            }
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let mut channels = Map::new();
+    let mut operations = Map::new();
+    for name in names {
+        let taking = backend.flow_taking(name);
+        let fields: &[Field] = match taking.map(|f| &f.trigger) {
+            Some(Trigger::Message { fields, .. }) => fields,
+            _ => &[],
+        };
+        channels.insert(
+            name.to_owned(),
+            json!({
+                "address": name,
+                "messages": {name: {"name": name, "payload": object_schema(fields, None)}},
+            }),
+        );
+        let channel = json!({"$ref": format!("#/channels/{name}")});
+        let message = json!([{"$ref": format!("#/channels/{name}/messages/{name}")}]);
+        for sender in senders.get(name).into_iter().flatten() {
+            operations.insert(
+                format!("{sender}_sends_{name}"),
+                json!({
+                    "action": "send",
+                    "channel": channel,
+                    "summary": format!("The service {sender} sends {name}."),
+                    "messages": message,
+                }),
+            );
+        }
+        if let Some(flow) = taking {
+            let receiver = backend.service_of_flow(&flow.id).unwrap_or(SITE_SERVICE);
+            operations.insert(
+                format!("{receiver}_takes_{name}"),
+                json!({
+                    "action": "receive",
+                    "channel": channel,
+                    "summary": format!("The service {receiver} takes {name} in the flow {}.", flow.id),
+                    "messages": message,
+                }),
+            );
+        }
+    }
+    Some(json!({
+        "asyncapi": "3.0.0",
+        "info": {"title": site.name, "version": "1.0.0", "description": "Written by WebCraft from the messages between the site's flows."},
+        "channels": channels,
+        "operations": operations,
+    }))
 }

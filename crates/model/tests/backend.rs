@@ -628,8 +628,8 @@ fn an_unknown_kind_is_refused_with_the_version_the_file_says() {
         }
     }
     // A file of a newer version is refused as such, whatever it holds.
-    let newer = text.replace("\"version\": 1", "\"version\": 2").replacen("\"type\": \"notify\"", "\"type\": \"teleport\"", 1);
-    assert_eq!(from_json(&newer), Err(FileError::TooNew(2)));
+    let newer = text.replace("\"version\": 1", "\"version\": 3").replacen("\"type\": \"notify\"", "\"type\": \"teleport\"", 1);
+    assert_eq!(from_json(&newer), Err(FileError::TooNew(3)));
 }
 
 #[test]
