@@ -429,13 +429,18 @@ impl Canary {
             let present = slot.bytes.is_some();
             let signed = slot.verdict.signed.filter(|_| present && slot.verdict.verified);
             let age = signed.map(|s| age_days(s, now));
-            let stale = signed.map(|s| self.stale(s, now));
+            // A file that is there but doesn't verify assures nothing, so it counts as stale (fail safe). An absent file isn't stale:
+            // `present` says it is missing.
+            let stale = match signed {
+                Some(s) => self.stale(s, now),
+                None => present,
+            };
             json!({
                 "present": present,
                 "verified": present && slot.verdict.verified,
                 "signed": signed.and_then(rfc3339),
                 "age_days": age,
-                "stale": stale.unwrap_or(false),
+                "stale": stale,
                 "reason": if present { slot.verdict.reason.clone() } else { None },
             })
         };

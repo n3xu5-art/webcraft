@@ -71,8 +71,7 @@ served exactly as written**, so a reader can check it themselves; status says `"
 against"). It never says what the file holds.
 
 `stale` is true when the file was signed more than `canaryDays` ago (the site's setting, 14 unless set, 1 to 365; the editor's Site
-settings has it as "Canary is stale after (days)"). A file that isn't verified has no known age and is not called stale: read its
-`verified`. While a verified canary is stale `serve` logs "the canary is N days old", once a day. The key's fingerprint is logged at
+settings has it as "Canary is stale after (days)"). A file that is there but isn't verified is also stale, because it assures nothing (its `reason` says why); a missing file isn't (`present` is false). While a verified canary is stale `serve` logs "the canary is N days old", once a day. The key's fingerprint is logged at
 start and whenever the key file changes. No log line has the text of a file.
 
 ## Not yet

@@ -310,7 +310,11 @@ async fn what_doesnt_verify_is_still_served_as_written_and_says_why() {
         .await;
         let f = s.canary().await["canary"].clone();
         assert_eq!((f["present"].clone(), f["verified"].clone()), (json!(true), json!(false)), "{name}: {f}");
-        assert_eq!((f["signed"].clone(), f["age_days"].clone(), f["stale"].clone()), (Value::Null, Value::Null, json!(false)), "{name}");
+        assert_eq!(
+            (f["signed"].clone(), f["age_days"].clone(), f["stale"].clone()),
+            (Value::Null, Value::Null, json!(true)),
+            "{name}: an unverified canary is stale"
+        );
         assert!(f["reason"].as_str().is_some_and(|r| r.contains(reason)), "{name}: {f}");
         let r = get(s.addr, "/canary.txt").await;
         assert_eq!((r.status, r.body), (200, canary.into_bytes()), "{name}: served exactly as written, so a reader can check it");
