@@ -166,6 +166,9 @@ pub struct Report {
     /// The pages that hold a sign-out button, in page order: a static export writes its form, and only `webcraft-cli serve`
     /// takes the POST, so there it signs no one out (WC-24d).
     pub sign_out_pages: Vec<SignOutPage>,
+    /// Why no `deploy/` folder (containers for the services) was written for a site that lists services: it has the onion profile
+    /// (WC-26d). `None` otherwise.
+    pub containers_skipped: Option<String>,
 }
 
 /// A page with a sign-out button, which a static export can't make work.
@@ -353,10 +356,12 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     let csp = crate::video::csp_line(&third_party);
     let private_pages = private_pages(site);
     let sign_out_pages = sign_out_pages(site);
+    let containers_skipped = crate::containers::skipped(site).map(str::to_owned);
     match styles {
-        Styles::Plain => {
-            Ok((render(&ir, target)?, Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages }))
-        }
+        Styles::Plain => Ok((
+            render(&ir, target)?,
+            Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages, containers_skipped },
+        )),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
             let mut files = render(&ir, target)?;
@@ -370,7 +375,7 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages }))
+            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages, containers_skipped }))
         }
     }
 }

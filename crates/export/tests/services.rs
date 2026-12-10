@@ -30,13 +30,16 @@ const PER_SERVICE: [&str; 6] = [
     "services/mail/migrations/0001_init.sql",
 ];
 
+const DEPLOY: [&str; 4] = ["deploy/Containerfile", "deploy/compose.yaml", "deploy/.env.example", "deploy/README.md"];
+
 #[test]
 fn the_shop_is_written_as_its_golden_files() {
     let bless = std::env::var_os("WEBCRAFT_BLESS").is_some();
     let written = files(&example());
     let paths: Vec<&str> = written.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, WHOLE_SITE.iter().chain(PER_SERVICE.iter()).copied().collect::<Vec<_>>());
-    for f in &written {
+    assert_eq!(paths, WHOLE_SITE.iter().chain(PER_SERVICE.iter()).chain(DEPLOY.iter()).copied().collect::<Vec<_>>());
+    for f in written.iter().filter(|f| !f.path.starts_with("deploy/")) {
+        // (`deploy/` has its own golden files, in `tests/containers.rs`: they name the commit the build came from.)
         let path = golden(&f.path);
         if bless {
             std::fs::create_dir_all(path.parent().expect("a folder")).expect("makes the folder");

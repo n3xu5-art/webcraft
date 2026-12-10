@@ -126,7 +126,18 @@ Then it runs the flow exactly as in one process: 202, or 409 `{"seen": true}` fo
 should try again. Any other system that speaks CloudEvents and holds the key can send to a service. The status gains, for each service,
 `peers` (when each peer was last delivered to, how many tries failed and the last reason) and `refused` (events refused, by kind), and
 the log gets one line when a peer starts failing and one when it answers again. Neither the key, a signature, a body nor a message's data
-is in any log, status or answer. Mutual TLS, containers and the editor come later (WC-26d, WC-26e).
+is in any log, status or answer. Mutual TLS and the editor come later (WC-26e).
+
+**Inside a private network** (`--private-network`, WC-26d). Services in containers reach each other by name over plain http
+(`--peer mail=http://mail:8080`), which the rule above refuses. `--private-network` (with `--service`) also allows `http://` to a host that
+is a single DNS label with no dot (a container's or a Compose service's name), or to a private address: RFC 1918 (`10/8`, `172.16/12`,
+`192.168/16`), RFC 4193 (`fc00::/7`) or loopback. A public name, a name with a dot and any other address are still refused, `https://` peers
+are allowed with or without it, and every message stays signed and timestamped. It is a relaxation: without TLS, anyone who can read that
+network can read the messages, so the flag says the operator keeps it private, and one line in the log says so at every start. It is
+refused for a site with the onion profile. A site that lists services is exported with a `deploy/` folder for this: a `Containerfile`, a
+`compose.yaml` (one service for each service, each with its own volume, `--peer` and `--private-network`; only the front service publishes a
+port, on `127.0.0.1:8080`), an `.env.example` with every variable empty, and a `README.md` that says what to do and what is not done (no
+TLS, no orchestrator files). A site with the onion profile gets none, and the export says why.
 
 ### An agent in your open window
 

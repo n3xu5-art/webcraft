@@ -1924,7 +1924,7 @@ later, as nodes and profiles on this base.
   one process. The model's at-least-once, run-once behaviour is tested here, where it can be.
 - **WC-26c, services apart (done):** `serve --service` and `--peer`, CloudEvents over HTTP with the signature and the skew check, retries
   and dead messages, and status per service. The strongest model reviews the signing.
-- **WC-26d, containers:** the `Containerfile` and `compose.yaml` export, with a test that reads them back against the Compose spec's
-  schema (no Docker in tests).
+- **WC-26d, containers (done):** the `Containerfile` and `compose.yaml` export, with a test that reads them back (no Docker in tests), and
+  `serve --private-network` for plain http between services by name inside a network the operator keeps private.
 - **WC-26e, in the editor (done):** services in the Backend area's list, a Service choice for a flow and a collection, the `Send` block and
   node, and message wires drawn between services in the node view.
