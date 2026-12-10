@@ -5492,7 +5492,51 @@ recovers (not one per try).
 - **Status:** `peers` and `refused` are required properties of every service entry (no version bump: it only adds); a process that runs every service
   has `peers` empty and `refused` zero. A service run apart reports only itself.
 
-### WC-26d: containers for services · Sonnet (`--private-network` reviewed by the strongest model; the review waits) · **done** (brief C, 2026-12-10)
+### WC-26e: services in the editor · Sonnet (reviewed by the strongest model) · **done** (brief C, 2026-12-10; review by the strongest model waits)
+
+`docs/design.md` §19 (the Backend area and its views) and §22.1; builds on WC-26a's commands (`AddService`, `RemoveService`,
+`RenameService`, `MoveToService`, `SetFront`). Uses no new command. A site without services looks and works exactly as it does now.
+**1. The list.**
+- When a site has services, the Backend area's list groups Collections and Flows under each service: `Services › <id> › Collections
+  / Flows`. Sign-in and Roles stay site-wide, as now.
+- Without services, the list is as now, with one more group, **Services**, holding only an "Add a service" row. Adding the first
+  service puts everything into it (WC-26a's rule), and the status line says so.
+- Keys, as in the other groups: Enter opens, F2 renames, Delete removes (refused with the model's sentence while it owns anything),
+  and Insert adds, with a fresh name like `service2`.
+**2. The inspector.**
+- **For a service:** its id; what it owns, as links that pick it; "Serves the pages" (a checkbox for `front`); and the messages it
+  sends and takes, as links to the flows.
+- **For a flow or a collection:** a "Service" choice that moves it (`MoveToService`). When a move would break the data rule, the
+  model's sentence is said, naming the node. When a flow and the collection it uses must move together, the choice offers "Move with
+  <collection>", which sends both in one command.
+- **For a `Send` node:** the message as a choice of the site's message names, plus "A new message…", which offers to make the
+  receiving flow; plain typing still works. The receiving flow's service is shown beside it as a link.
+**3. The views.**
+- **Blocks:** a `Send` block reads "Send <message> to <service>" (the receiver's service, or "nobody takes it", in words).
+- **Nodes:**
+  - a node's box gets its service as a small label above the title, in words, only when the site has services;
+  - a `Send` gets a **message wire**: a dashed line leaving its right edge with a label "to <service> › <flow>", and the receiving
+    flow's trigger box shows "from <service> › <flow>". A flow can only show itself, so the wire is a labelled stub, not a line
+    across flows;
+  - Enter on the stub picks the receiving flow;
+  - every name of a node, socket or stub says the service in words as well.
+**4. Problems** already lists an untaken message (WC-26a). Its row picks the `Send` node when activated.
+**5. Strings** go through `tr()`, and templates are listed in `crates/ui/tests/strings.rs`. Colour is never the only signal: the
+service is always in words.
+**Tests** (kittests by keyboard, on the shop example and on a site without services):
+- adding the first service, and seeing everything in it;
+- adding a second service and moving a flow and its collection together;
+- a move refused with its sentence;
+- renaming a service, which reaches `front`;
+- choosing the front;
+- a `Send`'s message choice and "A new message…";
+- the block's words, and the node view's stub and its accessible name, with Enter picking the receiver;
+- a site without services has no service labels anywhere.
+
+**Done when:** `just check` passes.
+
+
+### WC-26d: containers for services · Sonnet (`--private-network` reviewed by the strongest model, 2026-12-10, and run for real with Podman: #100) · **done** (brief C, 2026-12-10)
 
 `docs/design.md` §22.1 (Standards out: OCI); builds on WC-26c. The export writes what is needed to run each service in a container
 with the OCI and Compose standards. It writes no orchestrator-specific files. No Docker or Podman is needed in tests.

@@ -15,6 +15,7 @@ use webcraft_model::{
 
 use crate::App;
 use crate::backend_area::{Pick, kind_index, kind_labels, method_word, node_word, port_word, trigger_index, trigger_labels};
+use crate::services;
 use crate::tr;
 
 /// What the inspector is drawing into: the changes it asks for, and what it wants said.
@@ -34,6 +35,10 @@ enum Go {
     Flow(String),
     /// The page at this index, opened.
     Page(usize),
+    /// The list's row for this collection.
+    Collection(String),
+    /// Ask for a new message's name, for this `Send` node of this flow.
+    NewMessage(String, String),
 }
 
 impl Form<'_> {
@@ -329,6 +334,82 @@ fn collection_form(form: &mut Form<'_>, ui: &mut Ui, collection: &Collection) {
     });
 }
 
+/// A flow's or a collection's "Service" choice (WC-26e): the services, and "<service>: Move with <name>" where a flow and its one
+/// collection go together. Only for a site that is split. A move the model refuses says its sentence in the status line.
+fn service_choice(form: &mut Form<'_>, ui: &mut Ui, key: &str, moves: &[services::Move], at: usize, note_words: &str) {
+    group(ui, tr("Service"), |ui| {
+        let labels: Vec<String> = moves.iter().map(|m| m.label.clone()).collect();
+        if let Some(chosen) = form.pick(ui, key, tr("Service"), &labels, at)
+            && let Some(m) = moves.get(chosen)
+        {
+            form.ask(m.command.clone(), m.done.clone());
+        }
+        note(ui, note_words);
+    });
+}
+
+/// A service's settings (WC-26e): its name, whether it serves the pages, what it owns and the messages it sends and takes, the last
+/// two as links that pick the collection or the flow.
+fn service_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, id: &str) {
+    let Some(service) = site.backend.service(id) else { return };
+    group(ui, tr("Service"), |ui| {
+        if let Some(to) = form.text(ui, "service/name", tr("Service name"), id) {
+            form.ask(Command::RenameService { from: id.to_owned(), to: to.clone() }, format!("{} {id} {} {to}", tr("Renamed the service"), tr("to")));
+        }
+        let front = site.backend.front.as_deref() == Some(id);
+        if let Some(on) = form.tick(ui, tr("Serves the pages"), front) {
+            let (service, done) = if on {
+                (Some(id.to_owned()), format!("{} {id}", tr("The pages are served by the service")))
+            } else {
+                (None, tr("No service serves the pages now.").to_owned())
+            };
+            form.ask(Command::SetFront { service }, done);
+        }
+        note(ui, tr("F2 in the list changes the name. A service keeps its own data and talks to the others by messages."));
+    });
+    group(ui, tr("Owns"), |ui| {
+        if service.collections.is_empty() && service.flows.is_empty() {
+            note(ui, tr("Nothing yet. A collection's or a flow's Service choice moves it here."));
+        }
+        for c in &service.collections {
+            if ui.link(format!("{} {c}", tr("Collection"))).clicked() {
+                form.go = Some(Go::Collection(c.clone()));
+            }
+        }
+        for f in &service.flows {
+            if ui.link(format!("{} {f}", tr("Flow"))).clicked() {
+                form.go = Some(Go::Flow(f.clone()));
+            }
+        }
+    });
+    group(ui, tr("Messages"), |ui| {
+        let mut any = false;
+        let mut said: Vec<(String, String)> = Vec::new();
+        for sending in services::sendings(&site.backend) {
+            if service.flows.contains(&sending.flow) && !said.contains(&(sending.message.clone(), sending.flow.clone())) {
+                said.push((sending.message, sending.flow));
+            }
+        }
+        for (message, flow) in said {
+            any = true;
+            if ui.link(format!("{} {message}, {} {flow}", tr("Sends"), tr("flow"))).clicked() {
+                form.go = Some(Go::Flow(flow));
+            }
+        }
+        for flow in service.flows.iter().filter_map(|f| site.backend.flow(f)) {
+            if let Trigger::Message { name, .. } = &flow.trigger {
+                any = true;
+                if ui.link(format!("{} {name}, {} {}", tr("Takes"), tr("flow"), flow.id)).clicked() {
+                    form.go = Some(Go::Flow(flow.id.clone()));
+                }
+            }
+        }
+        if !any {
+            note(ui, tr("It sends and takes no messages yet."));
+        }
+    });
+}
+
 fn field_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, collection: &Collection, field: &Field) {
     let c = collection.name.clone();
     group(ui, tr("Field"), |ui| {
@@ -401,6 +482,17 @@ fn trigger_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
         }
     });
     who_may_ask(form, ui, site, flow);
+    if services::split(site) {
+        let (moves, at) = services::flow_moves(site, flow);
+        service_choice(
+            form,
+            ui,
+            "flow/service",
+            &moves,
+            at,
+            tr("A flow uses only the collections of its own service. \"Move with\" sends the flow and its collection together."),
+        );
+    }
     group(ui, tr("Start"), |ui| {
         let mut entries = vec![tr("No node yet").to_owned()];
         entries.extend(flow.nodes.iter().map(|n| n.id.clone()));
@@ -620,8 +712,39 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
             }
         }
         NodeKind::Send { message } => {
-            if let Some(text) = form.text(ui, "node/message", tr("Message"), message) {
+            // The message as a choice of the names the site's flows take; one nobody takes is listed first, so it shows.
+            let mut entries = services::message_names(&site.backend);
+            let at = match entries.iter().position(|n| n == message) {
+                Some(i) => i,
+                None => {
+                    entries.insert(0, message.clone());
+                    0
+                }
+            };
+            entries.push(tr("A new message…").to_owned());
+            if let Some(chosen) = form.pick(ui, "node/message-choice", tr("Message"), &entries, at) {
+                if chosen + 1 == entries.len() {
+                    form.go = Some(Go::NewMessage(flow.id.clone(), node.id.clone()));
+                } else if let Some(name) = entries.get(chosen) {
+                    set(form, NodeKind::Send { message: name.clone() });
+                }
+            }
+            // Typing a name still works.
+            if let Some(text) = form.text(ui, "node/message", tr("Message name"), message) {
                 set(form, NodeKind::Send { message: text });
+            }
+            match services::receiver(site, message) {
+                Some((taker, Some(service))) => {
+                    if ui.link(format!("{} {service}, {} {}", tr("Taken in the service"), tr("flow"), taker.id)).clicked() {
+                        form.go = Some(Go::Flow(taker.id.clone()));
+                    }
+                }
+                Some((taker, None)) => {
+                    if ui.link(format!("{} {}", tr("Taken by the flow"), taker.id)).clicked() {
+                        form.go = Some(Go::Flow(taker.id.clone()));
+                    }
+                }
+                None => note(ui, tr("No flow takes this message yet.")),
             }
         }
         NodeKind::If { op } => {
@@ -872,6 +995,13 @@ impl App {
             Pick::Roles => {
                 ui.label(tr("A role is a name that some signed-in people have. Insert adds one."));
             }
+            Pick::Services | Pick::AddService => {
+                ui.label(tr("A service is a named part of the backend. It owns collections and flows and talks to the others by messages. Insert adds one."));
+            }
+            Pick::ServiceCollections(_) | Pick::ServiceFlows(_) => {
+                ui.label(tr("Insert adds a collection or a flow to this service."));
+            }
+            Pick::Service(id) => service_form(&mut form, ui, &site, id),
             Pick::Provider(id) => {
                 if let Some(provider) = site.backend.auth.iter().find(|p| p.id == *id) {
                     provider_form(&mut form, ui, &site, provider);
@@ -885,6 +1015,17 @@ impl App {
             Pick::Collection(c) => {
                 if let Some(collection) = site.backend.collection(c) {
                     collection_form(&mut form, ui, collection);
+                    if services::split(&site) {
+                        let (moves, at) = services::collection_moves(&site, c);
+                        service_choice(
+                            &mut form,
+                            ui,
+                            "collection/service",
+                            &moves,
+                            at,
+                            tr("A collection belongs to one service, and only that service's flows use it. \"Move with\" sends the collection and its flow together."),
+                        );
+                    }
                 }
             }
             Pick::Field(c, f) => {
@@ -913,6 +1054,12 @@ impl App {
                 self.backend.pick = Some(Pick::Flow(id));
                 self.backend.reveal = true;
             }
+            Some(Go::Collection(name)) => {
+                self.status = format!("{} {name}", tr("Picked the collection"));
+                self.backend.pick = Some(Pick::Collection(name));
+                self.backend.reveal = true;
+            }
+            Some(Go::NewMessage(flow, node)) => self.backend_new_message(flow, node),
             Some(Go::Page(index)) => match self.doc.set_page(index) {
                 Ok(()) => self.status = format!("{} {}", tr("Opened the page"), self.doc.open_page().map(|p| p.title.clone()).unwrap_or_default()),
                 Err(why) => self.status = format!("{} {why}", tr("Couldn't open the page:")),
@@ -925,6 +1072,7 @@ impl App {
                 Command::RenameCollection { to, .. } => Some(Pick::Collection(to.clone())),
                 Command::RenameField { collection, to, .. } => Some(Pick::Field(collection.clone(), to.clone())),
                 Command::RenameRole { to, .. } => Some(Pick::Role(to.clone())),
+                Command::RenameService { to, .. } => Some(Pick::Service(to.clone())),
                 _ => None,
             };
             if self.backend_apply(command, done)

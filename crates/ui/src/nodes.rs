@@ -26,12 +26,13 @@ use egui::accesskit::{self, NodeId, Role};
 use egui::epaint::CubicBezierShape;
 use egui::{Color32, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, UiBuilder, Vec2, vec2};
 use webcraft_edit::{After, Command};
-use webcraft_model::{FieldKind, Flow, Input, Node, NodeKind, Port, Site, TRIGGER, Want, inputs_of, output_kind};
+use webcraft_model::{FieldKind, Flow, Input, Node, NodeKind, Port, Site, TRIGGER, Trigger, Want, inputs_of, output_kind};
 
 use crate::App;
 use crate::backend_area::{Pick, field_glyph, kind_phrase, node_glyph, node_word, port_word, run_order};
 use crate::flow_edit::{Asker, Fill, capital, describe, hat_text, outputs_of, source_label, wire_sources};
 use crate::node_layout::{How, Who, layout};
+use crate::services;
 use crate::tr;
 use crate::tree::{Glyph, GlyphShape, paint_glyph};
 
@@ -46,6 +47,8 @@ const WIDTH: f32 = 250.0;
 const GAP_X: f32 = 90.0;
 const GAP_Y: f32 = 28.0;
 const MARGIN: f32 = 24.0;
+/// How far a message wire's stub leaves a box's edge, at 100%: less than the margin, so a trigger's stub stays in the view.
+const STUB: f32 = 22.0;
 
 /// A place the keyboard can be in the view.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +63,10 @@ pub(crate) enum Stop {
     Out(String, String),
     /// An exit: the node and the port.
     Exit(String, Port),
+    /// The message wire leaving a `Send` node, by the node's id (WC-26e).
+    Message(String),
+    /// The message wire entering a trigger, from the `Send` node of another flow: the flow and the node.
+    Sender(String, String),
 }
 
 impl Hash for Stop {
@@ -70,6 +77,8 @@ impl Hash for Stop {
             Stop::In(n, i) => (2u8, n, i).hash(state),
             Stop::Out(n, o) => (3u8, n, o).hash(state),
             Stop::Exit(n, p) => (4u8, n, p.word()).hash(state),
+            Stop::Message(n) => (5u8, n).hash(state),
+            Stop::Sender(f, n) => (6u8, f, n).hash(state),
         }
     }
 }
@@ -80,7 +89,8 @@ impl Stop {
         match self {
             Stop::Trigger => Who::Trigger,
             Stop::Out(n, _) if n == TRIGGER => Who::Trigger,
-            Stop::Node(n) | Stop::In(n, _) | Stop::Out(n, _) | Stop::Exit(n, _) => Who::Node(n.clone()),
+            Stop::Node(n) | Stop::In(n, _) | Stop::Out(n, _) | Stop::Exit(n, _) | Stop::Message(n) => Who::Node(n.clone()),
+            Stop::Sender(..) => Who::Trigger,
         }
     }
 
@@ -138,6 +148,10 @@ impl NodesState {
 // -------------------------------------------------------------------------------------------
 // What is drawn
 
+/// What [`build`] works out about a box before it has a place: its title, mark, name for assistive technology, input and output
+/// sockets, exits' ports and stubs.
+type Parts = (String, Glyph, String, Vec<Pin>, Vec<Pin>, &'static [Port], Vec<StubSpec>);
+
 /// A socket: a data input or output.
 struct Pin {
     stop: Stop,
@@ -150,6 +164,29 @@ struct Pin {
     input: bool,
     centre: Pos2,
     rect: Rect,
+}
+
+/// The stub of a message wire (WC-26e): a dashed line leaving a `Send` node's right edge, or entering a trigger's left edge, with
+/// the other end in words. A flow can only show itself, so the wire is a labelled stub and not a line across flows.
+struct Stub {
+    stop: Stop,
+    /// "to orders › take_order", "from web › place_order", or that nobody takes the message.
+    label: String,
+    /// What assistive technology reads: the message, where it goes or comes from, and the service of this node.
+    name: String,
+    /// Whether the wire enters the box (a trigger's) and not leaves it (a `Send`'s).
+    incoming: bool,
+    /// Where the dashed line meets the box's edge.
+    centre: Pos2,
+    rect: Rect,
+}
+
+/// What [`build`] knows of a stub before the box has a place.
+struct StubSpec {
+    stop: Stop,
+    label: String,
+    name: String,
+    incoming: bool,
 }
 
 /// An exit of a node.
@@ -172,7 +209,12 @@ struct NodeBox {
     /// The name for assistive technology: what it is and what it reads.
     name: String,
     pins: Vec<Pin>,
+    stubs: Vec<Stub>,
     exits: Vec<Exit>,
+    /// The service, in words, as a small label above the title; only when the site has services.
+    tag: Option<String>,
+    /// The height of the tag's line, inside the title band (0 without a tag).
+    tag_h: f32,
     /// Where control comes in: the top strip's dot. A trigger has none.
     entry: Option<Pos2>,
     /// Where control leaves a trigger, toward the node the flow starts at.
@@ -187,6 +229,7 @@ impl NodeBox {
         let mut stops = vec![self.stop.clone()];
         stops.extend(self.pins.iter().filter(|p| p.input).map(|p| p.stop.clone()));
         stops.extend(self.pins.iter().filter(|p| !p.input).map(|p| p.stop.clone()));
+        stops.extend(self.stubs.iter().map(|s| s.stop.clone()));
         stops.extend(self.exits.iter().map(|e| e.stop.clone()));
         stops
     }
@@ -223,6 +266,7 @@ impl Geo {
             Stop::Trigger | Stop::Node(_) => Some(b.rect),
             Stop::In(..) | Stop::Out(..) => b.pins.iter().find(|p| &p.stop == stop).map(|p| p.rect),
             Stop::Exit(..) => b.exits.iter().find(|e| &e.stop == stop).map(|e| e.rect),
+            Stop::Message(_) | Stop::Sender(..) => b.stubs.iter().find(|s| &s.stop == stop).map(|s| s.rect),
         }
     }
 
@@ -281,19 +325,22 @@ fn flat(flow: &Flow) -> Vec<Who> {
 /// Draws nothing: works out where everything goes. `row` is the height of one row of a box at 100%.
 fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
     let placed = layout(flow);
-    let band = row + 6.0;
     let pad = 6.0;
+    // A site with services puts each box's service above its title, in a line of its own.
+    let tag_h = if services::split(site) { row * 0.8 } else { 0.0 };
+    let band = row + 6.0 + tag_h;
     let head = if placed.not_run.is_some() { row + 4.0 } else { 0.0 };
     let mut boxes: HashMap<Who, NodeBox> = HashMap::new();
     let mut tops: HashMap<usize, f32> = HashMap::new();
     for place in &placed.places {
         let top = tops.entry(place.column).or_insert(MARGIN + head);
         let left = MARGIN + place.column as f32 * (WIDTH + GAP_X);
-        let (title, glyph, name, inputs, outputs, ports): (String, Glyph, String, Vec<Pin>, Vec<Pin>, &'static [Port]) = match &place.who {
+        let (title, glyph, name, inputs, outputs, ports, specs): Parts = match &place.who {
             Who::Trigger => {
                 let outs = outputs_of(site, flow, TRIGGER);
                 let pins = outs.iter().map(|o| out_pin(site, flow, TRIGGER, o, dark)).collect();
-                (format!("{} {}", tr("Trigger"), flow.id), neutral(dark), hat_text(flow), Vec::new(), pins, &[])
+                let name = services::with_service(site, &flow.id, hat_text(flow));
+                (format!("{} {}", tr("Trigger"), flow.id), neutral(dark), name, Vec::new(), pins, &[], trigger_stubs(site, flow))
             }
             Who::Node(id) => {
                 let Some(node) = flow.node(id) else { continue };
@@ -312,7 +359,7 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
                         Pin {
                             stop: Stop::In(id.clone(), slot.input.clone()),
                             label: slot.input.clone(),
-                            name: format!("{} {}, {}", slot.input, tr("input"), words),
+                            name: services::with_service(site, &flow.id, format!("{} {}, {}", slot.input, tr("input"), words)),
                             kind_words: kind.as_ref().map_or_else(|| tr("any value").to_owned(), kind_phrase),
                             glyph: kind.as_ref().map_or_else(|| neutral(dark), |k| field_glyph(k, dark)),
                             input: true,
@@ -322,14 +369,25 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
                     })
                     .collect();
                 let outs = outputs_of(site, flow, id).iter().map(|o| out_pin(site, flow, id, o, dark)).collect();
-                (format!("{} · {}", node_word(&node.kind), node.id), node_glyph(&node.kind, dark), described.name, ins, outs, node.kind.ports())
+                let name = services::with_service(site, &flow.id, described.name);
+                (
+                    format!("{} · {}", node_word(&node.kind), node.id),
+                    node_glyph(&node.kind, dark),
+                    name,
+                    ins,
+                    outs,
+                    node.kind.ports(),
+                    send_stub(site, flow, node),
+                )
             }
         };
-        let rows = inputs.len().max(outputs.len());
+        // Stubs have rows of their own, below the sockets.
+        let rows = inputs.len().max(outputs.len()) + specs.len();
         let is_node = matches!(place.who, Who::Node(_));
         let strip = if is_node { row } else { 0.0 };
         let exits_h = if ports.is_empty() { 0.0 } else { row };
         let height = band + strip + rows as f32 * row + exits_h + pad;
+        let (inputs_len, outputs_len) = (inputs.len(), outputs.len());
         let rect = Rect::from_min_size(Pos2::new(left, *top), vec2(WIDTH, height));
         *top += height + GAP_Y;
         let first = rect.top() + band + strip;
@@ -345,6 +403,16 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
             pin.centre = Pos2::new(rect.right(), y);
             pin.rect = Rect::from_min_max(Pos2::new(rect.center().x + 2.0, y - row / 2.0), Pos2::new(rect.right() + 8.0, y + row / 2.0));
             pins.push(pin);
+        }
+        let mut stubs = Vec::new();
+        for (i, spec) in specs.into_iter().enumerate() {
+            let y = first + ((inputs_len.max(outputs_len) + i) as f32 + 0.5) * row;
+            let (x, rect) = if spec.incoming {
+                (rect.left(), Rect::from_min_max(Pos2::new(rect.left() - STUB, y - row / 2.0), Pos2::new(rect.right(), y + row / 2.0)))
+            } else {
+                (rect.right(), Rect::from_min_max(Pos2::new(rect.left(), y - row / 2.0), Pos2::new(rect.right() + STUB, y + row / 2.0)))
+            };
+            stubs.push(Stub { stop: spec.stop, label: spec.label, name: spec.name, incoming: spec.incoming, centre: Pos2::new(x, y), rect });
         }
         let stop = Stop::of(&place.who);
         let mut exits = Vec::new();
@@ -373,7 +441,23 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
         let start_from = matches!(place.who, Who::Trigger).then(|| Pos2::new(rect.right(), rect.top() + band / 2.0));
         boxes.insert(
             place.who.clone(),
-            NodeBox { who: place.who.clone(), how: place.how, stop, rect, title, glyph, name, pins, exits, entry, start_from, band },
+            NodeBox {
+                who: place.who.clone(),
+                how: place.how,
+                stop,
+                rect,
+                title,
+                glyph,
+                name,
+                pins,
+                stubs,
+                exits,
+                tag: (tag_h > 0.0).then(|| flow_tag(site, flow)),
+                tag_h,
+                entry,
+                start_from,
+                band,
+            },
         );
     }
 
@@ -424,8 +508,44 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
     Geo { boxes: ordered, heading, bounds, data, control }
 }
 
+/// "Service orders": the small label above a box's title. `Flow` is the flow the box is in.
+fn flow_tag(site: &Site, flow: &Flow) -> String {
+    format!("{} {}", tr("Service"), services::flow_service(site, &flow.id).unwrap_or_default())
+}
+
+/// The message wire of a `Send` node: where its message goes, in words.
+fn send_stub(site: &Site, flow: &Flow, node: &Node) -> Vec<StubSpec> {
+    let NodeKind::Send { message } = &node.kind else { return Vec::new() };
+    let (label, goes) = match services::receiver(site, message) {
+        Some((taker, service)) => {
+            let place = services::place_words(service, &taker.id);
+            (format!("{} {place}", tr("to")), format!("{} {place}", tr("to")))
+        }
+        None => (tr("to nobody: no flow takes it").to_owned(), tr("nobody takes it").to_owned()),
+    };
+    let name = services::with_service(site, &flow.id, format!("{} {message}, {goes}", tr("Message wire")));
+    vec![StubSpec { stop: Stop::Message(node.id.clone()), label, name, incoming: false }]
+}
+
+/// The message wires entering a message-triggered flow's trigger: one for each flow that sends its message, in words.
+fn trigger_stubs(site: &Site, flow: &Flow) -> Vec<StubSpec> {
+    let Trigger::Message { name: message, .. } = &flow.trigger else { return Vec::new() };
+    let mut specs: Vec<StubSpec> = Vec::new();
+    for sending in services::sendings(&site.backend).into_iter().filter(|s| s.message == *message) {
+        if specs.iter().any(|s| matches!(&s.stop, Stop::Sender(f, _) if *f == sending.flow)) {
+            continue;
+        }
+        let place = services::place_words(services::flow_service(site, &sending.flow), &sending.flow);
+        let label = format!("{} {place}", tr("from"));
+        let name = services::with_service(site, &flow.id, format!("{} {message}, {label}", tr("Message wire")));
+        specs.push(StubSpec { stop: Stop::Sender(sending.flow, sending.node), label, name, incoming: true });
+    }
+    specs
+}
+
 /// An output socket of `node` (or of the trigger when `node` is [`TRIGGER`]).
 fn out_pin(site: &Site, flow: &Flow, node: &str, output: &str, dark: bool) -> Pin {
+    let flow_id = flow.id.as_str();
     let kind = output_kind(site, flow, node, output);
     let users = readers(flow, node, Some(output));
     let words = if users.is_empty() {
@@ -437,7 +557,7 @@ fn out_pin(site: &Site, flow: &Flow, node: &str, output: &str, dark: bool) -> Pi
     Pin {
         stop: Stop::Out(node.to_owned(), output.to_owned()),
         label: output.to_owned(),
-        name: format!("{} {}, {}", output, tr("output"), words),
+        name: services::with_service(site, flow_id, format!("{} {}, {}", output, tr("output"), words)),
         kind_words: kind.as_ref().map_or_else(|| tr("any value").to_owned(), kind_phrase),
         glyph: kind.as_ref().map_or_else(|| neutral(dark), |k| field_glyph(k, dark)),
         input: false,
@@ -572,6 +692,8 @@ fn step(flow: &Flow, at: &Stop, key: Key) -> Result<(Stop, Option<String>), Stri
 enum Act {
     Go(Stop),
     Pick(Stop),
+    /// Enter on a message wire's stub: pick the flow at its other end.
+    Follow(Stop),
     Wire(String, String),
     Exit(String, Port),
     Place(Stop),
@@ -605,6 +727,7 @@ fn keys(ui: &mut Ui, geo: &Geo, flow: &Flow, at: &Stop, acts: &mut Vec<Act>) {
             Stop::In(node, input) => Act::Wire(node.clone(), input.clone()),
             Stop::Exit(node, port) => Act::Exit(node.clone(), *port),
             Stop::Out(..) => Act::Say(geo.pin(&at).map(|p| p.name.clone()).unwrap_or_default()),
+            Stop::Message(_) | Stop::Sender(..) => Act::Follow(at.clone()),
             other => Act::Pick(other.clone()),
         });
     }
@@ -697,8 +820,23 @@ fn paint(ui: &Ui, view: &View, geo: &Geo, cursor: Option<&Stop>, focused: bool, 
         painter.rect_stroke(r, 4.0 * z, Stroke::new(1.0, weak), StrokeKind::Inside);
         {
             let inner = ui.painter().with_clip_rect(r.intersect(clip));
-            paint_glyph(&inner, Pos2::new(r.left() + 14.0 * z, band.center().y), 12.0 * z, &b.glyph);
-            put(&inner, &font, band.center().y, r.left() + 28.0 * z, &b.title, strong);
+            // The service is a small line of its own above the title, in words.
+            let title_y = band.bottom() - (b.band - b.tag_h) * z / 2.0;
+            if let Some(tag) = &b.tag {
+                let small = FontId::proportional(fh * 0.8 * z);
+                put(&inner, &small, band.top() + b.tag_h * z / 2.0 + 2.0 * z, r.left() + 28.0 * z, tag, weak);
+            }
+            paint_glyph(&inner, Pos2::new(r.left() + 14.0 * z, title_y), 12.0 * z, &b.glyph);
+            put(&inner, &font, title_y, r.left() + 28.0 * z, &b.title, strong);
+            // A message wire's stub is labelled inside the box, on its own row, with its dashed line leaving the edge.
+            for stub in &b.stubs {
+                let at = view.at(stub.centre);
+                if stub.incoming {
+                    put(&inner, &font, at.y, at.x + 12.0 * z, &stub.label, ink);
+                } else {
+                    put_right(&inner, &font, at.y, at.x - 12.0 * z, &stub.label, ink);
+                }
+            }
             if let Some(entry) = b.entry {
                 let at = view.at(entry);
                 put(&inner, &font, at.y, at.x + 12.0 * z, tr("in"), weak);
@@ -729,6 +867,12 @@ fn paint(ui: &Ui, view: &View, geo: &Geo, cursor: Option<&Stop>, focused: bool, 
         }
         for pin in &b.pins {
             paint_glyph(&painter, view.at(pin.centre), 11.0 * z, &pin.glyph);
+        }
+        for stub in &b.stubs {
+            let from = view.at(stub.centre);
+            let to = from + vec2(if stub.incoming { -STUB } else { STUB } * z, 0.0);
+            painter.extend(egui::Shape::dashed_line(&[from, to], Stroke::new(2.0 * z, weak), 5.0 * z, 3.0 * z));
+            paint_glyph(&painter, to, 8.0 * z, &neutral(visuals.dark_mode));
         }
     }
     if let Some(stop) = cursor
@@ -789,6 +933,10 @@ fn publish(ui: &mut Ui, view_id: Id, label: &str, view: &View, geo: &Geo, cursor
         one(ui, box_id, view_id, Role::Group, b.name.clone(), None, view.rect_at(b.rect), Some(&b.stop));
         for pin in &b.pins {
             one(ui, id_of(&pin.stop), box_id, Role::Button, pin.name.clone(), Some(pin.kind_words.clone()), view.rect_at(pin.rect), Some(&pin.stop));
+        }
+        for stub in &b.stubs {
+            let help = tr("A message wire. Enter picks the flow at its other end.").to_owned();
+            one(ui, id_of(&stub.stop), box_id, Role::Button, stub.name.clone(), Some(help), view.rect_at(stub.rect), Some(&stub.stop));
         }
         for exit in &b.exits {
             one(ui, id_of(&exit.stop), box_id, Role::Button, exit.name.clone(), None, view.rect_at(exit.rect), Some(&exit.stop));
@@ -1039,6 +1187,40 @@ impl App {
                 self.backend.reveal = true;
                 self.backend.nodes.cursor = Some(stop);
             }
+            Act::Follow(stop) => {
+                let site = self.doc.site();
+                let target = match &stop {
+                    Stop::Message(node) => {
+                        let message = site.backend.flow(flow_id).and_then(|f| f.node(node)).and_then(|n| match &n.kind {
+                            NodeKind::Send { message } => Some(message.clone()),
+                            _ => None,
+                        });
+                        match message.as_deref().and_then(|m| services::receiver(site, m)) {
+                            Some((taker, _)) => Some(Pick::Flow(taker.id.clone())),
+                            None => {
+                                self.status = tr("No flow takes this message yet. Add a flow in the list whose trigger is a message with this name.")
+                                    .to_owned();
+                                None
+                            }
+                        }
+                    }
+                    Stop::Sender(flow, node) => Some(Pick::Node(flow.clone(), node.clone())),
+                    _ => None,
+                };
+                if let Some(pick) = target {
+                    // The wire was followed in the node view, so the flow at its other end is shown there too.
+                    if let Pick::Flow(f) | Pick::Node(f, _) = &pick {
+                        self.backend.show_in_nodes(f);
+                    }
+                    self.status = match &pick {
+                        Pick::Node(f, n) => format!("{} {n} {} {f}", tr("Picked"), tr("of the flow")),
+                        Pick::Flow(f) => format!("{} {f}", tr("Picked the flow")),
+                        _ => String::new(),
+                    };
+                    self.backend.pick = Some(pick);
+                    self.backend.reveal = true;
+                }
+            }
             Act::Wire(node, input) => {
                 let sources = self.doc.site().backend.flow(flow_id).map(|f| wire_sources(f, &node)).unwrap_or_default();
                 self.open_wire(Asker::Nodes, flow_id, &node, &input, sources);
@@ -1053,8 +1235,11 @@ impl App {
                 let after = match &stop {
                     Stop::Trigger => None,
                     Stop::Out(node, _) if node == TRIGGER => None,
+                    Stop::Sender(..) => None,
                     Stop::Exit(node, port) => Some(After { node: node.clone(), port: *port }),
-                    Stop::Node(node) | Stop::In(node, _) | Stop::Out(node, _) => Some(After { node: node.clone(), port: port_of(self, node) }),
+                    Stop::Node(node) | Stop::In(node, _) | Stop::Out(node, _) | Stop::Message(node) => {
+                        Some(After { node: node.clone(), port: port_of(self, node) })
+                    }
                 };
                 self.open_place(Asker::Nodes, flow_id, after);
             }
