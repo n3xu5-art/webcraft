@@ -46,3 +46,8 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
 6. **Papercut: Properties doesn't scroll with the mouse wheel** over its lower half, where the form's layout settings are.
 7. **Question: a plain form "fails a security check".** The tipline form rates AS50 with "fails a security check (a plain
    element)". The rating should say which check, in words, so a designer knows what to change.
+8. **Blocks (web build): no accessibility tree.** Loaded on its own at `http://127.0.0.1:8772/`, the browser build shows the page
+   as one hidden text box (`read_page`: `generic`, `textbox`). Not one menu, panel, button or canvas element reaches a screen reader.
+   The desktop build publishes AccessKit, but the web build doesn't, so it fails the house accessibility rules outright. Fix: turn on
+   eframe's web AccessKit adapter, if this egui fork has one, or publish a parallel DOM tree. Until then, the web build should say
+   that it isn't yet usable with a screen reader.
