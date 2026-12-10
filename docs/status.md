@@ -33,7 +33,7 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   through it that haven't ended; counted with the rows). Counts only: no person, name or address, and nothing a provider sent.
 - `people` and `roles`, only when the site has sign-in providers: how many people have signed in, and for each role the site declares how
   many of them have it (0 when no one does; counted with the rows). Counts only: no id, name or `sub`.
-- `rate`: `limited`, the posts refused by the per-address limit.
+- `rate`: `limited`, the posts refused by the rate limit: per address, or per Tor circuit under `--onion`. Nothing in it says which.
 
 All counts are since the server started. The count of rows is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.

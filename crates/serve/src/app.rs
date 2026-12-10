@@ -8,10 +8,9 @@
 //! policy, `nosniff` and no referrer.
 //!
 //! Logs: one line when something goes wrong, naming the flow and node (ids from the site file) and what went wrong in a few
-//! words. No request value, no path of a request, no address.
+//! words. No request value, no path of a request, no address, no circuit id.
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -27,7 +26,7 @@ use webcraft_model::{Access, Field, Flow, Site, Trigger, forms_naming, request_f
 use crate::auth::{self, Auth, Gate};
 use crate::files::Files;
 use crate::flow::{Answer, Message, Run, Stop};
-use crate::rate::Limiter;
+use crate::rate::{Limiter, Peer};
 use crate::status::{STATUS_PATH, Status};
 use crate::store::Db;
 use crate::value::{MAX_PAIRS, Refusal, from_json, from_pairs};
@@ -105,6 +104,9 @@ pub struct AppState {
     pub status: Status,
     log: Log,
     csp: HeaderValue,
+    /// Whether the site holds itself to the onion profile: it is then served only with `--onion` (WC-25b), and its answers carry two
+    /// more headers.
+    onion: bool,
     /// Sign-in, when the site has providers (WC-24b).
     pub auth: Option<Auth>,
     /// Who may read each page, by its file name (`members.html`), for the pages that aren't for anyone.
@@ -167,7 +169,8 @@ impl AppState {
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
         let status = Status::new(&site, data);
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
-        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp, auth: None, page_access })
+        let onion = site.profile == webcraft_model::Profile::Onion;
+        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp, onion, auth: None, page_access })
     }
 
     /// The messages in the outbox now.
@@ -251,9 +254,14 @@ fn media_type(headers: &HeaderMap) -> String {
         .unwrap_or_default()
 }
 
-/// Adds the headers every answer carries.
-fn secure(mut r: Response, csp: &HeaderValue) -> Response {
+/// Adds the headers every answer carries. The onion profile adds `X-Frame-Options` and `Cross-Origin-Opener-Policy` and no others
+/// (`docs/design.md` §21.1); no answer has a `Server` header.
+fn secure(mut r: Response, csp: &HeaderValue, onion: bool) -> Response {
     let h = r.headers_mut();
+    if onion {
+        h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+        h.insert(header::HeaderName::from_static("cross-origin-opener-policy"), HeaderValue::from_static("same-origin"));
+    }
     h.insert(header::CONTENT_SECURITY_POLICY, csp.clone());
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
@@ -261,12 +269,12 @@ fn secure(mut r: Response, csp: &HeaderValue) -> Response {
 }
 
 /// The handler of every request.
-pub async fn handle(State(st): State<Arc<AppState>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request) -> Response {
+pub async fn handle(State(st): State<Arc<AppState>>, ConnectInfo(peer): ConnectInfo<Peer>, req: Request) -> Response {
     let r = dispatch(&st, peer, req).await;
-    secure(r, &st.csp)
+    secure(r, &st.csp, st.onion)
 }
 
-async fn dispatch(st: &Arc<AppState>, peer: SocketAddr, req: Request) -> Response {
+async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_owned();
     // The status is on its own listener only: here it is a path like any other the site doesn't have.
@@ -397,12 +405,12 @@ async fn read_request(flow: &Flow, fields: &[Field], req: Request) -> Result<std
     }
 }
 
-async fn flow_request(st: &Arc<AppState>, index: usize, peer: SocketAddr, req: Request) -> Response {
+async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request) -> Response {
     let (Some(flow), Some(fields)) = (st.site.backend.flows.get(index), st.fields.get(index)) else {
         return not_found();
     };
     let json = matches!(flow.trigger, Trigger::Request { .. });
-    if !matches!(*req.method(), Method::GET | Method::HEAD) && !st.limiter.allow(peer.ip(), Instant::now()) {
+    if !matches!(*req.method(), Method::GET | Method::HEAD) && !st.limiter.allow(peer, Instant::now()) {
         let mut r = error(json, StatusCode::TOO_MANY_REQUESTS, "Slow down", None, "Too many requests from here. Wait a moment and try again.");
         if let Ok(v) = HeaderValue::try_from(st.limiter.retry_after().as_secs().to_string()) {
             r.headers_mut().insert(header::RETRY_AFTER, v);

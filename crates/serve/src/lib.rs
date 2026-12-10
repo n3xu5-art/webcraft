@@ -11,6 +11,9 @@
 //! flood from one address, a flow that loops: each is refused or bounded, and none panics. **Logs** carry no request value and no
 //! address.
 //!
+//! With `--onion` (WC-25b, `docs/design.md` §21.1) it is a Tor onion service: loopback only, each connection begins with Tor's PROXY
+//! protocol line (`proxy`), requests are limited per circuit and no address is kept, and the pages carry the onion headers.
+//!
 //! Only this crate and the command line depend on the HTTP server and the database: the web build never sees them.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -22,6 +25,7 @@ mod files;
 mod flow;
 mod oidc;
 mod people;
+mod proxy;
 mod rate;
 mod status;
 mod store;
@@ -30,18 +34,22 @@ mod value;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
+use axum::extract::connect_info::Connected;
+use axum::serve::{IncomingStream, Listener};
 use tower::limit::ConcurrencyLimitLayer;
 use webcraft_model::Site;
 
 pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
+pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
 pub use status::STATUS_PATH;
 
 use app::{AppState, Outbox, handle};
 use files::Files;
+use rate::Peer;
 use store::Db;
 
 /// The most requests handled at one time; the rest wait.
@@ -143,6 +151,13 @@ pub struct Options {
     /// People to give every role of the site (`--owner <provider-id>:<sub>`): at start when they have signed in before, at their first
     /// sign-in when they haven't. Needs a provider of that id in the site.
     pub owners: Vec<Owner>,
+    /// Serve as a Tor onion service (`--onion`, WC-25b, `docs/design.md` §21.1): every connection must begin with Tor's PROXY protocol
+    /// line, requests are counted per circuit, and no address is kept. Needs a site with the onion profile, and a site with that profile
+    /// is served only with this. `listen` and `status` must be loopback, `status_public` and `public_url` are refused.
+    pub onion: bool,
+    /// For tests: how long an onion connection has for its PROXY line. [`HEADER_WAIT`] in the command line.
+    #[doc(hidden)]
+    pub onion_header_wait: Duration,
     /// For tests: `(from, to)` origins. A request to a provider at `from` is sent to `to`, and a provider's own addresses may then be
     /// `http://`. The model refuses an `http://` issuer, so a provider on a loopback port is reached through an `https://` name this
     /// way. Empty in the command line.
@@ -164,6 +179,8 @@ impl Options {
             public_url: None,
             env: process_env(),
             owners: Vec::new(),
+            onion: false,
+            onion_header_wait: HEADER_WAIT,
             provider_rewrite: Vec::new(),
         }
     }
@@ -176,6 +193,8 @@ pub struct Running {
     task: tokio::task::JoinHandle<()>,
     status: Option<StatusServer>,
     state: Arc<AppState>,
+    /// Drops the onion buckets that have filled up again (only under `--onion`).
+    sweeper: Option<tokio::task::JoinHandle<()>>,
 }
 
 /// The status listener, when there is one.
@@ -216,6 +235,9 @@ impl Running {
         if tokio::time::timeout(STOP_WAIT, &mut self.task).await.is_err() {
             self.task.abort();
         }
+        if let Some(sweeper) = self.sweeper.take() {
+            sweeper.abort();
+        }
         if let Some(db) = &self.state.db {
             db.close().await;
         }
@@ -226,6 +248,7 @@ impl Running {
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
+    check_onion_flags(&site, &options)?;
     if let Some(addr) = options.status
         && !addr.ip().is_loopback()
         && !options.status_public
@@ -266,6 +289,9 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     let listener =
         tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
     let addr = listener.local_addr().map_err(|e| ServeError::new(e.to_string()))?;
+    if options.onion && !addr.ip().is_loopback() {
+        return Err(ServeError::new(format!("--onion listens on this machine only: {addr} is not a loopback address")));
+    }
     // Sign-in: the public address, every provider's variables, then each provider's discovery document and keys. Anything wrong stops
     // the start, with a sentence.
     let auth = if signing_in {
@@ -295,17 +321,32 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let served_log = log.clone();
-    let task = tokio::spawn(async move {
-        let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-            .with_graceful_shutdown(async {
-                let _ = stopped.await;
-            })
-            .await;
-        if served.is_err() {
-            served_log("the server stopped on an error");
-        }
+    let sweeper = options.onion.then(|| {
+        let weak = Arc::downgrade(&state);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                match weak.upgrade() {
+                    Some(st) => st.limiter.sweep(Instant::now()),
+                    None => return,
+                }
+            }
+        })
     });
-    log(&format!("serving {} on http://{addr}", state.site.name));
+    let task = if options.onion {
+        let listener = proxy::OnionListener::new(listener, options.onion_header_wait, log.clone());
+        tokio::spawn(serve(listener, router, stopped, served_log))
+    } else {
+        tokio::spawn(serve(listener, router, stopped, served_log))
+    };
+    if options.onion {
+        log(&format!(
+            "serving {} on http://{addr} as an onion service: a connection must begin with Tor's PROXY line, and no address is kept",
+            state.site.name
+        ));
+    } else {
+        log(&format!("serving {} on http://{addr}", state.site.name));
+    }
     let status = match status_listener {
         Some(listener) => {
             let status_addr = listener.local_addr().map_err(|e| ServeError::new(e.to_string()))?;
@@ -331,7 +372,103 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         }
         None => None,
     };
-    Ok(Running { addr, stop: Some(stop), task, status, state })
+    Ok(Running { addr, stop: Some(stop), task, status, state, sweeper })
+}
+
+/// Serves `router` on `listener` until `stopped`, with each request's [`Peer`] as its connection info.
+async fn serve<L>(listener: L, router: Router, stopped: tokio::sync::oneshot::Receiver<()>, log: Log)
+where
+    L: Listener,
+    L::Addr: std::fmt::Debug,
+    Peer: for<'a> Connected<IncomingStream<'a, L>>,
+{
+    let served = axum::serve(listener, router.into_make_service_with_connect_info::<Peer>())
+        .with_graceful_shutdown(async {
+            let _ = stopped.await;
+        })
+        .await;
+    if served.is_err() {
+        log("the server stopped on an error");
+    }
+}
+
+/// The rules `--onion` goes with (`docs/design.md` §21.1): the flag and the site's profile always go together, and nothing that
+/// would show who is visiting, or send them elsewhere, is allowed beside it.
+fn check_onion_flags(site: &Site, options: &Options) -> Result<(), ServeError> {
+    let is_onion_site = site.profile == webcraft_model::Profile::Onion;
+    if options.onion && !is_onion_site {
+        return Err(ServeError::new(
+            "--onion needs a site with the onion profile: choose Onion in the site's settings (or set \"profile\": \"onion\") first",
+        ));
+    }
+    if !options.onion {
+        if is_onion_site {
+            return Err(ServeError::new(
+                "this site has the onion profile, so it is served only with --onion: without Tor's PROXY line it would have one rate limit for every visitor",
+            ));
+        }
+        return Ok(());
+    }
+    if !options.listen.ip().is_loopback() {
+        return Err(ServeError::new(format!(
+            "--onion listens on this machine only: {} is not a loopback address (use 127.0.0.1:8080, and let Tor connect to it)",
+            options.listen
+        )));
+    }
+    if options.status_public {
+        return Err(ServeError::new("--status-public can't be used with --onion: the status stays on this machine"));
+    }
+    if let Some(addr) = options.status
+        && !addr.ip().is_loopback()
+    {
+        return Err(ServeError::new(format!("--onion keeps the status on this machine only: {addr} is not a loopback address")));
+    }
+    if options.public_url.is_some() {
+        return Err(ServeError::new(
+            "--public-url can't be used with --onion: the site has no address but its onion one, and no sign-in on another origin",
+        ));
+    }
+    Ok(())
+}
+
+/// The lines to add to Tor's `torrc` for a hidden service in `dir` that connects to `listen` (`serve --onion --print-torrc <dir>`),
+/// each with a comment above it saying what it does. `dir` is where Tor keeps the service's keys: an absolute path, which Tor makes
+/// and only its own user may read. Nothing is written or started.
+pub fn torrc(dir: &Path, listen: SocketAddr) -> Result<String, ServeError> {
+    if !listen.ip().is_loopback() {
+        return Err(ServeError::new(format!("--onion listens on this machine only: {listen} is not a loopback address")));
+    }
+    let Some(text) = dir.to_str() else {
+        return Err(ServeError::new("the Tor service folder must be text"));
+    };
+    if !dir.is_absolute() {
+        return Err(ServeError::new(
+            "--print-torrc takes an absolute folder, like /var/lib/tor/webcraft-site: Tor reads it from its own working folder",
+        ));
+    }
+    if text.chars().any(char::is_control) {
+        return Err(ServeError::new("the Tor service folder can't hold a control character or a line break"));
+    }
+    // A path with a space, a `#` (which starts a comment), a quote or a backslash is written as a quoted string, as Tor reads one.
+    let dir = if text.chars().any(|c| c.is_whitespace() || matches!(c, '#' | '"' | '\\')) {
+        format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        text.to_owned()
+    };
+    Ok(format!(
+        "# Where Tor keeps this service's keys and its .onion name. Tor makes the folder; only Tor's user should be able to read it.\n\
+         HiddenServiceDir {dir}\n\
+         # Sends visitors' port 80 to the WebCraft server. Run it with `webcraft-cli serve --onion --listen {listen}`.\n\
+         HiddenServicePort 80 {listen}\n\
+         # Tor writes a PROXY protocol version 1 line at the start of each connection, with the visitor's circuit id in its address.\n\
+         # `serve --onion` limits each circuit on its own, keeps no address, and closes a connection without the line.\n\
+         HiddenServiceExportCircuitID haproxy\n\
+         # Makes visitors' Tor do a little proof of work when the service is under load, so a flood waits in line instead of in the\n\
+         # server. Needs Tor 0.4.8 or later; an older Tor refuses to start with this line.\n\
+         HiddenServicePoWDefensesEnabled 1\n\
+         # The most streams (requests, in effect) one circuit may have open at once.\n\
+         HiddenServiceMaxStreams 64\n"
+    ))
 }
 
 /// Serves `site` until Ctrl+C (or SIGTERM), on a runtime of its own, then stops cleanly. For the command line.

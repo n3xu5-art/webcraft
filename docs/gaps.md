@@ -5102,7 +5102,7 @@ one new command, `SetProfile`, as data, designer-only under a handover, open to 
 
 **Done when:** `just check` passes.
 
-### WC-25b: `webcraft-cli serve --onion` · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+### WC-25b: `webcraft-cli serve --onion` · Sonnet (every line outside tests reviewed by the strongest model) · **done** (brief C, 2026-12-10; review by the strongest model waits)
 
 `docs/design.md` §21.1 (`serve --onion`); builds on WC-25a (`Site.profile`) and WC-13c, WC-22d and WC-24b (`crates/serve`).
 **1. The flag.** `--onion` is refused unless the site's profile is `onion`, and an `onion` site is refused without `--onion`, so the

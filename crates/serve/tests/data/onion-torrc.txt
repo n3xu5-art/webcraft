@@ -1,0 +1,12 @@
+# Where Tor keeps this service's keys and its .onion name. Tor makes the folder; only Tor's user should be able to read it.
+HiddenServiceDir /var/lib/tor/webcraft-site
+# Sends visitors' port 80 to the WebCraft server. Run it with `webcraft-cli serve --onion --listen 127.0.0.1:8080`.
+HiddenServicePort 80 127.0.0.1:8080
+# Tor writes a PROXY protocol version 1 line at the start of each connection, with the visitor's circuit id in its address.
+# `serve --onion` limits each circuit on its own, keeps no address, and closes a connection without the line.
+HiddenServiceExportCircuitID haproxy
+# Makes visitors' Tor do a little proof of work when the service is under load, so a flood waits in line instead of in the
+# server. Needs Tor 0.4.8 or later; an older Tor refuses to start with this line.
+HiddenServicePoWDefensesEnabled 1
+# The most streams (requests, in effect) one circuit may have open at once.
+HiddenServiceMaxStreams 64
