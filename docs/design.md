@@ -1800,7 +1800,7 @@ so "this works over Tor with no JavaScript" is something the tool proves, not a 
 
 - **WC-25a, the profile and its output rules:** `Site.profile`, the rules above as checks and Problems, export's refusal, and the
   light/dark switch without script under the profile. The Site settings dialog gets a choice of profile, with its rules in words.
-- **WC-25b, `serve --onion`:** loopback only, the PROXY protocol v2 circuit id, the token bucket per circuit, no address kept, the onion
+- **WC-25b, `serve --onion`:** loopback only, the circuit id from Tor's PROXY protocol line, the token bucket per circuit, no address kept, the onion
   CSP and headers, and `--print-torrc`.
 - **WC-25c, canary and mirrors:** serving them, their ages in status, and the warning.
 - **WC-25d, local accounts:** designed separately (a name and a password hashed with Argon2id, no email, recovery by a phrase the
