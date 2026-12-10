@@ -104,6 +104,7 @@ pub fn slice_site() -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: "Slice".into(),
         lang: "en".into(),

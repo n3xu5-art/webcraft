@@ -34,6 +34,9 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `people` and `roles`, only when the site has sign-in providers: how many people have signed in, and for each role the site declares how
   many of them have it (0 when no one does; counted with the rows). Counts only: no id, name or `sub`.
 - `rate`: `limited`, the posts refused by the rate limit: per address, or per Tor circuit under `--onion`. Nothing in it says which.
+- `canary` (WC-25c): the operator's signed canary and mirrors list, described below. `operator_key` is the fingerprint of
+  `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
+  age_days, stale, reason }`.
 
 All counts are since the server started. The count of rows is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
@@ -45,6 +48,32 @@ the site file, not from visitors. The log lines about status say the same: the a
 
 Every answer has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and no CORS headers, so a web page on another origin
 can't read it.
+
+## The signed canary and mirrors list
+
+An operator can publish a canary (a short statement, dated and signed, that nothing has happened that they could not say) and a list of
+mirrors. WebCraft never holds the key and never writes or signs these files: the operator writes `canary.txt` and `mirrors.txt`,
+clearsigns each with their own OpenPGP key (`gpg --clearsign canary.txt`), and puts three files in the data folder, `--data`:
+
+- `canary.txt.asc` and `mirrors.txt.asc`: the cleartext-signed files (RFC 9580 §7);
+- `operator.pub.asc`: the operator's public key (one key; `gpg --armor --export <fingerprint>`).
+
+All three are optional. They are read at start and again when a file's modification time or size changes, looked at no more than once a
+minute. `serve` serves them on any site, onion or not, at `/canary.txt` and `/mirrors.txt`, byte for byte as written, as
+`text/plain; charset=utf-8` with `Cache-Control: no-store`; a missing file is a 404 like any path the site doesn't have. A file over
+64 KiB, or one that is a link, isn't served. A page, form or request path of the site can't be `canary.txt` or `mirrors.txt`.
+
+Verifying is done by craft-libs' OpenPGP crate and nothing else. A file is `verified` only when its signature checks against
+`operator.pub.asc`, covers all of the text (nothing outside the signed block but white space), and the key was valid when it was
+signed. `signed` is then the signature's creation time, and `age_days` the whole days since. **A file that doesn't verify is still
+served exactly as written**, so a reader can check it themselves; status says `"verified": false` and `reason` says why in a few words
+(for example "signed by another key than the operator's", "the text was changed after it was signed", "no operator.pub.asc to check it
+against"). It never says what the file holds.
+
+`stale` is true when the file was signed more than `canaryDays` ago (the site's setting, 14 unless set, 1 to 365; the editor's Site
+settings has it as "Canary is stale after (days)"). A file that isn't verified has no known age and is not called stale: read its
+`verified`. While a verified canary is stale `serve` logs "the canary is N days old", once a day. The key's fingerprint is logged at
+start and whenever the key file changes. No log line has the text of a file.
 
 ## Not yet
 

@@ -66,6 +66,7 @@ fn cafe() -> Site {
         handover_note: Some("The opening hours change with the seasons.\nCall me for anything else.".into()),
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: Some(HostRef::Cloudflare {
             id: "cafe-1".into(),
             account: "0123456789abcdef0123456789abcdef".into(),

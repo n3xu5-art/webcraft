@@ -1167,6 +1167,7 @@ mod tests {
             handover_note: None,
             backend: Default::default(),
             profile: Default::default(),
+            canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
             host: None,
             name: String::new(),
             lang: "en".into(),

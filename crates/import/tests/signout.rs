@@ -16,6 +16,7 @@ fn site() -> Site {
         designer: None,
         handover_note: None,
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         backend: Backend {
             auth: vec![Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in with n3xu5".into() }],
             ..Default::default()

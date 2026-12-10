@@ -28,6 +28,7 @@ fn site(profile: Profile) -> Site {
         handover_note: None,
         backend: Default::default(),
         profile,
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
     }
 }

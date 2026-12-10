@@ -184,6 +184,7 @@ impl Status {
                 "outbox": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
             },
             "rate": { "limited": st.limiter.limited() },
+            "canary": st.canary.status().await,
         });
         // Sign-in, when the site has providers: counts per provider, by the provider's id from the site file.
         if let (Some(auth), Some(object)) = (&st.auth, body.as_object_mut()) {

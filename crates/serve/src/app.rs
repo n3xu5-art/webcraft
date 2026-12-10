@@ -24,6 +24,7 @@ use chrono::Utc;
 use webcraft_model::{Access, Field, Flow, Site, Trigger, forms_naming, request_fields};
 
 use crate::auth::{self, Auth, Gate};
+use crate::canary::{Canary, Which};
 use crate::files::Files;
 use crate::flow::{Answer, Message, Run, Stop};
 use crate::rate::{Limiter, Peer};
@@ -111,10 +112,22 @@ pub struct AppState {
     pub auth: Option<Auth>,
     /// Who may read each page, by its file name (`members.html`), for the pages that aren't for anyone.
     page_access: HashMap<String, Access>,
+    /// The operator's signed canary and mirrors list (WC-25c).
+    pub canary: Arc<Canary>,
 }
 
 impl AppState {
-    pub fn new(site: Site, files: Files, db: Option<Db>, limiter: Limiter, outbox: Outbox, data: PathBuf, log: Log) -> Result<Self, ServeError> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        site: Site,
+        files: Files,
+        db: Option<Db>,
+        limiter: Limiter,
+        outbox: Outbox,
+        data: PathBuf,
+        log: Log,
+        canary: Arc<Canary>,
+    ) -> Result<Self, ServeError> {
         let mut fields = Vec::new();
         let mut routes: HashMap<String, Vec<Route>> = HashMap::new();
         let mut add = |path: &str, method: Method, flow: usize| -> Result<(), ServeError> {
@@ -170,7 +183,7 @@ impl AppState {
         let status = Status::new(&site, data);
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
         let onion = site.profile == webcraft_model::Profile::Onion;
-        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp, onion, auth: None, page_access })
+        Ok(Self { site, files, db, fields, routes, limiter, outbox, status, log, csp, onion, auth: None, page_access, canary })
     }
 
     /// The messages in the outbox now.
@@ -281,6 +294,11 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     if path == STATUS_PATH {
         return not_found();
     }
+    // The operator's signed canary and mirrors list, on any site, onion or not: the file as written, or a 404 like any path the site
+    // doesn't have.
+    if let Some(which) = Which::of_path(&path) {
+        return signed_file(st, which, &method).await;
+    }
     // Sign-in's own paths (`/_webcraft/auth/…`); a site without providers has none of them.
     if path.starts_with(auth::PREFIX) {
         return match &st.auth {
@@ -312,6 +330,26 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     } else {
         not_found()
     }
+}
+
+/// One of the operator's signed files, byte for byte as written: plain text, never kept by anyone in between.
+async fn signed_file(st: &AppState, which: Which, method: &Method) -> Response {
+    let Some(bytes) = st.canary.get(which).await else { return not_found() };
+    if *method != Method::GET && *method != Method::HEAD {
+        let mut r = error(false, StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", None, "This page can only be read.");
+        r.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+        return r;
+    }
+    let len = bytes.len();
+    let body = if *method == Method::HEAD { Body::empty() } else { Body::from(bytes) };
+    let mut r = respond(StatusCode::OK, "text/plain; charset=utf-8", body);
+    if *method == Method::HEAD
+        && let Ok(len) = HeaderValue::try_from(len.to_string())
+    {
+        r.headers_mut().insert(header::CONTENT_LENGTH, len);
+    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
 }
 
 fn not_found() -> Response {

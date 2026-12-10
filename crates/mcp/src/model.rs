@@ -509,6 +509,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "host": def("host"),
                     "backend": def("backend"),
                     "profile": def("profile"),
+                    "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",

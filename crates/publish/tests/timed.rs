@@ -156,6 +156,7 @@ fn site(host: Option<HostRef>) -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host,
     }
 }

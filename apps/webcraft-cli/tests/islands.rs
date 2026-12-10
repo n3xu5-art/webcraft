@@ -33,6 +33,7 @@ fn site_with_islands() -> Site {
         handover_note: None,
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         host: None,
         name: "Islands".into(),
         lang: "en".into(),

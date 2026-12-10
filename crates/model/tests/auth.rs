@@ -37,6 +37,7 @@ fn base(backend: Backend, pages: Vec<Page>) -> Site {
         designer: None,
         handover_note: None,
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         backend,
         host: None,
         name: "Members".into(),
@@ -420,4 +421,34 @@ fn a_value_of_a_person_kind_is_refused_as_a_literal_in_a_flow() {
         NodeKind::Value { source: webcraft_model::ValueSource::Literal { kind: FieldKind::Person, value: Literal::Text("x".into()) } },
     ));
     assert!(refused(&site).contains("person"), "{}", refused(&site));
+}
+
+// ---- the operator's signed files (WC-25c) ----------------------------------------------------------------------------------
+
+#[test]
+fn canary_and_mirrors_are_reserved_as_slugs_actions_and_paths() {
+    for slug in ["canary.txt", "mirrors.txt", "/canary.txt"] {
+        let mut site = with(vec![]);
+        site.pages.push(page(slug, Access::Anyone));
+        let why = backend_ok(&site).expect_err("refused").why;
+        assert!(why.contains("WebCraft's own") && why.contains("canary.txt and mirrors.txt"), "{slug}: {why}");
+    }
+    for path in ["/canary.txt", "/mirrors.txt", "canary.txt"] {
+        let flow = Flow { trigger: Trigger::Request { method: Method::Get, path: path.into(), fields: vec![] }, ..request("r", Access::Anyone) };
+        assert!(refused(&with(vec![flow])).contains("WebCraft's own"), "{path}");
+        let form = Element::new(Tag::Form { action: path.into(), flow: None }, "Form");
+        let mut site = with(vec![]);
+        site.pages[0].body = vec![Element::new(Tag::Main, "Content").with_children(vec![form])];
+        assert!(refused(&site).contains("WebCraft's own"), "{path}");
+    }
+    // Names that only look like them stay free.
+    for fine in ["/canary", "/canary-txt", "/mirrors.txt.html", "/canary.txt/x", "/old/canary.txt", "/canary.text"] {
+        let flow = Flow { trigger: Trigger::Request { method: Method::Get, path: fine.into(), fields: vec![] }, ..request("r", Access::Anyone) };
+        assert_eq!(backend_ok(&with(vec![flow])), Ok(()), "{fine}");
+    }
+    for fine in ["canary", "mirrors", "canary-txt"] {
+        let mut site = with(vec![]);
+        site.pages.push(page(fine, Access::Anyone));
+        assert_eq!(backend_ok(&site), Ok(()), "{fine}");
+    }
 }

@@ -5142,7 +5142,7 @@ needs (0.4.8).
 
 **Done when:** `just check` passes.
 
-### WC-25c: a signed canary and mirrors list · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+### WC-25c: a signed canary and mirrors list · Sonnet (every line outside tests reviewed by the strongest model) · **done** (brief C, 2026-12-10; review by the strongest model waits)
 
 `docs/design.md` §21.1 (canary and mirrors); builds on WC-25b. This slice serves the files and reports their age and whether they verify.
 WebCraft never holds a secret key.
@@ -5182,6 +5182,25 @@ the onion profile and also without it.
 - the model's `canary_days` check;
 - the edit command;
 - a UI kittest for the field.
+
+**Built (choices the brief left):**
+- `crates/serve/src/canary.rs` holds the files, the key and the verdicts; `Options::clock` (hidden, for tests) is the one clock, and it paces
+  the once-a-minute look as well as dating the age. Requests and status look again when a minute has passed; a task also looks once a minute
+  so a stale canary is logged though no one asks. A file is read again when its modification time or size changes; a new key judges both
+  files again.
+- Verification is `craft_openpgp::verify` on the file with a one-line plain-text header in front (the crate checks messages), the operator's
+  one key as its whole key ring, and no hand-written check. A file is `verified` only when the crate says valid and the block is all the text
+  (`coverage.whole`); the reader's "marked Verified for this address" step has no meaning for the operator's own key, so it is passed as true.
+  `operator.pub.asc` must hold exactly one key; none, junk or two gives a null `operator_key` and files that are not verified.
+- A file over 64 KiB or that is a link is not served (a 404) and one log line says so. `operator_key` and a file's `reason` are in the schema
+  (`reason` is a few words, or null); `stale` is false for a file that isn't verified, since its age isn't known, and is "signed more than
+  `canaryDays` ago" to the second. A canary dated in the future has age 0.
+- `Site.canary_days` is a `u16` in the model (`crates/model/src/canary.rs`, checked by `file` and by every command); `SetCanaryDays` is
+  open to agents and the designer's alone while handed over, like `SetProfile`. `canary.txt` and `mirrors.txt`, with or without a slash, are
+  refused as a page slug, a form action and a request path, not only as slugs.
+- The tests make keys and signatures with rPGP itself (`pgp` and `rand` 0.8 as dev-dependencies of `serve`, at the versions craft-openpgp
+  pins and already in the tree), since craft-openpgp re-exports nothing to sign with. The signature's date is the real time, so the clock seam
+  moves the server's clock instead.
 
 **Done when:** `just check` passes.
 

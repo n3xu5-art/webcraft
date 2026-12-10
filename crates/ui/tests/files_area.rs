@@ -22,6 +22,7 @@ fn site(host: Option<HostRef>) -> Site {
     Site {
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         fonts: Vec::new(),
         handover: false,
         designer: None,

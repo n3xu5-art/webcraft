@@ -15,6 +15,7 @@ fn site(body: Vec<Element>) -> Site {
     Site {
         backend: Default::default(),
         profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],

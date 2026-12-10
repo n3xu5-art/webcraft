@@ -137,13 +137,18 @@ fn is_type(value: &Value, name: &str) -> bool {
     match name {
         "object" => value.is_object(),
         "string" => value.is_string(),
+        "boolean" => value.is_boolean(),
         "integer" => value.is_u64() || value.is_i64(),
         "null" => value.is_null(),
         _ => false,
     }
 }
 
-fn validate(value: &Value, schema: &Value, at: &str, errors: &mut Vec<String>) {
+fn validate(value: &Value, schema: &Value, root: &Value, at: &str, errors: &mut Vec<String>) {
+    // A reference into the schema's own `$defs` (`#/$defs/name`).
+    if let Some(target) = schema.get("$ref").and_then(Value::as_str).and_then(|r| r.strip_prefix('#')).and_then(|path| root.pointer(path)) {
+        return validate(value, target, root, at, errors);
+    }
     if let Some(c) = schema.get("const")
         && c != value
     {
@@ -181,9 +186,9 @@ fn validate(value: &Value, schema: &Value, at: &str, errors: &mut Vec<String>) {
         for (key, v) in object {
             let child = format!("{at}/{key}");
             match (properties.and_then(|p| p.get(key)), schema.get("additionalProperties")) {
-                (Some(s), _) => validate(v, s, &child, errors),
+                (Some(s), _) => validate(v, s, root, &child, errors),
                 (None, Some(Value::Bool(false))) => errors.push(format!("{child}: not allowed")),
-                (None, Some(s @ Value::Object(_))) => validate(v, s, &child, errors),
+                (None, Some(s @ Value::Object(_))) => validate(v, s, root, &child, errors),
                 (None, _) => {}
             }
         }
@@ -194,7 +199,7 @@ fn matches_schema(value: &Value) -> Vec<String> {
     let schema: Value = serde_json::from_str(SCHEMA).expect("the schema is JSON");
     assert_eq!(schema["$schema"], "https://json-schema.org/draft/2020-12/schema");
     let mut errors = Vec::new();
-    validate(value, &schema, "", &mut errors);
+    validate(value, &schema, &schema, "", &mut errors);
     errors
 }
 
@@ -254,6 +259,9 @@ async fn the_answer_matches_its_schema_and_carries_the_right_headers() {
     assert_eq!(body["flows"]["contact"], json!({"runs": 0, "failures": 0, "refused": 0, "last_failure": null}));
     assert_eq!(body["storage"]["rows"]["messages"], 0);
     assert_eq!(body["storage"]["outbox"], json!({"waiting": 0, "limit": 10000}));
+    // No canary files: nothing is present, and there is no key (WC-25c).
+    let nothing = json!({"present": false, "verified": false, "signed": null, "age_days": null, "stale": false, "reason": null});
+    assert_eq!(body["canary"], json!({"operator_key": null, "canary": nothing, "mirrors": nothing}));
     // The checker itself can fail: a body that breaks the schema is found.
     let mut broken = body.clone();
     broken["storage"]["outbox"]["waiting"] = json!("many");
