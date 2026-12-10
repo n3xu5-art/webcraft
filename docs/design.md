@@ -1781,8 +1781,8 @@ so "this works over Tor with no JavaScript" is something the tool proves, not a 
 - **`serve --onion`.** It listens on loopback only and refuses any other address. Tor's onion service is the only way in.
   - It keeps no address anywhere: in memory as well as in logs. Behind Tor every request comes from the local Tor process, so the
     per-address limit would be one bucket for everyone.
-  - **Rate limiting is per circuit.** The operator's `torrc` sets `HiddenServiceExportCircuitID haproxy`, Tor sends the PROXY protocol
-    v2 header, and `serve` keys its token bucket on the circuit id. A connection without the header is refused, so a misconfigured
+  - **Rate limiting is per circuit.** The operator's `torrc` sets `HiddenServiceExportCircuitID haproxy`, Tor sends a PROXY protocol
+    version 1 line whose source address carries the circuit id, and `serve` keys its token bucket on that id. A connection without the header is refused, so a misconfigured
     Tor fails closed.
   - **Under load, Tor's own proof-of-work** (`HiddenServicePoWDefensesEnabled 1`, Tor 0.4.8 and later) is the queue. It runs in the
     client's Tor and needs no script in the page. WebCraft writes no proof-of-work of its own (one way per job).

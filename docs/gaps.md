@@ -5108,16 +5108,17 @@ one new command, `SetProfile`, as data, designer-only under a handover, open to 
 **1. The flag.** `--onion` is refused unless the site's profile is `onion`, and an `onion` site is refused without `--onion`, so the
 two always go together. Under it, `--listen` must be loopback, `--status` must be loopback (`--status-public` is refused), and
 `--public-url` is refused. The site has no sign-in yet: WC-25a's `noClearnetSignIn` already refuses any provider.
-**2. The PROXY protocol v2 header.** Each connection must start with it, or it is closed with nothing sent. Parse it by hand in
-`crates/serve/src/proxy.rs`, with no new dependency:
-- the 12-byte signature, version 2, command PROXY (LOCAL is refused), and any address family;
-- the TLVs, keeping only Tor's circuit id;
-- a length over 512 bytes, a short read within 5 s, or a missing circuit id is refused.
+**2. The PROXY protocol header.** Tor writes PROXY protocol **version 1**, one text line, with
+`HiddenServiceExportCircuitID haproxy` (Tor's spec, `spec.torproject.org/haproxy-proxy.html`). For example:
+`PROXY TCP6 fc00:dead:beef:4dad::0:2a ::1 65535 80\r\n`. Each connection must start with it, or it is closed with nothing sent.
+Parse it by hand in `crates/serve/src/proxy.rs`, with no new dependency:
+- exactly `PROXY TCP6 `, a source address that parses as IPv6 and lies in `fc00:dead:beef:4dad::/64`, a destination address, two
+  ports, then `\r\n`;
+- at most 107 bytes (the v1 maximum), with a 5 s limit on reading it;
+- anything else is refused: v2's binary signature, `TCP4`, `UNKNOWN`, a source outside that prefix, or a missing CRLF.
 
-Tor writes the circuit id as an IPv6 source address (`fc00:dead:beef:4dad::<global circuit id>`) with
-`HiddenServiceExportCircuitID haproxy`. Read the id from the source address's last 32 bits, and say so in a comment linking Tor's
-`torrc` manual. Serving the site after the header is axum as now, through a listener that strips the header first (a `tower` or
-`hyper-util` serve loop with the crates already in the lockfile).
+The circuit id is the source address's last 32 bits. Link Tor's spec in a comment. After the line, serving is axum as now, through a
+listener that reads the line first (a serve loop with `hyper-util` and `tower`, which are already in the lockfile).
 **3. Rate limiting per circuit.** The token bucket's key is the circuit id, kept only in the in-memory bucket map and only while the
 bucket isn't full, so an idle circuit's key drops at once. No address is kept anywhere. Status's `rate.limited` count is unchanged.
 **4. Headers.** No `Server` header. The onion CSP header (WC-25a) stays. Add `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`
@@ -5130,8 +5131,8 @@ needs (0.4.8).
 **Not:** the canary and mirrors (WC-25c), local accounts (WC-25d).
 **Tests** (`crates/serve/tests/onion.rs`, real listeners; a test writes the PROXY header itself):
 - a good header passes and serves a page with the headers above;
-- no header, a v1 text header, a LOCAL command, a bad signature, an oversized length and a slow header (over 5 s, with a short test
-  timeout seam) are each closed with nothing sent;
+- no header, a v2 binary header, `TCP4`, `UNKNOWN`, a source outside Tor's prefix, a line over 107 bytes, a missing CRLF and a slow
+  header (over 5 s, with a short test timeout seam) are each closed with nothing sent;
 - two circuits have separate buckets, and one circuit's flood doesn't limit another;
 - the flag rules each refused with a sentence;
 - the `--print-torrc` output (golden);
