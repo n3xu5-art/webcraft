@@ -213,12 +213,10 @@ proptest! {
     }
 }
 
-/// The agents guide's tool table, in its order: the first column's names in code.
-fn readme_tools() -> Vec<String> {
+/// The agents guide's tool table (`docs/guide/agents.md`), in its order: the first column's names in code.
+fn guide_tools() -> Vec<String> {
     let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide/agents.md")).expect("reads the agents guide");
-    let section = text.split("The tools (").nth(1).expect("the guide has the tools section");
-    section
-        .lines()
+    text.lines()
         .skip_while(|l| !l.starts_with("| Tool"))
         .skip(2)
         .take_while(|l| l.starts_with('|'))
@@ -227,8 +225,8 @@ fn readme_tools() -> Vec<String> {
 }
 
 #[test]
-fn the_tool_list_is_what_the_readme_says() {
-    assert_eq!(readme_tools(), TOOL_NAMES);
+fn the_tool_list_is_what_the_agents_guide_says() {
+    assert_eq!(guide_tools(), TOOL_NAMES);
 }
 
 // ---- The server -------------------------------------------------------------------------------------
