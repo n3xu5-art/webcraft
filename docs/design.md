@@ -2171,7 +2171,8 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
     else. With one key, losing it loses every tip.
   - **Nothing in the file is left out quietly.** Both libraries skip a key they don't know, such as GnuPG's Ed448 ones, without a word, and a spare
       that isn't there is worse than none. So the armour is read strictly, keys and subkeys are counted from the raw packets, and a file with one that can't be used, or with
-    anything but whole public key blocks and blank lines, is refused. (Found in the review of WC-35a.)
+    anything but whole public key blocks and blank lines, is refused, and so is a key with a part meant for encrypting that rPGP can't use: it would be passed over for an older
+    part, where GnuPG would use it. (Found in the review of WC-35a.)
   - **A file with a secret key in it stops the start,** with a sentence saying to remove it and make a new key, because that one has been on the
     server.
   - A key whose primary key is expired or revoked can't be used at all, however good its subkeys look. Otherwise the newest encryption subkey
@@ -2210,6 +2211,7 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   - every form: its controls, its words, where it sends and which versions show it, and no other form is added;
   - code: no HTML island and no page code is added or changed, since either can hold a form or send one elsewhere;
   - every flow that seals, or takes a message that holds something sealed, whole;
+  - every collection those flows store into or read, since one more required field would make every tip fail while the visitor is thanked;
   - every field that takes only what is sealed.
 
   How a form looks, the words around it, pages, colours and every other flow are still an agent's to change. It is judged over everything an agent asks

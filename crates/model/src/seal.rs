@@ -192,6 +192,8 @@ pub fn sealing_ok(site: &Site) -> Result<(), BackendError> {
 /// - **every form:** its controls, its words, where it sends and which versions show it. One more form, or one fewer, is a change;
 /// - **code:** an HTML island or a page's code can hold a form or send one elsewhere, so none is added or changed. One may be taken away;
 /// - **every flow that seals,** or takes a message that holds something sealed: its trigger, who may ask, its first node, its nodes and wires;
+/// - **every collection those flows store into or read:** one more required field, for one, would make every tip fail, while the visitor is
+///   thanked;
 /// - **every field that takes only what is sealed.**
 ///
 /// How a form looks, the words around it, pages, colours and every other flow are still anyone's. The list says what is kept, not what is harmful,
@@ -205,6 +207,13 @@ pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
     for flow in &was.flows {
         if after.backend.flow(&flow.id) != Some(*flow) {
             return Some(format!("the flow {:?}, which seals or carries what visitors send, would change", flow.id));
+        }
+        for node in &flow.nodes {
+            if let NodeKind::Store { collection } | NodeKind::Get { collection } | NodeKind::List { collection, .. } = &node.kind
+                && before.backend.collection(collection) != after.backend.collection(collection)
+            {
+                return Some(format!("the collection {collection:?}, which keeps what visitors send, would change"));
+            }
         }
     }
     if let Some((what, field)) = was.fields.difference(&is.fields).next() {

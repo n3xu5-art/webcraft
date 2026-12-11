@@ -89,7 +89,8 @@ fn each_key_stands_as_it_should() {
     assert_eq!(standing(key!("signonly"), NOW), Err(Unusable::NoEncryptionKey));
     assert_eq!(standing(key!("expiredsub"), NOW), Err(Unusable::NoEncryptionKey));
     assert_eq!(standing(key!("revokedsub"), NOW), Err(Unusable::NoEncryptionKey));
-    assert_eq!(standing(key!("weaksub"), NOW), Err(Unusable::NoEncryptionKey), "RSA 1024");
+    // Its part for encrypting is RSA 1024, which is never used: the key is one to mend, and the file is refused.
+    assert_eq!(Recipients::parse(key!("weaksub")).map(|_| ()), Err(KeysFault::Unreadable));
     // A primary key that is gone takes the subkey with it, though the subkey's own signatures say nothing is wrong.
     assert_eq!(standing(key!("expiredprimary"), NOW), Err(Unusable::Expired));
     assert_eq!(standing(key!("revokedprimary"), NOW), Err(Unusable::Revoked));
@@ -114,7 +115,7 @@ fn a_key_that_cant_be_used_is_left_out_and_with_none_left_nothing_is_made() {
         }
     };
     assert_eq!(recipients(&keys.seal("x", NOW).unwrap()), 1);
-    for gone in [&key!("expiredsub")[..], key!("revokedsub"), key!("revokedprimary"), key!("expiredprimary"), key!("signonly"), key!("weaksub")] {
+    for gone in [&key!("expiredsub")[..], key!("revokedsub"), key!("revokedprimary"), key!("expiredprimary"), key!("signonly")] {
         assert_eq!(Recipients::parse(gone).unwrap().seal("x", NOW), Err(SealFault::NoUsableKey));
     }
 }
@@ -205,13 +206,13 @@ fn a_key_or_a_part_of_one_that_cant_be_read_is_never_left_out_without_a_word() {
     assert_eq!(parse(key!("ed448")), KeysFault::Unreadable);
     // A key whose newer encryption subkey can't be read would be sealed to the old one, with nothing said.
     assert_eq!(parse(key!("newersub")), KeysFault::Unreadable);
-    // Known, and of a kind that can't be encrypted to, which only doing it says: never chosen, whenever that would have been. Below, its other
-    // subkey ends on 2027-01-01, and the Brainpool one never does. (Found in the second look at #126.)
-    assert_eq!(standing(key!("brainpool"), NOW), Err(Unusable::NoEncryptionKey));
-    assert_eq!(standing(key!("brainpool-then-ending"), NOW), Ok(Some(1_798_761_600)));
-    assert_eq!(standing(key!("brainpool-then-ending"), 1_798_761_600), Err(Unusable::NoEncryptionKey));
-    let both = [&key!("brainpool-then-ending")[..], key!("good")].concat();
-    assert!(Recipients::parse(&both).unwrap().seal("x", 1_798_761_600 + DAY).is_ok(), "and the spare still works then");
+    // Known, and of a kind that can't be encrypted to, which only doing it says (found in the second look at #126, where one would have been
+    // chosen months on).
+    // A part meant for encrypting that can't be used makes the key one to mend: it would be passed over, for an older one or for none, and
+    // GnuPG would use it. (Found in the third look at #126, with the Brainpool subkey the newer.)
+    for key in [&key!("brainpool")[..], key!("brainpool-then-ending"), key!("cv-then-brainpool")] {
+        assert_eq!(parse(key), KeysFault::Unreadable);
+    }
 }
 
 #[test]

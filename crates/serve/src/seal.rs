@@ -192,10 +192,19 @@ impl Recipient {
         let seconds = |t: u64| i64::try_from(t).unwrap_or(i64::MAX);
         let bytes = key.to_bytes();
         let parsed = guard(|| SignedPublicKey::from_bytes(&bytes[..]).ok())??;
-        let able = (
+        let able: (Vec<bool>, bool) = (
             parsed.public_subkeys.iter().map(|s| strong(&s.key) && encrypts("trial", |m| m.encrypt_to_key(OsRng, &s).is_ok()).is_some()).collect(),
             strong(&parsed.primary_key) && encrypts("trial", |m| m.encrypt_to_key(OsRng, &parsed.primary_key).is_ok()).is_some(),
         );
+        // A part meant for encrypting that rPGP can't use would be passed over for an older one, or for none, with nothing said; GnuPG would
+        // use it. A revoked one is never used anyway.
+        let meant = |sigs: &[pgp::packet::Signature]| {
+            !sigs.iter().any(|s| s.typ() == Some(SignatureType::SubkeyRevocation))
+                && sigs.iter().any(|s| s.typ() == Some(SignatureType::SubkeyBinding) && for_encryption(s))
+        };
+        if parsed.public_subkeys.iter().zip(&able.0).any(|(s, able)| !able && meant(&s.signatures)) {
+            return None;
+        }
         Some(Self {
             fingerprint: key.fingerprint().to_hex(),
             created: seconds(key.created()),

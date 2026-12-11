@@ -294,7 +294,9 @@ fn as_many_forms_and_fields_as_before_are_not_the_same_ones() {
             _ => {}
         }
     }
-    assert!(unsealing(&before, &after).is_some_and(|w| w.contains("\"tip\" of \"tips\"")));
+    // Refused for the collection the tips are kept in, before the field is looked at.
+    let why = unsealing(&before, &after).expect("refused");
+    assert!(why.contains("\"tip\" of \"tips\"") || why.contains("the collection \"tips\""), "{why}");
     // Page code, as an island: a form can be in it.
     let mut after = before.clone();
     after.pages[0].code = Some(webcraft_model::PageCode { syntax: webcraft_model::IslandSyntax::Astro, source: "<form />".into() });

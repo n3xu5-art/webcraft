@@ -111,6 +111,15 @@ fn no_code_is_added_that_could_hold_a_form() {
 }
 
 #[test]
+fn the_collections_a_flow_that_carries_the_tip_uses_stay_as_they_are() {
+    // A required field more, and every tip fails where it is stored while the visitor is thanked. (Found in the third look at #126.)
+    let more = json!({"command": "addField", "collection": "tips", "field": {"name": "more", "kind": {"type": "text", "max": 10}, "required": true}});
+    refused(vec![more], "the collection \"tips\", which keeps what visitors send, would change");
+    after(vec![json!({"command": "addField", "collection": "orders", "field": {"name": "gift", "kind": {"type": "bool"}}})])
+        .expect("another collection");
+}
+
+#[test]
 fn everything_else_is_still_an_agents() {
     let style = json!({"background": null, "color": null, "fontSize": {"value": 20.0}});
     let mut looks = vec![tipline(), json!({"command": "setName", "path": [1, 3], "name": "The tip form"})];
