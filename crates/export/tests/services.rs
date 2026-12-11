@@ -97,6 +97,7 @@ fn a_reference_to_another_services_collection_is_a_plain_id_in_a_services_migrat
     site.backend.collections.push(webcraft_model::Collection {
         name: "receipts".into(),
         fields: vec![webcraft_model::Field::new("order", webcraft_model::FieldKind::Ref { collection: "orders".into() })],
+        shown_to: None,
     });
     site.backend.services[2].collections.push("receipts".into());
     webcraft_model::backend_ok(&site).expect("valid");

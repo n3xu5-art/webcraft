@@ -68,7 +68,7 @@ type Key = (usize, usize, usize);
 
 /// The nodes that read an output of `id`, in the flow's order.
 fn readers<'a>(flow: &'a Flow, id: &str) -> Vec<&'a Node> {
-    flow.nodes.iter().filter(|n| n.inputs.values().any(|i| matches!(i, Input::Wire { node, .. } if node == id))).collect()
+    flow.nodes.iter().filter(|n| n.wired().values().any(|i| matches!(i, Input::Wire { node, .. } if node == id))).collect()
 }
 
 pub(crate) fn layout(flow: &Flow) -> Layout {

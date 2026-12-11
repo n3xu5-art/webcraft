@@ -5675,6 +5675,32 @@ Also add the Quiet Ledger's blog as an example, `docs/examples/wc28a/blog.webcra
 
 **Done when:** `just check` passes.
 
+**Done (2026-12-10).** Choices the brief left open:
+- **Image `src` hole:** no new variant: `src` is written `hole:<name>` (`webcraft_model::hole_of_src`, `HOLE_SRC_PREFIX`). Only `Href` got a variant (`Href::Hole`).
+- **Where the rules live:** `crates/model/src/data.rs` (`data_pages_ok`, run last by `backend_ok`, so file open, every edit command and export all judge it). `Tag::Repeat`'s
+  filter and order are `RepeatFilter` and `RepeatOrder` (`desc` left out of the file when false). A filter's page input must be `assignable` to the field's kind.
+  `inputs_of` now takes the `&Site` (a page answer's sockets are its page's inputs), and `Node::wired` / `wired_mut` give a node's wires: `inputs`, or for a page
+  answer its `values`. A page answer's own `inputs` must be empty, so there is one place for a wire; `WireInput` writes into `values` for it.
+- **Extra refusals the brief didn't list:** an item page has no inputs (nobody could give it values) and is never a flow's answer; a repeat's `order` may not name `id`
+  (newest first is the default); a hole's name is not otherwise checked. A required page input must be in every answer that targets the page, so add an input as
+  optional, wire it, then require it (a required input with no answer is refused at once, as the brief says).
+- **Content rules:** a hole is inline and holds nothing: it stands in a paragraph, heading, button, link, summary, label and any flow place (not a list, table part or
+  select). A repeat holds and stands where a `div` does (so not directly in a `ul`; the `li`-per-row shape is a later question).
+- **Export:** a hole is written as nothing; an image with a `hole:` source is left out (no file named, `local_refs` skips it); a link with a hole address is an `a` with
+  no `href`; a repeat is a `div` with its children once. `Problem::DataPage { page }` once per page with a hole, repeat or item; `Report::data_pages`
+  lists the same pages and `webcraft-cli export` prints each as a warning. The catalogue rates a repeat as `div` and a hole as `paragraph` (no entries of their own yet).
+- **Commands:** `SetPageInputs`, `SetPageItem`, `SetShownTo` (designer-only: `#[serde(skip)] designer`, refused without it even when not handed over, absent from the
+  command and tool schemas; tests in `crates/edit/tests/data_pages.rs` and `crates/mcp/tests/data_pages.rs`). `AddCollection` refuses a collection that carries `shownTo`, so an
+  agent can't set it in by that road. The respond's values use `SetNodeKind` and `WireInput`, so there is no `SetRespondValues`. `RenameRole` follows `shownTo` and `RemoveRole`
+  is refused while a collection is shown to it. Renaming a collection or field a data page names is refused by the backend check, not followed (a later slice may cascade).
+- **File version:** version 2 whenever a file uses any of this (`site_has_data`): a `shownTo`, a page's `inputs` or `item`, a respond's `values`, a hole, a repeat or an `hole:`
+  source. An unknown `Tag` or `Href` variant would be refused by an older build's serde anyway, but an older build silently ignores `shownTo`, `inputs`, `item`, `values` and reads
+  `hole:x` as a file name, so those need the version. Files without data pages are version 1 and byte for byte as before (a test reads and rewrites every earlier example).
+- **Serve:** `start` refuses a site with a data page before anything else is made, naming the page.
+- **Example:** `docs/examples/wc28a/blog.webcraft`. A link to the item page uses a `path` text field of the post, since a hole fills a whole address and can't build
+  `/post/<id>` from `id`: WC-28b may want a way to say that.
+- **Not done:** the UI beyond compiling (WC-28c); the strongest model's review of every non-test line; the page-answer wires are not drawn in the node editor yet.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

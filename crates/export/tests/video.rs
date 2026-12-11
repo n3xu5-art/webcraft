@@ -27,6 +27,8 @@ fn page(slug: &str, title: &str, videos: Vec<Element>) -> Page {
         body: vec![Element::new(Tag::Main, "Main").with_children(kids)],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     }
 }
 

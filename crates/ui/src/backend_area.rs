@@ -464,7 +464,9 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
         1 => NodeKind::Store { collection: first_collection()? },
         2 => NodeKind::Get { collection: first_collection()? },
         3 => NodeKind::List { collection: first_collection()?, filter: None, limit: 20 },
-        4 => NodeKind::Respond { response: Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default() } },
+        4 => NodeKind::Respond {
+            response: Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default(), values: Default::default() },
+        },
         5 => NodeKind::Notify { subject: tr("A message from the site").to_owned() },
         6 => NodeKind::If { op: webcraft_model::Compare::Eq },
         7 => NodeKind::ForEach,
@@ -731,7 +733,7 @@ impl App {
         let site = self.doc.site().clone();
         let (command, pick, done) = match making {
             Making::Collection => (
-                Command::AddCollection { collection: Collection { name: name.to_owned(), fields: Vec::new() } },
+                Command::AddCollection { collection: Collection { name: name.to_owned(), fields: Vec::new(), shown_to: None } },
                 Pick::Collection(name.to_owned()),
                 format!("{} {name}", tr("Added the collection")),
             ),

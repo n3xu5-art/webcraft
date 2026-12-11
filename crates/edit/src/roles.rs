@@ -39,6 +39,12 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
     {
         return Err(designers_own());
     }
+    // Who may see a collection's rows on a page is the designer's too, handed over or not (WC-28a).
+    if let Command::SetShownTo { designer: false, .. } = command {
+        return Err(protected(
+            "Who may see a collection's rows on a page is the designer's own to set, in WebCraft's window; ask the designer.".to_owned(),
+        ));
+    }
     if !doc.site.handover {
         return Ok(());
     }
@@ -193,6 +199,9 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
+        | Command::SetPageInputs { .. }
+        | Command::SetPageItem { .. }
+        | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
         | Command::RenameService { .. }

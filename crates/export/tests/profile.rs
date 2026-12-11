@@ -46,6 +46,8 @@ fn site_with(profile: Profile, body: Vec<Element>) -> Site {
             body: vec![Element::new(Tag::Main, "Main").with_children(main)],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens,

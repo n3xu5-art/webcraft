@@ -430,6 +430,9 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetNodeKind { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::SetPageInputs { .. }
+        | Command::SetPageItem { .. }
+        | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
         | Command::RenameService { .. }

@@ -27,6 +27,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -34,6 +36,8 @@ fn site() -> Site {
         body: vec![Element::new(Tag::Heading(1), "").with_text("About")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: Vec::new(),

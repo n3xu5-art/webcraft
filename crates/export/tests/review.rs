@@ -107,6 +107,8 @@ fn page_with(body: Vec<Element>) -> Site {
             body: vec![Element::new(Tag::Main, "Content").with_children(body)],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),

@@ -302,6 +302,14 @@ impl Running {
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
     check_onion_flags(&site, &options)?;
+    // Pages that show data (WC-28a) are drawn by the next slice: until then serving one would show holes as nothing, to everyone it
+    // is for, so the start is refused and names the page.
+    if let Some(page) = site.pages.iter().find(|p| webcraft_model::page_has_data(p)) {
+        return Err(ServeError::new(format!(
+            "this site has pages that show data (the page {:?} is one); webcraft-cli serve fills them from WC-28b",
+            page.slug
+        )));
+    }
     if let Some(addr) = options.status
         && !addr.ip().is_loopback()
         && !options.status_public

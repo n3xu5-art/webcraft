@@ -18,7 +18,15 @@ fn site(body: Vec<Element>) -> Site {
         host: None,
         name: "Home".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body,
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),
@@ -53,7 +61,15 @@ fn a_fractional_font_size_is_rounded_to_four_places_of_rem() {
 #[test]
 fn an_address_that_is_a_pages_file_name_reads_back_as_that_page() {
     let mut s = site(vec![Element::new(Tag::A { href: Href::Url("other.html".into()) }, "").with_text("x")]);
-    s.pages.push(Page { slug: "other".into(), title: "Other".into(), body: vec![], code: None, access: Default::default() });
+    s.pages.push(Page {
+        slug: "other".into(),
+        title: "Other".into(),
+        body: vec![],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    });
     let read = back(&s);
     assert_eq!(read.pages[0].body[0].tag, Tag::A { href: Href::Page("other".into()) });
 }
@@ -83,7 +99,10 @@ fn a_page_with_no_title_reads_back_titled_with_the_site_name() {
 #[test]
 fn pages_read_back_in_index_then_name_order_whatever_order_the_site_had() {
     let mut s = site(vec![]);
-    s.pages.insert(0, Page { slug: "zebra".into(), title: "Z".into(), body: vec![], code: None, access: Default::default() });
+    s.pages.insert(
+        0,
+        Page { slug: "zebra".into(), title: "Z".into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None },
+    );
     let slugs: Vec<_> = back(&s).pages.into_iter().map(|p| p.slug).collect();
     assert_eq!(slugs, ["index", "zebra"]);
 }

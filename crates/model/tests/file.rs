@@ -23,6 +23,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -30,6 +32,8 @@ fn site() -> Site {
         body: vec![Element::new(Tag::Heading(1), "").with_text("About"), Element::new(Tag::P, "").with_text("Plain files you own.")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: Vec::new(),
@@ -132,7 +136,15 @@ fn drawing() -> Site {
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![card], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![card],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),

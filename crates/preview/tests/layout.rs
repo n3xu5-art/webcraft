@@ -84,6 +84,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -97,6 +99,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: Vec::new(),
@@ -243,7 +247,15 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![wrap],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -273,7 +285,15 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![canvas],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -283,7 +303,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 }
 
 fn one_page(body: Vec<Element>) -> Site {
-    let page = Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() };
+    let page = Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
     Site {
         fonts: Vec::new(),
         handover: false,

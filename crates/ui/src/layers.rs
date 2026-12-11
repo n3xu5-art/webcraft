@@ -307,6 +307,9 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "iframe",
         Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "figure",
         Tag::Island { .. } => "code",
+        // A hole is written as nothing and a repeat as a `div` by a static export (`docs/design.md` §24.1); the editor draws them in WC-28c.
+        Tag::Hole { .. } => "span",
+        Tag::Repeat { .. } => "div",
     };
     name.to_owned()
 }

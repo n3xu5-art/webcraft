@@ -477,6 +477,11 @@ impl PageBuild<'_> {
         if matches!(el.tag, Tag::ModeSwitch { .. }) && onion(self.site) {
             return Ok(None);
         }
+        // A hole is filled by `webcraft-cli serve`, and an image whose source is one has nothing to show without it: a static
+        // export writes neither (`docs/design.md` §24.1), and `check` says the page needs `serve`.
+        if matches!(&el.tag, Tag::Hole { .. }) || matches!(&el.tag, Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_some()) {
+            return Ok(None);
+        }
         self.path.push(index);
         let done = match &el.tag {
             // A question in a review draft is an element of its own, whatever it was drawn as.
@@ -598,6 +603,8 @@ impl PageBuild<'_> {
             Tag::Ul => "ul",
             Tag::Ol => "ol",
             Tag::Li => "li",
+            // A link whose address `serve` fills in has none here: an `a` with no `href` is a placeholder, not a broken link.
+            Tag::A { href: Href::Hole(_) } => return Ok(("a", Vec::new())),
             Tag::A { href } => return Ok(("a", vec![("href".to_owned(), self.href(href)?)])),
             Tag::Button => return Ok(("button", vec![("type".to_owned(), "button".to_owned())])),
             Tag::ModeSwitch { .. } => {
@@ -663,6 +670,9 @@ impl PageBuild<'_> {
             Tag::Submit | Tag::SignOut => return Ok(("button", vec![("type".to_owned(), "submit".to_owned())])),
             // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
             Tag::Island { .. } => "code",
+            // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
+            Tag::Hole { .. } => "span",
+            Tag::Repeat { .. } => "div",
         };
         Ok((name, Vec::new()))
     }
@@ -697,6 +707,8 @@ impl PageBuild<'_> {
                     Ok(u.clone())
                 }
             }
+            // Written by `tag`, which never asks for one: a hole has no address in a static page.
+            Href::Hole(_) => Ok(String::new()),
         }
     }
 }
@@ -1114,6 +1126,8 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Submit => "submit",
         Tag::SignOut => "sign-out",
         Tag::Island { .. } => "code",
+        Tag::Hole { .. } => "hole",
+        Tag::Repeat { .. } => "repeat",
     }
 }
 

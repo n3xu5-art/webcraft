@@ -111,7 +111,15 @@ pub fn site_of(fragment: &[Element]) -> Result<Site, FixtureError> {
             vec![bar, main]
         }
     };
-    site.pages = vec![Page { slug: "index".to_owned(), title: "Fixture page".to_owned(), body, code: None, access: Default::default() }];
+    site.pages = vec![Page {
+        slug: "index".to_owned(),
+        title: "Fixture page".to_owned(),
+        body,
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    }];
     Ok(site)
 }
 

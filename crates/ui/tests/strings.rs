@@ -451,6 +451,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("figcaption", "HTML element name"),
     ("blockquote", "HTML element name"),
     ("code", "HTML element name, as the layer tree shows a code island before its layer name"),
+    ("span", "HTML element name"),
     ("table", "HTML element name"),
     ("caption", "HTML element name"),
     ("thead", "HTML element name"),

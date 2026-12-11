@@ -20,6 +20,7 @@ mod canary;
 mod code;
 mod colour;
 mod content;
+mod data;
 mod drawing;
 pub mod file;
 mod font;
@@ -79,6 +80,10 @@ pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, ma
 pub use video::{
     MAX_POSTER_BYTES, MAX_VIDEO_TITLE_CHARS, VideoError, VideoHost, VideoLoad, YOUTUBE_ID_LEN, embed_url, page_third_party_count, poster_ok,
     third_party_count, video_error, video_id_in, video_id_ok, video_ok, video_title_ok, watch_url,
+};
+
+pub use data::{
+    HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, RepeatFilter, RepeatOrder, data_pages_ok, hole_of_src, page_has_data, site_has_data,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -171,6 +176,14 @@ pub struct Page {
     /// export can't keep a page private: only `webcraft-cli serve` can.
     #[serde(default, skip_serializing_if = "Access::is_anyone")]
     pub access: Access,
+    /// The values the page shows that a flow's answer gives (WC-28a, `docs/design.md` §24.1): at most [`MAX_PAGE_INPUTS`], each a
+    /// field as a collection's is. A hole outside a repeat names one. Left out of the file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<Field>,
+    /// The collection of an item page, reached at `/<slug>/<id>` and showing that row; its holes name the row's fields. Left out
+    /// of the file when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
 }
 
 /// One element on a page.
@@ -419,6 +432,22 @@ pub enum Tag {
         syntax: IslandSyntax,
         source: String,
     },
+    /// An inline element that `webcraft-cli serve` replaces with a value as text (WC-28a, `docs/design.md` §24.1). It holds
+    /// nothing and has no text. Where it names its value is judged by [`data_pages_ok`]; a static export leaves it empty.
+    Hole {
+        name: String,
+    },
+    /// A container drawn once for each row of `collection`, newest first unless `order` says otherwise (WC-28a). It holds what a
+    /// `div` holds; inside it a hole names a field of the row. `filter` keeps the rows whose field equals a page input; `limit` is
+    /// 1 to [`MAX_REPEAT_LIMIT`]. A static export draws its children once, with the holes empty.
+    Repeat {
+        collection: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<RepeatFilter>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<RepeatOrder>,
+        limit: u32,
+    },
 }
 
 /// Which cells a header cell (`th`) heads.
@@ -439,6 +468,9 @@ pub enum Href {
     Page(String),
     /// Any other address, written as given.
     Url(String),
+    /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an `https://`
+    /// address passes there.
+    Hole(String),
 }
 
 /// An image's text alternative.

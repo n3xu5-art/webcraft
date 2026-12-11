@@ -390,6 +390,18 @@ pub fn command_schema() -> Value {
             "Sets who may see a page, as setFlowAccess does for a flow. A static export can't keep it private: only webcraft-cli serve does.",
         ),
         command(
+            "setPageInputs",
+            json!({"index": index("The page."), "inputs": json!({"type": "array", "items": def("field"), "maxItems": webcraft_model::MAX_PAGE_INPUTS, "description": "The values a flow's answer gives the page."})}),
+            &["index", "inputs"],
+            "Sets the inputs of a page: what a hole outside a repeat may name, and what a flow's answer gives it. Refused for an item page.",
+        ),
+        command(
+            "setPageItem",
+            json!({"index": index("The page."), "item": nullable(string("The collection; null makes it an ordinary page."))}),
+            &["index", "item"],
+            "Makes a page an item page, reached at /<slug>/<id> and showing that row of the collection, or an ordinary page with null. Refused unless the collection is shown to people the page is for: only the designer sets that.",
+        ),
+        command(
             "addService",
             json!({"id": string("The service's name: a-z first, then a-z, 0-9 and _, at most 32.")}),
             &["id"],

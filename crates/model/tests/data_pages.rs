@@ -1,0 +1,612 @@
+//! WC-28a: pages that show data, in the model (`docs/design.md` §24). Each rule of `data_pages_ok` is shown refused, with its
+//! sentence, and its allowed shape beside it; a file without data pages is written exactly as it was, and one with them is version 2.
+//! `docs/examples/wc28a/blog.webcraft` is the example site; to rewrite it after a deliberate change, run
+//! `WEBCRAFT_BLESS=1 cargo test -p webcraft-model --test data_pages` and read the diff.
+
+use std::path::PathBuf;
+
+use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, to_json};
+use webcraft_model::{
+    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, Href, Input, Method, Node, NodeKind, Page, Port, Provider, ProviderKind,
+    RepeatFilter, RepeatOrder, Response, Site, Tag, Trigger, backend_ok, content_ok, inputs_of, page_has_data, site_has_data,
+};
+
+fn text(max: u32) -> FieldKind {
+    FieldKind::Text { max }
+}
+
+fn el(tag: Tag, name: &str) -> Element {
+    Element::new(tag, name)
+}
+
+fn hole(name: &str) -> Element {
+    el(Tag::Hole { name: name.into() }, "")
+}
+
+fn repeat(collection: &str, children: Vec<Element>) -> Element {
+    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: 20 }, "Rows").with_children(children)
+}
+
+fn page(slug: &str, access: Access, body: Vec<Element>) -> Page {
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access, inputs: Vec::new(), item: None }
+}
+
+fn main_of(children: Vec<Element>) -> Vec<Element> {
+    vec![el(Tag::Main, "Content").with_children(children)]
+}
+
+fn base(backend: Backend, pages: Vec<Page>) -> Site {
+    Site {
+        fonts: Vec::new(),
+        handover: false,
+        designer: None,
+        handover_note: None,
+        profile: Default::default(),
+        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        backend,
+        host: None,
+        name: "Quiet Ledger".into(),
+        lang: "en".into(),
+        pages,
+        breakpoints: vec![],
+        tokens: vec![],
+        theme: webcraft_model::Theme::default(),
+    }
+}
+
+fn refused(site: &Site) -> String {
+    backend_ok(site).expect_err("refused").to_string()
+}
+
+fn posts(shown_to: Option<Access>) -> Collection {
+    Collection {
+        name: "posts".into(),
+        fields: vec![
+            Field::new("title", text(200)).required(),
+            Field::new("body", FieldKind::LongText { max: 10_000 }),
+            Field::new("path", text(100)),
+        ],
+        shown_to,
+    }
+}
+
+/// A site with a provider, the role `editor`, a collection `posts` shown to these people, and this one page.
+fn site_with(shown_to: Option<Access>, page: Page) -> Site {
+    let backend = Backend {
+        collections: vec![posts(shown_to)],
+        auth: vec![Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in".into() }],
+        roles: vec!["editor".into(), "writer".into()],
+        ..Default::default()
+    };
+    base(backend, vec![page])
+}
+
+fn list_page(access: Access) -> Page {
+    page(
+        "index",
+        access,
+        main_of(vec![repeat("posts", vec![el(Tag::Article, "Row").with_children(vec![el(Tag::P, "").with_children(vec![hole("title")])])])]),
+    )
+}
+
+// ---- the example -----------------------------------------------------------------------------------------------------------
+
+/// The Quiet Ledger's blog: public posts with an index and an item page, an editors' inbox of tips, and an order answered with a thanks
+/// page that carries the order's code.
+fn blog() -> Site {
+    let orders = Collection { name: "orders".into(), fields: vec![Field::new("item", text(100)).required()], shown_to: None };
+    let tips = Collection {
+        name: "tips".into(),
+        fields: vec![Field::new("message", FieldKind::LongText { max: 2000 }).required(), Field::new("contact", text(200))],
+        shown_to: Some(Access::Role { name: "editor".into() }),
+    };
+    let order = Flow {
+        id: "order".into(),
+        trigger: Trigger::Request { method: Method::Post, path: "/order".into(), fields: vec![Field::new("item", text(100)).required()] },
+        start: Some("store".into()),
+        nodes: vec![
+            Node::new("store", NodeKind::Store { collection: "orders".into() })
+                .with_input("item", Input::wire("trigger", "item"))
+                .then(Port::Next, "thanks"),
+            Node::new(
+                "thanks",
+                NodeKind::Respond {
+                    response: Response::Page {
+                        page: "thanks".into(),
+                        values: [("order".to_owned(), Input::wire("store", "id"))].into_iter().collect(),
+                    },
+                },
+            ),
+        ],
+        access: Access::Anyone,
+    };
+    let backend = Backend {
+        collections: vec![posts(Some(Access::Anyone)), tips, orders],
+        flows: vec![order],
+        auth: vec![Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in with n3xu5".into() }],
+        roles: vec!["editor".into()],
+        ..Default::default()
+    };
+    let index = page(
+        "index",
+        Access::Anyone,
+        main_of(vec![
+            el(Tag::Heading(1), "Title").with_text("The Quiet Ledger"),
+            repeat(
+                "posts",
+                vec![el(Tag::Article, "Post").with_children(vec![
+                    el(Tag::Heading(2), "Post title").with_children(vec![hole("title")]),
+                    el(Tag::A { href: Href::Hole("path".into()) }, "Read").with_text("Read the post"),
+                ])],
+            ),
+        ]),
+    );
+    let mut post = page(
+        "post",
+        Access::Anyone,
+        main_of(vec![el(Tag::Heading(1), "Title").with_children(vec![hole("title")]), el(Tag::P, "Body").with_children(vec![hole("body")])]),
+    );
+    post.item = Some("posts".into());
+    let inbox = page(
+        "inbox",
+        Access::Role { name: "editor".into() },
+        main_of(vec![
+            el(Tag::Heading(1), "Title").with_text("Tips"),
+            repeat("tips", vec![el(Tag::Article, "Tip").with_children(vec![el(Tag::P, "Message").with_children(vec![hole("message")])])]),
+        ]),
+    );
+    let mut thanks = page(
+        "thanks",
+        Access::Anyone,
+        main_of(vec![
+            el(Tag::Heading(1), "Title").with_text("Thank you"),
+            el(Tag::P, "Code").with_text("Your order code is ").with_children(vec![hole("order")]),
+        ]),
+    );
+    thanks.inputs = vec![Field::new("order", FieldKind::Ref { collection: "orders".into() }).required()];
+    base(backend, vec![index, post, inbox, thanks])
+}
+
+#[test]
+fn the_example_site_is_valid_and_is_its_file() {
+    let site = blog();
+    backend_ok(&site).expect("the example is valid");
+    content_ok(&site).expect("and its elements are where HTML allows them");
+    let text = to_json(&site).expect("saves");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/wc28a/blog.webcraft");
+    if std::env::var_os("WEBCRAFT_BLESS").is_some() {
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("makes the folder");
+        std::fs::write(&path, &text).expect("writes");
+    }
+    let file = std::fs::read_to_string(&path).expect("the example file; bless with WEBCRAFT_BLESS=1");
+    assert_eq!(file, text, "the example differs from what the test builds; bless it and read the diff");
+    assert_eq!(from_json(&file).expect("opens"), site);
+}
+
+// ---- files without data pages are as they were -----------------------------------------------------------------------------
+
+#[test]
+fn a_site_without_data_pages_is_written_with_none_of_its_words_and_is_version_1() {
+    let site = base(Backend::default(), vec![page("index", Access::Anyone, main_of(vec![el(Tag::P, "").with_text("Hello")]))]);
+    assert!(!site_has_data(&site));
+    assert_eq!(file_version(&site), 1);
+    let text = to_json(&site).expect("saves");
+    for word in ["inputs", "item", "shownTo", "values", "hole", "repeat"] {
+        assert!(!text.contains(word), "{word} is in {text}");
+    }
+    assert!(text.contains("\"version\": 1"));
+    // A collection that nobody shows, and a respond with no values, are written as before too.
+    let mut with_backend = site_with(None, page("index", Access::Anyone, main_of(vec![])));
+    with_backend.backend.flows.push(Flow {
+        id: "f".into(),
+        trigger: Trigger::Form,
+        start: Some("r".into()),
+        nodes: vec![Node::new("r", NodeKind::Respond { response: Response::Page { page: "index".into(), values: Default::default() } })],
+        access: Access::Anyone,
+    });
+    let text = to_json(&with_backend).expect("saves");
+    for word in ["inputs", "item", "shownTo", "values"] {
+        assert!(!text.contains(word), "{word} is in {text}");
+    }
+    assert_eq!(file_version(&with_backend), 1);
+}
+
+#[test]
+fn every_example_written_before_is_read_and_written_back_byte_for_byte() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+    let mut seen = 0;
+    for dir in std::fs::read_dir(&root).expect("the examples folder").flatten() {
+        if dir.file_name() == "wc28a" {
+            continue;
+        }
+        for file in std::fs::read_dir(dir.path()).expect("an example folder").flatten() {
+            if file.path().extension().is_some_and(|e| e == "webcraft") {
+                let text = std::fs::read_to_string(file.path()).expect("reads");
+                let site = from_json(&text).expect("opens");
+                assert!(!site_has_data(&site), "{}", file.path().display());
+                assert_eq!(to_json(&site).expect("saves"), text, "{} is not written back as it was", file.path().display());
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen >= 3, "found {seen} example files");
+}
+
+#[test]
+fn a_site_that_shows_data_is_version_2_and_an_older_build_refuses_it() {
+    let site = blog();
+    assert!(site_has_data(&site));
+    assert_eq!(file_version(&site), 2);
+    let text = to_json(&site).expect("saves");
+    assert!(text.contains("\"version\": 2"), "{text}");
+    assert_eq!(from_json_up_to(&text, 1), Err(FileError::TooNew(2)), "an older build must refuse it, not drop what it can't see");
+    // Each thing that an older build would ignore, alone, is enough: the new tags are refused by serde, the rest only by the version.
+    let mut only_shown_to = site_with(Some(Access::Anyone), page("index", Access::Anyone, main_of(vec![])));
+    assert_eq!(file_version(&only_shown_to), 2);
+    only_shown_to.backend.collections[0].shown_to = None;
+    assert_eq!(file_version(&only_shown_to), 1);
+    let mut inputs = page("index", Access::Anyone, main_of(vec![]));
+    inputs.inputs = vec![Field::new("code", FieldKind::Bool)];
+    assert_eq!(file_version(&base(Backend::default(), vec![inputs])), 2);
+    let mut item = site_with(Some(Access::Anyone), page("index", Access::Anyone, main_of(vec![])));
+    item.backend.collections[0].shown_to = None;
+    item.pages[0].item = Some("posts".into());
+    assert_eq!(file_version(&item), 2);
+    let src = page("index", Access::Anyone, main_of(vec![el(Tag::Img { src: "hole:path".into(), alt: Alt::Decorative }, "Picture")]));
+    assert_eq!(file_version(&base(Backend::default(), vec![src])), 2);
+    // Even with the version header changed to 1, a build that doesn't know the new tags can't read them (serde's own refusal).
+    let lie = text.replace("\"version\": 2", "\"version\": 1").replace("\"type\": \"hole\"", "\"type\": \"mystery\"");
+    assert!(matches!(from_json(&lie), Err(FileError::Json(_))));
+}
+
+// ---- what a hole names ------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_hole_names_by_its_place_a_field_of_the_repeat_an_item_field_or_a_page_input() {
+    // Inside a repeat: a field of its collection, or id.
+    for name in ["title", "body", "id"] {
+        let site = site_with(
+            Some(Access::Anyone),
+            page("index", Access::Anyone, main_of(vec![repeat("posts", vec![el(Tag::P, "").with_children(vec![hole(name)])])])),
+        );
+        backend_ok(&site).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+    let why = refused(&site_with(
+        Some(Access::Anyone),
+        page("index", Access::Anyone, main_of(vec![repeat("posts", vec![el(Tag::P, "").with_children(vec![hole("colour")])])])),
+    ));
+    assert!(
+        why.contains("\"colour\"") && why.contains("no field of \"posts\"") && why.contains("inside a repeat") && why.contains("page \"index\""),
+        "{why}"
+    );
+    // On an item page: a field of the item collection, or id.
+    let mut item = page(
+        "post",
+        Access::Anyone,
+        main_of(vec![el(Tag::P, "").with_children(vec![hole("title")]), el(Tag::P, "").with_children(vec![hole("id")])]),
+    );
+    item.item = Some("posts".into());
+    backend_ok(&site_with(Some(Access::Anyone), item.clone())).expect("an item page's holes name its row");
+    item.body = main_of(vec![el(Tag::P, "").with_children(vec![hole("price")])]);
+    let why = refused(&site_with(Some(Access::Anyone), item));
+    assert!(why.contains("\"price\"") && why.contains("on an item page"), "{why}");
+    // Elsewhere: an input of the page, and nothing else (not a collection's field, not id).
+    let mut thanks = page("thanks", Access::Anyone, main_of(vec![el(Tag::P, "").with_children(vec![hole("code")])]));
+    thanks.inputs = vec![Field::new("code", text(10))];
+    backend_ok(&site_with(None, thanks.clone())).expect("a hole names an input of its page");
+    for name in ["title", "id", "ghost"] {
+        thanks.body = main_of(vec![el(Tag::P, "").with_children(vec![hole(name)])]);
+        let why = refused(&site_with(None, thanks.clone()));
+        assert!(why.contains(&format!("{name:?}")) && why.contains("no input of the page"), "{name}: {why}");
+    }
+    // A hole in a site with no backend at all is refused the same way.
+    let lone = base(Backend::default(), vec![page("index", Access::Anyone, main_of(vec![el(Tag::P, "").with_children(vec![hole("x")])]))]);
+    assert!(refused(&lone).contains("no input of the page"));
+}
+
+#[test]
+fn a_hole_in_an_address_or_a_picture_source_must_resolve_too() {
+    let linked = |href: Href, src: &str| {
+        let mut p = page(
+            "thanks",
+            Access::Anyone,
+            main_of(vec![el(Tag::A { href }, "Go").with_text("Go"), el(Tag::Img { src: src.into(), alt: Alt::Text("A picture".into()) }, "Picture")]),
+        );
+        p.inputs = vec![Field::new("to", text(100)), Field::new("picture", text(100))];
+        site_with(None, p)
+    };
+    backend_ok(&linked(Href::Hole("to".into()), "hole:picture")).expect("both resolve");
+    backend_ok(&linked(Href::Url("https://example.org".into()), "pictures/a.png")).expect("an ordinary address and source are as they were");
+    let why = refused(&linked(Href::Hole("nowhere".into()), "hole:picture"));
+    assert!(why.contains("\"nowhere\"") && why.contains("no input of the page"), "{why}");
+    let why = refused(&linked(Href::Hole("to".into()), "hole:nowhere"));
+    assert!(why.contains("\"nowhere\""), "{why}");
+    // Inside a repeat, an address names a field of the row.
+    let row = |name: &str| {
+        site_with(
+            Some(Access::Anyone),
+            page(
+                "index",
+                Access::Anyone,
+                main_of(vec![repeat("posts", vec![el(Tag::A { href: Href::Hole(name.into()) }, "Read").with_text("Read")])]),
+            ),
+        )
+    };
+    backend_ok(&row("path")).expect("a field of the row");
+    assert!(refused(&row("to")).contains("no field of \"posts\""));
+}
+
+// ---- repeats ----------------------------------------------------------------------------------------------------------------
+
+fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&str, bool)>, limit: u32) -> Element {
+    el(
+        Tag::Repeat {
+            collection: collection.into(),
+            filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), value: value.into() }),
+            order: order.map(|(field, desc)| RepeatOrder { field: field.into(), desc }),
+            limit,
+        },
+        "Rows",
+    )
+    .with_children(vec![el(Tag::P, "").with_children(vec![hole("title")])])
+}
+
+fn repeating(row: Element, inputs: Vec<Field>) -> Site {
+    let mut p = page("index", Access::Anyone, main_of(vec![row]));
+    p.inputs = inputs;
+    site_with(Some(Access::Anyone), p)
+}
+
+#[test]
+fn a_repeat_names_a_collection_a_filter_an_order_and_a_limit_that_make_sense() {
+    backend_ok(&repeating(repeat_tag("posts", None, None, 1), vec![])).expect("the smallest limit");
+    backend_ok(&repeating(repeat_tag("posts", None, Some(("title", true)), 100), vec![])).expect("the largest limit, and an order");
+    backend_ok(&repeating(repeat_tag("posts", Some(("title", "wanted")), None, 10), vec![Field::new("wanted", text(200))])).expect("a filter");
+    let why = refused(&repeating(repeat_tag("ghosts", None, None, 5), vec![]));
+    assert!(why.contains("\"ghosts\"") && why.contains("doesn't have"), "{why}");
+    for limit in [0, 101] {
+        let why = refused(&repeating(repeat_tag("posts", None, None, limit), vec![]));
+        assert!(why.contains("1 to 100 rows") && why.contains(&limit.to_string()), "{why}");
+    }
+    let why = refused(&repeating(repeat_tag("posts", Some(("colour", "wanted")), None, 5), vec![Field::new("wanted", text(200))]));
+    assert!(why.contains("\"colour\"") && why.contains("isn't a field"), "{why}");
+    let why = refused(&repeating(repeat_tag("posts", Some(("title", "nothing")), None, 5), vec![]));
+    assert!(why.contains("\"nothing\"") && why.contains("doesn't declare"), "{why}");
+    let why = refused(&repeating(repeat_tag("posts", Some(("title", "wanted")), None, 5), vec![Field::new("wanted", FieldKind::Bool)]));
+    assert!(why.contains("by the page input \"wanted\""), "{why}");
+    let why = refused(&repeating(repeat_tag("posts", None, Some(("colour", false)), 5), vec![]));
+    assert!(why.contains("ordered by \"colour\"") && why.contains("isn't a field"), "{why}");
+}
+
+#[test]
+fn no_repeat_stands_inside_another() {
+    let inner = repeat_tag("posts", None, None, 5);
+    let outer = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 5 }, "Outer").with_children(vec![inner]);
+    let why = refused(&repeating(outer, vec![]));
+    assert!(why.contains("inside another repeat"), "{why}");
+}
+
+// ---- who may see it ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_page_shows_a_collection_only_if_it_is_shown_to_someone_and_the_page_is_at_least_as_strict() {
+    use Access::{Anyone, SignedIn};
+    let role = |n: &str| Access::Role { name: n.into() };
+    // (collection shown to, page is for, allowed)
+    let table = [
+        (Anyone, Anyone, true),
+        (Anyone, SignedIn, true),
+        (Anyone, role("editor"), true),
+        (SignedIn, Anyone, false),
+        (SignedIn, SignedIn, true),
+        (SignedIn, role("editor"), true),
+        (role("editor"), Anyone, false),
+        (role("editor"), SignedIn, false),
+        (role("editor"), role("editor"), true),
+        (role("editor"), role("writer"), false),
+    ];
+    for (shown_to, page_for, allowed) in table {
+        let site = site_with(Some(shown_to.clone()), list_page(page_for.clone()));
+        let result = backend_ok(&site);
+        assert_eq!(result.is_ok(), allowed, "{shown_to:?} / {page_for:?}: {result:?}");
+        if !allowed {
+            let why = result.expect_err("refused").to_string();
+            assert!(why.contains("at least as strict") && why.contains("\"posts\"") && why.contains("page \"index\""), "{why}");
+        }
+    }
+    // The sentence names both.
+    let why = refused(&site_with(Some(role("editor")), list_page(Anyone)));
+    assert!(why.contains("for anyone") && why.contains("people with the role \"editor\""), "{why}");
+    // A collection nobody shows can't be shown by a repeat, or by an item page, whoever the page is for.
+    for access in [Anyone, SignedIn, role("editor")] {
+        let why = refused(&site_with(None, list_page(access.clone())));
+        assert!(why.contains("isn't shown to anyone") && why.contains("\"posts\""), "{why}");
+        let mut item = page("post", access, main_of(vec![el(Tag::P, "").with_children(vec![hole("title")])]));
+        item.item = Some("posts".into());
+        assert!(refused(&site_with(None, item)).contains("isn't shown to anyone"));
+    }
+    // An item page is judged as a repeat is.
+    let mut item = page("post", Anyone, main_of(vec![el(Tag::P, "").with_children(vec![hole("title")])]));
+    item.item = Some("posts".into());
+    backend_ok(&site_with(Some(Anyone), item.clone())).expect("a public collection on a public item page");
+    assert!(refused(&site_with(Some(SignedIn), item)).contains("at least as strict"));
+}
+
+#[test]
+fn shown_to_names_a_role_the_site_has_and_needs_a_way_to_sign_in() {
+    let mut site = site_with(Some(Access::Role { name: "ghost".into() }), page("index", Access::Anyone, main_of(vec![])));
+    let why = refused(&site);
+    assert!(why.contains("\"ghost\"") && why.contains("collection posts"), "{why}");
+    site.backend.collections[0].shown_to = Some(Access::Role { name: "editor".into() });
+    backend_ok(&site).expect("a role the site has");
+    site.backend.auth.clear();
+    let why = refused(&site);
+    assert!(why.contains("no way to sign in"), "{why}");
+    site.backend.collections[0].shown_to = Some(Access::Anyone);
+    backend_ok(&site).expect("anyone needs no sign-in");
+}
+
+// ---- item pages -------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn an_item_page_names_a_collection_that_exists_and_has_no_inputs() {
+    let mut item = page("post", Access::Anyone, main_of(vec![el(Tag::P, "").with_children(vec![hole("title")])]));
+    item.item = Some("ghosts".into());
+    let why = refused(&site_with(Some(Access::Anyone), item.clone()));
+    assert!(why.contains("\"ghosts\"") && why.contains("doesn't have"), "{why}");
+    item.item = Some("posts".into());
+    item.inputs = vec![Field::new("x", text(10))];
+    let why = refused(&site_with(Some(Access::Anyone), item));
+    assert!(why.contains("no inputs"), "{why}");
+}
+
+// ---- page inputs and a flow's answer ----------------------------------------------------------------------------------------
+
+#[test]
+fn a_page_has_at_most_sixteen_inputs_judged_as_fields_are() {
+    let many = |n: usize| {
+        let mut p = page("thanks", Access::Anyone, main_of(vec![]));
+        p.inputs = (0..n).map(|i| Field::new(format!("v{i}"), text(10))).collect();
+        site_with(None, p)
+    };
+    backend_ok(&many(16)).expect("sixteen");
+    assert!(refused(&many(17)).contains("at most 16 inputs"));
+    let mut twice = page("thanks", Access::Anyone, main_of(vec![]));
+    twice.inputs = vec![Field::new("a", text(10)), Field::new("a", text(10))];
+    assert!(refused(&site_with(None, twice)).contains("there twice"));
+    let mut id = page("thanks", Access::Anyone, main_of(vec![]));
+    id.inputs = vec![Field::new("id", text(10))];
+    assert!(refused(&site_with(None, id)).contains("can't be called id"));
+    let mut dangling = page("thanks", Access::Anyone, main_of(vec![]));
+    dangling.inputs = vec![Field::new("who", FieldKind::Ref { collection: "ghosts".into() })];
+    assert!(refused(&site_with(None, dangling)).contains("no collection \"ghosts\""));
+}
+
+/// The blog with its answer's values changed.
+fn answering(values: Vec<(&str, Input)>) -> Site {
+    let mut site = blog();
+    if let Some(node) = site.backend.flows[0].nodes.iter_mut().find(|n| n.id == "thanks") {
+        node.kind = NodeKind::Respond {
+            response: Response::Page { page: "thanks".into(), values: values.into_iter().map(|(k, v)| (k.to_owned(), v)).collect() },
+        };
+    }
+    site
+}
+
+#[test]
+fn a_respond_gives_exactly_the_inputs_of_its_page() {
+    backend_ok(&answering(vec![("order", Input::wire("store", "id"))])).expect("the example");
+    let why = refused(&answering(vec![]));
+    assert!(why.contains("needs the input \"order\"") && why.contains("doesn't give it"), "{why}");
+    let why = refused(&answering(vec![("order", Input::wire("store", "id")), ("extra", Input::Literal(webcraft_model::Literal::Text("x".into())))]));
+    assert!(why.contains("no input \"extra\""), "{why}");
+    // Wiring is checked as any node's is: the input's kind must be one the wire can fill.
+    let why = refused(&answering(vec![("order", Input::wire("trigger", "item"))]));
+    assert!(why.contains("\"order\""), "{why}");
+    let why = refused(&answering(vec![("order", Input::wire("ghost", "id"))]));
+    assert!(why.contains("isn't one of the flow's nodes"), "{why}");
+    // An input that is not required may be left out.
+    let mut site = blog();
+    site.pages[3].inputs = vec![Field::new("order", FieldKind::Ref { collection: "orders".into() })];
+    if let Some(node) = site.backend.flows[0].nodes.iter_mut().find(|n| n.id == "thanks") {
+        node.kind = NodeKind::Respond { response: Response::Page { page: "thanks".into(), values: Default::default() } };
+    }
+    backend_ok(&site).expect("an optional input may be left out");
+}
+
+#[test]
+fn a_respond_takes_its_values_in_values_and_its_sockets_are_the_pages_inputs() {
+    let site = blog();
+    let flow = &site.backend.flows[0];
+    let thanks = flow.node("thanks").expect("the node");
+    let sockets = inputs_of(&thanks.kind, &site).expect("sockets");
+    assert_eq!(sockets.len(), 1);
+    assert_eq!(sockets[0].name, "order");
+    assert!(sockets[0].required);
+    // Wires written the old way, as `inputs`, are refused for a page answer: there is one place for them.
+    let mut doubled = blog();
+    if let Some(node) = doubled.backend.flows[0].nodes.iter_mut().find(|n| n.id == "thanks") {
+        node.inputs.insert("order".into(), Input::wire("store", "id"));
+    }
+    assert!(refused(&doubled).contains("in its values"));
+    // A page that doesn't exist has no sockets, and the node's own check says so.
+    let mut ghost = blog();
+    if let Some(node) = ghost.backend.flows[0].nodes.iter_mut().find(|n| n.id == "thanks") {
+        node.kind = NodeKind::Respond { response: Response::Page { page: "ghost".into(), values: Default::default() } };
+    }
+    assert!(refused(&ghost).contains("doesn't have"));
+}
+
+#[test]
+fn an_item_page_is_never_a_flows_answer() {
+    let mut site = blog();
+    if let Some(node) = site.backend.flows[0].nodes.iter_mut().find(|n| n.id == "thanks") {
+        node.kind = NodeKind::Respond { response: Response::Page { page: "post".into(), values: Default::default() } };
+    }
+    let why = refused(&site);
+    assert!(why.contains("item page") && why.contains("can't answer"), "{why}");
+}
+
+// ---- where the elements may stand ------------------------------------------------------------------------------------------
+
+fn content_of(body: Vec<Element>) -> Result<(), String> {
+    content_ok(&base(Backend::default(), vec![page("index", Access::Anyone, body)])).map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_hole_stands_where_text_does_and_holds_nothing_and_a_repeat_stands_where_a_div_does() {
+    // Holes: in a paragraph, a heading, a button, a link, a label of a form, a plain box.
+    for parent in [Tag::P, Tag::Heading(2), Tag::Button, Tag::Div, Tag::Blockquote, Tag::Li] {
+        let list = matches!(parent, Tag::Li);
+        let inside = el(parent, "Parent").with_children(vec![hole("x")]);
+        let body = if list { vec![el(Tag::Ul, "").with_children(vec![inside])] } else { vec![inside] };
+        content_of(body).unwrap_or_else(|e| panic!("{e}"));
+    }
+    content_of(vec![
+        el(Tag::P, "").with_children(vec![el(Tag::A { href: Href::Url("https://example.org".into()) }, "").with_children(vec![hole("x")])]),
+    ])
+    .expect("in a link in a paragraph");
+    // Not where text may not be: a list, a table row, a select.
+    let select = el(Tag::Select { name: "s".into(), id: None, required: false }, "Parent").with_children(vec![hole("x")]);
+    let bodies = [
+        vec![el(Tag::Ul, "Parent").with_children(vec![hole("x")])],
+        vec![el(Tag::Table, "T").with_children(vec![el(Tag::Tr, "Parent").with_children(vec![hole("x")])])],
+        vec![el(Tag::Form { action: String::new(), flow: None }, "").with_children(vec![select])],
+    ];
+    for body in bodies {
+        let why = content_of(body).expect_err("refused");
+        assert!(why.contains("hole"), "{why}");
+    }
+    // A hole holds nothing, not text and not children.
+    let why = content_of(vec![el(Tag::P, "").with_children(vec![hole("x").with_text("words")])]).expect_err("refused");
+    assert!(why.contains("can't have text of its own"), "{why}");
+    let why = content_of(vec![el(Tag::P, "").with_children(vec![hole("x").with_children(vec![el(Tag::P, "inner")])])]).expect_err("refused");
+    assert!(why.contains("holds nothing"), "{why}");
+    // A repeat holds what a div holds and stands where a div does.
+    content_of(vec![
+        el(Tag::Section, "").with_children(vec![repeat("posts", vec![el(Tag::Article, "").with_children(vec![el(Tag::P, "").with_text("x")])])]),
+    ])
+    .expect("in a section");
+    let why = content_of(vec![el(Tag::P, "").with_children(vec![repeat("posts", vec![])])]).expect_err("refused");
+    assert!(why.contains("a repeat") && why.contains("paragraph"), "{why}");
+    let why = content_of(vec![el(Tag::Ul, "").with_children(vec![repeat("posts", vec![])])]).expect_err("refused");
+    assert!(why.contains("a repeat"), "{why}");
+    // What a div refuses, a repeat refuses: a list item outside a list.
+    let why = content_of(vec![repeat("posts", vec![el(Tag::Li, "")])]).expect_err("refused");
+    assert!(why.contains("list item"), "{why}");
+}
+
+// ---- the helpers ------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_page_shows_data_when_it_has_a_hole_a_repeat_or_an_item_and_not_for_inputs_alone() {
+    let site = blog();
+    let shows: Vec<bool> = site.pages.iter().map(page_has_data).collect();
+    assert_eq!(shows, [true, true, true, true]);
+    let mut plain = page("about", Access::Anyone, main_of(vec![el(Tag::P, "").with_text("About")]));
+    assert!(!page_has_data(&plain));
+    plain.inputs = vec![Field::new("a", text(10))];
+    assert!(!page_has_data(&plain), "inputs alone show nothing");
+    plain.item = Some("posts".into());
+    assert!(page_has_data(&plain));
+}

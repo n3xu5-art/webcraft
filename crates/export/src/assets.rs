@@ -120,7 +120,8 @@ pub fn local_refs(site: &Site) -> Vec<LocalRef> {
                 continue;
             }
             match &el.tag {
-                Tag::Img { src, .. } => add(&page.slug, &path, src, false),
+                // An image whose source is a hole of a data page names no file.
+                Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_none() => add(&page.slug, &path, src, false),
                 Tag::Video { poster: Some(poster), .. } => add(&page.slug, &path, poster, false),
                 Tag::A { href: Href::Url(url) } => add(&page.slug, &path, url, true),
                 _ => {}

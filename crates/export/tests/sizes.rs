@@ -11,6 +11,8 @@ fn css_of(parent: Element) -> String {
         body: vec![Element::new(Tag::Main, "Content").with_children(vec![parent])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let site = Site {
         fonts: Vec::new(),

@@ -147,7 +147,7 @@ fn responses(site: &Site, flow: &Flow) -> Value {
     for node in &flow.nodes {
         if let NodeKind::Respond { response } = &node.kind {
             let (status, body) = match response {
-                Response::Page { page } => {
+                Response::Page { page, .. } => {
                     ("200", json!({"description": format!("The page {page}."), "content": {"text/html": {"schema": {"type": "string"}}}}))
                 }
                 Response::Redirect { to } => {

@@ -103,6 +103,8 @@ fn every_command() -> Vec<Command> {
                 body: vec![Element::new(Tag::Main, "")],
                 code: None,
                 access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
             },
         },
         Command::EditPage { index: 0, slug: "home".into(), title: "Home".into() },

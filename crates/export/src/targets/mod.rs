@@ -166,9 +166,34 @@ pub struct Report {
     /// The pages that hold a sign-out button, in page order: a static export writes its form, and only `webcraft-cli serve`
     /// takes the POST, so there it signs no one out (WC-24d).
     pub sign_out_pages: Vec<SignOutPage>,
+    /// The pages that show data (a hole, a repeat or an item page), in page order: a static export writes each with the holes empty and
+    /// a repeat's children once, and only `webcraft-cli serve` fills them (WC-28a).
+    pub data_pages: Vec<DataPage>,
     /// Why no `deploy/` folder (containers for the services) was written for a site that lists services: it has the onion profile
     /// (WC-26d). `None` otherwise.
     pub containers_skipped: Option<String>,
+}
+
+/// A page that shows data, which a static export can't fill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataPage {
+    /// The page's slug.
+    pub page: String,
+}
+
+impl std::fmt::Display for DataPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "page {:?} shows data, but a static export leaves its holes empty and draws a repeat's children once: only webcraft-cli serve fills this page",
+            self.page
+        )
+    }
+}
+
+/// The pages of `site` that show data, in page order.
+pub fn data_pages(site: &Site) -> Vec<DataPage> {
+    site.pages.iter().filter(|p| webcraft_model::page_has_data(p)).map(|p| DataPage { page: p.slug.clone() }).collect()
 }
 
 /// A page with a sign-out button, which a static export can't make work.
@@ -356,11 +381,12 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     let csp = crate::video::csp_line(&third_party);
     let private_pages = private_pages(site);
     let sign_out_pages = sign_out_pages(site);
+    let data_pages = data_pages(site);
     let containers_skipped = crate::containers::skipped(site).map(str::to_owned);
     match styles {
         Styles::Plain => Ok((
             render(&ir, target)?,
-            Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages, containers_skipped },
+            Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages, data_pages, containers_skipped },
         )),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
@@ -375,7 +401,7 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages, containers_skipped }))
+            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages, data_pages, containers_skipped }))
         }
     }
 }

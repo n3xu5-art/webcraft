@@ -59,6 +59,9 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     if !report.csp.is_empty() {
         let _ = writeln!(stderr, "third-party: content security policy additions for a host: {}", report.csp);
     }
+    for page in &report.data_pages {
+        let _ = writeln!(stderr, "warning: {page}");
+    }
     if let Some(note) = &report.containers_skipped {
         let _ = writeln!(stderr, "note: {note}");
     }
@@ -284,7 +287,9 @@ pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, 
 /// problem of the whole page).
 fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
     match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
+        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } | Problem::DataPage { page } => {
+            (page, None)
+        }
         Problem::SeveralH1 { page, path }
         | Problem::SkippedHeading { page, path, .. }
         | Problem::EmptyLink { page, path }

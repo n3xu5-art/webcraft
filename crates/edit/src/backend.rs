@@ -47,12 +47,19 @@ fn access_naming(site: &Site, name: &str) -> Option<String> {
         .find(|f| names(&f.access))
         .map(|f| format!("the flow {:?}", f.id))
         .or_else(|| site.pages.iter().find(|p| names(&p.access)).map(|p| format!("the page {:?}", p.slug)))
+        .or_else(|| site.backend.collections.iter().find(|c| c.shown_to.as_ref().is_some_and(names)).map(|c| format!("the collection {:?}", c.name)))
 }
 
 /// Says why `command` can't be applied to what is there, or `Ok`. Changes nothing.
 pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
     let site = &doc.site;
     match command {
+        // Who may see a collection's rows on a page is the designer's choice and no agent's (WC-28a): a collection comes in as
+        // hidden, and `SetShownTo` is the one command that opens it.
+        Command::AddCollection { collection: c } if c.shown_to.is_some() => Err(refused(
+            format!("collection {}", c.name),
+            "who may see a collection on a page is set by the designer in WebCraft's window (setShownTo), not carried in with the collection",
+        )),
         Command::AddCollection { .. } | Command::AddFlow { .. } => Ok(()),
         Command::RenameCollection { from: name, .. } | Command::RemoveCollection { name } => collection(site, name).map(|_| ()),
         Command::AddField { collection: c, .. } => collection(site, c).map(|_| ()),
@@ -114,6 +121,10 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             }
         }
         Command::AddProvider { .. } | Command::AddRole { .. } => Ok(()),
+        Command::SetPageInputs { index, .. } | Command::SetPageItem { index, .. } => {
+            site.pages.get(*index).map(|_| ()).ok_or_else(|| refused(format!("page {index}"), format!("there is no page at {index}")))
+        }
+        Command::SetShownTo { collection: c, .. } => collection(site, c).map(|_| ()),
         Command::RemoveProvider { id } | Command::SetProvider { provider: webcraft_model::Provider { id, .. } } => site
             .backend
             .auth
@@ -183,7 +194,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             let found = flow(site, f)?;
             let lifted = found.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
             if let Some(reader) =
-                found.nodes.iter().find(|n| n.id != *node && n.inputs.values().any(|i| matches!(i, Input::Wire { node: from, .. } if from == node)))
+                found.nodes.iter().find(|n| n.id != *node && n.wired().values().any(|i| matches!(i, Input::Wire { node: from, .. } if from == node)))
             {
                 return Err(refused(format!("flow {f}"), format!("{:?} reads data from {node:?}; wire it to something else first", reader.id)));
             }
@@ -229,6 +240,9 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::RenameRole { .. }
             | Command::SetFlowAccess { .. }
             | Command::SetPageAccess { .. }
+            | Command::SetPageInputs { .. }
+            | Command::SetPageItem { .. }
+            | Command::SetShownTo { .. }
             | Command::AddService { .. }
             | Command::RemoveService { .. }
             | Command::RenameService { .. }
@@ -340,7 +354,7 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                         }
                         _ => {}
                     }
-                    for input in node.inputs.values_mut() {
+                    for input in node.wired_mut().values_mut() {
                         if let Input::Wire { node: source, output } = input
                             && *output == from
                             && reads.contains(source)
@@ -369,13 +383,14 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
         Command::AddNode { flow: f, node } => flow_mut(site, &f)?.nodes.push(node),
         Command::RemoveNode { flow: f, node } => flow_mut(site, &f)?.nodes.retain(|n| n.id != node),
         Command::WireInput { flow: f, node, input, from } => {
-            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            // A page answer's wires are its `values` (WC-28a); every other node's are its `inputs`.
+            let wired = node_mut(flow_mut(site, &f)?, &node)?.wired_mut();
             match from {
                 Some(source) => {
-                    n.inputs.insert(input, source);
+                    wired.insert(input, source);
                 }
                 None => {
-                    n.inputs.remove(&input);
+                    wired.remove(&input);
                 }
             }
         }
@@ -400,7 +415,7 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
         Command::SetTrigger { flow: f, trigger } => flow_mut(site, &f)?.trigger = trigger,
         Command::SetNodeKind { flow: f, node, kind } => {
             // The inputs the new settings have, when they can be worked out (else the judgment after refuses the settings).
-            let keep: Option<Vec<String>> = inputs_of(&kind, &site.backend).ok().map(|sockets| sockets.into_iter().map(|s| s.name).collect());
+            let keep: Option<Vec<String>> = inputs_of(&kind, site).ok().map(|sockets| sockets.into_iter().map(|s| s.name).collect());
             let n = node_mut(flow_mut(site, &f)?, &node)?;
             n.kind = kind;
             if let Some(keep) = keep {
@@ -449,11 +464,29 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             };
             site.backend.flows.iter_mut().for_each(|f| rename(&mut f.access));
             site.pages.iter_mut().for_each(|p| rename(&mut p.access));
+            for shown_to in site.backend.collections.iter_mut().filter_map(|c| c.shown_to.as_mut()) {
+                rename(shown_to);
+            }
         }
         Command::SetFlowAccess { flow: f, access } => flow_mut(site, &f)?.access = access,
         Command::SetPageAccess { index, access } => {
             if let Some(page) = site.pages.get_mut(index) {
                 page.access = access;
+            }
+        }
+        Command::SetPageInputs { index, inputs } => {
+            if let Some(page) = site.pages.get_mut(index) {
+                page.inputs = inputs;
+            }
+        }
+        Command::SetPageItem { index, item } => {
+            if let Some(page) = site.pages.get_mut(index) {
+                page.item = item;
+            }
+        }
+        Command::SetShownTo { collection: c, shown_to, .. } => {
+            if let Some(found) = site.backend.collections.iter_mut().find(|x| x.name == c) {
+                found.shown_to = shown_to;
             }
         }
         Command::AddService { id } => {

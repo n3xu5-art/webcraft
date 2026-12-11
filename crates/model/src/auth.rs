@@ -182,7 +182,7 @@ fn fail<T>(place: impl Into<String>, why: impl Into<String>) -> Result<T, Backen
     Err(BackendError { place: place.into(), why: why.into() })
 }
 
-fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(), BackendError> {
+pub(crate) fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(), BackendError> {
     match access {
         Access::Anyone => Ok(()),
         Access::SignedIn | Access::Role { .. } if site.backend.auth.is_empty() => {

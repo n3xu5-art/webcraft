@@ -371,6 +371,9 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
+        | Command::SetPageInputs { .. }
+        | Command::SetPageItem { .. }
+        | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
         | Command::RenameService { .. }
@@ -650,6 +653,9 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
+        | Command::SetPageInputs { .. }
+        | Command::SetPageItem { .. }
+        | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
         | Command::RenameService { .. }
