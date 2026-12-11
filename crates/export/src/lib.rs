@@ -26,6 +26,7 @@ pub mod backend;
 pub mod check;
 pub mod components;
 pub mod containers;
+pub mod fill;
 pub mod html;
 pub mod into;
 pub mod ir;
@@ -100,6 +101,8 @@ pub enum ExportError {
     Profile(webcraft_model::Finding),
     /// A component file is missing, too big, or not the bytes its node pins (WC-27a, `docs/design.md` §23). The sentence says which.
     Component(String),
+    /// A page that shows data would put a value where none may stand (WC-28b, `crate::fill`): inside `script` or `style`.
+    Fill(String),
 }
 
 impl std::fmt::Display for ExportError {
@@ -124,6 +127,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::Profile(finding) => write!(f, "the site's profile doesn't allow this: {finding}"),
             ExportError::Component(why) => f.write_str(why),
+            ExportError::Fill(why) => f.write_str(why),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }
@@ -199,13 +203,20 @@ pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportErr
 /// share. Every check and refusal export makes is made here, while the model is walked once; a target
 /// ([`html::render`]) only renders what this returns.
 pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
-    site_ir_for(site, false)
+    site_ir_for(site, false, false)
+}
+
+/// [`site_ir`] for `webcraft-cli serve` (WC-28b, `docs/design.md` §24.1): a hole, a repeat and a hole in an address stay in the tree as
+/// typed data ([`ir::Data`]) for [`fill::render_filled`] to fill, where every static target writes them as nothing. Nothing is parsed
+/// from markup to find them. The same checks are made.
+pub fn site_ir_fill(site: &Site) -> Result<ir::SiteIr, ExportError> {
+    site_ir_for(site, false, true)
 }
 
 /// [`site_ir`], for a live site (`review` false) or for a review draft (`review` true): a draft keeps
 /// each question for the client where its mark holds it, and writes every mark as `data-review` attributes
 /// (`docs/design.md` §14.4). A live site writes no mark at all.
-pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, ExportError> {
+pub(crate) fn site_ir_for(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     check_tokens(site)?;
@@ -250,7 +261,7 @@ pub(crate) fn site_ir_for(site: &Site, review: bool) -> Result<ir::SiteIr, Expor
     }
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, review };
+        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, review, fill };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
             body.extend(build.node(el, None, 1, index)?);
@@ -465,6 +476,8 @@ struct PageBuild<'a> {
     mains: usize,
     /// Building a review draft: questions stay and every mark is written (`docs/design.md` §14.4).
     review: bool,
+    /// Building for `serve` (WC-28b): holes and repeats stay as typed data, and an image's hole source is not written as a file name.
+    fill: bool,
 }
 
 /// Where a sign-out button posts: `webcraft-cli serve` takes the POST (`docs/design.md` §20.1).
@@ -486,7 +499,9 @@ impl PageBuild<'_> {
         }
         // A hole is filled by `webcraft-cli serve`, and an image whose source is one has nothing to show without it: a static
         // export writes neither (`docs/design.md` §24.1), and `check` says the page needs `serve`.
-        if matches!(&el.tag, Tag::Hole { .. }) || matches!(&el.tag, Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_some()) {
+        if !self.fill
+            && (matches!(&el.tag, Tag::Hole { .. }) || matches!(&el.tag, Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_some()))
+        {
             return Ok(None);
         }
         self.path.push(index);
@@ -539,16 +554,16 @@ impl PageBuild<'_> {
         }
         let path = self.path.clone();
         if let Some(question) = question {
-            return Ok(ir::ElementIr { tag, attrs, children: vec![ir::Node::Text(question.clone())], path, void: false });
+            return Ok(ir::ElementIr { tag, attrs, children: vec![ir::Node::Text(question.clone())], path, void: false, data: None });
         }
         if tag == "img" || tag == "input" {
             // An image or input has no content: its text and children are not part of the page.
-            return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true });
+            return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true, data: self.data_of(el) });
         }
         if let Tag::Textarea { value, .. } = &el.tag {
             // A text area's starting text is its content: the model gives it no text or children of its own.
             let children = value.iter().map(|v| ir::Node::Text(v.clone())).collect();
-            return Ok(ir::ElementIr { tag, attrs, children, path, void: false });
+            return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None });
         }
         if let Tag::Video { host, id, title, poster, load } = &el.tag {
             // A video holds nothing of the model's: a player is empty, and a poster-first figure holds fixed markup.
@@ -556,7 +571,7 @@ impl PageBuild<'_> {
                 webcraft_model::VideoLoad::Player => Vec::new(),
                 webcraft_model::VideoLoad::PosterFirst => video::poster_first_children(*host, id, title, poster.as_deref(), &path),
             };
-            return Ok(ir::ElementIr { tag, attrs, children, path, void: false });
+            return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None });
         }
         let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(t) = &el.text {
@@ -572,20 +587,36 @@ impl PageBuild<'_> {
                     children: vec![ir::Node::Text(label.clone())],
                     path: path.clone(),
                     void: false,
+                    data: None,
                 }));
             }
         }
         for (index, child) in el.children.iter().enumerate() {
             children.extend(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
-        let button = ir::ElementIr { tag, attrs, children, path: path.clone(), void: false };
+        let data = self.data_of(el);
+        let button = ir::ElementIr { tag, attrs, children, path: path.clone(), void: false, data };
         if el.tag == Tag::SignOut {
             // The sign-out button is its own form, so it signs the person out with no script (`docs/design.md` §20.1). The
             // button keeps the class and the words; the form has neither.
             let form_attrs = vec![("method".to_owned(), "post".to_owned()), ("action".to_owned(), SIGN_OUT_PATH.to_owned())];
-            return Ok(ir::ElementIr { tag: "form", attrs: form_attrs, children: vec![ir::Node::Element(button)], path, void: false });
+            return Ok(ir::ElementIr { tag: "form", attrs: form_attrs, children: vec![ir::Node::Element(button)], path, void: false, data: None });
         }
         Ok(button)
+    }
+
+    /// What `serve` fills in on this element, when building for it: a hole, a repeat, or the hole an address or source names.
+    fn data_of(&self, el: &Element) -> Option<ir::Data> {
+        if !self.fill {
+            return None;
+        }
+        match &el.tag {
+            Tag::Hole { name } => Some(ir::Data::Hole(name.clone())),
+            Tag::Repeat { .. } => Some(ir::Data::Repeat),
+            Tag::A { href: Href::Hole(name) } => Some(ir::Data::Address { attr: ir::Attr::Href, name: name.clone() }),
+            Tag::Img { src, .. } => webcraft_model::hole_of_src(src).map(|name| ir::Data::Address { attr: ir::Attr::Src, name: name.to_owned() }),
+            _ => None,
+        }
     }
 
     /// The element name and its own attributes, raw.
@@ -622,6 +653,10 @@ impl PageBuild<'_> {
                     Alt::Text(t) => t.clone(),
                     Alt::Decorative => String::new(),
                 };
+                // Under `serve` an image whose source is a hole is given its source when the page is filled, if the value passes.
+                if self.fill && webcraft_model::hole_of_src(src).is_some() {
+                    return Ok(("img", vec![("alt".to_owned(), alt)]));
+                }
                 return Ok(("img", vec![("src".to_owned(), src.clone()), ("alt".to_owned(), alt)]));
             }
             Tag::Video { host, id, title, load, .. } => return Ok(video::tag_and_attrs(*host, id, title, *load)),
@@ -1294,7 +1329,7 @@ fn padding_decl(d: &mut Decls, p: [f64; 4]) {
 }
 
 /// `16` for 16.0, `1.5` for 1.5.
-fn fmt_num(v: f64) -> String {
+pub(crate) fn fmt_num(v: f64) -> String {
     let s = format!("{v}");
     if s == "-0" { "0".to_owned() } else { s }
 }

@@ -158,15 +158,7 @@ pub async fn set_owners(auth: &Auth, db: &crate::store::Db, roles: &[String], ow
 /// is `/`.
 pub fn safe_next(next: Option<&str>) -> String {
     match next {
-        Some(n)
-            if n.len() <= MAX_NEXT
-                && n.starts_with('/')
-                && !n.starts_with("//")
-                && !n.contains('\\')
-                && !n.chars().any(|c| c.is_control() || c.is_whitespace()) =>
-        {
-            n.to_owned()
-        }
+        Some(n) if n.len() <= MAX_NEXT && webcraft_export::fill::path_on_site(n) => n.to_owned(),
         _ => "/".to_owned(),
     }
 }
