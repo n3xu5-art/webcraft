@@ -223,6 +223,11 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
 fn main() -> eframe::Result {
     // `webcraft site.webcraft` opens that file; `--select 1/0` selects an element in it;
     // `--width 375` starts the canvas at that width.
+    // `webcraft --version` says which build this is, without opening a window: the release packaging runs it as its smoke test.
+    if matches!(std::env::args_os().nth(1).as_deref().and_then(|a| a.to_str()), Some("--version" | "-V")) {
+        println!("webcraft {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let Args { open, select, width } = Args::parse(std::env::args_os().skip(1));
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);
 

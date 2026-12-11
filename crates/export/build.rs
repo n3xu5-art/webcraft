@@ -16,8 +16,10 @@ fn git(args: &[&str]) -> Option<String> {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=WEBCRAFT_GIT_REV");
-    // A rev given in the environment (a packager's, a build from a tarball) wins over git.
-    let given = std::env::var("WEBCRAFT_GIT_REV").ok().filter(|r| is_commit(r));
+    println!("cargo:rerun-if-env-changed=WEBCRAFT_BUILD_SHA");
+    // A rev given in the environment (a packager's, a build from a tarball) wins over git. `WEBCRAFT_BUILD_SHA` is the commit the
+    // suite's release workflow exports (`packaging/env.sh`), so one variable carries it: `WEBCRAFT_GIT_REV` names it here.
+    let given = ["WEBCRAFT_GIT_REV", "WEBCRAFT_BUILD_SHA"].iter().find_map(|name| std::env::var(name).ok().filter(|r| is_commit(r)));
     let Some(rev) = given.or_else(|| git(&["rev-parse", "HEAD"]).filter(|r| is_commit(r))) else { return };
     for path in ["HEAD"].into_iter().map(str::to_owned).chain(git(&["symbolic-ref", "-q", "HEAD"])) {
         if let Some(file) = git(&["rev-parse", "--git-path", &path]).map(PathBuf::from).filter(|p| p.exists()) {
