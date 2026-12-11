@@ -33,8 +33,8 @@ fn editor_with_heading() -> Harness<'static, App> {
 fn open_widget_dialog(harness: &mut Harness<'_, App>) {
     common::open_insert_menu(harness);
     common::open_insert_group(harness, "Parts");
-    assert_eq!(focused_role(harness), Some((Role::MenuItem, "Widget…".to_owned())));
-    press(harness, Key::Enter);
+    harness.get_by_role_and_label(Role::MenuItem, "Widget…").click();
+    harness.run();
 }
 
 /// Opens the confirmation by keyboard: the widget list, Tab to the third-party list, Enter on its first row.

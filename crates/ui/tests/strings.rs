@@ -191,7 +191,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{} {at:?}", "format template of tr(…) words and a path"),
     ("webcraft-widget-dialog", "egui id"),
     ("webcraft-insert-dialog", "egui id"),
-    ("webcraft-form-flow", "egui id"),
+    ("{label} ({group})", "format template of a tr(…) item name and the tr(…) name of its group"),
     ("form_flow", "the name suggested for a flow a form is sent to (an identifier, not prose)"),
     ("element", "a word in a tool's answer, read by a program"),
     ("view.code", "command id"),

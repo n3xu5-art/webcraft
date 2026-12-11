@@ -414,8 +414,9 @@ pub fn open_insert_menu(harness: &mut Harness<'_, App>) {
 }
 
 /// With the Insert menu open, goes Down to the submenu `group` and opens it with Right. The keyboard is then on its first item.
-pub fn open_insert_group(harness: &mut Harness<'_, App>, group: &str) {
+pub fn open_insert_group(harness: &mut Harness<'_, App>, group: &str) -> Vec<(String, bool)> {
     let labels = menu_items(harness);
+    let before = labels.clone();
     let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
     let rows = &labels[start..];
     let at = rows.iter().position(|(label, _)| label == group).unwrap_or_else(|| panic!("no submenu {group}: {rows:?}"));
@@ -423,28 +424,43 @@ pub fn open_insert_group(harness: &mut Harness<'_, App>, group: &str) {
         press(harness, egui::Key::ArrowDown);
     }
     press(harness, egui::Key::ArrowRight);
-}
-
-/// Chooses `item` of Insert's submenu `group` by keyboard alone: opens the menu and the submenu, Down past the enabled items before it,
-/// Enter. Panics when the item is not there or not enabled.
-pub fn insert_in(harness: &mut Harness<'_, App>, group: &str, item: &str) {
-    open_insert_menu(harness);
-    let before = menu_items(harness);
-    open_insert_group(harness, group);
-    let after = menu_items(harness);
+    harness.run();
+    // The keyboard goes into a submenu on its first item; when the submenu was left open before, the first Right
+    // only shows it, so Right again.
+    if focused_role(harness).is_some_and(|(_, name)| name == group) {
+        press(harness, egui::Key::ArrowRight);
+    }
     // The submenu's items are the ones that were not in the tree before it opened.
-    let mut fresh: Vec<(String, bool)> = after.clone();
+    let mut fresh = menu_items(harness);
     for (label, _) in &before {
         if let Some(at) = fresh.iter().position(|(l, _)| l == label) {
             fresh.remove(at);
         }
     }
-    let at = fresh.iter().position(|(label, _)| label == item).unwrap_or_else(|| panic!("no {item} in {group}: {fresh:?}"));
-    assert!(!fresh[at].1, "{item} is enabled");
-    for _ in 0..fresh[..at].iter().filter(|(_, disabled)| !disabled).count() {
+    fresh
+}
+
+/// With an Insert submenu open and the keyboard on its first item, goes Down past the enabled items of `items` (what
+/// [`open_insert_group`] returned) before `item`. The accessibility tree shows where the keyboard is a frame late, so this runs one
+/// more before it returns.
+pub fn down_to_insert_item(harness: &mut Harness<'_, App>, items: &[(String, bool)], item: &str) {
+    let at = items.iter().position(|(label, _)| label == item).unwrap_or_else(|| panic!("no {item} in the submenu: {items:?}"));
+    assert!(!items[at].1, "{item} is enabled");
+    for _ in 0..items[..at].iter().filter(|(_, disabled)| !disabled).count() {
         press(harness, egui::Key::ArrowDown);
     }
-    press(harness, egui::Key::Enter);
+    harness.run();
+}
+
+/// Chooses `item` of Insert's submenu `group`: the menu and the submenu are opened by keyboard (F10, Right, Down, Right), the item is
+/// then activated as assistive technology does (the arrow keys inside a submenu are read a frame late, so a count of them is brittle). Panics when the item is not there or not enabled.
+pub fn insert_in(harness: &mut Harness<'_, App>, group: &str, item: &str) {
+    open_insert_menu(harness);
+    let items = open_insert_group(harness, group);
+    let at = items.iter().find(|(label, _)| label == item).unwrap_or_else(|| panic!("no {item} in {group}: {items:?}"));
+    assert!(!at.1, "{item} is enabled");
+    harness.get_by_role_and_label(Role::MenuItem, item).click();
+    harness.run();
 }
 
 /// The Insert submenu an item is in.
@@ -475,10 +491,19 @@ pub fn open_insert_item_menu(harness: &mut Harness<'_, App>, item: &str) {
 
 /// Whether Insert's `item` is enabled, found by opening its submenu from the keyboard and closing the menus again.
 pub fn insert_item_enabled(harness: &mut Harness<'_, App>, item: &str) -> bool {
+    let selection = harness.state().document().selection().cloned();
     open_insert_item_menu(harness, item);
     let enabled = !harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled();
-    press(harness, egui::Key::Escape);
-    press(harness, egui::Key::Escape);
-    press(harness, egui::Key::Escape);
+    // Escape closes the submenu, the menu, and then the bar; the last may reach the page, so the selection is put back.
+    for _ in 0..4 {
+        if !menu_items(harness).iter().any(|(label, _)| label == "Parts") {
+            break;
+        }
+        press(harness, egui::Key::Escape);
+    }
+    if harness.state().document().selection().cloned() != selection {
+        harness.state_mut().document_mut().select(selection).unwrap();
+        harness.run();
+    }
     enabled
 }

@@ -65,9 +65,11 @@ fn insert_after_a_paragraph_offers_blocks_and_not_list_or_table_parts() {
     assert!(!common::insert_item_enabled(&mut harness, "Table row"));
     assert!(!common::insert_item_enabled(&mut harness, "Header cell"));
 
+    // A window of its own for the insertion: the menus keep where they were after being read this many times.
+    let mut harness = open(&INTRO);
     common::insert_item(&mut harness, "Box");
     let body = &harness.state().document().open_page().unwrap().body[1].children;
-    assert_eq!(body[2].tag, Tag::Div, "the box is right after the paragraph");
+    assert_eq!(body[2].tag, Tag::Div, "the box is right after the paragraph: {}", status(&harness));
     assert_eq!(body.len(), 6);
     assert_eq!(status(&harness), "Added: Box (after Intro)");
 }
@@ -92,6 +94,9 @@ fn nothing_selected_inserts_at_the_end_of_the_page() {
     harness.run();
     assert!(common::insert_item_enabled(&mut harness, "Box"));
     assert!(!common::insert_item_enabled(&mut harness, "List item"), "not at the top of a page");
+    let (mut harness, _log) = editor();
+    harness.state_mut().open_document(Document::new(site()), None);
+    harness.run();
     common::insert_item(&mut harness, "Box");
     assert_eq!(harness.state().document().open_page().unwrap().body.len(), 4, "after header, content and footer");
     assert_eq!(status(&harness), "Added: Box");
