@@ -1,0 +1,65 @@
+# Sign-in and roles
+
+This page shows how to let people sign in to your site, give some of them roles, and choose who may see a page or run a flow. The
+server side, such as client ids and people, is in [Running a site with `serve`](serving.md).
+
+## What you need
+
+- A site open in WebCraft, with the Backend area open (View › Backend).
+- To try it for real, `webcraft-cli serve`, and for a provider such as Google, an account with that provider.
+
+## Add a way to sign in
+
+1. In the Backend list, choose Sign-in, press Insert, and choose A way to sign in. Pick Sign in with n3xu5 for the quickest start.
+2. Pick the provider. In the inspector you can change:
+   - **Kind.** n3xu5, Google, GitHub, Another OpenID provider, or Accounts on this site (name and password).
+   - **Label.** The words on the sign-in button.
+   - **Issuer.** For another OpenID provider only: the provider's address. The inspector says whether the address can be used.
+   - **Who may make an account.** For accounts on this site only. See below.
+3. The inspector also names two variables, `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET`. Whoever runs the site sets
+   them where it is served. They are never in the site file, and never in WebCraft.
+
+<!-- screenshot: the Backend list with a Sign-in group and a provider's inspector -->
+
+Choosing GitHub works in the editor, but `webcraft-cli serve` refuses to start with it until it is built.
+
+## Accounts kept by the site
+
+Choose Accounts on this site. People make a name and a password, with no email. A person who loses both their password and their
+recovery code can't get the account back, and the inspector says so. A site has one of these at most. Who may make an account:
+
+- **Only people I give a code to.** You make a code for one name, and only that name can use it.
+- **Anyone with an invite code.** Each invite works once for any name.
+- **Anyone.** No code.
+
+You make the codes with `webcraft-cli people` ([serving.md](serving.md)).
+
+## Roles
+
+A role is a name that some signed-in people have, such as `editor`.
+
+1. In the list, choose Roles, press Insert, and choose A role. Type its name.
+2. F2 renames a role. Delete removes it. The inspector lists the pages and flows that use it.
+3. Give a person a role with `webcraft-cli people grant`, or start a site with `serve --owner`, which gives that person every role.
+
+## Who may see a page, who may ask a flow
+
+- **A page.** With the page open, find Who may see this page in Properties. Choose Anyone, Signed-in people, or a role. The Pages list
+  then says "members only" or "for" and the role.
+- **A flow.** Pick the flow in Backend and find Who may ask. The choices are the same.
+
+Both are greyed out until the site has a way to sign in. A flow started by a schedule or a message is not asked by anyone, so it has
+no such choice.
+
+## The Sign out button
+
+Insert › Forms › Sign out button adds a button that signs the person out. It stays greyed out until the site has a way to sign in.
+Problems warns about one on a site with none.
+
+## Not yet
+
+- A stand-in sign-in for trying a members page while you design ([gap 15](../dogfood/quiet-ledger.md)). You need a real provider, or
+  accounts kept by the site.
+- GitHub sign-in on a running site, as above.
+- A site's link to someone's n3xu5 files. Signing in with n3xu5 gives the site a person, not their files
+  ([gap 28](../dogfood/quiet-ledger.md)).
