@@ -2231,7 +2231,7 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
 - A data folder that has held plain tips still holds them. A design that starts sealing starts a new data folder, which `serve` asks for anyway
   when a collection changes, and the old one is the operator's to destroy.
 - The server's memory can be written to a swap file or a crash dump. The guide says to encrypt swap and turn dumps off.
-- **Not post-quantum, and flagged** (Nova, 2026-12-11: what isn't post-quantum or post-AI is accepted, flagged in the system and in what designers
+- **Not post-quantum, and flagged** (Nova, 2026-12-11: what isn't post-quantum is accepted, flagged in the system and in what designers
   and operators are told, and the standards kept current). Anyone who records sealed tips today could open them with a large enough quantum
   computer. The log says so when a list is read, the status has `post_quantum` for each key, and the guide says it where a key is made. The editor
   says it beside a `Seal` (WC-35d).
@@ -2251,7 +2251,6 @@ What would change §27.3, and what to look for each time:
   and GnuPG, rPGP and one other program open the same key's messages. Then the guide makes such keys, and they are offered first.
 - **Deadlines.** NIST IR 8547 plans to deprecate RSA and elliptic-curve keys by 2030 and disallow them by 2035. Look for a deadline moving earlier.
 - **The integrity-protected form.** GnuPG still writes and reads version 1 only. Move to version 2 (AEAD) when it reads that too.
-- **"Post-AI".** Nova named it as a criterion beside post-quantum. What it asks of a standard isn't written yet; the first review asks her.
 
 ### 27.6 Slices, in order
 
