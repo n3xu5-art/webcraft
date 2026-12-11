@@ -43,7 +43,7 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
    wrapped a letter at a time. (WC-18b, the narrow layout, is known; this is the evidence.)
 5. **Papercut (web build): the screen lags behind typing.** In the Add page dialog, a screenshot taken right after typing showed
    empty fields. Typing a second time doubled the text. The browser build may not repaint after a key until another event arrives.
-6. **Papercut: Properties doesn't scroll with the mouse wheel** over its lower half, where the form's layout settings are.
+6. **Papercut (folded into 5): Properties seemed not to scroll.** It did scroll; the screen lagged, as in 5.
 7. **Question: a plain form "fails a security check".** The tipline form rates AS50 with "fails a security check (a plain
    element)". The rating should say which check, in words, so a designer knows what to change.
 8. **Blocks (web build): no accessibility tree.** Loaded on its own at `http://127.0.0.1:8772/`, the browser build shows the page
@@ -130,7 +130,7 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
 ## Severity count
 
 - **Blocks:** 9, numbers 1, 8, 9, 17, 19, 20, 21, 22 and 23.
-- **Works around:** 9, numbers 12, 13, 14, 15, 24, 26, 27 and 28.
+- **Works around:** 8, numbers 12, 13, 14, 15, 24, 26, 27 and 28.
 - **Papercuts and questions:** 11.
 
 The order to fix them, by how much of the site each unblocks:
