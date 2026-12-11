@@ -84,7 +84,7 @@ These are small, and a first-time user meets them in the first ten minutes:
 
       Every step works by keyboard and is said in the status line. It can be skipped, and picked up again where you left off. It is
       built on the editor's own commands, so it never drifts from what the editor does.
-- [ ] **Empty states that teach.** An empty page, an empty Backend area and an empty Problems list each say what to do first, in one
+- [x] **Empty states that teach.** An empty page, an empty Backend area and an empty Problems list each say what to do first, in one
       line, with the key that does it.
 
 ## 4. Builds you can download

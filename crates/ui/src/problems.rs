@@ -289,6 +289,7 @@ impl App {
         ui.label(rating_line);
         if sentences.is_empty() && not_kept.is_empty() && report.is_empty() {
             ui.label(tr("No problems found."));
+            ui.label(crate::tips::with_shortcut(&ctx, tr("When you are ready, write the site out with Export…"), crate::commands::FILE_EXPORT));
             return;
         }
         let active = self.problem_state.active.min(sentences.len().saturating_sub(1));
@@ -333,6 +334,11 @@ impl App {
                 }
                 let events = if sentences.is_empty() {
                     ui.label(tr("No problems found."));
+                    ui.label(crate::tips::with_shortcut(
+                        &ctx,
+                        tr("When you are ready, write the site out with Export…"),
+                        crate::commands::FILE_EXPORT,
+                    ));
                     Vec::new()
                 } else {
                     ListBox::new(tr("Problems in the site"), &sentences, Some(active))

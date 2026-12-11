@@ -517,6 +517,14 @@ impl App {
             }
             self.backend.pick = fallback;
         }
+        // An empty backend says what to do first, with the key the keymap gives for it.
+        if self.doc.site().backend.is_empty() {
+            ui.label(crate::tips::with_shortcut(
+                ui.ctx(),
+                tr("The backend is empty: pick Collections or Flows in the list, then add the first one"),
+                crate::commands::BACKEND_ADD,
+            ));
+        }
         ui.columns(3, |columns| {
             let [list, blocks, inspector] = columns else { return };
             self.backend_list(list);
@@ -717,7 +725,7 @@ impl App {
     }
 
     /// Insert: asks what to add where the selection is, and what to call it.
-    fn backend_add(&mut self, at: Option<Pick>) {
+    pub(crate) fn backend_add(&mut self, at: Option<Pick>) {
         let nodes = |f: &String| (0..10).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
         let site = self.doc.site();
         // The service a new collection or flow is for, when the question is asked where one owns it.

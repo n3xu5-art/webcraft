@@ -130,6 +130,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{} {noun} {} {drafts}", "format template of tr(…) words, a kind of folder and a sentence"),
     ("{} {noun} {} {at}. {drafts}", "format template of tr(…) words, a kind of folder, a path and a sentence"),
     ("file.new", "command id"),
+    ("backend.add", "command id"),
     ("file.open", "command id"),
     ("file.open_folder", "command id"),
     ("file.open_notes", "command id"),
@@ -298,6 +299,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("Alt+Left", "chord"),
     ("Alt+Right", "chord"),
     ("F6", "chord"),
+    ("Insert", "chord"),
     ("Shift+F6", "chord"),
     // Format templates: punctuation and placeholders only, or a file name.
     ("{}: {}", "template"),
