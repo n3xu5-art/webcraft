@@ -2245,11 +2245,94 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
 
 - **WC-35a, sealing (done):** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
   every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
-- **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page;
-  `webcraft-cli sealed <site> --data <folder> --out <folder>` copies them all out, for carrying to a machine that is offline.
-- **WC-35c, making the key:** the guide, in steps, for a key made offline with a spare, and `webcraft-cli seal check <file>`, which says whether a public key
-  can be used and seals a test message. **The journalist opens the test before the form goes live.** This is the first of the guided setups
-  in ROADMAP.
+- **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page; and the sealed
+  tips can be put in a parcel (§28) for the offline machine, where the sidecar opens them (WC-37c).
+- **WC-35c, making the key:** done by the sidecar (§28): `makeKeys` and `checkKeys`, so **the journalist opens a test message before the form goes
+  live.** `webcraft-cli seal check <file>` says whether a public key file can be used, for those who make keys with GnuPG.
 - **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it.
 - **Later:** a page that shows the key to visitors who want to encrypt a message themselves. It is off unless the operator turns it on, because a
   key holds the name and address it was made with.
+
+## 28. The sidecar: a small app for the offline machine (WC-37, designed 2026-12-11 by C, from Nova's idea)
+
+Sealing (§27) says keys are made offline and only public material reaches the server, and the roadmap promises a guide for "anything sensitive or
+air-gapped". Nova, 2026-12-11: *a little sidecar AppImage that can carry a list of needs into the air-gapped space, walk a developer, designer,
+operator or user through the steps, and bring back whatever information is needed.* This is that, for everyone and not only journalists.
+
+### 28.1 What it is
+
+- **A separate, small app, `webcraft-offline`** ("WebCraft Offline"), from this workspace, shipped as an AppImage on Linux and a zip elsewhere
+  through the same release workflow (WC-29). It is the one thing that runs on the offline machine. The editor and `serve` never hold a secret key;
+  this app is where one lives.
+- **It has no network code at all.** Not switched off: not built in. CI checks its dependency tree for any HTTP, socket or DNS crate and fails if one
+  appears. At start, and before every step that touches a secret, it looks at the machine's network interfaces and says plainly if any but loopback
+  is up ("This machine is online. Unplug it, or turn its network off, before you go on"). It never refuses for that, since the person may know
+  better, but it asks them to say so.
+- **Accessible like every Craft app:** egui with AccessKit, every step by keyboard, read by a screen reader, large text, high contrast. The offline
+  machine may be a borrowed laptop and its user may not be technical, so every step says what it is for, in a sentence, before it asks for anything.
+- **It can run from a stick.** The forge (`Native/forge`) gains an `offline` profile: a Debian live system with no network drivers loaded, the sidecar
+  and GnuPG, and persistence only on an encrypted partition. That is the recommended machine; any Linux machine will do.
+
+### 28.2 The parcel
+
+What travels is a **parcel**: a folder, usually on a USB stick, that a person can open and read.
+
+```
+quiet-ledger.parcel/
+  parcel.json        what is needed: the needs, in order, and who asked
+  in/                what the needs bring: sealed tips, public keys, a canary's text
+  out/               empty until the sidecar fills it: only what may come back
+```
+
+- **`parcel.json`** says the format and version, the site's name, when it was made, and the **needs**. A need is one of a fixed set of kinds, like a
+  node (§18): a parcel names what to do and never carries code. An unknown kind is refused with a sentence, as an unknown node kind is.
+- **Made by** `webcraft-cli parcel make <site> --data <dir> --need …` on the online side, or by hand. **Taken back by** `webcraft-cli parcel take
+  <folder>`, which reads only `out/`.
+- **What may come back is decided by the need's kind, on both sides.** The sidecar writes only those files into `out/`, and `parcel take` checks each
+  one before using it: a public key must hold no secret key, which is the check §27.3 already makes, and a signature must verify. Nothing else that it
+  finds is used, and it says so. **A secret key, and anything a sealed tip held, can never come back**: there is no kind that carries either.
+- **A parcel is untrusted on both sides.** Whoever controls the server can write the parcel, so every value in it is judged as hostile input with caps,
+  and every text that someone will sign is shown whole, never summarised, before they sign it. Whoever finds the stick can read the parcel, so nothing
+  secret is ever written to it unencrypted: the secret keys live on the offline machine, or on a second stick that never touches the online one.
+
+### 28.3 The needs, first set
+
+| Need | On the offline machine | Comes back |
+|---|---|---|
+| `makeKeys` (list `tips`) | Makes a key in use and a spare, each with its own passphrase, as GnuPG would read them. Asks for the spare to be saved to a second medium, and checks it can be read back. | Both public keys, in one file |
+| `checkKeys` (§27, WC-35c) | Opens a test message `serve` sealed to the list, with each key in turn | One line for each key: "opened", or why not |
+| `openTips` (WC-35b) | Opens the sealed tips it was given, shows them one at a time, and saves any the person chooses as plain files **on the offline medium only** | Nothing. At most the ids of the tips the person marked as read, if they choose to send that back |
+| `signCanary` (§21.1) | Shows the text in full; the person edits it, dates it and signs it with the operator's key | `canary.txt.asc`, which `parcel take` verifies against `operator.pub.asc` |
+| `rotateKeys` | `makeKeys`, and a revocation for the key it replaces, kept offline until it is needed | The new public keys |
+
+Later needs follow the same shape: a wallet's watch-only key for the crypto nodes (ROADMAP), a member's n3xu5 recovery phrase (n3xu5-rs QUEUE 68),
+and any of the identity parts of WC-36 that need a secret made somewhere safe.
+
+### 28.4 Decided
+
+- **One way to do the cryptography.** The sidecar uses rPGP, at the version craft-openpgp pins, as `serve` does (§27.3), and reads keys through
+  craft-openpgp. Keys it makes are version 4 Ed25519 with a Curve25519 encryption subkey: what GnuPG 2.4 and every RFC 9580 program read today. They
+  are not post-quantum, and it says so (§27.5); when the watch list says a post-quantum kind is ready, the sidecar makes that.
+- **Secret keys are protected with a passphrase,** as RFC 9580 lets (Argon2 where the reader supports it, else iterated and salted). The sidecar
+  shows how to write it down and where to keep it, and says that a lost passphrase loses everything sealed.
+- **The sidecar never sends, and never asks to.** It writes `out/` and says what is in it, in words, before the person takes the stick away.
+- **It can be trusted only as far as its file.** The release workflow signs it, and the guide says how to check the signature on the online machine
+  before copying it over. A reproducible build is a later step.
+- **People bring their own keys too.** A key made by GnuPG works: `makeKeys` can import a secret key from a GnuPG export instead of making one, and
+  `openTips` can use one.
+
+### 28.5 Limits, on purpose
+
+- Moving a stick between two machines is how most offline machines are attacked. The guide says to use a new or wiped stick for the parcel, and never
+  to plug the offline stick into the online machine.
+- The offline machine is only as safe as how it is kept. The sidecar can't tell whether it has been tampered with.
+- Reading tips on a screen can be watched. The sidecar can't help with that.
+
+### 28.6 Slices, in order
+
+- **WC-37a, the parcel:** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
+  interface (a library and its tests), each need's rule for what may come back.
+- **WC-37b, the sidecar's window:** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
+- **WC-37c, `openTips`:** with WC-35b's export on the online side.
+- **WC-37d, `signCanary` and `rotateKeys`.**
+- **WC-37e, getting it there:** the AppImage in the release workflow, its signature, and the forge's `offline` profile.
