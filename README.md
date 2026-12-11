@@ -30,7 +30,7 @@ Compose files. You can leave WebCraft at any time and keep what you made.
 
 ### Download
 
-The builds are on the [releases page](https://github.com/n3xu5-art/webcraft/releases): a `.dmg` for macOS (Apple silicon and Intel in one), a
+When the first alpha is published, its builds will be on the [releases page](https://github.com/n3xu5-art/webcraft/releases). Until then, build from source (below). Each release will have: a `.dmg` for macOS (Apple silicon and Intel in one), a
 `.AppImage` and a `.tar.gz` for Linux (x86_64 and aarch64), a `.zip` for Windows (x64 and arm64), and a `.zip` of the web build. Each
 release lists `SHA256SUMS.txt` beside them. Each download holds the editor, `webcraft`, and the command line, `webcraft-cli`.
 

@@ -13,8 +13,8 @@ name: Release
 on:
   # A nightly dry run on main: every release build except macOS, nothing signed or released
   # (craft-common-actions release.yml `dry-run`). Finds release-only breakage before release day.
-  schedule:
-    - cron: "40 1 * * *"
+  # The nightly dry run (schedule) waits for two fixes in craft-common-actions' release.yml: a way to skip the Flatpak job, and an
+  # unsigned path for macOS and Windows (docs/gaps.md, WC-29). Until then it would fail every night.
   # A push to the `release` branch builds everything and makes a draft release at v<version>.
   push:
     branches: [release]
