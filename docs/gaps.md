@@ -5760,6 +5760,88 @@ can't see (X), and the problem text lists the grants in words.
 
 **Done when:** `just check` passes.
 
+### WC-28b: `serve` fills pages that show data · Sonnet (the renderer reviewed line by line by the strongest model) · done (2026-12-11)
+
+`docs/design.md` §24.1, and WC-28a's model (`crates/model/src/data.rs`, `Tag::Repeat`, `Tag::Hole`, `Href::Hole`, `hole:` sources,
+`Page.inputs` and `item`, `Response::Page.values`, `Collection.shown_to`). Removes WC-28a's refusal to start.
+
+**1. Where.** A new `crates/serve/src/render.rs`. It takes the export's HTML for the page, the same writer the static export uses, and
+fills it. Two ways are acceptable: render the page from the model with a writer that has hooks for holes and repeats, or have export
+leave marked placeholders and fill them. Choose the one that never parses HTML text, and say which. The fill happens per request, on
+the read-only connection of the collection's own service (in one process, that service's database).
+
+**2. Access, before anything is read.** A data page is gated exactly like any page (WC-24b `Gate`). The model guarantees a page is
+at least as strict as what it shows, and the renderer still checks: it refuses (500 and one log line) if the page's access is less
+strict than a collection's `shown_to` at run time. This is defence in depth.
+
+**3. Repeats.**
+- Rows come newest first, or by `order`, then by id, so paging is stable.
+- `filter` compares a field with a page input, as a bind, never by building SQL text.
+- At most `limit` rows. With more, the repeat draws a "More" link, `?after=<last id>` on the same path.
+- Children are drawn once per row, and the holes inside read that row's fields (`id` included).
+
+**4. Item pages.** `/<slug>/<id>`: the id must be one of the collection's ids (its format checked before any query). A missing row
+gets the site's not-found answer, the same as any unknown path, so a page never says whether an id exists. Holes read the row.
+
+**5. Flow answers.** `Respond { page, values }` renders the page with its inputs from the wired values, with the same escaping. The
+answer is `no-store`.
+
+**6. Values into HTML.** This is the security core.
+- **Text holes:** craft-html's text escaping. A long text's line breaks become `<br>`, and nothing else is interpreted.
+- **`Href::Hole`:** the value must be a path on this site (starting `/` and not `//`, no backslash, no control characters or
+  whitespace, at most 2048 bytes, the same rule as WC-24b's `safe_next`) or an `https://` URL that parses. Anything else, including
+  `javascript:`, `data:` and `http:`, draws the link with no `href` and logs one line. The value is attribute-escaped.
+- **`hole:` image sources:** only a path on this site, under the site's files, or nothing.
+- Number, yes-no and date values are written with the same formatting as export. Null or a missing field writes nothing.
+- No value ever reaches a `<script>`, `<style>`, an event attribute or a CSS value, because holes can't stand there (the model's
+  content rules). The renderer still refuses any template that would put one there.
+
+**7. Limits.**
+- At most 100 rows a repeat and 1 MiB of output: past that, the page ends with a sentence saying it was cut short.
+- At most 16 repeats a page.
+- A request has 2 s to read its rows.
+
+**8. The onion profile:** nothing new, since the output is server-side HTML. The page CSP applies as on every page.
+
+**9. Status:** each data page counts `renders` and `refused` per page slug, in a new `pages` object. Update `docs/status.md` and
+the schema.
+
+**10. Services.** A site run with `--service` whose data page's collection lives in another service is refused at start ("the page X
+shows data from service Y; run them together until WC-28d"). In one process, every service's data is reachable.
+
+**Tests** (`crates/serve/tests/data_pages.rs`, the `wc28a/blog.webcraft` example). Cover:
+- **Rendering:**
+  - the list renders the posts, newest first;
+  - paging with "More" is stable when new rows arrive between requests;
+  - an item page renders, and an unknown or malformed id gets not found;
+  - the filter;
+  - a flow's answer page shows its values;
+  - the limits and the "cut short" sentence;
+  - status.
+- **Access:** the tips inbox gives 401 or 403 to the signed out and to the wrong role, and renders for an editor.
+- **Escaping** (no value is ever interpreted):
+  - a stored title of `<script>alert(1)</script>`, `"><img src=x onerror=1>` and `</p><p>`;
+  - a link value of `javascript:alert(1)`, `//evil.test`, `/\evil`, ` https://x` (leading space) and `data:text/html,...`;
+  - a long text with `<b>` and line breaks.
+
+**Done when:** `just check` passes.
+
+**Done (2026-12-11).** Approach: the export builds the page's tree with `webcraft_export::site_ir_fill`, where a hole, a repeat and a hole in an
+address or source are typed `ir::Data` on their elements (no markup text, no placeholders, nothing parsed); `export::fill` is the export's own HTML
+writer with hooks for those three, and the only place a value becomes markup (`craft_html::escape` for text and attributes). `serve::render` decides
+which values: it reads rows on the read-only connection (`Db::read_rows`, `read_row`, statements built from the model's checked names, every value
+a bind) and gives the writer a `PageFill`. Choices the brief left open:
+- **Cursor:** `?after=<id>` for the first repeat of a page, `?after2=…` for the second; newest first is `rowid DESC`, an `order` is by field then id
+  the same way, with a NULL before every value. A malformed cursor is ignored, a well-formed one that names no row gives no rows.
+- **Filter with no value:** a page with no value for the filter's input (asked for directly, not as a flow's answer) shows no rows.
+- **Data pages are never in the table of files:** `/` and `/<slug>.html` render, `/<slug>/<id>` for an item page, and an item page has no
+  `/<slug>.html`. Signed-out requests to a gated data page get the usual sign-in redirect (303), the wrong role 403.
+- **Numbers and yes-no:** numbers as the export writes numbers (`12`, `1.5`), a yes-no as `yes` or `no`, a list as its items joined by `, `.
+- **Image sources** may name only files the site already serves (a file some page names): the folder isn't loaded whole.
+- **Cut short:** checked before each row, so the page may pass 1 MiB by at most one row; the sentence ends the body, and the More link follows the
+  last row drawn. **Status:** `pages: { slug: { renders, refused } }`; `refused` is the gate and the run-time check.
+- Not done: the strongest model's line-by-line review; `serve --service` with data in the front service only (data elsewhere is refused at start).
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
