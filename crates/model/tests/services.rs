@@ -29,8 +29,16 @@ fn site_with(backend: Backend, body: Vec<Element>) -> Site {
         name: "Shop".into(),
         lang: "en".into(),
         pages: vec![
-            Page { slug: "index".into(), title: "Shop".into(), body, code: None, access: Default::default() },
-            Page { slug: "thanks".into(), title: "Thanks".into(), body: Vec::new(), code: None, access: Default::default() },
+            Page { slug: "index".into(), title: "Shop".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None },
+            Page {
+                slug: "thanks".into(),
+                title: "Thanks".into(),
+                body: Vec::new(),
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
         ],
         breakpoints: vec![],
         tokens: vec![],
@@ -77,7 +85,7 @@ fn shop_backend() -> Backend {
         Trigger::Form,
         vec![
             send("placed", "order_placed").with_input("item", trigger("item")).with_input("email", trigger("email")).then(Port::Next, "thanks"),
-            Node::new("thanks", NodeKind::Respond { response: Response::Page { page: "thanks".into() } }),
+            Node::new("thanks", NodeKind::Respond { response: Response::Page { page: "thanks".into(), values: Default::default() } }),
         ],
     );
     let take_order = flow(
@@ -103,6 +111,7 @@ fn shop_backend() -> Backend {
         collections: vec![Collection {
             name: "orders".into(),
             fields: vec![Field::new("item", text(1000)).required(), Field::new("email", FieldKind::Email).required()],
+            shown_to: None,
         }],
         flows: vec![place_order, take_order, send_receipt],
         services: vec![
@@ -272,7 +281,7 @@ fn a_send_names_a_message_and_wires_what_the_taker_wants() {
     // A wire whose kind doesn't fit the field.
     let mut s = shop();
     s.backend.flows[0].nodes[0].inputs.insert("email".into(), Input::wire("trigger", "item"));
-    assert!(refused(&s).contains("the input \"email\" takes an email, and trigger.item is a text"), "{}", refused(&s));
+    assert!(refused(&s).contains("the input \"email\" takes an email, and trigger.item is text of up to"), "{}", refused(&s));
     // A literal of the wrong kind.
     let mut s = shop();
     s.backend.flows[0].nodes[0].inputs.insert("email".into(), Input::Literal(webcraft_model::Literal::Text("nope".into())));

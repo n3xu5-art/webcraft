@@ -189,6 +189,16 @@
           "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
           "pattern": "^[a-z][a-z0-9_]{0,31}$",
           "type": "string"
+        },
+        "shownTo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/access"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1178,6 +1188,23 @@
             "value"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hole"
+            },
+            "value": {
+              "description": "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2121,6 +2148,26 @@
             }
           ]
         },
+        "inputs": {
+          "description": "The values a flow's answer gives the page; a hole outside a repeat names one. Not on an item page.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. An item page: reached at /<slug>/<id>, showing that row of this collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "slug": {
           "description": "The file name without .html.",
           "type": "string"
@@ -2364,6 +2411,14 @@
             },
             "type": {
               "const": "page"
+            },
+            "values": {
+              "additionalProperties": {
+                "$ref": "#/$defs/input"
+              },
+              "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have.",
+              "maxProperties": 16,
+              "type": "object"
             }
           },
           "required": [
@@ -3284,6 +3339,122 @@
               "required": [
                 "syntax",
                 "source"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hole"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
+              "properties": {
+                "name": {
+                  "description": "What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "repeat"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
+              "properties": {
+                "collection": {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows it draws; its shownTo is set by the designer, and the page must be at least as strict.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Keeps the rows whose field equals the page input.",
+                      "properties": {
+                        "field": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        },
+                        "value": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "limit": {
+                  "description": "The most rows it draws.",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "order": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Orders the rows by a field; newest first when left out.",
+                      "properties": {
+                        "desc": {
+                          "description": "Largest first.",
+                          "type": "boolean"
+                        },
+                        "field": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "collection",
+                "limit"
               ],
               "type": "object"
             }
@@ -5363,6 +5534,65 @@
         "command",
         "index",
         "access"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets the inputs of a page: what a hole outside a repeat may name, and what a flow's answer gives it. Refused for an item page.",
+      "properties": {
+        "command": {
+          "const": "setPageInputs"
+        },
+        "index": {
+          "description": "The page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inputs": {
+          "description": "The values a flow's answer gives the page.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "maxItems": 16,
+          "type": "array"
+        }
+      },
+      "required": [
+        "command",
+        "index",
+        "inputs"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Makes a page an item page, reached at /<slug>/<id> and showing that row of the collection, or an ordinary page with null. Refused unless the collection is shown to people the page is for: only the designer sets that.",
+      "properties": {
+        "command": {
+          "const": "setPageItem"
+        },
+        "index": {
+          "description": "The page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "description": "The collection; null makes it an ordinary page.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "index",
+        "item"
       ],
       "type": "object"
     },

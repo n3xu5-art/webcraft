@@ -677,20 +677,20 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
             };
             if let Some(chosen) = form.pick(ui, "node/response", tr("Responds with"), &labels, at) {
                 let fresh = match chosen {
-                    0 => Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default() },
+                    0 => Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default(), values: Default::default() },
                     1 => Response::Redirect { to: "/".to_owned() },
                     _ => Response::Json { fields: Vec::new() },
                 };
                 set(form, NodeKind::Respond { response: fresh });
             }
             match response {
-                Response::Page { page } => {
+                Response::Page { page, .. } => {
                     let slugs: Vec<String> = site.pages.iter().map(|p| p.slug.clone()).collect();
                     let at = slugs.iter().position(|s| s == page).unwrap_or(0);
                     if let Some(chosen) = form.pick(ui, "node/page", tr("Page"), &slugs, at)
                         && let Some(slug) = slugs.get(chosen)
                     {
-                        set(form, NodeKind::Respond { response: Response::Page { page: slug.clone() } });
+                        set(form, NodeKind::Respond { response: Response::Page { page: slug.clone(), values: Default::default() } });
                     }
                 }
                 Response::Redirect { to } => {
@@ -866,7 +866,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
 
 /// The inputs of a node: for each, where its value comes from (an output that fits, chosen from a list) or a value written here.
 fn inputs_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node: &Node) {
-    let sockets = match inputs_of(&node.kind, &site.backend) {
+    let sockets = match inputs_of(&node.kind, site) {
         Ok(sockets) => sockets,
         Err(why) => {
             note(ui, &why);
@@ -888,7 +888,7 @@ fn inputs_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node:
                 Want::Any => true,
             })
             .collect();
-        let current = node.inputs.get(&socket.name);
+        let current = node.wired().get(&socket.name);
         let mut entries = vec![tr("Not set").to_owned()];
         entries.extend(fits.iter().map(|(n, o, _)| format!("{} {n}.{o}", tr("from"))));
         let at = match current {

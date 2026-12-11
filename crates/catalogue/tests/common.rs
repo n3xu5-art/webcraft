@@ -17,8 +17,16 @@ pub fn site_of(body: Vec<Element>) -> Site {
         name: "Rated".into(),
         lang: "en".into(),
         pages: vec![
-            Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() },
-            Page { slug: "about".into(), title: "About".into(), body: vec![], code: None, access: Default::default() },
+            Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None },
+            Page {
+                slug: "about".into(),
+                title: "About".into(),
+                body: vec![],
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
         ],
         breakpoints: vec![],
         tokens: vec![],

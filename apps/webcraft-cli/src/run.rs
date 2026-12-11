@@ -59,6 +59,9 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     if !report.csp.is_empty() {
         let _ = writeln!(stderr, "third-party: content security policy additions for a host: {}", report.csp);
     }
+    for page in &report.data_pages {
+        let _ = writeln!(stderr, "warning: {page}");
+    }
     if let Some(note) = &report.containers_skipped {
         let _ = writeln!(stderr, "note: {note}");
     }
@@ -190,12 +193,13 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Out
             let done = admin::revoke(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
             changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
         }
-        PeopleAction::Add { name } => {
-            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
-            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name"))?;
+        PeopleAction::Add { name, roles: given } => {
+            let code = admin::code(data, local_sign_up(site_file)?, &roles()?, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
+            let with = if given.is_empty() { String::new() } else { format!(", and gives them the role {}", given.join(", ")) };
+            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name{with}"))?;
         }
         PeopleAction::Invite => {
-            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(site_file)?, &[], &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
             say(&format!("{code}\nthis code lets one person make an account: it works once, for 7 days"))?;
         }
         PeopleAction::Forget { id } => {
@@ -293,7 +297,9 @@ pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, 
 /// problem of the whole page).
 fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
     match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
+        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } | Problem::DataPage { page } => {
+            (page, None)
+        }
         Problem::SeveralH1 { page, path }
         | Problem::SkippedHeading { page, path, .. }
         | Problem::EmptyLink { page, path }

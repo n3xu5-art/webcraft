@@ -29,6 +29,10 @@ connection of its own:
 - **Pictures.** Choosing and saving a picture file isn't available.
 - **Publishing.** The Publish area says publishing isn't available here.
 - **Agents.** The control channel for agents doesn't open.
+- **Screen readers.** The browser version is a labelled preview and isn't yet usable with a screen reader: eframe's web
+  runner draws everything into one `<canvas>` and doesn't publish an accessibility tree (see
+  `docs/upstream/egui-web-accesskit.md`). `index.html` says so, in real page text above the canvas, on every load. Keep
+  that notice when you host the build, and point people who use a screen reader to the desktop app.
 - **Settings.** Preferences, recent files and the sizes of the areas are not kept between visits.
 - **Unsaved changes.** File, New and File, Open (and closing the window) ask in the editor's own dialog, as the desktop
   does: Save (the default, which hands the site to the host or downloads it), Don't save, or Cancel. Esc is Cancel.

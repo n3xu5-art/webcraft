@@ -162,7 +162,7 @@ fn the_schemas_of_every_kind_validate_what_the_kind_holds() {
         Field::new("who", FieldKind::Ref { collection: "people".into() }),
         Field::new("tags", FieldKind::List { of: Box::new(FieldKind::Choice { options: vec!["a".into(), "b".into()] }) }),
     ];
-    let schema = collection_schema(&Collection { name: "things".into(), fields });
+    let schema = collection_schema(&Collection { name: "things".into(), fields, shown_to: None });
     let row = json!({"id": "1", "n": 3, "flag": true, "day": "2026-12-03", "when": "2026-12-03T10:00:00Z", "site": "https://a.example/", "who": "p1", "tags": ["a", "b"]});
     validate(&schema, &row).expect("a row");
     for (what, key, value) in [

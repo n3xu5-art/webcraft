@@ -1,0 +1,138 @@
+{
+  "components": {
+    "schemas": {
+      "orders": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Made by the server.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "item": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item"
+        ],
+        "type": "object"
+      },
+      "posts": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "maxLength": 10000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "description": "Made by the server.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "tips": {
+        "additionalProperties": false,
+        "properties": {
+          "contact": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "description": "Made by the server.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "message"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "n3xu5": {
+        "description": "Sign in with n3xu5",
+        "openIdConnectUrl": "https://sso.n3xu5.art/.well-known/openid-configuration",
+        "type": "openIdConnect"
+      }
+    }
+  },
+  "info": {
+    "description": "Written by WebCraft from the site's backend.",
+    "title": "Quiet Ledger",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/order": {
+      "post": {
+        "operationId": "order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The page thanks."
+          },
+          "400": {
+            "description": "The request didn't match the fields: nothing ran."
+          }
+        },
+        "summary": "Runs the flow order."
+      }
+    }
+  }
+}

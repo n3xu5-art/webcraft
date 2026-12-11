@@ -91,6 +91,9 @@ pub enum Problem {
     /// leaves the folder, it is a link, or it is too big. `page` is empty and `path` is empty for a font file. Found by
     /// [`crate::check_files`] when a draft is made, not by [`check`], which reads no folder.
     FileUnusable { page: String, path: Vec<usize>, file: String, fault: crate::FileFault },
+    /// The page has a hole, a repeat or is an item page (WC-28a, `docs/design.md` §24.1): a static export writes it with the holes
+    /// empty and a repeat's children once, and only `webcraft-cli serve` fills it. Once per such page.
+    DataPage { page: String },
     /// Something breaks a rule of the site's profile (WC-25a, `docs/design.md` §21): one per thing. `what` follows "page {page} has".
     /// `page` and `path` are empty for what belongs to the site (a font file, a sign-in provider). A site with no profile has none.
     /// Export and `serve` refuse a site that has any; while editing it is only reported.
@@ -133,6 +136,7 @@ impl Problem {
             | Problem::SignOutNoProvider { .. }
             | Problem::MessageNotTaken { .. }
             | Problem::Profile { .. }
+            | Problem::DataPage { .. }
             | Problem::Component { .. }
             | Problem::FileUnusable { .. } => None,
         }
@@ -216,6 +220,7 @@ impl std::fmt::Display for Problem {
                 )
             }
             Problem::SignOutNoProvider { page, .. } => write!(f, "page {page:?} has {}", webcraft_model::SIGN_OUT_NO_PROVIDER),
+            Problem::DataPage { page } => write!(f, "{}", crate::targets::DataPage { page: page.clone() }),
             Problem::MessageNotTaken { flow, node, message } => write!(
                 f,
                 "the node {node:?} of the flow {flow:?} sends the message {message:?}, which no flow takes; the site can't be published until a flow is triggered by it"
@@ -348,6 +353,9 @@ fn check_page(site: &Site, page: &Page, out: &mut Vec<Problem>) {
         _ => out.push(Problem::SeveralH1 { page: page.slug.clone(), path: walk.second_h1.take().unwrap_or_default() }),
     }
     out.append(&mut walk.found);
+    if webcraft_model::page_has_data(page) {
+        out.push(Problem::DataPage { page: page.slug.clone() });
+    }
 }
 
 /// What an element inherits: the font size and weight, and per mode the text colour and the opaque colour

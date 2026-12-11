@@ -38,7 +38,8 @@ cargo install --path apps/webcraft-cli   # the command line, as webcraft-cli
 ```
 
 A browser version runs from `apps/webcraft-web` with [Trunk](https://trunkrs.dev) (`trunk serve`). It is a preview: it can't publish
-or run agents, and it isn't yet usable with a screen reader. The desktop app is.
+or run agents, and it isn't yet usable with a screen reader (the browser build's
+canvas has no accessibility tree; see `docs/upstream/egui-web-accesskit.md`), and the page says so. The desktop app is.
 
 ## Five minutes with it
 

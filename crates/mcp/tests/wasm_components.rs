@@ -120,7 +120,7 @@ fn the_file_schema_takes_a_site_with_grants() {
         },
     );
     site.backend = Backend {
-        collections: vec![Collection { name: "orders".into(), fields: vec![Field::new("item", FieldKind::Text { max: 100 })] }],
+        collections: vec![Collection { name: "orders".into(), fields: vec![Field::new("item", FieldKind::Text { max: 100 })], shown_to: None }],
         flows: vec![Flow {
             id: "slugify".into(),
             trigger: Trigger::Request { method: Method::Post, path: "/api/slug".into(), fields: vec![] },

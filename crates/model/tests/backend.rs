@@ -25,7 +25,7 @@ fn number() -> FieldKind {
 }
 
 fn collection(name: &str, fields: Vec<Field>) -> Collection {
-    Collection { name: name.into(), fields }
+    Collection { name: name.into(), fields, shown_to: None }
 }
 
 fn site_with(backend: Backend, body: Vec<Element>) -> Site {
@@ -41,8 +41,16 @@ fn site_with(backend: Backend, body: Vec<Element>) -> Site {
         name: "Contact".into(),
         lang: "en".into(),
         pages: vec![
-            Page { slug: "index".into(), title: "Contact".into(), body, code: None, access: Default::default() },
-            Page { slug: "thanks".into(), title: "Thanks".into(), body: Vec::new(), code: None, access: Default::default() },
+            Page { slug: "index".into(), title: "Contact".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None },
+            Page {
+                slug: "thanks".into(),
+                title: "Thanks".into(),
+                body: Vec::new(),
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
         ],
         breakpoints: vec![],
         tokens: vec![],
@@ -129,7 +137,7 @@ fn contact() -> Site {
     let notify = Node::new("notify", NodeKind::Notify { subject: "New message from the contact form".into() })
         .with_input("message", checked("message"))
         .then(Port::Next, "respond");
-    let respond = Node::new("respond", NodeKind::Respond { response: Response::Page { page: "thanks".into() } });
+    let respond = Node::new("respond", NodeKind::Respond { response: Response::Page { page: "thanks".into(), values: Default::default() } });
     let backend = Backend {
         collections: vec![collection(
             "messages",
@@ -375,8 +383,13 @@ fn next_must_name_a_node_of_the_flow_and_an_exit_the_kind_has() {
     s.backend.flows[0].start = Some("ghost".into());
     assert!(refused(&s).contains("starts at"));
     let mut s = site(Backend::default());
-    s.backend.flows =
-        vec![request("f", vec![Node::new("r", NodeKind::Respond { response: Response::Page { page: "thanks".into() } }).then(Port::Next, "r")])];
+    s.backend.flows = vec![request(
+        "f",
+        vec![
+            Node::new("r", NodeKind::Respond { response: Response::Page { page: "thanks".into(), values: Default::default() } })
+                .then(Port::Next, "r"),
+        ],
+    )];
     assert!(refused(&s).contains("has no next exit"), "a respond ends the flow");
 }
 
@@ -403,11 +416,11 @@ fn a_wires_kinds_must_match() {
     assert_eq!(backend_ok(&flow(vec![store(Input::wire("trigger", "body"))])), Ok(()));
     // trigger.size is a number; the store's body is a text.
     let why = refused(&flow(vec![store(Input::wire("trigger", "size"))]));
-    assert!(why.contains("takes a text, and trigger.size is a number"), "{why}");
+    assert!(why.contains("takes text of up to 100 characters, and trigger.size is a number"), "{why}");
     // A text that is longer than the input takes.
     let long = value("v", text(500), Literal::Text("x".into()));
     let why = refused(&flow(vec![long, store(Input::wire("v", "value"))]));
-    assert!(why.contains("takes a text"), "{why}");
+    assert!(why.contains("takes text of up to 100 characters, and v.value is text of up to 500 characters"), "{why}");
     let why = refused(&flow(vec![store(Input::wire("ghost", "body"))]));
     assert!(why.contains("isn't one of the flow's nodes"), "{why}");
     let why = refused(&flow(vec![store(Input::wire("trigger", "ghost"))]));
@@ -504,13 +517,13 @@ fn a_foreach_takes_a_list_and_gives_its_item() {
     let ok = with_flow(request("f", vec![list.clone(), each(Input::wire("l", "items")), get]));
     assert_eq!(backend_ok(&ok), Ok(()));
     let why = refused(&with_flow(request("f", vec![each(Input::wire("trigger", "body"))])));
-    assert!(why.contains("takes a list, and trigger.body is a text"), "{why}");
+    assert!(why.contains("takes a list, and trigger.body is text of up to 100 characters"), "{why}");
     let why = refused(&with_flow(request("f", vec![each(Input::Literal(Literal::Text("x".into())))])));
     assert!(why.contains("takes a list"), "{why}");
     // An item of a list of ids is an id: it doesn't fit a text.
     let notify = Node::new("n", NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("e", "item"));
     let why = refused(&with_flow(request("f", vec![list, each(Input::wire("l", "items")), notify])));
-    assert!(why.contains("takes a long text, and e.item is a reference"), "{why}");
+    assert!(why.contains("takes long text of up to") && why.contains("e.item is a reference to"), "{why}");
     // A foreach is never the source of another: its item is not a list.
     let two = Node::new("e2", NodeKind::ForEach).with_input("items", Input::wire("e", "item"));
     assert!(backend_ok(&with_flow(request("f", vec![each(Input::wire("e", "item")), two]))).is_err());
@@ -525,7 +538,9 @@ fn nodes_are_configured_with_what_exists() {
     assert!(refused(&node(NodeKind::List { collection: "notes".into(), filter: None, limit: 1001 })).contains("1 to 1000"));
     assert!(refused(&node(NodeKind::List { collection: "notes".into(), filter: Some("ghost".into()), limit: 5 })).contains("no field \"ghost\""));
     assert_eq!(backend_ok(&node(NodeKind::List { collection: "notes".into(), filter: Some("body".into()), limit: 5 })), Ok(()));
-    assert!(refused(&node(NodeKind::Respond { response: Response::Page { page: "ghost".into() } })).contains("doesn't have"));
+    assert!(
+        refused(&node(NodeKind::Respond { response: Response::Page { page: "ghost".into(), values: Default::default() } })).contains("doesn't have")
+    );
     assert!(refused(&node(NodeKind::Respond { response: Response::Redirect { to: "https://x.example".into() } })).contains("isn't a path"));
     assert!(refused(&node(NodeKind::Respond { response: Response::Redirect { to: String::new() } })).contains("needs a path"));
     assert_eq!(backend_ok(&node(NodeKind::Respond { response: Response::Json { fields: vec![Field::new("ok", FieldKind::Bool)] } })), Ok(()));
@@ -594,7 +609,7 @@ fn a_file_with_a_broken_backend_is_refused() {
     s.backend.flows[0].nodes[1].inputs.insert("name".into(), Input::wire("trigger", "email"));
     let text = serde_json::to_string(&webcraft_model::file::SiteFile { format: "webcraft".into(), version: 1, site: s }).expect("json");
     match from_json(&text) {
-        Err(FileError::BadBackend(why)) => assert!(why.contains("takes a text"), "{why}"),
+        Err(FileError::BadBackend(why)) => assert!(why.contains("takes text of up to 100 characters, and trigger.email is an email"), "{why}"),
         other => panic!("not refused: {other:?}"),
     }
     assert!(

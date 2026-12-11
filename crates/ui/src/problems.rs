@@ -110,6 +110,9 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
                 MarkKind::Note => tr("a comment button is on something that isn't a section."),
             }
         ),
+        Problem::DataPage { .. } => {
+            format!("{title}: {}", tr("the page shows data, which only webcraft-cli serve fills: a static export leaves its holes empty."))
+        }
         Problem::NoLang { .. } => format!("{title}: {}", tr("the page doesn't say what language it is written in.")),
         Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
         Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
@@ -234,6 +237,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::SignOutNoProvider { page, path }
         | Problem::TooWide { page, path, .. }
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
+        Problem::DataPage { page } => (page, None),
         Problem::Profile { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } => ("", None),

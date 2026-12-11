@@ -44,7 +44,7 @@ fn site_of(nodes: Vec<(&str, NodeKind)>) -> Site {
         access: Default::default(),
     };
     let backend = Backend {
-        collections: vec![Collection { name: "orders".into(), fields: vec![Field::new("item", text(100))] }],
+        collections: vec![Collection { name: "orders".into(), fields: vec![Field::new("item", text(100))], shown_to: None }],
         flows: vec![flow],
         ..Backend::default()
     };
@@ -65,6 +65,8 @@ fn site_of(nodes: Vec<(&str, NodeKind)>) -> Site {
             body: vec![Element::new(Tag::Main, "Main")],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens: vec![],

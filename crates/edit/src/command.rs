@@ -444,6 +444,28 @@ pub enum Command {
         index: usize,
         access: Access,
     },
+    /// Sets the values the page at `index` shows that a flow's answer gives (WC-28a, `docs/design.md` §24.1): at most
+    /// [`webcraft_model::MAX_PAGE_INPUTS`] fields. Refused when a hole, a repeat's filter or a flow's answer would name an input that is
+    /// no longer there (`webcraft_model::data_pages_ok` judges the result).
+    SetPageInputs {
+        index: usize,
+        inputs: Vec<Field>,
+    },
+    /// Makes the page at `index` an item page of `item`, a collection, reached at `/<slug>/<id>`, or an ordinary page with `None`
+    /// (WC-28a). The page's `access` must be at least as strict as the collection's `shown_to`.
+    SetPageItem {
+        index: usize,
+        item: Option<String>,
+    },
+    /// Sets who a page may show the rows of `collection` to, or hides them again with `None` (WC-28a, `docs/design.md` §24.1). The
+    /// designer's alone, as [`Command::SetRole`]: refused without `designer`, which is never read from JSON, so no agent, file or
+    /// script can open data to a page. It is not in the agent tool schema.
+    SetShownTo {
+        collection: String,
+        shown_to: Option<Access>,
+        #[serde(skip)]
+        designer: bool,
+    },
     /// Adds a service to the backend (WC-26a, `docs/design.md` §22): a name, owning nothing. The first service takes everything the
     /// backend has (every collection and flow), so a site never sits half-split; a later one starts empty.
     AddService {

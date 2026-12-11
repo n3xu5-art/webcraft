@@ -88,8 +88,12 @@ const LOCAL: &str = "CREATE TABLE IF NOT EXISTS _webcraft_local (
 const INVITES: &str = "CREATE TABLE IF NOT EXISTS _webcraft_invites (
     hash TEXT PRIMARY KEY NOT NULL,
     name TEXT,
-    expires INTEGER NOT NULL
+    expires INTEGER NOT NULL,
+    roles TEXT
 )";
+/// A table made before invites carried roles has no `roles` column: it is added (a JSON list of the roles the code grants, or none).
+const INVITES_HAS_ROLES: &str = "SELECT COUNT(*) FROM pragma_table_info('_webcraft_invites') WHERE name = 'roles'";
+const INVITES_ADD_ROLES: &str = "ALTER TABLE _webcraft_invites ADD COLUMN roles TEXT";
 
 /// Makes the sign-in tables, when they aren't there.
 pub async fn create_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
@@ -99,6 +103,10 @@ pub async fn create_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let has: i64 = sqlx::query(PEOPLE_HAS_PROVIDER).fetch_one(pool).await?.try_get(0)?;
     if has == 0 {
         sqlx::query(PEOPLE_ADD_PROVIDER).execute(pool).await?;
+    }
+    let has: i64 = sqlx::query(INVITES_HAS_ROLES).fetch_one(pool).await?.try_get(0)?;
+    if has == 0 {
+        sqlx::query(INVITES_ADD_ROLES).execute(pool).await?;
     }
     Ok(())
 }

@@ -270,6 +270,23 @@ fn add_prints_a_code_for_one_name_and_a_closed_site_refuses_invite() {
 }
 
 #[test]
+fn add_takes_roles_for_the_new_account_and_refuses_one_the_site_lacks() {
+    let folder = fresh_folder("people-local-roles");
+    let site = local_site_file(&folder, webcraft_model::SignUp::Closed);
+    let data = seed(&folder);
+
+    let added = people(&site, &data, &["add", "wren", "--role", "editor"]);
+    assert!(added.status.success(), "{}", err(&added));
+    assert!(out(&added).contains("gives them the role editor"), "{}", out(&added));
+    assert_eq!(count(&data, "SELECT COUNT(*) FROM _webcraft_invites WHERE roles = '[\"editor\"]'"), 1);
+    // Repeatable: both roles are kept, in the order given (the site file here has editor only, so a second one is refused).
+    let bad = people(&site, &data, &["add", "ivy", "--role", "editor", "--role", "owner"]);
+    refused(&bad, "that isn't one of the site's roles: the site's roles are editor");
+    assert_eq!(count(&data, "SELECT COUNT(*) FROM _webcraft_invites"), 1, "a refusal makes no code");
+    std::fs::remove_dir_all(&folder).expect("removes the folder this test created");
+}
+
+#[test]
 fn a_site_with_no_local_provider_says_to_add_one() {
     let folder = fresh_folder("people-local-none");
     let site = site_file(&folder);

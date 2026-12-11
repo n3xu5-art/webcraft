@@ -5392,7 +5392,7 @@ other seams are.
   `retry <id>` sets attempts to 0 and `created` and `next_try` to now (a fresh 7 days); `drop <id>` deletes. Both take a whole id or 8 or more
   characters that start exactly one dead row, and refuse a row that isn't dead. They never select `data`.
 - **Status:** `services` is a required property of the version-1 shape (no version bump: it only adds). `oldest_age_s` is 0 when nothing
-  waits. `db_bytes` is the sum of every service's file. The `Notify` outbox in `storage.outbox` is unchanged.
+  waits. `db_bytes` is the sum of every service's file. The `Notify` outbox in `storage.outbox` (now `storage.mail`) is unchanged.
 - **WC-26a's refusal test** in `tests/services.rs` (the shop is refused) is replaced by one saying the shop now starts, since the refusal is
   what this slice removes. Every other serve test is unchanged.
 
@@ -5612,6 +5612,95 @@ onion sites is a later slice (Tor in a container is its own design). Without ser
   `webcraft-cli export` prints as a note.
 - Not done: the strongest model's review of the `--private-network` rule (`peers.rs`, `event_url` and `private_host`); a real build of the
   image (no Docker here, and the install line is the brief's).
+
+### WC-28a: pages that show data, in the model · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+
+`docs/design.md` §24.1 and §24.2 (WC-28a), from the dogfood run (`docs/dogfood/quiet-ledger.md`, gaps 19 and 20). There's no rendering
+yet: `serve` refuses a site with a data page at start ("this site has pages that show data; webcraft-cli serve fills them from
+WC-28b").
+**1. Data** (`crates/model`). Every new field is left out of the file when empty or `None`, so files written before are written byte
+for byte as now.
+- **`Tag::Hole { name }`:** an inline element. Content rules: it may stand where text may, and it has no children.
+- **`Href::Hole(name)`,** and an image `src` hole: the `src` field may name a hole as `hole:<name>`, or add a variant if that's
+  cleaner; say which.
+- **`Tag::Repeat { collection, filter: Option<{ field, value }>, order: Option<{ field, desc }>, limit }`:** a container (it may hold
+  what `div` may). `filter.value` names a page input. `limit` is 1 to 100.
+- **`Page.inputs: Vec<Field>`** (at most 16), and **`Page.item: Option<String>`** (a collection).
+- **`Response::Page { page, values }`:** `values` is a map of page input name to the input wired to the `Respond` node. Its inputs
+  (`inputs_of`) are the page's declared inputs, so wiring is checked like any node.
+- **`Collection.shown_to: Option<Access>`.**
+**2. Checks** (a new `data_pages_ok`, run by `backend_ok` or the page checks, whichever owns pages), each refused with a sentence:
+- **What a hole names, by place:**
+  - inside a repeat, a field of that repeat's collection, or `id`;
+  - on an item page, a field of the item collection, or `id`;
+  - elsewhere, a page input;
+  - a hole matching none of these is refused, naming the hole and where it is.
+- **Repeats:**
+  - a repeat names a collection that exists;
+  - a filter names a field of it and a page input;
+  - an order names a field;
+  - no repeat sits inside another repeat in this slice.
+- **Who may see it:**
+  - the collection of a repeat or an item page has a `shown_to`;
+  - the page's `access` is at least as strict as it: `anyone` < `signedIn` < `role(r)`, and a role only satisfies the same role.
+- **Answers:** a `Respond` page's `values` name exactly the page's inputs, with no extra and none missing among the required.
+- **Addresses:** a hole in an `href` or `src` is allowed only where the value will be checked at render time (WC-28b). The model can't
+  know the value, so it only checks that the name resolves.
+- **Profiles:** nothing new, since holes are server-rendered text.
+**3. Export.**
+- `check` reports `Problem::DataPage { page }` once per page that has a hole, a repeat or an item: "only webcraft-cli serve fills this
+  page".
+- Every static and framework target writes the page with the holes and repeats left empty: a repeat's children once, and holes as
+  nothing. It also lists the page in its report.
+- The container export is unchanged.
+- The OpenAPI doesn't change.
+**4. Commands** (`crates/edit`, as data, one undo step each):
+- `SetPageInputs`, `SetPageItem`, and `SetRespondValues` (or the existing node-setting command if that covers it);
+- Repeat and Hole edits go through the existing tag commands;
+- `SetShownTo { collection, shown_to }` is **designer-only and not in the agent tool schema**, like `SetGrants` in WC-27a: who may see
+  data is a person's decision. A test proves it.
+**5. UI:** only what compiling needs: words for the new tags and kinds. The editor slice is WC-28c.
+**Tests:**
+- model: each rule with its allowed shape beside it, and a file without data pages written byte for byte;
+- export: the Problem, and a static target's output for a data page (golden);
+- edit and mcp: the commands, and `SetShownTo` unreachable by agents;
+- serve: the start refusal.
+
+Also add the Quiet Ledger's blog as an example, `docs/examples/wc28a/blog.webcraft`, with:
+- a public `posts` collection (`shown_to` anyone);
+- an index page with a repeat of posts (title, a link to the item page);
+- an item page `post` (title, body);
+- an editors-only `inbox` page showing `tips` (`shown_to` role editor);
+- an order flow answering a `thanks` page with an `order` input.
+
+**Done when:** `just check` passes.
+
+**Done (2026-12-10).** Choices the brief left open:
+- **Image `src` hole:** no new variant: `src` is written `hole:<name>` (`webcraft_model::hole_of_src`, `HOLE_SRC_PREFIX`). Only `Href` got a variant (`Href::Hole`).
+- **Where the rules live:** `crates/model/src/data.rs` (`data_pages_ok`, run last by `backend_ok`, so file open, every edit command and export all judge it). `Tag::Repeat`'s
+  filter and order are `RepeatFilter` and `RepeatOrder` (`desc` left out of the file when false). A filter's page input must be `assignable` to the field's kind.
+  `inputs_of` now takes the `&Site` (a page answer's sockets are its page's inputs), and `Node::wired` / `wired_mut` give a node's wires: `inputs`, or for a page
+  answer its `values`. A page answer's own `inputs` must be empty, so there is one place for a wire; `WireInput` writes into `values` for it.
+- **Extra refusals the brief didn't list:** an item page has no inputs (nobody could give it values) and is never a flow's answer; a repeat's `order` may not name `id`
+  (newest first is the default); a hole's name is not otherwise checked. A required page input must be in every answer that targets the page, so add an input as
+  optional, wire it, then require it (a required input with no answer is refused at once, as the brief says).
+- **Content rules:** a hole is inline and holds nothing: it stands in a paragraph, heading, button, link, summary, label and any flow place (not a list, table part or
+  select). A repeat holds and stands where a `div` does (so not directly in a `ul`; the `li`-per-row shape is a later question).
+- **Export:** a hole is written as nothing; an image with a `hole:` source is left out (no file named, `local_refs` skips it); a link with a hole address is an `a` with
+  no `href`; a repeat is a `div` with its children once. `Problem::DataPage { page }` once per page with a hole, repeat or item; `Report::data_pages`
+  lists the same pages and `webcraft-cli export` prints each as a warning. The catalogue rates a repeat as `div` and a hole as `paragraph` (no entries of their own yet).
+- **Commands:** `SetPageInputs`, `SetPageItem`, `SetShownTo` (designer-only: `#[serde(skip)] designer`, refused without it even when not handed over, absent from the
+  command and tool schemas; tests in `crates/edit/tests/data_pages.rs` and `crates/mcp/tests/data_pages.rs`). `AddCollection` refuses a collection that carries `shownTo`, so an
+  agent can't set it in by that road. The respond's values use `SetNodeKind` and `WireInput`, so there is no `SetRespondValues`. `RenameRole` follows `shownTo` and `RemoveRole`
+  is refused while a collection is shown to it. Renaming a collection or field a data page names is refused by the backend check, not followed (a later slice may cascade).
+- **File version:** version 2 whenever a file uses any of this (`site_has_data`): a `shownTo`, a page's `inputs` or `item`, a respond's `values`, a hole, a repeat or an `hole:`
+  source. An unknown `Tag` or `Href` variant would be refused by an older build's serde anyway, but an older build silently ignores `shownTo`, `inputs`, `item`, `values` and reads
+  `hole:x` as a file name, so those need the version. Files without data pages are version 1 and byte for byte as before (a test reads and rewrites every earlier example).
+- **Serve:** `start` refuses a site with a data page before anything else is made, naming the page.
+- **Example:** `docs/examples/wc28a/blog.webcraft`. A link to the item page uses a `path` text field of the post, since a hole fills a whole address and can't build
+  `/post/<id>` from `id`: WC-28b may want a way to say that.
+- **Not done:** the UI beyond compiling (WC-28c); the strongest model's review of every non-test line; the page-answer wires are not drawn in the node editor yet.
+
 
 ### WC-27a: components in the model, and the interface · Sonnet (every line outside tests reviewed by the strongest model) · done (2026-12-10)
 

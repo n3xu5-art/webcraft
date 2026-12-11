@@ -400,6 +400,8 @@ fn handed_over_site() -> Site {
         body: vec![banner, Element::new(Tag::Main, "Main").with_children(vec![hours])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     }];
     site.handover = true;
     site.designer = Some("Nova, nova@example.org".into());

@@ -387,7 +387,7 @@ impl<'a> Run<'a> {
     fn respond(&self, node: &Node, response: &Response) -> Result<Answer, Stop> {
         let id = node.id.as_str();
         match response {
-            Response::Page { page } => Ok(Answer::Page(page.clone())),
+            Response::Page { page, .. } => Ok(Answer::Page(page.clone())),
             Response::Redirect { to } => {
                 action_ok(to).map_err(|_| fault(id, "the redirect isn't a path on this site"))?;
                 Ok(Answer::Redirect(to.clone()))

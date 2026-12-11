@@ -18,17 +18,19 @@ pub const FORMAT: &str = "webcraft";
 /// `Element::drawn`, and (WC-16a) `Element::review`, `Element::role`, `Token::role` and
 /// `Site::handover`, (WC-16d) `Site::host` and (WC-13a) the form tags (`form`, `label`, `input`, `textarea`, `select`, `option`,
 /// `submit`) and (WC-13b1) `Site::backend` and a form's `flow` and (WC-24a) `Backend::auth`, `Backend::roles`, `Flow::access`,
-/// `Page::access` and the `person` field kind were added, and although `IslandSyntax::Html` was added: no WebCraft file
+/// `Page::access` and the `person` field kind were added (a site with data pages, WC-28a, is the next kind of file that is
+/// written as 2: an older build ignores a collection's `shown_to`, a page's `inputs` and `item` and a respond's `values`, which
+/// is a misreading rather than a refusal), and although `IslandSyntax::Html` was added: no WebCraft file
 /// exists outside this repository yet, every one of these is optional and left out when empty, so a file without them is
 /// byte for byte what it was and an older file opens unchanged. A file that does hold an `html` island is refused by an
 /// older build, not misread: that build's reader doesn't know the syntax word, so the file fails to parse. This build
 /// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
 pub const VERSION: u32 = 2;
 
-/// The version `site` is written as: 2 when it has services, else 1. The one place that decides it, so a later feature that an older
+/// The version `site` is written as: 2 when it has services or shows data, else 1. The one place that decides it, so a later feature that an older
 /// build must not misread adds its condition here.
 pub fn file_version(site: &Site) -> u32 {
-    if site.backend.services.is_empty() { 1 } else { 2 }
+    if site.backend.services.is_empty() && !crate::site_has_data(site) { 1 } else { 2 }
 }
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -115,6 +117,22 @@ fn json_error(e: serde_json::Error) -> FileError {
     FileError::Json(e.to_string())
 }
 
+/// An error with the path to the part of the file it is in ("site.pages[2].body[0].children[1]"), and serde's own words, which
+/// carry the line and column. A missing field is named in the part that lacks it.
+fn path_error(e: serde_path_to_error::Error<serde_json::Error>) -> FileError {
+    let path = e.path().to_string();
+    let inner = e.into_inner();
+    let (line, column) = (inner.line(), inner.column());
+    // serde_json ends its sentence with " at line N column M"; the position is said once, after the path.
+    let text = inner.to_string();
+    let words = text.rsplit_once(" at line ").map_or(text.as_str(), |(head, _)| head);
+    if path == "." || path.is_empty() {
+        FileError::Json(format!("{words} (line {line}, column {column})"))
+    } else {
+        FileError::Json(format!("{words}, in {path} (line {line}, column {column})"))
+    }
+}
+
 /// Writes a site as pretty-printed `.webcraft` JSON.
 pub fn to_json(site: &Site) -> Result<String, FileError> {
     let file = SiteFile { format: FORMAT.to_owned(), version: file_version(site), site: site.clone() };
@@ -156,7 +174,8 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     if let Some(why) = value.get("site").and_then(|site| crate::unknown_syntax(site, version)) {
         return Err(FileError::BadCode(why));
     }
-    let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
+    // Read again from the text, not the parsed value, so the error has a line and column as well as the path to the part.
+    let file: SiteFile = serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(text)).map_err(path_error)?;
     drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;
     tokens_ok(&file.site).map_err(|e| FileError::BadColours(e.to_string()))?;
     content_ok(&file.site).map_err(|e| FileError::BadContent(e.to_string()))?;

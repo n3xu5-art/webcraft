@@ -19,6 +19,8 @@ fn untidy() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let lonely = Page {
         slug: "lonely".into(),
@@ -26,6 +28,8 @@ fn untidy() -> Site {
         body: vec![Element::new(Tag::P, "").with_text("Alone")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: Vec::new(),

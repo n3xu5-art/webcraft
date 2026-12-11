@@ -1156,7 +1156,7 @@ fn alt_fields(ui: &mut Ui, state: &mut PropertiesState, alt: &Alt, edits: &mut V
 
 fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &Href, edits: &mut Vec<Edit>) {
     let answers = [tr("A page of this site"), tr("An address")];
-    let selected = usize::from(matches!(href, Href::Url(_)));
+    let selected = usize::from(matches!(href, Href::Url(_) | Href::Hole(_)));
     if let Some(picked) = radios(ui, tr("Goes to"), &answers, selected) {
         edits.push(Edit::Href(if picked == 0 { Href::Page(facts.open_slug.to_owned()) } else { Href::Url(String::new()) }));
     }
@@ -1177,6 +1177,8 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
                 edits.push(Edit::Href(Href::Page((*page).to_owned())));
             }
         }
+        // A link that `serve` fills in from a hole is made in the data slice's panel (WC-28c); here it is only named.
+        Href::Hole(name) => note(ui, &format!("{} {name}", tr("The address comes from the site's data:"))),
         Href::Url(url) => {
             let typed = text_on_leave(state, ui, "url", tr("Address"), url, true);
             if let Some(text) = typed.commit {

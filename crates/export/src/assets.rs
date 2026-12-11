@@ -97,12 +97,14 @@ fn is_page_like(file: &str) -> bool {
 
 /// Every local file the site's pages and fonts name, each once (the first place that names it), in path order. A picture's
 /// `src`, a video's poster, every font file the site declares, and a link to a file that isn't a page (`files/menu.pdf`).
-/// Remote addresses are never listed.
+/// Remote addresses are never listed, nor are the reserved files `serve` answers itself (`/canary.txt`, `/mirrors.txt`).
 pub fn local_refs(site: &Site) -> Vec<LocalRef> {
     let mut found: BTreeMap<String, LocalRef> = BTreeMap::new();
     let mut add = |page: &str, path: &[usize], address: &str, link: bool| {
         if let Some(file) = local_file(address)
             && !(link && is_page_like(&file))
+            // `serve` answers these itself (WC-25c), so no file of the folder is wanted for them.
+            && !webcraft_model::RESERVED_FILES.contains(&file.as_str())
         {
             found.entry(file.clone()).or_insert_with(|| LocalRef { page: page.to_owned(), path: path.to_vec(), file });
         }
@@ -120,7 +122,8 @@ pub fn local_refs(site: &Site) -> Vec<LocalRef> {
                 continue;
             }
             match &el.tag {
-                Tag::Img { src, .. } => add(&page.slug, &path, src, false),
+                // An image whose source is a hole of a data page names no file.
+                Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_none() => add(&page.slug, &path, src, false),
                 Tag::Video { poster: Some(poster), .. } => add(&page.slug, &path, poster, false),
                 Tag::A { href: Href::Url(url) } => add(&page.slug, &path, url, true),
                 _ => {}

@@ -17,6 +17,11 @@ fn text() -> impl Strategy<Value = String> {
     prop_oneof![".{0,12}", "[a-z0-9-]{0,8}"]
 }
 
+/// A backend name, which the schema gives a pattern.
+fn name() -> impl Strategy<Value = String> {
+    "[a-z][a-z0-9_]{0,10}"
+}
+
 fn colour() -> impl Strategy<Value = Colour> {
     (any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(r, g, b, a)| Colour { r, g, b, a })
 }
@@ -114,10 +119,18 @@ pub fn tag() -> impl Strategy<Value = Tag> {
     prop_oneof![
         plain,
         any::<u8>().prop_map(Tag::Heading),
-        prop_oneof![text().prop_map(Href::Page), text().prop_map(Href::Url)].prop_map(|href| Tag::A { href }),
+        prop_oneof![text().prop_map(Href::Page), text().prop_map(Href::Url), text().prop_map(Href::Hole)].prop_map(|href| Tag::A { href }),
         (text(), prop_oneof![text().prop_map(Alt::Text), Just(Alt::Decorative)]).prop_map(|(src, alt)| Tag::Img { src, alt }),
         prop::sample::select(vec![Scope::Col, Scope::Row]).prop_map(|scope| Tag::Th { scope }),
         (syntax(), text()).prop_map(|(syntax, source)| Tag::Island { syntax, source }),
+        text().prop_map(|name| Tag::Hole { name }),
+        (
+            name(),
+            prop::option::of((name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter { field, value })),
+            prop::option::of((name(), any::<bool>()).prop_map(|(field, desc)| webcraft_model::RepeatOrder { field, desc })),
+            1..=webcraft_model::MAX_REPEAT_LIMIT
+        )
+            .prop_map(|(collection, filter, order, limit)| Tag::Repeat { collection, filter, order, limit }),
     ]
 }
 
@@ -178,13 +191,15 @@ pub fn element() -> impl Strategy<Value = Element> {
 }
 
 fn page() -> impl Strategy<Value = Page> {
-    (text(), text(), prop::collection::vec(element(), 0..3), prop::option::of(page_code())).prop_map(|(slug, title, body, code)| Page {
-        slug,
-        title,
-        body,
-        code,
-        access: Default::default(),
-    })
+    (
+        text(),
+        text(),
+        prop::collection::vec(element(), 0..3),
+        prop::option::of(page_code()),
+        prop::collection::vec(name().prop_map(|name| webcraft_model::Field::new(name, webcraft_model::FieldKind::Bool)), 0..3),
+        prop::option::of(name()),
+    )
+        .prop_map(|(slug, title, body, code, inputs, item)| Page { slug, title, body, code, access: Default::default(), inputs, item })
 }
 
 fn breakpoint() -> impl Strategy<Value = Breakpoint> {

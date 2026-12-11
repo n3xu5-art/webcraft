@@ -145,6 +145,7 @@ fn the_migration_is_one_table_per_collection_with_its_checks() {
             Field::new("tags", FieldKind::List { of: Box::new(FieldKind::Text { max: 20 }) }),
             Field::new("mood", FieldKind::Choice { options: vec!["it's fine".into(), "no".into()] }),
         ],
+        shown_to: None,
     });
     let sql = migration(&site);
     for want in [

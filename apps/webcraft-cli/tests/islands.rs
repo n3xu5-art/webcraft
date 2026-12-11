@@ -25,6 +25,8 @@ fn site_with_islands() -> Site {
             source: "export default function Home() {\n  return (\n    {/* webcraft:content */}\n  );\n}".into(),
         }),
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: Vec::new(),

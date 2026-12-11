@@ -2,7 +2,7 @@
 
 `webcraft-cli serve <site.webcraft> [--listen ADDR] [--data DIR]` serves a site's pages and runs its backend flows. Add
 `--status 127.0.0.1:8081` to open a second listener that answers `GET /.well-known/webcraft-status` with counts as JSON (flow runs
-and failures, rows per collection, the outbox, posts refused by the rate limit) and nothing else. It is off unless given, has no
+and failures, rows per collection, the files Notify wrote (`storage.mail`), posts refused by the rate limit) and nothing else. It is off unless given, has no
 password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
 says what is in it and what never is.
 
@@ -33,8 +33,8 @@ node can wire `person.id` into a `person` field to keep who wrote a row.
 
 **Accounts on the site itself.** A site whose sign-in provider is the `local` kind keeps names and passwords in `site.db`, with no email
 (a person who loses both their password and their recovery code loses the account), under `/_webcraft/auth/local/`. Who may make one is
-the provider's `signUp` setting. `webcraft-cli people <site.webcraft> --data DIR add <NAME>` prints a code that lets that one name make
-an account: it works once, for 7 days, and is the only way in on a `closed` site. `people ... invite` prints a code that works once for
+the provider's `signUp` setting. `webcraft-cli people <site.webcraft> --data DIR add <NAME> [--role ROLE]...` prints a code that lets that one name make
+an account (with `--role`, repeated, one of the site's roles it is given at sign-up): it works once, for 7 days, and is the only way in on a `closed` site. `people ... invite` prints a code that works once for
 any name, on a site whose sign-up is `invite`; it is refused on a closed site (use `add`) and on an open one (needs none). The codes are
 shown once and only their SHA-256 is kept. A site has at most one local provider; the onion profile allows it.
 
