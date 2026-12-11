@@ -2177,7 +2177,8 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
   - The file is looked at again when it changes, at most once a minute, as the canary's files are. One that can't be read keeps the keys
     already in use, and says so in the log and the status.
 - **It fails closed.** While it runs, a key that expires or is revoked is left out as long as another is left. When none is, the flow fails with
-  a 503 that says nothing was saved, and nothing is written. It never stores a tip unsealed. The log says so a month ahead, once a day, and the
+  a 503 that says nothing was saved, and nothing is written. It never stores a tip unsealed. (Nova, 2026-12-11: refuse the tip,
+  rather than go on with a key past the end its owner set.) The log says so a month ahead, once a day, and the
   status says when each key ends.
 - **`Seal { to, fields }` is a node.** It takes the fields wired to it and gives one output, `sealed`. All the fields go into one message, so which
   optional ones were filled in isn't visible. Inside, each field is its name and a colon on a line, then its value with every line indented four
