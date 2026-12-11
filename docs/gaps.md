@@ -6012,6 +6012,28 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 **Don't:** write code that decrypts outside tests, log or return a key's name or address, add a crate, or use a site file to name a key file.
 **Stop and say so** if anything about the cryptography is unclear or fails; don't work around it. **Done when:** `just check` passes and C has read every line.
 
+### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
+
+From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for
+them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/design.md`.
+
+**What the design has to settle:**
+1. **Which parts come first.** Start from what `serve` already does and no part shows well: sign-in and sign-up with a local account, the recovery code
+   shown once, the list of sessions, a sealed form (§27), and the canary. Passkeys and fingerprints come after, since they need more.
+2. **What a rating can't say.** The `AS` digits cover use and privacy. Decide how a part says what it protects against, where a person reads that, and
+   what evidence stands behind it. It must not look like a third grade.
+3. **What is hard for whom.** Each part names the WAI-ARIA pattern it follows and is tried against these:
+   - a one-time code in one field, never one box a digit; pasting and the browser's own filling-in always work;
+   - no time limit that can't be extended (WCAG 2.2.1), and no puzzle or memory test to sign in (WCAG 3.3.8);
+   - a fingerprint or recovery code read aloud in groups, copied in one step, and never told apart by colour or shape alone;
+   - an error that says what to do and doesn't clear what was typed.
+4. **Script.** Everything works with none (`S4`, the onion profile), except a passkey, which needs the browser's script interface. Say what stands in
+   for it there.
+5. **What stays the server's.** A part is markup and words. The checks and the cryptography are `serve`'s or a provider's, never in the page.
+
+**Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
+of these. **Done when:** the design is merged, with a brief here for each part of the first group.
+
 ### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
 
 `docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.
