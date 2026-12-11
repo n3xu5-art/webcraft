@@ -86,6 +86,8 @@ impl Document {
             .and_then(|()| backend_ok(&self.site).map_err(EditError::Backend))
             // And for the canary's age: no command can leave a number of days outside 1 to 365.
             .and_then(|()| webcraft_model::site_canary_ok(&self.site).map_err(|e| EditError::Canary(e.to_string())))
+            // And for mirrors: no command can leave two with one id, or an element shown on one the site doesn't have.
+            .and_then(|()| webcraft_model::mirrors_ok(&self.site).map_err(|e| EditError::Mirror(e.to_string())))
             // And the one gate: whatever the command is, the site doesn't end up holding more third-party elements than
             // it did, unless it was the designer's own `AddThirdParty`, which adds exactly one. Removing one is always
             // allowed.
@@ -332,6 +334,19 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         // Paints naming a colour the site doesn't have, and a font, a value or a key that breaks the
         // rule, are refused after the change, for every command.
         Command::SetTheme { .. } | Command::SetProfile { .. } => Ok(()),
+        // The whole list is judged after the change, for every command.
+        Command::AddMirror { .. } => Ok(()),
+        Command::EditMirror { id, .. } => mirror_at(&doc.site, id).map(|_| ()),
+        Command::RemoveMirror { id } => {
+            mirror_at(&doc.site, id)?;
+            match only_shown_on(&doc.site, id) {
+                Some((element, page)) => Err(EditError::Mirror(format!(
+                    "the element {element:?} on page {page:?} is shown only on the mirror {id:?}; delete it, or show it elsewhere, first"
+                ))),
+                None => Ok(()),
+            }
+        }
+        Command::SetShownOn { path, .. } => element_exists(doc, path),
         Command::SetCanaryDays { days } => webcraft_model::canary_days_ok(*days).map_err(|e| EditError::Canary(e.to_string())),
         Command::SetReviewMark { path, mark } => {
             let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
@@ -612,6 +627,23 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetProfile { profile } => {
             doc.site.profile = profile;
+        }
+        Command::AddMirror { mirror } => doc.site.mirrors.push(mirror),
+        Command::EditMirror { id, mirror } => {
+            let index = mirror_at(&doc.site, &id)?;
+            let new_id = mirror.id.clone();
+            if let Some(slot) = doc.site.mirrors.get_mut(index) {
+                *slot = mirror;
+            }
+            each_shown_on(&mut doc.site, |on| on.iter_mut().filter(|v| **v == id).for_each(|v| v.clone_from(&new_id)));
+        }
+        Command::RemoveMirror { id } => {
+            let index = mirror_at(&doc.site, &id)?;
+            doc.site.mirrors.remove(index);
+            each_shown_on(&mut doc.site, |on| on.retain(|v| *v != id));
+        }
+        Command::SetShownOn { path, on } => {
+            doc.element_mut(&path)?.shown_on = on;
         }
         Command::SetCanaryDays { days } => {
             doc.site.canary_days = days;
@@ -1006,4 +1038,32 @@ fn linker(elements: &[Element], slug: &str, depth: usize) -> Option<String> {
         Tag::A { href: Href::Page(to) } if to == slug => Some(el.name.clone()),
         _ => linker(&el.children, slug, depth.saturating_add(1)),
     })
+}
+
+/// Where the mirror `id` is in the site's list.
+fn mirror_at(site: &Site, id: &str) -> Result<usize, EditError> {
+    site.mirrors.iter().position(|m| m.id == id).ok_or_else(|| EditError::Mirror(format!("there is no mirror called {id:?}")))
+}
+
+/// The first element shown on the mirror `id` and on no other version: its name and its page's.
+fn only_shown_on(site: &Site, id: &str) -> Option<(String, String)> {
+    site.pages.iter().find_map(|page| {
+        let mut todo: Vec<&Element> = page.body.iter().rev().collect();
+        while let Some(el) = todo.pop() {
+            if el.shown_on.iter().all(|v| v == id) && !el.shown_on.is_empty() {
+                return Some((el.name.clone(), page.slug.clone()));
+            }
+            todo.extend(el.children.iter().rev());
+        }
+        None
+    })
+}
+
+/// Runs `change` on what every element of the site is shown on.
+fn each_shown_on(site: &mut Site, change: impl Fn(&mut Vec<String>)) {
+    let mut todo: Vec<&mut Element> = site.pages.iter_mut().flat_map(|p| p.body.iter_mut()).collect();
+    while let Some(el) = todo.pop() {
+        change(&mut el.shown_on);
+        todo.extend(el.children.iter_mut());
+    }
 }

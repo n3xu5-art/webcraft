@@ -148,6 +148,8 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         ),
         // The sentence is the export's own, so the editor, the command line and the agents' tools say the same thing; it lists the grants.
         Problem::Component { .. } => problem.to_string(),
+        Problem::Mirror { mirror, problem } => format!("{} {}: {}", tr("On the mirror"), mirror, sentence(title, problem)),
+        Problem::MirrorRefused { mirror, why } => format!("{} {} {} {}", tr("The mirror"), mirror, tr("can't be published:"), why),
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
             "{title}: {} {px} {}",
@@ -213,37 +215,6 @@ fn third_party_rows(site: &Site) -> Vec<ProblemRow> {
         .collect()
 }
 
-/// The page and element a problem is about.
-fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
-    match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
-        Problem::SeveralH1 { page, path }
-        | Problem::SkippedHeading { page, path, .. }
-        | Problem::EmptyLink { page, path }
-        | Problem::EmptyButton { page, path }
-        | Problem::BlankAlt { page, path }
-        | Problem::VagueLink { page, path }
-        | Problem::LowContrast { page, path, .. }
-        | Problem::Island { page, path, .. }
-        | Problem::MarkMisplaced { page, path, .. }
-        | Problem::NoteLabelRepeated { page, path, .. }
-        | Problem::EmptySummary { page, path }
-        | Problem::UnlabelledControl { page, path }
-        | Problem::EmptyLabel { page, path }
-        | Problem::EmptySelect { page, path }
-        | Problem::FormNoAction { page, path }
-        | Problem::FormNoSubmit { page, path }
-        | Problem::FormFlow { page, path, .. }
-        | Problem::SignOutNoProvider { page, path }
-        | Problem::TooWide { page, path, .. }
-        | Problem::NotLaidOut { page, path } => (page, Some(path)),
-        Problem::DataPage { page } => (page, None),
-        Problem::Profile { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
-        Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } => ("", None),
-    }
-}
-
 impl App {
     /// The problems of the current revision, cached per revision.
     pub(crate) fn problem_rows(&mut self) -> &[ProblemRow] {
@@ -255,7 +226,7 @@ impl App {
                 .problems()
                 .iter()
                 .map(|problem| {
-                    let (slug, path) = place(problem);
+                    let (slug, path) = problem.place();
                     let at = site.pages.iter().position(|p| p.slug == slug).unwrap_or(0);
                     let page = site.pages.get(at);
                     let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or(slug);

@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use webcraft_edit::{Command, Document};
 use webcraft_export::into;
 use webcraft_export::targets::{Report, Target};
-use webcraft_export::{Problem, ReviewOptions, Styles, check as site_problems, write_review_to, write_styled_to};
+use webcraft_export::{ReviewOptions, Styles, check as site_problems, write_review_to, write_styled_to};
+use webcraft_model::Site;
 use webcraft_model::file::from_json;
 
 use crate::folder::{open_site_folder, read_limited};
@@ -26,6 +27,19 @@ fn say(text: &str) -> Result<(), String> {
 /// A document from a `.webcraft` file, read within the size limit.
 fn open(site: &Path) -> Result<Document, String> {
     Document::open_json(&read_limited(site)?).map_err(|e| format!("{}: {e}", site.display()))
+}
+
+/// The plain site to write or serve: the mirror `--mirror` names, else the main version (WC-34).
+fn version(site: &Site, mirror: Option<&str>) -> Result<Site, String> {
+    let Some(id) = mirror else { return Ok(site.published().into_owned()) };
+    site.version(id).ok_or_else(|| {
+        let known: Vec<&str> = site.mirrors.iter().map(|m| m.id.as_str()).collect();
+        if known.is_empty() {
+            "this site has no mirrors, so leave out --mirror".to_owned()
+        } else {
+            format!("this site has no mirror called {id:?}: its versions are {}, {}", webcraft_model::MAIN, known.join(", "))
+        }
+    })
 }
 
 /// Writes beside the file and renames over it, so a crash or a full disk never leaves half a site
@@ -73,10 +87,10 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
 
 /// Reads the site, writes its files for `target`, prints the path of each one written, then warns about each
 /// problem `check` finds (on stderr).
-pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Outcome {
+pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
     let site_file = site;
-    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
     // A site's component files are read, and their hashes checked, before anything is written: a missing or changed one stops the export.
     let folder = site_file.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     let components = webcraft_export::read_components(&site, |rel| webcraft_export::read_plain(&folder, rel, webcraft_model::MAX_COMPONENT_BYTES))
@@ -115,9 +129,10 @@ pub fn serve(
     service: Option<String>,
     peers: &[String],
     private_network: bool,
+    mirror: Option<&str>,
 ) -> Outcome {
     let text = read_limited(site_file)?;
-    let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    let site = version(&from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
     {
         let mut stderr = std::io::stderr().lock();
         for problem in site_problems(&site) {
@@ -154,18 +169,17 @@ fn plain(text: &str) -> String {
 
 /// `people`: list, grant, revoke and forget, on the data folder's `site.db`. The roles that can be granted are the site file's.
 /// The site's local provider's sign-up setting, `None` when it has no local accounts.
-fn local_sign_up(site_file: &Path) -> Result<Option<webcraft_model::SignUp>, String> {
-    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
-    Ok(site.backend.auth.iter().find_map(|p| match p.kind {
+fn local_sign_up(site: &Site) -> Option<webcraft_model::SignUp> {
+    site.backend.auth.iter().find_map(|p| match p.kind {
         webcraft_model::ProviderKind::Local { sign_up } => Some(sign_up),
         _ => None,
-    }))
+    })
 }
 
-pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Outcome {
+pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction, mirror: Option<&str>) -> Outcome {
     use crate::PeopleAction;
     use webcraft_serve::admin;
-    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    let site = version(&from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
     // With services (WC-26b) the people are in the front service's database, not the data folder's own.
     let data = &admin::people_dir(&site, data);
     let roles = || -> Result<Vec<String>, String> { Ok(site.backend.roles.clone()) };
@@ -194,12 +208,12 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Out
             changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
         }
         PeopleAction::Add { name, roles: given } => {
-            let code = admin::code(data, local_sign_up(site_file)?, &roles()?, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(&site), &roles()?, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
             let with = if given.is_empty() { String::new() } else { format!(", and gives them the role {}", given.join(", ")) };
             say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name{with}"))?;
         }
         PeopleAction::Invite => {
-            let code = admin::code(data, local_sign_up(site_file)?, &[], &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(&site), &[], &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
             say(&format!("{code}\nthis code lets one person make an account: it works once, for 7 days"))?;
         }
         PeopleAction::Forget { id } => {
@@ -247,9 +261,9 @@ pub fn messages(site_file: &Path, data: &Path, action: crate::MessagesAction) ->
 
 /// Reads the site, writes it as a review draft, prints the path of each file written, then warns about each
 /// problem `check` finds (on stderr).
-pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions) -> Outcome {
+pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
-    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
     let files = write_review_to(&site, out_dir, &options).map_err(|e| e.to_string())?;
     let mut stdout = std::io::stdout().lock();
     for file in &files {
@@ -265,9 +279,9 @@ pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions) -> Out
 
 /// Reads the site, plans writing it as `target` into the existing `project` (`webcraft_export::into`), prints
 /// the plan one line a path, and writes it unless `dry_run`. Warnings go to stderr as for `export`.
-pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool) -> Outcome {
+pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
-    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
     let (plan, report) = into::plan_site(&site, project, target, styles).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     for entry in plan.entries() {
@@ -293,45 +307,13 @@ pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, 
     Ok(ExitCode::SUCCESS)
 }
 
-/// The page a problem is on, and the element's path when it is about one element (`None` for a
-/// problem of the whole page).
-fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
-    match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } | Problem::DataPage { page } => {
-            (page, None)
-        }
-        Problem::SeveralH1 { page, path }
-        | Problem::SkippedHeading { page, path, .. }
-        | Problem::EmptyLink { page, path }
-        | Problem::EmptyButton { page, path }
-        | Problem::BlankAlt { page, path }
-        | Problem::VagueLink { page, path }
-        | Problem::NotLaidOut { page, path }
-        | Problem::Island { page, path, .. }
-        | Problem::MarkMisplaced { page, path, .. }
-        | Problem::NoteLabelRepeated { page, path, .. }
-        | Problem::EmptySummary { page, path }
-        | Problem::UnlabelledControl { page, path }
-        | Problem::EmptyLabel { page, path }
-        | Problem::EmptySelect { page, path }
-        | Problem::FormNoAction { page, path }
-        | Problem::FormNoSubmit { page, path }
-        | Problem::FormFlow { page, path, .. }
-        | Problem::SignOutNoProvider { page, path }
-        | Problem::TooWide { page, path, .. }
-        | Problem::LowContrast { page, path, .. } => (page, Some(path)),
-        Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } => ("", None),
-    }
-}
-
 pub fn check(site: &Path, json: bool, strict: bool) -> Outcome {
     let problems = open(site)?.problems();
     if json {
         let rows: Vec<Value> = problems
             .iter()
             .map(|p| {
-                let (page, path) = where_is(p);
+                let (page, path) = p.place();
                 json!({"page": page, "path": path, "problem": p.to_string()})
             })
             .collect();

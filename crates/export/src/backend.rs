@@ -47,6 +47,8 @@ pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// The files the backend of `site` is written as: none when it has none.
 pub fn files(site: &Site) -> Vec<OutFile> {
+    // A flow's fields come from the forms that name it, so a site with mirrors is described as its main version (WC-34).
+    let site = &*site.published();
     if site.backend.is_empty() {
         return Vec::new();
     }

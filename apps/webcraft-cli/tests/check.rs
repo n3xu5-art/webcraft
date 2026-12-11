@@ -39,6 +39,8 @@ fn untidy() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Untidy".into(),
         lang: "en".into(),

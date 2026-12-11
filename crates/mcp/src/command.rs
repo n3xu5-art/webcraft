@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::model::{agent_model_defs, component_file, component_sha256};
+use crate::model::{agent_model_defs, component_file, component_sha256, version_id};
 use crate::parts::{DIALECT, array, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
 
 /// One command: `{"command": name, ...}`, the fields of `webcraft_edit::Command`'s variant in camelCase.
@@ -146,6 +146,30 @@ pub fn command_schema() -> Value {
             json!({"days": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in `webcraft-cli serve`'s status, 1 to 365."})}),
             &["days"],
             "Sets after how many days the signed canary is called stale (14 unless set). Refused while the site is handed over.",
+        ),
+        command(
+            "addMirror",
+            json!({"mirror": def("mirror")}),
+            &["mirror"],
+            "Adds a mirror: another version of the site, published from the same design with its own profile, name and sign-in. Refused while the site is handed over.",
+        ),
+        command(
+            "editMirror",
+            json!({"id": version_id(), "mirror": def("mirror")}),
+            &["id", "mirror"],
+            "Replaces a mirror; a new id is written into the elements that named the old one. Refused while the site is handed over.",
+        ),
+        command(
+            "removeMirror",
+            json!({"id": version_id()}),
+            &["id"],
+            "Removes a mirror; refused while an element is shown only there, and while the site is handed over.",
+        ),
+        command(
+            "setShownOn",
+            json!({"path": p(), "on": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "main and mirrors' ids; empty for every version."})}),
+            &["path", "on"],
+            "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
         ),
         command(
             "editSite",

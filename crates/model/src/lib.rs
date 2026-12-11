@@ -28,6 +28,7 @@ mod font;
 mod form;
 mod handover;
 mod host;
+mod mirror;
 pub mod profile;
 mod review;
 mod video;
@@ -77,6 +78,7 @@ pub use host::{
     MAX_REMOTE_PATH_CHARS, MAX_WORKER_CHARS, PUBLIC_ADDRESS_SENTENCE, host_ref_ok, public_address_ok, site_host_ok,
 };
 
+pub use mirror::{MAIN, MAX_MIRROR_ID_CHARS, MAX_MIRROR_NAME_CHARS, MAX_MIRRORS, Mirror, MirrorError, mirrors_ok};
 pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, RuleId};
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
@@ -143,6 +145,13 @@ pub struct Site {
     /// 365, 14 unless set, and then left out of the file.
     #[serde(default = "canary::default_days", skip_serializing_if = "canary::is_default_days")]
     pub canary_days: u16,
+    /// The other versions this design is published as (WC-34, `docs/design.md` §26): none unless set, and then left out of the file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mirrors: Vec<Mirror>,
+    /// Which mirror this site was made as by [`Site::version`]; `None` for a site as it is designed, and for its main version. Never in a
+    /// file.
+    #[serde(skip)]
+    pub mirror: Option<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -225,6 +234,10 @@ pub struct Element {
     /// the element still has the entry's structure ([`EntryRef::hash`]), which is checked when a rating is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<EntryRef>,
+    /// The versions of the site that show this element, and what is in it (WC-34, `docs/design.md` §26): [`MAIN`] and mirrors' ids. Empty, the
+    /// default, is every version.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown_on: Vec<String>,
 }
 
 /// A link from a placed element to the catalogue entry it came from.
@@ -265,6 +278,7 @@ impl Element {
             review: None,
             role: Role::Free,
             entry: None,
+            shown_on: Vec::new(),
         }
     }
 

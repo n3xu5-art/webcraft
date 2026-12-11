@@ -54,6 +54,8 @@ fn a_page_without_main_exports_with_a_warning() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Lonely".into(),
         lang: "en".into(),

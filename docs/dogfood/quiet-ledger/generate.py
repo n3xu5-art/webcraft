@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes the two mirrors of The Quiet Ledger, a fictional site for WebCraft's dogfood run (docs/dogfood/quiet-ledger.md).
+"""Writes The Quiet Ledger, a fictional site for WebCraft's dogfood run (docs/dogfood/quiet-ledger.md), as ledger.webcraft.
 
-WebCraft has no "one design, two profiles" yet (that is a gap in the log), so both mirrors come from this one description:
-clearnet.webcraft (no profile, sign in with n3xu5) and onion.webcraft (the onion profile, local accounts). Run it from the
-repository root: python3 docs/dogfood/quiet-ledger/generate.py
+It is one design with a mirror (docs/design.md section 26): the site itself is on the clearnet and signs people in with n3xu5; the mirror
+"onion" holds itself to the onion profile and keeps local accounts. Run it from the repository root:
+python3 docs/dogfood/quiet-ledger/generate.py
 """
 
 import json
@@ -37,6 +37,11 @@ def p(text):
     return el("p", text[:40], text)
 
 
+def on(version, element):
+    """An element only this version shows."""
+    return {**element, "shownOn": [version]}
+
+
 def link(text, page=None, url=None):
     href = {"type": "page", "value": page} if page else {"type": "url", "value": url}
     return el("a", text, text, value={"href": href})
@@ -66,13 +71,14 @@ def wire(node, output):
     return {"node": node, "output": output}
 
 
-def mirror(onion):
+def ledger():
     editor = {"type": "role", "name": "editor"}
     pages = [
         page("index", "The Quiet Ledger", [
             h(1, "The Quiet Ledger"),
-            p("Independent reporting by Wren. Read it here or on our "
-              + ("clearnet mirror." if onion else "onion mirror. Send tips safely: nothing about you is kept.")),
+            on("main", p("Independent reporting by Wren. Read it here or on our onion mirror. "
+                         "Send tips safely: nothing about you is kept.")),
+            on("onion", p("Independent reporting by Wren. Read it here or on our clearnet mirror.")),
             h(2, "Latest"),
             el("article", "Latest post", None, [h(3, "The ledger that wasn't"), p("A short story about a long paper trail."),
                                                link("Read it", page="blog")]),
@@ -84,8 +90,8 @@ def mirror(onion):
         ]),
         page("tipline", "Send a tip", [
             h(1, "Send a tip"),
-            p("Write what you know. Don't include your name unless you want to. "
-              + ("This page is on Tor and keeps no address." if onion else "For more safety, use the onion mirror.")),
+            on("main", p("Write what you know. Don't include your name unless you want to. For more safety, use the onion mirror.")),
+            on("onion", p("Write what you know. Don't include your name unless you want to. This page is on Tor and keeps no address.")),
             el("form", "Tip form", None, [
                 labelled("Your tip", el("textarea", "Tip", value={"name": "message", "required": True})),
                 labelled("A way to reach you (optional)", el("input", "Contact", value={"kind": "text", "name": "contact"})),
@@ -198,23 +204,22 @@ def mirror(onion):
         {"id": "shop", "collections": ["orders", "reviews"], "flows": ["take_order", "take_review"]},
         {"id": "desk", "collections": ["checkins"], "flows": ["checkin_form", "deadman"]},
     ]
-    if onion:
-        auth = [{"id": "here", "kind": {"type": "local", "signUp": "closed"}, "label": "Sign in here"}]
-    else:
-        auth = [{"id": "n3xu5", "kind": {"type": "n3xu5"}, "label": "Sign in with n3xu5"}]
     site = {
-        "name": "The Quiet Ledger" + (" (onion)" if onion else ""),
+        "name": "The Quiet Ledger",
         "lang": "en",
         "pages": pages,
         "breakpoints": [],
         "tokens": [],
-        "backend": {"collections": collections, "flows": flows, "services": services, "front": "web", "auth": auth, "roles": ["editor"]},
+        "backend": {"collections": collections, "flows": flows, "services": services, "front": "web", "auth": [{"id": "n3xu5", "kind": {"type": "n3xu5"}, "label": "Sign in with n3xu5"}], "roles": ["editor"]},
+        "mirrors": [{
+            "id": "onion",
+            "name": "The Quiet Ledger (onion)",
+            "profile": "onion",
+            "signIn": [{"id": "here", "kind": {"type": "local", "signUp": "closed"}, "label": "Sign in here"}],
+        }],
     }
-    if onion:
-        site["profile"] = "onion"
     return {"format": "webcraft", "version": 2, "site": site}
 
 
-for name, onion in [("clearnet", False), ("onion", True)]:
-    (OUT / f"{name}.webcraft").write_text(json.dumps(mirror(onion), indent=2) + "\n")
-    print(f"wrote {name}.webcraft")
+(OUT / "ledger.webcraft").write_text(json.dumps(ledger(), indent=2) + "\n")
+print("wrote ledger.webcraft")

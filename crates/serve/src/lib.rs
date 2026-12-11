@@ -307,6 +307,8 @@ impl Running {
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
+    // A design with mirrors (WC-34) is served as its main version; `webcraft-cli serve --mirror` hands over the one it was asked for.
+    let site = site.published().into_owned();
     check_onion_flags(&site, &options)?;
     // A page that shows data is filled from the rows of its collections (WC-28b). Run apart, a service has only its own rows, so a page
     // that shows another service's is refused until the page can be asked of the service that owns them (WC-28d).

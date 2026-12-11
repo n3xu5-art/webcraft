@@ -134,7 +134,12 @@ fn containerfile(site: &Site, rev: Option<&str>) -> String {
     let _ = writeln!(t, "USER {USER}");
     let _ = writeln!(t, "VOLUME /data");
     let _ = writeln!(t, "EXPOSE {PORT}");
-    let _ = writeln!(t, "ENTRYPOINT [\"webcraft-cli\", \"serve\", \"/site/site.webcraft\", \"--data\", \"/data\", \"--listen\", \"0.0.0.0:{PORT}\"]");
+    // A mirror's id is letters, digits and hyphens, so it needs no escaping.
+    let mirror = site.mirror.as_ref().map(|id| format!(", \"--mirror\", \"{id}\"")).unwrap_or_default();
+    let _ = writeln!(
+        t,
+        "ENTRYPOINT [\"webcraft-cli\", \"serve\", \"/site/site.webcraft\", \"--data\", \"/data\", \"--listen\", \"0.0.0.0:{PORT}\"{mirror}]"
+    );
     t
 }
 

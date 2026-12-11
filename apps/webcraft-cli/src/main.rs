@@ -163,6 +163,9 @@ enum Command {
         /// With --review: a shared word the draft asks for before it shows. A door, not a lock: the word is in the page
         #[arg(long, requires = "review", value_name = "WORD")]
         gate: Option<String>,
+        /// Write this mirror of the site instead of the site itself: the id of one of its mirrors
+        #[arg(long, value_name = "ID")]
+        mirror: Option<String>,
         /// The .webcraft file to read
         site: PathBuf,
         /// The folder to write into; it is created if it does not exist
@@ -269,6 +272,9 @@ enum Command {
         /// With --service: also allow a --peer over plain http:// to a name with no dot (a container or Compose service, like http://orders:8080) or a private address (10/8, 172.16/12, 192.168/16, fc00::/7, loopback). Messages stay signed and timestamped, but without TLS anyone who can read that network can read them: use it only inside a network you keep private. One line in the log says so at start. Refused with the onion profile
         #[arg(long, requires = "service")]
         private_network: bool,
+        /// Serve this mirror of the site instead of the site itself: the id of one of its mirrors. Each version is a server of its own; give two the same --data to share their rows (and their risks), or a folder each to keep them apart
+        #[arg(long, value_name = "ID")]
+        mirror: Option<String>,
     },
     /// List, grant roles to, revoke roles from and forget the people who signed in to a served site, working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
     People {
@@ -277,6 +283,9 @@ enum Command {
         /// The folder the site is served with (its site.db holds the people)
         #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
         data: PathBuf,
+        /// The mirror whose people these are, when it has its own ways to sign in
+        #[arg(long, value_name = "ID")]
+        mirror: Option<String>,
         #[command(subcommand)]
         action: PeopleAction,
     },
@@ -301,10 +310,10 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Export { target, styles, into, dry_run, review, notes, uploads, gate, site, out_dir } => match (into, out_dir) {
-            (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run),
-            (None, Some(out_dir)) if review => run::export_review(&site, &out_dir, ReviewOptions { gate, notes, uploads }),
-            (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles),
+        Command::Export { target, styles, into, dry_run, review, notes, uploads, gate, mirror, site, out_dir } => match (into, out_dir) {
+            (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run, mirror.as_deref()),
+            (None, Some(out_dir)) if review => run::export_review(&site, &out_dir, ReviewOptions { gate, notes, uploads }, mirror.as_deref()),
+            (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles, mirror.as_deref()),
             (None, None) => Err("give a folder to write into, or --into a project".to_owned()),
         },
         Command::Check { site, json, strict, external } => {
@@ -321,13 +330,27 @@ fn main() -> ExitCode {
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),
         Command::Publish { action, site, since, out } => run::publish(action, &site, since.as_deref(), out.as_deref()),
-        Command::Serve { site, listen, data, status, status_public, public_url, owner, onion, print_torrc, service, peer, private_network } => {
-            match print_torrc {
-                Some(dir) => run::print_torrc(&dir, listen),
-                None => run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion, service, &peer, private_network),
+        Command::Serve {
+            site,
+            listen,
+            data,
+            status,
+            status_public,
+            public_url,
+            owner,
+            onion,
+            print_torrc,
+            service,
+            peer,
+            private_network,
+            mirror,
+        } => match print_torrc {
+            Some(dir) => run::print_torrc(&dir, listen),
+            None => {
+                run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion, service, &peer, private_network, mirror.as_deref())
             }
-        }
-        Command::People { site, data, action } => run::people(&site, &data, action),
+        },
+        Command::People { site, data, mirror, action } => run::people(&site, &data, action, mirror.as_deref()),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Mcp { headless } => run::mcp(headless),
     };

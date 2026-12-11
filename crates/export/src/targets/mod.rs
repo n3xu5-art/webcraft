@@ -375,9 +375,19 @@ pub(crate) fn typescript(ir: &SiteIr, target: Target) -> bool {
 /// [`export_styled`], and what it kept out of the files as well.
 pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec<OutFile>, Report), ExportError> {
     let ir = site_ir(site)?;
+    // What the export says of the site is of the version it writes (WC-34).
+    let design = site;
+    let site = &*design.published();
     let kept_code = kept_code(&ir, target);
-    let left_out = left_out(site);
-    let third_party = crate::video::third_party(site);
+    let mut left_out = left_out(site);
+    let mut third_party = crate::video::third_party(site);
+    // Places are in the design, which the editor opens them in.
+    if !design.mirrors.is_empty() {
+        let places = left_out.iter_mut().map(|l| (&l.page, &mut l.path)).chain(third_party.iter_mut().map(|t| (&t.page, &mut t.path)));
+        for (page, path) in places {
+            *path = design.path_in_all(webcraft_model::MAIN, page, path);
+        }
+    }
     let csp = crate::video::csp_line(&third_party);
     let private_pages = private_pages(site);
     let sign_out_pages = sign_out_pages(site);

@@ -316,6 +316,21 @@ fn host() -> impl Strategy<Value = webcraft_model::HostRef> {
     ]
 }
 
+fn mirror() -> impl Strategy<Value = webcraft_model::Mirror> {
+    let sign_in = vec![webcraft_model::Provider {
+        id: "here".to_owned(),
+        kind: webcraft_model::ProviderKind::Local { sign_up: Default::default() },
+        label: "Sign in".to_owned(),
+    }];
+    (
+        "[a-z0-9-]{1,32}",
+        prop::option::of("[A-Za-z ]{1,40}"),
+        prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
+        prop::option::of(Just(sign_in)),
+    )
+        .prop_map(|(id, name, profile, sign_in)| webcraft_model::Mirror { id, name, profile, sign_in })
+}
+
 pub fn site() -> impl Strategy<Value = Site> {
     (
         text(),
@@ -327,9 +342,9 @@ pub fn site() -> impl Strategy<Value = Site> {
         any::<bool>(),
         prop::option::of(host()),
         prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
-        prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365],
+        (prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365], prop::collection::vec(mirror(), 0..3)),
     )
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, canary_days)| Site {
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors))| Site {
             fonts: Vec::new(),
             handover,
             designer: None,
@@ -337,6 +352,8 @@ pub fn site() -> impl Strategy<Value = Site> {
             backend: Default::default(),
             profile,
             canary_days,
+            mirrors,
+            mirror: None,
             host,
             name,
             lang,
@@ -407,6 +424,10 @@ pub fn command() -> impl Strategy<Value = Command> {
             .boxed(),
     );
     all.push((1u16..=365).prop_map(|days| Command::SetCanaryDays { days }).boxed());
+    all.push(mirror().prop_map(|mirror| Command::AddMirror { mirror }).boxed());
+    all.push(("[a-z0-9-]{1,32}", mirror()).prop_map(|(id, mirror)| Command::EditMirror { id, mirror }).boxed());
+    all.push("[a-z0-9-]{1,32}".prop_map(|id| Command::RemoveMirror { id }).boxed());
+    all.push((path(), prop::collection::vec("[a-z0-9-]{1,32}", 0..3)).prop_map(|(path, on)| Command::SetShownOn { path, on }).boxed());
     all.push((text(), text()).prop_map(|(name, lang)| Command::EditSite { name, lang }).boxed());
     all.push((path(), prop::collection::vec(rect(), 0..4)).prop_map(|(path, rects)| Command::Unlayout { path, rects }).boxed());
     all.push((path(), rect(), group()).prop_map(|(path, rect, group)| Command::SetDrawn { path, rect, group }).boxed());

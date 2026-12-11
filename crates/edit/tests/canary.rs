@@ -27,6 +27,8 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
     }
 }

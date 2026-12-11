@@ -389,7 +389,36 @@
                   "fontSize": null
                 },
                 "at": {},
-                "children": []
+                "children": [],
+                "shownOn": [
+                  "main"
+                ]
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Independent reporting by Wren. Read it h",
+                "text": "Independent reporting by Wren. Read it here or on our clearnet mirror.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [],
+                "shownOn": [
+                  "onion"
+                ]
               },
               {
                 "tag": {
@@ -1364,7 +1393,36 @@
                   "fontSize": null
                 },
                 "at": {},
-                "children": []
+                "children": [],
+                "shownOn": [
+                  "main"
+                ]
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Write what you know. Don't include your ",
+                "text": "Write what you know. Don't include your name unless you want to. This page is on Tor and keeps no address.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [],
+                "shownOn": [
+                  "onion"
+                ]
               },
               {
                 "tag": {
@@ -4363,6 +4421,23 @@
       "roles": [
         "editor"
       ]
-    }
+    },
+    "mirrors": [
+      {
+        "id": "onion",
+        "name": "The Quiet Ledger (onion)",
+        "profile": "onion",
+        "signIn": [
+          {
+            "id": "here",
+            "kind": {
+              "type": "local",
+              "signUp": "closed"
+            },
+            "label": "Sign in here"
+          }
+        ]
+      }
+    ]
   }
 }

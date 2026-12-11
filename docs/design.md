@@ -2079,3 +2079,43 @@ switch, an escrow that releases itself and a reminder all need a flow that runs 
 
 Comparing times and a "release" action (gap 22), then the dead-man switch itself; a mail when the canary is stale. Running a schedule
 by hand to try it (`webcraft-cli`) is wanted once someone builds with it.
+
+## 26. Mirrors: one design, published more than once (WC-34, designed and built 2026-12-11 by C)
+
+Gap 9 of the Quiet Ledger dogfood run: its clearnet site and its onion site carry the same content, and were two files written by a script,
+so an edit to one never reached the other. The two files differed in four things: the name, the profile, the ways to sign in, and a line of
+text on two pages. Mirrors hold those four and nothing else.
+
+### 26.1 Decided
+
+- **The site itself is the version `main`.** `Site.mirrors` lists the others, at most 8. A `Mirror` has an `id`, a `profile` of its own, and a
+  `name` and a list `signIn` when they differ from the site's. Everything else (pages, colours, fonts, the backend, roles) is one design.
+- **An element may say where it is shown:** `Element.shownOn`, a list of `main` and mirrors' ids. Empty is everywhere. To say something
+  differently on a mirror, write it twice and show each once. There is no second way, such as a text for each mirror.
+- **`Site::version(id)` turns the design into a plain site** (`crates/model/src/mirror.rs`): what it doesn't show is gone, and so is every word
+  about mirrors. Export, `serve`, the assets published with a site and the checks work on that plain site. They know nothing of mirrors, so a new
+  feature can't forget them.
+- **Nothing only one version shows may reach another.** Text meant for an onion mirror must not turn up in the clearnet site's HTML, its
+  OpenAPI file or its uploaded pictures. Every entry point that is handed a whole design writes its main version, and a test looks for a
+  marked word and picture in every format.
+- **A mirror's profile is its own,** never the site's, so adding an onion mirror to an ordinary site doesn't hold the site to the onion
+  rules. An onion mirror of a site that signs people in elsewhere needs its own `signIn`, and the check says so.
+- **Checks** say the main version's problems, then what each mirror adds ("on the mirror "onion", …"), and a mirror that can't be published.
+  One thing wrong with the design is said once.
+- **The file** is version 2 when a site has mirrors: an older build would ignore both fields and publish every version's elements together.
+- **Running:** `webcraft-cli export --mirror <id>`, `serve --mirror <id>` and `people --mirror <id>`. Each version is a server of its own. Given one
+  `--data` folder, two share their rows, which a test does under load; given two, they share nothing. Sharing is the operator's choice: a
+  clearnet server that is broken into then holds what came in over Tor.
+
+### 26.2 Limits, on purpose
+
+- Whole pages can't be for one mirror yet. A page can hold only what one mirror shows, but its name and title are in every version.
+- The rules for a file judge the whole design, so two versions of a form on one page can't use one control id.
+- What is in the design is in the file. Give a server only the version it serves when the file itself matters: that is a site that a host or
+  a client can read.
+
+### 26.3 Slices
+
+- **WC-34a (done):** the above.
+- **WC-34b:** in the editor: a Mirrors group in Site settings, "Shown on" in Properties, choosing which version the canvas and the Code area show,
+  and a mirror in the Export dialog. Until then agents and `webcraft-cli apply` make mirrors.
