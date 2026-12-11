@@ -195,18 +195,17 @@ pub(crate) fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(),
     }
 }
 
-/// Judges providers, roles, every `access` and the reserved paths of a site; the first break is returned. Run by
-/// [`crate::backend_ok`].
-pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
-    let backend = &site.backend;
-    if backend.auth.len() > MAX_PROVIDERS {
-        return fail("sign-in", format!("a site has at most {MAX_PROVIDERS} sign-in providers, not {}", backend.auth.len()));
+/// Judges a list of providers: how many there are, their ids, labels and issuers. The first break is returned. For the site's and for a
+/// mirror's own (`crate::mirror`).
+pub(crate) fn providers_ok(providers: &[Provider]) -> Result<(), BackendError> {
+    if providers.len() > MAX_PROVIDERS {
+        return fail("sign-in", format!("a site has at most {MAX_PROVIDERS} sign-in providers, not {}", providers.len()));
     }
-    if backend.auth.iter().filter(|p| p.is_local()).count() > 1 {
+    if providers.iter().filter(|p| p.is_local()).count() > 1 {
         return fail("sign-in", "a site has at most one provider of local accounts");
     }
     let mut ids = BTreeSet::new();
-    for p in &backend.auth {
+    for p in providers {
         let place = format!("provider {}", p.id);
         name_ok("provider id", &p.id).or_else(|why| fail(place.clone(), why))?;
         if !ids.insert(p.id.as_str()) {
@@ -220,6 +219,14 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
             issuer_ok(issuer).or_else(|why| fail(place.clone(), why))?;
         }
     }
+    Ok(())
+}
+
+/// Judges providers, roles, every `access` and the reserved paths of a site; the first break is returned. Run by
+/// [`crate::backend_ok`].
+pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
+    let backend = &site.backend;
+    providers_ok(&backend.auth)?;
     if backend.roles.len() > MAX_ROLES {
         return fail("roles", format!("a site has at most {MAX_ROLES} roles, not {}", backend.roles.len()));
     }

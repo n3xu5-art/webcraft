@@ -357,6 +357,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "review": nullable(def("reviewMark")),
                     "role": def("role"),
                     "entry": nullable(def("entryRef")),
+                    "shownOn": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version."}),
                 }),
                 &["tag", "name", "layout", "width", "height", "style", "at", "children"],
                 "One element of a page.",
@@ -568,12 +569,18 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "backend": def("backend"),
                     "profile": def("profile"),
                     "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
+                    "mirrors": json!({"type": "array", "items": def("mirror"), "maxItems": webcraft_model::MAX_MIRRORS, "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main."}),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
             ),
         ),
     ]
+}
+
+/// The id of a version of the site: `main`, or a mirror's.
+pub(crate) fn version_id() -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_ID_CHARS, "pattern": "^[a-z0-9-]+$", "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id."})
 }
 
 /// The id of a host: names its keychain entries.
@@ -765,6 +772,19 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "Accounts kept by the site itself: a name and a password, no email, so a lost password and recovery code can't be recovered. The one kind an onion site may use. A site has at most one.",
                 ),
             ]),
+        ),
+        (
+            "mirror",
+            obj(
+                json!({
+                    "id": version_id(),
+                    "name": json!({"type": ["string", "null"], "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_NAME_CHARS, "description": "This version's name, when it isn't the site's."}),
+                    "profile": def("profile"),
+                    "signIn": json!({"type": ["array", "null"], "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in to this version, when they aren't the site's. Left out: the site's."}),
+                }),
+                &["id"],
+                "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",
+            ),
         ),
         (
             "provider",

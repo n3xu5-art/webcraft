@@ -6,8 +6,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, review_ok, site_canary_ok, site_handover_ok, site_host_ok, tokens_ok, type_ok,
-    video_ok,
+    Site, backend_ok, code_ok, content_ok, drawing_ok, forms_ok, mirrors_ok, review_ok, site_canary_ok, site_handover_ok, site_host_ok, tokens_ok,
+    type_ok, video_ok,
 };
 
 /// The `format` every `.webcraft` file carries.
@@ -27,10 +27,10 @@ pub const FORMAT: &str = "webcraft";
 /// refuses a syntax word it doesn't know the same way, with a sentence ([`crate::unknown_syntax`]), before the parse.
 pub const VERSION: u32 = 2;
 
-/// The version `site` is written as: 2 when it has services or shows data, else 1. The one place that decides it, so a later feature that an older
+/// The version `site` is written as: 2 when it has services, shows data or has mirrors (an older build would publish every version's elements together), else 1. The one place that decides it, so a later feature that an older
 /// build must not misread adds its condition here.
 pub fn file_version(site: &Site) -> u32 {
-    if site.backend.services.is_empty() && !crate::site_has_data(site) { 1 } else { 2 }
+    if site.backend.services.is_empty() && !crate::site_has_data(site) && site.mirrors.is_empty() { 1 } else { 2 }
 }
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -78,6 +78,8 @@ pub enum FileError {
     BadHandover(String),
     /// The site's canary age can't be used ([`site_canary_ok`]); holds the sentence.
     BadCanary(String),
+    /// The site's mirrors, or an element's `shownOn`, can't be used ([`mirrors_ok`]); holds the sentence.
+    BadMirrors(String),
     /// A video breaks its rule ([`video_ok`]); holds the sentence.
     BadVideo(String),
     /// A form, label or control breaks its rule ([`forms_ok`]); holds the sentence.
@@ -103,6 +105,7 @@ impl fmt::Display for FileError {
             FileError::BadHost(why) => write!(f, "the file names a host that can't be used: {why}"),
             FileError::BadHandover(why) => write!(f, "the file's handover details can't be used: {why}"),
             FileError::BadCanary(why) => write!(f, "the file's canary setting can't be used: {why}"),
+            FileError::BadMirrors(why) => write!(f, "the file has mirrors that can't be used: {why}"),
             FileError::BadVideo(why) => write!(f, "the file has a video that can't be used: {why}"),
             FileError::BadForm(why) => write!(f, "the file has a form that can't be used: {why}"),
             FileError::BadBackend(why) => write!(f, "the file has a backend that can't be used: {why}"),
@@ -185,6 +188,7 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     site_host_ok(&file.site).map_err(|e| FileError::BadHost(e.to_string()))?;
     site_handover_ok(&file.site).map_err(|e| FileError::BadHandover(e.to_string()))?;
     site_canary_ok(&file.site).map_err(|e| FileError::BadCanary(e.to_string()))?;
+    mirrors_ok(&file.site).map_err(|e| FileError::BadMirrors(e.to_string()))?;
     video_ok(&file.site).map_err(|e| FileError::BadVideo(e.to_string()))?;
     forms_ok(&file.site).map_err(|e| FileError::BadForm(e.to_string()))?;
     backend_ok(&file.site).map_err(|e| FileError::BadBackend(e.to_string()))?;

@@ -5965,6 +5965,34 @@ one task per service that has any, looking every 5 s.
 - **Tests:** `crates/serve/tests/schedules.rs` on a test clock: once for a time, missed times, faults, a refusal, a clock that jumps back, a changed
   schedule, no collection, and a message to another service.
 
+### WC-34a: mirrors in the model, export, the checks and `serve` · C · done (2026-12-11)
+
+`docs/design.md` §26; gap 9 of `docs/dogfood/quiet-ledger.md`, whose site is now one file (`docs/dogfood/quiet-ledger/ledger.webcraft`).
+
+- **Model:** `crates/model/src/mirror.rs` (`Mirror`, `mirrors_ok`, `Site::version`, `Site::published`, `Site::path_in_all`), `Site::mirrors`,
+  `Element::shown_on`. `Site::mirror`, never in the file, says which mirror a plain site was made as, so its container serves that one.
+- **Export:** `site_ir_for`, `export_report`, `backend::files` and `local_refs` write the main version of a design they are handed, with paths in
+  the whole design, so the Code area still finds the selected element.
+- **Checks:** `Problem::Mirror` and `Problem::MirrorRefused`. `Problem::place` replaces the same list kept in the editor and the command line.
+- **Commands:** `addMirror`, `editMirror`, `removeMirror` (refused while an element is shown only there) and `setShownOn`.
+- **Tests:** `mirrors.rs` in `crates/model`, `crates/export`, `crates/edit` and `apps/webcraft-cli`, and two servers on one data folder in
+  `crates/serve/tests/onion.rs`.
+
+### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
+
+`docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.
+
+1. **Site settings** gets a Mirrors group: a list, Add a mirror, and for the chosen one its id, name, profile (the Profile group's choices and its
+   rules in words) and sign-in ("The site's", or its own, edited as Backend › Sign-in edits providers). Remove says why when it is refused.
+2. **Properties** gets "Shown on" for an element, only when the site has mirrors: a check box for the site and for each mirror, all on by
+   default. All on is written as an empty list. The last one can't be switched off.
+3. **Which version you see:** a choice beside the canvas width, "Everything" (as now) or one version. The canvas and the Code area then show that
+   version; the layer tree keeps every element, with the ones left out said to be ("not shown here"), never by colour alone.
+4. **Export dialog:** which version to write, when there are mirrors.
+
+**Don't:** change the model, or add text for each mirror. **Tests:** kittests for each, by keyboard, with roles, names and announcements. **Done when:**
+`just check` passes.
+
 ### WC-33: Astro layouts with a renamed or defaulted prop · any · brief (C, 2026-12-11)
 
 The importer follows an Astro layout whose code is `const { title } = Astro.props;`. A layout that renames the prop (`const { title: heading }

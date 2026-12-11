@@ -216,7 +216,32 @@ pub fn site_ir_fill(site: &Site) -> Result<ir::SiteIr, ExportError> {
 /// [`site_ir`], for a live site (`review` false) or for a review draft (`review` true): a draft keeps
 /// each question for the client where its mark holds it, and writes every mark as `data-review` attributes
 /// (`docs/design.md` §14.4). A live site writes no mark at all.
+///
+/// A site with mirrors (WC-34) is written as its main version, so nothing only a mirror shows can be in it; the paths in the tree are still
+/// those of `site`, which holds every version's elements.
 pub(crate) fn site_ir_for(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
+    if site.mirrors.is_empty() {
+        return plain_ir(site, review, fill);
+    }
+    let mut ir = plain_ir(&site.published(), review, fill)?;
+    for page in &mut ir.pages {
+        let mut todo: Vec<&mut ir::Node> = page.body.iter_mut().collect();
+        while let Some(node) = todo.pop() {
+            match node {
+                ir::Node::Element(el) => {
+                    el.path = site.path_in_all(webcraft_model::MAIN, &page.slug, &el.path);
+                    todo.extend(el.children.iter_mut());
+                }
+                ir::Node::Island { path, .. } => *path = site.path_in_all(webcraft_model::MAIN, &page.slug, path),
+                ir::Node::Text(_) => {}
+            }
+        }
+    }
+    Ok(ir)
+}
+
+/// [`site_ir_for`] a site with no mirrors.
+fn plain_ir(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     check_tokens(site)?;

@@ -278,6 +278,8 @@ fn site_with_an_empty_link() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Check".into(),
         lang: "en".into(),

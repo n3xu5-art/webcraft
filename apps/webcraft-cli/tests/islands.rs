@@ -36,6 +36,8 @@ fn site_with_islands() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Islands".into(),
         lang: "en".into(),

@@ -98,7 +98,16 @@ fn is_page_like(file: &str) -> bool {
 /// Every local file the site's pages and fonts name, each once (the first place that names it), in path order. A picture's
 /// `src`, a video's poster, every font file the site declares, and a link to a file that isn't a page (`files/menu.pdf`).
 /// Remote addresses are never listed, nor are the reserved files `serve` answers itself (`/canary.txt`, `/mirrors.txt`).
+///
+/// A site with mirrors (WC-34) gives its main version's: a file only a mirror shows is never listed, so it isn't published with the site.
 pub fn local_refs(site: &Site) -> Vec<LocalRef> {
+    if !site.mirrors.is_empty() {
+        let mut found = local_refs(&site.published());
+        for r in &mut found {
+            r.path = site.path_in_all(webcraft_model::MAIN, &r.page, &r.path);
+        }
+        return found;
+    }
     let mut found: BTreeMap<String, LocalRef> = BTreeMap::new();
     let mut add = |page: &str, path: &[usize], address: &str, link: bool| {
         if let Some(file) = local_file(address)

@@ -963,6 +963,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             review: k.mark.clone(),
             role: Default::default(),
             entry: None,
+            shown_on: Vec::new(),
         }));
     }
 

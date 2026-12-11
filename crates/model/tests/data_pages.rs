@@ -43,6 +43,8 @@ fn base(backend: Backend, pages: Vec<Page>) -> Site {
         handover_note: None,
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         backend,
         host: None,
         name: "Quiet Ledger".into(),

@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port,
-    Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, Layout, Length, Mirror, Node, NodeKind, Overrides, Page, PageCode,
+    Port, Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -276,6 +276,26 @@ pub enum Command {
     /// 1 to 365 (14 is the default and is left out of the file). Open to agents; while the site is handed over it is the designer's.
     SetCanaryDays {
         days: u16,
+    },
+    /// Adds a mirror, another version of the site published from the same design (WC-34, `docs/design.md` §26). Open to agents; while the site
+    /// is handed over it is the designer's, as the profile is, and so are the next three.
+    AddMirror {
+        mirror: Mirror,
+    },
+    /// Replaces the mirror `id`. A new id is written into every element that named the old one.
+    EditMirror {
+        id: String,
+        mirror: Mirror,
+    },
+    /// Removes a mirror, and its id from the elements that name it. Refused while an element is shown only there: it would then be shown
+    /// everywhere.
+    RemoveMirror {
+        id: String,
+    },
+    /// Says which versions of the site show an element and what is in it: `main` and mirrors' ids, or none for every version.
+    SetShownOn {
+        path: ElementPath,
+        on: Vec<String>,
     },
     /// Adds a collection to the end of the site's backend (`docs/design.md` §18.1). Refused when it breaks the backend's rules:
     /// a name used, a field kind that isn't valid, a `Ref` to a collection that doesn't exist.

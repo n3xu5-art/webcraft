@@ -19,6 +19,8 @@ fn site_with(body: Vec<Element>, code: Option<PageCode>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Code".into(),
         lang: "en".into(),

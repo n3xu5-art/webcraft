@@ -164,6 +164,9 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::FileUnusable { .. } => (Caps::default(), None),
         // A component is code, rated `X` by what it is (`rate_site` counts each), and is on no page.
         Problem::Component { .. } => (Caps::default(), None),
+        // A rating is of the whole design, so what is wrong on one mirror counts (WC-34).
+        Problem::Mirror { problem, .. } => caps_of(problem),
+        Problem::MirrorRefused { .. } => (Caps::default(), None),
     }
 }
 

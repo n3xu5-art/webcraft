@@ -278,6 +278,18 @@
         "role": {
           "$ref": "#/$defs/role"
         },
+        "shownOn": {
+          "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version.",
+          "items": {
+            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
         "style": {
           "$ref": "#/$defs/style"
         },
@@ -1662,6 +1674,46 @@
       ],
       "description": "A value written in the site: yes or no, a number, or text."
     },
+    "mirror": {
+      "additionalProperties": false,
+      "description": "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",
+      "properties": {
+        "id": {
+          "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        },
+        "name": {
+          "description": "This version's name, when it isn't the site's.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile": {
+          "$ref": "#/$defs/profile"
+        },
+        "signIn": {
+          "description": "The ways to sign in to this version, when they aren't the site's. Left out: the site's.",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "maxItems": 8,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "node": {
       "additionalProperties": false,
       "description": "One step of a flow.",
@@ -2690,6 +2742,14 @@
         "lang": {
           "description": "A BCP 47 language tag.",
           "type": "string"
+        },
+        "mirrors": {
+          "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main.",
+          "items": {
+            "$ref": "#/$defs/mirror"
+          },
+          "maxItems": 8,
+          "type": "array"
         },
         "name": {
           "type": "string"
@@ -4473,6 +4533,104 @@
       "required": [
         "command",
         "days"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Adds a mirror: another version of the site, published from the same design with its own profile, name and sign-in. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "addMirror"
+        },
+        "mirror": {
+          "$ref": "#/$defs/mirror"
+        }
+      },
+      "required": [
+        "command",
+        "mirror"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Replaces a mirror; a new id is written into the elements that named the old one. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "editMirror"
+        },
+        "id": {
+          "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        },
+        "mirror": {
+          "$ref": "#/$defs/mirror"
+        }
+      },
+      "required": [
+        "command",
+        "id",
+        "mirror"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Removes a mirror; refused while an element is shown only there, and while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "removeMirror"
+        },
+        "id": {
+          "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "id"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setShownOn"
+        },
+        "on": {
+          "description": "main and mirrors' ids; empty for every version.",
+          "items": {
+            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        "path": {
+          "description": "Child indices from the page body down: [1, 0] is the first child of the second element.",
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "command",
+        "path",
+        "on"
       ],
       "type": "object"
     },

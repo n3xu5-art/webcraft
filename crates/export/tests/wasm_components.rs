@@ -55,6 +55,8 @@ fn site_of(nodes: Vec<(&str, NodeKind)>) -> Site {
         handover_note: None,
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         backend,
         host: None,
         name: "Shop".into(),

@@ -405,6 +405,8 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::AddFont { .. } | Command::EditFont { .. } | Command::RemoveFont { .. } => tr("Changed the fonts.").to_owned(),
         Command::EditSite { .. } => tr("Changed the site's name or language.").to_owned(),
         Command::SetProfile { .. } => tr("Changed the site's profile.").to_owned(),
+        Command::AddMirror { .. } | Command::EditMirror { .. } | Command::RemoveMirror { .. } => tr("Changed the site's mirrors.").to_owned(),
+        Command::SetShownOn { path, .. } => format!("{} {}", tr("Changed which mirrors show"), of(path)),
         Command::SetCanaryDays { .. } => tr("Changed when the canary is called stale.").to_owned(),
         // Review marks and who may change what have no panel in the editor yet (WC-16); until they do,
         // an agent's change to one is only named.

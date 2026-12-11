@@ -51,7 +51,8 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
    The desktop build publishes AccessKit, but the web build doesn't, so it fails the house accessibility rules outright. Fix: turn on
    eframe's web AccessKit adapter, if this egui fork has one, or publish a parallel DOM tree. Until then, the web build should say
    that it isn't yet usable with a screen reader.
-9. **Blocks: no "one design, two mirrors".** The clearnet and onion mirrors should be one site with two profiles. WebCraft has one
+9. **Blocks: no "one design, two mirrors".** *(Fixed 2026-12-11, WC-34a; the site is now one file, `quiet-ledger/ledger.webcraft`. The editor's
+   part is WC-34b.)* The clearnet and onion mirrors should be one site with two profiles. WebCraft has one
    `profile` per site file, so both mirrors come from a generator script (`quiet-ledger/generate.py`), and an edit made in the editor
    to one doesn't reach the other. Fix: a site keeps one design with several **targets**, each a profile plus its own sign-in and
    links, exported side by side.

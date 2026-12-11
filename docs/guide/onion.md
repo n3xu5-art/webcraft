@@ -45,10 +45,36 @@ Run `webcraft-cli serve site.webcraft --onion`. `--onion` and the profile always
 In Site settings, Canary is stale after (days) sets when the status report calls the canary old (1 to 365 days). The setting is there
 with the onion profile and without it.
 
+## An ordinary site with an onion mirror
+
+One design can be published as both. The site itself stays as it is, and a **mirror** is another version of it, with its own profile, name and
+ways to sign in. An element can be shown on one version only, for a line like "Read us over Tor".
+
+1. Add the mirror, and say what is shown where, with commands (`webcraft-cli schema command` describes them):
+
+   ```json
+   [
+     {"command": "addMirror", "mirror": {"id": "onion", "name": "The Ledger (onion)", "profile": "onion",
+       "signIn": [{"id": "here", "kind": {"type": "local"}, "label": "Sign in here"}]}},
+     {"command": "setShownOn", "path": [1, 1], "on": ["main"]},
+     {"command": "setShownOn", "path": [1, 2], "on": ["onion"]}
+   ]
+   ```
+
+   `webcraft-cli apply site.webcraft commands.json` applies them. `main` is the site itself.
+2. `webcraft-cli check site.webcraft` says what is wrong with each version.
+3. Serve each one: `webcraft-cli serve site.webcraft`, and `webcraft-cli serve site.webcraft --mirror onion --onion` on another port.
+   `export` and `people` take `--mirror` too.
+
+Give both the same `--data` folder and they share posts, orders and people. Give each its own and they share nothing. Sharing has a cost:
+anyone who breaks into the clearnet server can read what came in over Tor.
+
+What only one version shows is never in what another writes. The `.webcraft` file holds them all, so keep it as private as its most private
+part.
+
 ## Not yet
 
-- One design with two mirrors, a clearnet one and an onion one, from the same site file ([gap 9](../dogfood/quiet-ledger.md)).
-  Today they are two files.
+- Making a mirror in the editor. Agents and `webcraft-cli apply` can, as below.
 - A site that links to a clearnet app, such as n3xu5's, sends the reader off Tor
   ([gap 27](../dogfood/quiet-ledger.md)).
 - Peers on `.onion` addresses between services. `serve` can't reach them yet.

@@ -102,6 +102,48 @@ pub enum Problem {
     /// granted. One per component node. Like a code island, it is reported, never refused, and the rating counts it as `X`. `grants` is what
     /// the designer gave it; the sentence lists them in words.
     Component { flow: String, node: String, grants: webcraft_model::Grants },
+    /// A problem one mirror has and the main version doesn't (WC-34, `docs/design.md` §26). Its path is in the site, as every problem's is.
+    Mirror { mirror: String, problem: Box<Problem> },
+    /// A mirror that can't be exported or served, when that isn't said by a problem of its own (a rule of its profile) and the main
+    /// version doesn't fail the same way; `why` is export's sentence.
+    MirrorRefused { mirror: String, why: String },
+}
+
+/// The page a problem is on and, when it is about one element, the element's path. One list for `Problem::place` and
+/// `Problem::path_mut`; a new problem fails to compile here until someone has said where it is.
+macro_rules! place_of {
+    ($problem:expr) => {
+        match $problem {
+            Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } | Problem::DataPage { page } => {
+                (page.as_str(), None)
+            }
+            Problem::SeveralH1 { page, path }
+            | Problem::SkippedHeading { page, path, .. }
+            | Problem::EmptyLink { page, path }
+            | Problem::EmptyButton { page, path }
+            | Problem::BlankAlt { page, path }
+            | Problem::VagueLink { page, path }
+            | Problem::NotLaidOut { page, path }
+            | Problem::Island { page, path, .. }
+            | Problem::MarkMisplaced { page, path, .. }
+            | Problem::NoteLabelRepeated { page, path, .. }
+            | Problem::EmptySummary { page, path }
+            | Problem::UnlabelledControl { page, path }
+            | Problem::EmptyLabel { page, path }
+            | Problem::EmptySelect { page, path }
+            | Problem::FormNoAction { page, path }
+            | Problem::FormNoSubmit { page, path }
+            | Problem::FormFlow { page, path, .. }
+            | Problem::SignOutNoProvider { page, path }
+            | Problem::TooWide { page, path, .. }
+            | Problem::LowContrast { page, path, .. } => (page.as_str(), Some(path)),
+            Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => {
+                (page.as_str(), if path.is_empty() { None } else { Some(path) })
+            }
+            Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } | Problem::MirrorRefused { .. } => ("", None),
+            Problem::Mirror { .. } => ("", None),
+        }
+    };
 }
 
 impl Problem {
@@ -113,6 +155,7 @@ impl Problem {
     /// The rating run (`docs/design.md` §15.2, level A1) asks each rule by this name.
     pub fn ax(&self) -> Option<&'static str> {
         match self {
+            Problem::Mirror { problem, .. } => problem.ax(),
             Problem::NoH1 { .. } | Problem::SeveralH1 { .. } => Some("AX-08"),
             Problem::SkippedHeading { .. } => Some("AX-09"),
             Problem::NoLang { .. } => Some("AX-10"),
@@ -138,7 +181,23 @@ impl Problem {
             | Problem::Profile { .. }
             | Problem::DataPage { .. }
             | Problem::Component { .. }
+            | Problem::MirrorRefused { .. }
             | Problem::FileUnusable { .. } => None,
+        }
+    }
+
+    /// The page this problem is on (empty when it is on none) and the path of the element it is about, when it is about one.
+    pub fn place(&self) -> (&str, Option<&Vec<usize>>) {
+        match self {
+            Problem::Mirror { problem, .. } => problem.place(),
+            other => place_of!(other),
+        }
+    }
+
+    fn place_mut(&mut self) -> (&str, Option<&mut Vec<usize>>) {
+        match self {
+            Problem::Mirror { problem, .. } => problem.place_mut(),
+            other => place_of!(other),
         }
     }
 }
@@ -231,6 +290,8 @@ impl std::fmt::Display for Problem {
             Problem::Profile { rule, page, what, .. } => {
                 write!(f, "page {page:?} has {what}, which the onion profile doesn't allow ({})", rule.word())
             }
+            Problem::Mirror { mirror, problem } => write!(f, "on the mirror {mirror:?}, {problem}"),
+            Problem::MirrorRefused { mirror, why } => write!(f, "the mirror {mirror:?} can't be published: {why}"),
             Problem::Component { flow, node, grants } => write!(
                 f,
                 "the node {node:?} of the flow {flow:?} is a component: code WebCraft can't check, which runs on the server and {}",
@@ -275,8 +336,42 @@ const LARGE_TEXT_PX: f64 = 24.0;
 const LARGE_BOLD_TEXT_PX: f64 = 18.66;
 const BOLD: u16 = 700;
 
-/// Every problem in the site, page by page.
+/// Every problem in the site, page by page. With mirrors (WC-34): the main version's, then what each mirror adds to them, so one thing wrong
+/// with the design is said once.
 pub fn check(site: &Site) -> Vec<Problem> {
+    if site.mirrors.is_empty() {
+        return check_plain(site);
+    }
+    let of = |id: &str| {
+        let version = site.version(id)?;
+        let mut found = check_plain(&version);
+        for problem in &mut found {
+            let (page, path) = problem.place_mut();
+            if let Some(path) = path {
+                *path = site.path_in_all(id, page, path);
+            }
+        }
+        Some((found, crate::site_ir(&version).err()))
+    };
+    let (mut out, refused) = of(webcraft_model::MAIN).unwrap_or_default();
+    let main = out.len();
+    for mirror in &site.mirrors {
+        let Some((found, why)) = of(&mirror.id) else { continue };
+        for problem in found {
+            if !out.iter().take(main).any(|p| *p == problem) {
+                out.push(Problem::Mirror { mirror: mirror.id.clone(), problem: Box::new(problem) });
+            }
+        }
+        // What breaks its profile is a problem above, one for each thing.
+        if let Some(why) = why.filter(|w| !matches!(w, crate::ExportError::Profile(_)) && refused.as_ref() != Some(w)) {
+            out.push(Problem::MirrorRefused { mirror: mirror.id.clone(), why: why.to_string() });
+        }
+    }
+    out
+}
+
+/// [`check`] for a site with no mirrors.
+fn check_plain(site: &Site) -> Vec<Problem> {
     let mut out = Vec::new();
     for page in &site.pages {
         check_page(site, page, &mut out);
