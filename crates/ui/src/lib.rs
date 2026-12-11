@@ -56,6 +56,7 @@ mod site;
 mod tags;
 mod third_party;
 mod tips;
+mod tour;
 mod tree;
 mod widget_tools;
 mod widgets;
@@ -73,6 +74,7 @@ pub use prefs::Prefs;
 pub use regions::Region;
 pub use site::blank_site;
 pub use third_party::set_clock;
+pub use tour::TourProgress;
 pub use webcraft_export::targets::Target;
 pub use webcraft_export::{ReviewOptions, Styles};
 #[cfg(feature = "publish")]

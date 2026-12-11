@@ -31,7 +31,7 @@ pub fn publish_shortcuts(ctx: &Context, keymap: &Keymap) {
 }
 
 /// The shortcut of the command `id`, if it has one.
-fn shortcut(ctx: &Context, id: &str) -> Option<String> {
+pub(crate) fn shortcut(ctx: &Context, id: &str) -> Option<String> {
     ctx.data(|data| data.get_temp::<Arc<HashMap<String, String>>>(table_id())).and_then(|table| table.get(id).cloned())
 }
 

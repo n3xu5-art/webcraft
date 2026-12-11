@@ -72,7 +72,7 @@ These are small, and a first-time user meets them in the first ten minutes:
       and its shortcut when it has one. Today there are 3 hover texts for about 116 controls. A test fails when a control is added
       without one, the way `strings.rs` guards the words. The hover text also becomes the control's accessible description, so a
       screen reader hears it too.
-- [ ] **A tutorial: "Take the tour".** It is offered on first run beside the agents question (WC-21) and stays in Help. It opens a
+- [x] **A tutorial: "Take the tour".** It is offered on first run beside the agents question (WC-21) and stays in Help. It opens a
       sample site and a side panel of short steps that notice what you do:
       1. pick the heading;
       2. change its words;

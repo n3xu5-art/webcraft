@@ -66,6 +66,11 @@ pub const INSERT_SEARCH: &str = "insert.search";
 /// Adds to the Backend area's list (a collection, a flow, a node...). The list handles the key itself while it has the
 /// keyboard; the command is here so the key is written once, in the keymap, and the empty Backend area can say it.
 pub const BACKEND_ADD: &str = "backend.add";
+/// Shows the flow picked in the Backend area as blocks, or as nodes. Like [`BACKEND_ADD`], the key is handled where the view is drawn.
+pub const BACKEND_BLOCKS: &str = "backend.blocks";
+pub const BACKEND_NODES: &str = "backend.nodes";
+pub const HELP_TOUR: &str = "help.tour";
+pub const HELP_TOUR_SKIP: &str = "help.tour_skip";
 pub const HELP_ABOUT: &str = "help.about";
 pub const APP_QUIT: &str = "app.quit";
 /// `file.open_recent.0` to `file.open_recent.4`: the index of the file in the recent list.
@@ -101,6 +106,8 @@ pub struct MenuState<'a> {
     /// The index of the open page and how many pages there are, for the Site menu.
     pub page: usize,
     pub pages: usize,
+    /// The tour's panel is open, so Skip the tour has something to close.
+    pub tour_active: bool,
     /// Full paths of the recent files, most recent first.
     pub recent: &'a [String],
 }
@@ -154,6 +161,8 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(SITE_TAKE_BACK, tr("Take back the design"), tr("Site"), false, &[]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
     add(VIEW_PREVIOUS_AREA, tr("Previous Area"), tr("View"), false, &["Shift+F6"]);
+    add(HELP_TOUR, tr("Take the tour"), tr("Help"), false, &[]);
+    add(HELP_TOUR_SKIP, tr("Skip the tour"), tr("Help"), false, &[]);
     add(HELP_ABOUT, tr("About WebCraft"), tr("Help"), false, &[]);
     // The element commands work while the layer tree has the keyboard, so that Delete in another
     // area (the pages, a text field) never removes an element.
@@ -185,6 +194,14 @@ pub fn keymap(platform: Platform) -> Keymap {
         backend = backend.with_default(binding);
     }
     catalog.push(backend);
+    for (id, label, chord) in [(BACKEND_BLOCKS, tr("Show the flow as blocks"), "Cmd+1"), (BACKEND_NODES, tr("Show the flow as nodes"), "Cmd+2")] {
+        let mut view = Bindable::new(id, label, Scope::new(Region::Backend.name()).unwrap_or_else(Scope::app))
+            .with_path(vec![tr("Backend").to_owned(), label.to_owned()]);
+        if let Ok(binding) = Binding::parse(chord) {
+            view = view.with_default(binding);
+        }
+        catalog.push(view);
+    }
     // A panel's shortcuts work only while that panel has the keyboard.
     Keymap::new(catalog, Scopes::new().with_panel_fallthrough(false), platform)
 }
@@ -334,7 +351,16 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
     } else {
         view
     };
-    let help = Menu::new(tr("Help"), vec![Node::Item(Item::new(HELP_ABOUT, tr("About WebCraft")).role(ItemRole::About))]).role(MenuRole::Help);
+    let help = Menu::new(
+        tr("Help"),
+        vec![
+            item(HELP_TOUR, tr("Take the tour")),
+            item(HELP_TOUR_SKIP, tr("Skip the tour")),
+            Node::Separator,
+            Node::Item(Item::new(HELP_ABOUT, tr("About WebCraft")).role(ItemRole::About)),
+        ],
+    )
+    .role(MenuRole::Help);
     // The designer's menus are left out of simple mode.
     let menus = if state.simple { vec![file, edit, view, help] } else { vec![file, edit, insert, site, view, help] };
     let mut bar = MenuBar { menus, documents: Vec::new() };
@@ -366,6 +392,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             VIEW_BACKEND => s.checked = Some(state.show_backend),
             VIEW_SIMPLE => s.checked = Some(state.simple),
             SITE_TAKE_BACK => s.enabled = state.handed_over,
+            HELP_TOUR_SKIP => s.enabled = state.tour_active,
             _ => {}
         }
         s
