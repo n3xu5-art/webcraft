@@ -1,0 +1,195 @@
+//! The sidecar's core (WC-37a, `docs/design.md` §28): what is done with a parcel on the offline machine. The window is WC-37b; this is all
+//! it does, so that it can be tested without one.
+//!
+//! - **Keys** ([`make_key`]): version 4, Ed25519 to certify and sign, with a Curve25519 subkey to encrypt to, each part protected with its own
+//!   passphrase (AES-256 with an iterated and salted SHA-256, which GnuPG 2.4 reads; §28.4). Not post-quantum (§27.5).
+//! - **Opening** ([`open`]): what `serve` sealed, and what GnuPG wrote, which it compresses.
+//! - **Writing `out/`** ([`send_back`]): only a file the parcel's table names for a need it holds, and never one that holds a secret key.
+//!
+//! **There is no network code here, and none may come:** CI checks this crate's dependencies. Every call into rPGP is guarded, so a panic
+//! there is an error here.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+use std::io::BufReader;
+use std::path::Path;
+
+use pgp::composed::{
+    ArmorOptions, Deserializable, EncryptionCaps, KeyType, Message, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder,
+};
+use pgp::crypto::ecc_curve::ECCCurve;
+use pgp::types::{KeyDetails, KeyVersion, Password};
+use rand08::rngs::OsRng;
+use webcraft_parcel::{MAX_FILE, Manifest, Need, OPENED, Returned, returns, sha256_hex};
+
+/// The fewest characters of a passphrase.
+pub const MIN_PASSPHRASE: usize = 12;
+/// The most bytes of a message opened.
+const MAX_MESSAGE: usize = 8 * 1024 * 1024;
+
+fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
+/// A key made here: its secret part, armoured and passphrase-protected, its public part, and its fingerprint.
+pub struct Made {
+    pub secret: String,
+    pub public: String,
+    pub fingerprint: String,
+}
+
+impl std::fmt::Debug for Made {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Made").field("fingerprint", &self.fingerprint).finish_non_exhaustive()
+    }
+}
+
+/// Why something couldn't be done, in words that follow nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfflineError(pub String);
+
+impl std::fmt::Display for OfflineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for OfflineError {}
+
+fn fail<T>(why: impl Into<String>) -> Result<T, OfflineError> {
+    Err(OfflineError(why.into()))
+}
+
+/// Makes a key named `label` (what the person calls it: no address is asked for), protected with `passphrase`.
+pub fn make_key(label: &str, passphrase: &str) -> Result<Made, OfflineError> {
+    if passphrase.chars().count() < MIN_PASSPHRASE {
+        return fail(format!("A passphrase needs at least {MIN_PASSPHRASE} characters. Several words you'll remember are best."));
+    }
+    let label: String = label.chars().filter(|c| !c.is_control()).take(100).collect();
+    if label.trim().is_empty() {
+        return fail("The key needs a name, like \"Tips 2027\".");
+    }
+    let made = guard(|| {
+        let mut sub = SubkeyParamsBuilder::default();
+        sub.version(KeyVersion::V4).key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);
+        let mut params = SecretKeyParamsBuilder::default();
+        params.version(KeyVersion::V4).key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(label);
+        params.subkeys(vec![sub.build().ok()?]);
+        let mut key = params.build().ok()?.generate(OsRng).ok()?;
+        let password = Password::from(passphrase);
+        key.primary_key.set_password(OsRng, &password).ok()?;
+        for s in &mut key.secret_subkeys {
+            s.key.set_password(OsRng, &password).ok()?;
+        }
+        let public = SignedPublicKey::from(key.clone());
+        Some(Made {
+            secret: key.to_armored_string(ArmorOptions::default()).ok()?,
+            public: public.to_armored_string(ArmorOptions::default()).ok()?,
+            fingerprint: hex(public.fingerprint().as_bytes()),
+        })
+    })
+    .flatten();
+    made.ok_or_else(|| OfflineError("The key couldn't be made.".to_owned()))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+/// A secret key read back, as the sidecar holds it.
+pub struct Secret {
+    key: SignedSecretKey,
+    pub fingerprint: String,
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Secret").field("fingerprint", &self.fingerprint).finish_non_exhaustive()
+    }
+}
+
+/// Reads an armoured secret key (one the sidecar made, or one GnuPG exported) and checks that `passphrase` unlocks it, so a spare is known to
+/// work before it is put away.
+pub fn read_secret(armoured: &str, passphrase: &str) -> Result<Secret, OfflineError> {
+    let key = guard(|| SignedSecretKey::from_armor_single(BufReader::new(armoured.as_bytes())).ok().map(|(k, _)| k))
+        .flatten()
+        .ok_or_else(|| OfflineError("That isn't a secret key that can be read.".to_owned()))?;
+    let unlocks = guard(|| key.primary_key.unlock(&Password::from(passphrase), |_, _| Ok(())).is_ok_and(|r| r.is_ok())).unwrap_or(false);
+    if !unlocks {
+        return fail("The passphrase doesn't unlock that key.");
+    }
+    let fingerprint = hex(key.fingerprint().as_bytes());
+    Ok(Secret { key, fingerprint })
+}
+
+/// Opens a sealed message with `secret`, whichever of its parts it was sealed to, and gives what it says.
+pub fn open(secret: &Secret, passphrase: &str, sealed: &[u8]) -> Result<String, OfflineError> {
+    if sealed.len() > MAX_MESSAGE {
+        return fail("That message is too large to open here.");
+    }
+    let opened = guard(|| {
+        let (message, _) = Message::from_armor(BufReader::new(sealed)).ok()?;
+        let message = message.decrypt(&Password::from(passphrase), &secret.key).ok()?;
+        let mut message = if message.is_compressed() { message.decompress().ok()? } else { message };
+        message.as_data_string().ok()
+    })
+    .flatten();
+    opened.ok_or_else(|| OfflineError("This key can't open that message: it was sealed to other keys, or it was changed.".to_owned()))
+}
+
+/// Writes `bytes` as the file `file` of `out/`, only when the parcel's table lets a need of this parcel send it back, and never one that holds
+/// a secret key.
+pub fn send_back(parcel: &Path, need: &Need, file: &str, bytes: &[u8]) -> Result<(), OfflineError> {
+    let manifest = Manifest::read(parcel).map_err(|e| OfflineError(format!("The parcel {e}.")))?;
+    if !manifest.needs.contains(need) {
+        return fail("The parcel doesn't ask for that.");
+    }
+    let Some((_, kind)) = returns(need).returns.into_iter().find(|(name, _)| name == file) else {
+        return fail(format!("{file} isn't something this need sends back."));
+    };
+    if bytes.len() as u64 > MAX_FILE || guard(|| craft_openpgp::secret::holds_secret(bytes)).unwrap_or(true) {
+        return fail("That holds a secret key, or is too large: it can't go back.");
+    }
+    if kind == Returned::PublicKeys
+        && let Err(why) = webcraft_seal::Recipients::parse(bytes)
+    {
+        return fail(format!("Those keys can't be used where they are going: the file {why}."));
+    }
+    let out = parcel.join("out");
+    std::fs::create_dir_all(&out)
+        .and_then(|()| std::fs::write(out.join(file), bytes))
+        .map_err(|e| OfflineError(format!("It couldn't be written: {e}.")))
+}
+
+/// `makeKeys`: sends back the public parts of `made` (the key in use and its spare), as one file.
+pub fn make_keys(parcel: &Path, need: &Need, made: &[&Made]) -> Result<(), OfflineError> {
+    let Need::MakeKeys { list } = need else { return fail("That isn't a need to make keys.") };
+    if made.len() < 2 {
+        return fail("Make a spare too: with one key, losing it loses everything sealed to it.");
+    }
+    let file: String = made.iter().map(|m| m.public.as_str()).collect::<Vec<_>>().join("\n");
+    send_back(parcel, need, &format!("{list}.pub.asc"), file.as_bytes())
+}
+
+/// `checkKeys`: opens the test with each of `keys`, and sends back one line for each.
+pub fn check_keys(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Result<Vec<(String, bool)>, OfflineError> {
+    let Need::CheckKeys { list, .. } = need else { return fail("That isn't a check.") };
+    let sealed = webcraft_parcel::read_file(&parcel.join("in").join(format!("{list}.check.asc")), MAX_FILE)
+        .map_err(|e| OfflineError(format!("The test message {e}.")))?
+        .ok_or_else(|| OfflineError("The parcel has no test message.".to_owned()))?;
+    let mut lines = String::new();
+    let mut said = Vec::new();
+    for (secret, passphrase) in keys {
+        match open(secret, passphrase, &sealed) {
+            Ok(text) => {
+                lines.push_str(&format!("{} {OPENED} {}\n", secret.fingerprint, sha256_hex(text.as_bytes())));
+                said.push((secret.fingerprint.clone(), true));
+            }
+            Err(why) => {
+                lines.push_str(&format!("{} {why}\n", secret.fingerprint));
+                said.push((secret.fingerprint.clone(), false));
+            }
+        }
+    }
+    send_back(parcel, need, &format!("{list}.check.txt"), lines.as_bytes())?;
+    Ok(said)
+}

@@ -16,6 +16,7 @@
 //!
 //! **Nothing decrypts**, outside the tests. **Every call into rPGP is guarded**: a panic there is an error here. No error holds a User ID or any
 //! of the text.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::fmt;
 use std::io::Read as _;
@@ -530,5 +531,4 @@ fn hides(c: char) -> bool {
 }
 
 #[cfg(test)]
-#[path = "seal_tests.rs"]
 mod tests;

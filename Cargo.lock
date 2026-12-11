@@ -7497,6 +7497,7 @@ dependencies = [
 name = "webcraft-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "chrono",
  "clap",
  "craft-control",
  "serde_json",
@@ -7509,6 +7510,7 @@ dependencies = [
  "webcraft-import",
  "webcraft-mcp",
  "webcraft-model",
+ "webcraft-parcel",
  "webcraft-publish",
  "webcraft-serve",
  "webcraft-ui",
@@ -7596,6 +7598,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-offline"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "craft-openpgp",
+ "pgp",
+ "rand 0.8.8",
+ "serde_json",
+ "webcraft-parcel",
+ "webcraft-seal",
+]
+
+[[package]]
+name = "webcraft-parcel"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "chrono",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "webcraft-model",
+ "webcraft-seal",
+]
+
+[[package]]
 name = "webcraft-preview"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -7652,6 +7679,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-seal"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "chrono",
+ "craft-openpgp",
+ "pgp",
+ "proptest",
+ "rand 0.8.8",
+]
+
+[[package]]
 name = "webcraft-serve"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -7681,6 +7719,7 @@ dependencies = [
  "ureq",
  "webcraft-export",
  "webcraft-model",
+ "webcraft-seal",
 ]
 
 [[package]]

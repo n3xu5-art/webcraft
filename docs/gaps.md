@@ -6030,7 +6030,17 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 **Don't:** write code that decrypts outside tests, log or return a key's name or address, add a crate, or use a site file to name a key file.
 **Stop and say so** if anything about the cryptography is unclear or fails; don't work around it. **Done when:** `just check` passes and C has read every line.
 
-### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · brief (C, 2026-12-11)
+### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · **done** (2026-12-11, brief the same day)
+
+**As built:**
+- **Three crates, so the boundaries can be checked:** `webcraft-seal` (the sealing code of WC-35a, moved out of `serve` unchanged, encrypts and never
+  decrypts), `webcraft-parcel` (the format, the one table of what each need carries, `make` and `take`; used by the command line) and `webcraft-offline` (making
+  keys, opening, writing `out/`; used only by the sidecar). `cargo xtask ci` checks that `webcraft-offline` depends on no network crate, and that the command
+  line, `serve`, the editor and `webcraft-parcel` don't depend on `webcraft-offline`: the code that decrypts runs only in the sidecar.
+- **A check proves it opened the test:** `parcel make` puts the SHA-256 of the test's text in `parcel.json`, and each key's line sent back must carry it.
+- **Not built yet:** the parcel's JSON Schema in `docs/schema/` (with WC-37b, when the sidecar reads it), and `seal check <file>` (WC-35c).
+
+The brief, as it was written:
 
 `docs/design.md` §28.2 to §28.4. No window yet: that is WC-37b.
 

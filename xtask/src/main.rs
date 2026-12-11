@@ -116,6 +116,49 @@ fn version(args: &[String]) -> ExitCode {
     }
 }
 
+/// Crates that reach a network, which the sidecar's core must never depend on (`docs/design.md` §28.1).
+const NETWORK_CRATES: [&str; 12] =
+    ["tokio", "mio", "socket2", "hyper", "axum", "reqwest", "ureq", "rustls", "tungstenite", "openidconnect", "sqlx", "async-std"];
+
+/// The normal dependencies of `package`, one name a line.
+fn tree(package: &str) -> Option<Vec<String>> {
+    let out = Command::new(env!("CARGO"))
+        .args(["tree", "--locked", "-p", package, "-e", "normal", "--prefix", "none", "--format", "{p}"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.split_whitespace().next().map(str::to_owned)).collect())
+}
+
+/// What may depend on what, for the sealing work (WC-37a): the sidecar's core has no network code, and nothing that runs on the online side has
+/// the sidecar's core, which is the only code that decrypts.
+fn boundaries_ok() -> bool {
+    eprintln!("xtask: crate boundaries");
+    let Some(offline) = tree("webcraft-offline") else {
+        eprintln!("xtask: cargo tree failed for webcraft-offline");
+        return false;
+    };
+    let mut ok = true;
+    for found in offline.iter().filter(|c| NETWORK_CRATES.contains(&c.as_str())) {
+        eprintln!("xtask: webcraft-offline depends on {found}, which reaches a network; the sidecar must have no network code");
+        ok = false;
+    }
+    for online in ["webcraft-cli", "webcraft-serve", "webcraft", "webcraft-parcel"] {
+        match tree(online) {
+            Some(deps) if deps.iter().any(|c| c == "webcraft-offline") => {
+                eprintln!("xtask: {online} depends on webcraft-offline, which decrypts; that runs only in the sidecar");
+                ok = false;
+            }
+            Some(_) => {}
+            None => {
+                eprintln!("xtask: cargo tree failed for {online}");
+                ok = false;
+            }
+        }
+    }
+    ok
+}
+
 fn ci() -> ExitCode {
     let steps: [&[&str]; 3] = [
         &["fmt", "--all", "--check"],
@@ -128,7 +171,7 @@ fn ci() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if !wasm_ok() {
+    if !wasm_ok() || !boundaries_ok() {
         eprintln!("xtask: FAIL");
         return ExitCode::FAILURE;
     }

@@ -114,6 +114,31 @@ pub enum PeopleAction {
 }
 
 #[derive(Subcommand)]
+pub enum ParcelAction {
+    /// Make a parcel in a new folder. Each --need is make-keys=LIST (a key and a spare for seal/LIST.pub.asc) or check-keys=LIST (a test message sealed to LIST's keys now, which the keys held offline must open)
+    Make {
+        /// The .webcraft file of the site
+        site: PathBuf,
+        /// The folder the site is served with (its seal/ holds the keys)
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        /// make-keys=LIST or check-keys=LIST; give as many as are needed, in order
+        #[arg(long = "need", value_name = "KIND=LIST", required = true)]
+        needs: Vec<String>,
+        /// The folder to make, like tips.parcel; it must not be there
+        out: PathBuf,
+    },
+    /// Take back what a parcel brought: new keys are put in seal/ (the old file kept as .old) and checks are read. Nothing else in it is used
+    Take {
+        /// The parcel's folder
+        parcel: PathBuf,
+        /// The folder the site is served with
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
 pub enum MessagesAction {
     /// One line a message that gave up: its id, the service, the message's name, the tries and why. Never the message's data
     List {
@@ -299,6 +324,11 @@ enum Command {
         #[command(subcommand)]
         action: MessagesAction,
     },
+    /// Make or take back a parcel for the offline machine (docs/design.md section 28): a folder of needs that the sidecar, WebCraft Offline, works through, and that brings back only public keys and answers
+    Parcel {
+        #[command(subcommand)]
+        action: ParcelAction,
+    },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
         /// Don't look for the window: answer every call with a sentence saying it is needed
@@ -352,6 +382,7 @@ fn main() -> ExitCode {
         },
         Command::People { site, data, mirror, action } => run::people(&site, &data, action, mirror.as_deref()),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
+        Command::Parcel { action } => run::parcel(action),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {
