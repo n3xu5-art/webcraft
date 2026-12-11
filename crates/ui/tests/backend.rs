@@ -199,7 +199,14 @@ fn the_contact_flow_is_built_by_keyboard() {
     press(&mut harness, Key::Tab);
     assert_eq!(
         rows(&harness),
-        [("Collections".to_owned(), false), ("Flows".to_owned(), false), ("Sign-in".to_owned(), false), ("Roles".to_owned(), false)]
+        [
+            ("Collections".to_owned(), false),
+            ("Flows".to_owned(), false),
+            ("Services".to_owned(), false),
+            ("Add a service".to_owned(), false),
+            ("Sign-in".to_owned(), false),
+            ("Roles".to_owned(), false)
+        ]
     );
 
     // The flow, called what the form calls it: a form is sent.
@@ -327,6 +334,8 @@ fn the_list_shows_collections_fields_flows_and_nodes_in_the_order_they_run_with_
             "store: store",
             "notify: notify",
             "respond: respond",
+            "Services",
+            "Add a service",
             "Sign-in",
             "Roles",
         ]
@@ -337,7 +346,7 @@ fn the_list_shows_collections_fields_flows_and_nodes_in_the_order_they_run_with_
         .filter(|n| n.accesskit_node().role() == Role::TreeItem)
         .map(|n| n.accesskit_node().data().level().unwrap_or(0))
         .collect();
-    assert_eq!(levels, [1, 2, 3, 3, 3, 3, 1, 2, 3, 3, 3, 3, 1, 1], "collections and flows hold fields and nodes");
+    assert_eq!(levels, [1, 2, 3, 3, 3, 3, 1, 2, 3, 3, 3, 3, 1, 2, 1, 1], "collections and flows hold fields and nodes");
     // Nothing is only colour: a node no exit reaches says so.
     walk_to(&mut harness, "contact");
     add(&mut harness, 8, "loose");
@@ -346,9 +355,9 @@ fn the_list_shows_collections_fields_flows_and_nodes_in_the_order_they_run_with_
     // Closing a row hides what it holds, and the tree says it is closed.
     walk_to(&mut harness, "messages");
     press(&mut harness, Key::ArrowLeft);
-    assert_eq!(labels(&harness).len(), 11, "the four fields are out of sight");
+    assert_eq!(labels(&harness).len(), 13, "the four fields are out of sight");
     press(&mut harness, Key::ArrowRight);
-    assert_eq!(labels(&harness).len(), 15);
+    assert_eq!(labels(&harness).len(), 17);
 }
 
 #[test]

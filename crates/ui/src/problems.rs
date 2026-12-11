@@ -23,6 +23,8 @@ pub(crate) struct ProblemRow {
     pub(crate) page: usize,
     /// The element it is about, if it is about one.
     pub(crate) path: Option<ElementPath>,
+    /// The `Send` node it is about, as its flow and its id, when it is about one: the row picks it in the Backend area.
+    pub(crate) send: Option<(String, String)>,
 }
 
 /// One thing the importer or the folder read left out, as the "Not kept when opening" group shows
@@ -203,7 +205,7 @@ fn third_party_rows(site: &Site) -> Vec<ProblemRow> {
             } else {
                 format!("{} {title} {}", tr("This site can load YouTube, only when the reader chooses to play it, on"), tr("(a video)."))
             };
-            ProblemRow { sentence, page: at, path: Some(t.path) }
+            ProblemRow { sentence, page: at, path: Some(t.path), send: None }
         })
         .collect()
 }
@@ -253,7 +255,11 @@ impl App {
                     let at = site.pages.iter().position(|p| p.slug == slug).unwrap_or(0);
                     let page = site.pages.get(at);
                     let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or(slug);
-                    ProblemRow { sentence: sentence(title, problem), page: at, path: path.cloned() }
+                    let send = match problem {
+                        Problem::MessageNotTaken { flow, node, .. } => Some((flow.clone(), node.clone())),
+                        _ => None,
+                    };
+                    ProblemRow { sentence: sentence(title, problem), page: at, path: path.cloned(), send }
                 })
                 .chain(third_party_rows(site))
                 .collect();
@@ -373,9 +379,28 @@ impl App {
         self.status = format!("{}: {title}", tr("Opened page"));
     }
 
+    /// Shows the Backend area with a `Send` node picked, for the problem that its message is taken by no flow (WC-26e).
+    fn pick_send(&mut self, flow: String, node: String) {
+        if self.simple {
+            self.status = tr("Switch off simple mode to open the Backend area and mend this.").to_owned();
+            return;
+        }
+        self.show_backend = true;
+        self.backend.pick = Some(crate::backend_area::Pick::Node(flow.clone(), node.clone()));
+        self.backend.reveal = true;
+        self.backend.focus = true;
+        self.pending_focus = Some(crate::regions::Region::Backend);
+        self.focus = Some(crate::regions::Region::Backend);
+        self.status = format!("{} {node} {} {flow}", tr("Picked"), tr("of the flow"));
+    }
+
     /// Opens the page of problem `index` and selects its element, or the page's first element.
     fn open_problem(&mut self, index: usize) {
         let Some(row) = self.problem_rows().get(index).cloned() else { return };
+        if let Some((flow, node)) = row.send {
+            self.pick_send(flow, node);
+            return;
+        }
         if let Err(why) = self.doc.set_page(row.page) {
             self.fail(tr("Couldn't open the page"), why);
             return;
