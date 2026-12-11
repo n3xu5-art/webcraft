@@ -264,6 +264,8 @@ fn textarea_site() -> Site {
             body: vec![Element::new(Tag::Main, "Content").with_children(vec![form])],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens: vec![],

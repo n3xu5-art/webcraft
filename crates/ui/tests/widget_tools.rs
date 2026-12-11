@@ -156,6 +156,8 @@ fn a_part_the_designer_locked_refuses_a_widget_with_the_documents_own_sentence()
         body: vec![locked, Element::new(Tag::Main, "Main")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     }];
     site.handover = true;
     site.designer = Some("Nova".into());

@@ -752,6 +752,7 @@ fn only_the_designers_own_window_code_builds_the_flag() {
                 "SetHandoverNote {",
                 "AddThirdParty {",
                 "SetVideo {",
+                "SetShownTo {",
                 "SetGrants {",
                 "designer: true",
                 "designer: false",
@@ -764,5 +765,5 @@ fn only_the_designers_own_window_code_builds_the_flag() {
         }
     }
     let flag = files.iter().find(|(p, _)| p.ends_with("crates/edit/src/command.rs")).expect("command.rs");
-    assert_eq!(flag.1.matches("#[serde(skip)]").count(), 8, "all eight designer-only commands keep the flag out of JSON");
+    assert_eq!(flag.1.matches("#[serde(skip)]").count(), 9, "all nine designer-only commands keep the flag out of JSON");
 }

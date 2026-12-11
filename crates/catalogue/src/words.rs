@@ -212,6 +212,8 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::SignOut => tr("sign-out button"),
         Tag::Video { .. } => tr("video"),
         Tag::Island { .. } => tr("code island"),
+        Tag::Hole { .. } => tr("hole"),
+        Tag::Repeat { .. } => tr("repeat"),
     }
 }
 

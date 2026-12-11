@@ -25,7 +25,7 @@ fn number() -> FieldKind {
 }
 
 fn collection(name: &str, fields: Vec<Field>) -> Collection {
-    Collection { name: name.into(), fields }
+    Collection { name: name.into(), fields, shown_to: None }
 }
 
 fn site_with(backend: Backend, body: Vec<Element>) -> Site {
@@ -41,8 +41,16 @@ fn site_with(backend: Backend, body: Vec<Element>) -> Site {
         name: "Contact".into(),
         lang: "en".into(),
         pages: vec![
-            Page { slug: "index".into(), title: "Contact".into(), body, code: None, access: Default::default() },
-            Page { slug: "thanks".into(), title: "Thanks".into(), body: Vec::new(), code: None, access: Default::default() },
+            Page { slug: "index".into(), title: "Contact".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None },
+            Page {
+                slug: "thanks".into(),
+                title: "Thanks".into(),
+                body: Vec::new(),
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
         ],
         breakpoints: vec![],
         tokens: vec![],
@@ -129,7 +137,7 @@ fn contact() -> Site {
     let notify = Node::new("notify", NodeKind::Notify { subject: "New message from the contact form".into() })
         .with_input("message", checked("message"))
         .then(Port::Next, "respond");
-    let respond = Node::new("respond", NodeKind::Respond { response: Response::Page { page: "thanks".into() } });
+    let respond = Node::new("respond", NodeKind::Respond { response: Response::Page { page: "thanks".into(), values: Default::default() } });
     let backend = Backend {
         collections: vec![collection(
             "messages",
@@ -375,8 +383,13 @@ fn next_must_name_a_node_of_the_flow_and_an_exit_the_kind_has() {
     s.backend.flows[0].start = Some("ghost".into());
     assert!(refused(&s).contains("starts at"));
     let mut s = site(Backend::default());
-    s.backend.flows =
-        vec![request("f", vec![Node::new("r", NodeKind::Respond { response: Response::Page { page: "thanks".into() } }).then(Port::Next, "r")])];
+    s.backend.flows = vec![request(
+        "f",
+        vec![
+            Node::new("r", NodeKind::Respond { response: Response::Page { page: "thanks".into(), values: Default::default() } })
+                .then(Port::Next, "r"),
+        ],
+    )];
     assert!(refused(&s).contains("has no next exit"), "a respond ends the flow");
 }
 
@@ -525,7 +538,9 @@ fn nodes_are_configured_with_what_exists() {
     assert!(refused(&node(NodeKind::List { collection: "notes".into(), filter: None, limit: 1001 })).contains("1 to 1000"));
     assert!(refused(&node(NodeKind::List { collection: "notes".into(), filter: Some("ghost".into()), limit: 5 })).contains("no field \"ghost\""));
     assert_eq!(backend_ok(&node(NodeKind::List { collection: "notes".into(), filter: Some("body".into()), limit: 5 })), Ok(()));
-    assert!(refused(&node(NodeKind::Respond { response: Response::Page { page: "ghost".into() } })).contains("doesn't have"));
+    assert!(
+        refused(&node(NodeKind::Respond { response: Response::Page { page: "ghost".into(), values: Default::default() } })).contains("doesn't have")
+    );
     assert!(refused(&node(NodeKind::Respond { response: Response::Redirect { to: "https://x.example".into() } })).contains("isn't a path"));
     assert!(refused(&node(NodeKind::Respond { response: Response::Redirect { to: String::new() } })).contains("needs a path"));
     assert_eq!(backend_ok(&node(NodeKind::Respond { response: Response::Json { fields: vec![Field::new("ok", FieldKind::Bool)] } })), Ok(()));

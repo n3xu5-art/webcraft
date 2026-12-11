@@ -14,6 +14,8 @@ fn site(days: u16) -> Site {
             body: vec![Element::new(Tag::Heading(1), "").with_text("Home")],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens: vec![],

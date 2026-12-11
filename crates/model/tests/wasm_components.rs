@@ -31,6 +31,8 @@ fn site_with(backend: Backend) -> Site {
             body: vec![Element::new(Tag::Main, "Main")],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens: vec![],
@@ -57,8 +59,8 @@ fn slug_maker(grants: Grants) -> NodeKind {
 
 fn collections() -> Vec<Collection> {
     vec![
-        Collection { name: "orders".into(), fields: vec![Field::new("item", text(100))] },
-        Collection { name: "notes".into(), fields: vec![Field::new("body", text(100))] },
+        Collection { name: "orders".into(), fields: vec![Field::new("item", text(100))], shown_to: None },
+        Collection { name: "notes".into(), fields: vec![Field::new("body", text(100))], shown_to: None },
     ]
 }
 

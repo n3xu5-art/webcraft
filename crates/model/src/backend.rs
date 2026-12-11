@@ -35,7 +35,7 @@ use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::component::{MAX_COMPONENTS, component_ok};
-use crate::{Access, Element, Grants, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok};
+use crate::{Access, Element, Grants, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok, data_pages_ok};
 
 /// The most collections a site has.
 pub const MAX_COLLECTIONS: usize = 64;
@@ -195,6 +195,10 @@ pub struct Collection {
     pub name: String,
     #[serde(default)]
     pub fields: Vec<Field>,
+    /// Who a page may show this collection's rows to (WC-28a, `docs/design.md` §24.1). `None`, the default, means no page may show
+    /// it; left out of the file then. Only the designer sets it, never an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_to: Option<Access>,
 }
 
 impl Collection {
@@ -369,6 +373,22 @@ pub struct Node {
 }
 
 impl Node {
+    /// What is wired into the node, by input name: its `inputs`, or for a page [`Response`] its `values` (WC-28a).
+    pub fn wired(&self) -> &BTreeMap<String, Input> {
+        match &self.kind {
+            NodeKind::Respond { response: Response::Page { values, .. } } => values,
+            _ => &self.inputs,
+        }
+    }
+
+    /// [`Node::wired`], to change.
+    pub fn wired_mut(&mut self) -> &mut BTreeMap<String, Input> {
+        match &mut self.kind {
+            NodeKind::Respond { response: Response::Page { values, .. } } => values,
+            _ => &mut self.inputs,
+        }
+    }
+
     /// A node with nothing wired and nothing after it.
     pub fn new(id: impl Into<String>, kind: NodeKind) -> Self {
         Self { id: id.into(), kind, inputs: BTreeMap::new(), next: BTreeMap::new() }
@@ -496,8 +516,13 @@ impl NodeKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Response {
-    /// A page of the site, by its slug.
-    Page { page: String },
+    /// A page of the site, by its slug, with `values`: the page's inputs ([`crate::Page::inputs`]) by name, each wired like a node's
+    /// input (WC-28a, `docs/design.md` §24.1). Left out of the file when empty. The node's own `inputs` stay empty: these are its inputs.
+    Page {
+        page: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        values: BTreeMap<String, Input>,
+    },
     /// A redirect to a path on the site's server.
     Redirect { to: String },
     /// A JSON object of these fields, one input each.
@@ -800,10 +825,11 @@ pub struct Socket {
     pub required: bool,
 }
 
-/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, `Get`'s `id`, `List`'s `value`
+/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, each input of a page `Respond`'s page, `Get`'s `id`, `List`'s `value`
 /// when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`, and each field of the trigger of the
 /// flow that takes a `Send`'s message.
-pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, String> {
+pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
+    let backend = &site.backend;
     let of_fields =
         |fields: &[Field]| fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Kind(f.kind.clone()), required: f.required }).collect();
     let collection = |name: &str| backend.collection(name).ok_or_else(|| format!("there is no collection {name:?}"));
@@ -827,6 +853,10 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
             }
         },
         NodeKind::Respond { response: Response::Json { fields } } => of_fields(fields),
+        // The page's declared inputs (WC-28a). A page the site doesn't have is `node_config_ok`'s to refuse.
+        NodeKind::Respond { response: Response::Page { page, .. } } => {
+            site.pages.iter().find(|p| p.slug == *page).map_or_else(Vec::new, |p| of_fields(&p.inputs))
+        }
         NodeKind::Respond { .. } | NodeKind::Value { .. } => Vec::new(),
         NodeKind::Notify { .. } => {
             vec![Socket { name: "message".to_owned(), want: Want::Kind(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }), required: true }]
@@ -1161,7 +1191,8 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
     if components > MAX_COMPONENTS {
         return fail("flows", format!("a site has at most {MAX_COMPONENTS} component nodes, not {components}"));
     }
-    forms_ok_for_flows(site, &mut routes)
+    forms_ok_for_flows(site, &mut routes)?;
+    data_pages_ok(site)
 }
 
 /// The services (WC-26a): their ids, that every collection and flow is in exactly one and none that isn't there is named, and
@@ -1459,10 +1490,10 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
             if !(1..=MAX_LIST_LIMIT).contains(limit) {
                 return Err(format!("a list reads 1 to {MAX_LIST_LIMIT} rows, not {limit}"));
             }
-            if filter.is_some() { inputs_of(kind, backend).map(|_| ()) } else { Ok(()) }
+            if filter.is_some() { inputs_of(kind, site).map(|_| ()) } else { Ok(()) }
         }
         NodeKind::Respond { response } => match response {
-            Response::Page { page } => {
+            Response::Page { page, .. } => {
                 if site.pages.iter().any(|p| p.slug == *page) {
                     Ok(())
                 } else {
@@ -1503,6 +1534,14 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
     }
 }
 
+/// What is wired into a node: its `inputs`, or for a page `Respond` its `values` (and then `inputs` must be empty).
+fn wires_of(node: &Node) -> Result<&BTreeMap<String, Input>, String> {
+    if matches!(&node.kind, NodeKind::Respond { response: Response::Page { .. } }) && !node.inputs.is_empty() {
+        return Err("a respond with a page takes what it shows in its values, not in inputs".to_owned());
+    }
+    Ok(node.wired())
+}
+
 /// What an input holds, as a kind to compare: a wire's output kind, or a literal's class.
 enum Held {
     Kind(FieldKind),
@@ -1510,9 +1549,10 @@ enum Held {
 }
 
 fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
-    let sockets = inputs_of(&node.kind, &site.backend)?;
+    let sockets = inputs_of(&node.kind, site)?;
+    let wired = wires_of(node)?;
     let mut held: BTreeMap<&str, Held> = BTreeMap::new();
-    for (name, input) in &node.inputs {
+    for (name, input) in wired {
         let Some(socket) = sockets.iter().find(|s| s.name == *name) else {
             return Err(format!("a {} node has no input {name:?}", node.kind.word()));
         };
@@ -1581,7 +1621,7 @@ fn data_cycles(flow: &Flow) -> bool {
         .nodes
         .iter()
         .map(|n| {
-            n.inputs
+            n.wired()
                 .values()
                 .filter_map(|i| match i {
                     Input::Wire { node, .. } => index.get(node.as_str()).copied(),

@@ -16,6 +16,8 @@ fn files(body: Vec<Element>) -> (String, String) {
         body: vec![Element::new(Tag::Main, "Content").with_children(body)],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let site = Site {
         fonts: Vec::new(),

@@ -257,7 +257,15 @@ impl App {
             }
             None => {
                 let index = self.doc.page().saturating_add(1);
-                let page = Page { slug, title: title.clone(), body: vec![Element::new(Tag::Main, "")], code: None, access: Default::default() };
+                let page = Page {
+                    slug,
+                    title: title.clone(),
+                    body: vec![Element::new(Tag::Main, "")],
+                    code: None,
+                    access: Default::default(),
+                    inputs: Vec::new(),
+                    item: None,
+                };
                 self.apply_page_command(Command::AddPage { index, page }).map_err(|why| why.to_string())?;
                 self.doc.set_page(index).map_err(|why| why.to_string())?;
                 Ok(format!("{}: {title}", tr("Added page")))

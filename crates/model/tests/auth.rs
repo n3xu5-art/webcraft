@@ -27,7 +27,7 @@ fn open_id(issuer: &str) -> ProviderKind {
 
 fn page(slug: &str, access: Access) -> Page {
     let body = vec![Element::new(Tag::Main, "Content").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text(slug)])];
-    Page { slug: slug.into(), title: slug.into(), body, code: None, access }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access, inputs: Vec::new(), item: None }
 }
 
 fn base(backend: Backend, pages: Vec<Page>) -> Site {
@@ -108,6 +108,7 @@ fn members() -> Site {
         collections: vec![Collection {
             name: "posts".into(),
             fields: vec![Field::new("title", text(100)).required(), Field::new("author", FieldKind::Person).required()],
+            shown_to: None,
         }],
         flows: vec![me, write],
         auth: vec![provider("n3xu5", ProviderKind::N3xu5), provider("github", ProviderKind::Github)],
@@ -138,7 +139,7 @@ fn a_site_without_sign_in_is_written_with_none_of_its_words() {
     let flow = request("hello", Access::Anyone);
     let site = base(
         Backend {
-            collections: vec![Collection { name: "notes".into(), fields: vec![Field::new("body", text(10))] }],
+            collections: vec![Collection { name: "notes".into(), fields: vec![Field::new("body", text(10))], shown_to: None }],
             flows: vec![flow],
             ..Default::default()
         },
@@ -408,9 +409,11 @@ fn a_person_is_an_opaque_id_stored_as_text() {
     assert!(checkable(&text(100), &person) && checkable(&person, &person));
     assert!(literal_ok(&person, &Literal::Text("abc".into())).is_err(), "a person is never written as a literal");
     let mut site = with(vec![]);
-    site.backend
-        .collections
-        .push(Collection { name: "log".into(), fields: vec![Field::new("who", FieldKind::List { of: Box::new(person.clone()) })] });
+    site.backend.collections.push(Collection {
+        name: "log".into(),
+        fields: vec![Field::new("who", FieldKind::List { of: Box::new(person.clone()) })],
+        shown_to: None,
+    });
     assert_eq!(backend_ok(&site), Ok(()));
     assert!(webcraft_model::FIELD_KINDS.contains(&"person"));
     let written = serde_json::to_string(&person).expect("json");

@@ -42,7 +42,7 @@ fn flow_node<'a>(doc: &'a Document, id: &str) -> &'a Node {
 }
 
 fn notes() -> Collection {
-    Collection { name: "notes".into(), fields: vec![Field::new("body", text(100)).required()] }
+    Collection { name: "notes".into(), fields: vec![Field::new("body", text(100)).required()], shown_to: None }
 }
 
 #[test]
@@ -50,8 +50,12 @@ fn a_collection_is_added_renamed_and_removed() {
     let mut doc = contact();
     done(&mut doc, Command::AddCollection { collection: notes() });
     refused(&mut doc, Command::AddCollection { collection: notes() }, "two collections are called");
-    refused(&mut doc, Command::AddCollection { collection: Collection { name: "Bad Name".into(), fields: vec![] } }, "collection name");
-    let refs = Collection { name: "tagged".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "ghost".into() })] };
+    refused(
+        &mut doc,
+        Command::AddCollection { collection: Collection { name: "Bad Name".into(), fields: vec![], shown_to: None } },
+        "collection name",
+    );
+    let refs = Collection { name: "tagged".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "ghost".into() })], shown_to: None };
     refused(&mut doc, Command::AddCollection { collection: refs }, "no collection \"ghost\"");
     done(&mut doc, Command::RemoveCollection { name: "notes".into() });
     refused(&mut doc, Command::RemoveCollection { name: "ghost".into() }, "there is no collection \"ghost\"");
@@ -62,7 +66,7 @@ fn removing_a_collection_a_node_or_a_ref_uses_is_refused() {
     let mut doc = contact();
     refused(&mut doc, Command::RemoveCollection { name: "messages".into() }, "no collection \"messages\"");
     doc.apply(Command::AddCollection { collection: notes() }).expect("added");
-    let by = Collection { name: "by".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "notes".into() })] };
+    let by = Collection { name: "by".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "notes".into() })], shown_to: None };
     doc.apply(Command::AddCollection { collection: by }).expect("added");
     refused(&mut doc, Command::RemoveCollection { name: "notes".into() }, "no collection \"notes\" to refer to");
 }
@@ -76,6 +80,7 @@ fn renaming_a_collection_reaches_every_ref_and_node() {
             Field::new("note", FieldKind::Ref { collection: "messages".into() }),
             Field::new("many", FieldKind::List { of: Box::new(FieldKind::Ref { collection: "messages".into() }) }),
         ],
+        shown_to: None,
     };
     doc.apply(Command::AddCollection { collection: by }).expect("added");
     done(&mut doc, Command::RenameCollection { from: "messages".into(), to: "inbox".into() });
@@ -272,8 +277,10 @@ fn a_trigger_is_replaced_unless_a_wire_or_a_form_still_needs_it() {
 #[test]
 fn a_nodes_settings_are_replaced_by_others_of_its_kind() {
     let mut doc = contact();
-    doc.apply(Command::AddCollection { collection: Collection { name: "archive".into(), fields: vec![Field::new("name", text(100))] } })
-        .expect("added");
+    doc.apply(Command::AddCollection {
+        collection: Collection { name: "archive".into(), fields: vec![Field::new("name", text(100))], shown_to: None },
+    })
+    .expect("added");
     let set = |node: &str, kind: NodeKind| Command::SetNodeKind { flow: "contact".into(), node: node.into(), kind };
     done(&mut doc, set("notify", NodeKind::Notify { subject: "Another subject".into() }));
     // The store goes to a collection with one of its three fields: the inputs it no longer has go in the same step.

@@ -65,7 +65,7 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
         NodeKind::Get { collection: c } => format!("{} {c}", tr("Get from")),
         NodeKind::List { collection: c, .. } => format!("{} {c}", tr("List")),
         NodeKind::Respond { response } => match response {
-            Response::Page { page: to } => format!("{} {to}", tr("Respond with the page")),
+            Response::Page { page: to, .. } => format!("{} {to}", tr("Respond with the page")),
             Response::Redirect { to } => format!("{} {to}", tr("Respond with a redirect to")),
             Response::Json { .. } => tr("Respond with JSON").to_owned(),
         },
@@ -126,10 +126,10 @@ pub(crate) struct Described {
 }
 
 pub(crate) fn describe(site: &Site, flow: &Flow, node: &Node, dark: bool) -> Described {
-    let sockets = inputs_of(&node.kind, &site.backend).unwrap_or_default();
+    let sockets = inputs_of(&node.kind, site).unwrap_or_default();
     let mut slots: Vec<SlotInfo> = Vec::new();
     for socket in &sockets {
-        let (fill, words) = match node.inputs.get(&socket.name) {
+        let (fill, words) = match node.wired().get(&socket.name) {
             Some(Input::Wire { node: from, output }) => {
                 let text = source_label(from, output);
                 let glyph = output_kind(site, flow, from, output).map(|k| field_glyph(&k, dark));
@@ -252,7 +252,7 @@ pub(crate) fn wire_sources(flow: &Flow, node: &str) -> Vec<String> {
 pub(crate) fn wire_entries(site: &Site, flow_id: &str, node_id: &str, input: &str, sources: &[String]) -> Option<Vec<(String, Option<Input>)>> {
     let flow = site.backend.flow(flow_id)?;
     let node = flow.node(node_id)?;
-    let socket = inputs_of(&node.kind, &site.backend).ok().and_then(|s| s.into_iter().find(|s| s.name == input))?;
+    let socket = inputs_of(&node.kind, site).ok().and_then(|s| s.into_iter().find(|s| s.name == input))?;
     let mut trial = site.clone();
     let mut entries: Vec<(String, Option<Input>)> = Vec::new();
     for source in sources {
@@ -265,7 +265,7 @@ pub(crate) fn wire_entries(site: &Site, flow_id: &str, node_id: &str, input: &st
             let wire = Input::wire(source, &output);
             let node_in_trial = trial.backend.flows.iter_mut().find(|f| f.id == flow_id).and_then(|f| f.nodes.iter_mut().find(|n| n.id == node_id));
             if let Some(n) = node_in_trial {
-                n.inputs.insert(input.to_owned(), wire.clone());
+                n.wired_mut().insert(input.to_owned(), wire.clone());
             }
             if backend_ok(&trial).is_err() {
                 continue;

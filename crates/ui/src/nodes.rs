@@ -284,7 +284,7 @@ fn socket_kind(site: &Site, flow: &Flow, node: &Node, want: &Want, name: &str) -
     match want {
         Want::Kind(k) | Want::Check(k) => Some(k.clone()),
         Want::AnyList => Some(FieldKind::List { of: Box::new(FieldKind::Text { max: 1 }) }),
-        Want::Any => match node.inputs.get(name) {
+        Want::Any => match node.wired().get(name) {
             Some(Input::Wire { node: from, output }) => output_kind(site, flow, from, output),
             _ => None,
         },
@@ -301,7 +301,7 @@ fn neutral(dark: bool) -> Glyph {
 fn readers(flow: &Flow, from: &str, output: Option<&str>) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for node in &flow.nodes {
-        for (input, value) in &node.inputs {
+        for (input, value) in node.wired() {
             if let Input::Wire { node: n, output: o } = value
                 && n == from
                 && output.is_none_or(|wanted| wanted == o)
@@ -345,7 +345,7 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
             Who::Node(id) => {
                 let Some(node) = flow.node(id) else { continue };
                 let described = describe(site, flow, node, dark);
-                let sockets = inputs_of(&node.kind, &site.backend).unwrap_or_default();
+                let sockets = inputs_of(&node.kind, site).unwrap_or_default();
                 let ins = described
                     .slots
                     .iter()
@@ -466,7 +466,7 @@ fn build(site: &Site, flow: &Flow, dark: bool, row: f32) -> Geo {
     let mut control = Vec::new();
     for node in &flow.nodes {
         let Some(user) = boxes.get(&Who::Node(node.id.clone())) else { continue };
-        for (input, value) in &node.inputs {
+        for (input, value) in node.wired() {
             let Input::Wire { node: from, output } = value else { continue };
             let source = if from == TRIGGER { Who::Trigger } else { Who::Node(from.clone()) };
             let start = boxes.get(&source).and_then(|b| b.pins.iter().find(|p| p.stop == Stop::Out(from.clone(), output.clone())));
@@ -595,7 +595,7 @@ fn sources(flow: &Flow, who: &Who, input: Option<&str>) -> Vec<Who> {
     let Who::Node(id) = who else { return Vec::new() };
     let Some(node) = flow.node(id) else { return Vec::new() };
     let mut found: Vec<Who> = Vec::new();
-    for (name, value) in &node.inputs {
+    for (name, value) in node.wired() {
         if input.is_some_and(|wanted| wanted != name) {
             continue;
         }

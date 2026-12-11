@@ -151,6 +151,10 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         // (§15.6), so a video rates as the entry of the way it loads.
         Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "youtube-player",
         Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "youtube-poster-first",
+        // A repeat is a container drawn once for each row, so it is rated as the `div` it is written as; a hole is a run of text, so
+        // it is rated as a paragraph's text. Neither has an entry of its own yet (WC-28c may give them one).
+        Tag::Repeat { .. } => "div",
+        Tag::Hole { .. } => "paragraph",
         Tag::Island { .. } => return None,
     })
 }

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "body": {
+      "maxLength": 10000,
+      "minLength": 0,
+      "type": "string"
+    },
+    "id": {
+      "description": "Made by the server.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "path": {
+      "maxLength": 100,
+      "minLength": 0,
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title"
+  ],
+  "title": "posts",
+  "type": "object"
+}

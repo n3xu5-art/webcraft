@@ -20,7 +20,7 @@ fn site(auth: Vec<Provider>, body: Vec<Element>) -> Site {
         host: None,
         name: "Members".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Access::Anyone }],
+        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Access::Anyone, inputs: Vec::new(), item: None }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),

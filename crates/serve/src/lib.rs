@@ -302,6 +302,14 @@ impl Running {
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
     check_onion_flags(&site, &options)?;
+    // Pages that show data (WC-28a) are drawn by the next slice: until then serving one would show holes as nothing, to everyone it
+    // is for, so the start is refused and names the page.
+    if let Some(page) = site.pages.iter().find(|p| webcraft_model::page_has_data(p)) {
+        return Err(ServeError::new(format!(
+            "this site has pages that show data (the page {:?} is one); webcraft-cli serve fills them from WC-28b",
+            page.slug
+        )));
+    }
     // A component is a WebAssembly file this release can't run, and a flow that skipped it would answer as if it had (WC-27a, §23.2).
     if site.backend.flows.iter().any(|f| f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Component { .. }))) {
         return Err(ServeError::new("this site has component nodes; webcraft-cli serve runs them from WC-27b"));

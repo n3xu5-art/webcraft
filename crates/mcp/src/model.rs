@@ -165,7 +165,19 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 "What a breakpoint changes; null keeps the value from below.",
             ),
         ),
-        ("href", one_of(vec![variant("page", string("A page's slug.")), variant("url", string("Any other address."))])),
+        (
+            "href",
+            one_of(vec![
+                variant("page", string("A page's slug.")),
+                variant("url", string("Any other address.")),
+                variant(
+                    "hole",
+                    string(
+                        "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there.",
+                    ),
+                ),
+            ]),
+        ),
         ("alt", one_of(vec![variant("text", string("What the image shows.")), bare("decorative")])),
         ("scope", one_of_strings(&["col", "row"], "Which cells a header cell heads.")),
         (
@@ -297,6 +309,35 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                         "Code WebCraft can't draw, kept for the framework that can.",
                     ),
                 ),
+                variant(
+                    "hole",
+                    obj(
+                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page.")}),
+                        &["name"],
+                        "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
+                    ),
+                ),
+                variant(
+                    "repeat",
+                    obj(
+                        json!({
+                            "collection": backend_name("The collection whose rows it draws; its shownTo is set by the designer, and the page must be at least as strict."),
+                            "filter": nullable(obj(
+                                json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page.")}),
+                                &["field", "value"],
+                                "Keeps the rows whose field equals the page input.",
+                            )),
+                            "order": nullable(obj(
+                                json!({"field": backend_name("A field of the collection."), "desc": boolean("Largest first.")}),
+                                &["field"],
+                                "Orders the rows by a field; newest first when left out.",
+                            )),
+                            "limit": json!({"type": "integer", "minimum": 1, "maximum": webcraft_model::MAX_REPEAT_LIMIT, "description": "The most rows it draws."}),
+                        }),
+                        &["collection", "limit"],
+                        "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
+                    ),
+                ),
             ]),
         ),
         (
@@ -324,7 +365,15 @@ fn base_defs() -> Vec<(&'static str, Value)> {
         (
             "page",
             obj(
-                json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body."), "code": nullable(def("pageCode")), "access": def("access")}),
+                json!({
+                    "slug": string("The file name without .html."),
+                    "title": string("The document title."),
+                    "body": array(def("element"), "The children of body."),
+                    "code": nullable(def("pageCode")),
+                    "access": def("access"),
+                    "inputs": json!({"type": "array", "items": def("field"), "maxItems": webcraft_model::MAX_PAGE_INPUTS, "description": "The values a flow's answer gives the page; a hole outside a repeat names one. Not on an item page."}),
+                    "item": nullable(backend_name("An item page: reached at /<slug>/<id>, showing that row of this collection.")),
+                }),
                 &["slug", "title", "body"],
                 "One HTML file.",
             ),
@@ -742,7 +791,11 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
         (
             "collection",
             obj(
-                json!({"name": backend_name(""), "fields": fields("Every row also has an id the server makes.")}),
+                json!({
+                    "name": backend_name(""),
+                    "fields": fields("Every row also has an id the server makes."),
+                    "shownTo": nullable(def("access")),
+                }),
                 &["name"],
                 "A table of rows of the same fields.",
             ),
@@ -778,7 +831,15 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
         (
             "response",
             one_of(vec![
-                typed("page", json!({"page": string("A page of the site, by its slug.")}), &["page"], "A page of the site."),
+                typed(
+                    "page",
+                    json!({
+                        "page": string("A page of the site, by its slug."),
+                        "values": json!({"type": "object", "additionalProperties": def("input"), "maxProperties": webcraft_model::MAX_PAGE_INPUTS, "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have."}),
+                    }),
+                    &["page"],
+                    "A page of the site.",
+                ),
                 typed("redirect", json!({"to": string("A path on the site's server.")}), &["to"], "A redirect."),
                 typed("json", json!({"fields": fields("One input each.")}), &["fields"], "A JSON object."),
             ]),

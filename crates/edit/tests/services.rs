@@ -161,7 +161,7 @@ fn the_front_is_set_and_cleared() {
 fn what_is_added_or_removed_in_a_split_site_stays_owned() {
     let mut doc = shop();
     // A new collection and flow go to the front (`web`); removing them takes them out of their service again.
-    let notes = Collection { name: "notes".into(), fields: vec![Field::new("body", FieldKind::Text { max: 10 })] };
+    let notes = Collection { name: "notes".into(), fields: vec![Field::new("body", FieldKind::Text { max: 10 })], shown_to: None };
     doc.apply(Command::AddCollection { collection: notes }).expect("added");
     assert!(doc.site().backend.service("web").is_some_and(|s| s.collections == ["notes"]));
     let flow = Flow {

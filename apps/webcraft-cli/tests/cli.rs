@@ -63,6 +63,8 @@ fn a_page_without_main_exports_with_a_warning() {
             body: vec![Element::new(Tag::Heading(1), "").with_text("Alone")],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens: Vec::new(),

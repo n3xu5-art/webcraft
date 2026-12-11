@@ -48,6 +48,8 @@ fn site(handover: bool) -> Site {
         body: vec![Element::new(Tag::Main, "About main").with_text("About us")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: vec![Font { id: "head".into(), name: "Head".into(), families: vec!["Barlow".into()], generic: Generic::SansSerif, files: Vec::new() }],
@@ -60,7 +62,18 @@ fn site(handover: bool) -> Site {
         host: None,
         name: "Chairs".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![banner, main], code: None, access: Default::default() }, about],
+        pages: vec![
+            Page {
+                slug: "index".into(),
+                title: "Home".into(),
+                body: vec![banner, main],
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
+            about,
+        ],
         breakpoints: vec![Breakpoint { id: "wide".into(), min_width: 768.0 }],
         tokens: vec![
             token("brand", "Brand", Role::Locked),
@@ -265,6 +278,8 @@ fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
         body: vec![Element::new(Tag::Main, "Coded main")],
         code: Some(code),
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let with_island = Page {
         slug: "island".into(),
@@ -272,6 +287,8 @@ fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
         body: vec![Element::new(Tag::Main, "Island main").with_children(vec![island()])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let plain = Page {
         slug: "plain".into(),
@@ -279,6 +296,8 @@ fn a_new_page_or_a_copy_may_not_bring_code_in_while_handed_over() {
         body: vec![Element::new(Tag::Main, "Plain main").with_text("Hello")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let mut handed = handed_over();
     for page in [with_code.clone(), with_island.clone()] {
@@ -317,7 +336,15 @@ fn removing_moving_or_copying_what_holds_a_protected_part_is_refused() {
         &mut doc,
         Command::AddPage {
             index: 2,
-            page: Page { slug: "new".into(), title: "New".into(), body: vec![locked], code: None, access: Default::default() },
+            page: Page {
+                slug: "new".into(),
+                title: "New".into(),
+                body: vec![locked],
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
         },
     );
     applied(
@@ -330,6 +357,8 @@ fn removing_moving_or_copying_what_holds_a_protected_part_is_refused() {
                 body: vec![Element::new(Tag::Main, "Main")],
                 code: None,
                 access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
             },
         },
     );
@@ -622,7 +651,15 @@ fn some_command() -> impl Strategy<Value = Command> {
         (0..3usize, 0..3usize).prop_map(|(from, to)| Command::MovePage { from, to }),
         (0..3usize, some_element()).prop_map(|(index, el)| Command::AddPage {
             index,
-            page: Page { slug: format!("p{index}"), title: "P".into(), body: vec![el], code: None, access: Default::default() }
+            page: Page {
+                slug: format!("p{index}"),
+                title: "P".into(),
+                body: vec![el],
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None
+            }
         }),
         (small_path(), prop::collection::vec(Just(Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 }), 0..4))
             .prop_map(|(path, rects)| Command::Unlayout { path, rects }),

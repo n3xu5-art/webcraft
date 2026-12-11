@@ -88,6 +88,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -101,6 +103,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         fonts: Vec::new(),
@@ -255,7 +259,15 @@ fn figures_and_tables_export_as_written() {
             Element::new(Tag::Tr, "").with_children(vec![row_head("Coffee"), cell(Tag::Td, "3.00")]),
         ]),
     ]);
-    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None, access: Default::default() };
+    let page = Page {
+        slug: "index".into(),
+        title: "Menu".into(),
+        body: vec![figure, table],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    };
     let site = Site {
         fonts: Vec::new(),
         handover: false,
