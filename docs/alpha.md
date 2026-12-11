@@ -13,7 +13,6 @@ own corner of the web. It isn't for production sites yet. The README says so on 
 
 **What it doesn't promise yet:**
 - pages that show data (§24, under way);
-- scheduled flows;
 - payments;
 - one design with two mirrors;
 - custom nodes that run (§23).
@@ -102,5 +101,5 @@ These are small, and a first-time user meets them in the first ten minutes:
 
 ## Not in this alpha
 
-Pages that show data (WC-28), schedules, payments and crypto nodes, one design with two mirrors, running custom nodes (WC-27b to e),
+Pages that show data (WC-28), payments and crypto nodes, one design with two mirrors, running custom nodes (WC-27b to e),
 code signing for macOS and Windows, and the promo video. The video is planned once the alpha is out.

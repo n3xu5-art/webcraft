@@ -98,7 +98,7 @@ No card number or bank detail ever reaches a WebCraft site or `serve`. Crypto, h
 payments; fiat stays a hand-off.
 
 These are designed first. They'll be shaped by the payments gap and by §23's grants, since a wallet RPC on the same machine needs a
-narrow local grant, and they'll be built once data pages (§24) and schedules land.
+narrow local grant, and they'll be built once data pages (§24) land. Schedules (§25) have.
 
 A component library people share (built on the ratings), editing a live site as a temporary content editor,
 and a mobile layout of the web build. Ideas toward these are welcome as Proposals; they'll be briefed when

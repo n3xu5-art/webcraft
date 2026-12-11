@@ -476,6 +476,13 @@ fn trigger_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
                 if let Some(chosen) = form.pick(ui, "trigger/every", tr("Runs every"), &labels, at) {
                     set(form, Trigger::Schedule { every: all.get(chosen).copied().unwrap_or(Every::Day) });
                 }
+                let when = match every {
+                    Every::Hour => tr("On the hour."),
+                    Every::Day => tr("At midnight, UTC."),
+                    Every::Week => tr("At midnight as Monday begins, UTC."),
+                };
+                let missed = tr("A time missed while the site was stopped runs once, when it starts again.");
+                note(ui, &format!("{} {}", when, missed));
             }
             Trigger::Message { name, fields } => {
                 if let Some(text) = form.text(ui, "trigger/message", tr("Message name"), name) {

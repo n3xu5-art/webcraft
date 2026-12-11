@@ -24,7 +24,7 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `webcraft`, `started` (RFC 3339, whole seconds, UTC) and `uptime_s`.
 - `site`: `pages`, and `problems`, the number of findings of the site's checks by kind (`no_h1: 1`). The site doesn't change while it is
   served, so this is worked out once at start.
-- `flows`: for each flow id, `runs` (requests, and messages from other flows, whose first node began), `failures` (a node fault, a busy database or the time limit),
+- `flows`: for each flow id, `runs` (requests, messages from other flows and scheduled times, whose first node began), `failures` (a node fault, a busy database or the time limit),
   `refused` (requests refused before any node ran: too big, the wrong kind, or failing the trigger's fields) and `last_failure` (or
   null). A visitor's request judged wrong by a `Validate` node, or a `Get` for a row that isn't there, is a run but not a failure.
 - `pages` (WC-28b): for each page that shows data (a hole, a repeat or an item page), by its slug, `renders` (times it was drawn and sent) and
@@ -33,6 +33,9 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `storage`: `db_bytes` (the SQLite file and its log; with services, every service's together), `rows` (a count for each collection) and
   `mail` (`waiting` files and the `limit`: the files `Notify` writes for the operator's mail program; a service's `outbox` below is its
   messages, a different thing). Before this name was `storage.outbox`; there is no alias.
+- `schedules` (WC-32): for each flow that runs on a schedule, `every` (`hour`, `day` or `week`), `due` (when it runs next, UTC), `last_run` (when
+  it last ran to its end, kept over a restart, or null) and `failed_tries`. While a run that failed is being tried again, `due` is in the past
+  and `failed_tries` is above 0: that is what to watch for. Empty for a site with none.
 - `services` (WC-26b): one entry for each service of the site, by its id (a site with none has one, `site`), each `{ outbox: { waiting,
   oldest_age_s, dead }, inbox: { count } }`. The outbox is where the service's `Send` nodes put messages until the flow that takes them has
   run: `waiting` is those not yet delivered and not given up (at most 10,000: past it a flow that sends fails), `oldest_age_s` the age of
@@ -55,7 +58,7 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
   age_days, stale, reason }`.
 
-All counts are since the server started, except `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `services`) is asked of the database at most once a second, however often status is
+All counts are since the server started, except `schedules`, and `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `schedules` and `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
 
 ## What is never in it

@@ -307,6 +307,9 @@ fn without_a_provider_the_choice_is_there_but_greyed_out_and_says_what_to_do_fir
     let who = harness.get_by_role_and_label(Role::ComboBox, "Who may ask");
     assert!(who.accesskit_node().is_disabled());
     assert!(who.accesskit_node().value().is_some_and(|v| v == "Anyone (nobody is asking)"), "{:?}", who.accesskit_node().value());
+    // And it says when a day's flow runs.
+    let when = "At midnight, UTC. A time missed while the site was stopped runs once, when it starts again.";
+    assert_eq!(harness.query_all_by_label(when).count(), 1);
 }
 
 fn open_site(site: Site) -> Harness<'static, App> {

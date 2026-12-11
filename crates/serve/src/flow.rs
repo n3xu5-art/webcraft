@@ -73,6 +73,20 @@ pub enum Stop {
     Busy,
 }
 
+impl Stop {
+    /// Why, in a few words, for the log or the operator of a flow no one is waiting for (one run from a message or a schedule). It names
+    /// a field or a node, never a value.
+    pub fn reason(&self) -> String {
+        match self {
+            Stop::Refused(r) => format!("the flow refused it: {}", messages::refusal(r)),
+            Stop::NotFound => "a row the flow asked for wasn't there".to_owned(),
+            Stop::Busy => DbFault::Busy.word().to_owned(),
+            Stop::Fault { node, what } => format!("node {}: {what}", messages::plain(node, 64)),
+            Stop::OutboxFull(service) => format!("the outbox of service {} is full", messages::plain(service, 64)),
+        }
+    }
+}
+
 fn fault(node: &str, what: &'static str) -> Stop {
     Stop::Fault { node: node.to_owned(), what }
 }

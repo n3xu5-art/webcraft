@@ -20,7 +20,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
     into a project you already have, optionally with Tailwind;
   - opening sites and projects back in, keeping what WebCraft can't read as islands.
 - **The backend:** collections and flows, built as blocks or as nodes, and run by `webcraft-cli serve` with SQLite, with OpenAPI, JSON
-  Schema and SQL migrations written beside the site.
+  Schema and SQL migrations written beside the site. Flows run when a form is sent, a request arrives, a message comes or a schedule
+  says so (every hour, day or week).
 - **Sign-in:**
   - n3xu5, Google or any OpenID Connect provider, or accounts kept by the site itself (a name and a password, no email, with a
     recovery code);
@@ -38,5 +39,5 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
 - **Publishing:** to a folder, SFTP, WebDAV, S3 or git, with drafts, review notes and handing a site over.
 - **Agents:** with your permission, an AI agent can edit the site you have open, and every change shows and can be undone.
 
-Known gaps are in `docs/alpha.md`. The biggest: pages can't yet show data from a collection, scheduled flows don't run, there are no
-payments, and the browser version isn't yet usable with a screen reader.
+Known gaps are in `docs/alpha.md`. The biggest: pages can't yet show data from a collection, there are no payments, and the
+browser version isn't yet usable with a screen reader.

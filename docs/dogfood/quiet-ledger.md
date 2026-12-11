@@ -85,7 +85,7 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
 20. **Blocks (shop): a flow can't answer with a page that holds values.** After an order, the buyer should see their order code and
     where to pay. `Respond` with a page can't carry the new row's id or any field, so the reviews form asks for an "order code" the
     buyer was never given. A page response should be able to fill named holes from wired inputs (with #19).
-21. **Blocks: schedules don't run.** `serve` logs "the flow deadman isn't triggered by a request: it is not run yet". The dead-man
+21. **Blocks: schedules don't run.** *(Fixed 2026-12-11, WC-32.)* `serve` logs "the flow deadman isn't triggered by a request: it is not run yet". The dead-man
     switch, the escrow's auto-release after N days, and the canary's staleness warning by mail all need scheduled flows.
 22. **Blocks (dead-man switch): nothing to compare times with, and nothing to reveal.** There is no node for "the newest check-in
     is older than 48 hours" (no date arithmetic), and nothing a flow can do that a dead-man switch needs: publish a held page, or send
