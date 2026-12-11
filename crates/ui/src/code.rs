@@ -16,6 +16,7 @@ use webcraft_edit::ElementPath;
 use webcraft_export::{Lines, PageMap, STYLESHEET, export_with_map};
 
 use crate::canvas::accent;
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// What the area remembers. It is dropped when another document opens.
@@ -219,7 +220,12 @@ fn pane(ui: &mut Ui, id: &'static str, name: &str, note: Option<&'static str>, t
                 .desired_rows(1)
                 .cursor_at_end(false)
                 .show(ui);
-            shown.response.response.clone().labelled_by(heading.id);
+            shown
+                .response
+                .response
+                .clone()
+                .labelled_by(heading.id)
+                .tip(tr("The code of the page, shown for reading. It changes when the page changes."));
 
             // Where each line is: the top of its first row to the bottom of its last.
             let mut spans: Vec<(f32, f32)> = Vec::new();

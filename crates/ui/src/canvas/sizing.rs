@@ -15,6 +15,7 @@ use webcraft_model::{Breakpoint, Element, Length, Mode, Tag};
 use super::{Act, App, Laid, Page, accent, bounds, lay_out, scope_at, tag_chip};
 use crate::layers::element_at;
 use crate::properties::{MAX_PX, SizeChange, number_text, size_command, size_values};
+use crate::tips::Tip;
 use crate::tr;
 
 /// How thick a grip is, and how far from an element a pointer still counts as over it, in points.
@@ -47,6 +48,14 @@ impl Handle {
             Handle::Padding(1) => tr("Padding right handle"),
             Handle::Padding(2) => tr("Padding bottom handle"),
             Handle::Padding(_) => tr("Padding left handle"),
+        }
+    }
+
+    /// What dragging it does.
+    fn tip(self) -> &'static str {
+        match self {
+            Handle::Width => tr("Drag to change the width of the selected part. Press H, then the arrow keys, to do it without a pointer."),
+            _ => tr("Drag to change the space inside the selected part. Press H, then the arrow keys, to do it without a pointer."),
         }
     }
 
@@ -376,6 +385,7 @@ impl App {
                 node.add_action(Action::SetValue);
                 node.set_bounds(bounds(grip));
             });
+            response.clone().tip(handle.tip());
             if response.hovered() || response.dragged() {
                 ui.ctx().set_cursor_icon(if handle.axis().0 { CursorIcon::ResizeHorizontal } else { CursorIcon::ResizeVertical });
             }

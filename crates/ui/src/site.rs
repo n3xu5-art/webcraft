@@ -13,6 +13,7 @@ use webcraft_model::{Breakpoint, Colour, Element, Page, Paint, Profile, Site, Ta
 use crate::App;
 use crate::colours::{Picker, PickerState, paint_picker};
 use crate::properties::number_text;
+use crate::tips::Tip;
 use crate::tr;
 
 /// One page, `index`, titled "Home", holding an empty `main`.
@@ -232,7 +233,7 @@ impl App {
             ui.add_space(4.0);
 
             let label = ui.label(tr("Site name"));
-            let field = ui.add(TextEdit::singleline(&mut dialog.name).desired_width(320.0)).labelled_by(label.id);
+            let field = ui.add(TextEdit::singleline(&mut dialog.name).desired_width(320.0)).labelled_by(label.id).tip(tr("The name of the site."));
             if std::mem::take(&mut dialog.fresh) {
                 field.request_focus();
             }
@@ -242,7 +243,10 @@ impl App {
             under(ui, &dialog.error, &Field::Name);
 
             let label = ui.label(tr("Language"));
-            let field = ui.add(TextEdit::singleline(&mut dialog.lang).desired_width(120.0)).labelled_by(label.id);
+            let field = ui
+                .add(TextEdit::singleline(&mut dialog.lang).desired_width(120.0))
+                .labelled_by(label.id)
+                .tip(tr("The language of the site's words, as a short code like en or fr."));
             if field.lost_focus() && dialog.lang.trim() != self.doc.site().lang {
                 commits.push(Commit::Lang);
             }
@@ -256,7 +260,10 @@ impl App {
             ui.heading(tr("Canary"));
             ui.horizontal(|ui| {
                 let label = ui.label(tr("Canary is stale after (days)"));
-                let field = ui.add(TextEdit::singleline(&mut dialog.canary).desired_width(60.0)).labelled_by(label.id);
+                let field = ui
+                    .add(TextEdit::singleline(&mut dialog.canary).desired_width(60.0))
+                    .labelled_by(label.id)
+                    .tip(tr("How many days old the signed canary may be before the server says it is stale."));
                 if field.lost_focus() && dialog.canary.trim() != self.doc.site().canary_days.to_string() {
                     commits.push(Commit::Canary(dialog.canary.clone()));
                 }
@@ -274,12 +281,15 @@ impl App {
                 ui.horizontal(|ui| {
                     let label = ui.label(format!("{} ({id})", tr("From")));
                     let shown = dialog.widths.entry(id.clone()).or_insert_with(|| number_text(breakpoint.min_width));
-                    let field = ui.add(TextEdit::singleline(shown).desired_width(80.0)).labelled_by(label.id);
+                    let field = ui
+                        .add(TextEdit::singleline(shown).desired_width(80.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The width, in pixels, from which this breakpoint's rules apply."));
                     if field.lost_focus() && *shown != number_text(breakpoint.min_width) {
                         commits.push(Commit::Width(id.clone(), shown.clone()));
                     }
                     ui.label(tr("px"));
-                    if ui.button(format!("{} {id}", tr("Remove"))).clicked() {
+                    if ui.button(format!("{} {id}", tr("Remove"))).tip(tr("Takes this breakpoint away.")).clicked() {
                         commits.push(Commit::Remove(id.clone()));
                     }
                 });
@@ -290,11 +300,17 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let label = ui.label(tr("New breakpoint name"));
-                let id = ui.add(TextEdit::singleline(&mut dialog.new_id).desired_width(100.0)).labelled_by(label.id);
+                let id = ui
+                    .add(TextEdit::singleline(&mut dialog.new_id).desired_width(100.0))
+                    .labelled_by(label.id)
+                    .tip(tr("A short name for the new breakpoint, like tablet."));
                 let label = ui.label(tr("New breakpoint from (px)"));
-                let width = ui.add(TextEdit::singleline(&mut dialog.new_width).desired_width(80.0)).labelled_by(label.id);
+                let width = ui
+                    .add(TextEdit::singleline(&mut dialog.new_width).desired_width(80.0))
+                    .labelled_by(label.id)
+                    .tip(tr("The width, in pixels, from which the new breakpoint's rules apply."));
                 let enter = (id.lost_focus() || width.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
-                if ui.button(tr("Add breakpoint")).clicked() || enter {
+                if ui.button(tr("Add breakpoint")).tip(tr("Adds a breakpoint with this name and width.")).clicked() || enter {
                     commits.push(Commit::Add);
                 }
             });
@@ -314,12 +330,15 @@ impl App {
                         let shown = col.shown(token);
                         let typed = dialog.colours.entry((id.clone(), col)).or_insert_with(|| shown.clone());
                         let width = if matches!(col, Col::Name) { 120.0 } else { 80.0 };
-                        let field = ui.add(TextEdit::singleline(typed).desired_width(width)).labelled_by(label.id);
+                        let field = ui
+                            .add(TextEdit::singleline(typed).desired_width(width))
+                            .labelled_by(label.id)
+                            .tip(tr("Part of this colour: its name, or its light or dark value."));
                         if field.lost_focus() && *typed != shown {
                             commits.push(Commit::Colour(id.clone(), col, typed.clone()));
                         }
                     }
-                    if ui.button(format!("{} {id}", tr("Remove colour"))).clicked() {
+                    if ui.button(format!("{} {id}", tr("Remove colour"))).tip(tr("Takes this colour away from the site.")).clicked() {
                         commits.push(Commit::RemoveColour(id.clone()));
                     }
                 });
@@ -332,7 +351,12 @@ impl App {
                     });
                     ui.label(group.as_str());
                     for (role, name) in crate::handover::who_order().into_iter().zip(crate::handover::who_names()) {
-                        if ui.radio(token.role == role, format!("{name} ({id})")).clicked() && token.role != role {
+                        if ui
+                            .radio(token.role == role, format!("{name} ({id})"))
+                            .tip(tr("Sets who may change this colour once the site is handed over."))
+                            .clicked()
+                            && token.role != role
+                        {
                             commits.push(Commit::ColourRole(id.clone(), role));
                         }
                     }
@@ -347,12 +371,15 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 for (at, col) in Col::ALL.into_iter().enumerate() {
                     let label = ui.label(col.new_label());
-                    let field = ui.add(TextEdit::singleline(&mut dialog.new_colour[at]).desired_width(80.0)).labelled_by(label.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut dialog.new_colour[at]).desired_width(80.0))
+                        .labelled_by(label.id)
+                        .tip(tr("Part of the new colour: its name, or its light or dark value."));
                     if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         commits.push(Commit::AddColour);
                     }
                 }
-                if ui.button(tr("Add colour")).clicked() {
+                if ui.button(tr("Add colour")).tip(tr("Adds the new colour to the site.")).clicked() {
                     commits.push(Commit::AddColour);
                 }
             });
@@ -378,7 +405,7 @@ impl App {
             under(ui, &dialog.error, &Field::Theme);
 
             ui.add_space(6.0);
-            if ui.button(tr("Close")).clicked() {
+            if ui.button(tr("Close")).tip(tr("Closes site settings.")).clicked() {
                 close = true;
             }
         });
@@ -497,7 +524,9 @@ impl App {
             });
             for profile in Profile::ALL {
                 let name = format!("{} {}", tr("Profile:"), profile_name(profile));
-                if ui.radio(chosen == profile, name).clicked() && chosen != profile {
+                if ui.radio(chosen == profile, name).tip(tr("Chooses the profile, which sets the rules the site is checked against.")).clicked()
+                    && chosen != profile
+                {
                     commits.push(Commit::Profile(profile));
                 }
             }

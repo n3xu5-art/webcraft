@@ -23,6 +23,7 @@ use crate::drawing::{self, Gesture, KeyRun, Tool};
 use crate::layers::{element_at, excerpt};
 use crate::measure::EguiMeasure;
 use crate::properties::number_text;
+use crate::tips::Tip;
 use crate::tree::Shift;
 use crate::{App, tags, tr};
 
@@ -568,18 +569,19 @@ impl App {
             let mut width = self.canvas.width;
             let label = ui.label(tr("Width"));
             let field = DragValue::new(&mut width).range(MIN_WIDTH..=MAX_WIDTH).speed(1.0).fixed_decimals(0).update_while_editing(false);
-            if ui.add(field).labelled_by(label.id).changed() {
+            if ui.add(field).labelled_by(label.id).tip(tr("The width of the page on screen, in pixels, to see how it looks at that size.")).changed()
+            {
                 acts.push(Act::Width(width));
                 width = width.round().clamp(MIN_WIDTH, MAX_WIDTH);
             }
             ui.label(tr("px"));
-            if ui.button(tr("Smallest")).clicked() {
+            if ui.button(tr("Smallest")).tip(tr("Shows the page at the narrowest width.")).clicked() {
                 acts.push(Act::Width(MIN_WIDTH));
                 width = MIN_WIDTH;
             }
             for breakpoint in breakpoints {
                 let text = format!("{} {} ({})", number_text(breakpoint.min_width), tr("px"), breakpoint.id);
-                if ui.button(text).clicked() {
+                if ui.button(text).tip(tr("Shows the page at the width where this breakpoint starts.")).clicked() {
                     acts.push(Act::Width(breakpoint.min_width));
                     width = breakpoint.min_width.round().clamp(MIN_WIDTH, MAX_WIDTH);
                 }
@@ -590,11 +592,15 @@ impl App {
             // Light and Dark, only for a site that has dark mode.
             if self.doc.site().has_dark_mode() {
                 let mode = self.canvas.mode;
-                if ui.selectable_label(mode == Mode::Light, tr("Light")).clicked() && mode != Mode::Light {
+                if ui.selectable_label(mode == Mode::Light, tr("Light")).tip(tr("Shows the page with its light colours.")).clicked()
+                    && mode != Mode::Light
+                {
                     self.canvas.mode = Mode::Light;
                     self.status = tr("Showing the page in light mode.").to_owned();
                 }
-                if ui.selectable_label(mode == Mode::Dark, tr("Dark")).clicked() && mode != Mode::Dark {
+                if ui.selectable_label(mode == Mode::Dark, tr("Dark")).tip(tr("Shows the page with its dark colours.")).clicked()
+                    && mode != Mode::Dark
+                {
                     self.canvas.mode = Mode::Dark;
                     self.status = tr("Showing the page in dark mode.").to_owned();
                 }
@@ -1043,6 +1049,9 @@ impl App {
             node.add_action(Action::SetValue);
             node.set_bounds(bounds(rect));
         });
+        response
+            .clone()
+            .tip(tr("Drag, or press the arrow keys, to change the width the page is shown at. Home and End go to the smallest and the largest."));
         if response.hovered() || response.dragged() {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }

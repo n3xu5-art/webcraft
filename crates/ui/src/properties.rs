@@ -25,6 +25,7 @@ use crate::colours::{Picker, PickerState, paint_picker};
 use crate::columns::{self, ColumnsError};
 use crate::layers::{ImageDialog, element_at};
 use crate::layout_dialog::Back;
+use crate::tips::Tip;
 use crate::{App, tags, tr};
 
 mod form_fields;
@@ -695,7 +696,7 @@ fn note(ui: &mut Ui, text: &str) {
 
 /// A question with a radio button for each answer. Returns the answer picked now, if it is not the
 /// one already chosen.
-fn radios(ui: &mut Ui, question: &'static str, answers: &[&'static str], selected: usize) -> Option<usize> {
+fn radios(ui: &mut Ui, question: &'static str, tip: &'static str, answers: &[&'static str], selected: usize) -> Option<usize> {
     let mut picked = None;
     ui.scope(|ui| {
         ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
@@ -705,7 +706,7 @@ fn radios(ui: &mut Ui, question: &'static str, answers: &[&'static str], selecte
         ui.label(question);
         ui.horizontal_wrapped(|ui| {
             for (index, answer) in answers.iter().enumerate() {
-                if ui.radio(index == selected, *answer).clicked() && index != selected {
+                if ui.radio(index == selected, *answer).tip(tip).clicked() && index != selected {
                     picked = Some(index);
                 }
             }
@@ -731,7 +732,8 @@ fn text_on_leave(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, la
     let had_focus = ui.memory(|m| m.has_focus(id));
     let mut text = if had_focus { state.texts.get(&id).cloned().unwrap_or_else(|| current.to_owned()) } else { current.to_owned() };
     let name = ui.label(label);
-    let response = ui.add_enabled(enabled, TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(name.id);
+    let response =
+        ui.add_enabled(enabled, TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(name.id).tip(leave_tip(key));
     let mut commit = None;
     if response.lost_focus() {
         let kept = state.texts.remove(&id).unwrap_or_else(|| text.clone());
@@ -751,7 +753,7 @@ fn text_as_typed(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, la
     let mut text = current.to_owned();
     let name = ui.label(label);
     let field = if rows > 1 { TextEdit::multiline(&mut text).desired_rows(rows) } else { TextEdit::singleline(&mut text) };
-    let response = ui.add(field.id(id).desired_width(f32::INFINITY)).labelled_by(name.id);
+    let response = ui.add(field.id(id).desired_width(f32::INFINITY)).labelled_by(name.id).tip(typed_tip(key));
     if response.gained_focus() {
         state.new_group();
     }
@@ -786,7 +788,8 @@ fn code_field(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label
             )
         })
         .inner
-        .labelled_by(name.id);
+        .labelled_by(name.id)
+        .tip(code_tip(key));
     // Each stay in the field is one typing group: one undo step, as for text.
     if response.gained_focus() {
         state.new_group();
@@ -813,7 +816,10 @@ fn number(
     let id = ui.make_persistent_id(("webcraft-number", key));
     let mut value = state.numbers.get(&id).copied().unwrap_or(current);
     let name = ui.label(label);
-    let response = ui.add_enabled(enabled, DragValue::new(&mut value).range(range).speed(1.0).update_while_editing(false)).labelled_by(name.id);
+    let response = ui
+        .add_enabled(enabled, DragValue::new(&mut value).range(range).speed(1.0).update_while_editing(false))
+        .labelled_by(name.id)
+        .tip(number_tip(key));
     // Each stay in a field, and each drag, is one typing group (the "Drawn at" fields use it).
     if response.gained_focus() || response.drag_started() {
         state.new_group();
@@ -840,8 +846,9 @@ fn scope_picker(ui: &mut Ui, facts: &Facts) -> Option<f64> {
     entries.extend(facts.breakpoints.iter().map(breakpoint_text));
     let before = facts.scope.map_or(0, |at| at + 1);
     let mut selected = before;
-    let response =
-        craft_ui::ComboBox::new("webcraft-scope", tr("Changes apply to")).show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str());
+    let response = craft_ui::ComboBox::new("webcraft-scope", tr("Changes apply to"))
+        .show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str())
+        .tip(tr("Chooses whether the changes below are for every width or only from one breakpoint up."));
     if response.changed() && selected != before {
         return Some(selected.checked_sub(1).and_then(|at| facts.breakpoints.get(at)).map_or(canvas::MIN_WIDTH, |b| b.min_width));
     }
@@ -883,7 +890,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 chosen
             });
         let picked = shown.inner == Some(true);
-        let mut response = shown.response;
+        let mut response = shown.response.tip(tr("Changes what kind of part this is, such as a paragraph or a heading."));
         if picked {
             response.mark_changed();
         }
@@ -935,7 +942,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 if let Some(poster) = poster {
                     ui.label(format!("{}: {poster}", tr("Poster")));
                 }
-                if ui.button(tr("Change the video…")).clicked() {
+                if ui.button(tr("Change the video…")).tip(tr("Opens a window to change the video's address, title or loading.")).clicked() {
                     edits.push(Edit::ChangeVideo);
                 }
             }
@@ -946,7 +953,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
             Tag::Th { scope } => {
                 let heads = [tr("A column"), tr("A row")];
                 let selected = usize::from(*scope == Scope::Row);
-                if let Some(picked) = radios(ui, tr("Heads"), &heads, selected) {
+                if let Some(picked) = radios(ui, tr("Heads"), tr("Says whether this cell heads a column or a row."), &heads, selected) {
                     edits.push(Edit::Heads(if picked == 0 { Scope::Col } else { Scope::Row }));
                 }
             }
@@ -964,10 +971,17 @@ fn who_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, handed_ove
         let order = crate::handover::who_order();
         let selected = order.iter().position(|w| *w == element.role).unwrap_or(0);
         let mut with_inside = !state.who_alone;
-        if let Some(picked) = radios(ui, tr("Who may change this part"), &names, selected) {
+        if let Some(picked) =
+            radios(ui, tr("Who may change this part"), tr("Sets who may change this part once the site is handed over."), &names, selected)
+        {
             edits.push(Edit::Who(order[picked], with_inside));
         }
-        if !element.children.is_empty() && ui.checkbox(&mut with_inside, tr("Include everything inside it")).changed() {
+        if !element.children.is_empty()
+            && ui
+                .checkbox(&mut with_inside, tr("Include everything inside it"))
+                .tip(tr("Applies the choice above to every part inside this one too."))
+                .changed()
+        {
             state.who_alone = !with_inside;
         }
         note(
@@ -1036,7 +1050,7 @@ impl App {
                         Tag::Img { alt, .. } => {
                             any = true;
                             alt_fields(ui, state, alt, &mut edits);
-                            if ui.button(tr("Replace picture…")).clicked() {
+                            if ui.button(tr("Replace picture…")).tip(tr("Opens a window to choose another picture for this part.")).clicked() {
                                 edits.push(Edit::ReplacePicture);
                             }
                         }
@@ -1074,6 +1088,7 @@ fn page_access_group(ui: &mut Ui, page: &PageFacts, edits: &mut Vec<PageEdit>) {
             .add_enabled_ui(page.signing_in, |ui| {
                 craft_ui::ComboBox::new("webcraft-page-access", tr("Who may see this page"))
                     .show_index(ui, &mut selected, page.who.len(), |i| page.who.get(i).map_or("", String::as_str).to_owned())
+                    .tip(tr("Chooses who may open this page: everyone, or only people who sign in."))
             })
             .inner;
         if !page.signing_in {
@@ -1101,9 +1116,9 @@ fn page_code_group(ui: &mut Ui, state: &mut PropertiesState, page: &PageFacts, e
         entries.extend(syntaxes.iter().map(|syntax| tags::syntax_name(*syntax)));
         let before = page.code.as_ref().and_then(|c| syntaxes.iter().position(|s| *s == c.syntax)).map_or(0, |at| at.saturating_add(1));
         let mut selected = before;
-        let response =
-            craft_ui::ComboBox::new("webcraft-page-code-syntax", tr("Page code syntax"))
-                .show_index(ui, &mut selected, entries.len(), |i| entries.get(i).copied().unwrap_or_default());
+        let response = craft_ui::ComboBox::new("webcraft-page-code-syntax", tr("Page code syntax"))
+            .show_index(ui, &mut selected, entries.len(), |i| entries.get(i).copied().unwrap_or_default())
+            .tip(tr("Chooses the framework syntax the code around this page is written in."));
         if std::mem::take(&mut state.focus_page_syntax) {
             response.request_focus();
         }
@@ -1141,7 +1156,11 @@ fn alt_fields(ui: &mut Ui, state: &mut PropertiesState, alt: &Alt, edits: &mut V
         }
     }
     let mut ticked = decorative;
-    if ui.checkbox(&mut ticked, tr("Decorative")).changed() {
+    if ui
+        .checkbox(&mut ticked, tr("Decorative"))
+        .tip(tr("Marks the image as only decoration, so screen readers skip it and it needs no alt text."))
+        .changed()
+    {
         if ticked {
             edits.push(Edit::Alt(Alt::Decorative));
         } else {
@@ -1157,7 +1176,7 @@ fn alt_fields(ui: &mut Ui, state: &mut PropertiesState, alt: &Alt, edits: &mut V
 fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &Href, edits: &mut Vec<Edit>) {
     let answers = [tr("A page of this site"), tr("An address")];
     let selected = usize::from(matches!(href, Href::Url(_) | Href::Hole(_)));
-    if let Some(picked) = radios(ui, tr("Goes to"), &answers, selected) {
+    if let Some(picked) = radios(ui, tr("Goes to"), tr("Says whether the link goes to a page of this site or to an address."), &answers, selected) {
         edits.push(Edit::Href(if picked == 0 { Href::Page(facts.open_slug.to_owned()) } else { Href::Url(String::new()) }));
     }
     match href {
@@ -1169,7 +1188,9 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
             }
             let before = pages.iter().position(|(page, _)| page == slug).unwrap_or(0);
             let mut chosen = before;
-            let response = craft_ui::ComboBox::new("webcraft-page", tr("Page")).show_index(ui, &mut chosen, pages.len(), |i| pages[i].1);
+            let response = craft_ui::ComboBox::new("webcraft-page", tr("Page"))
+                .show_index(ui, &mut chosen, pages.len(), |i| pages[i].1)
+                .tip(tr("Chooses the page of this site that the link goes to."));
             if response.changed()
                 && chosen != before
                 && let Some((page, _)) = pages.get(chosen)
@@ -1239,13 +1260,19 @@ fn layout_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits: 
         // A drawing is offered under "All widths" (it has no layout at a breakpoint), and listed
         // whenever the element already is one.
         let shown = if kind == 3 || facts.scope.is_none() { kinds.len() } else { 3 };
-        match radios(ui, tr("Arrange children"), kinds.get(..shown).unwrap_or_default(), kind) {
+        match radios(
+            ui,
+            tr("Arrange children"),
+            tr("Chooses how the parts inside this one are laid out."),
+            kinds.get(..shown).unwrap_or_default(),
+            kind,
+        ) {
             Some(3) => edits.push(Edit::MakeDrawing),
             Some(picked) => edits.push(Edit::Layout(Box::new(move |layout| *layout = switch(layout, picked)))),
             None => {}
         }
         if kind == 3 {
-            let button = ui.button(tr("Lay out…"));
+            let button = ui.button(tr("Lay out…")).tip_command(tr("Works out a tidy layout for the drawn boxes."), crate::commands::EDIT_LAY_OUT);
             if std::mem::take(&mut state.focus_lay_out) {
                 button.request_focus();
             }
@@ -1282,26 +1309,36 @@ fn switch(layout: &Layout, kind: usize) -> Layout {
 
 fn stack_fields(ui: &mut Ui, state: &mut PropertiesState, stack: &Stack, edits: &mut Vec<Edit>) {
     let directions = [tr("Row"), tr("Column")];
-    if let Some(picked) = radios(ui, tr("Direction"), &directions, usize::from(stack.direction == Direction::Column)) {
+    if let Some(picked) = radios(
+        ui,
+        tr("Direction"),
+        tr("Puts the parts side by side in a row, or one under another in a column."),
+        &directions,
+        usize::from(stack.direction == Direction::Column),
+    ) {
         let direction = if picked == 0 { Direction::Row } else { Direction::Column };
         edits.push(stack_edit(move |s| s.direction = direction));
     }
     gap_field(ui, state, stack.gap, edits);
     let mut wrap = stack.wrap;
-    if ui.checkbox(&mut wrap, tr("Wrap")).changed() {
+    if ui.checkbox(&mut wrap, tr("Wrap")).tip(tr("Lets parts move to the next line when they do not fit.")).changed() {
         edits.push(stack_edit(move |s| s.wrap = wrap));
     }
     padding_fields(ui, state, stack.padding, edits);
     let main = [tr("Start"), tr("Centre"), tr("End"), tr("Space between")];
     let main_values = [Align::Start, Align::Center, Align::End, Align::SpaceBetween];
     let selected = main_values.iter().position(|a| *a == stack.main).unwrap_or(0);
-    if let Some(picked) = radios(ui, tr("Align along"), &main, selected).and_then(|at| main_values.get(at).copied()) {
+    if let Some(picked) = radios(ui, tr("Align along"), tr("Sets how the parts sit along the direction of the stack."), &main, selected)
+        .and_then(|at| main_values.get(at).copied())
+    {
         edits.push(stack_edit(move |s| s.main = picked));
     }
     let cross = [tr("Start"), tr("Centre"), tr("End"), tr("Stretch")];
     let cross_values = [Align::Start, Align::Center, Align::End, Align::Stretch];
     let selected = cross_values.iter().position(|a| *a == stack.cross).unwrap_or(0);
-    if let Some(picked) = radios(ui, tr("Align across"), &cross, selected).and_then(|at| cross_values.get(at).copied()) {
+    if let Some(picked) = radios(ui, tr("Align across"), tr("Sets how the parts sit across the direction of the stack."), &cross, selected)
+        .and_then(|at| cross_values.get(at).copied())
+    {
         edits.push(stack_edit(move |s| s.cross = picked));
     }
 }
@@ -1397,7 +1434,9 @@ fn padding_fields(ui: &mut Ui, state: &mut PropertiesState, padding: [f64; 4], e
 /// field, so that the two buttons are told apart.
 fn clear_button(ui: &mut Ui, facts: &Facts, field: Field, what: &'static str, edits: &mut Vec<Edit>) {
     let label = tr("Use smaller widths' value");
-    let response = ui.add_enabled(facts.overridden(field), Button::new(label));
+    let response = ui
+        .add_enabled(facts.overridden(field), Button::new(label))
+        .tip(tr("Removes the value set for this width, so the value of the smaller widths applies."));
     let name = format!("{} ({})", label, what);
     ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(name));
     if response.clicked() {
@@ -1439,7 +1478,8 @@ fn length_fields(
         Length::Max(n) => (3, Some(n)),
     };
     let mut selected = kind;
-    let response = craft_ui::ComboBox::new(("webcraft-length", key), label).show_index(ui, &mut selected, kinds.len(), |i| kinds[i]);
+    let response =
+        craft_ui::ComboBox::new(("webcraft-length", key), label).show_index(ui, &mut selected, kinds.len(), |i| kinds[i]).tip(length_tip(key));
     let mut result = None;
     if response.changed() && selected != kind {
         let n = px.unwrap_or(SIZE_START);
@@ -1480,8 +1520,69 @@ fn style_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, site: &S
             edits.push(Edit::Style(Box::new(move |s| s.font_size = Some(value))));
         }
         let mut ticked = default;
-        if ui.checkbox(&mut ticked, tr("Default")).changed() {
+        if ui.checkbox(&mut ticked, tr("Default")).tip(tr("Uses the usual text size instead of one set for this part.")).changed() {
             edits.push(Edit::Style(Box::new(move |s| s.font_size = if ticked { None } else { Some(FONT_START) })));
         }
     });
+}
+
+/// What a field that applies when it is left does, by its key.
+fn leave_tip(key: &str) -> &'static str {
+    match key {
+        "alt" => tr("Words that say what the image shows, for people who cannot see it."),
+        "url" => tr("The web address the link goes to."),
+        "columns" => tr("The width of each column, like 1fr 2fr or 200px auto."),
+        "form-action" => tr("The path the form sends what people fill in to."),
+        "field-name" => tr("The name the field\'s value is sent under."),
+        "field-id" => tr("A name that a label can point at to describe this field."),
+        "field-placeholder" => tr("A hint shown in the empty field."),
+        "field-value" => tr("The value the field starts with, or sends when chosen."),
+        "field-min" => tr("The lowest value the field accepts."),
+        "field-max" => tr("The highest value the field accepts."),
+        "option-value" => tr("The value sent when a reader chooses this choice."),
+        _ => tr("Sets this property of the selected part."),
+    }
+}
+
+/// What a field that applies as you type does, by its key.
+fn typed_tip(key: &str) -> &'static str {
+    match key {
+        "name" => tr("The name of this part in the layer list. Readers do not see it."),
+        _ => tr("The words this part shows on the page."),
+    }
+}
+
+/// What a code field holds, by its key.
+fn code_tip(key: &str) -> &'static str {
+    match key {
+        "island" => tr("The code of this island, kept exactly as you write it."),
+        _ => tr("The code around this page\'s content, kept exactly as you write it."),
+    }
+}
+
+/// What a number field sets, by its key.
+fn number_tip(key: &str) -> &'static str {
+    match key {
+        "drawn-x" => tr("How far the box is from the left edge of the drawing, in pixels."),
+        "drawn-y" => tr("How far the box is from the top edge of the drawing, in pixels."),
+        "drawn-width" => tr("How wide the box is, in pixels."),
+        "drawn-height" => tr("How tall the box is, in pixels."),
+        "gap" => tr("The space between the parts inside, in pixels."),
+        "padding-top" => tr("The space between the top edge and the parts inside, in pixels."),
+        "padding-right" => tr("The space between the right edge and the parts inside, in pixels."),
+        "padding-bottom" => tr("The space between the bottom edge and the parts inside, in pixels."),
+        "padding-left" => tr("The space between the left edge and the parts inside, in pixels."),
+        "width" => tr("The width of this part, in pixels."),
+        "height" => tr("The height of this part, in pixels."),
+        "font-size" => tr("The size of the text, in pixels."),
+        _ => tr("A number, in pixels."),
+    }
+}
+
+/// What the choice of a size does, by its key.
+fn length_tip(key: &str) -> &'static str {
+    match key {
+        "width" => tr("Chooses how the width is decided: by the content, to fill the room, fixed, or filling up to a limit."),
+        _ => tr("Chooses how the height is decided: by the content, to fill the room, fixed, or filling up to a limit."),
+    }
 }

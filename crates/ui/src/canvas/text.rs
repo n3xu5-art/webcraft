@@ -15,6 +15,7 @@ use webcraft_style::LINE_HEIGHT;
 
 use super::{Act, App, Laid, Page, box_id, lay_out};
 use crate::layers::element_at;
+use crate::tips::Tip;
 use crate::tr;
 
 /// The editor that is open: which element, the text so far and what it was.
@@ -152,7 +153,7 @@ impl App {
             .return_key(None)
             .layouter(&mut layouter)
             .show(&mut child);
-        let response = output.response;
+        let response = output.response.response.clone().tip(tr("Type the new words for this part. Enter keeps them and Escape cancels."));
         // A pasted line break is a space.
         if editing.text.contains(['\n', '\r']) {
             editing.text = editing.text.replace(['\n', '\r'], " ");
