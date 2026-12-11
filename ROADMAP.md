@@ -67,6 +67,20 @@ documents (WC-09, waiting on the ArtCraft maintainers), a narrow and touch layou
 
 ## Later (on the list, not open yet)
 
+**Parts for cryptography and identity, rated like every other part** (Nova, 2026-12-11). Sealing (`docs/design.md` §27) began with a journalist's
+tipline, and the need is everyone's: a clinic's intake form, a job application, a club's member list, a developer's security contact, anyone
+signing in. These are the screens people most often get wrong and most often lock disabled people out of, so they belong in the catalogue,
+each with its accessibility and security rating (§15):
+- **Identity:** signing in and making an account, a passkey, a one-time code, a recovery code shown once, the list of places you're signed in,
+  leaving for good;
+- **Cryptography:** a form that says it is sealed and to whom, comparing a key's fingerprint, offering a public key, checking a signature or a
+  signed file, the state of a canary;
+- **Consent:** what a site asks for, what it keeps and until when.
+
+A rating says a part can be used by everyone and contacts no one it doesn't name. It **doesn't say the cryptography is right**, so each of these also
+says in a sentence what it protects against and what it doesn't. The parts work with any provider and any key. n3xu5 is one provider that will
+offer the services behind them, beside the others and never required. WC-36 in `docs/gaps.md` is the design.
+
 **Crypto nodes, and guided setup for anything sensitive** (Nova, 2026-12-10; see `docs/dogfood/quiet-ledger.md` gap 23). People will
 want nodes for cryptocurrency:
 - accepting a payment, with a fresh address per order;
