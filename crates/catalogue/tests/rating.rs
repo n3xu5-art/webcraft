@@ -357,3 +357,32 @@ fn only_a_widget_is_placed() {
     let site = page_with(vec![]);
     assert!(place(item("paragraph"), &site, 0).unwrap_err().0.contains("is an element"));
 }
+
+// ---- components (WC-27a) ----
+
+#[test]
+fn a_component_node_makes_the_site_x_and_names_itself() {
+    use webcraft_model::{Backend, Flow, Grants, Method, Node, NodeKind, Trigger};
+    let mut site = site_of(vec![]);
+    let plain = rate_site(&site);
+    let node = Node::new(
+        "make",
+        NodeKind::Component { file: "components/a.wasm".into(), sha256: "0".repeat(64), inputs: vec![], outputs: vec![], grants: Grants::default() },
+    );
+    site.backend = Backend {
+        flows: vec![Flow {
+            id: "f".into(),
+            trigger: Trigger::Request { method: Method::Post, path: "/a".into(), fields: vec![] },
+            start: None,
+            nodes: vec![node],
+            access: Default::default(),
+        }],
+        ..Backend::default()
+    };
+    let rated = rate_site(&site);
+    assert_eq!((rated.rated.rating.a, rated.rated.rating.s), (None, None), "X on both axes: {}", code(&rated.rated));
+    assert_ne!(code(&plain.rated), code(&rated.rated));
+    assert_eq!(rated.rated.a_by.as_ref().map(|p| p.kind.clone()), Some(PartKind::Component { flow: "f".into(), node: "make".into() }));
+    let said = webcraft_catalogue::words::site_line(&site, &rated);
+    assert!(said.contains("component") && said.contains("make"), "{said}");
+}

@@ -177,7 +177,7 @@ pub fn check_files<T: AsRef<[u8]>>(
 }
 
 /// A relative path of plain parts: no `..`, no `.`, no empty part, no backslash, no control character, no leading `/`.
-fn plain_relative(path: &str) -> bool {
+pub(crate) fn plain_relative(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 512
         && !path.starts_with('/')

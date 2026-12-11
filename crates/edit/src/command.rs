@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Access, Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Profile,
-    Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port,
+    Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -381,6 +381,31 @@ pub enum Command {
     LiftNode {
         flow: String,
         node: String,
+    },
+    /// Sets a component node's file, its hash and its declared inputs and outputs (WC-27a, `docs/design.md` §23.2), keeping its grants. Open
+    /// to agents: a different file or hash reaches nothing more, since what a component may reach is only what it is granted
+    /// ([`Command::SetGrants`]). Refused for a node that isn't a component, and judged as any node is (the file's name, the hash's form,
+    /// typed fields, wires that still fit).
+    SetComponent {
+        flow: String,
+        node: String,
+        file: String,
+        sha256: String,
+        inputs: Vec<Field>,
+        outputs: Vec<Field>,
+    },
+    /// Sets what a component node may reach: collections to read and change, and `https://` origins to send requests to (WC-27a,
+    /// `docs/design.md` §23.1). **The designer's alone**: refused without `designer`, which is never read from JSON and which no tool of an
+    /// agent offers, so an agent, the command line or a file can't grant anything. The editor sends it for the person at the window. No
+    /// other command sets a grant either: a component node added by [`Command::AddNode`], [`Command::InsertNode`], [`Command::AddFlow`]
+    /// or [`Command::SetNodeKind`] has none, or the command is refused. While the site is handed over it is refused, as the rest of the
+    /// backend is.
+    SetGrants {
+        flow: String,
+        node: String,
+        grants: Grants,
+        #[serde(skip)]
+        designer: bool,
     },
     /// Adds a way to sign in (WC-24a, `docs/design.md` §20.1) to the end of the site's providers. Refused for a used id, a label
     /// that isn't plain text of 1 to 80 characters, an `openId` issuer that isn't an `https://` address, or a ninth provider.

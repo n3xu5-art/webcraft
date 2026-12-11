@@ -353,6 +353,8 @@ impl<'a> Run<'a> {
                 })?;
                 self.sent = true;
             }
+            // `start` refuses a site that has one (WC-27a); components run from WC-27b.
+            NodeKind::Component { .. } => return Err(fault(id, "components don't run yet")),
             // Handled by `chain`.
             NodeKind::Respond { .. } | NodeKind::If { .. } | NodeKind::ForEach => return Err(fault(id, "a node ran as the wrong kind")),
         }

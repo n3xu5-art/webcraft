@@ -19,6 +19,7 @@ mod backend;
 mod canary;
 mod code;
 mod colour;
+mod component;
 mod content;
 mod drawing;
 pub mod file;
@@ -42,6 +43,11 @@ pub use backend::{
     SITE_SERVICE, Service, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, UntakenMessage, ValueSource, Want, assignable, backend_ok, checkable,
     form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_word, literal_ok, messages_ok, name_ok, output_kind, request_fields,
     trigger_fields, unknown_kind, untaken_messages,
+};
+
+pub use component::{
+    COMPONENT_DIR, COMPONENT_EXT, Grants, MAX_COMPONENT_BYTES, MAX_COMPONENT_FIELDS, MAX_COMPONENTS, MAX_HTTP_GRANTS, component_name, component_path,
+    origin_ok, sha256_ok,
 };
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};

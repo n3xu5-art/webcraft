@@ -221,6 +221,7 @@ fn kind_phrase(part: &Part) -> String {
         (PartKind::Widget { name, .. }, _) => format!("{} {name}", tr("the widget")),
         (PartKind::Island, _) => tr("the code").to_owned(),
         (PartKind::PageCode, _) => tr("the page's own code").to_owned(),
+        (PartKind::Component { .. }, _) => tr("the component").to_owned(),
         (PartKind::Element { .. }, Some(tag)) => {
             format!("{} {}", tr("the"), kind_name(tag))
         }

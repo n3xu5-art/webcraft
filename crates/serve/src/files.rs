@@ -3,7 +3,6 @@
 //! can reach a file by a path: there is no path to walk.
 
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::Path;
 
 use axum::body::Bytes;
@@ -57,30 +56,7 @@ pub fn content_type(path: &str) -> &'static str {
 
 /// Reads one file of the site's folder: a plain file, with no link on the way, no larger than the site may carry in all.
 fn read_plain(root: &Path, relative: &str) -> Result<Vec<u8>, FileFault> {
-    let mut path = root.to_path_buf();
-    let parts: Vec<&str> = relative.split('/').collect();
-    for (i, part) in parts.iter().enumerate() {
-        path.push(part);
-        let meta = std::fs::symlink_metadata(&path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => FileFault::Missing,
-            _ => FileFault::Unreadable("the file couldn't be read".to_owned()),
-        })?;
-        let last = i + 1 == parts.len();
-        if meta.file_type().is_symlink() || (last && !meta.is_file()) || (!last && !meta.is_dir()) {
-            return Err(FileFault::NotPlain);
-        }
-        if last && meta.len() > MAX_ASSET_BYTES {
-            return Err(FileFault::TooBig);
-        }
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(&path)
-        .and_then(|f| f.take(MAX_ASSET_BYTES.saturating_add(1)).read_to_end(&mut bytes))
-        .map_err(|_| FileFault::Unreadable("the file couldn't be read".to_owned()))?;
-    if bytes.len() as u64 > MAX_ASSET_BYTES {
-        return Err(FileFault::TooBig);
-    }
-    Ok(bytes)
+    webcraft_export::read_plain(root, relative, MAX_ASSET_BYTES)
 }
 
 impl Files {
