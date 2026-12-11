@@ -477,6 +477,10 @@ impl App {
         let mut acts = Vec::new();
         self.toolbar(ui, &breakpoints, room, &mut acts);
         ui.label(RichText::new(tr("Preview: text widths are approximate.")).weak());
+        // An empty page says what to do first, with the key the keymap gives for it.
+        if self.doc.open_page().is_some_and(|page| page.body.iter().all(|e| e.tag == Tag::Main && e.children.is_empty() && e.text.is_none())) {
+            ui.label(crate::tips::with_shortcut(&ctx, tr("This page is empty: add the first element with Insert…"), crate::commands::INSERT_SEARCH));
+        }
         self.run_acts(&ctx, std::mem::take(&mut acts));
         self.refresh_canvas(&ctx);
         self.refresh_text_edit(&ctx);

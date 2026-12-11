@@ -63,6 +63,9 @@ pub const INSERT_ISLAND: &str = "insert.island";
 pub const INSERT_WIDGET: &str = "insert.widget";
 /// Insert → Insert…: a search list of every Insert item that fits where the selection is. Not a number either.
 pub const INSERT_SEARCH: &str = "insert.search";
+/// Adds to the Backend area's list (a collection, a flow, a node...). The list handles the key itself while it has the
+/// keyboard; the command is here so the key is written once, in the keymap, and the empty Backend area can say it.
+pub const BACKEND_ADD: &str = "backend.add";
 pub const HELP_ABOUT: &str = "help.about";
 pub const APP_QUIT: &str = "app.quit";
 /// `file.open_recent.0` to `file.open_recent.4`: the index of the file in the recent list.
@@ -174,6 +177,14 @@ pub fn keymap(platform: Platform) -> Keymap {
     element(ELEMENT_MOVE_DOWN, tr("Move Down"), &["Alt+Down"]);
     element(ELEMENT_MOVE_OUT, tr("Move Out"), &["Alt+Left"]);
     element(ELEMENT_MOVE_IN, tr("Move In"), &["Alt+Right"]);
+    // The Backend list takes Insert itself (`tree.rs`); this entry records the key, and its scope is never the active panel, so
+    // the dispatcher never runs it a second time.
+    let mut backend = Bindable::new(BACKEND_ADD, tr("Add to the backend…"), Scope::new(Region::Backend.name()).unwrap_or_else(Scope::app))
+        .with_path(vec![tr("Backend").to_owned(), tr("Add to the backend…").to_owned()]);
+    if let Ok(binding) = Binding::parse("Insert") {
+        backend = backend.with_default(binding);
+    }
+    catalog.push(backend);
     // A panel's shortcuts work only while that panel has the keyboard.
     Keymap::new(catalog, Scopes::new().with_panel_fallthrough(false), platform)
 }

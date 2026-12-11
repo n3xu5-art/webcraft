@@ -470,6 +470,7 @@ impl App {
             | commands::ELEMENT_MOVE_IN => {
                 self.element_command(command.id.as_str());
             }
+            commands::BACKEND_ADD => self.backend_add(self.backend.pick.clone()),
             commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
             commands::APP_QUIT => self.guard(ctx, After::Quit),
             id if id.starts_with(commands::INSERT) => {

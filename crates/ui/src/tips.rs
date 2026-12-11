@@ -80,4 +80,16 @@ mod tests {
         assert_eq!(with_shortcut(&ctx, "Opens Preferences.", crate::commands::EDIT_PREFERENCES), "Opens Preferences.");
         assert_eq!(with_shortcut(&ctx, "Does it.", "no.such.command"), "Does it.");
     }
+
+    #[test]
+    fn the_empty_state_lines_get_the_key_of_the_platform() {
+        use crate::commands::{BACKEND_ADD, FILE_EXPORT, INSERT_SEARCH};
+        for (platform, insert, export) in [(Platform::Linux, "Ctrl+I", "Ctrl+E"), (Platform::Mac, "\u{2318}I", "\u{2318}E")] {
+            let ctx = Context::default();
+            publish_shortcuts(&ctx, &crate::commands::keymap(platform));
+            assert_eq!(with_shortcut(&ctx, "Add.", INSERT_SEARCH), format!("Add. ({insert})"), "{platform:?}");
+            assert_eq!(with_shortcut(&ctx, "Write.", FILE_EXPORT), format!("Write. ({export})"), "{platform:?}");
+            assert_eq!(with_shortcut(&ctx, "Pick.", BACKEND_ADD), "Pick. (Insert)", "{platform:?}");
+        }
+    }
 }

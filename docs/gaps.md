@@ -5900,6 +5900,27 @@ in `storytold/craft-common-actions`:**
 2. On the `release` branch its macOS and Windows jobs refuse to run with empty signing secrets ("macOS release builds must be signed and
    notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS).
 
+### WC-31: empty states that teach · Sonnet · done (2026-12-11)
+
+`docs/alpha.md` §3. A new site shows three empty places, and each now says what to do first, in one line, with the key that does it.
+
+- **An empty page** (a page whose body is nothing but an empty `main`): a line above the page, "This page is empty: add the first element
+  with Insert…", and the key of the Insert… command. It goes when the page has anything in it.
+- **An empty Backend area** (a site with no collections, flows, services, sign-in providers or roles): "The backend is empty: pick Collections
+  or Flows in the list, then add the first one", and the key. It goes when anything is added.
+- **An empty Problems list:** below "No problems found.", "When you are ready, write the site out with Export…", and the key of Export….
+
+**The key** is never written in a sentence. `tips::with_shortcut` reads it from the keymap (`commands::keymap`) for the platform in use, the
+way hover texts do, so it reads Ctrl+I on Linux and Windows and the Command form on macOS. The Backend list's Insert key was handled by the
+list itself and was in no keymap, so there is now a `backend.add` entry in the keymap that records it. Its scope is the Backend area, which
+the dispatcher never makes the active panel, so the list still handles the key alone and nothing runs twice; the command is also handled in
+`run_command` for anything that sends it.
+
+**Accessible:** each line is a plain label, so a screen reader reaches it in the page's reading order; nothing depends on colour.
+
+**Tests:** `crates/ui/tests/empty_states.rs` (each line appears when the place is empty and goes when it is not; each is a label in the
+accessibility tree) and a unit test in `tips.rs` for the key per platform. The words are all `tr(…)` arguments, so `strings.rs` covers them.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
