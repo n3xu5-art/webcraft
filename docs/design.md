@@ -2231,8 +2231,10 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
 - A data folder that has held plain tips still holds them. A design that starts sealing starts a new data folder, which `serve` asks for anyway
   when a collection changes, and the old one is the operator's to destroy.
 - The server's memory can be written to a swap file or a crash dump. The guide says to encrypt swap and turn dumps off.
-- Anyone who records sealed tips today could open them with a large enough quantum computer. There is no form of OpenPGP for that which
-  GnuPG and RFC 9580 tools both read. Nothing here stands in the way of one: it is the key that decides.
+- **Not post-quantum, and flagged** (Nova, 2026-12-11: what isn't post-quantum is accepted, flagged in the system and in what designers
+  and operators are told, and the standards kept current). Anyone who records sealed tips today could open them with a large enough quantum
+  computer. The log says so when a list is read, the status has `post_quantum` for each key, and the guide says it where a key is made. The editor
+  says it beside a `Seal` (WC-35d).
 - An `If` may look at a value that is sealed, and where it goes next can tell one thing about it: a row stored only when a choice was "yes" says
   who chose it. Whoever designs such a flow decides that. The checks don't see it.
 - The checks look inside one flow. A value kept by one form's flow and sealed later by another is sealed too late, and they can't know that the two are the
@@ -2241,7 +2243,16 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   in place instead.
 - No pictures or files: a form can't send them yet. When one can, they are sealed before they are written, by this rule.
 
-### 27.5 Slices, in order
+### 27.5 The watch list (dated 2026-12-11; looked at every quarter, n3xu5-rs QUEUE row 69)
+
+What would change §27.3, and what to look for each time:
+- **Post-quantum encryption in OpenPGP.** The IETF draft (ML-KEM with X25519 or X448, in RFC 9580's form) and GnuPG 2.5's own Kyber keys, in an
+  older form, don't open each other's messages. rPGP 0.21 has the IETF form behind a feature WebCraft doesn't turn on. **Switch when** the draft is an RFC
+  and GnuPG, rPGP and one other program open the same key's messages. Then the guide makes such keys, and they are offered first.
+- **Deadlines.** NIST IR 8547 plans to deprecate RSA and elliptic-curve keys by 2030 and disallow them by 2035. Look for a deadline moving earlier.
+- **The integrity-protected form.** GnuPG still writes and reads version 1 only. Move to version 2 (AEAD) when it reads that too.
+
+### 27.6 Slices, in order
 
 - **WC-35a, sealing (done):** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
   every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
@@ -2250,6 +2261,7 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
 - **WC-35c, making the key:** the guide, in steps, for a key made offline with a spare, and `webcraft-cli seal check <file>`, which says whether a public key
   can be used and seals a test message. **The journalist opens the test before the form goes live.** This is the first of the guided setups
   in ROADMAP.
-- **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it.
+- **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it,
+  with "not yet post-quantum" in words.
 - **Later:** a page that shows the key to visitors who want to encrypt a message themselves. It is off unless the operator turns it on, because a
   key holds the name and address it was made with.

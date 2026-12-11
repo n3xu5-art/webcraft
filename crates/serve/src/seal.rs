@@ -259,6 +259,19 @@ impl Recipient {
         }
     }
 
+    /// Whether what is sealed to this key at `now` would stay sealed against a large quantum computer: only when the part used is a post-quantum
+    /// kind (ML-KEM with X25519 or X448). None is, today: no such key opens in both GnuPG and RFC 9580 programs yet, so WebCraft doesn't make or
+    /// take one, and says so of every key instead (`docs/design.md` §27.5).
+    pub fn post_quantum(&self, now: i64) -> bool {
+        let algorithm = match self.part(now) {
+            Ok((Part::Subkey(sub), _)) => sub.key.algorithm(),
+            Ok((Part::Primary, _)) => self.key.primary_key.algorithm(),
+            Err(_) => return false,
+        };
+        // By their numbers (RFC 9580's registry, the IETF draft), since rPGP names them only with a feature WebCraft doesn't turn on.
+        matches!(u8::from(algorithm), 35 | 36)
+    }
+
     /// Whether this key can be encrypted to at `now`: when that ends (`None`: never), or why it can't.
     pub fn standing(&self, now: i64) -> Result<Option<i64>, Unusable> {
         self.part(now).map(|(_, end)| end)

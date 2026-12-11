@@ -176,6 +176,9 @@ async fn a_tip_is_readable_nowhere_but_with_the_key() {
         // While it runs, with the write-ahead log there, and after it stops.
         assert_eq!(holding(&data, MARK), Vec::<String>::new(), "running, split {split}");
         assert_eq!(s.sealing().await["sealed"], 1);
+        // Accepted, and said: no key is post-quantum yet (Nova, 2026-12-11).
+        assert_eq!(s.sealing().await["keys"][0]["post_quantum"], false);
+        assert!(s.log().contains("not post-quantum"), "{}", s.log());
         let log = s.log();
         assert!(!log.contains(MARK) && !log.contains("test.invalid"), "{log}");
         s.running.stop().await;

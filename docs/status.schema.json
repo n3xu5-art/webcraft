@@ -189,11 +189,12 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["fingerprint", "usable", "ends", "reason"],
+              "required": ["fingerprint", "usable", "post_quantum", "ends", "reason"],
               "additionalProperties": false,
               "properties": {
                 "fingerprint": { "type": "string", "description": "The primary key's fingerprint, in hexadecimal." },
                 "usable": { "type": "boolean", "description": "Whether what is sent now is sealed to it." },
+                "post_quantum": { "type": "boolean", "description": "Whether what is sealed to it would stay sealed against a large quantum computer. False for every key today: accepted, and flagged." },
                 "ends": { "type": ["string", "null"], "format": "date-time", "description": "When it stops being usable; null for never, and for one that isn't usable." },
                 "reason": { "type": ["string", "null"], "description": "Why it isn't usable, in a few words." }
               }
