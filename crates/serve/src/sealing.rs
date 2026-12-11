@@ -73,6 +73,16 @@ fn read(path: &std::path::Path) -> Result<(Stamp, Recipients), String> {
     Recipients::parse(&bytes).map(|keys| (stamp, keys)).map_err(|why| why.to_string())
 }
 
+/// Says once, when a list is read, that what is sealed to it could be opened by a large quantum computer one day: accepted, and said (Nova,
+/// 2026-12-11).
+fn say_if_not_post_quantum(log: &Log, name: &str, keys: &Recipients, now: i64) {
+    if keys.keys().iter().any(|k| !k.post_quantum(now)) {
+        log(&format!(
+            "what is sealed for {name} is safe from anyone today, but not post-quantum: someone who keeps a copy could open it with a large quantum computer one day. No post-quantum key works in every OpenPGP program yet; see the guide"
+        ));
+    }
+}
+
 fn say_if_one(log: &Log, file: &str, keys: &Recipients) {
     if keys.keys().len() == 1 {
         log(&format!("{file} holds one key: if it is lost, everything sealed is lost. Add a spare kept somewhere else"));
@@ -94,6 +104,7 @@ impl Sealing {
                 log(&format!("what is sealed for {name} can be opened with the key {which}"));
             }
             say_if_one(&log, &file, &keys);
+            say_if_not_post_quantum(&log, &name, &keys, now);
             let held = Held { stamp: Some(stamp), keys, fault: None, looked: now, warned_day: None };
             lists.insert(name, List { held: Mutex::new(held), sealed: AtomicU64::new(0), failed: AtomicU64::new(0) });
         }
@@ -123,6 +134,7 @@ impl Sealing {
                     let with = if names.is_empty() { "no key".to_owned() } else { names.join(", ") };
                     (self.log)(&format!("{file} changed: what is sealed for {name} can now be opened with {with}"));
                     say_if_one(&self.log, &file, &keys);
+                    say_if_not_post_quantum(&self.log, name, &keys, now);
                     *held = Held { stamp: Some(stamp), keys, fault: None, looked: now, warned_day: None };
                 }
                 Err(why) => {
@@ -207,6 +219,7 @@ impl Sealing {
                     json!({
                         "fingerprint": key.fingerprint(),
                         "usable": standing.is_ok(),
+                        "post_quantum": key.post_quantum(now),
                         "ends": standing.as_ref().ok().copied().flatten().and_then(crate::schedules::said),
                         "reason": standing.err().map(|why| why.to_string()),
                     })

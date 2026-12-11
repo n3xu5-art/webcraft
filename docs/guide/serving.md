@@ -130,6 +130,11 @@ You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Be
 When a key ends, or you revoke it, put a new file in place: `serve` takes it up within a minute. The log says a month ahead that a key is
 ending. **With no key that works, the form is refused and says nothing was saved.** It never stores a message unsealed.
 
+**Not yet post-quantum.** Keys made this way are safe against anyone today. Someone who keeps a copy of what was sealed could open it with a
+large quantum computer, if one is ever built. There is no post-quantum key yet that GnuPG and the other OpenPGP programs all open, so WebCraft
+accepts today's keys and says so: in the log when it starts, and as `post_quantum: false` in the status. When that changes, this page will say
+which key to make. Until then, a key that ends after two years (as above) limits how much one key protects.
+
 On the server, encrypt swap and turn off crash dumps, since a message is in memory for a moment. A data folder that held messages from before
 you sealed them still holds them: start a new one.
 
