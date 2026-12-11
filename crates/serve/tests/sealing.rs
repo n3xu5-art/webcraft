@@ -212,7 +212,7 @@ async fn the_trace_test_finds_a_tip_that_isnt_sealed() {
 async fn with_no_key_left_the_tip_is_refused_and_nothing_is_kept() {
     let data = folder("expires");
     // This key's subkey ends on 2027-01-01, 20.5 days after NOW.
-    put_keys(&data, include_str!("data/seal-keys/ending.asc"));
+    put_keys(&data, include_str!("../../seal/tests/keys/ending.asc"));
     let s = try_start(ledger(true), &data, NOW).await.expect("starts");
     assert!(s.log().contains("ends in 20 days"), "{}", s.log());
     assert!(s.log().contains("holds one key: if it is lost"), "{}", s.log());
@@ -231,7 +231,7 @@ async fn with_no_key_left_the_tip_is_refused_and_nothing_is_kept() {
     assert_eq!((&sealing["sealed"], &sealing["failed"], &sealing["keys"][0]["usable"]), (&json!(1), &json!(1), &json!(false)), "{sealing}");
     assert!(s.log().contains("no key for tips can be used"), "{}", s.log());
     // A good key in the file is taken up, with no restart.
-    put_keys(&data, include_str!("data/seal-keys/good.asc"));
+    put_keys(&data, include_str!("../../seal/tests/keys/good.asc"));
     s.set_clock(NOW + 21 * DAY + 61);
     assert_eq!(s.tip("message=three").await.0, 200);
     until_tips(&data.join("services/tips"), 2).await;
@@ -241,7 +241,7 @@ async fn with_no_key_left_the_tip_is_refused_and_nothing_is_kept() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_changed_file_counts_at_once_and_a_broken_one_leaves_the_keys_in_use() {
     let data = folder("changes");
-    put_keys(&data, &[include_str!("data/seal-keys/good.asc"), include_str!("data/seal-keys/rsa.asc")].concat());
+    put_keys(&data, &[include_str!("../../seal/tests/keys/good.asc"), include_str!("../../seal/tests/keys/rsa.asc")].concat());
     let s = try_start(ledger(true), &data, NOW).await.expect("starts");
     assert_eq!(s.sealing().await["keys"].as_array().map(Vec::len), Some(2));
     put_keys(&data, "half a key");
@@ -255,7 +255,7 @@ async fn a_changed_file_counts_at_once_and_a_broken_one_leaves_the_keys_in_use()
     assert_eq!(s.sealing().await["file_fault"], "isn't there");
     assert_eq!(s.tip("message=still").await.0, 200);
     // The same key, revoked: a file that reads is believed.
-    put_keys(&data, include_str!("data/seal-keys/revokedprimary.asc"));
+    put_keys(&data, include_str!("../../seal/tests/keys/revokedprimary.asc"));
     s.set_clock(NOW + 183);
     let revoked = s.sealing().await;
     assert_eq!((&revoked["keys"][0]["usable"], &revoked["keys"][0]["reason"]), (&json!(false), &json!("it was revoked")), "{revoked}");
@@ -265,19 +265,19 @@ async fn a_changed_file_counts_at_once_and_a_broken_one_leaves_the_keys_in_use()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn it_doesnt_start_unless_every_key_works() {
-    let good = include_str!("data/seal-keys/good.asc");
+    let good = include_str!("../../seal/tests/keys/good.asc");
     let private = secret(3).to_armored_string(ArmorOptions::default()).expect("armours");
     let cases = [
         (None, "isn't there"),
         (Some(String::new()), "no armoured public key"),
         (Some(format!("{good}{private}")), "a SECRET key"),
-        (Some(format!("{good}{}", include_str!("data/seal-keys/expiredprimary.asc"))), "it has expired"),
-        (Some(format!("{good}{}", include_str!("data/seal-keys/revokedprimary.asc"))), "it was revoked"),
-        (Some(format!("{good}{}", include_str!("data/seal-keys/expiredsub.asc"))), "can be encrypted to now"),
-        (Some(include_str!("data/seal-keys/signonly.asc").to_owned()), "can be encrypted to now"),
+        (Some(format!("{good}{}", include_str!("../../seal/tests/keys/expiredprimary.asc"))), "it has expired"),
+        (Some(format!("{good}{}", include_str!("../../seal/tests/keys/revokedprimary.asc"))), "it was revoked"),
+        (Some(format!("{good}{}", include_str!("../../seal/tests/keys/expiredsub.asc"))), "can be encrypted to now"),
+        (Some(include_str!("../../seal/tests/keys/signonly.asc").to_owned()), "can be encrypted to now"),
         // One block that holds a good key and one that can't be read: the spare that wouldn't have been there.
-        (Some(include_str!("data/seal-keys/pair-one-unread.asc").to_owned()), "a part that can't be used here"),
-        (Some(format!("{good}{}", include_str!("data/seal-keys/brainpool.asc"))), "a part that can't be used here"),
+        (Some(include_str!("../../seal/tests/keys/pair-one-unread.asc").to_owned()), "a part that can't be used here"),
+        (Some(format!("{good}{}", include_str!("../../seal/tests/keys/brainpool.asc"))), "a part that can't be used here"),
     ];
     for (i, (keys, says)) in cases.into_iter().enumerate() {
         let data = folder(&format!("refused-{i}"));
@@ -315,11 +315,11 @@ async fn a_tip_too_long_to_hide_is_refused_and_a_large_one_crosses_the_services(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_spare_that_cant_be_encrypted_to_doesnt_stop_the_form() {
     let data = folder("bad-spare");
-    let good = include_str!("data/seal-keys/good.asc");
+    let good = include_str!("../../seal/tests/keys/good.asc");
     put_keys(&data, good);
     let s = try_start(ledger(true), &data, NOW).await.expect("starts");
     // It reads, and looks as usable as any other, until something is encrypted to it.
-    put_keys(&data, &format!("{good}{}", include_str!("data/seal-keys/brainpool.asc")));
+    put_keys(&data, &format!("{good}{}", include_str!("../../seal/tests/keys/brainpool.asc")));
     s.set_clock(NOW + 61);
     let (status, page) = s.tip("message=still").await;
     assert_eq!(status, 200, "{page}");
@@ -371,7 +371,7 @@ async fn what_is_too_long_to_send_on_is_refused_as_the_senders_and_nothing_is_ke
     let mut site = from_json(&file.to_string()).expect("opens").version("onion").expect("the mirror");
     site.profile = Default::default();
     let data = folder("two-seals");
-    put_keys(&data, include_str!("data/seal-keys/good.asc"));
+    put_keys(&data, include_str!("../../seal/tests/keys/good.asc"));
     let s = try_start(site, &data, NOW).await.expect("starts");
     assert_eq!(s.tip("message=short").await.0, 200);
     until_tips(&data.join("services/tips"), 1).await;

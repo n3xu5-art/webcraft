@@ -1,0 +1,21 @@
+[package]
+name = "webcraft-parcel"
+description = "The parcel carried to and from the offline machine (docs/design.md section 28): its format, what each need may bring in and send back, and the online side's making and taking. No network code and no decryption."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+webcraft-seal = { workspace = true }
+webcraft-model = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+getrandom = { workspace = true }
+# When a parcel was made (house rule: time goes through chrono).
+chrono = { workspace = true, features = ["now"] }
+
+[lints]
+workspace = true

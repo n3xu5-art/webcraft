@@ -1,0 +1,23 @@
+[package]
+name = "webcraft-offline"
+description = "The sidecar's core (docs/design.md section 28): what it does on the offline machine with a parcel. It makes and holds secret keys and opens what was sealed; it has no network code, which CI checks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+webcraft-parcel = { workspace = true }
+webcraft-seal = { workspace = true }
+craft-openpgp = { workspace = true }
+pgp = { workspace = true }
+rand08 = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true }
+rand08 = { workspace = true }
+pgp = { workspace = true }

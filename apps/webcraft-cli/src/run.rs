@@ -522,3 +522,57 @@ pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Opt
     }
     Ok(ExitCode::SUCCESS)
 }
+
+/// `parcel make|take` (WC-37a, `docs/design.md` §28.2).
+pub fn parcel(action: crate::ParcelAction) -> Outcome {
+    use webcraft_parcel::{Taken, Wanted};
+    match action {
+        crate::ParcelAction::Make { site, data, needs, out } => {
+            let site = version(&from_json(&read_limited(&site)?).map_err(|e| format!("{}: {e}", site.display()))?, None)?;
+            let wanted = needs
+                .iter()
+                .map(|n| match n.split_once('=') {
+                    Some(("make-keys", list)) => Ok(Wanted::MakeKeys(list.to_owned())),
+                    Some(("check-keys", list)) => Ok(Wanted::CheckKeys(list.to_owned())),
+                    _ => Err(format!("--need {n:?} isn't one of make-keys=LIST or check-keys=LIST")),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let now = chrono::Utc::now().timestamp();
+            let manifest = webcraft_parcel::make(&out, &site.name, &data, &wanted, now).map_err(|e| format!("the parcel {e}"))?;
+            let (n, word) = (manifest.needs.len(), if manifest.needs.len() == 1 { "need" } else { "needs" });
+            say(&format!("made {} with {n} {word}. Carry it to the offline machine and open it with WebCraft Offline.", out.display()))?;
+        }
+        crate::ParcelAction::Take { parcel, data, accept } => {
+            let now = chrono::Utc::now().timestamp();
+            let (done, left) = webcraft_parcel::take(&parcel, &data, &accept, now).map_err(|e| format!("the parcel {e}"))?;
+            let settled = done.iter().all(webcraft_parcel::Taken::settled);
+            for taken in done {
+                say(&match taken {
+                    Taken::Installed { list, fingerprints } => format!(
+                        "{list}: new keys in seal/{list}.pub.asc ({}). A running server takes them up within a minute; the old file is kept beside it",
+                        fingerprints.join(", ")
+                    ),
+                    Taken::ToConfirm { list, fingerprints } => format!(
+                        "{list}: new keys came back and were NOT put in place. Compare each with what WebCraft Offline showed; if every one is the same, take it again with {}",
+                        fingerprints.iter().map(|f| format!("--accept {f}")).collect::<Vec<_>>().join(" ")
+                    ),
+                    Taken::Checked { list, opened, not } => {
+                        let mut line = format!("{list}: {} of {} keys opened the test", opened.len(), opened.len() + not.len());
+                        for (key, why) in not {
+                            line.push_str(&format!("\n  {key}: {}", plain(&why)));
+                        }
+                        line
+                    }
+                    Taken::NotDone { list, file } => format!("{list}: not done yet (no out/{file})"),
+                })?;
+            }
+            for name in left {
+                say(&format!("left alone: out/{} isn't something this parcel brings back", plain(&name)))?;
+            }
+            if !settled {
+                return Ok(ExitCode::from(1));
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}

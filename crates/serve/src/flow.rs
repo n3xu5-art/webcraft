@@ -22,10 +22,10 @@ use webcraft_model::{
 
 use crate::canary::Clock;
 use crate::messages::{self, MAX_DATA, Push};
-use crate::seal::{self, SealFault};
 use crate::sealing::Sealing;
 use crate::store::{Db, DbFault, Tx};
 use crate::value::{Refusal, Value, expect, fits, to_json};
+use webcraft_seal::{self as seal, SealFault};
 
 /// The most times a node runs in one request, all loops together.
 pub const MAX_STEPS: usize = 10_000;

@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde_json::{Map, Value, json};
 
 use crate::canary::{Clock, RECHECK_SECONDS, Stamp, read_plain, stamp_now};
-use crate::seal::{Recipients, SealFault};
 use crate::{Log, ServeError};
+use webcraft_seal::{Recipients, SealFault};
 
 /// The folder of the lists, in the data folder.
 pub const DIR: &str = "seal";
