@@ -5804,6 +5804,20 @@ rule 9 says to stop and ask about.
 
 **Done when:** `just check` passes, the Linux package builds and runs locally, and the scripts pass `bash -n`.
 
+**Written (2026-12-11), not yet run in CI.** The scripts are FigCraft's at `e01da4b`, trimmed to what the alpha ships: Linux is a tarball and
+an AppImage (no deb, rpm or Flatpak), macOS a `.dmg` and the command line's zip, Windows a zip (x64 and arm64, no installer), and the app
+and bundle identifiers are `webcraft` and `art.n3xu5.webcraft`. Two more things came with it: `webcraft --version` (the editor had none, and the
+packaging smoke-tests with it) and `cargo xtask version [set V]` (the shared workflow runs `cargo xtask version set` for a version
+override). `crates/export/build.rs` takes the commit from `WEBCRAFT_GIT_REV` or `WEBCRAFT_BUILD_SHA`.
+
+**Two things in the shared workflow stop a real run for this app, and they are the suite's to change (house rule 11), so they wait for an issue
+in `storytold/craft-common-actions`:**
+1. Its `flatpak` job runs for every app (there is no `has-flatpak` input), calls `packaging/linux/flatpak-bundle.sh`, and uploads
+   `dist/release/*.flatpak`, which WebCraft has none of. The job fails, and the draft job needs every build job to have passed. A dry run
+   hits the same job.
+2. On the `release` branch its macOS and Windows jobs refuse to run with empty signing secrets ("macOS release builds must be signed and
+   notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS).
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

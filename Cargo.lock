@@ -7446,7 +7446,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-atomic",
  "craft-control",
@@ -7470,7 +7470,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-catalogue"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "chrono",
  "serde",
@@ -7482,7 +7482,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-check"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-xml",
  "serde",
@@ -7495,7 +7495,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-cli"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "clap",
  "craft-control",
@@ -7516,7 +7516,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-edit"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -7531,7 +7531,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-export"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-atomic",
  "craft-html",
@@ -7545,7 +7545,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-htmlread"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-html",
  "proptest",
@@ -7553,7 +7553,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-import"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-html",
  "oxc_allocator",
@@ -7570,7 +7570,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-mcp"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-control",
  "craft-mcp-server",
@@ -7586,7 +7586,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-model"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "chrono",
  "craft-color",
@@ -7597,7 +7597,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-preview"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "taffy",
  "webcraft-model",
@@ -7606,7 +7606,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-publish"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -7630,7 +7630,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-rate"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "chrono",
  "craft-html",
@@ -7644,7 +7644,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-reflow"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "proptest",
  "serde",
@@ -7653,7 +7653,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-serve"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "argon2",
  "axum",
@@ -7684,14 +7684,14 @@ dependencies = [
 
 [[package]]
 name = "webcraft-style"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "webcraft-model",
 ]
 
 [[package]]
 name = "webcraft-ui"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -7719,7 +7719,7 @@ dependencies = [
 
 [[package]]
 name = "webcraft-web"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "craft-settings",
  "craft-web-host",
@@ -8377,7 +8377,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 dependencies = [
  "chrono",
  "webcraft-rate",

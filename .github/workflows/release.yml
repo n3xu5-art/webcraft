@@ -1,0 +1,60 @@
+name: Release
+
+# Downloadable builds, through the suite's shared release workflow in craft-common-actions (house
+# rule 11): macOS (universal), Linux (x86_64 and aarch64), Windows (x64 and arm64) and the web build.
+# The shape is FigCraft's caller (storytold/figcraft e01da4b, .github/workflows/release.yml), with
+# WebCraft's names; the packaging scripts it calls are in packaging/.
+#
+# It only ever makes a DRAFT release. `publish` is never passed, so a maintainer publishes the draft
+# by hand: releases are one of the things house rule 9 says to stop and ask about.
+#
+# For the alpha nothing is signed. No signing secrets are passed. The builds are unsigned (macOS
+# ad-hoc signed, not notarized; Windows unsigned); README.md says how to open them.
+on:
+  # A nightly dry run on main: every release build except macOS, nothing signed or released
+  # (craft-common-actions release.yml `dry-run`). Finds release-only breakage before release day.
+  schedule:
+    - cron: "40 1 * * *"
+  # A push to the `release` branch builds everything and makes a draft release at v<version>.
+  push:
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version override for a test run, e.g. 0.1.0-alpha.2 (empty: Cargo.toml)"
+        type: string
+        default: ""
+      dry-run:
+        description: "Build and check only: nothing is signed, drafted or released. A real run is only accepted on the release branch"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      # The shared workflow's Flatpak job asks for it; a called workflow cannot ask for more than its caller grants.
+      packages: write
+    # Tracks @main, as the Craft apps do, so suite-wide CI fixes arrive without a change here.
+    uses: storytold/craft-common-actions/.github/workflows/release.yml@main
+    with:
+      dry-run: ${{ github.event_name == 'schedule' || inputs.dry-run == true }}
+      app-name: webcraft
+      app-title: WebCraft
+      # This repository is in a free organisation: no larger macOS runners.
+      macos-runner: macos-15
+      # WebCraft embeds none of the suite's fonts, so there is nothing to check out.
+      craft-fonts-ref: ""
+      has-web: true
+      # Not for the alpha.
+      has-riscv64: false
+      has-freebsd: false
+      has-arch: false
+      version: ${{ inputs.version }}
+    # No `secrets:` block: no signing secrets for the alpha. Signing is optional in packaging/*.
