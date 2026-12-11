@@ -2119,3 +2119,109 @@ text on two pages. Mirrors hold those four and nothing else.
 - **WC-34a (done):** the above.
 - **WC-34b:** in the editor: a Mirrors group in Site settings, "Shown on" in Properties, choosing which version the canvas and the Code area show,
   and a mirror in the Export dialog. Until then agents and `webcraft-cli apply` make mirrors.
+
+## 27. Sealing: what a visitor sends, readable only with a key the server doesn't have (WC-35, designed 2026-12-11 by C)
+
+Gap 17 of the Quiet Ledger dogfood run: a tip is stored as plain text. A copy of the disk, a backup or a later break-in then gives away every
+tip. Sealing encrypts a tip to the journalist's OpenPGP key before anything is written, and WebCraft never holds the key that opens it.
+
+### 27.1 What was found first (2026-12-11)
+
+- **A tip is on disk before the `tips` service has it.** With services, the form's flow sends a message, and the message is a row in the *web*
+  service's outbox. A marked value posted to the shop example was still in `services/web/site.db` after it was delivered, its row deleted and
+  the server stopped: SQLite leaves deleted rows in the file. So encrypting in the flow that stores the tip is too late. It has to happen in
+  the flow that takes the form, before its first write.
+- **craft-openpgp reads keys and checks signatures, and doesn't encrypt,** at the commit WebCraft pins and on its `main` today. rPGP 0.21, which it
+  is built on and WebCraft already has in its lockfile, does. n3xu5's mail uses the same library the same way.
+- **What rPGP seals, GnuPG 2.4 opens:** messages of 12 to 64,000 bytes, to a Curve25519 key and an RSA 3072 key together, opened with either one
+  alone. A message with one character changed was refused.
+- **craft-openpgp checks a subkey's signatures but doesn't judge an encryption subkey** by its expiry or revocation. The code that seals must.
+
+### 27.2 What it protects against, and what it doesn't
+
+| Someone who | Sealed tips |
+|---|---|
+| copies the disk, a backup or the database, now or later | can't be read |
+| breaks into the server after a tip arrived | can't be read |
+| controls the server while a tip arrives | **can be read as they arrive** |
+| stands between the visitor and the server | as safe as TLS or Tor makes it; not sealing's part |
+| takes the journalist's key and its passphrase | **every tip can be read, old ones too** |
+
+The server sees a tip for a moment, in memory, because the form posts it there. Encrypting in the visitor's browser would need script, which the onion
+profile forbids, and the script would come from the same server: whoever controls it would change the script. A visitor who needs more can
+encrypt a message to the key themselves and paste it in. It is then sealed twice, which does no harm. The editor, the guide and the status say
+this in one sentence, as the onion profile says what it can't promise.
+
+It also doesn't hide that a tip came, or roughly when: rows are in order, and a `Notify` file has the time in its name.
+
+### 27.3 Decided
+
+- **OpenPGP, and only OpenPGP.** Journalists have the tools, the operator already has a key for the canary (§21.1), and the code is in the stack.
+  A second format needs a reason, and there isn't one yet.
+- **The message form every tool opens:** encrypted data with integrity protection version 1 (RFC 9580 §5.13.1), AES-256, armoured. GnuPG doesn't
+  read version 2. No compression, no file name, no date: each says something about the tip. It isn't signed, since a server's signature would
+  prove nothing about who wrote it.
+- **The code** is one module, `crates/serve/src/seal.rs`. craft-openpgp parses the key and checks its self-signatures, and rPGP, at the version
+  craft-openpgp pins, encrypts. A panic inside rPGP is caught and is a fault, as craft-openpgp does. House rule 16 says this belongs in
+  craft-libs: the module is written to move there as `craft_openpgp::seal`, and the proposal waits for Nova's go to post it.
+- **Keys are the operator's, in the data folder,** never in the site file: whoever can edit a design must not be able to change who reads the tips.
+  A `Seal` node names a list, such as `tips`, and the list is the file `seal/tips.pub.asc` in the folder given as `--data`.
+  - The file holds 1 to 8 public keys, and a tip is sealed to all of them. **Two is the advice:** the one in use, and a spare kept somewhere
+    else. With one key, losing it loses every tip.
+  - **A file with a secret key in it stops the start,** with a sentence saying to remove it and make a new key, because that one has been on the
+    server.
+  - A key whose primary key is expired or revoked can't be used at all, however good its subkeys look. Otherwise the newest encryption subkey
+    that is valid now is used (bound to the key, flagged for encryption, not expired, not revoked), or the primary key when it may encrypt. This
+    is the rule n3xu5's mail uses, which was checked against openpgp.js. RSA under 2048 bits is refused as well.
+  - **At the start every key in the file must be usable,** or `serve` doesn't start and says which isn't and why. The operator is there to mend it.
+  - The file is looked at again when it changes, at most once a minute, as the canary's files are. One that can't be read keeps the keys
+    already in use, and says so in the log and the status.
+- **It fails closed.** While it runs, a key that expires or is revoked is left out as long as another is left. When none is, the flow fails with
+  a 503 that says nothing was saved, and nothing is written. It never stores a tip unsealed. (Nova, 2026-12-11: refuse the tip,
+  rather than go on with a key past the end its owner set.) The log says so a month ahead, once a day, and the
+  status says when each key ends.
+- **`Seal { to, fields }` is a node.** It takes the fields wired to it and gives one output, `sealed`. All the fields go into one message, so which
+  optional ones were filled in isn't visible. Inside, each field is its name and a colon on a line, then its value with every line indented four
+  spaces. A visitor can't forge a field, since all they write is indented.
+- **Length is hidden in steps.** The text is padded with spaces to the next of 1, 2, 4, 8, 16, 32 or 64 KiB before it is sealed. In the trial, tips of 1,
+  300 and 1,000 characters gave messages of the same size. What is over 64 KiB is refused, naming no field's content.
+- **`Sealed` is a field kind,** and it is what makes this hold. Only a `Seal` node makes one.
+  - A collection whose field is `Sealed` can't store plain text in it: the wire doesn't fit. A message's field can be `Sealed` too, so a tip
+    crosses services sealed. A form's or a request's can't, because nothing could say it was sealed to the right key.
+  - It can be stored, sent, answered with, drawn on a page as its armoured text, and put in a `Notify`, which then mails a sealed message. It can't
+    be compared, filtered or sorted.
+  - Out: a string with `contentMediaType: application/pgp-encrypted` in JSON Schema, and `TEXT` with a check for the armour's first line in SQL.
+- **What is sealed goes nowhere else.** In the flow that seals it, a value wired to a `Seal` may also go through `Validate` and be compared in an
+  `If`, and that is all. Wired to a `Store`, a `Send`, a `Notify`, a `Respond` or a component as well, the site can't be exported or served, and
+  `check` names the node. It is the mistake that would undo all of this without anyone seeing.
+- **Loosening is the designer's.** An agent may add a `Seal` or make a field `Sealed`. Only the designer, at the window, may change a field from
+  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1).
+- **WebCraft never opens a tip.** There is no code to decrypt, in the editor, the command line or `serve`, and nothing asks for a passphrase. The
+  journalist uses GnuPG, or any OpenPGP program, on a machine of their choosing.
+- **Less is left on disk in general.** Every database is opened with `secure_delete` on, and its log is checkpointed and cut to nothing at stop and
+  once an hour. That helps every site, since a person who is forgotten leaves the file too. It is no promise on a flash disk, and it is not a
+  reason to seal less. The inbox keeps the day a message came, not the second.
+- **The status** gains `sealing`: for each list, each key's fingerprint, when it ends and whether it is usable, and how many were sealed and how
+  many failed. Never a name or an address from a key.
+
+### 27.4 Limits, on purpose
+
+- A data folder that has held plain tips still holds them. A design that starts sealing starts a new data folder, which `serve` asks for anyway
+  when a collection changes, and the old one is the operator's to destroy.
+- The server's memory can be written to a swap file or a crash dump. The guide says to encrypt swap and turn dumps off.
+- Anyone who records sealed tips today could open them with a large enough quantum computer. There is no form of OpenPGP for that which
+  GnuPG and RFC 9580 tools both read. Nothing here stands in the way of one: it is the key that decides.
+- No pictures or files: a form can't send them yet. When one can, they are sealed before they are written, by this rule.
+
+### 27.5 Slices, in order
+
+- **WC-35a, sealing:** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
+  every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
+- **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page;
+  `webcraft-cli sealed <site> --data <folder> --out <folder>` copies them all out, for carrying to a machine that is offline.
+- **WC-35c, making the key:** the guide, in steps, for a key made offline with a spare, and `webcraft-cli seal check <file>`, which says whether a public key
+  can be used and seals a test message. **The journalist opens the test before the form goes live.** This is the first of the guided setups
+  in ROADMAP.
+- **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it.
+- **Later:** a page that shows the key to visitors who want to encrypt a message themselves. It is off unless the operator turns it on, because a
+  key holds the name and address it was made with.
