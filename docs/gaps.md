@@ -6037,7 +6037,11 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
   decrypts), `webcraft-parcel` (the format, the one table of what each need carries, `make` and `take`; used by the command line) and `webcraft-offline` (making
   keys, opening, writing `out/`; used only by the sidecar). `cargo xtask ci` checks that `webcraft-offline` depends on no network crate, and that the command
   line, `serve`, the editor and `webcraft-parcel` don't depend on `webcraft-offline`: the code that decrypts runs only in the sidecar.
-- **A check proves it opened the test:** `parcel make` puts the SHA-256 of the test's text in `parcel.json`, and each key's line sent back must carry it.
+- **A check proves it opened the test:** the SHA-256 of the test's text, and the keys it was sealed to, are in the online side's record
+  (`<data>/parcels/<id>.json`), never in the parcel. Each of those keys must answer with that digest.
+- **Reviewed before the merge** by a second reader given the design and none of the author's reasoning (Nova's call). It found nine faults, two serious:
+  the check's answer was in the parcel, so anyone could make one up, and `take` believed whatever needs the parcel listed, so new keys could be slipped in
+  on the way. Both are mended by the record and by `--accept`. Each fault has a test.
 - **Not built yet:** the parcel's JSON Schema in `docs/schema/` (with WC-37b, when the sidecar reads it), and `seal check <file>` (WC-35c).
 
 The brief, as it was written:
@@ -6120,3 +6124,12 @@ n3xu5 does); 13d the node graph's design. Briefed in turn.
 
 See `docs/design.md` §6. Nothing to do until they answer how a candidate app may use FigCraft's
 model.
+
+## WC-37f: keys that expire (open)
+
+- **Now:** keys the sidecar makes don't expire, because rPGP's key builder can't set an expiry (checked 0.21.0, 0.22.1 and main, 2026-12-11; no
+  upstream issue). The workaround is `rotateKeys`, on the schedule the guide gives.
+- **Fix:** an upstream rPGP pull request adding an expiry option to `SecretKeyParamsBuilder`, written into the primary key's self-signature and each
+  subkey's binding signature as a key expiration time subpacket, with tests that GnuPG and Sequoia read it. It goes up only with Nova's go. Once it is
+  released, pin that rPGP, make sidecar keys expire after two years, and warn the operator when a list's key has under ninety days left.
+- **Not to do:** re-sign keys with hand-built signatures in our own code. That is a second way of making keys, and cryptography that belongs upstream.

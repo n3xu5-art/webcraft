@@ -117,13 +117,41 @@ fn version(args: &[String]) -> ExitCode {
 }
 
 /// Crates that reach a network, which the sidecar's core must never depend on (`docs/design.md` §28.1).
-const NETWORK_CRATES: [&str; 12] =
-    ["tokio", "mio", "socket2", "hyper", "axum", "reqwest", "ureq", "rustls", "tungstenite", "openidconnect", "sqlx", "async-std"];
+const NETWORK_CRATES: [&str; 22] = [
+    "tokio",
+    "mio",
+    "socket2",
+    "hyper",
+    "h2",
+    "h3",
+    "quinn",
+    "axum",
+    "reqwest",
+    "ureq",
+    "isahc",
+    "curl",
+    "rustls",
+    "openssl",
+    "native-tls",
+    "tungstenite",
+    "openidconnect",
+    "sqlx",
+    "async-std",
+    "smol",
+    "hickory-resolver",
+    "trust-dns-resolver",
+];
+/// What may depend on the sidecar's core: itself, and the sidecar's own app when there is one.
+const MAY_HOLD_OFFLINE: [&str; 2] = ["webcraft-offline", "webcraft-offline-app"];
 
 /// The normal dependencies of `package`, one name a line.
-fn tree(package: &str) -> Option<Vec<String>> {
+fn tree(package: &str, invert: bool) -> Option<Vec<String>> {
+    // `-i` looks across the whole workspace for what depends on the package; `-p` alone, since `--workspace` with it lists every member's tree.
+    let scope: &[&str] = if invert { &["--workspace", "-i"] } else { &["-p"] };
     let out = Command::new(env!("CARGO"))
-        .args(["tree", "--locked", "-p", package, "-e", "normal", "--prefix", "none", "--format", "{p}"])
+        .args(["tree", "--locked", "--all-features"])
+        .args(scope)
+        .args([package, "-e", "normal,build", "--prefix", "none", "--format", "{p}"])
         .output()
         .ok()
         .filter(|o| o.status.success())?;
@@ -134,7 +162,7 @@ fn tree(package: &str) -> Option<Vec<String>> {
 /// the sidecar's core, which is the only code that decrypts.
 fn boundaries_ok() -> bool {
     eprintln!("xtask: crate boundaries");
-    let Some(offline) = tree("webcraft-offline") else {
+    let Some(offline) = tree("webcraft-offline", false) else {
         eprintln!("xtask: cargo tree failed for webcraft-offline");
         return false;
     };
@@ -143,17 +171,26 @@ fn boundaries_ok() -> bool {
         eprintln!("xtask: webcraft-offline depends on {found}, which reaches a network; the sidecar must have no network code");
         ok = false;
     }
-    for online in ["webcraft-cli", "webcraft-serve", "webcraft", "webcraft-parcel"] {
-        match tree(online) {
-            Some(deps) if deps.iter().any(|c| c == "webcraft-offline") => {
-                eprintln!("xtask: {online} depends on webcraft-offline, which decrypts; that runs only in the sidecar");
+    // Its own code doesn't reach for the standard library's sockets either.
+    if let Ok(entries) = std::fs::read_dir(Path::new("crates/offline/src")) {
+        for entry in entries.flatten() {
+            if std::fs::read_to_string(entry.path()).is_ok_and(|t| t.contains("std::net") || t.contains("TcpStream") || t.contains("UdpSocket")) {
+                eprintln!("xtask: {} reaches for a socket; the sidecar must have no network code", entry.path().display());
                 ok = false;
             }
-            Some(_) => {}
-            None => {
-                eprintln!("xtask: cargo tree failed for {online}");
+        }
+    }
+    // Everything in the workspace that depends on it, whatever the features: only the sidecar may.
+    match tree("webcraft-offline", true) {
+        Some(holders) => {
+            for holder in holders.iter().filter(|c| !MAY_HOLD_OFFLINE.contains(&c.as_str())) {
+                eprintln!("xtask: {holder} depends on webcraft-offline, which decrypts; that runs only in the sidecar");
                 ok = false;
             }
+        }
+        None => {
+            eprintln!("xtask: cargo tree -i failed for webcraft-offline");
+            ok = false;
         }
     }
     ok

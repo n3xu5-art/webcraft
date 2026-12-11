@@ -34,6 +34,8 @@ pub const MAX_MANIFEST: u64 = 1024 * 1024;
 pub const MAX_FILE: u64 = 4 * 1024 * 1024;
 /// The words of a check that opened its message.
 pub const OPENED: &str = "opened";
+/// The words of a check that didn't.
+pub const NOT_OPENED: &str = "not opened";
 
 /// The kinds of need this release knows, as the file writes them.
 pub const NEED_KINDS: [&str; 2] = ["makeKeys", "checkKeys"];
@@ -44,15 +46,15 @@ pub const NEED_KINDS: [&str; 2] = ["makeKeys", "checkKeys"];
 pub enum Need {
     /// Make a key in use and a spare for the list `list` (`seal/<list>.pub.asc` on the server).
     MakeKeys { list: String },
-    /// Open the test message `in/<list>.check.asc`, sealed to the list's keys, with each key held offline. `expect` is the SHA-256 of what it
-    /// says, in hexadecimal, so that [`take`] can tell it was opened without being able to open it.
-    CheckKeys { list: String, expect: String },
+    /// Open the test message `in/<list>.check.asc`, sealed to the list's keys, with each key held offline. What it says is known only to the
+    /// online side's record ([`Record`]), so an answer can't be made up by whoever carries the parcel.
+    CheckKeys { list: String },
 }
 
 impl Need {
     pub fn list(&self) -> &str {
         match self {
-            Need::MakeKeys { list } | Need::CheckKeys { list, .. } => list,
+            Need::MakeKeys { list } | Need::CheckKeys { list } => list,
         }
     }
 }
@@ -69,7 +71,8 @@ pub struct Carries {
 pub enum Returned {
     /// Armoured public keys and nothing else: `webcraft-seal`'s file check, which refuses a secret key.
     PublicKeys,
-    /// One line for each key: its fingerprint, a space, and [`OPENED`] with the SHA-256 of what it opened, or why it couldn't.
+    /// One line for each key: its fingerprint, a space, and [`OPENED`] with the SHA-256 of what it opened, or [`NOT_OPENED`]. Nothing else
+    /// ([`answer_ok`]), so nothing that was opened can travel in one.
     CheckLines,
 }
 
@@ -89,6 +92,8 @@ pub fn returns(need: &Need) -> Carries {
 pub struct Manifest {
     pub format: String,
     pub version: u32,
+    /// Names the online side's [`Record`] of the parcel: 32 lower-case hexadecimal digits.
+    pub id: String,
     /// The site's name, to show.
     pub site: String,
     /// When it was made, RFC 3339.
@@ -142,6 +147,9 @@ impl Manifest {
             return fail("parcel.json isn't a WebCraft parcel");
         }
         let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        if version == 0 {
+            return fail("parcel.json says no version");
+        }
         if version > u64::from(VERSION) {
             return fail(format!("is version {version}, and this program reads up to {VERSION}: use a newer one"));
         }
@@ -162,17 +170,15 @@ impl Manifest {
         if self.needs.is_empty() || self.needs.len() > MAX_NEEDS {
             return fail(format!("has 1 to {MAX_NEEDS} needs, not {}", self.needs.len()));
         }
+        if !hex_of(&self.id, 32) {
+            return fail("has an id that isn't 32 lower-case hexadecimal digits");
+        }
         if self.site.chars().count() > 200 || self.site.chars().any(char::is_control) {
             return fail("names its site in more than one line of 200 characters");
         }
         let mut files = std::collections::BTreeSet::new();
         for need in &self.needs {
             webcraft_model::name_ok("list of keys", need.list()).map_err(ParcelError)?;
-            if let Need::CheckKeys { expect, .. } = need
-                && (expect.len() != 64 || !expect.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
-            {
-                return fail("has a check whose expected answer isn't 64 lower-case hexadecimal digits");
-            }
             for (file, _) in returns(need).returns {
                 if !files.insert(file.clone()) {
                     return fail(format!("asks twice for {file}"));
@@ -181,6 +187,23 @@ impl Manifest {
         }
         Ok(())
     }
+}
+
+fn hex_of(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Whether a check's answer is only lines of a fingerprint and [`OPENED`] with a digest, or [`NOT_OPENED`], at most one a key.
+pub fn answer_ok(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    let lines: Vec<&str> = text.lines().collect();
+    lines.len() <= 64
+        && lines.iter().all(|line| {
+            let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
+            let key_ok = (key.len() == 40 || key.len() == 64) && key.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b));
+            let rest_ok = rest == NOT_OPENED || rest.strip_prefix(OPENED).and_then(|d| d.strip_prefix(' ')).is_some_and(|d| hex_of(d, 64));
+            key_ok && rest_ok
+        })
 }
 
 /// The SHA-256 of `text`, in lower-case hexadecimal.
@@ -195,88 +218,204 @@ pub enum Wanted {
     CheckKeys(String),
 }
 
-/// Makes the parcel `dir` (which must not exist) for the site `site`, keeping its data in `data`. A check seals a fresh test message to the
-/// list's keys as they are now, so that only someone holding them can say what it holds.
+/// The online side's record of a parcel it made, in `<data>/parcels/<id>.json`: what was asked for, and what only it knows. [`take`] believes
+/// this and not the parcel, which whoever carries it can change. Once taken, it becomes `<id>.taken.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub id: String,
+    pub made: String,
+    pub asked: Vec<Asked>,
+}
+
+/// One need, as the online side asked for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Asked {
+    MakeKeys {
+        list: String,
+    },
+    /// `expect` is the SHA-256 of the test's text; `keys` the fingerprints it was sealed to, each of which must answer.
+    CheckKeys {
+        list: String,
+        expect: String,
+        keys: Vec<String>,
+    },
+}
+
+impl Asked {
+    fn need(&self) -> Need {
+        match self {
+            Asked::MakeKeys { list } => Need::MakeKeys { list: list.clone() },
+            Asked::CheckKeys { list, .. } => Need::CheckKeys { list: list.clone() },
+        }
+    }
+}
+
+/// The folder of the records in `data`.
+pub const RECORDS: &str = "parcels";
+
+/// Makes the parcel `dir` (which must not exist) for the site `site`, keeping its data in `data`, and the record of it there. A check seals a
+/// fresh test message to the list's keys as they are now; what it says stays in the record.
 pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) -> Result<Manifest, ParcelError> {
     if dir.exists() {
         return fail(format!("{} is there already: a parcel is made into a new folder", dir.display()));
     }
-    let mut needs = Vec::new();
+    let random = |n: usize| -> Result<String, ParcelError> {
+        let mut bytes = vec![0u8; n];
+        getrandom::fill(&mut bytes).map_err(|_| ParcelError("got no random bytes from the system".to_owned()))?;
+        Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    };
+    let id = random(16)?;
+    let mut asked = Vec::new();
     let mut files: Vec<(PathBuf, String)> = Vec::new();
     for w in wanted {
         match w {
-            Wanted::MakeKeys(list) => needs.push(Need::MakeKeys { list: list.clone() }),
+            Wanted::MakeKeys(list) => asked.push(Asked::MakeKeys { list: list.clone() }),
             Wanted::CheckKeys(list) => {
                 webcraft_model::name_ok("list of keys", list).map_err(ParcelError)?;
                 let keys = data.join("seal").join(format!("{list}.pub.asc"));
                 let bytes = read_file(&keys, MAX_FILE)?.ok_or_else(|| ParcelError(format!("can't check {list}: {} isn't there", keys.display())))?;
                 let recipients =
                     webcraft_seal::Recipients::parse(&bytes).map_err(|why| ParcelError(format!("can't check {list}: its file {why}")))?;
-                let mut nonce = [0u8; 16];
-                getrandom::fill(&mut nonce).map_err(|_| ParcelError("got no random bytes from the system".to_owned()))?;
-                let token: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
-                let text = format!("A test from WebCraft, made {}.\nIf you can read this, the key works: {token}\n", said(now));
+                let usable: Vec<String> = recipients.keys().iter().filter(|k| k.standing(now).is_ok()).map(|k| k.fingerprint().to_owned()).collect();
+                let text = format!("A test from WebCraft, made {}.\nIf you can read this, the key works: {}\n", said(now), random(16)?);
                 let sealed =
                     recipients.seal(&text, now).map_err(|_| ParcelError(format!("can't check {list}: none of its keys can be sealed to now")))?;
-                needs.push(Need::CheckKeys { list: list.clone(), expect: sha256_hex(text.as_bytes()) });
+                asked.push(Asked::CheckKeys { list: list.clone(), expect: sha256_hex(text.as_bytes()), keys: usable });
                 files.push((PathBuf::from(format!("{list}.check.asc")), sealed));
             }
         }
     }
-    let manifest = Manifest {
-        format: FORMAT.to_owned(),
-        version: VERSION,
-        site: site.chars().filter(|c| !c.is_control()).take(200).collect(),
-        made: said(now),
-        needs,
-    };
+    let needs = asked.iter().map(Asked::need).collect();
+    let site = site.chars().filter(|c| !c.is_control()).take(200).collect();
+    let manifest = Manifest { format: FORMAT.to_owned(), version: VERSION, id: id.clone(), site, made: said(now), needs };
     manifest.check()?;
     let io = |e: std::io::Error| ParcelError(format!("couldn't be written: {e}"));
+    let records = data.join(RECORDS);
+    std::fs::create_dir_all(&records).map_err(io)?;
+    let record = Record { id: id.clone(), made: said(now), asked };
+    write_new(
+        &records.join(format!("{id}.json")),
+        (serde_json::to_string_pretty(&record).map_err(|e| ParcelError(e.to_string()))? + "\n").as_bytes(),
+    )?;
     std::fs::create_dir_all(dir.join("in")).map_err(io)?;
     std::fs::create_dir_all(dir.join("out")).map_err(io)?;
     for (name, text) in files {
-        std::fs::write(dir.join("in").join(name), text).map_err(io)?;
+        write_new(&dir.join("in").join(name), text.as_bytes())?;
     }
     let json = serde_json::to_string_pretty(&manifest).map_err(|e| ParcelError(e.to_string()))?;
-    std::fs::write(dir.join("parcel.json"), json + "\n").map_err(io)?;
+    write_new(&dir.join("parcel.json"), (json + "\n").as_bytes())?;
     Ok(manifest)
+}
+
+/// Writes a file that must not be there yet, so nothing in the way (a link, a file left behind) is followed or written over.
+pub fn write_new(path: &Path, bytes: &[u8]) -> Result<(), ParcelError> {
+    use std::io::Write as _;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()))
+        .map_err(|e| ParcelError(format!("couldn't write {}: {e}", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default())))
+}
+
+/// Whether `dir` is a folder of its own, not a link to one.
+pub fn real_folder(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())
 }
 
 fn said(at: i64) -> String {
     chrono::DateTime::from_timestamp(at, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)).unwrap_or_default()
 }
 
-/// What [`take`] did with one file sent back.
+/// What [`take`] did with one need.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Taken {
-    /// New keys for `list` are in place; the file they replaced, if there was one, is kept beside them with `.old`.
+    /// New keys for `list` are in place; the file they replaced is kept beside them, named for when it was replaced.
     Installed { list: String, fingerprints: Vec<String> },
-    /// What each key said of the test.
+    /// New keys for `list` came back and were **not** put in place: the operator must compare these with what the sidecar showed and say so.
+    ToConfirm { list: String, fingerprints: Vec<String> },
+    /// What each key the test was sealed to said of it. A key that sent no answer is among `not`.
     Checked { list: String, opened: Vec<String>, not: Vec<(String, String)> },
     /// A need whose file isn't there: not done yet.
     NotDone { list: String, file: String },
 }
 
-/// Takes back what the parcel `dir` holds in `out/`, for the site keeping its data in `data`: only the files the table names, each checked
-/// as its kind says. Anything else in `out/` is left alone, and named in the second list.
-pub fn take(dir: &Path, data: &Path) -> Result<(Vec<Taken>, Vec<String>), ParcelError> {
+impl Taken {
+    /// Whether this leaves nothing for the operator to do.
+    pub fn settled(&self) -> bool {
+        match self {
+            Taken::Installed { .. } => true,
+            Taken::Checked { not, .. } => not.is_empty(),
+            Taken::ToConfirm { .. } | Taken::NotDone { .. } => false,
+        }
+    }
+}
+
+/// Takes back what the parcel `dir` holds in `out/`, for the site keeping its data in `data`, by the online side's record of it and not by what
+/// the parcel says it asked for. New keys are put in place only when `accept` lists exactly their fingerprints: the operator compares them with
+/// what the sidecar showed. Everything is judged before anything is changed. When everything is settled the record is marked taken, and the
+/// parcel can't be taken again. Anything in `out/` the record doesn't name is left alone, and named in the second list.
+pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec<Taken>, Vec<String>), ParcelError> {
     let manifest = Manifest::read(dir)?;
+    let records = data.join(RECORDS);
+    let record_file = records.join(format!("{}.json", manifest.id));
+    if records.join(format!("{}.taken.json", manifest.id)).exists() {
+        return fail("was taken back already");
+    }
+    let bytes = read_file(&record_file, MAX_MANIFEST)?
+        .ok_or_else(|| ParcelError("wasn't made here: there is no record of it in this data folder".to_owned()))?;
+    let record: Record = serde_json::from_slice(&bytes).map_err(|e| ParcelError(format!("has a record that can't be read: {e}")))?;
+    if record.asked.iter().map(Asked::need).collect::<Vec<_>>() != manifest.needs {
+        return fail("asks for something else than what was made: it was changed on the way, so nothing in it is used");
+    }
     let out = dir.join("out");
-    let mut done = Vec::new();
+    if out.exists() && !real_folder(&out) {
+        return fail("has an out/ that isn't a folder of its own");
+    }
+    // Judged first, all of it.
+    let mut plan: Vec<(Taken, Option<Vec<u8>>)> = Vec::new();
     let mut expected = std::collections::BTreeSet::new();
-    for need in &manifest.needs {
-        for (file, kind) in returns(need).returns {
+    for asked in &record.asked {
+        let need = asked.need();
+        for (file, _) in returns(&need).returns {
             expected.insert(file.clone());
             let Some(bytes) = read_file(&out.join(&file), MAX_FILE)? else {
-                done.push(Taken::NotDone { list: need.list().to_owned(), file });
+                plan.push((Taken::NotDone { list: need.list().to_owned(), file }, None));
                 continue;
             };
-            done.push(match (kind, need) {
-                (Returned::PublicKeys, _) => install(data, need.list(), &bytes)?,
-                (Returned::CheckLines, Need::CheckKeys { list, expect }) => checked(list, expect, &bytes)?,
-                (Returned::CheckLines, _) => return fail("has a check's answer for a need that isn't a check"),
+            plan.push(match asked {
+                Asked::MakeKeys { list } => {
+                    let keys = webcraft_seal::Recipients::parse(&bytes)
+                        .map_err(|why| ParcelError(format!("sent back keys for {list}, and the file {why}")))?;
+                    if keys.keys().len() < 2 {
+                        return fail(format!("sent back one key for {list}: a key and a spare are needed, so that losing one loses nothing"));
+                    }
+                    let fingerprints: Vec<String> = keys.keys().iter().map(|k| k.fingerprint().to_owned()).collect();
+                    let mut given: Vec<String> =
+                        accept.iter().map(|a| a.chars().filter(char::is_ascii_hexdigit).collect::<String>().to_uppercase()).collect();
+                    let mut have = fingerprints.clone();
+                    given.sort();
+                    have.sort();
+                    if given == have {
+                        (Taken::Installed { list: list.clone(), fingerprints }, Some(bytes))
+                    } else {
+                        (Taken::ToConfirm { list: list.clone(), fingerprints }, None)
+                    }
+                }
+                Asked::CheckKeys { list, expect, keys } => (checked(list, expect, keys, &bytes)?, None),
             });
         }
+    }
+    for (taken, bytes) in &plan {
+        if let (Taken::Installed { list, .. }, Some(bytes)) = (taken, bytes) {
+            install(data, list, bytes, now)?;
+        }
+    }
+    if plan.iter().all(|(t, _)| t.settled()) {
+        std::fs::rename(&record_file, records.join(format!("{}.taken.json", manifest.id)))
+            .map_err(|e| ParcelError(format!("couldn't mark the record taken: {e}")))?;
     }
     let mut left = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&out) {
@@ -288,36 +427,57 @@ pub fn take(dir: &Path, data: &Path) -> Result<(Vec<Taken>, Vec<String>), Parcel
         }
     }
     left.sort();
-    Ok((done, left))
+    Ok((plan.into_iter().map(|(t, _)| t).collect(), left))
 }
 
-/// Puts new public keys in place of the list's, after `webcraft-seal`'s check, keeping the file they replace.
-fn install(data: &Path, list: &str, bytes: &[u8]) -> Result<Taken, ParcelError> {
-    let keys = webcraft_seal::Recipients::parse(bytes).map_err(|why| ParcelError(format!("sent back keys for {list}, and the file {why}")))?;
+/// Puts new public keys in place of the list's in one step: the new file is written whole beside it and renamed over it, so a running server
+/// reads the old keys or the new ones and never none. The file replaced is kept, named for when, and never written over.
+fn install(data: &Path, list: &str, bytes: &[u8], now: i64) -> Result<(), ParcelError> {
     let dir = data.join("seal");
     let io = |e: std::io::Error| ParcelError(format!("couldn't put the keys in place: {e}"));
+    if dir.exists() && !real_folder(&dir) {
+        return fail("can't put keys in place: seal/ in the data folder isn't a folder of its own");
+    }
     std::fs::create_dir_all(&dir).map_err(io)?;
     let file = dir.join(format!("{list}.pub.asc"));
-    if file.exists() {
-        std::fs::rename(&file, dir.join(format!("{list}.pub.asc.old"))).map_err(io)?;
-    }
-    // Written whole beside it and moved into place, so a running server never reads half of it.
     let part = dir.join(format!(".{list}.pub.asc.part"));
-    std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, &file)).map_err(io)?;
-    Ok(Taken::Installed { list: list.to_owned(), fingerprints: keys.keys().iter().map(|k| k.fingerprint().to_owned()).collect() })
+    if std::fs::symlink_metadata(&part).is_ok() {
+        std::fs::remove_file(&part).map_err(io)?;
+    }
+    write_new(&part, bytes)?;
+    if let Some(old) = read_file(&file, MAX_FILE)? {
+        let stamp = chrono::DateTime::from_timestamp(now, 0).map(|t| t.format("%Y%m%dT%H%M%SZ").to_string()).unwrap_or_default();
+        let kept = (0..100).map(|n| dir.join(if n == 0 { format!("{list}.pub.asc.{stamp}.old") } else { format!("{list}.pub.asc.{stamp}-{n}.old") }));
+        let mut done = false;
+        for path in kept {
+            if write_new(&path, &old).is_ok() {
+                done = true;
+                break;
+            }
+        }
+        if !done {
+            return fail("couldn't keep the keys it would replace");
+        }
+    }
+    std::fs::rename(&part, &file).map_err(io)
 }
 
-/// Reads a check's answer: lines of a fingerprint and what came of it, judged against the expected digest.
-fn checked(list: &str, expect: &str, bytes: &[u8]) -> Result<Taken, ParcelError> {
+/// Reads a check's answer, a line for each key: judged against what the record knows, the test's digest and the keys it was sealed to. A key
+/// the record names that sent no line, or sent another digest, didn't open it; a line for a key the record doesn't name is ignored.
+fn checked(list: &str, expect: &str, keys: &[String], bytes: &[u8]) -> Result<Taken, ParcelError> {
     let text = std::str::from_utf8(bytes).map_err(|_| ParcelError(format!("sent back a check of {list} that isn't text")))?;
-    let (mut opened, mut not) = (Vec::new(), Vec::new());
+    let mut said: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()).take(64) {
-        let (fingerprint, said) = line.split_once(' ').unwrap_or((line, ""));
-        let fingerprint: String = fingerprint.chars().filter(char::is_ascii_hexdigit).take(64).collect();
-        match said.strip_prefix(OPENED).map(str::trim) {
-            Some(digest) if digest == expect => opened.push(fingerprint),
-            Some(_) => not.push((fingerprint, "it opened something else than the test".to_owned())),
-            None => not.push((fingerprint, said.chars().filter(|c| !c.is_control()).take(200).collect())),
+        let (fingerprint, rest) = line.split_once(' ').unwrap_or((line, ""));
+        said.insert(fingerprint.to_uppercase(), rest.to_owned());
+    }
+    let (mut opened, mut not) = (Vec::new(), Vec::new());
+    for key in keys {
+        match said.get(key).map(|r| r.strip_prefix(OPENED).map(str::trim)) {
+            Some(Some(digest)) if digest == expect => opened.push(key.clone()),
+            Some(Some(_)) => not.push((key.clone(), "it opened something else than the test".to_owned())),
+            Some(None) => not.push((key.clone(), "it couldn't open the test".to_owned())),
+            None => not.push((key.clone(), "it sent no answer".to_owned())),
         }
     }
     Ok(Taken::Checked { list: list.to_owned(), opened, not })

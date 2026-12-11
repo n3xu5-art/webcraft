@@ -2308,6 +2308,13 @@ quiet-ledger.parcel/
 - **What may come back is decided by the need's kind, on both sides.** The sidecar writes only those files into `out/`, and `parcel take` checks each
   one before using it: a public key must hold no secret key, which is the check §27.3 already makes, and a signature must verify. Nothing else that it
   finds is used, and it says so. **A secret key, and anything a sealed tip held, can never come back**: there is no kind that carries either.
+- **The online side believes its own record, not the parcel** (found in the review of WC-37a). `parcel make` keeps a record in the data folder:
+  the needs it asked for, and for a check what the test says and which keys it was sealed to. `parcel take` acts on that record: a parcel whose needs
+  differ from it is refused whole, one made elsewhere is refused, a check is judged against what only the record knows (so it can't be made up by
+  whoever carries the stick), and a parcel is taken once.
+- **New keys are put in place only when the operator says so,** with `--accept` and each fingerprint, after comparing them with what the sidecar showed
+  on the offline machine. Two keys, at least. The file they replace is kept, named for when, and never written over; the new one takes its place in one
+  step, so a running server never finds none.
 - **A parcel is untrusted on both sides.** Whoever controls the server can write the parcel, so every value in it is judged as hostile input with caps,
   and every text that someone will sign is shown whole, never summarised, before they sign it. Whoever finds the stick can read the parcel, so nothing
   secret is ever written to it unencrypted: the secret keys live on the offline machine, or on a second stick that never touches the online one.
@@ -2330,6 +2337,13 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **One way to do the cryptography.** The sidecar uses rPGP, at the version craft-openpgp pins, as `serve` does (§27.3), and reads keys through
   craft-openpgp. Keys it makes are version 4 Ed25519 with a Curve25519 encryption subkey: what GnuPG 2.4 and every RFC 9580 program read today. They
   are not post-quantum, and it says so (§27.5); when the watch list says a post-quantum kind is ready, the sidecar makes that.
+- **Every part of a secret key is protected, and must open with the passphrase:** a key read for use (one GnuPG exported, or a spare checked
+  before it is put away) is read by craft-openpgp, must be one key protected all through, and must unlock whole. A message that says more than 16 MiB
+  once opened is refused. Nothing is written into a parcel through a link.
+- **Keys the sidecar makes don't expire yet: a limitation, not the design.** rPGP's key builder (0.21, and 0.22.1 and main as of 2026-12-11) can't
+  set an expiry, though rPGP reads and writes the expiry subpacket and has an `ExpirationDuration` type. *For now:* a key is replaced with `rotateKeys`,
+  and the guide says when. *The fix* (WC-37f): add an expiry option to rPGP's `SecretKeyParamsBuilder` upstream, offered as a pull request once
+  Nova approves posting it; then move up to the release that has it and give the keys the sidecar makes a two-year expiry.
 - **Secret keys are protected with a passphrase:** AES-256 with an iterated and salted SHA-256, which GnuPG 2.4 reads. Argon2, which RFC 9580 prefers,
   waits on the watch list (§27.5) until GnuPG reads it. The sidecar
   shows how to write it down and where to keep it, and says that a lost passphrase loses everything sealed.
@@ -2351,7 +2365,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 
 ### 28.6 Slices, in order
 
-- **WC-37a, the parcel (done):** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
+- **WC-37a, the parcel (done; the JSON Schema waits for WC-37b):** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
   interface (a library and its tests), each need's rule for what may come back.
 - **WC-37b, the sidecar's window:** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
 - **WC-37c, `openTips`:** with WC-35b's export on the online side.

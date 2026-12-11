@@ -542,13 +542,19 @@ pub fn parcel(action: crate::ParcelAction) -> Outcome {
             let (n, word) = (manifest.needs.len(), if manifest.needs.len() == 1 { "need" } else { "needs" });
             say(&format!("made {} with {n} {word}. Carry it to the offline machine and open it with WebCraft Offline.", out.display()))?;
         }
-        crate::ParcelAction::Take { parcel, data } => {
-            let (done, left) = webcraft_parcel::take(&parcel, &data).map_err(|e| format!("the parcel {e}"))?;
+        crate::ParcelAction::Take { parcel, data, accept } => {
+            let now = chrono::Utc::now().timestamp();
+            let (done, left) = webcraft_parcel::take(&parcel, &data, &accept, now).map_err(|e| format!("the parcel {e}"))?;
+            let settled = done.iter().all(webcraft_parcel::Taken::settled);
             for taken in done {
                 say(&match taken {
                     Taken::Installed { list, fingerprints } => format!(
-                        "{list}: new keys in seal/{list}.pub.asc ({}). A running server takes them up within a minute; the old file is kept as {list}.pub.asc.old",
+                        "{list}: new keys in seal/{list}.pub.asc ({}). A running server takes them up within a minute; the old file is kept beside it",
                         fingerprints.join(", ")
+                    ),
+                    Taken::ToConfirm { list, fingerprints } => format!(
+                        "{list}: new keys came back and were NOT put in place. Compare each with what WebCraft Offline showed; if every one is the same, take it again with {}",
+                        fingerprints.iter().map(|f| format!("--accept {f}")).collect::<Vec<_>>().join(" ")
                     ),
                     Taken::Checked { list, opened, not } => {
                         let mut line = format!("{list}: {} of {} keys opened the test", opened.len(), opened.len() + not.len());
@@ -562,6 +568,9 @@ pub fn parcel(action: crate::ParcelAction) -> Outcome {
             }
             for name in left {
                 say(&format!("left alone: out/{} isn't something this parcel brings back", plain(&name)))?;
+            }
+            if !settled {
+                return Ok(ExitCode::from(1));
             }
         }
     }

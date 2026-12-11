@@ -19,3 +19,5 @@ workspace = true
 
 [dev-dependencies]
 serde_json = { workspace = true }
+rand08 = { workspace = true }
+pgp = { workspace = true }

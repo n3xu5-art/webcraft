@@ -17,14 +17,18 @@ use pgp::composed::{
     ArmorOptions, Deserializable, EncryptionCaps, KeyType, Message, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder,
 };
 use pgp::crypto::ecc_curve::ECCCurve;
+use pgp::crypto::hash::HashAlgorithm;
+use pgp::crypto::sym::SymmetricKeyAlgorithm;
+use pgp::types::CompressionAlgorithm;
 use pgp::types::{KeyDetails, KeyVersion, Password};
 use rand08::rngs::OsRng;
-use webcraft_parcel::{MAX_FILE, Manifest, Need, OPENED, Returned, returns, sha256_hex};
+use webcraft_parcel::{MAX_FILE, Manifest, NOT_OPENED, Need, OPENED, Returned, answer_ok, real_folder, returns, sha256_hex, write_new};
 
 /// The fewest characters of a passphrase.
 pub const MIN_PASSPHRASE: usize = 12;
-/// The most bytes of a message opened.
+/// The most bytes of a message opened, and of what it says once opened: a message can say far more than it is long, when it is compressed.
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
+const MAX_OPENED: u64 = 16 * 1024 * 1024;
 
 fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
@@ -73,6 +77,11 @@ pub fn make_key(label: &str, passphrase: &str) -> Result<Made, OfflineError> {
         sub.version(KeyVersion::V4).key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);
         let mut params = SecretKeyParamsBuilder::default();
         params.version(KeyVersion::V4).key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(label);
+        // What a sender should use, which GnuPG warns of when it isn't said: AES first, SHA-2, and compression it reads.
+        params
+            .preferred_symmetric_algorithms([SymmetricKeyAlgorithm::AES256, SymmetricKeyAlgorithm::AES128].into_iter().collect())
+            .preferred_hash_algorithms([HashAlgorithm::Sha512, HashAlgorithm::Sha256].into_iter().collect())
+            .preferred_compression_algorithms([CompressionAlgorithm::ZLIB, CompressionAlgorithm::ZIP].into_iter().collect());
         params.subkeys(vec![sub.build().ok()?]);
         let mut key = params.build().ok()?.generate(OsRng).ok()?;
         let password = Password::from(passphrase);
@@ -107,15 +116,26 @@ impl std::fmt::Debug for Secret {
     }
 }
 
-/// Reads an armoured secret key (one the sidecar made, or one GnuPG exported) and checks that `passphrase` unlocks it, so a spare is known to
-/// work before it is put away.
+/// Reads an armoured secret key (one the sidecar made, or one GnuPG exported) and checks that `passphrase` unlocks **every** part of it, so
+/// that a spare is known to work before it is put away. craft-openpgp reads it first: exactly one key, and every secret part protected by a
+/// passphrase that isn't empty.
 pub fn read_secret(armoured: &str, passphrase: &str) -> Result<Secret, OfflineError> {
+    let info = guard(|| craft_openpgp::secret::read(armoured.as_bytes())).and_then(Result::ok);
+    let Some(info) = info else { return fail("That isn't one secret key that can be read: a file of several, or of a public key, isn't.") };
+    if !info.protected {
+        return fail("That key isn't protected by a passphrase, all of it. Protect it first: gpg --edit-key, then passwd.");
+    }
     let key = guard(|| SignedSecretKey::from_armor_single(BufReader::new(armoured.as_bytes())).ok().map(|(k, _)| k))
         .flatten()
         .ok_or_else(|| OfflineError("That isn't a secret key that can be read.".to_owned()))?;
-    let unlocks = guard(|| key.primary_key.unlock(&Password::from(passphrase), |_, _| Ok(())).is_ok_and(|r| r.is_ok())).unwrap_or(false);
+    let password = Password::from(passphrase);
+    let unlocks = guard(|| {
+        key.primary_key.unlock(&password, |_, _| Ok(())).is_ok_and(|r| r.is_ok())
+            && key.secret_subkeys.iter().all(|s| s.key.unlock(&password, |_, _| Ok(())).is_ok_and(|r| r.is_ok()))
+    })
+    .unwrap_or(false);
     if !unlocks {
-        return fail("The passphrase doesn't unlock that key.");
+        return fail("The passphrase doesn't unlock all of that key.");
     }
     let fingerprint = hex(key.fingerprint().as_bytes());
     Ok(Secret { key, fingerprint })
@@ -129,11 +149,20 @@ pub fn open(secret: &Secret, passphrase: &str, sealed: &[u8]) -> Result<String, 
     let opened = guard(|| {
         let (message, _) = Message::from_armor(BufReader::new(sealed)).ok()?;
         let message = message.decrypt(&Password::from(passphrase), &secret.key).ok()?;
-        let mut message = if message.is_compressed() { message.decompress().ok()? } else { message };
-        message.as_data_string().ok()
+        let message = if message.is_compressed() { message.decompress().ok()? } else { message };
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::Read::take(message, MAX_OPENED + 1), &mut bytes).ok()?;
+        if bytes.len() as u64 > MAX_OPENED {
+            return Some(Err(()));
+        }
+        Some(String::from_utf8(bytes).map_err(|_| ()))
     })
     .flatten();
-    opened.ok_or_else(|| OfflineError("This key can't open that message: it was sealed to other keys, or it was changed.".to_owned()))
+    match opened {
+        Some(Ok(text)) => Ok(text),
+        Some(Err(())) => fail("That message says more than can be shown here, or isn't text."),
+        None => fail("This key can't open that message: it was sealed to other keys, or it was changed."),
+    }
 }
 
 /// Writes `bytes` as the file `file` of `out/`, only when the parcel's table lets a need of this parcel send it back, and never one that holds
@@ -149,15 +178,29 @@ pub fn send_back(parcel: &Path, need: &Need, file: &str, bytes: &[u8]) -> Result
     if bytes.len() as u64 > MAX_FILE || guard(|| craft_openpgp::secret::holds_secret(bytes)).unwrap_or(true) {
         return fail("That holds a secret key, or is too large: it can't go back.");
     }
-    if kind == Returned::PublicKeys
-        && let Err(why) = webcraft_seal::Recipients::parse(bytes)
-    {
-        return fail(format!("Those keys can't be used where they are going: the file {why}."));
+    match kind {
+        Returned::PublicKeys => {
+            if let Err(why) = webcraft_seal::Recipients::parse(bytes) {
+                return fail(format!("Those keys can't be used where they are going: the file {why}."));
+            }
+        }
+        Returned::CheckLines => {
+            if !answer_ok(bytes) {
+                return fail("A check's answer is only a line for each key, of what it did.");
+            }
+        }
     }
+    // Into a folder of its own, by a new file renamed into place: a link put there by whoever made the stick is never followed.
     let out = parcel.join("out");
-    std::fs::create_dir_all(&out)
-        .and_then(|()| std::fs::write(out.join(file), bytes))
-        .map_err(|e| OfflineError(format!("It couldn't be written: {e}.")))
+    if !real_folder(&out) {
+        return fail("The parcel's out/ isn't a folder of its own.");
+    }
+    let part = out.join(format!(".{file}.part"));
+    if std::fs::symlink_metadata(&part).is_ok() {
+        std::fs::remove_file(&part).map_err(|e| OfflineError(format!("It couldn't be written: {e}.")))?;
+    }
+    write_new(&part, bytes).map_err(|e| OfflineError(format!("It {e}.")))?;
+    std::fs::rename(&part, out.join(file)).map_err(|e| OfflineError(format!("It couldn't be written: {e}.")))
 }
 
 /// `makeKeys`: sends back the public parts of `made` (the key in use and its spare), as one file.
@@ -172,7 +215,7 @@ pub fn make_keys(parcel: &Path, need: &Need, made: &[&Made]) -> Result<(), Offli
 
 /// `checkKeys`: opens the test with each of `keys`, and sends back one line for each.
 pub fn check_keys(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Result<Vec<(String, bool)>, OfflineError> {
-    let Need::CheckKeys { list, .. } = need else { return fail("That isn't a check.") };
+    let Need::CheckKeys { list } = need else { return fail("That isn't a check.") };
     let sealed = webcraft_parcel::read_file(&parcel.join("in").join(format!("{list}.check.asc")), MAX_FILE)
         .map_err(|e| OfflineError(format!("The test message {e}.")))?
         .ok_or_else(|| OfflineError("The parcel has no test message.".to_owned()))?;
@@ -184,8 +227,8 @@ pub fn check_keys(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Resul
                 lines.push_str(&format!("{} {OPENED} {}\n", secret.fingerprint, sha256_hex(text.as_bytes())));
                 said.push((secret.fingerprint.clone(), true));
             }
-            Err(why) => {
-                lines.push_str(&format!("{} {why}\n", secret.fingerprint));
+            Err(_) => {
+                lines.push_str(&format!("{} {NOT_OPENED}\n", secret.fingerprint));
                 said.push((secret.fingerprint.clone(), false));
             }
         }

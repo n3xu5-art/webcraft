@@ -128,13 +128,16 @@ pub enum ParcelAction {
         /// The folder to make, like tips.parcel; it must not be there
         out: PathBuf,
     },
-    /// Take back what a parcel brought: new keys are put in seal/ (the old file kept as .old) and checks are read. Nothing else in it is used
+    /// Take back what a parcel brought, by this data folder's record of it: checks are read, and new keys are put in seal/ (the old file kept) once --accept names each of them. Nothing else in it is used, and it can't be taken twice
     Take {
         /// The parcel's folder
         parcel: PathBuf,
         /// The folder the site is served with
         #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
         data: PathBuf,
+        /// A fingerprint of new keys that you compared with what WebCraft Offline showed, and that is the same. Give one for each new key; without all of them, new keys are shown and not put in place
+        #[arg(long = "accept", value_name = "FINGERPRINT")]
+        accept: Vec<String>,
     },
 }
 
