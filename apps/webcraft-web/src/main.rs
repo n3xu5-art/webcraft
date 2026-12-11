@@ -15,6 +15,8 @@ mod browser;
 mod files;
 #[cfg(any(target_arch = "wasm32", test))]
 mod prefs;
+#[cfg(any(target_arch = "wasm32", test))]
+mod repaint;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

@@ -26,14 +26,14 @@ These are small, and a first-time user meets them in the first ten minutes:
 - [ ] A form chooses its flow in Properties (gap 1).
 - [ ] Insert puts the new element after the selection, or last in a container (gap 2).
 - [ ] The Insert menu is grouped and searchable (gap 3).
-- [ ] The web build repaints after typing (gap 5).
+- [x] The web build repaints after typing (gap 5).
 - [x] File errors and refusals say where, and why (gaps 10 and 11).
 - [ ] Insert › Form starts empty, with a Send button (gap 18).
 - [x] `people add <name> --role <role>` (gap 24).
 - [x] The canary and mirrors links pass the file check (gap 14).
 - [x] Status counts message-run flows, and the two "outbox" words are told apart (gap 25).
 - [ ] The Backend area opens wide enough to use (gap 16).
-- [ ] **The web build's accessibility (gap 8).** It is fixed if the egui fork's web AccessKit adapter can be turned on. If it can't, the
+- [x] **The web build's accessibility (gap 8): labelled preview.** It is fixed if the egui fork's web AccessKit adapter can be turned on. If it can't, the
       web build ships as a labelled preview: "not yet usable with a screen reader", and the desktop app is the alpha.
 
 ## 2. Say what it is (README and guide)

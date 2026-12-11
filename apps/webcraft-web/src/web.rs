@@ -157,6 +157,10 @@ impl eframe::App for Shell {
         }
         self.app.ui(ui);
         let ctx = ui.ctx().clone();
+        // Gap 5: a frame that handled typing is followed by one more, so the result shows without waiting for another event.
+        if ui.input(|i| crate::repaint::typed(&i.events)) {
+            ctx.request_repaint();
+        }
         self.keep_prefs(&ctx);
         // The host hears of unsaved changes until it has stored the last save (`saved`); the crate sends a state only
         // when it changed.
