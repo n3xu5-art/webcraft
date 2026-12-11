@@ -57,8 +57,9 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `canary` (WC-25c): the operator's signed canary and mirrors list, described below. `operator_key` is the fingerprint of
   `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
   age_days, stale, reason }`.
-- `sealing` (WC-35a): for each list of keys the site seals to, by its name (`tips`), its `keys`, each `{ fingerprint, usable, ends, reason }`: whether
-  what is sent now is sealed to it, when that ends (null for never), and why not when it isn't. `file_fault` says what is wrong with the list's
+- `sealing` (WC-35a): for each list of keys the site seals to, by its name (`tips`), its `keys`, each `{ fingerprint, usable, post_quantum, ends, reason }`: whether
+  what is sent now is sealed to it, when that ends (null for never), and why not when it isn't.
+  `post_quantum` is false for every key today (see the guide). `file_fault` says what is wrong with the list's
   file when the keys in use are those it held before, else null. `sealed` and `failed` count since the start; `failed` is how many were refused
   because nothing could be sealed. **Watch `ends` and `failed`.** Empty for a site that seals nothing. Never a name or an address from a key.
 
