@@ -86,3 +86,28 @@ refused for a site with the onion profile. A site that lists services is exporte
 `compose.yaml` (one service for each service, each with its own volume, `--peer` and `--private-network`; only the front service publishes a
 port, on `127.0.0.1:8080`), an `.env.example` with every variable empty, and a `README.md` that says what to do and what is not done (no
 TLS, no orchestrator files). A site with the onion profile gets none, and the export says why.
+
+## Pages that show data
+
+A page with holes, repeats or an item (WC-28, `docs/design.md` §24) is filled by `serve` for each request, on the server, as plain HTML: no
+script runs, so it works without JavaScript and under the onion profile. A static export can't fill it; `check` says so.
+
+- **Who sees it.** A page is gated like any page. The model also refuses a site whose page is less strict than the collection it shows (the
+  collection's `shown_to`, a designer's choice), and `serve` checks that again on every request: a page that fails is a 500 and one log line.
+- **A list.** A repeat draws its children once for each row, newest first unless it is ordered by a field (ties go by id). At most its `limit`
+  rows (1 to 100) are drawn; with more, the repeat ends with a "More" link, `?after=<id of the last row>`. A second repeat on a page uses
+  `?after2=…`, and so on. A new row never moves the rows after a cursor. A filter compares a field with a page input; a page asked for with
+  no value for it shows no rows.
+- **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
+  the site doesn't have. `/<slug>.html` of an item page is not found.
+- **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
+- **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A link whose address is a hole is
+  drawn with an `href` only if the value is a path on the site (starts with `/`, not `//`, no backslash, space or control character, at most
+  2048 bytes) or an `https://` address that parses; anything else, `javascript:` and `http:` included, draws the link without an `href` and
+  logs one line (without the value). An image whose source is a hole shows only a path to a file the site serves (a file some page names, in
+  the `--assets` folder); anything else draws no `src`.
+- **Limits.** A page is cut short at 1 MiB and says so; the rows left are behind the More link. A request has 2 seconds to read its rows
+  (a 503 after). At most 16 repeats a page (the start is refused past that).
+- **Services.** With `--service`, a page that shows another service's data is refused at start until WC-28d; in one process every
+  service's data is read.
+- **Status** has a `pages` entry for each such page (`renders`, `refused`).

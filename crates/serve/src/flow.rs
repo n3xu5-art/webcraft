@@ -34,8 +34,8 @@ pub const MAX_DEPTH: usize = 16;
 /// What a flow answers with.
 #[derive(Debug, PartialEq)]
 pub enum Answer {
-    /// The page of this slug.
-    Page(String),
+    /// The page of this slug, with the values wired to it, by the name of the page's input (WC-28b).
+    Page { page: String, values: BTreeMap<String, Value> },
     /// A redirect to this path.
     Redirect(String),
     /// A JSON object.
@@ -169,7 +169,7 @@ impl<'a> Run<'a> {
 
     /// The value wired to `node`'s input `name`, or `None` when it is unwired or what it comes from has no value.
     fn input(&self, node: &Node, name: &str) -> Option<Value> {
-        match node.inputs.get(name)? {
+        match node.wired().get(name)? {
             Input::Literal(l) => Some(literal(l)),
             Input::Wire { node: from, output } => {
                 if from == TRIGGER {
@@ -387,7 +387,22 @@ impl<'a> Run<'a> {
     fn respond(&self, node: &Node, response: &Response) -> Result<Answer, Stop> {
         let id = node.id.as_str();
         match response {
-            Response::Page { page, .. } => Ok(Answer::Page(page.clone())),
+            Response::Page { page, .. } => {
+                // What the page's inputs are given, each judged by its kind, as every other answer's values are.
+                let target = self.site.pages.iter().find(|p| p.slug == *page).ok_or_else(|| fault(id, "the answer's page isn't in the site"))?;
+                let mut values = BTreeMap::new();
+                for f in &target.inputs {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => {
+                            values.insert(f.name.clone(), v);
+                        }
+                        Some(_) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(fault(id, "an input of the page has nothing wired to it")),
+                        None => {}
+                    }
+                }
+                Ok(Answer::Page { page: page.clone(), values })
+            }
             Response::Redirect { to } => {
                 action_ok(to).map_err(|_| fault(id, "the redirect isn't a path on this site"))?;
                 Ok(Answer::Redirect(to.clone()))
