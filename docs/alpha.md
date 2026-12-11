@@ -38,7 +38,7 @@ These are small, and a first-time user meets them in the first ten minutes:
 
 ## 2. Say what it is (README and guide)
 
-- [ ] **The README, rewritten for people, not agents.**
+- [x] **The README, rewritten for people, not agents.**
   - What WebCraft is, in two sentences.
   - A screenshot.
   - What alpha means here.
