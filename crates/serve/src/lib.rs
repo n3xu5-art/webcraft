@@ -21,6 +21,9 @@
 //! With `--onion` (WC-25b, `docs/design.md` §21.1) it is a Tor onion service: loopback only, each connection begins with Tor's PROXY
 //! protocol line (`proxy`), requests are limited per circuit and no address is kept, and the pages carry the onion headers.
 //!
+//! A flow with a schedule (WC-32, `schedules`) runs every hour, day or week in UTC: once for each time, in a transaction that also sets when
+//! it is next due, and once after a stop that missed it.
+//!
 //! The operator's signed canary and mirrors list (WC-25c, `canary`) is served from the data folder as written and checked against the
 //! operator's public key by craft-libs' OpenPGP crate; WebCraft never holds a secret key.
 //!
@@ -42,6 +45,7 @@ mod people;
 mod proxy;
 mod rate;
 mod render;
+mod schedules;
 mod status;
 mod store;
 mod value;
@@ -242,7 +246,7 @@ pub struct Running {
     sweeper: Option<tokio::task::JoinHandle<()>>,
     /// Looks at the signed canary's files once a minute, so a stale canary is logged though no one asks for it.
     canary_watch: tokio::task::JoinHandle<()>,
-    /// Hand messages between services (WC-26b).
+    /// Hand messages between services (WC-26b), and run the scheduled flows (WC-32).
     dispatchers: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -288,7 +292,8 @@ impl Running {
             sweeper.abort();
         }
         self.canary_watch.abort();
-        // A delivery that is stopped here leaves its row, and the inbox sorts out whether it ran: the next start finds out.
+        // A delivery that is stopped here leaves its row, and the inbox sorts out whether it ran: the next start finds out. A scheduled run
+        // that is stopped here is rolled back, and is still due at the next start.
         for d in &self.dispatchers {
             d.abort();
         }
@@ -402,7 +407,8 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             _ => site.backend.collections.clone(),
         };
         let sign_in = signing_in && *id == front;
-        if !(split || sign_in || messaging || !collections.is_empty()) {
+        let scheduled = schedules::of_service(&site.backend, id);
+        if !(split || sign_in || messaging || !collections.is_empty() || !scheduled.is_empty()) {
             continue;
         }
         let path = if split {
@@ -413,7 +419,14 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         let migration = backend.iter().find(|f| f.path == path).map(|f| f.contents.clone()).filter(|_| !collections.is_empty());
         let dir = store::db_dir(&site.backend, &options.data, id);
         std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
-        dbs.insert(id.clone(), Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?);
+        let db = Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?;
+        let due = schedules::prepare(&db, &scheduled, (options.clock)())
+            .await
+            .map_err(|f| ServeError::new(format!("the schedules couldn't be kept in {}: {}", dir.display(), f.word())))?;
+        for (flow, at) in due {
+            log(&format!("the flow {flow} runs on a schedule: next at {}", schedules::said(at).unwrap_or_default()));
+        }
+        dbs.insert(id.clone(), db);
     }
     let db = dbs.remove(&front);
     let outbox = Outbox::open(options.data.join("outbox"))?;
@@ -460,11 +473,15 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         None => None,
     };
     // One dispatcher for each service that has an outbox (WC-26b): woken by the flows that send, and by a poll.
-    let dispatchers: Vec<tokio::task::JoinHandle<()>> = state
+    let mut dispatchers: Vec<tokio::task::JoinHandle<()>> = state
         .wakes
         .iter()
         .map(|(id, wake)| tokio::spawn(messages::dispatcher(Arc::downgrade(&state), id.clone(), wake.clone(), state.seams.poll)))
         .collect();
+    // One runner for each service that has scheduled flows (WC-32).
+    for id in local_ids.iter().filter(|id| !schedules::of_service(&state.site.backend, id).is_empty()) {
+        dispatchers.push(tokio::spawn(schedules::runner(Arc::downgrade(&state), id.clone(), state.seams.poll)));
+    }
     let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let served_log = log.clone();

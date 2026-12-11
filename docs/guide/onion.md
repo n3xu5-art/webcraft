@@ -52,4 +52,5 @@ with the onion profile and without it.
 - A site that links to a clearnet app, such as n3xu5's, sends the reader off Tor
   ([gap 27](../dogfood/quiet-ledger.md)).
 - Peers on `.onion` addresses between services. `serve` can't reach them yet.
-- Scheduled flows, such as a dead-man switch ([gap 21](../dogfood/quiet-ledger.md)).
+- A dead-man switch. Scheduled flows run, but no node compares times or releases a held page yet
+  ([gap 22](../dogfood/quiet-ledger.md)).

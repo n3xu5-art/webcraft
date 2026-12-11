@@ -5951,6 +5951,33 @@ accessibility tree) and a unit test in `tips.rs` for the key per platform. The w
   advancing from its action (the form step through Insert, the flow step through Properties, the export through the Export dialog), Skip
   and resume at the saved step, the unsaved-changes question, and another site pausing the tour.
 
+### WC-32: schedules run · C · done (2026-12-11)
+
+`docs/design.md` §25; gap 21 of `docs/dogfood/quiet-ledger.md`. `crates/serve/src/schedules.rs` runs the flows whose trigger is a schedule:
+one task per service that has any, looking every 5 s.
+
+- **The table** `_webcraft_schedules (flow, every, due, next_try, attempts, last_run)` is in the service's own database, made only when the
+  service has a scheduled flow and dropped when it has none. A site whose only backend is a scheduled flow now gets a database for it.
+- **Shared with messages:** the backoff, the time limit and the words for a fault (`Stop::reason` in `flow.rs`), so the two ways a flow runs
+  with nobody waiting say and do the same.
+- **Flows of one service run one at a time,** in the site's order; they share its one write connection anyway.
+- **Status** gains `schedules` (an addition, so still version 1). **The editor** says under "Runs every" when that is.
+- **Tests:** `crates/serve/tests/schedules.rs` on a test clock: once for a time, missed times, faults, a refusal, a clock that jumps back, a changed
+  schedule, no collection, and a message to another service.
+
+### WC-33: Astro layouts with a renamed or defaulted prop · any · brief (C, 2026-12-11)
+
+The importer follows an Astro layout whose code is `const { title } = Astro.props;`. A layout that renames the prop (`const { title: heading }
+= Astro.props;`) isn't followed: the page opens as one piece of code. Nothing is lost, but nothing can be edited on the canvas either, and the
+report says only "kept as code".
+
+1. Follow a layout that renames its title prop.
+2. When a layout isn't followed, say why in the report: it holds code of its own, a prop stands somewhere other than alone in `<title>`, it has
+   no `<slot />`, or the tag gives it code or a prop it doesn't take.
+
+**Read first:** `crates/import/src/project.rs` (the Astro layout), `crates/import/tests/astro_projects.rs`. **Tests:** a layout for each reason, and the
+renamed prop with a string and with a `const`. **Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

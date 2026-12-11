@@ -56,8 +56,8 @@ pub const POLL: Duration = Duration::from_secs(5);
 const BATCH: i64 = 100;
 /// The longest reason kept for a dead row, in characters.
 const REASON_CHARS: usize = 200;
-/// How long a flow run from a message has to finish.
-const FLOW_TIME: Duration = Duration::from_secs(15);
+/// How long a flow run from a message or a schedule has to finish.
+pub(crate) const FLOW_TIME: Duration = Duration::from_secs(15);
 /// How often the inbox is trimmed, in seconds.
 const TRIM_EVERY: i64 = 60 * 60;
 
@@ -88,12 +88,12 @@ pub async fn create_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct Seams {
-    /// How often a dispatcher looks for what is due when nothing woke it. [`POLL`] in the command line.
+    /// How often a dispatcher, and the runner of scheduled flows, looks for what is due when nothing woke it. [`POLL`] in the command line.
     pub poll: Duration,
     /// How many times to stop a delivery after the receiver has committed and before the outbox row is deleted, as a crash there
     /// would. Zero in the command line.
     pub crash_after_commit: Arc<AtomicU32>,
-    /// How many deliveries to fail with a node fault before the receiving flow runs. Zero in the command line.
+    /// How many deliveries, and runs of scheduled flows, to fail with a node fault before the flow runs. Zero in the command line.
     pub fault: Arc<AtomicU32>,
 }
 
@@ -104,7 +104,7 @@ impl Default for Seams {
 }
 
 /// One use of a counted seam: true when there was one to use.
-fn take(counter: &AtomicU32) -> bool {
+pub(crate) fn take(counter: &AtomicU32) -> bool {
     counter.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
 }
 
@@ -206,6 +206,11 @@ pub(crate) enum Outcome {
     Dead(String),
     /// A fault: try again later, or die if the row is old enough.
     Retry(String),
+}
+
+/// How long to wait before the next try, in seconds, after `attempts` that failed before this one.
+pub(crate) fn backoff(attempts: i64) -> i64 {
+    (1i64 << attempts.clamp(0, 20)).min(BACKOFF_CAP)
 }
 
 /// A text for a reason or a log line: no control character, at most `max` characters.
@@ -324,19 +329,11 @@ pub(crate) async fn run_message(
             st.write_notifications(&flow.id, &done.outbox);
             Outcome::Delivered
         }
-        Ok(Err(Stop::Refused(r))) => Outcome::Dead(format!("the flow refused it: {}", refusal(&r))),
-        Ok(Err(Stop::NotFound)) => Outcome::Retry("a row the flow asked for wasn't there".to_owned()),
-        Ok(Err(Stop::Busy)) => {
+        Ok(Err(stop @ Stop::Refused(_))) => Outcome::Dead(stop.reason()),
+        Ok(Err(stop @ Stop::NotFound)) => Outcome::Retry(stop.reason()),
+        Ok(Err(stop)) => {
             failed();
-            Outcome::Retry(DbFault::Busy.word().to_owned())
-        }
-        Ok(Err(Stop::Fault { node, what })) => {
-            failed();
-            Outcome::Retry(format!("node {}: {what}", plain(&node, 64)))
-        }
-        Ok(Err(Stop::OutboxFull(service))) => {
-            failed();
-            Outcome::Retry(format!("the outbox of service {} is full", plain(&service, 64)))
+            Outcome::Retry(stop.reason())
         }
         Err(_) => {
             failed();
@@ -363,10 +360,9 @@ async fn settle(st: &AppState, sender: &str, db: &Db, row: &Due, outcome: Outcom
             if now.saturating_sub(row.created) >= GIVE_UP {
                 kill(st, sender, db, row, &reason).await;
             } else {
-                let wait = (1i64 << row.attempts.clamp(0, 20)).min(BACKOFF_CAP);
                 let _ =
                     sqlx::query("UPDATE _webcraft_outbox_events SET attempts = attempts + 1, next_try = ?1 WHERE id = ?2 AND dead_reason IS NULL")
-                        .bind(now.saturating_add(wait))
+                        .bind(now.saturating_add(backoff(row.attempts)))
                         .bind(&row.id)
                         .execute(db.pool())
                         .await;

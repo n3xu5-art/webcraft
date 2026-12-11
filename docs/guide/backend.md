@@ -35,7 +35,8 @@ The Backend area has the list on the left, the picked flow in the middle (as blo
    - **A form is sent.** Forms name the flow ([Forms](forms.md)), and their controls are its fields.
    - **A request arrives.** Choose a method (GET, POST, PUT or DELETE), a path and the request's fields.
    - **A message.** Another flow sent it with a Send node.
-   - **A schedule.** Every hour, day or week. See Not yet.
+   - **A schedule.** Every hour (on the hour), day (at midnight) or week (as Monday begins), in UTC. `serve` runs it once each time. If the site
+     was stopped, the flow runs once when it starts again.
 3. Set Who may ask: anyone, signed-in people, or a role ([Sign-in](sign-in.md)).
 
 ## The node library
@@ -92,7 +93,6 @@ by messages: a Send node in one, a flow with a message trigger in another. `serv
 
 ## Not yet
 
-- Schedules are in the editor but `serve` doesn't run them ([gap 21](../dogfood/quiet-ledger.md)).
 - Components, your own nodes as sandboxed WebAssembly, can be listed but don't run yet ([`docs/alpha.md`](../alpha.md)).
 - No payment, encryption, or date-comparison nodes ([gaps 17, 22 and 23](../dogfood/quiet-ledger.md)).
 - A flow can't answer with a page that holds values from the flow ([gap 20](../dogfood/quiet-ledger.md)).

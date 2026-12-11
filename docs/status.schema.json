@@ -4,7 +4,7 @@
   "title": "The operator's status from webcraft-cli serve",
   "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
   "type": "object",
-  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "services", "rate", "canary"],
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "schedules", "services", "rate", "canary"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1, "description": "The version of this shape." },
@@ -32,7 +32,7 @@
         "required": ["runs", "failures", "refused", "last_failure"],
         "additionalProperties": false,
         "properties": {
-          "runs": { "type": "integer", "minimum": 0, "description": "Requests whose first node began to run, since the start." },
+          "runs": { "type": "integer", "minimum": 0, "description": "Requests, messages and scheduled times whose first node began to run, since the start." },
           "failures": { "type": "integer", "minimum": 0, "description": "Runs that ended in a fault, a busy database or the time limit." },
           "refused": { "type": "integer", "minimum": 0, "description": "Requests refused before any node ran." },
           "last_failure": { "type": ["string", "null"], "format": "date-time", "description": "When the last failure was, or null when there has been none." }
@@ -72,6 +72,21 @@
             "waiting": { "type": "integer", "minimum": 0, "description": "Files waiting in the mail folder." },
             "limit": { "type": "integer", "minimum": 1, "description": "The most the mail folder holds; past it a notification isn't written." }
           }
+        }
+      }
+    },
+    "schedules": {
+      "type": "object",
+      "description": "One entry for each flow that runs on a schedule (WC-32), by the flow's id; empty for a site with none. Times are UTC.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["every", "due", "last_run", "failed_tries"],
+        "additionalProperties": false,
+        "properties": {
+          "every": { "type": "string", "enum": ["hour", "day", "week"], "description": "How often it runs: on the hour, at midnight, or at midnight as Monday begins." },
+          "due": { "type": ["string", "null"], "format": "date-time", "description": "When it runs next. In the past while a run that failed is being tried again." },
+          "last_run": { "type": ["string", "null"], "format": "date-time", "description": "When it last ran to its end, kept over a restart; null when it never has." },
+          "failed_tries": { "type": "integer", "minimum": 0, "description": "Tries that failed since it was due; 0 when all is well." }
         }
       }
     },

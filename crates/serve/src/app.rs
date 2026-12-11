@@ -191,10 +191,9 @@ impl AppState {
                         log(&format!("the flow {} has no form with an action to post to", flow.id));
                     }
                 }
-                // A message is taken by the dispatcher of the service that sends it (WC-26b, `crate::messages`).
-                Trigger::Message { .. } => {}
-                // Schedules come with the job runner (tier 3).
-                Trigger::Schedule { .. } => log(&format!("the flow {} isn't triggered by a request: it is not run yet", flow.id)),
+                // A message is taken by the dispatcher of the service that sends it (WC-26b, `crate::messages`), and a scheduled flow is
+                // run by its service's runner (WC-32, `crate::schedules`).
+                Trigger::Message { .. } | Trigger::Schedule { .. } => {}
             }
         }
         // The onion profile (WC-25a) sends the policy it writes into each page, so a header and a meta say the same thing.

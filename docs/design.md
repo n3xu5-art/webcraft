@@ -2050,3 +2050,32 @@ that carries values: an order's code, or where to pay. Both are one idea, **a pa
   the renderer.
 - **WC-28c, in the editor:** the sample rows, the hole chips, and the Properties choices.
 - **WC-28d, across services:** forwarding a page to the service that owns its data.
+
+## 25. Schedules (WC-32, designed and built 2026-12-11 by C)
+
+Gap 21 of the Quiet Ledger dogfood run: the model has had a schedule as a trigger since §18.2, and `serve` didn't run it. A dead-man
+switch, an escrow that releases itself and a reminder all need a flow that runs when nobody asks.
+
+### 25.1 Decided
+
+- **Hour, day or week, at fixed times in UTC:** on the hour, at midnight, and at midnight as Monday begins. Not "every N hours since the
+  start", which would drift with each restart and tell a reader when the server was started. A time of day, a time zone and cron's syntax
+  are left out until a site needs one. A flow that wants "48 hours since" runs every hour and asks its own question (gap 22).
+- **Once for each time.** When a flow is next due is a row in its service's own database (`_webcraft_schedules`), and the run moves it on
+  in the flow's own transaction. A run that fails, or a server that stops in the middle, leaves nothing stored and the flow still due. Two
+  processes on one database can't both run a time, since the move names the time it read. (A `Notify` is written after the commit, as for
+  every flow.)
+- **What was missed runs once.** After a stop, a flow that was due runs once when the server starts, however many times went by. A check that
+  runs late is still worth running, and ten in a row are not.
+- **A new or changed schedule waits for its next time.** It never runs at the start.
+- **Faults are tried again** with the messages' backoff (1 s doubling to 5 minutes), for as long as it takes, because a dead-man switch that gives
+  up is worse than none. The log has one line when a flow starts failing and one when it works again. A flow that refuses itself (a `Validate`,
+  or a `Get` for a row that isn't there) has had its turn and waits for its next time.
+- **A clock that jumps back** doesn't put a flow to sleep: a due time more than two periods ahead is set again from now.
+- **Nobody is asking.** A scheduled flow has no request and no person (its access is `anyone`, §20), and its `Respond` is ignored.
+- **The operator sees it** in the status (`schedules`: due, last run, failed tries), and the log says at the start when each flow runs next.
+
+### 25.2 After this
+
+Comparing times and a "release" action (gap 22), then the dead-man switch itself; a mail when the canary is stale. Running a schedule
+by hand to try it (`webcraft-cli`) is wanted once someone builds with it.
