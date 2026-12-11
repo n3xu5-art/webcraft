@@ -286,7 +286,7 @@ fn the_wit_file_names_the_package_the_worlds_the_value_and_run() {
     let wit = wit_file();
     assert_eq!(wit, WIT, "the file the export carries is the one in wit/");
     let lines: Vec<&str> = wit.lines().map(str::trim).filter(|l| !l.starts_with("//")).collect();
-    let has = |needle: &str| lines.iter().any(|l| *l == needle);
+    let has = |needle: &str| lines.contains(&needle);
     assert!(has("package webcraft:node@0.1.0;"));
     assert!(has("world node {") && has("world node-with-store {"));
     assert!(has("interface types {") && has("interface store {"));
