@@ -2152,7 +2152,8 @@ profile forbids, and the script would come from the same server: whoever control
 encrypt a message to the key themselves and paste it in. It is then sealed twice, which does no harm. The editor, the guide and the status say
 this in one sentence, as the onion profile says what it can't promise.
 
-It also doesn't hide that a tip came, or roughly when: rows are in order, and a `Notify` file has the time in its name.
+It also doesn't hide that a tip came, or roughly when: rows are in order, and a `Notify` file has the time in its name. And each sealed message names the
+keys that open it by their ids, as OpenPGP does, so a copy of the database shows *which* keys could read the tips, the spare's included.
 
 ### 27.3 Decided
 
@@ -2168,6 +2169,10 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
   A `Seal` node names a list, such as `tips`, and the list is the file `seal/tips.pub.asc` in the folder given as `--data`.
   - The file holds 1 to 8 public keys, and a tip is sealed to all of them. **Two is the advice:** the one in use, and a spare kept somewhere
     else. With one key, losing it loses every tip.
+  - **Nothing in the file is left out quietly.** Both libraries skip a key they don't know, such as GnuPG's Ed448 ones, without a word, and a spare
+      that isn't there is worse than none. So the armour is read strictly, keys and subkeys are counted from the raw packets, and a file with one that can't be used, or with
+    anything but whole public key blocks and blank lines, is refused, and so is a key with a part meant for encrypting that rPGP can't use: it would be passed over for an older
+    part, where GnuPG would use it. (Found in the review of WC-35a.)
   - **A file with a secret key in it stops the start,** with a sentence saying to remove it and make a new key, because that one has been on the
     server.
   - A key whose primary key is expired or revoked can't be used at all, however good its subkeys look. Otherwise the newest encryption subkey
@@ -2182,7 +2187,10 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
   status says when each key ends.
 - **`Seal { to, fields }` is a node.** It takes the fields wired to it and gives one output, `sealed`. All the fields go into one message, so which
   optional ones were filled in isn't visible. Inside, each field is its name and a colon on a line, then its value with every line indented four
-  spaces. A visitor can't forge a field, since all they write is indented.
+  spaces. A visitor can't forge a field, since all they write is indented. The text is read in a terminal, so that holds for the screen too, when it is
+  80 columns or wider: a long line is wrapped before the terminal would wrap it to its edge (it goes on after two spaces, a backslash and a
+  space), and characters that move, reorder or hide text are replaced, those that show as nothing and could carry something hidden
+  among them. The joiners and marks some scripts need are kept.
 - **Length is hidden in steps.** The text is padded with spaces to the next of 1, 2, 4, 8, 16, 32 or 64 KiB before it is sealed. In the trial, tips of 1,
   300 and 1,000 characters gave messages of the same size. What is over 64 KiB is refused, naming no field's content.
 - **`Sealed` is a field kind,** and it is what makes this hold. Only a `Seal` node makes one.
@@ -2194,8 +2202,22 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
 - **What is sealed goes nowhere else.** In the flow that seals it, a value wired to a `Seal` may also go through `Validate` and be compared in an
   `If`, and that is all. Wired to a `Store`, a `Send`, a `Notify`, a `Respond` or a component as well, the site can't be exported or served, and
   `check` names the node. It is the mistake that would undo all of this without anyone seeing.
+- **Sealing too late is caught.** A `Seal` whose value came in a message, or of nothing but rows read from a collection, seals what is already on
+  disk; so does one whose value this flow stored and read back; and one whose value came in a request's address (`GET`, `DELETE`) seals what browsers and servers on the way have kept. It is the
+  mistake of §27.1, and `check` says to seal it in the flow that takes the form.
 - **Loosening is the designer's.** An agent may add a `Seal` or make a field `Sealed`. Only the designer, at the window, may change a field from
-  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1).
+  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1). More than that: **on a site
+  that seals anything, what a visitor relies on is the designer's and stays as it is:**
+  - every form: its controls, its words, where it sends and which versions show it, and no other form is added;
+  - code: no HTML island and no page code is added or changed, since either can hold a form or send one elsewhere;
+  - every flow that seals, or takes a message that holds something sealed, whole;
+  - every collection those flows store into or read, since one more required field would make every tip fail while the visitor is thanked;
+  - every field that takes only what is sealed.
+
+  How a form looks, the words around it, pages, colours and every other flow are still an agent's to change. It is judged over everything an agent asks
+  for at once, undo included. The rule says what is kept and not what is harmful. The first version counted and the second compared what might do harm,
+  and the review of WC-35a went round each several ways. What an agent can still do is change a *link* or the words outside a form, and no rule can
+  judge where those lead a visitor. The history shows every change it makes.
 - **WebCraft never opens a tip.** There is no code to decrypt, in the editor, the command line or `serve`, and nothing asks for a passphrase. The
   journalist uses GnuPG, or any OpenPGP program, on a machine of their choosing.
 - **Less is left on disk in general.** Every database is opened with `secure_delete` on, and its log is checkpointed and cut to nothing at stop and
@@ -2211,11 +2233,17 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
 - The server's memory can be written to a swap file or a crash dump. The guide says to encrypt swap and turn dumps off.
 - Anyone who records sealed tips today could open them with a large enough quantum computer. There is no form of OpenPGP for that which
   GnuPG and RFC 9580 tools both read. Nothing here stands in the way of one: it is the key that decides.
+- An `If` may look at a value that is sealed, and where it goes next can tell one thing about it: a row stored only when a choice was "yes" says
+  who chose it. Whoever designs such a flow decides that. The checks don't see it.
+- The checks look inside one flow. A value kept by one form's flow and sealed later by another is sealed too late, and they can't know that the two are the
+  same value.
+- A revocation that another key was named to make (RFC 9580's "revocation key") isn't followed, since craft-openpgp doesn't. Put a file without that key
+  in place instead.
 - No pictures or files: a form can't send them yet. When one can, they are sealed before they are written, by this rule.
 
 ### 27.5 Slices, in order
 
-- **WC-35a, sealing:** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
+- **WC-35a, sealing (done):** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
   every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
 - **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page;
   `webcraft-cli sealed <site> --data <folder> --out <folder>` copies them all out, for carrying to a machine that is offline.

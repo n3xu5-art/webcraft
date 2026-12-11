@@ -337,7 +337,7 @@ async fn refused_events_run_nothing_and_are_counted() {
     assert_eq!(garbage.status, 401);
 
     // Too big, and the wrong content type, before anything else.
-    let big = vec![b'x'; 64 * 1024 + 1];
+    let big = vec![b'x'; webcraft_serve::MAX_EVENT + 1];
     assert_eq!(post_event(s.orders.addr, Some(T0), Some(&sign(&KEY_BYTES, T0, &big)), ct, &big).await.status, 413);
     assert_eq!(post_event(s.orders.addr, Some(T0), Some(&sign(&KEY_BYTES, T0, &good)), "application/json", &good).await.status, 415);
 

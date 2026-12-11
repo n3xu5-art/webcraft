@@ -140,7 +140,7 @@ def ledger():
     text = lambda m: {"type": "text", "max": m}
     long = lambda m: {"type": "longText", "max": m}
     collections = [
-        {"name": "tips", "fields": [field("message", long(10000)), field("contact", text(1000), False)]},
+        {"name": "tips", "fields": [field("tip", {"type": "sealed"})]},
         {"name": "orders", "fields": [
             field("item", {"type": "choice", "options": ["zine-1", "stickers"]}),
             field("ship_to", long(10000)),
@@ -151,16 +151,17 @@ def ledger():
         {"name": "checkins", "fields": [field("note", text(1000), False)]},
     ]
     flows = [
-        {"id": "tip_form", "trigger": {"type": "form"}, "start": "send", "nodes": [
-            {"id": "send", "kind": {"type": "send", "message": "tip_received"},
-             "inputs": {"message": wire("trigger", "message"), "contact": wire("trigger", "contact")}, "next": {"next": "thanks"}},
+        {"id": "tip_form", "trigger": {"type": "form"}, "start": "seal", "nodes": [
+            # Sealed here, before anything is written: the message waits in this service's own database.
+            {"id": "seal", "kind": {"type": "seal", "to": "tips", "fields": [field("message", long(10000)), field("contact", text(1000), False)]},
+             "inputs": {"message": wire("trigger", "message"), "contact": wire("trigger", "contact")}, "next": {"next": "send"}},
+            {"id": "send", "kind": {"type": "send", "message": "tip_received"}, "inputs": {"tip": wire("seal", "sealed")}, "next": {"next": "thanks"}},
             {"id": "thanks", "kind": {"type": "respond", "response": {"type": "page", "page": "thanks"}}},
         ]},
         {"id": "take_tip", "trigger": {"type": "message", "name": "tip_received",
-                                       "fields": [field("message", long(10000)), field("contact", text(1000), False)]},
+                                       "fields": [field("tip", {"type": "sealed"})]},
          "start": "store", "nodes": [
-            {"id": "store", "kind": {"type": "store", "collection": "tips"},
-             "inputs": {"message": wire("trigger", "message"), "contact": wire("trigger", "contact")}, "next": {"next": "tell"}},
+            {"id": "store", "kind": {"type": "store", "collection": "tips"}, "inputs": {"tip": wire("trigger", "tip")}, "next": {"next": "tell"}},
             {"id": "tell", "kind": {"type": "notify", "subject": "A new tip"}, "inputs": {"message": "A new tip arrived. Read it in the workspace."}},
         ]},
         {"id": "order_form", "trigger": {"type": "form"}, "start": "send", "nodes": [

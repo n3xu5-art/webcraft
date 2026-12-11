@@ -102,6 +102,9 @@ pub enum Problem {
     /// granted. One per component node. Like a code island, it is reported, never refused, and the rating counts it as `X`. `grants` is what
     /// the designer gave it; the sentence lists them in words.
     Component { flow: String, node: String, grants: webcraft_model::Grants },
+    /// A flow seals a value that is readable anyway (WC-35a, `docs/design.md` §27): it goes to another node unsealed, or it was written down
+    /// before it was sealed. Export refuses the site; while editing it is only reported, so a flow can be built in any order.
+    Unsealed(webcraft_model::SealFault),
     /// A problem one mirror has and the main version doesn't (WC-34, `docs/design.md` §26). Its path is in the site, as every problem's is.
     Mirror { mirror: String, problem: Box<Problem> },
     /// A mirror that can't be exported or served, when that isn't said by a problem of its own (a rule of its profile) and the main
@@ -140,6 +143,7 @@ macro_rules! place_of {
             Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => {
                 (page.as_str(), if path.is_empty() { None } else { Some(path) })
             }
+            Problem::Unsealed(_) => ("", None),
             Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } | Problem::MirrorRefused { .. } => ("", None),
             Problem::Mirror { .. } => ("", None),
         }
@@ -182,6 +186,7 @@ impl Problem {
             | Problem::DataPage { .. }
             | Problem::Component { .. }
             | Problem::MirrorRefused { .. }
+            | Problem::Unsealed(_)
             | Problem::FileUnusable { .. } => None,
         }
     }
@@ -291,6 +296,7 @@ impl std::fmt::Display for Problem {
                 write!(f, "page {page:?} has {what}, which the onion profile doesn't allow ({})", rule.word())
             }
             Problem::Mirror { mirror, problem } => write!(f, "on the mirror {mirror:?}, {problem}"),
+            Problem::Unsealed(fault) => write!(f, "{fault}; the site can't be published until then"),
             Problem::MirrorRefused { mirror, why } => write!(f, "the mirror {mirror:?} can't be published: {why}"),
             Problem::Component { flow, node, grants } => write!(
                 f,
@@ -382,6 +388,8 @@ fn check_plain(site: &Site) -> Vec<Problem> {
         node: u.node,
         message: u.message,
     }));
+    // What a flow seals and gives away anyway (WC-35a).
+    out.extend(webcraft_model::seal_faults(site).into_iter().map(Problem::Unsealed));
     // A component node: code WebCraft can't see inside, one problem for each, with what it was granted (WC-27a).
     for flow in &site.backend.flows {
         for node in &flow.nodes {

@@ -5978,7 +5978,25 @@ one task per service that has any, looking every 5 s.
 - **Tests:** `mirrors.rs` in `crates/model`, `crates/export`, `crates/edit` and `apps/webcraft-cli`, and two servers on one data folder in
   `crates/serve/tests/onion.rs`.
 
-### WC-35a: sealing what a visitor sends · C (the strongest model writes or reviews every line) · brief (C, 2026-12-11)
+### WC-35a: sealing what a visitor sends · C (the strongest model wrote every line) · **done** (2026-12-11, brief the same day)
+
+**As built, where it differs from the brief or adds to it:**
+- `crates/serve/src/seal.rs` is the cryptography and knows nothing of sites; `crates/serve/src/sealing.rs` keeps the operator's lists; `crates/model/src/seal.rs`
+  judges where a sealed value may go (`seal_faults`).
+- Both libraries leave out a key or subkey they don't know without saying so, so they are counted from the raw packets, and a file where one went
+  missing is refused.
+- Whenever the file is read, every subkey is encrypted to once, which is the only way to learn that rPGP doesn't know its curve.
+- A `Seal` that comes too late, in a flow a message starts, is a problem of its own.
+- An agent's undo can't take back sealing either.
+- **Reviewed before the merge** by a second reader who was given the design and none of the author's reasoning, and asked to break it (Nova's call). It
+  found no break in the encryption and no way for plain text to be kept when sealing fails. It found ten other faults, two of them serious: the
+  spare key left out in silence, and an agent's guard that counted. Looking again at what mended them it found the guard still had ways round it, so
+  the guard now says what is kept instead of what is harmful. Each fault has a test.
+- **An agent can't touch a form on a site that seals,** its words and a control's name included. That is the price of the rule, and the sentence that
+  refuses says the designer can.
+- `secure_delete` and the cut log also clear the sender's copy of an unsealed message, which used to stay in the file. A test holds that.
+
+The brief, as it was written:
 
 `docs/design.md` §27, all of it; gap 17 of `docs/dogfood/quiet-ledger.md`. **Read first:** `crates/serve/src/canary.rs` (a key file of the operator's, looked at again when
 it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs` (`FieldKind`, `NodeKind`, `form_fields`, `unknown_kind`); craft-openpgp's

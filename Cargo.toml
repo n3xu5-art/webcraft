@@ -120,8 +120,8 @@ craft-openpgp = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7
 argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "password-hash"] }
 subtle = "2.6.1"
 unicode-normalization = "0.1.26"
-# Tests only (`webcraft-serve`'s dev-dependencies): the keys and signatures the tests make are made with rPGP itself, at the version
-# craft-openpgp pins (it re-exports nothing to sign with), so no crate is added to the tree.
+# rPGP at the version craft-openpgp pins, so no crate is added to the tree: `webcraft-serve` encrypts with it (WC-35a, `seal.rs`), which
+# craft-openpgp doesn't do yet, and its tests make keys and signatures with it.
 pgp = { version = "=0.21.0", default-features = false }
 rand08 = { package = "rand", version = "0.8", default-features = false, features = ["std", "std_rng"] }
 

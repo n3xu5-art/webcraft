@@ -10,7 +10,7 @@
 //! - **The outbox, `_webcraft_outbox_events`:** `id` (128 random bits, base64url), `message` (the name), `data` (the wired fields as JSON),
 //!   `created`, `attempts`, `next_try` and `dead_reason` (null while the row is waiting). At most [`MAX_WAITING`] rows wait; past that a
 //!   `Send` fails its flow, and never drops a message.
-//! - **The inbox, `_webcraft_inbox`:** the ids that have run, with when. Rows older than [`INBOX_KEPT`] are dropped: a row is dead
+//! - **The inbox, `_webcraft_inbox`:** the ids that have run, with the day. Rows older than [`INBOX_KEPT`] are dropped: a row is dead
 //!   after [`GIVE_UP`], so none can come back after that.
 //! - **A fault** (a node fault, a busy database, a flow that took too long) is tried again after `1 s × 2^attempts`, at most
 //!   [`BACKOFF_CAP`] seconds; once the row is [`GIVE_UP`] old it is dead, with the last fault in a few words. **Data that doesn't fit the
@@ -40,8 +40,8 @@ use crate::value::{Refusal, from_json};
 
 /// The most rows waiting in one service's outbox.
 pub const MAX_WAITING: i64 = 10_000;
-/// The most bytes of one message's `data`: the same as a request's body.
-pub const MAX_DATA: usize = crate::MAX_BODY;
+/// The most bytes of one message's `data`: twice a request's body, since what a request carries is larger once it is sealed (WC-35a).
+pub const MAX_DATA: usize = 2 * crate::MAX_BODY;
 /// How long a row is tried, in seconds, before it is dead: 7 days.
 pub const GIVE_UP: i64 = 7 * 24 * 60 * 60;
 /// The longest wait between two tries of one row, in seconds.
@@ -60,6 +60,7 @@ const REASON_CHARS: usize = 200;
 pub(crate) const FLOW_TIME: Duration = Duration::from_secs(15);
 /// How often the inbox is trimmed, in seconds.
 const TRIM_EVERY: i64 = 60 * 60;
+const DAY: i64 = 24 * 60 * 60;
 
 const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS _webcraft_outbox_events (
     id TEXT PRIMARY KEY NOT NULL,
@@ -143,9 +144,11 @@ pub async fn push(tx: &mut Tx, message: &str, data: &str, now: i64) -> Result<()
 
 /// Writes `id` into the inbox in the receiving flow's transaction. False when it was there already: the message ran before.
 async fn inbox_take(tx: &mut Tx, id: &str, now: i64) -> Result<bool, DbFault> {
+    // The day is enough to trim by, and the second a tip came in is nobody's to find later (`docs/design.md` §27.3).
+    let day = now.div_euclid(DAY).saturating_mul(DAY);
     let done = sqlx::query("INSERT INTO _webcraft_inbox (id, received) VALUES (?1, ?2) ON CONFLICT (id) DO NOTHING")
         .bind(id)
-        .bind(now)
+        .bind(day)
         .execute(&mut **tx)
         .await
         .map_err(|e| fault(&e))?;
@@ -318,7 +321,7 @@ pub(crate) async fn run_message(
     let counters = st.site.backend.flows.iter().position(|f| f.id == flow.id).and_then(|index| st.status.flow(index));
     counters.inspect(|c| c.ran());
     let failed = || counters.inspect(|c| c.failed());
-    let run = Run::new(&st.site, flow, Some(db), request).begun(tx);
+    let run = Run::new(&st.site, flow, Some(db), request).begun(tx).sealing(&st.sealing);
     let run = match st.wakes.get(receiver) {
         Some(wake) => run.here(Here { service: receiver, clock: &st.clock, wake }),
         None => run,

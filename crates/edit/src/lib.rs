@@ -15,11 +15,13 @@ pub mod guide;
 pub mod notes;
 mod path;
 mod roles;
+mod sealing;
 
 pub use apply::{next_drawn_rect, valid_language, valid_slug};
 pub use command::{After, Command};
 pub use document::{Document, HISTORY_LIMIT};
 pub use error::EditError;
+pub use sealing::agent_keeps_sealing;
 
 /// Child indices from the page body down to an element (`[1, 0, 2]`). `[]` is the page body
 /// itself. It is valid only as a parent (for [`Command::Add`] and [`Command::Move`]).

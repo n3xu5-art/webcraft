@@ -199,7 +199,7 @@ impl From<DbFault> for Fault {
 
 /// A value as it is shown: a number as the export writes its numbers, a yes-no as the word, a list as its items between commas.
 fn shown(kind: &FieldKind, value: &Value) -> Shown {
-    let long = matches!(kind, FieldKind::LongText { .. });
+    let long = matches!(kind, FieldKind::LongText { .. } | FieldKind::Sealed);
     let text = match value {
         Value::Text(t) => t.clone(),
         Value::Number(n) => fill::show_number(*n),

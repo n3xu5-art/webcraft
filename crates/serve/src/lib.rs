@@ -24,6 +24,9 @@
 //! A flow with a schedule (WC-32, `schedules`) runs every hour, day or week in UTC: once for each time, in a transaction that also sets when
 //! it is next due, and once after a stop that missed it.
 //!
+//! A `Seal` node (WC-35a, `seal` and `sealing`) encrypts what a visitor sends to the operator's OpenPGP keys, before the flow writes anything.
+//! With no usable key the flow is refused. Nothing here decrypts.
+//!
 //! The operator's signed canary and mirrors list (WC-25c, `canary`) is served from the data folder as written and checked against the
 //! operator's public key by craft-libs' OpenPGP crate; WebCraft never holds a secret key.
 //!
@@ -46,6 +49,8 @@ mod proxy;
 mod rate;
 mod render;
 mod schedules;
+mod seal;
+mod sealing;
 mod status;
 mod store;
 mod value;
@@ -244,7 +249,8 @@ pub struct Running {
     state: Arc<AppState>,
     /// Drops the onion buckets that have filled up again (only under `--onion`).
     sweeper: Option<tokio::task::JoinHandle<()>>,
-    /// Looks at the signed canary's files once a minute, so a stale canary is logged though no one asks for it.
+    /// Looks at the operator's files once a minute (the signed canary, the keys to seal to), so a stale canary or a key that ends is logged
+    /// though no one asks for it.
     canary_watch: tokio::task::JoinHandle<()>,
     /// Hand messages between services (WC-26b), and run the scheduled flows (WC-32).
     dispatchers: Vec<tokio::task::JoinHandle<()>>,
@@ -431,6 +437,19 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         dbs.insert(id.clone(), db);
     }
     let db = dbs.remove(&front);
+    // The keys this process's flows seal to (WC-35a): read now, and every one must work, or the site isn't served.
+    let sealed_to: std::collections::BTreeSet<String> = site
+        .backend
+        .flows
+        .iter()
+        .filter(|f| local_ids.iter().any(|id| id == site.backend.service_of_flow(&f.id).unwrap_or(webcraft_model::SITE_SERVICE)))
+        .flat_map(|f| &f.nodes)
+        .filter_map(|n| match &n.kind {
+            webcraft_model::NodeKind::Seal { to, .. } => Some(to.clone()),
+            _ => None,
+        })
+        .collect();
+    let sealing = Arc::new(sealing::Sealing::start(options.data.clone(), sealed_to, options.clock.clone(), log.clone())?);
     let outbox = Outbox::open(options.data.join("outbox"))?;
     let listener =
         tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
@@ -454,7 +473,17 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     }
     // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.
     let canary = Arc::new(canary::Canary::new(options.data.clone(), site.canary_days, options.clock.clone(), log.clone()));
-    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone(), canary.clone(), options.service.clone())?;
+    let mut app = AppState::new(
+        site,
+        files,
+        db,
+        rate::Limiter::new(options.rate),
+        outbox,
+        log.clone(),
+        canary.clone(),
+        sealing.clone(),
+        options.service.clone(),
+    )?;
     app.cluster = cluster;
     app.auth = auth;
     app.others = dbs;
@@ -501,11 +530,25 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     });
     let canary_watch = {
         let weak = Arc::downgrade(&canary);
+        let (sealing, state) = (Arc::downgrade(&sealing), Arc::downgrade(&state));
+        let mut minutes = 0u32;
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(canary::RECHECK_SECONDS.unsigned_abs())).await;
                 let Some(canary) = weak.upgrade() else { return };
                 canary.refreshed().await;
+                if let Some(sealing) = sealing.upgrade() {
+                    sealing.refreshed().await;
+                }
+                // Once an hour the databases' logs are cut, so what was deleted isn't kept in them.
+                minutes = (minutes + 1) % 60;
+                if minutes == 0
+                    && let Some(st) = state.upgrade()
+                {
+                    for (_, db) in st.all_dbs() {
+                        db.cut_log().await;
+                    }
+                }
             }
         })
     };

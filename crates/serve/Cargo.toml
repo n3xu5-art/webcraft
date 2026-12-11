@@ -34,6 +34,10 @@ base64 = { workspace = true }
 hmac = { workspace = true }
 # The operator's signed canary and mirrors list (WC-25c): signatures are checked by craft-libs' OpenPGP crate and nothing else.
 craft-openpgp = { workspace = true }
+# Sealing what a visitor sends (WC-35a, `docs/design.md` §27): craft-openpgp reads the keys, and rPGP, at the version it pins, encrypts,
+# which craft-openpgp doesn't do. Both, and the `rand` 0.8 rPGP takes, were already in the lockfile.
+pgp = { workspace = true }
+rand08 = { workspace = true }
 # Local accounts (WC-25d, `docs/design.md` §21.3): passwords hashed with Argon2id, compared hashes in constant time, and passwords
 # normalised to NFC. All three were already in the lockfile (craft-openpgp's rPGP uses argon2; subtle and unicode-normalization come with it).
 argon2 = { workspace = true }
@@ -41,14 +45,12 @@ subtle = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 sqlx = { workspace = true }
 # The stand-in OpenID provider in `tests/auth.rs` signs real RS256 and ES256 tokens with these two. Both are already in the lockfile
 # (openidconnect verifies with them); here only their signing side is switched on, in tests.
 rsa = { workspace = true }
 p256 = { workspace = true }
-# The canary tests make a key and sign with rPGP (see the workspace `Cargo.toml`).
-pgp = { workspace = true }
-rand08 = { workspace = true }
 
 [lints]
 workspace = true

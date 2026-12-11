@@ -153,7 +153,7 @@ struct RenameDialog {
 // Kinds, in words, colours and shapes (`docs/design.md` §19.5)
 
 /// The field kinds a person can choose, in the order of [`kind_index`].
-pub(crate) fn kind_labels() -> [&'static str; 12] {
+pub(crate) fn kind_labels() -> [&'static str; 13] {
     [
         tr("Text"),
         tr("Long text"),
@@ -167,6 +167,7 @@ pub(crate) fn kind_labels() -> [&'static str; 12] {
         tr("Reference"),
         tr("List"),
         tr("Person"),
+        tr("Sealed"),
     ]
 }
 
@@ -184,6 +185,7 @@ pub(crate) fn kind_index(kind: &FieldKind) -> usize {
         FieldKind::Ref { .. } => 9,
         FieldKind::List { .. } => 10,
         FieldKind::Person => 11,
+        FieldKind::Sealed => 12,
     }
 }
 
@@ -213,6 +215,8 @@ pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
         FieldKind::Date | FieldKind::DateTime => Glyph { shape: GlyphShape::Hexagon, colour: pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]) },
         FieldKind::Ref { .. } => Glyph { shape: GlyphShape::Rounded, colour: pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]) },
         FieldKind::List { .. } => Glyph { shape: GlyphShape::Double, colour: pick([0x4A, 0x4A, 0x4A], [0xC8, 0xC8, 0xC8]) },
+        // A list's ringed dot in its own colour, until the editor's part of sealing (WC-35d).
+        FieldKind::Sealed => Glyph { shape: GlyphShape::Double, colour: pick([0x7A, 0x4A, 0x00], [0xE0, 0xB0, 0x50]) },
         FieldKind::Person => Glyph { shape: GlyphShape::Pentagon, colour: pick([0x00, 0x6A, 0x7A], [0x6F, 0xD3, 0xE0]) },
     }
 }
@@ -224,9 +228,12 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
         Color32::from_rgb(r, g, b)
     };
     let colour = match kind {
-        NodeKind::Validate { .. } | NodeKind::Store { .. } | NodeKind::Get { .. } | NodeKind::List { .. } | NodeKind::Value { .. } => {
-            pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5])
-        }
+        NodeKind::Validate { .. }
+        | NodeKind::Store { .. }
+        | NodeKind::Get { .. }
+        | NodeKind::List { .. }
+        | NodeKind::Value { .. }
+        | NodeKind::Seal { .. } => pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5]),
         NodeKind::If { .. } | NodeKind::ForEach => pick([0x8A, 0x5A, 0x00], [0xE8, 0xC0, 0x60]),
         NodeKind::Respond { .. } => pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]),
         NodeKind::Notify { .. } => pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]),
@@ -237,9 +244,9 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
     Glyph { shape: GlyphShape::Triangle, colour }
 }
 
-/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten; a `Component` has no place in
-/// the editor until WC-27d, so no menu lists it.
-pub(crate) fn node_labels() -> [&'static str; 11] {
+/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten; a `Component` and a
+/// `Seal` have no place in the editor until WC-27d and WC-35d, so no menu lists them.
+pub(crate) fn node_labels() -> [&'static str; 12] {
     [
         tr("Validate"),
         tr("Store"),
@@ -252,6 +259,7 @@ pub(crate) fn node_labels() -> [&'static str; 11] {
         tr("Value"),
         tr("Send"),
         tr("Component"),
+        tr("Seal"),
     ]
 }
 
@@ -269,6 +277,7 @@ pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
         NodeKind::Value { .. } => 8,
         NodeKind::Send { .. } => 9,
         NodeKind::Component { .. } => 10,
+        NodeKind::Seal { .. } => 11,
     };
     node_labels()[at]
 }
@@ -1116,6 +1125,7 @@ mod tests {
             FieldKind::Ref { collection: String::new() },
             FieldKind::List { of: Box::new(FieldKind::Bool) },
             FieldKind::Person,
+            FieldKind::Sealed,
         ]
     }
 

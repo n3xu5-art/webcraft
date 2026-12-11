@@ -61,6 +61,7 @@ pub fn expect(kind: &FieldKind) -> String {
         FieldKind::DateTime => "a date and time written as RFC 3339".to_owned(),
         FieldKind::Choice { options } => format!("one of: {}", options.join(", ")),
         FieldKind::Ref { .. } => "the id of a row".to_owned(),
+        FieldKind::Sealed => "a sealed message".to_owned(),
         FieldKind::Person => format!("a person's id: {PERSON_ID_CHARS} letters, digits, - and _"),
         FieldKind::List { of } => format!("a list of at most {MAX_LIST_LIMIT}, each {}", expect(of)),
     }
@@ -71,6 +72,7 @@ pub fn fits(kind: &FieldKind, value: &Value) -> bool {
     match (kind, value) {
         (FieldKind::Ref { .. }, Value::Text(t)) => !t.is_empty() && t.chars().count() <= MAX_ID_CHARS && !t.chars().any(char::is_control),
         (FieldKind::Person, Value::Text(t)) => person_id_ok(t),
+        (FieldKind::Sealed, Value::Text(t)) => webcraft_model::sealed_ok(t),
         (FieldKind::List { of }, Value::List(items)) => items.len() <= MAX_LIST_LIMIT as usize && items.iter().all(|i| fits(of, i)),
         (FieldKind::Number { .. }, Value::Number(n)) => literal_ok(kind, &Literal::Number(*n)).is_ok(),
         (FieldKind::Bool, Value::Bool(_)) => true,
@@ -116,6 +118,8 @@ fn parse_text(kind: &FieldKind, raw: &str) -> Option<Value> {
         FieldKind::Bool => Some(Value::Bool(!matches!(raw.trim(), "false" | "0" | "off" | "no"))),
         FieldKind::LongText { .. } => Some(Value::Text(long_text(raw))),
         FieldKind::Email | FieldKind::Url | FieldKind::Date | FieldKind::DateTime | FieldKind::Person => Some(Value::Text(raw.trim().to_owned())),
+        // A form or query can't carry one: the model refuses such a trigger, and only a seal node makes one.
+        FieldKind::Sealed => None,
         FieldKind::List { .. } => None,
         _ => Some(Value::Text(raw.to_owned())),
     }

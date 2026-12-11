@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use webcraft_model::{Profile, SITE_SERVICE, Site, Trigger};
 
-use crate::app::{AppState, MAX_BODY, error, respond};
+use crate::app::{AppState, error, respond};
 use crate::messages::{Outcome, plain, run_message, taker};
 use crate::rate::Peer;
 use crate::{Env, Log, ServeError};
@@ -46,7 +46,7 @@ pub const MIN_KEY: usize = 32;
 /// How far a timestamp may be from now, in seconds, either way.
 pub const SKEW: i64 = 300;
 /// The most bytes of an event's body.
-pub const MAX_EVENT: usize = MAX_BODY;
+pub const MAX_EVENT: usize = crate::messages::MAX_DATA + 4096;
 /// The header the timestamp (unix seconds, in decimal) is in.
 pub const TIMESTAMP_HEADER: &str = "X-WebCraft-Timestamp";
 /// The header the signature (`v1=` and the hex of the MAC) is in.

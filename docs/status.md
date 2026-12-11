@@ -57,13 +57,17 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `canary` (WC-25c): the operator's signed canary and mirrors list, described below. `operator_key` is the fingerprint of
   `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
   age_days, stale, reason }`.
+- `sealing` (WC-35a): for each list of keys the site seals to, by its name (`tips`), its `keys`, each `{ fingerprint, usable, ends, reason }`: whether
+  what is sent now is sealed to it, when that ends (null for never), and why not when it isn't. `file_fault` says what is wrong with the list's
+  file when the keys in use are those it held before, else null. `sealed` and `failed` count since the start; `failed` is how many were refused
+  because nothing could be sealed. **Watch `ends` and `failed`.** Empty for a site that seals nothing. Never a name or an address from a key.
 
 All counts are since the server started, except `schedules`, and `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `schedules` and `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
 
 ## What is never in it
 
-A field's value, a row, the text or data of a message, a path a visitor asked for, an address, a header. Flow ids and collection names come from
+A field's value, a row, the text or data of a message, a name or an address from a key, a path a visitor asked for, an address, a header. Flow ids and collection names come from
 the site file, not from visitors. The log lines about status say the same: the address you gave, and nothing a visitor sent.
 
 Every answer has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and no CORS headers, so a web page on another origin

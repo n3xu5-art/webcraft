@@ -502,3 +502,43 @@ fn the_tools_that_change_things_wait_while_the_person_has_a_dialog_open() {
     assert!(why.contains("dialog open"), "{why}");
     assert_eq!(text_of(&harness, &[0, 0]).as_deref(), Some("Placeholder"));
 }
+
+/// A site that seals what its one form sends, with a blank for the client in the form's label.
+fn sealing_site() -> Site {
+    let mut site = site();
+    let textarea = Element::new(Tag::Textarea { name: "msg".into(), required: true, id: None, placeholder: None, value: None }, "Tip");
+    let label = marked(
+        Element::new(Tag::Label { control: None }, "Label").with_text("Your tip"),
+        ReviewMark::Fill { id: "ask".into(), label: "What the form asks".into() },
+    )
+    .with_children(vec![textarea]);
+    let form = Element::new(Tag::Form { action: "/tip".into(), flow: Some("tip".into()) }, "Tip form")
+        .with_children(vec![label, Element::new(Tag::Submit, "Send").with_text("Send")]);
+    site.pages[0].body[0].children.push(form);
+    site.backend = serde_json::from_value(json!({"flows": [{"id": "tip", "trigger": {"type": "form"}, "start": "seal", "nodes": [
+        {"id": "seal", "kind": {"type": "seal", "to": "tips", "fields": [{"name": "msg", "kind": {"type": "longText", "max": 10000}, "required": true}]},
+         "inputs": {"msg": {"node": "trigger", "output": "msg"}}}]}]}))
+    .expect("a backend");
+    site
+}
+
+#[test]
+fn on_a_site_that_seals_an_agent_cant_accept_a_note_that_changes_a_form() {
+    let mut v = snapshot("2026-12-11T10:00:00Z", "Ana");
+    v["fills"] = json!({"ask": "Your full name and your tip"});
+    let (mut harness, log) = open(sealing_site(), true, &[("/n/s.json", v)]);
+    log.borrow_mut().answer("open_notes", Answer::Paths(vec![PathBuf::from("/n/s.json")]));
+    let before = harness.state().document().site().clone();
+    press(&mut harness, Key::F10);
+    for _ in 0..5 {
+        press(&mut harness, Key::ArrowDown);
+    }
+    press(&mut harness, Key::Enter);
+    harness.run_steps(4);
+    let listed = harness.state_mut().control("review_notes", &json!({})).expect("lists");
+    let id = listed["notes"][0]["note_id"].as_str().expect("the blank's note").to_owned();
+    assert_eq!(listed["notes"][0]["kind"], "blank");
+    let why = harness.state_mut().control("accept_note", &json!({"note_id": id})).unwrap_err();
+    assert!(why.contains("only the designer can do that"), "{why}");
+    assert_eq!(harness.state().document().site(), &before);
+}

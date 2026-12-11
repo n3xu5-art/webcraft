@@ -24,6 +24,8 @@ useful thing you can send. You'll hear back within a week, and we'll agree on wh
   - local accounts, recovery codes and sign-up codes;
   - roles and who may see a page.
 - **The onion profile:** Tor's PROXY line, limits per circuit, the headers, and keeping no address.
+- **Sealing:** anything that lets what a visitor sent be read without one of the operator's keys once a flow has sealed it, or that seals it to
+  a key that isn't the operator's.
 - **Messages between services:** signing, replay, and the outbox and inbox.
 - **What the export writes** (HTML, CSS, projects for frameworks, containers), when it lets a site file put script or another origin
   where the site's profile or ratings say there is none.
@@ -35,8 +37,9 @@ useful thing you can send. You'll hear back within a week, and we'll agree on wh
 - Problems in a site someone made with WebCraft that come from what they chose to put in it (a page they made public, a link they
   added), unless WebCraft's checks say it can't happen.
 - The alpha's known gaps, which are listed in [`docs/alpha.md`](docs/alpha.md) and
-  [`docs/dogfood/quiet-ledger.md`](docs/dogfood/quiet-ledger.md). Tips are stored in plain text until sealing lands ([`docs/design.md`](docs/design.md) §27),
-  for example: in the `tips` service's database, and as a leftover in the database of the service that took the form.
+  [`docs/dogfood/quiet-ledger.md`](docs/dogfood/quiet-ledger.md). What a form sends is stored as plain text unless
+  its flow seals it, for example, and a server that is controlled by someone else can read what arrives while it is
+  ([`docs/design.md`](docs/design.md) §27.2).
 - Denial of service by sheer volume, beyond what the limits in [`docs/guide/serving.md`](docs/guide/serving.md) promise.
 
 Thank you for looking.

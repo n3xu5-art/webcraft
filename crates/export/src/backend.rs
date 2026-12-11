@@ -111,6 +111,13 @@ pub fn kind_schema(kind: &FieldKind, required: bool) -> Value {
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "A person's opaque id, never their email or name.",
         }),
+        FieldKind::Sealed => json!({
+            "type": "string",
+            "contentMediaType": "application/pgp-encrypted",
+            "maxLength": webcraft_model::SEALED_MAX_CHARS,
+            "pattern": format!("^{}\\r?\\n", webcraft_model::SEALED_HEAD),
+            "description": "An armoured OpenPGP message, which only the site's operator can open.",
+        }),
     }
 }
 
@@ -324,6 +331,10 @@ fn column(f: &Field, here: Option<&BTreeSet<&str>>) -> String {
         }
         FieldKind::Ref { .. } => ("TEXT", Vec::new()),
         FieldKind::Person => ("TEXT", vec![format!("length({name}) = {PERSON_ID_CHARS}")]),
+        FieldKind::Sealed => {
+            let head = webcraft_model::SEALED_HEAD;
+            ("TEXT", vec![format!("substr({name}, 1, {}) = '{head}' AND length({name}) <= {}", head.len(), webcraft_model::SEALED_MAX_CHARS)])
+        }
         FieldKind::List { .. } => ("TEXT", vec![format!("json_valid({name}) AND json_type({name}) = 'array'")]),
     };
     let mut line = format!("  {name} {ty}");

@@ -3927,20 +3927,11 @@
           "name": "tips",
           "fields": [
             {
-              "name": "message",
+              "name": "tip",
               "kind": {
-                "type": "longText",
-                "max": 10000
+                "type": "sealed"
               },
               "required": true
-            },
-            {
-              "name": "contact",
-              "kind": {
-                "type": "text",
-                "max": 1000
-              },
-              "required": false
             }
           ]
         },
@@ -4031,13 +4022,31 @@
           "trigger": {
             "type": "form"
           },
-          "start": "send",
+          "start": "seal",
           "nodes": [
             {
-              "id": "send",
+              "id": "seal",
               "kind": {
-                "type": "send",
-                "message": "tip_received"
+                "type": "seal",
+                "to": "tips",
+                "fields": [
+                  {
+                    "name": "message",
+                    "kind": {
+                      "type": "longText",
+                      "max": 10000
+                    },
+                    "required": true
+                  },
+                  {
+                    "name": "contact",
+                    "kind": {
+                      "type": "text",
+                      "max": 1000
+                    },
+                    "required": false
+                  }
+                ]
               },
               "inputs": {
                 "message": {
@@ -4047,6 +4056,22 @@
                 "contact": {
                   "node": "trigger",
                   "output": "contact"
+                }
+              },
+              "next": {
+                "next": "send"
+              }
+            },
+            {
+              "id": "send",
+              "kind": {
+                "type": "send",
+                "message": "tip_received"
+              },
+              "inputs": {
+                "tip": {
+                  "node": "seal",
+                  "output": "sealed"
                 }
               },
               "next": {
@@ -4072,20 +4097,11 @@
             "name": "tip_received",
             "fields": [
               {
-                "name": "message",
+                "name": "tip",
                 "kind": {
-                  "type": "longText",
-                  "max": 10000
+                  "type": "sealed"
                 },
                 "required": true
-              },
-              {
-                "name": "contact",
-                "kind": {
-                  "type": "text",
-                  "max": 1000
-                },
-                "required": false
               }
             ]
           },
@@ -4098,13 +4114,9 @@
                 "collection": "tips"
               },
               "inputs": {
-                "message": {
+                "tip": {
                   "node": "trigger",
-                  "output": "message"
-                },
-                "contact": {
-                  "node": "trigger",
-                  "output": "contact"
+                  "output": "tip"
                 }
               },
               "next": {

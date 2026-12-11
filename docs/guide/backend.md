@@ -50,6 +50,7 @@ Press Insert (or `/`) in the block or node view to open the library, a list you 
 | Respond | Answer with a page, a redirect or JSON |
 | Notify | Tell the site's owner, with a subject |
 | Services | Send a message to a flow in another service |
+| Sealing | Encrypt what a form sends so only you can read it. Agents and `webcraft-cli apply` can add one; it isn't in the library yet. [Keys](serving.md#sealing-what-visitors-send) |
 
 Each node has inputs. Fill each from the request, from a node that ran before, or from a value you type. Only what fits is offered.
 An input that nothing fills says "empty" (required) or "not set".
@@ -94,5 +95,5 @@ by messages: a Send node in one, a flow with a message trigger in another. `serv
 ## Not yet
 
 - Components, your own nodes as sandboxed WebAssembly, can be listed but don't run yet ([`docs/alpha.md`](../alpha.md)).
-- No payment, encryption, or date-comparison nodes ([gaps 17, 22 and 23](../dogfood/quiet-ledger.md)).
+- No payment or date-comparison nodes ([gaps 22 and 23](../dogfood/quiet-ledger.md)).
 - A flow can't answer with a page that holds values from the flow ([gap 20](../dogfood/quiet-ledger.md)).

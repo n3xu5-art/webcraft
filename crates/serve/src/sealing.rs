@@ -1,0 +1,224 @@
+//! The operator's lists of keys, and sealing to them while the site runs (WC-35a, `docs/design.md` §27.3). The cryptography is `crate::seal`'s.
+//!
+//! A `Seal` node names a list; the list is the file `seal/<name>.pub.asc` in the data folder, which holds 1 to 8 public keys. **At the start
+//! every key of every list in use must work**, or the site isn't served: the operator is there to mend it. While it runs, the files are looked
+//! at again at most once a minute, when they changed:
+//!
+//! - a file that reads takes the place of what was in use, whatever its keys are worth, so a revocation counts at once;
+//! - a file that doesn't read, or is gone, leaves what was in use, and says so in the log and the status;
+//! - a key that has expired or is revoked is left out while another works. With none, sealing fails, and the flow with it.
+//!
+//! Nothing here logs or reports a name or an address from a key: fingerprints, times and counts only.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use serde_json::{Map, Value, json};
+
+use crate::canary::{Clock, RECHECK_SECONDS, Stamp, read_plain, stamp_now};
+use crate::seal::{Recipients, SealFault};
+use crate::{Log, ServeError};
+
+/// The folder of the lists, in the data folder.
+pub const DIR: &str = "seal";
+/// The most bytes of a list that are read: eight keys with room to spare.
+const MAX_LIST_FILE: u64 = 1024 * 1024;
+const DAY: i64 = 86_400;
+/// How long before a key ends the log begins to say so.
+const WARN_BEFORE: i64 = 30 * DAY;
+
+/// One list as it is in use.
+struct Held {
+    stamp: Option<Stamp>,
+    keys: Recipients,
+    /// What is wrong with the file now, when the keys in use are from before that.
+    fault: Option<String>,
+    /// When the file was last looked at, and the day a warning was last logged, by the clock.
+    looked: i64,
+    warned_day: Option<i64>,
+}
+
+struct List {
+    held: Mutex<Held>,
+    sealed: AtomicU64,
+    failed: AtomicU64,
+}
+
+/// Every list the flows of this process seal to.
+pub struct Sealing {
+    dir: PathBuf,
+    clock: Clock,
+    log: Log,
+    lists: BTreeMap<String, List>,
+}
+
+fn locked(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The file of a list, from the data folder. A list's name is a backend name (`a-z`, `0-9` and `_`), so it can't leave the folder.
+fn file_of(name: &str) -> String {
+    format!("{DIR}/{name}.pub.asc")
+}
+
+/// Reads a list's file, or says in a few words that follow its name why it can't be used.
+fn read(path: &std::path::Path) -> Result<(Stamp, Recipients), String> {
+    let (stamp, bytes) = match read_plain(path, MAX_LIST_FILE) {
+        Ok(Some(read)) => read,
+        Ok(None) => return Err("isn't there".to_owned()),
+        Err(why) => return Err(format!("can't be used: {why}")),
+    };
+    Recipients::parse(&bytes).map(|keys| (stamp, keys)).map_err(|why| why.to_string())
+}
+
+fn say_if_one(log: &Log, file: &str, keys: &Recipients) {
+    if keys.keys().len() == 1 {
+        log(&format!("{file} holds one key: if it is lost, everything sealed is lost. Add a spare kept somewhere else"));
+    }
+}
+
+impl Sealing {
+    /// Reads the lists `names` in the data folder `dir`. Every key must be one that can be encrypted to now, and is, once, to prove it.
+    pub fn start(dir: PathBuf, names: impl IntoIterator<Item = String>, clock: Clock, log: Log) -> Result<Self, ServeError> {
+        let now = clock();
+        let mut lists = BTreeMap::new();
+        for name in names {
+            let file = file_of(&name);
+            let no = |why: &str| ServeError::new(format!("this site seals what it is sent to the keys in {file} in the data folder, which {why}"));
+            let (stamp, keys) = read(&dir.join(&file)).map_err(|why| no(&why))?;
+            for key in keys.keys() {
+                let which = key.fingerprint();
+                key.standing(now).map_err(|why| no(&format!("holds the key {which}, and {why}")))?;
+                log(&format!("what is sealed for {name} can be opened with the key {which}"));
+            }
+            say_if_one(&log, &file, &keys);
+            let held = Held { stamp: Some(stamp), keys, fault: None, looked: now, warned_day: None };
+            lists.insert(name, List { held: Mutex::new(held), sealed: AtomicU64::new(0), failed: AtomicU64::new(0) });
+        }
+        let sealing = Self { dir, clock, log, lists };
+        sealing.warn(now);
+        Ok(sealing)
+    }
+
+    /// Looks again at the files that are due, and reads what changed. Does disk work and signature checks: call it off the async threads.
+    fn refresh(&self) {
+        let now = (self.clock)();
+        for (name, list) in &self.lists {
+            let mut held = locked(&list.held);
+            if now.saturating_sub(held.looked) < RECHECK_SECONDS && now >= held.looked {
+                continue;
+            }
+            held.looked = now;
+            let file = file_of(name);
+            let path = self.dir.join(&file);
+            let stamp = stamp_now(&path).ok().flatten();
+            if stamp.is_some() && stamp == held.stamp {
+                continue;
+            }
+            match read(&path) {
+                Ok((stamp, keys)) => {
+                    let names: Vec<&str> = keys.keys().iter().filter(|k| k.standing(now).is_ok()).map(|k| k.fingerprint()).collect();
+                    let with = if names.is_empty() { "no key".to_owned() } else { names.join(", ") };
+                    (self.log)(&format!("{file} changed: what is sealed for {name} can now be opened with {with}"));
+                    say_if_one(&self.log, &file, &keys);
+                    *held = Held { stamp: Some(stamp), keys, fault: None, looked: now, warned_day: None };
+                }
+                Err(why) => {
+                    if held.fault.as_ref() != Some(&why) {
+                        (self.log)(&format!("{file} {why}: the keys it held before stay in use"));
+                    }
+                    // Remembered by its stamp, so a file that stays wrong isn't read again and again.
+                    held.stamp = stamp;
+                    held.fault = Some(why);
+                }
+            }
+        }
+        self.warn(now);
+    }
+
+    /// Says once a day which keys have ended, and which end within a month.
+    fn warn(&self, now: i64) {
+        let day = now.div_euclid(DAY);
+        for (name, list) in &self.lists {
+            let mut held = locked(&list.held);
+            if held.warned_day == Some(day) {
+                continue;
+            }
+            let mut said = Vec::new();
+            for key in held.keys.keys() {
+                match key.standing(now) {
+                    Err(why) => said.push(format!("the key {} for {name} can't be used: {why}", key.fingerprint())),
+                    Ok(Some(end)) if end.saturating_sub(now) < WARN_BEFORE => {
+                        said.push(format!("the key {} for {name} ends in {} days", key.fingerprint(), end.saturating_sub(now).div_euclid(DAY)));
+                    }
+                    Ok(_) => {}
+                }
+            }
+            if held.keys.keys().iter().all(|k| k.standing(now).is_err()) {
+                said.push(format!("no key for {name} can be used: what is sent for it is refused, and nothing of it is kept"));
+            }
+            if !said.is_empty() {
+                held.warned_day = Some(day);
+                said.iter().for_each(|line| (self.log)(line));
+            }
+        }
+    }
+
+    /// [`Self::refresh`], on a thread that may block, when any file is due a look.
+    pub async fn refreshed(self: &Arc<Self>) {
+        let now = (self.clock)();
+        let due = self.lists.values().any(|l| {
+            let looked = locked(&l.held).looked;
+            now.saturating_sub(looked) >= RECHECK_SECONDS || now < looked
+        });
+        if due {
+            let me = self.clone();
+            let _ = tokio::task::spawn_blocking(move || me.refresh()).await;
+        }
+    }
+
+    /// Seals `text` to the keys of the list `name` that can be used now.
+    pub async fn seal(self: &Arc<Self>, name: &str, text: &str) -> Result<String, SealFault> {
+        self.refreshed().await;
+        let Some(list) = self.lists.get(name) else { return Err(SealFault::Failed) };
+        let keys = locked(&list.held).keys.clone();
+        // Off the async threads: eight keys and 64 KiB take some milliseconds, and other requests shouldn't wait for them.
+        let (text, now) = (text.to_owned(), (self.clock)());
+        let done = tokio::task::spawn_blocking(move || keys.seal(&text, now)).await.unwrap_or(Err(SealFault::Failed));
+        let count = if done.is_ok() { &list.sealed } else { &list.failed };
+        count.fetch_add(1, Ordering::Relaxed);
+        done
+    }
+
+    /// The `sealing` object of the status (`docs/status.md`).
+    pub async fn status(self: &Arc<Self>) -> Value {
+        self.refreshed().await;
+        let now = (self.clock)();
+        let one = |list: &List| {
+            let held = locked(&list.held);
+            let keys: Vec<Value> = held
+                .keys
+                .keys()
+                .iter()
+                .map(|key| {
+                    let standing = key.standing(now);
+                    json!({
+                        "fingerprint": key.fingerprint(),
+                        "usable": standing.is_ok(),
+                        "ends": standing.as_ref().ok().copied().flatten().and_then(crate::schedules::said),
+                        "reason": standing.err().map(|why| why.to_string()),
+                    })
+                })
+                .collect();
+            json!({
+                "keys": keys,
+                "file_fault": held.fault,
+                "sealed": list.sealed.load(Ordering::Relaxed),
+                "failed": list.failed.load(Ordering::Relaxed),
+            })
+        };
+        Value::Object(self.lists.iter().map(|(name, list)| (name.clone(), one(list))).collect::<Map<_, _>>())
+    }
+}

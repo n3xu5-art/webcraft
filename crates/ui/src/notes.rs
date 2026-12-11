@@ -538,7 +538,17 @@ impl App {
     pub(crate) fn tool_accept_note(&mut self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
         self.refuse_while_asking()?;
         let NoteArgs { note_id } = crate::control::arguments(params)?;
-        match self.accept_note(&note_id) {
+        // What an agent does with a reader's note is judged as all it does is: on a site that seals, not in a form (WC-35a).
+        let before = self.doc.clone();
+        let accepted = self.accept_note(&note_id).and_then(|done| match webcraft_edit::agent_keeps_sealing(before.site(), self.doc.site()) {
+            Ok(()) => Ok(done),
+            Err(why) => {
+                self.doc = before;
+                self.layers.forget_rows();
+                Err(format!("{} {}", why, tr("Nothing was changed.")))
+            }
+        });
+        match accepted {
             Ok(done) => {
                 let said = format!("{}: {}", tr("An agent"), done.said);
                 self.agent_status(said.clone());

@@ -166,7 +166,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         Problem::Component { .. } => (Caps::default(), None),
         // A rating is of the whole design, so what is wrong on one mirror counts (WC-34).
         Problem::Mirror { problem, .. } => caps_of(problem),
-        Problem::MirrorRefused { .. } => (Caps::default(), None),
+        Problem::MirrorRefused { .. } | Problem::Unsealed(_) => (Caps::default(), None),
     }
 }
 

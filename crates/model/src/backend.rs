@@ -72,11 +72,12 @@ pub const MAX_SERVICES: usize = 32;
 /// The service a site is when it lists none: everything is in it.
 pub const SITE_SERVICE: &str = "site";
 /// The node kinds this release knows, as the file writes them.
-pub const NODE_KINDS: [&str; 11] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component"];
+pub const NODE_KINDS: [&str; 12] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component", "seal"];
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
-pub const FIELD_KINDS: [&str; 12] = ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person"];
+pub const FIELD_KINDS: [&str; 13] =
+    ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person", "sealed"];
 /// The length of a person's opaque id: base64url of a SHA-256 (`docs/design.md` §20.1), without padding.
 pub const PERSON_ID_CHARS: u32 = 43;
 /// The longest a person's display name is, in characters, as a trigger field.
@@ -278,6 +279,9 @@ pub enum FieldKind {
     },
     /// A person, by their opaque id (`docs/design.md` §20.1): kept as text, and never an email or a name.
     Person,
+    /// A text encrypted to the operator's OpenPGP keys by a [`NodeKind::Seal`], which is the only thing that makes one (WC-35a,
+    /// `docs/design.md` §27). Nothing else fits a field of this kind, and no one can compare, filter or sort by it.
+    Sealed,
 }
 
 /// A way in: when a flow runs.
@@ -480,6 +484,10 @@ pub enum NodeKind {
         #[serde(default, skip_serializing_if = "Grants::is_empty")]
         grants: Grants,
     },
+    /// Encrypts the values wired to it, one input for each of `fields`, together as one OpenPGP message (WC-35a, `docs/design.md` §27). Its
+    /// output `sealed` is a [`FieldKind::Sealed`]. `to` names the operator's list of public keys, the file `seal/<to>.pub.asc` in the folder
+    /// `serve` keeps its data in: the site never says which keys those are. Where the values may go besides is [`crate::seal_faults`]'s.
+    Seal { to: String, fields: Vec<Field> },
 }
 
 impl NodeKind {
@@ -497,6 +505,7 @@ impl NodeKind {
             NodeKind::Value { .. } => "value",
             NodeKind::Send { .. } => "send",
             NodeKind::Component { .. } => "component",
+            NodeKind::Seal { .. } => "seal",
         }
     }
 
@@ -629,9 +638,13 @@ pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
             let long_into_line = matches!(from, K::LongText { .. }) && matches!(to, K::Text { .. });
             !long_into_line && text_bound(from).is_some_and(|b| b <= *max)
         }
-        (K::Email, K::Email) | (K::Url, K::Url) | (K::Person, K::Person) | (K::Bool, K::Bool) | (K::Date, K::Date) | (K::DateTime, K::DateTime) => {
-            true
-        }
+        (K::Email, K::Email)
+        | (K::Url, K::Url)
+        | (K::Person, K::Person)
+        | (K::Sealed, K::Sealed)
+        | (K::Bool, K::Bool)
+        | (K::Date, K::Date)
+        | (K::DateTime, K::DateTime) => true,
         (K::Number { min: a, max: b, whole: w }, K::Number { min: c, max: d, whole: v }) => (!*v || *w) && lower_ok(*a, *c) && upper_ok(*b, *d),
         (K::Choice { options: a }, K::Choice { options: b }) => a.iter().all(|o| b.contains(o)),
         (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
@@ -720,6 +733,7 @@ pub fn literal_ok(kind: &FieldKind, value: &Literal) -> Result<(), String> {
             }
         }
         (K::Ref { .. } | K::List { .. }, _) => Err("a row or a list can't be written as a literal".to_owned()),
+        (K::Sealed, _) => Err("a sealed value can't be written as a literal: only a seal node makes one".to_owned()),
         (K::Person, _) => Err("a person can't be written as a literal: their id comes from signing in".to_owned()),
         _ => Err(format!("the value isn't the kind of value {} takes", kind_word(kind))),
     }
@@ -740,6 +754,7 @@ pub fn kind_word(kind: &FieldKind) -> &'static str {
         FieldKind::Ref { .. } => "a reference",
         FieldKind::List { .. } => "a list",
         FieldKind::Person => "a person",
+        FieldKind::Sealed => "a sealed value",
     }
 }
 
@@ -779,6 +794,7 @@ enum Class {
     DateTime,
     Ref(String),
     List,
+    Sealed,
 }
 
 fn class_of(kind: &FieldKind) -> Class {
@@ -792,6 +808,7 @@ fn class_of(kind: &FieldKind) -> Class {
         FieldKind::DateTime => Class::DateTime,
         FieldKind::Ref { collection } => Class::Ref(collection.clone()),
         FieldKind::List { .. } => Class::List,
+        FieldKind::Sealed => Class::Sealed,
     }
 }
 
@@ -845,6 +862,9 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
         NodeKind::List { collection: c, filter, .. } => match filter {
             Some(name) => {
                 let field = collection(c)?.field(name).ok_or_else(|| format!("collection {c:?} has no field {name:?} to filter by"))?;
+                if field.kind == FieldKind::Sealed {
+                    return Err(format!("the field {name:?} of {c:?} is sealed, so nothing can be found by it"));
+                }
                 vec![Socket { name: "value".to_owned(), want: Want::Kind(field.kind.clone()), required: true }]
             }
             None => {
@@ -872,6 +892,7 @@ pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
             _ => Vec::new(),
         },
         NodeKind::Component { inputs, .. } => of_fields(inputs),
+        NodeKind::Seal { fields, .. } => of_fields(fields),
     })
 }
 
@@ -1066,6 +1087,7 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
             }
         }
         NodeKind::Component { outputs, .. } => from_fields(outputs),
+        NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => None,
     }
 }
@@ -1111,9 +1133,20 @@ fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), Str
             if in_list || matches!(**of, FieldKind::List { .. }) {
                 return Err("a list is of one thing, not of lists".to_owned());
             }
+            if **of == FieldKind::Sealed {
+                return Err("a sealed value isn't kept in a list".to_owned());
+            }
             kind_ok(of, backend, true)
         }
         _ => Ok(()),
+    }
+}
+
+/// No field of the list is [`FieldKind::Sealed`]; `what` begins the sentence when one is.
+pub(crate) fn none_sealed(fields: &[Field], what: &str) -> Result<(), String> {
+    match fields.iter().find(|f| f.kind == FieldKind::Sealed) {
+        Some(f) => Err(format!("{what} a sealed value ({:?}): only a seal node makes one", f.name)),
+        None => Ok(()),
     }
 }
 
@@ -1176,6 +1209,8 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
                     return fail(place, format!("another flow is already triggered by {} {path}", method.word()));
                 }
                 fields_ok(fields, backend).or_else(|why| fail(place.clone(), why))?;
+                // Nothing could say that what a request carries was sealed, or to whom.
+                none_sealed(fields, "a request can't carry").or_else(|why| fail(place.clone(), why))?;
             }
             Trigger::Message { name, fields } => {
                 name_ok("message name", name).or_else(|why| fail(place.clone(), why))?;
@@ -1483,7 +1518,10 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
     let backend = &site.backend;
     let has = |c: &str| backend.collection(c).map(|_| ()).ok_or_else(|| format!("there is no collection {c:?}"));
     match kind {
-        NodeKind::Validate { fields } => fields_ok(fields, backend),
+        NodeKind::Validate { fields } => {
+            fields_ok(fields, backend)?;
+            none_sealed(fields, "a validate can't check")
+        }
         NodeKind::Store { collection } | NodeKind::Get { collection } => has(collection),
         NodeKind::List { collection, filter, limit } => {
             has(collection)?;
@@ -1516,6 +1554,14 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
         }
         NodeKind::If { .. } | NodeKind::ForEach => Ok(()),
         NodeKind::Send { message } => name_ok("message name", message),
+        NodeKind::Seal { to, fields } => {
+            name_ok("list of keys", to)?;
+            if fields.is_empty() {
+                return Err("a seal node needs a field to seal".to_owned());
+            }
+            fields_ok(fields, backend)?;
+            none_sealed(fields, "a seal node doesn't seal again")
+        }
         // A component is judged by `component_ok`, which needs the flow it is in.
         NodeKind::Component { .. } => Ok(()),
         NodeKind::Value { source } => match source {
@@ -1573,6 +1619,9 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
             }
         };
         match (&socket.want, input, kind) {
+            // The owner is mailed the sealed message itself, whatever its length.
+            (_, _, Some(FieldKind::Sealed)) if matches!(node.kind, NodeKind::Notify { .. }) => {}
+            (Want::Any, _, Some(FieldKind::Sealed)) => return Err(format!("the input {name:?} is a sealed value, which can't be compared")),
             (Want::Kind(want), Input::Wire { node: from, output }, Some(got)) => {
                 if !assignable(&got, want) {
                     return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));
