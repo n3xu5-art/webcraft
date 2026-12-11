@@ -41,6 +41,7 @@ mod peers;
 mod people;
 mod proxy;
 mod rate;
+mod render;
 mod status;
 mod store;
 mod value;
@@ -302,13 +303,29 @@ impl Running {
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
     check_onion_flags(&site, &options)?;
-    // Pages that show data (WC-28a) are drawn by the next slice: until then serving one would show holes as nothing, to everyone it
-    // is for, so the start is refused and names the page.
-    if let Some(page) = site.pages.iter().find(|p| webcraft_model::page_has_data(p)) {
-        return Err(ServeError::new(format!(
-            "this site has pages that show data (the page {:?} is one); webcraft-cli serve fills them from WC-28b",
-            page.slug
-        )));
+    // A page that shows data is filled from the rows of its collections (WC-28b). Run apart, a service has only its own rows, so a page
+    // that shows another service's is refused until the page can be asked of the service that owns them (WC-28d).
+    if options.service.is_some() {
+        let front = store::front_service(&site.backend);
+        for page in site.pages.iter().filter(|p| webcraft_model::page_has_data(p)) {
+            let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
+            let mut todo: Vec<&webcraft_model::Element> = page.body.iter().collect();
+            while let Some(el) = todo.pop() {
+                if let webcraft_model::Tag::Repeat { collection, .. } = &el.tag {
+                    shown.push(collection);
+                }
+                todo.extend(el.children.iter());
+            }
+            for collection in shown {
+                let owner = site.backend.service_of_collection(collection).unwrap_or(webcraft_model::SITE_SERVICE);
+                if owner != front {
+                    return Err(ServeError::new(format!(
+                        "the page {:?} shows data from service {owner:?}; run them together until WC-28d (pages are served by {front:?})",
+                        page.slug
+                    )));
+                }
+            }
+        }
     }
     // A component is a WebAssembly file this release can't run, and a flow that skipped it would answer as if it had (WC-27a, §23.2).
     if site.backend.flows.iter().any(|f| f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Component { .. }))) {

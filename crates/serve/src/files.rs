@@ -64,9 +64,11 @@ impl Files {
     /// and the files its pages name, read from `folder` when there is one. What couldn't be read is returned as sentences.
     pub fn new(site: &Site, exported: Vec<OutFile>, backend: &[OutFile], folder: Option<&Path>) -> (Self, Vec<String>) {
         let hidden: Vec<&str> = backend.iter().map(|f| f.path.as_str()).collect();
+        // A page that shows data is drawn for each request (WC-28b), so its exported file, which has the holes empty, is never served.
+        let drawn: Vec<String> = site.pages.iter().filter(|p| webcraft_model::page_has_data(p)).map(|p| format!("{}.html", p.slug)).collect();
         let mut by_path = BTreeMap::new();
         for f in exported {
-            if hidden.contains(&f.path.as_str()) {
+            if hidden.contains(&f.path.as_str()) || drawn.contains(&f.path) {
                 continue;
             }
             by_path.insert(f.path.clone(), File { content_type: content_type(&f.path), bytes: Bytes::from(f.contents.into_bytes()) });
@@ -92,6 +94,11 @@ impl Files {
             return self.page(self.home.as_deref()?);
         }
         self.by_path.get(path.strip_prefix('/')?)
+    }
+
+    /// The slug of the page `/` shows.
+    pub fn home_slug(&self) -> Option<String> {
+        self.home.clone()
     }
 
     /// The file name of the page `/` shows: `index.html`, or the first page's.

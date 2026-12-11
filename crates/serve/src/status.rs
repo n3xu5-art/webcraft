@@ -55,6 +55,25 @@ impl FlowCounters {
     }
 }
 
+/// What one page that shows data has done since the server started (WC-28b).
+#[derive(Default)]
+pub struct PageCounters {
+    /// Times the page was drawn and sent.
+    renders: AtomicU64,
+    /// Times a request for it was turned away: not allowed in, or stopped by the run-time check of what it shows.
+    refused: AtomicU64,
+}
+
+impl PageCounters {
+    pub fn rendered(&self) {
+        self.renders.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn refused(&self) {
+        self.refused.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// The row counts last asked for, and when.
 struct Counted {
     at: Instant,
@@ -80,6 +99,8 @@ pub struct Status {
     problems: BTreeMap<String, u64>,
     /// By flow index, beside the flow ids.
     flows: Vec<(String, FlowCounters)>,
+    /// The pages that show data, by slug (from the site file).
+    pages_shown: BTreeMap<String, PageCounters>,
     counted: tokio::sync::Mutex<Option<Counted>>,
     /// How many times the rows were counted (for the test of the once-a-second rule).
     count_runs: AtomicU64,
@@ -104,7 +125,7 @@ fn kind_of(problem: &webcraft_export::Problem) -> String {
 }
 
 impl Status {
-    pub fn new(site: &Site) -> Self {
+    pub fn new<'a>(site: &Site, data_pages: impl Iterator<Item = &'a str>) -> Self {
         let mut problems = BTreeMap::new();
         for p in webcraft_export::check(site) {
             *problems.entry(kind_of(&p)).or_insert(0) += 1;
@@ -116,6 +137,7 @@ impl Status {
             pages: site.pages.len(),
             problems,
             flows,
+            pages_shown: data_pages.map(|slug| (slug.to_owned(), PageCounters::default())).collect(),
             counted: tokio::sync::Mutex::new(None),
             count_runs: AtomicU64::new(0),
         }
@@ -124,6 +146,11 @@ impl Status {
     /// The counters of the flow at `index` in the site's list.
     pub fn flow(&self, index: usize) -> Option<&FlowCounters> {
         self.flows.get(index).map(|(_, c)| c)
+    }
+
+    /// The counters of the page `slug`, when it shows data.
+    pub fn page(&self, slug: &str) -> Option<&PageCounters> {
+        self.pages_shown.get(slug)
     }
 
     /// How many times the rows have been counted since the start.
@@ -188,6 +215,11 @@ impl Status {
                 }),
             );
         }
+        let pages: Map<String, Value> = self
+            .pages_shown
+            .iter()
+            .map(|(slug, c)| (slug.clone(), json!({ "renders": c.renders.load(Ordering::Relaxed), "refused": c.refused.load(Ordering::Relaxed) })))
+            .collect();
         let services: Map<String, Value> = messages
             .iter()
             .map(|(id, m)| {
@@ -222,6 +254,7 @@ impl Status {
             "uptime_s": self.began.elapsed().as_secs(),
             "site": { "pages": self.pages, "problems": self.problems },
             "flows": flows,
+            "pages": pages,
             "storage": {
                 "db_bytes": Self::db_bytes(st),
                 "rows": rows,

@@ -89,7 +89,7 @@ pub use video::{
 };
 
 pub use data::{
-    HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, RepeatFilter, RepeatOrder, data_pages_ok, hole_of_src, page_has_data, site_has_data,
+    HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, RepeatFilter, RepeatOrder, at_least_as_strict, data_pages_ok, hole_of_src, page_has_data, site_has_data,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};

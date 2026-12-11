@@ -1,0 +1,438 @@
+//! Pages that show data (WC-28b, `docs/design.md` §24.1): what `serve` reads for a page and how the page is written.
+//!
+//! **Writing.** The page is the export's own HTML, from the tree [`webcraft_export::site_ir_fill`] builds at start, with holes, repeats
+//! and addresses as typed data on it. [`webcraft_export::fill`] is the one place a value becomes markup: every value is text-escaped, or
+//! attribute-escaped after the address rule, and no markup is ever read to find a hole. This module only decides *which* values.
+//!
+//! **Order of work for a request**, so a refused one costs nothing: the path is found in a table made at start (a path the site doesn't
+//! have is a 404 before anything is read); the page's access is judged by the same gate as any page (the caller, [`crate::app`]); the
+//! page's access is judged again against what it shows (defence in depth: the model's check was made at start, and this is the last
+//! thing before a stored row leaves the server); only then are rows read, on the read-only connection, in at most [`READ_TIME`]; and
+//! the page is written. An item's id is judged by its format before any query, and a row that isn't there is the site's own not-found
+//! answer, the same as a path it doesn't have, so a page never says whether an id exists.
+//!
+//! **Logs:** one line when something goes wrong, naming the page (its slug, from the site file) and what went wrong in a few words. No
+//! value, no id, no request path.
+
+use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::Response;
+use openidconnect::url::Url;
+use webcraft_export::fill::{self, Judge, PageFill, Row, Rows, Shown};
+use webcraft_export::ir::SiteIr;
+use webcraft_model::{Element, FieldKind, MAX_REPEAT_LIMIT, Page, RepeatFilter, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
+
+use crate::ServeError;
+use crate::app::{AppState, error, respond};
+use crate::files::Files;
+use crate::store::{DbFault, RowQuery};
+use crate::value::Value;
+
+/// How long a request has to read its rows.
+pub const READ_TIME: Duration = Duration::from_secs(2);
+
+/// One repeat of a page: where it is, and what it shows.
+struct Repeat {
+    path: Vec<usize>,
+    collection: String,
+    filter: Option<RepeatFilter>,
+    order: Option<RepeatOrder>,
+    limit: u32,
+    /// The query parameter that carries this repeat's cursor: `after` for the first repeat of a page, `after2` for the second, and so on.
+    param: String,
+}
+
+/// A page that shows data.
+struct Plan {
+    /// Its place in the site's pages, and so in the tree built for filling.
+    index: usize,
+    repeats: Vec<Repeat>,
+}
+
+/// What a path asks for.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Target {
+    pub slug: String,
+    /// The row's id, for an item page.
+    pub id: Option<String>,
+}
+
+/// The pages of a site that show data, made once at start.
+pub struct DataPages {
+    ir: Option<SiteIr>,
+    plans: HashMap<String, Plan>,
+}
+
+/// Every element of a page with its path, in document order, with an explicit stack.
+fn elements(page: &Page) -> Vec<(Vec<usize>, &Element)> {
+    let mut out = Vec::new();
+    let mut todo: Vec<(Vec<usize>, &Element)> = page.body.iter().enumerate().rev().map(|(i, e)| (vec![i], e)).collect();
+    while let Some((path, el)) = todo.pop() {
+        for (i, child) in el.children.iter().enumerate().rev() {
+            let mut p = path.clone();
+            p.push(i);
+            todo.push((p, child));
+        }
+        out.push((path, el));
+    }
+    out
+}
+
+/// The query parameter of the `n`th repeat (from 0) of a page.
+fn param_of(n: usize) -> String {
+    if n == 0 { "after".to_owned() } else { format!("after{}", n + 1) }
+}
+
+/// Whether `id` is shaped like the id of a row: what `serve` makes for one (32 lower-case hex digits). Judged before any query.
+pub fn id_ok(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+impl DataPages {
+    /// The pages of `site` that show data, and the tree to fill them from. Refuses a page with more repeats than a page may have.
+    pub fn new(site: &Site) -> Result<Self, ServeError> {
+        let mut plans = HashMap::new();
+        for (index, page) in site.pages.iter().enumerate().filter(|(_, p)| page_has_data(p)) {
+            let mut repeats = Vec::new();
+            for (path, el) in elements(page) {
+                if let Tag::Repeat { collection, filter, order, limit } = &el.tag {
+                    let param = param_of(repeats.len());
+                    repeats.push(Repeat {
+                        path,
+                        collection: collection.clone(),
+                        filter: filter.clone(),
+                        order: order.clone(),
+                        limit: (*limit).clamp(1, MAX_REPEAT_LIMIT),
+                        param,
+                    });
+                }
+            }
+            if repeats.len() > fill::MAX_REPEATS {
+                return Err(ServeError::new(format!(
+                    "the page {:?} has {} repeats: a page that shows data has at most {}",
+                    page.slug,
+                    repeats.len(),
+                    fill::MAX_REPEATS
+                )));
+            }
+            plans.insert(page.slug.clone(), Plan { index, repeats });
+        }
+        let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_fill(site).map_err(|e| ServeError::new(e.to_string()))?) };
+        Ok(Self { ir, plans })
+    }
+
+    /// Whether the site has any page that shows data.
+    pub fn any(&self) -> bool {
+        !self.plans.is_empty()
+    }
+
+    /// Whether the page `slug` shows data.
+    pub fn has(&self, slug: &str) -> bool {
+        self.plans.contains_key(slug)
+    }
+
+    /// The slugs of the pages that show data.
+    pub fn slugs(&self) -> impl Iterator<Item = &str> {
+        self.plans.keys().map(String::as_str)
+    }
+
+    /// What `path` (a request path with its `%` escapes undone) asks for, when it is a page that shows data: `/` and `/<slug>.html` for
+    /// a page, `/<slug>/<id>` for an item page. An item page has no address of its own without an id, and an id of the wrong shape is
+    /// no address at all, so both are `None`, which the caller answers as it answers any path the site doesn't have.
+    pub fn target(&self, site: &Site, home: Option<&str>, path: &str) -> Option<Target> {
+        let rest = path.strip_prefix('/')?;
+        let plain = |slug: &str| -> Option<Target> {
+            let plan = self.plans.get(slug)?;
+            site.pages.get(plan.index).filter(|p| p.item.is_none())?;
+            Some(Target { slug: slug.to_owned(), id: None })
+        };
+        if rest.is_empty() {
+            return plain(home?);
+        }
+        if let Some((slug, id)) = rest.split_once('/') {
+            let plan = self.plans.get(slug)?;
+            site.pages.get(plan.index).filter(|p| p.item.is_some())?;
+            return id_ok(id).then(|| Target { slug: slug.to_owned(), id: Some(id.to_owned()) });
+        }
+        plain(rest.strip_suffix(".html")?)
+    }
+}
+
+/// What the site's files can answer for the checks of an address.
+pub struct SiteJudge<'a> {
+    pub files: &'a Files,
+}
+
+impl Judge for SiteJudge<'_> {
+    fn url_ok(&self, value: &str) -> bool {
+        // `Url::parse` strips a tab or a newline and trims a space, which a browser does too; none of that is let through.
+        !value.chars().any(|c| c.is_control() || c.is_whitespace())
+            && Url::parse(value).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| !h.is_empty()))
+    }
+
+    fn file_ok(&self, path: &str) -> bool {
+        path != "/" && crate::app::unescape(path).is_some_and(|p| self.files.has(&p))
+    }
+}
+
+/// Why a page couldn't be drawn.
+enum Fault {
+    /// There is no such row.
+    NotFound,
+    /// The database was busy, or the time ran out.
+    Busy,
+    /// Anything else, in a few words for the log.
+    Other(&'static str),
+}
+
+impl From<DbFault> for Fault {
+    fn from(f: DbFault) -> Self {
+        match f {
+            DbFault::Busy => Fault::Busy,
+            _ => Fault::Other(f.word()),
+        }
+    }
+}
+
+/// A value as it is shown: a number as the export writes its numbers, a yes-no as the word, a list as its items between commas.
+fn shown(kind: &FieldKind, value: &Value) -> Shown {
+    let long = matches!(kind, FieldKind::LongText { .. });
+    let text = match value {
+        Value::Text(t) => t.clone(),
+        Value::Number(n) => fill::show_number(*n),
+        Value::Bool(b) => (if *b { "yes" } else { "no" }).to_owned(),
+        Value::List(items) => {
+            let of = match kind {
+                FieldKind::List { of } => of.as_ref(),
+                other => other,
+            };
+            items.iter().map(|i| shown(of, i).text).collect::<Vec<_>>().join(", ")
+        }
+    };
+    Shown { text, long }
+}
+
+/// A row's values as the page shows them, each by its field's kind; `id` is text.
+fn show_row(site: &Site, collection: &str, row: &BTreeMap<String, Value>) -> Row {
+    let Some(c) = site.backend.collection(collection) else { return Row::new() };
+    row.iter()
+        .filter_map(|(name, value)| match (name.as_str(), c.field(name)) {
+            ("id", _) => Some((name.clone(), shown(&FieldKind::Text { max: 64 }, value))),
+            (_, Some(f)) => Some((name.clone(), shown(&f.kind, value))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The cursor a request carries for the repeat that reads `param`: the first such pair of the query, if it is shaped like an id.
+fn cursor(query: Option<&str>, param: &str) -> Option<String> {
+    form_urlencoded::parse(query?.as_bytes()).take(crate::value::MAX_PAIRS).find(|(k, _)| k == param).map(|(_, v)| v.into_owned()).filter(|v| id_ok(v))
+}
+
+/// Everything a page reads, or why it can't: the item's row, and the rows of each repeat.
+async fn gather(
+    st: &AppState,
+    plan: &Plan,
+    page: &Page,
+    id: Option<&str>,
+    query: Option<&str>,
+    values: &BTreeMap<String, Value>,
+) -> Result<PageFill, Fault> {
+    let site = &st.site;
+    let db_of = |collection: &str| {
+        let service = site.backend.service_of_collection(collection).unwrap_or(SITE_SERVICE);
+        st.db_of(service).ok_or(Fault::Other("the collection's database isn't here"))
+    };
+    let mut fill = PageFill::default();
+    match (&page.item, id) {
+        (Some(collection), Some(id)) => {
+            let row = db_of(collection)?.read_row(collection, id).await?.ok_or(Fault::NotFound)?;
+            fill.page = show_row(site, collection, &row);
+        }
+        (Some(_), None) => return Err(Fault::NotFound),
+        (None, _) => {
+            for input in &page.inputs {
+                if let Some(v) = values.get(&input.name) {
+                    fill.page.insert(input.name.clone(), shown(&input.kind, v));
+                }
+            }
+        }
+    }
+    for repeat in &plan.repeats {
+        let mut rows = Rows { param: repeat.param.clone(), ..Rows::default() };
+        // A filter by an input the page wasn't given matches nothing: the rows are never all of them by mistake.
+        let wanted = match &repeat.filter {
+            Some(f) => values.get(&f.value).map(|v| (f.field.as_str(), v)),
+            None => None,
+        };
+        if repeat.filter.is_none() || wanted.is_some() {
+            let after = cursor(query, &repeat.param);
+            let set = db_of(&repeat.collection)?
+                .read_rows(&RowQuery {
+                    collection: &repeat.collection,
+                    filter: wanted,
+                    order: repeat.order.as_ref().map(|o| (o.field.as_str(), o.desc)),
+                    after: after.as_deref(),
+                    limit: repeat.limit,
+                })
+                .await?;
+            rows.more = set.more;
+            rows.rows = set.rows.iter().map(|(id, row)| (id.clone(), show_row(site, &repeat.collection, row))).collect();
+        }
+        fill.repeats.insert(repeat.path.clone(), rows);
+    }
+    Ok(fill)
+}
+
+/// Whether `page` may show everything it shows: each collection of an item page and of a repeat has a `shown_to`, and the page is at
+/// least as strict. The model refuses a site that breaks this (`data_pages_ok`); this is asked again at run time. The sentence is for
+/// the log.
+pub fn may_show(site: &Site, page: &Page) -> Result<(), String> {
+    let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
+    for (_, el) in elements(page) {
+        if let Tag::Repeat { collection, .. } = &el.tag {
+            shown.push(collection);
+        }
+    }
+    for name in shown {
+        let Some(c) = site.backend.collection(name) else { return Err("a collection it shows isn't in the site".to_owned()) };
+        match &c.shown_to {
+            Some(to) if webcraft_model::at_least_as_strict(&page.access, to) => {}
+            Some(_) => return Err("the page is less strict than a collection it shows".to_owned()),
+            None => return Err("a collection it shows isn't shown to anyone".to_owned()),
+        }
+    }
+    Ok(())
+}
+
+/// The answer for the page `slug`, filled: the id of its row when it is an item page, the request's query for the cursors, and the values
+/// a flow's answer gave its inputs. The caller has judged who may see the page. `head` leaves the body out.
+pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&str>, values: &BTreeMap<String, Value>, head: bool) -> Response {
+    let (Some(plan), Some(ir)) = (st.data.plans.get(slug), st.data.ir.as_ref()) else {
+        return crate::app::not_found();
+    };
+    let Some(page) = st.site.pages.get(plan.index) else { return crate::app::not_found() };
+    let counters = st.status.page(slug);
+    let sorry = || error(false, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side.");
+    if let Err(why) = may_show(&st.site, page) {
+        counters.inspect(|c| c.refused());
+        st.log(&format!("page {slug}: refused: {why}"));
+        return sorry();
+    }
+    let gathered = match tokio::time::timeout(READ_TIME, gather(st, plan, page, id, query, values)).await {
+        Ok(Ok(fill)) => fill,
+        Ok(Err(Fault::NotFound)) => return crate::app::not_found(),
+        Ok(Err(Fault::Busy)) | Err(_) => {
+            st.log(&format!("page {slug}: the rows weren't read in time"));
+            let mut r = error(false, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            return r;
+        }
+        Ok(Err(Fault::Other(what))) => {
+            st.log(&format!("page {slug}: {what}"));
+            return sorry();
+        }
+    };
+    let judge = SiteJudge { files: &st.files };
+    let filled = match fill::render_filled(ir, plan.index, &gathered, &judge) {
+        Some(Ok(f)) => f,
+        Some(Err(_)) | None => {
+            st.log(&format!("page {slug}: the page couldn't be written"));
+            return sorry();
+        }
+    };
+    if filled.refused_addresses > 0 {
+        st.log(&format!("page {slug}: {} address(es) were left out for failing the address rule", filled.refused_addresses));
+    }
+    if filled.cut {
+        st.log(&format!("page {slug}: it was cut short at {} bytes", fill::MAX_OUTPUT));
+    }
+    counters.inspect(|c| c.rendered());
+    let len = filled.html.len();
+    let body = if head { Body::empty() } else { Body::from(filled.html.into_bytes()) };
+    let mut r = respond(StatusCode::OK, "text/html; charset=utf-8", body);
+    if head && let Ok(len) = HeaderValue::try_from(len.to_string()) {
+        r.headers_mut().insert(header::CONTENT_LENGTH, len);
+    }
+    // What is shown comes from the rows as they are now, and maybe for some people only: nobody in between keeps it.
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use webcraft_model::file::from_json;
+
+    use super::*;
+
+    const BLOG: &str = include_str!("../../../docs/examples/wc28a/blog.webcraft");
+
+    fn site() -> Site {
+        from_json(BLOG).expect("the example opens")
+    }
+
+    #[test]
+    fn an_id_is_32_lower_case_hex_digits() {
+        assert!(id_ok(&"0123456789abcdef".repeat(2)));
+        for bad in ["", "abc", &"A".repeat(32), &"g".repeat(32), &"a".repeat(33), &format!("{}/", "a".repeat(31)), "../etc/passwd"] {
+            assert!(!id_ok(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn paths_find_the_pages_that_show_data_and_nothing_else() {
+        let site = site();
+        let data = DataPages::new(&site).expect("plans");
+        let id = "a".repeat(32);
+        assert_eq!(data.target(&site, Some("index"), "/"), Some(Target { slug: "index".into(), id: None }));
+        assert_eq!(data.target(&site, Some("index"), "/index.html"), Some(Target { slug: "index".into(), id: None }));
+        assert_eq!(data.target(&site, Some("index"), &format!("/post/{id}")), Some(Target { slug: "post".into(), id: Some(id.clone()) }));
+        // An item page has no address without its row, and none with an id of the wrong shape or more path after it.
+        for no in ["/post.html", "/post", "/post/", "/post/x", &format!("/post/{id}/more"), &format!("/index/{id}"), "/nothing.html", "/style.css"] {
+            assert_eq!(data.target(&site, Some("index"), no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn a_page_less_strict_than_what_it_shows_is_refused_at_run_time() {
+        let mut site = site();
+        let inbox = site.pages.iter().position(|p| p.slug == "inbox").expect("a page");
+        assert_eq!(may_show(&site, &site.pages[inbox]), Ok(()));
+        site.pages[inbox].access = webcraft_model::Access::Anyone;
+        assert!(may_show(&site, &site.pages[inbox]).is_err());
+        site.pages[inbox].access = webcraft_model::Access::SignedIn;
+        assert!(may_show(&site, &site.pages[inbox]).is_err(), "signed in is less strict than a role");
+        site.pages[inbox].access = webcraft_model::Access::Role { name: "editor".into() };
+        for c in &mut site.backend.collections {
+            c.shown_to = None;
+        }
+        assert!(may_show(&site, &site.pages[inbox]).is_err(), "a collection shown to no one is shown on no page");
+    }
+
+    #[test]
+    fn more_than_sixteen_repeats_refuse_the_start() {
+        let mut site = site();
+        let index = site.pages.iter().position(|p| p.slug == "index").expect("a page");
+        let main = &mut site.pages[index].body[0];
+        let repeat = main.children.iter().find(|e| matches!(e.tag, Tag::Repeat { .. })).expect("a repeat").clone();
+        for _ in 0..16 {
+            main.children.push(repeat.clone());
+        }
+        let err = DataPages::new(&site).err().expect("refused");
+        assert!(err.to_string().contains("\"index\"") && err.to_string().contains("at most 16"), "{err}");
+    }
+
+    #[test]
+    fn a_hole_value_is_shown_by_its_kind() {
+        assert_eq!(shown(&FieldKind::Number { min: None, max: None, whole: false }, &Value::Number(12.0)).text, "12");
+        assert_eq!(shown(&FieldKind::Number { min: None, max: None, whole: false }, &Value::Number(1.5)).text, "1.5");
+        assert_eq!(shown(&FieldKind::Bool, &Value::Bool(true)).text, "yes");
+        assert!(shown(&FieldKind::LongText { max: 10 }, &Value::Text("a\nb".into())).long);
+        assert!(!shown(&FieldKind::Text { max: 10 }, &Value::Text("a".into())).long);
+        let list = FieldKind::List { of: Box::new(FieldKind::Text { max: 10 }) };
+        assert_eq!(shown(&list, &Value::List(vec![Value::Text("a".into()), Value::Text("b".into())])).text, "a, b");
+    }
+}

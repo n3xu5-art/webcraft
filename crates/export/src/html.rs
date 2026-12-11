@@ -6,7 +6,8 @@ use std::fmt::Write as _;
 use craft_html::escape_dq;
 use webcraft_model::IslandSyntax;
 
-use crate::ir::{ElementIr, Node, SiteIr};
+use crate::fill::{self, Filled, Filling, Judge, PageFill};
+use crate::ir::{Data, ElementIr, Node, PageIr, SiteIr};
 use crate::{ExportError, Lines, MAX_DEPTH, OutFile, PageMap, STYLESHEET, SiteMap};
 
 /// The files of the site, pages first in site order and the stylesheet last, and where each element
@@ -16,18 +17,9 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut files = Vec::with_capacity(ir.pages.len().saturating_add(1));
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
-        let mut head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &ir.head);
-        if !page.body_attrs.is_empty() {
-            // The head ends with the line `<body>`; the attributes go in its tag, so no line is added.
-            head.truncate(head.len().saturating_sub("<body>\n".len()));
-            head.push_str("<body");
-            for (name, value) in &page.body_attrs {
-                let _ = write!(head, " {name}=\"{}\"", Syntax::Html.escape(value));
-            }
-            head.push_str(">\n");
-        }
+        let head = page_head(ir, page);
         let mut out =
-            Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0, pre: false };
+            Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0, pre: false, fill: None };
         for node in &page.body {
             out.node(node, 1, &page.slug)?;
         }
@@ -38,6 +30,44 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     files.push(OutFile { path: STYLESHEET.to_owned(), contents: ir.stylesheet.clone() });
     files.extend(crate::targets::script_files(ir, STYLESHEET));
     Ok((files, SiteMap { pages, css: ir.css_map.clone() }))
+}
+
+/// The head of a page's document, the attributes of its `<body>` included.
+fn page_head(ir: &SiteIr, page: &PageIr) -> String {
+    let mut head = document_head(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), &ir.head);
+    if !page.body_attrs.is_empty() {
+        // The head ends with the line `<body>`; the attributes go in its tag, so no line is added.
+        head.truncate(head.len().saturating_sub("<body>\n".len()));
+        head.push_str("<body");
+        for (name, value) in &page.body_attrs {
+            let _ = write!(head, " {name}=\"{}\"", Syntax::Html.escape(value));
+        }
+        head.push_str(">\n");
+    }
+    head
+}
+
+/// One page of a site built by [`crate::site_ir_fill`], filled and written as a whole document (see [`crate::fill`]).
+pub(crate) fn render_page_filled(ir: &SiteIr, page: &PageIr, with: &PageFill, judge: &dyn Judge) -> Result<Filled, ExportError> {
+    let head = page_head(ir, page);
+    let mut out = Writer {
+        html: String::new(),
+        lines: head.matches('\n').count(),
+        map: PageMap::default(),
+        syntax: Syntax::Html,
+        extra: 0,
+        pre: false,
+        fill: Some(Filling::new(with, judge)),
+    };
+    for node in &page.body {
+        out.node(node, 1, &page.slug)?;
+    }
+    let (cut, refused_addresses) = out.fill.as_ref().map_or((false, 0), |f| (f.cut, f.refused));
+    let mut body = out.html;
+    if cut {
+        let _ = writeln!(body, "  <p>{}</p>", Syntax::Html.escape(fill::CUT_SHORT));
+    }
+    Ok(Filled { html: document(head, &body), cut, refused_addresses })
 }
 
 /// The document up to and including `<body>`. `lang` and `title` are markup already: escaped text, or
@@ -247,7 +277,7 @@ impl Syntax {
 /// The files of a template or component target are made of these: a page's own content, and each shared
 /// part. `page` names the page in a depth error.
 pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize) -> Result<String, ExportError> {
-    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false };
+    let mut out = Writer { html: String::new(), lines: 0, map: PageMap::default(), syntax, extra: levels, pre: false, fill: None };
     for node in nodes {
         out.node(node, 1, page)?;
     }
@@ -257,7 +287,7 @@ pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize
 /// The attributes written bare when they have no value.
 const BARE: [&str; 4] = ["hidden", "allowfullscreen", "data-video-play", "required"];
 
-struct Writer {
+struct Writer<'f> {
     html: String,
     /// The lines of the file written so far, the document head's included: the line the next write ends on.
     lines: usize,
@@ -267,9 +297,11 @@ struct Writer {
     extra: usize,
     /// The element being written stands inside one that carries the syntax's root attribute (`v-pre`).
     pre: bool,
+    /// Filling a page that shows data (WC-28b, [`crate::fill`]); `None` for every static target.
+    fill: Option<Filling<'f>>,
 }
 
-impl Writer {
+impl Writer<'_> {
     fn indent(&self, depth: usize) -> String {
         "  ".repeat(depth.saturating_sub(1).saturating_add(self.extra))
     }
@@ -362,6 +394,62 @@ impl Writer {
         }
     }
 
+    /// Sets whether the element being written holds raw text (`script`, `style`), where no hole may stand; returns what it was.
+    fn raw_text(&mut self, now: bool) -> bool {
+        self.fill.as_mut().is_some_and(|f| std::mem::replace(&mut f.raw_text, now))
+    }
+
+    /// When `el`'s only child is a hole of a page being filled, the value as markup, so the element is written on one line.
+    fn lone_hole(&self, el: &ElementIr) -> Result<Option<String>, ExportError> {
+        let (Some(fill), [Node::Element(only)]) = (self.fill.as_ref(), el.children.as_slice()) else { return Ok(None) };
+        match &only.data {
+            Some(Data::Hole(name)) if fill::is_hole(only) => fill.hole(name).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    /// Writes the children of a repeat once for each of its rows, then the link to the rows after them (WC-28b). Stops at
+    /// [`fill::MAX_OUTPUT`] bytes: the rows left are a "More" link away.
+    fn repeat(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
+        let rows = {
+            let Some(fill) = self.fill.as_mut() else { return Ok(()) };
+            fill.repeats_seen = fill.repeats_seen.saturating_add(1);
+            if fill.repeats_seen > fill::MAX_REPEATS {
+                return Ok(());
+            }
+            fill.fill.repeats.get(&el.path)
+        };
+        let Some(rows) = rows else { return Ok(()) };
+        let inner = depth.saturating_add(1);
+        let mut last: Option<&str> = None;
+        let mut cut = false;
+        for (id, row) in &rows.rows {
+            if self.html.len() >= fill::MAX_OUTPUT {
+                cut = true;
+                break;
+            }
+            if let Some(f) = self.fill.as_mut() {
+                f.row = Some(row);
+            }
+            let written = el.children.iter().try_for_each(|child| self.node(child, inner, page));
+            if let Some(f) = self.fill.as_mut() {
+                f.row = None;
+            }
+            written?;
+            last = Some(id);
+        }
+        if cut && let Some(f) = self.fill.as_mut() {
+            f.cut = true;
+        }
+        if (rows.more || cut)
+            && let Some(id) = last
+        {
+            let indent = self.indent(inner);
+            self.put(format_args!("{indent}<a href=\"{}\">{}</a>", fill::more_href(&rows.param, id), fill::MORE));
+        }
+        Ok(())
+    }
+
     /// Writes an element and records its lines, from its opening tag's line to its closing tag's.
     fn element(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
         if depth > MAX_DEPTH {
@@ -369,6 +457,14 @@ impl Writer {
         }
         let first = self.lines.saturating_add(1);
         let indent = self.indent(depth);
+        // A hole stands for its value alone: no element is written (WC-28b).
+        if let (Some(fill), Some(Data::Hole(name))) = (self.fill.as_ref(), &el.data) {
+            let text = fill.hole(name)?;
+            if !text.is_empty() {
+                self.put(format_args!("{indent}{text}"));
+            }
+            return Ok(());
+        }
         let mut open = format!("<{}", el.tag);
         // The topmost element that holds no island of this syntax carries the root attribute; below it
         // nothing needs one.
@@ -390,6 +486,12 @@ impl Writer {
                 let _ = write!(open, " {written}=\"{}\"", self.syntax.escape(value));
             }
         }
+        // The address a hole gives, checked by the rule of `crate::fill` (WC-28b): written only if it passes.
+        if let (Some(fill), Some(Data::Address { attr, name })) = (self.fill.as_mut(), &el.data)
+            && let Some(value) = fill.address(*attr, name)
+        {
+            let _ = write!(open, " {}=\"{value}\"", attr.name());
+        }
         // A textarea's starting text is a child in the IR (HTML's content). React gets it as an attribute and no children.
         let starting = self.react_textarea_text(el);
         if let Some(text) = starting {
@@ -402,8 +504,15 @@ impl Writer {
         {
             self.map.class.insert(el.path.clone(), value.clone());
         }
+        let repeat = self.fill.is_some() && el.data == Some(Data::Repeat);
         if childless {
             self.put(format_args!("{indent}{open}"));
+        } else if repeat {
+            self.put(format_args!("{indent}{open}"));
+            self.repeat(el, depth, page)?;
+            self.put(format_args!("{indent}</{}>", el.tag));
+        } else if let Some(inline) = self.lone_hole(el)? {
+            self.put(format_args!("{indent}{open}{inline}</{}>", el.tag));
         } else if let [] | [Node::Text(_)] = el.children.as_slice() {
             let text = match el.children.first() {
                 Some(Node::Text(t)) => self.text(t, inside),
@@ -413,7 +522,9 @@ impl Writer {
         } else {
             self.put(format_args!("{indent}{open}"));
             let outer = std::mem::replace(&mut self.pre, inside);
+            let raw = self.raw_text(matches!(el.tag, "script" | "style"));
             let written = el.children.iter().try_for_each(|child| self.node(child, depth.saturating_add(1), page));
+            self.raw_text(raw);
             self.pre = outer;
             written?;
             self.put(format_args!("{indent}</{}>", el.tag));
