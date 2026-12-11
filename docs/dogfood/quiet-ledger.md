@@ -99,7 +99,9 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
 
     The escape hatch (§23) can't reach a local `monero-wallet-rpc`, because §23 refuses `http` grants to loopback and private
     addresses. A wallet on the same machine is the normal, safest way to run one. §23 needs a narrow grant for named local services,
-    or payments become built-in nodes (§17.2 tier 5 lists payments as nodes).
+    or payments become built-in nodes (§17.2 tier 5 lists payments as nodes). Nova, 2026-12-10: crypto nodes and **guided setup for
+    anything sensitive or air-gapped** belong in the catalogue's plan (ROADMAP, "Later"). Keys are made offline, and the server holds
+    only watch-only and public material.
 24. **Works around: a code for a new account can't carry a role.** Wren signed up with a `people add wren` code, and was refused at the
     workspace until the operator ran `people list`, then `people grant <id> editor`. `people add <name> --role editor` should give the
     role at sign-up.
