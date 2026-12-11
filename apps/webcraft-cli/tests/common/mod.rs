@@ -125,10 +125,14 @@ pub fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/export/tests/golden")
 }
 
-/// A folder under `target/tmp` named with this process id and the test name. It is
-/// created fresh, so it must not exist yet; nothing else is deleted.
+/// A folder under `target/tmp` named with this process id and the test name, created fresh. A folder of that exact name left by
+/// an earlier run (CI restores `target/` from a cache, and a new runner can reuse a process id) is this test's own and is removed
+/// first; nothing else is deleted.
 pub fn fresh_folder(test: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("webcraft-cli-test-{}-{test}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("could not clear the leftover {}: {e}", dir.display()));
+    }
     std::fs::create_dir(&dir).unwrap_or_else(|e| panic!("could not create {}: {e}", dir.display()));
     dir
 }
