@@ -124,6 +124,13 @@ fn containerfile(site: &Site, rev: Option<&str>) -> String {
     );
     let _ = writeln!(t, "COPY --from=build /out/bin/webcraft-cli /usr/local/bin/webcraft-cli");
     let _ = writeln!(t, "COPY --chmod=0644 site.webcraft /site/site.webcraft");
+    if crate::components::has_components(site) {
+        let _ = writeln!(
+            t,
+            "# The folder `components/` must be beside this file too: the files the site's component nodes name, which `serve` reads from the site's folder."
+        );
+        let _ = writeln!(t, "COPY --chmod=0644 components/ /site/components/");
+    }
     let _ = writeln!(t, "USER {USER}");
     let _ = writeln!(t, "VOLUME /data");
     let _ = writeln!(t, "EXPOSE {PORT}");

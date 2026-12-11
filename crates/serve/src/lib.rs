@@ -310,6 +310,10 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             page.slug
         )));
     }
+    // A component is a WebAssembly file this release can't run, and a flow that skipped it would answer as if it had (WC-27a, §23.2).
+    if site.backend.flows.iter().any(|f| f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Component { .. }))) {
+        return Err(ServeError::new("this site has component nodes; webcraft-cli serve runs them from WC-27b"));
+    }
     if let Some(addr) = options.status
         && !addr.ip().is_loopback()
         && !options.status_public

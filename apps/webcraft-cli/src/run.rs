@@ -75,11 +75,20 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
 /// problem `check` finds (on stderr).
 pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
+    let site_file = site;
     let site = from_json(&text).map_err(|e| e.to_string())?;
+    // A site's component files are read, and their hashes checked, before anything is written: a missing or changed one stops the export.
+    let folder = site_file.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let components = webcraft_export::read_components(&site, |rel| webcraft_export::read_plain(&folder, rel, webcraft_model::MAX_COMPONENT_BYTES))
+        .map_err(|e| e.to_string())?;
     let (files, report) = write_styled_to(&site, out_dir, target, styles).map_err(|e| e.to_string())?;
+    let carried = webcraft_export::write_component_files(out_dir, &files, &components).map_err(|e| e.to_string())?;
     let mut stdout = std::io::stdout().lock();
     for file in &files {
         writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;
+    }
+    for path in &carried {
+        writeln!(stdout, "{path}").map_err(|e| format!("could not print the list of files: {e}"))?;
     }
     stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))?;
     // Warnings never change the exit code, so a failed write to stderr is ignored too.
@@ -311,7 +320,7 @@ fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
         | Problem::TooWide { page, path, .. }
         | Problem::LowContrast { page, path, .. } => (page, Some(path)),
         Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } => ("", None),
+        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } => ("", None),
     }
 }
 
@@ -360,6 +369,7 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
                 PartKind::Element { .. } => "element",
                 PartKind::Island => "code",
                 PartKind::PageCode => "page code",
+                PartKind::Component { .. } => "component",
             };
             json!({"sets": sets, "page": by.page, "path": by.path, "kind": kind, "name": by.name})
         };

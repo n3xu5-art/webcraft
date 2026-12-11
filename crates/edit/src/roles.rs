@@ -189,6 +189,8 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
+        | Command::SetComponent { .. }
+        | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
         | Command::AddProvider { .. }

@@ -5701,6 +5701,65 @@ Also add the Quiet Ledger's blog as an example, `docs/examples/wc28a/blog.webcra
   `/post/<id>` from `id`: WC-28b may want a way to say that.
 - **Not done:** the UI beyond compiling (WC-28c); the strongest model's review of every non-test line; the page-answer wires are not drawn in the node editor yet.
 
+
+### WC-27a: components in the model, and the interface · Sonnet (every line outside tests reviewed by the strongest model) · done (2026-12-10)
+
+`docs/design.md` §23.1 and §23.2 (WC-27a), §18 (the backend model). There is no runtime in this slice: `serve` refuses a site with a
+`Component` node at start ("this site has component nodes; webcraft-cli serve runs them from WC-27b").
+**1. `wit/webcraft-node.wit`.** Package `webcraft:node@0.1.0`, world `node`:
+- a `value` variant mirroring §18's field kinds (`text(string)`, `number(f64)`, `yes-no(bool)`, `date(string)` as RFC 3339,
+  `reference(string)`, `list(list<value>)`);
+- `export run: func(inputs: list<tuple<string, value>>) -> result<list<tuple<string, value>>, string>`.
+
+`wasi:clocks` and `wasi:random` are the only imports named in the base world. A second world, `node-with-store`, adds an
+`import store` interface (`get`, `list`, `insert`, `update` over a collection name and values), declared now and implemented in
+WC-27c. A recursive `list<value>` isn't allowed in WIT, so a list carries `list<scalar>`, where `scalar` is the non-list cases.
+Write it, and validate it with `wasm-tools component wit` if that tool is installed (skip quietly when it isn't). A test checks the
+file parses with the `wit-parser` crate only if that crate is already in the lockfile; otherwise the test checks the file's text for
+the names above.
+**2. Data** (`crates/model`): `NodeKind::Component { file, sha256, inputs: Vec<Field>, outputs: Vec<Field>, grants: Grants }` and
+`Grants { read: Vec<String>, write: Vec<String>, http: Vec<String> }`, with each list left out of the file when empty. The node's
+`inputs_of` and `output_kind` come from the declared fields, so wiring is checked like any node.
+**3. Checks** (`backend_ok`), each refused with a sentence:
+- `file` is `components/<name>.wasm`, where `<name>` passes `name_ok`, with no other path and no `..`;
+- `sha256` is 64 lowercase hex characters;
+- at most 32 inputs and 32 outputs, named and kinded as fields are, unique, with no `list` of `list`;
+- every `read` and `write` names a collection of the flow's own service (§22), with no duplicates;
+- every `http` entry is an `https://` origin, a scheme and host with an optional port and no path, query or user info, at most 16 of
+  them, and not a loopback, private or link-local IP literal;
+- under the onion profile, any `http` grant is refused (§23.1 Profiles);
+- at most 64 component nodes in a site.
+**4. Hash and file checks at export:**
+- export reads each component file from the site's folder (the way `check_files` reads pictures and fonts) and refuses one that is
+  missing, over 16 MiB, or whose SHA-256 differs from `sha256`, with the sentence saying which;
+- the file is copied to `components/<name>.wasm` in the backend output, and `wit/webcraft-node.wit` beside it;
+- the WC-26d container export copies `components/` into the image (a `COPY` line in the Containerfile, only when there are components).
+**5. Commands** (`crates/edit`, as data, one undo step each):
+- `SetComponent { flow, node, file, sha256, inputs, outputs }`, open to agents;
+- `SetGrants { flow, node, grants }`, **designer-only and not in the agent tool schema at all**: the mcp layer must not list it, and a
+  test proves an agent can't reach it by any tool;
+- adding a `Component` node through `AddNode` or `InsertNode` with non-empty grants is refused for agents: an agent's node always
+  starts with no grants.
+**6. Ratings:** `check` reports `Problem::Component { flow, node, grants }` once per component node. The rating counts it like code it
+can't see (X), and the problem text lists the grants in words.
+**7. UI:** only what compiling needs: the node kind's word ("Component") and glyph. The full editor is WC-27d.
+**Tests:**
+- model: each rule refused with its allowed shape beside it, and a file without components written byte for byte;
+- export: a missing file, a wrong hash and an oversized file each refused, and a good one copied with the WIT;
+- edit: `SetGrants` designer-only and refused to an agent's command source;
+- mcp: `SetGrants` absent from the tool schema, and an agent's `AddNode` with grants refused;
+- check: the Problem and the rating's X;
+- serve: the start refusal;
+- the WIT file's presence and names.
+
+**Done (2026-12-10).**
+- No file version bump: an older build reads a `component` node kind as unknown and refuses the file (`unknown_kind`), so nothing is silently misread; a site with components is written as version 1 (2 only for services), and a site without them is byte for byte as before (a test reads every `docs/examples` file back).
+- `SetGrants` carries `#[serde(skip)] designer` like `SetRole`, is refused first without it, and is in no agent schema (`agent_model_defs` leaves `grants` out of the component node too). `AddNode`, `InsertNode`, `AddFlow` and `SetNodeKind` are refused for anyone if a component carries grants other than the ones it already has; the person grants with `SetGrants`.
+- Components rate `X` for the whole site (`PartKind::Component`, no page). Export reads files through `read_components`, the CLI `export` carries them (`write_component_files`); `read_plain` moved from `serve` into `webcraft-export`.
+- `wit-parser` and `wasm-tools` are absent, so the WIT test checks the file's text. The repository has no `SLIM.md`; the wasmtime line for it (§23.1) waits for WC-27b, which adds the dependency.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model

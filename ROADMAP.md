@@ -14,6 +14,8 @@ approves a brief in `docs/gaps.md` (label `brief`), someone claims it with a com
 it after `just check` passes in CI and a maintainer reads every line. Small, clear fixes can go straight to a
 pull request; anything that adds a feature, a dependency or a new file format starts as an issue.
 
+**Next: the first alpha** (`docs/alpha.md`): the dogfood run's small fixes, a README and user guide for people, tooltips and a tutorial, and downloadable builds.
+
 ## Where things stand (2026-12-09)
 
 WebCraft now works end to end in each of the three areas opened on 12-03 (`docs/design.md` §16):
@@ -64,6 +66,39 @@ documents (WC-09, waiting on the ArtCraft maintainers), a narrow and touch layou
 - Another company's product names in the interface (`standards/naming.md` in `storytold/craft-contrib`).
 
 ## Later (on the list, not open yet)
+
+**Crypto nodes, and guided setup for anything sensitive** (Nova, 2026-12-10; see `docs/dogfood/quiet-ledger.md` gap 23). People will
+want nodes for cryptocurrency:
+- accepting a payment, with a fresh address per order;
+- watching for it;
+- escrow states and release;
+- refunds;
+- verifying a signature.
+
+Monero comes first, since it fits the privacy and onion sites WebCraft is aimed at. Other chains follow as the same node shapes over
+other wallets.
+
+These need **guided setup**: a step-by-step assistant, in the editor and in `webcraft-cli`, for anything that holds a secret.
+- What it covers:
+  - a wallet, and its watch-only view key;
+  - the operator's canary signing key;
+  - the dead-man switch's held secret;
+  - a tipline's encryption key.
+- The rule throughout: **secrets are made offline and never reach the server**. The guide prepares a key ceremony on an air-gapped
+  machine, a live USB or an offline laptop. It moves only public material to the server: a watch-only wallet, a public key, a signed
+  statement. It checks each step before going on, and says in plain words what each piece is and what losing it means.
+
+**Fiat money is never handled by the site itself** (Nova, 2026-12-10). Card payments, bank transfers and other regulated money go
+through a provider that carries the regulation:
+- a **hosted checkout redirect**: the buyer goes to the provider's page and comes back, and the site checks the result with the
+  provider before trusting it;
+- or the **provider's own embedded widget**.
+
+No card number or bank detail ever reaches a WebCraft site or `serve`. Crypto, handled well first, is where WebCraft learns to do
+payments; fiat stays a hand-off.
+
+These are designed first. They'll be shaped by the payments gap and by §23's grants, since a wallet RPC on the same machine needs a
+narrow local grant, and they'll be built once data pages (§24) and schedules land.
 
 A component library people share (built on the ratings), editing a live site as a temporary content editor,
 and a mobile layout of the web build. Ideas toward these are welcome as Proposals; they'll be briefed when

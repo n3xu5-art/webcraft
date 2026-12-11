@@ -87,6 +87,7 @@ fn part_out(sets: &'static str, part: &Part) -> PartOut {
         PartKind::Element { .. } => "element",
         PartKind::Island => "code",
         PartKind::PageCode => "page code",
+        PartKind::Component { .. } => "component",
     };
     PartOut { sets, page: part.page.clone(), path: part.path.clone(), kind, name: part.name.clone() }
 }

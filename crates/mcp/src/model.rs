@@ -7,7 +7,16 @@ use crate::parts::{array, bare, boolean, def, nullable, number, numbers, obj, on
 
 /// Every definition of the model, for `$defs`.
 pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
-    let mut all = backend_defs();
+    let mut all = backend_defs(true);
+    all.extend(base_defs());
+    all
+}
+
+/// The definitions an agent's commands are checked against: as [`model_defs`], except that a component node has no `grants` at all. What a
+/// component may reach is the designer's to grant (WC-27a, `docs/design.md` §23.1), so the schema an agent is shown has no word for it,
+/// and a command that carries one doesn't match.
+pub(crate) fn agent_model_defs() -> Vec<(&'static str, Value)> {
+    let mut all = backend_defs(false);
     all.extend(base_defs());
     all
 }
@@ -671,8 +680,37 @@ fn typed(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
     obj(Value::Object(all), &required, desc)
 }
 
+/// A component's `file`: `components/<name>.wasm`, the name as a collection's is (`webcraft_model::component_name`).
+pub(crate) fn component_file() -> Value {
+    json!({"type": "string", "pattern": "^components/[a-z][a-z0-9_]{0,31}\\.wasm$", "description": "The component's file in the site's folder: components/<name>.wasm, the name as a collection's is."})
+}
+
+/// A component's `sha256`: 64 lower case hexadecimal characters (`webcraft_model::sha256_ok`).
+pub(crate) fn component_sha256() -> Value {
+    json!({"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the file's exact bytes, in 64 lower case hexadecimal characters. A file that changes doesn't run until the designer accepts the new hash."})
+}
+
+/// The `component` node kind (WC-27a, `docs/design.md` §23). `grants` is there only when `with_grants`: an agent is never shown it.
+fn component_kind(fields: &dyn Fn(&str) -> Value, with_grants: bool) -> Value {
+    let mut props = json!({
+        "file": component_file(),
+        "sha256": component_sha256(),
+        "inputs": fields("The inputs it declares, at most 32: each is an input of that name and kind."),
+        "outputs": fields("The outputs it declares, at most 32: each is an output of that name and kind."),
+    });
+    if with_grants && let Value::Object(map) = &mut props {
+        map.insert("grants".to_owned(), def("grants"));
+    }
+    typed(
+        "component",
+        props,
+        &["file", "sha256"],
+        "A WebAssembly component kept in the site's folder, run sandboxed by the server. It reaches nothing but what the designer grants it.",
+    )
+}
+
 /// What the backend of a site holds (`docs/design.md` §18), as `webcraft-model` writes it.
-fn backend_defs() -> Vec<(&'static str, Value)> {
+fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
     use webcraft_model::{
         MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_PROVIDERS, MAX_ROLES, MAX_SERVICES, MAX_SUBJECT_CHARS,
     };
@@ -684,7 +722,7 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
             "A wire: another node's output, or a request value.",
         )
     };
-    vec![
+    let mut all = vec![
         (
             "access",
             one_of(vec![
@@ -866,6 +904,7 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     &["message"],
                     "Publishes a message to the flow that takes it, which may be in another service. No outputs.",
                 ),
+                component_kind(&fields, with_grants),
             ]),
         ),
         (
@@ -926,5 +965,23 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                 "What the site's server holds and does. Left out when there is nothing.",
             ),
         ),
-    ]
+    ];
+    if with_grants {
+        let origins = |what: &str| json!({"type": "array", "items": {"type": "string", "pattern": "^https://[^/?#@\\s\\\\]+$"}, "maxItems": webcraft_model::MAX_HTTP_GRANTS, "description": what});
+        let names =
+            |what: &str| json!({"type": "array", "items": backend_name(""), "maxItems": MAX_COLLECTIONS, "uniqueItems": true, "description": what});
+        all.push((
+            "grants",
+            obj(
+                json!({
+                    "read": names("Collections of the flow's own service it may read."),
+                    "write": names("Collections of the flow's own service it may change."),
+                    "http": origins("https:// origins it may send requests to: a host and an optional port, no path. Never under the onion profile."),
+                }),
+                &[],
+                "What a component may reach. Each list is left out when empty. Only the designer grants anything.",
+            ),
+        ));
+    }
+    all
 }

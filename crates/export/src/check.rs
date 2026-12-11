@@ -98,6 +98,10 @@ pub enum Problem {
     /// `page` and `path` are empty for what belongs to the site (a font file, a sign-in provider). A site with no profile has none.
     /// Export and `serve` refuse a site that has any; while editing it is only reported.
     Profile { rule: webcraft_model::RuleId, page: String, path: Vec<usize>, what: String },
+    /// A component node (WC-27a, `docs/design.md` §23): WebAssembly WebCraft can't look inside, which runs on the server with what it was
+    /// granted. One per component node. Like a code island, it is reported, never refused, and the rating counts it as `X`. `grants` is what
+    /// the designer gave it; the sentence lists them in words.
+    Component { flow: String, node: String, grants: webcraft_model::Grants },
 }
 
 impl Problem {
@@ -133,6 +137,7 @@ impl Problem {
             | Problem::MessageNotTaken { .. }
             | Problem::Profile { .. }
             | Problem::DataPage { .. }
+            | Problem::Component { .. }
             | Problem::FileUnusable { .. } => None,
         }
     }
@@ -226,6 +231,11 @@ impl std::fmt::Display for Problem {
             Problem::Profile { rule, page, what, .. } => {
                 write!(f, "page {page:?} has {what}, which the onion profile doesn't allow ({})", rule.word())
             }
+            Problem::Component { flow, node, grants } => write!(
+                f,
+                "the node {node:?} of the flow {flow:?} is a component: code WebCraft can't check, which runs on the server and {}",
+                grants.words()
+            ),
             Problem::TooWide { page, px, .. } => write!(
                 f,
                 "page {page:?} has an element fixed at {px} px wide, more than the {SMALLEST_SCREEN} px of the smallest screen; it can't reflow, so use Fill or a maximum width"
@@ -277,6 +287,14 @@ pub fn check(site: &Site) -> Vec<Problem> {
         node: u.node,
         message: u.message,
     }));
+    // A component node: code WebCraft can't see inside, one problem for each, with what it was granted (WC-27a).
+    for flow in &site.backend.flows {
+        for node in &flow.nodes {
+            if let webcraft_model::NodeKind::Component { grants, .. } = &node.kind {
+                out.push(Problem::Component { flow: flow.id.clone(), node: node.id.clone(), grants: grants.clone() });
+            }
+        }
+    }
     // A site that holds itself to a profile (WC-25a): what breaks one of its rules, after the page's own problems.
     out.extend(webcraft_model::profile::check(site).into_iter().map(|f| Problem::Profile { rule: f.rule, page: f.page, path: f.path, what: f.what }));
     let islands = out.iter().filter(|p| matches!(p, Problem::Island { .. })).count();

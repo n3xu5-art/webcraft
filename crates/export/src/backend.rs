@@ -62,6 +62,10 @@ pub fn files(site: &Site) -> Vec<OutFile> {
         out.push(OutFile { path: format!("{SERVICES}/{}/{OPENAPI}", service.id), contents: pretty(&openapi_of(site, Some(service))) });
         out.push(OutFile { path: format!("{SERVICES}/{}/{MIGRATION}", service.id), contents: migration_of(site, Some(service)) });
     }
+    // The interface a component implements travels with the export, so a component can be built without WebCraft's source (WC-27a).
+    if crate::components::has_components(site) {
+        out.push(OutFile { path: crate::components::WIT_PATH.to_owned(), contents: crate::components::WIT.to_owned() });
+    }
     out.extend(crate::containers::files(site, crate::containers::BUILT_FROM));
     out
 }

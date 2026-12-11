@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::model::model_defs;
+use crate::model::{agent_model_defs, component_file, component_sha256};
 use crate::parts::{DIALECT, array, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
 
 /// One command: `{"command": name, ...}`, the fields of `webcraft_edit::Command`'s variant in camelCase.
@@ -319,6 +319,19 @@ pub fn command_schema() -> Value {
             "Replaces a node's settings with others of the same kind (a store goes to another collection); inputs the new settings no longer have are dropped.",
         ),
         command(
+            "setComponent",
+            json!({
+                "flow": string("The flow."),
+                "node": string("The node, which must be a component."),
+                "file": component_file(),
+                "sha256": component_sha256(),
+                "inputs": array(def("field"), "The inputs it declares, at most 32."),
+                "outputs": array(def("field"), "The outputs it declares, at most 32."),
+            }),
+            &["flow", "node", "file", "sha256", "inputs", "outputs"],
+            "Sets a component node's file, hash and declared inputs and outputs; its grants stay as they are. What a component may reach is granted by the designer alone, in WebCraft's window, and no command here can grant anything: a component you add reaches nothing.",
+        ),
+        command(
             "insertNode",
             json!({
                 "flow": string("The flow."),
@@ -431,7 +444,7 @@ pub fn command_schema() -> Value {
             "Sets the service that serves the pages, or clears it with null.",
         ),
     ];
-    let mut defs_list = model_defs();
+    let mut defs_list = agent_model_defs();
     defs_list.extend(proposal_defs());
     let mut schema = json!({"oneOf": commands});
     schema["$schema"] = json!(DIALECT);
