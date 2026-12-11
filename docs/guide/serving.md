@@ -93,7 +93,7 @@ A form can take things that should never be readable on the server: a tip, a hea
 encrypts them to your OpenPGP key before anything is stored. `serve` never has the key that opens them, and WebCraft has no way to.
 
 **What it does for you:** someone who copies the disk or a backup, or breaks in later, can't read what was sent. **What it doesn't:** someone
-who controls the server while a message arrives can read that one. And it can't hide that something was sent.
+who controls the server while a message arrives can read that one. And it can't hide that something was sent, or which keys open it.
 
 You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Best is one that is never online.
 
@@ -123,6 +123,9 @@ You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Be
    ```bash
    gpg --decrypt message.asc
    ```
+
+   A long line goes on in the next one after `  \ `. Anything a sender writes is indented, so a name at the very left, like `message:`, is always the
+   form's own. Use a window at least 80 columns wide.
 
 When a key ends, or you revoke it, put a new file in place: `serve` takes it up within a minute. The log says a month ahead that a key is
 ending. **With no key that works, the form is refused and says nothing was saved.** It never stores a message unsealed.

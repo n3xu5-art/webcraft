@@ -272,6 +272,9 @@ async fn it_doesnt_start_unless_every_key_works() {
         (Some(format!("{good}{}", include_str!("data/seal-keys/revokedprimary.asc"))), "it was revoked"),
         (Some(format!("{good}{}", include_str!("data/seal-keys/expiredsub.asc"))), "can be encrypted to now"),
         (Some(include_str!("data/seal-keys/signonly.asc").to_owned()), "can be encrypted to now"),
+        // One block that holds a good key and one that can't be read: the spare that wouldn't have been there.
+        (Some(include_str!("data/seal-keys/pair-one-unread.asc").to_owned()), "a part that can't be used here"),
+        (Some(format!("{good}{}", include_str!("data/seal-keys/brainpool.asc"))), "a kind that can't be encrypted to"),
     ];
     for (i, (keys, says)) in cases.into_iter().enumerate() {
         let data = folder(&format!("refused-{i}"));
@@ -303,6 +306,77 @@ async fn a_tip_too_long_to_hide_is_refused_and_a_large_one_crosses_the_services(
     assert_eq!(status, 200, "50 KB of lines fits: {page}");
     let found = until_tips(&data.join("services/tips"), 1).await;
     assert!(found[0].len() > 64 * 1024 && open(&key, &found[0]).len() == 64 * 1024);
+    s.running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_spare_that_cant_be_encrypted_to_doesnt_stop_the_form() {
+    let data = folder("bad-spare");
+    let good = include_str!("data/seal-keys/good.asc");
+    put_keys(&data, good);
+    let s = try_start(ledger(true), &data, NOW).await.expect("starts");
+    // It reads, and looks as usable as any other, until something is encrypted to it.
+    put_keys(&data, &format!("{good}{}", include_str!("data/seal-keys/brainpool.asc")));
+    s.set_clock(NOW + 61);
+    let (status, page) = s.tip("message=still").await;
+    assert_eq!(status, 200, "{page}");
+    let sealing = s.sealing().await;
+    assert!(sealing["file_fault"].as_str().is_some_and(|f| f.contains("a kind that can't be encrypted to")), "{sealing}");
+    assert_eq!(sealing["keys"].as_array().map(Vec::len), Some(1), "the keys in use are the ones from before");
+    assert!(!s.log().contains("can now be opened"), "{}", s.log());
+    s.running.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_key_put_in_place_with_the_same_size_and_time_is_noticed() {
+    let data = folder("same-stamp");
+    // Two keys of one kind, whose armour is as long.
+    let (one, two) = (public(&secret(1)), public(&secret(2)));
+    assert_eq!(one.len(), two.len());
+    let now = chrono::Utc::now().timestamp() + 60;
+    put_keys(&data, &one);
+    let file = data.join("seal/tips.pub.asc");
+    let modified = std::fs::metadata(&file).and_then(|m| m.modified()).expect("a time");
+    let s = try_start(ledger(true), &data, now).await.expect("starts");
+    let before = s.sealing().await["keys"][0]["fingerprint"].clone();
+    put_keys(&data, &two);
+    std::fs::File::options().write(true).open(&file).and_then(|f| f.set_modified(modified)).expect("sets the time");
+    s.set_clock(now + 61);
+    assert_ne!(s.sealing().await["keys"][0]["fingerprint"], before);
+    s.running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_too_long_to_send_on_is_refused_as_the_senders_and_nothing_is_kept() {
+    // Two lists, and both sealed values in one message: a tip near the limit is too much for it.
+    let mut file: Value = serde_json::from_str(LEDGER).expect("json");
+    let flows = file["site"]["backend"]["flows"].as_array_mut().expect("flows");
+    let sealed = json!({"name": "copy", "kind": {"type": "sealed"}});
+    for flow in flows.iter_mut() {
+        if flow["id"] == "take_tip" {
+            flow["trigger"]["fields"].as_array_mut().expect("fields").push(sealed.clone());
+        }
+        if flow["id"] == "tip_form" {
+            let mut also = flow["nodes"][0].clone();
+            also["id"] = json!("also");
+            flow["start"] = json!("also");
+            also["next"] = json!({"next": "seal"});
+            flow["nodes"][1]["inputs"]["copy"] = json!({"node": "also", "output": "sealed"});
+            flow["nodes"].as_array_mut().expect("nodes").push(also);
+        }
+    }
+    let mut site = from_json(&file.to_string()).expect("opens").version("onion").expect("the mirror");
+    site.profile = Default::default();
+    let data = folder("two-seals");
+    put_keys(&data, include_str!("data/seal-keys/good.asc"));
+    let s = try_start(site, &data, NOW).await.expect("starts");
+    assert_eq!(s.tip("message=short").await.0, 200);
+    until_tips(&data.join("services/tips"), 1).await;
+    let (status, page) = s.tip(&format!("message={MARK}{}", "%0A".repeat(9_000))).await;
+    assert_eq!(status, 400, "{page}");
+    assert!(page.contains("too long") && !page.contains(MARK), "{page}");
+    assert_eq!(holding(&data, MARK), Vec::<String>::new());
     s.running.stop().await;
 }
 

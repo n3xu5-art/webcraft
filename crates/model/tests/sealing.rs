@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use webcraft_model::file::{from_json, to_json};
-use webcraft_model::{FieldKind, SealWhy, Site, seal_faults, sealed_ok, sealing_count, sealing_ok};
+use webcraft_model::{FieldKind, SealWhy, Site, seal_faults, sealed_ok, sealing_ok, unsealing};
 
 const LEDGER: &str = include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft");
 
@@ -26,8 +26,7 @@ fn the_ledger_seals_its_tips_and_gives_nothing_away() {
     assert_eq!(seal_faults(&site), []);
     assert!(sealing_ok(&site).is_ok());
     assert_eq!(site.backend.collection("tips").and_then(|c| c.field("tip")).map(|f| &f.kind), Some(&FieldKind::Sealed));
-    // The node, its two wires, the message's field and the collection's.
-    assert_eq!(sealing_count(&site), 5);
+    assert_eq!(unsealing(&site, &site), None);
     assert_eq!(opened(&serde_json::from_str(&to_json(&site).expect("saves")).expect("json")).expect("opens"), site);
 }
 
@@ -195,4 +194,61 @@ fn an_older_build_says_what_it_is_missing_and_the_shape_of_a_sealed_value_is_jud
         assert!(!sealed_ok(bad), "{bad:?}");
     }
     assert!(!sealed_ok(&good.replace("wV4DAQ==", &"A".repeat(128 * 1024))));
+}
+
+#[test]
+fn a_value_in_a_requests_address_cant_be_sealed_in_time() {
+    for (method, faults) in [("get", 1), ("delete", 1), ("post", 0), ("put", 0)] {
+        let mut file = file();
+        let fields = json!([{"name": "message", "kind": {"type": "text", "max": 100}, "required": true}]);
+        let seal = json!({"id": "seal", "kind": {"type": "seal", "to": "tips", "fields": fields}, "inputs": {"message": {"node": "trigger", "output": "message"}}});
+        let backend = &mut file["site"]["backend"];
+        let trigger = json!({"type": "request", "method": method, "path": "/api/tip", "fields": fields});
+        backend["flows"].as_array_mut().expect("flows").push(json!({"id": "api", "trigger": trigger, "start": "seal", "nodes": [seal]}));
+        backend["services"][0]["flows"].as_array_mut().expect("flows").push(json!("api"));
+        let found = seal_faults(&opened(&file).expect("opens"));
+        assert_eq!(found.len(), faults, "{method}: {found:?}");
+        assert!(found.iter().all(|f| f.why == SealWhy::InAddress && f.to_string().contains("take it by post")));
+    }
+}
+
+#[test]
+fn a_rows_reference_may_be_sealed_beside_a_tip_and_rows_alone_are_too_late() {
+    for beside in [true, false] {
+        let mut file = file();
+        let backend = &mut file["site"]["backend"];
+        backend["services"] = json!([]);
+        backend.as_object_mut().expect("an object").remove("front");
+        let note = json!({"name": "note", "kind": {"type": "text", "max": 1000}});
+        let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
+        nodes.push(json!({"id": "row", "kind": {"type": "get", "collection": "checkins"}}));
+        let mut inputs = json!({"note": {"node": "row", "output": "note"}});
+        let mut fields = vec![note];
+        if beside {
+            fields.push(json!({"name": "message", "kind": {"type": "longText", "max": 10000}}));
+            inputs["message"] = json!({"node": "trigger", "output": "message"});
+        }
+        nodes.push(json!({"id": "other", "kind": {"type": "seal", "to": "tips", "fields": fields}, "inputs": inputs}));
+        let found = seal_faults(&opened(&file).expect("opens"));
+        assert_eq!(found.len(), usize::from(!beside), "{found:?}");
+    }
+}
+
+#[test]
+fn what_a_component_gives_may_hold_what_it_was_given() {
+    // The component reads the tip; its answer is sealed, and the tip itself is stored.
+    let mut file = file();
+    let backend = &mut file["site"]["backend"];
+    backend["services"] = json!([]);
+    backend.as_object_mut().expect("an object").remove("front");
+    let field = json!({"name": "message", "kind": {"type": "longText", "max": 10000}});
+    backend["collections"].as_array_mut().expect("collections").push(json!({"name": "copies", "fields": [field]}));
+    let message = json!({"node": "trigger", "output": "message"});
+    let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
+    let component = json!({"type": "component", "file": "components/x.wasm", "sha256": "0".repeat(64), "inputs": [field], "outputs": [field]});
+    nodes.push(json!({"id": "c", "kind": component, "inputs": {"message": message}}));
+    nodes[0]["inputs"] = json!({"message": {"node": "c", "output": "message"}});
+    nodes.push(json!({"id": "keep", "kind": {"type": "store", "collection": "copies"}, "inputs": {"message": message}}));
+    let found = seal_faults(&opened(&file).expect("opens"));
+    assert!(found.iter().any(|f| f.node == "keep" && f.value == "message"), "{found:?}");
 }

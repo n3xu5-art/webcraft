@@ -5,7 +5,7 @@
 //! at again at most once a minute, when they changed:
 //!
 //! - a file that reads takes the place of what was in use, whatever its keys are worth, so a revocation counts at once;
-//! - a file that doesn't read, or is gone, leaves what was in use, and says so in the log and the status;
+//! - a file that doesn't read, holds a key that can't be encrypted to, or is gone, leaves what was in use, and says so in the log and the status;
 //! - a key that has expired or is revoked is left out while another works. With none, sealing fails, and the flow with it.
 //!
 //! Nothing here logs or reports a name or an address from a key: fingerprints, times and counts only.
@@ -63,14 +63,25 @@ fn file_of(name: &str) -> String {
     format!("{DIR}/{name}.pub.asc")
 }
 
-/// Reads a list's file, or says in a few words that follow its name why it can't be used.
-fn read(path: &std::path::Path) -> Result<(Stamp, Recipients), String> {
+/// Reads a list's file, or says in a few words that follow its name why it can't be used. Every key in it that stands at `now` is encrypted to
+/// once, to prove it works: a key of a kind rPGP can't encrypt to looks like any other until then, and would fail every message.
+fn read(path: &std::path::Path, now: i64) -> Result<(Stamp, Recipients), String> {
     let (stamp, bytes) = match read_plain(path, MAX_LIST_FILE) {
         Ok(Some(read)) => read,
         Ok(None) => return Err("isn't there".to_owned()),
         Err(why) => return Err(format!("can't be used: {why}")),
     };
-    Recipients::parse(&bytes).map(|keys| (stamp, keys)).map_err(|why| why.to_string())
+    let keys = Recipients::parse(&bytes).map_err(|why| why.to_string())?;
+    for key in keys.keys().iter().filter(|k| k.standing(now).is_ok()) {
+        key.trial(now).map_err(|_| format!("holds the key {}, of a kind that can't be encrypted to", key.fingerprint()))?;
+    }
+    Ok((stamp, keys))
+}
+
+fn say_if_one(log: &Log, file: &str, keys: &Recipients) {
+    if keys.keys().len() == 1 {
+        log(&format!("{file} holds one key: if it is lost, everything sealed is lost. Add a spare kept somewhere else"));
+    }
 }
 
 impl Sealing {
@@ -81,16 +92,13 @@ impl Sealing {
         for name in names {
             let file = file_of(&name);
             let no = |why: &str| ServeError::new(format!("this site seals what it is sent to the keys in {file} in the data folder, which {why}"));
-            let (stamp, keys) = read(&dir.join(&file)).map_err(|why| no(&why))?;
+            let (stamp, keys) = read(&dir.join(&file), now).map_err(|why| no(&why))?;
             for key in keys.keys() {
                 let which = key.fingerprint();
                 key.standing(now).map_err(|why| no(&format!("holds the key {which}, and {why}")))?;
-                key.trial(now).map_err(|_| no(&format!("holds the key {which}, of a kind that can't be encrypted to")))?;
                 log(&format!("what is sealed for {name} can be opened with the key {which}"));
             }
-            if keys.keys().len() == 1 {
-                log(&format!("{file} holds one key: if it is lost, everything sealed is lost. Add a spare kept somewhere else"));
-            }
+            say_if_one(&log, &file, &keys);
             let held = Held { stamp: Some(stamp), keys, fault: None, looked: now, warned_day: None };
             lists.insert(name, List { held: Mutex::new(held), sealed: AtomicU64::new(0), failed: AtomicU64::new(0) });
         }
@@ -114,10 +122,12 @@ impl Sealing {
             if stamp.is_some() && stamp == held.stamp {
                 continue;
             }
-            match read(&path) {
+            match read(&path, now) {
                 Ok((stamp, keys)) => {
-                    let names: Vec<&str> = keys.keys().iter().map(|k| k.fingerprint()).collect();
-                    (self.log)(&format!("{file} changed: what is sealed for {name} can now be opened with {}", names.join(", ")));
+                    let names: Vec<&str> = keys.keys().iter().filter(|k| k.standing(now).is_ok()).map(|k| k.fingerprint()).collect();
+                    let with = if names.is_empty() { "no key".to_owned() } else { names.join(", ") };
+                    (self.log)(&format!("{file} changed: what is sealed for {name} can now be opened with {with}"));
+                    say_if_one(&self.log, &file, &keys);
                     *held = Held { stamp: Some(stamp), keys, fault: None, looked: now, warned_day: None };
                 }
                 Err(why) => {
@@ -179,7 +189,9 @@ impl Sealing {
         self.refreshed().await;
         let Some(list) = self.lists.get(name) else { return Err(SealFault::Failed) };
         let keys = locked(&list.held).keys.clone();
-        let done = keys.seal(text, (self.clock)());
+        // Off the async threads: eight keys and 64 KiB take some milliseconds, and other requests shouldn't wait for them.
+        let (text, now) = (text.to_owned(), (self.clock)());
+        let done = tokio::task::spawn_blocking(move || keys.seal(&text, now)).await.unwrap_or(Err(SealFault::Failed));
         let count = if done.is_ok() { &list.sealed } else { &list.failed };
         count.fetch_add(1, Ordering::Relaxed);
         done

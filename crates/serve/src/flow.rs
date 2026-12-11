@@ -33,6 +33,8 @@ pub const MAX_STEPS: usize = 10_000;
 pub const MAX_EACH: usize = 1000;
 /// The deepest `ForEach` inside `ForEach`.
 pub const MAX_DEPTH: usize = 16;
+/// The most times a run seals: each is work a visitor's one request asks for, and a `ForEach` could ask for a thousand.
+pub const MAX_SEALS: usize = 32;
 
 /// What a flow answers with.
 #[derive(Debug, PartialEq)]
@@ -142,6 +144,7 @@ pub struct Run<'a> {
     request: BTreeMap<String, Value>,
     outputs: HashMap<(String, String), Value>,
     steps: usize,
+    seals: usize,
     outbox: Vec<Message>,
     here: Option<Here<'a>>,
     /// The operator's keys, for a `Seal`.
@@ -161,7 +164,20 @@ fn literal(l: &Literal) -> Value {
 impl<'a> Run<'a> {
     /// A run of `flow` for a request whose fields, already checked against the trigger's, are `request`.
     pub fn new(site: &'a Site, flow: &'a Flow, db: Option<&'a Db>, request: BTreeMap<String, Value>) -> Self {
-        Run { site, flow, db, tx: None, request, outputs: HashMap::new(), steps: 0, outbox: Vec::new(), here: None, sealing: None, sent: false }
+        Run {
+            site,
+            flow,
+            db,
+            tx: None,
+            request,
+            outputs: HashMap::new(),
+            steps: 0,
+            seals: 0,
+            outbox: Vec::new(),
+            here: None,
+            sealing: None,
+            sent: false,
+        }
     }
 
     /// Says which service the run is in and how to wake its dispatcher, which a `Send` needs.
@@ -381,7 +397,8 @@ impl<'a> Run<'a> {
                 }
                 let data = serde_json::Value::Object(data).to_string();
                 if data.len() > MAX_DATA {
-                    return Err(fault(id, "the message's data is over 128 KiB"));
+                    // It is made of what was sent, so trying again can't help: the sender is told, and a message is given up.
+                    return Err(Stop::Refused(Refusal::new("", "What you sent is too long.")));
                 }
                 let (_, tx) = self.tx(id).await?;
                 let now = (here.clock)();
@@ -392,6 +409,10 @@ impl<'a> Run<'a> {
                 self.sent = true;
             }
             NodeKind::Seal { to, fields } => {
+                self.seals += 1;
+                if self.seals > MAX_SEALS {
+                    return Err(fault(id, "the flow sealed too many times"));
+                }
                 // Every value is judged by its kind, as a `Store` judges its own, then written as text.
                 let mut texts: Vec<(&str, Option<String>)> = Vec::with_capacity(fields.len());
                 for f in fields {

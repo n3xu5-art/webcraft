@@ -18,8 +18,10 @@
 //! of the text.
 
 use std::fmt;
+use std::io::Read as _;
 
 use craft_openpgp::PublicKey;
+use pgp::armor::{BlockType, Dearmor};
 use pgp::composed::{ArmorOptions, Deserializable, MessageBuilder, SignedPublicKey, SignedPublicSubKey};
 use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
@@ -35,6 +37,9 @@ pub const STEPS: [usize; 7] = [1 << 10, 1 << 11, 1 << 12, 1 << 13, 1 << 14, 1 <<
 /// The fewest bits of an RSA key that is encrypted to (RFC 9580 §12.4).
 const MIN_RSA_BITS: u16 = 2048;
 const PUBLIC_BLOCK: &str = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
+const PUBLIC_END: &str = "-----END PGP PUBLIC KEY BLOCK-----";
+/// The most columns of a line of what is sealed, less its indent: the text is read in a terminal 80 wide or wider.
+const WRAP: usize = 72;
 
 /// Why a file of keys can't be used. The words follow the file's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +48,7 @@ pub enum KeysFault {
     Secret,
     /// It holds no armoured public key.
     NoKeys,
-    /// It holds something that isn't a whole public key whose own signatures check.
+    /// It holds something besides whole public keys, or a key some part of which isn't known here or doesn't belong to it.
     Unreadable,
     TooMany,
     /// The same key twice.
@@ -57,7 +62,10 @@ impl fmt::Display for KeysFault {
                 "holds a SECRET key, which must never be on a server. Remove it, make a new key on another machine, and put only its public part here",
             ),
             KeysFault::NoKeys => f.write_str("holds no armoured public key (gpg --armor --export writes one)"),
-            KeysFault::Unreadable => f.write_str("holds a key that can't be read, or whose own signatures don't check"),
+            KeysFault::Unreadable => f.write_str(
+                "holds something besides whole public keys, or a key with a part that can't be used here (Ed448 and Curve448 keys made by GnuPG can't). \
+                 Nothing in it was left out quietly: mend it, or take that key away",
+            ),
             KeysFault::TooMany => write!(f, "holds more than {MAX_KEYS} keys"),
             KeysFault::Twice => f.write_str("holds one key twice"),
         }
@@ -232,39 +240,124 @@ impl Recipient {
     }
 }
 
+/// The packets of a key that are counted, by their tags (RFC 9580 §5).
+const SECRET_KEY: u8 = 5;
+const PUBLIC_KEY: u8 = 6;
+const SECRET_SUBKEY: u8 = 7;
+const PUBLIC_SUBKEY: u8 = 14;
+
+/// The armoured public key blocks of a file, as bytes. Anything else in it but blank lines is refused: a heading that was damaged on the way
+/// would otherwise be a spare key that isn't there.
+fn blocks(text: &str) -> Result<Vec<Vec<u8>>, KeysFault> {
+    let mut out = Vec::new();
+    // The lines of the block being read, or `None` between blocks.
+    let mut inside: Option<String> = None;
+    if !text.lines().any(|l| l.trim_end() == PUBLIC_BLOCK) {
+        return Err(KeysFault::NoKeys);
+    }
+    for line in text.lines().map(str::trim_end) {
+        match &mut inside {
+            None if line.is_empty() => {}
+            None if line == PUBLIC_BLOCK => inside = Some(format!("{line}\n")),
+            None => return Err(KeysFault::Unreadable),
+            Some(block) => {
+                block.push_str(line);
+                block.push('\n');
+                if line == PUBLIC_END {
+                    out.push(dearmour(block).ok_or(KeysFault::Unreadable)?);
+                    inside = None;
+                } else if line.starts_with("-----") {
+                    return Err(KeysFault::Unreadable);
+                }
+            }
+        }
+    }
+    if inside.is_some() { Err(KeysFault::Unreadable) } else { Ok(out) }
+}
+
+/// The bytes of one armoured block. Its checksum isn't looked at: RFC 9580 §6.1 says not to rely on it, and every part of a key is covered by a
+/// signature that is checked.
+fn dearmour(block: &str) -> Option<Vec<u8>> {
+    guard(|| {
+        let mut armour = Dearmor::new(block.as_bytes());
+        let mut bytes = Vec::new();
+        armour.read_to_end(&mut bytes).ok()?;
+        (armour.typ == Some(BlockType::PublicKey)).then_some(bytes)
+    })?
+}
+
+/// The tag of every packet of `bytes`, from the headers alone (RFC 9580 §4.2). `None` unless they end exactly where `bytes` does; a length that is
+/// partial or not given belongs to a message, never to a key.
+fn packet_tags(mut bytes: &[u8]) -> Option<Vec<u8>> {
+    /// Takes `n` bytes from the front, as a number.
+    fn number(bytes: &mut &[u8], n: usize) -> Option<usize> {
+        let (head, rest) = bytes.split_at_checked(n)?;
+        *bytes = rest;
+        head.iter().try_fold(0usize, |sum, b| sum.checked_mul(256)?.checked_add(usize::from(*b)))
+    }
+    let mut tags = Vec::new();
+    while !bytes.is_empty() {
+        let head = u8::try_from(number(&mut bytes, 1)?).ok()?;
+        let (tag, len) = match head {
+            0xc0.. => {
+                let len = match number(&mut bytes, 1)? {
+                    n @ 0..=191 => n,
+                    n @ 192..=223 => (n - 192) * 256 + number(&mut bytes, 1)? + 192,
+                    255 => number(&mut bytes, 4)?,
+                    _ => return None,
+                };
+                (head & 0x3f, len)
+            }
+            0x80..=0xbf => {
+                let size = match head & 3 {
+                    0 => 1,
+                    1 => 2,
+                    2 => 4,
+                    _ => return None,
+                };
+                ((head >> 2) & 0x0f, number(&mut bytes, size)?)
+            }
+            _ => return None,
+        };
+        bytes = bytes.get(len..)?;
+        tags.push(tag);
+    }
+    Some(tags)
+}
+
 /// The keys a text is sealed to.
 #[derive(Clone, Debug)]
 pub struct Recipients(Vec<Recipient>);
 
 impl Recipients {
-    /// Reads armoured public keys: 1 to [`MAX_KEYS`], in one block or several. **Every key in the file must read**, so a spare that was left
-    /// out is said now and not when it is needed. Whether each can be encrypted to is [`Recipient::standing`].
+    /// Reads armoured public keys: 1 to [`MAX_KEYS`], in one block or several, and nothing else but blank lines. **Every key in the file, and
+    /// every part of it, must read**: a spare that was left out is said now and not when it is needed. Whether each can be encrypted to is
+    /// [`Recipient::standing`].
     pub fn parse(bytes: &[u8]) -> Result<Self, KeysFault> {
         if guard(|| craft_openpgp::secret::holds_secret(bytes)).unwrap_or(true) {
             return Err(KeysFault::Secret);
         }
         let text = std::str::from_utf8(bytes).map_err(|_| KeysFault::NoKeys)?;
-        // craft-openpgp leaves out a key it can't trust without saying so. Counting the keys of each block finds one that went missing.
-        let mut there = 0usize;
-        for (at, _) in text.match_indices(PUBLIC_BLOCK) {
-            let block = text.get(at..).unwrap_or_default();
-            let keys = guard(|| SignedPublicKey::from_armor_many(block.as_bytes()).map(|(keys, _)| keys.take(MAX_KEYS + 1).count()));
-            match keys {
-                Some(Ok(n)) if n > 0 => there = there.saturating_add(n),
-                _ => return Err(KeysFault::Unreadable),
+        let mut keys: Vec<Recipient> = Vec::new();
+        for block in blocks(text)? {
+            // Both libraries leave out what they don't know (an Ed448 key, a Curve448 subkey) without saying so, so what is there is counted
+            // from the packets' own headers, which neither has read.
+            let tags = packet_tags(&block).ok_or(KeysFault::Unreadable)?;
+            if tags.iter().any(|t| matches!(*t, SECRET_KEY | SECRET_SUBKEY)) {
+                return Err(KeysFault::Secret);
             }
+            let there = |tag: u8| tags.iter().filter(|t| **t == tag).count();
+            if keys.len().saturating_add(there(PUBLIC_KEY)) > MAX_KEYS {
+                return Err(KeysFault::TooMany);
+            }
+            let read = PublicKey::parse(&block).map_err(|_| KeysFault::Unreadable)?;
+            let read = read.iter().map(Recipient::of).collect::<Option<Vec<_>>>().ok_or(KeysFault::Unreadable)?;
+            let subkeys: usize = read.iter().map(|k| k.key.public_subkeys.len()).sum();
+            if read.is_empty() || read.len() != there(PUBLIC_KEY) || subkeys != there(PUBLIC_SUBKEY) {
+                return Err(KeysFault::Unreadable);
+            }
+            keys.extend(read);
         }
-        if there == 0 {
-            return Err(KeysFault::NoKeys);
-        }
-        if there > MAX_KEYS {
-            return Err(KeysFault::TooMany);
-        }
-        let read = PublicKey::parse(bytes).map_err(|_| KeysFault::Unreadable)?;
-        if read.len() != there {
-            return Err(KeysFault::Unreadable);
-        }
-        let keys = read.iter().map(Recipient::of).collect::<Option<Vec<_>>>().ok_or(KeysFault::Unreadable)?;
         if keys.iter().enumerate().any(|(i, k)| keys.iter().take(i).any(|before| before.fingerprint == k.fingerprint)) {
             return Err(KeysFault::Twice);
         }
@@ -301,33 +394,79 @@ impl Recipients {
 /// Lays out named values as the text to seal, padded with spaces to the next of [`STEPS`]; `None` when it is over the last.
 ///
 /// Each value is its name and a colon on a line of their own, then the value with every line indented four spaces, so nothing in a value
-/// can pass for another name. Every character that ends a line in some program starts an indented line here, and every other control
-/// character but a tab becomes `U+FFFD`: the text is read in a terminal, where an escape sequence could hide or forge what is shown.
+/// can pass for another name. The text is read in a terminal, so what the *screen* shows is held to that too:
+/// - a line over [`WRAP`] columns is wrapped here, before the terminal would wrap it to its left edge. It goes on after two spaces, a
+///   backslash and a space, which begin no line otherwise, so what was sent is had back by taking those and the line end before them out;
+/// - every character that ends a line in some program starts an indented line;
+/// - what moves, reorders or hides text ([`hides`]) becomes `U+FFFD`.
+///
 /// A value that is `None` is its name alone.
 pub fn layout<'a>(fields: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) -> Option<String> {
+    let most = STEPS.last().copied().unwrap_or_default();
     let mut text = String::new();
     for (name, value) in fields {
         text.push_str(name);
         text.push_str(":\n");
         let Some(value) = value else { continue };
-        text.push_str("    ");
-        let mut chars = value.chars().peekable();
-        while let Some(c) = chars.next() {
-            match c {
-                '\r' if chars.peek() == Some(&'\n') => {}
-                '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => text.push_str("\n    "),
-                '\t' => text.push('\t'),
-                c if c.is_control() => text.push('\u{fffd}'),
-                c => text.push(c),
+        let value = value.replace("\r\n", "\n");
+        for line in value.split(['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}']) {
+            text.push_str("    ");
+            wrap(line, &mut text);
+            text.push('\n');
+            if text.len() >= most {
+                return None;
             }
         }
-        text.push('\n');
     }
     let size = STEPS.into_iter().find(|s| *s > text.len())?;
     let spaces = size.saturating_sub(text.len()).saturating_sub(1);
     text.extend(std::iter::repeat_n(' ', spaces));
     text.push('\n');
     Some(text)
+}
+
+/// Writes one line of a value, wrapped at [`WRAP`] columns: after a space when there is one, else where it stands. A character that isn't
+/// ASCII counts as two columns and a tab as eight, the most either takes.
+fn wrap(line: &str, out: &mut String) {
+    let mut width = 0usize;
+    // Where in `out` this piece could break, and how wide what follows that is.
+    let mut space: Option<(usize, usize)> = None;
+    for c in line.chars() {
+        let columns = match c {
+            '\t' => 8,
+            c if c.is_ascii() => 1,
+            _ => 2,
+        };
+        if width.saturating_add(columns) > WRAP {
+            match space.take() {
+                Some((at, after)) => {
+                    out.insert_str(at, WRAPPED);
+                    width = after;
+                }
+                None => {
+                    out.push_str(WRAPPED);
+                    width = 0;
+                }
+            }
+        }
+        out.push(if hides(c) { '\u{fffd}' } else { c });
+        width = width.saturating_add(columns);
+        match &mut space {
+            _ if c == ' ' => space = Some((out.len(), 0)),
+            Some((_, after)) => *after = after.saturating_add(columns),
+            None => {}
+        }
+    }
+}
+
+/// What a wrapped line goes on after.
+const WRAPPED: &str = "\n  \\ ";
+
+/// Whether a character moves, reorders or hides what is shown: control characters but a tab, the bidirectional embeddings, overrides and
+/// isolates, what has no width and no use in writing, and tags. The joiners and marks that some scripts are written with are kept.
+fn hides(c: char) -> bool {
+    (c.is_control() && c != '\t')
+        || matches!(c, '\u{200b}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 #[cfg(test)]

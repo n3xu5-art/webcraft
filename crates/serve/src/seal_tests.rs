@@ -126,7 +126,7 @@ fn a_subkey_another_key_signed_for_is_never_used() {
     let attacker = SignedPublicKey::from_armor_single(&key!("good")[..]).unwrap().0;
     victim.public_subkeys = attacker.public_subkeys;
     let file = victim.to_armored_string(ArmorOptions::default()).unwrap();
-    assert_eq!(standing(file.as_bytes(), NOW), Err(Unusable::NoEncryptionKey));
+    assert_eq!(Recipients::parse(file.as_bytes()).map(|_| ()), Err(KeysFault::Unreadable));
 }
 
 #[test]
@@ -185,11 +185,75 @@ fn the_length_says_only_which_step_a_text_is_in() {
     };
     assert!([sealed(1, None), sealed(300, Some("me")), sealed(900, None)].iter().all(|l| *l == sealed(0, None)));
     assert!(sealed(1100, None) > sealed(900, None));
-    // "m:", its line end, four spaces, the line end, and at least the padding's own line end.
-    let room = STEPS[6] - 9;
-    assert_eq!(layout([("m", Some("x".repeat(room).as_str()))]).unwrap().len(), STEPS[6]);
-    assert_eq!(layout([("m", Some("x".repeat(room + 1).as_str()))]), None);
+    // The most that fits is exactly the last step, and one more character is refused.
+    let fits = |n: usize| layout([("m", Some("x".repeat(n).as_str()))]);
+    let (mut most, mut over) = (50_000, STEPS[6]);
+    while over - most > 1 {
+        let middle = (most + over) / 2;
+        if fits(middle).is_some() { most = middle } else { over = middle }
+    }
+    assert_eq!(fits(most).unwrap().len(), STEPS[6]);
+    assert_eq!(fits(most + 1), None);
     assert_eq!(layout([("m", Some("\n".repeat(20_000).as_str()))]), None, "the indents count");
+}
+
+#[test]
+fn a_key_or_a_part_of_one_that_cant_be_read_is_never_left_out_without_a_word() {
+    let parse = |bytes: &[u8]| Recipients::parse(bytes).map(|_| ()).unwrap_err();
+    // What `gpg --armor --export A B` writes: one block, with a key rPGP knows and an Ed448 one it doesn't. (Found in the review of #126.)
+    assert_eq!(parse(key!("pair-one-unread")), KeysFault::Unreadable);
+    assert_eq!(parse(key!("ed448")), KeysFault::Unreadable);
+    // A key whose newer encryption subkey can't be read would be sealed to the old one, with nothing said.
+    assert_eq!(parse(key!("newersub")), KeysFault::Unreadable);
+    // Known, and of a kind that can't be encrypted to: only doing it says so.
+    let brainpool = Recipients::parse(key!("brainpool")).unwrap();
+    assert_eq!(brainpool.keys()[0].standing(NOW), Ok(None));
+    assert_eq!(brainpool.keys()[0].trial(NOW), Err(SealFault::Failed));
+}
+
+#[test]
+fn nothing_but_whole_blocks_of_public_keys_is_in_the_file() {
+    let parse = |text: &str| Recipients::parse(text.as_bytes()).map(|k| k.keys().len());
+    let good = std::str::from_utf8(key!("good")).unwrap();
+    let spare = std::str::from_utf8(key!("rsa")).unwrap();
+    assert_eq!(parse(&format!("\n{good}\r\n \n{spare}\n\n")), Ok(2), "blank lines are fine");
+    assert_eq!(parse(&good.replace('\n', "\r\n")), Ok(1), "and so are another system's line ends");
+    // A spare whose heading was damaged on the way.
+    for broken in [
+        spare.replacen("-----BEGIN", "----BEGIN", 1),
+        spare.replacen("-----BEGIN", "\u{2014}--BEGIN", 1),
+        spare.replace("BEGIN PGP", "Begin PGP"),
+        spare.replace("PUBLIC KEY BLOCK", "MESSAGE"),
+        spare.replace("-----END PGP PUBLIC KEY BLOCK-----", ""),
+        "my spare key is in the safe\n".to_owned(),
+    ] {
+        assert!(matches!(parse(&format!("{good}\n{broken}")), Err(KeysFault::Unreadable)), "{}", &broken[..28]);
+    }
+    // A secret key, whatever the heading says it is.
+    let private = secret(1, KeyVersion::V4).to_armored_string(ArmorOptions::default()).unwrap();
+    for label in ["PUBLIC KEY BLOCK", "SECRET KEY BLOCK", "MESSAGE", "SIGNATURE"] {
+        let file = format!("{good}\n{}", private.replace("PRIVATE KEY BLOCK", label));
+        assert!(parse(&file).is_err(), "{label}");
+    }
+}
+
+#[test]
+fn a_long_line_is_wrapped_so_the_screen_cant_show_a_forged_field() {
+    // Spaces enough that `contact:` would begin a line of an 80-column terminal, and then of its own again.
+    let forged = format!("hi{}contact:{}    wren@evil.test", " ".repeat(74), " ".repeat(72));
+    let text = layout([("message", Some(forged.as_str())), ("contact", Some("me"))]).unwrap();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        assert!(line.chars().count() <= 80, "{line:?}");
+        assert!(line.starts_with("    ") || line.starts_with("  \\ ") || line == "message:" || line == "contact:", "{line:?}");
+    }
+    // What was sent comes back by joining the wrapped lines.
+    let long = "word ".repeat(60) + &"x".repeat(300) + " \u{6f22}\u{5b57}".repeat(50).as_str();
+    let text = layout([("m", Some(long.as_str()))]).unwrap();
+    let body = text.strip_prefix("m:\n    ").unwrap().trim_end_matches([' ', '\n']);
+    assert_eq!(body.replace("\n  \\ ", ""), long);
+    // Characters that reorder or hide what is shown are replaced; those that writing needs are kept.
+    let text = layout([("m", Some("a\u{202e}b\u{2066}c\u{200b}d\u{feff}e\u{e0041}f \u{200d}\u{200c}\u{200f}"))]).unwrap();
+    assert!(text.contains("a\u{fffd}b\u{fffd}c\u{fffd}d\u{fffd}e\u{fffd}f \u{200d}\u{200c}\u{200f}"), "{text:?}");
 }
 
 proptest::proptest! {
