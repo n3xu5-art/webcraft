@@ -252,3 +252,51 @@ fn what_a_component_gives_may_hold_what_it_was_given() {
     let found = seal_faults(&opened(&file).expect("opens"));
     assert!(found.iter().any(|f| f.node == "keep" && f.value == "message"), "{found:?}");
 }
+
+#[test]
+fn a_tip_stored_and_read_back_is_too_late_whatever_is_sealed_beside_it() {
+    let mut file = file();
+    let backend = &mut file["site"]["backend"];
+    backend["services"] = json!([]);
+    backend.as_object_mut().expect("an object").remove("front");
+    let long = json!({"type": "longText", "max": 10000});
+    backend["collections"].as_array_mut().expect("collections").push(json!({"name": "copies", "fields": [{"name": "copy", "kind": long}]}));
+    let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
+    nodes
+        .push(json!({"id": "keep", "kind": {"type": "store", "collection": "copies"}, "inputs": {"copy": {"node": "trigger", "output": "message"}}}));
+    nodes.push(json!({"id": "back", "kind": {"type": "get", "collection": "copies"}, "inputs": {"id": {"node": "keep", "output": "id"}}}));
+    nodes[0]["inputs"]["message"] = json!({"node": "back", "output": "copy"});
+    let found = seal_faults(&opened(&file).expect("opens"));
+    assert!(found.iter().any(|f| f.node == "seal" && f.value == "back.copy" && f.why == SealWhy::AlreadyStored), "{found:?}");
+}
+
+#[test]
+fn as_many_forms_and_fields_as_before_are_not_the_same_ones() {
+    // The tip form made to send to the order form's flow, and the order form taken away: as many forms, and as many of each kind.
+    let before = opened(&file()).expect("opens");
+    let page = |s: &Site, slug: &str| s.pages.iter().position(|p| p.slug == slug).expect("the page");
+    let is_form = |e: &webcraft_model::Element| matches!(e.tag, webcraft_model::Tag::Form { .. });
+    let mut after = before.clone();
+    let (tips, shop) = (page(&after, "tipline"), page(&after, "shop"));
+    let copy = after.pages[tips].body[1].children.iter().find(|e| is_form(e)).expect("the form").clone();
+    let form = after.pages[tips].body[1].children.iter_mut().find(|e| is_form(e)).expect("the form");
+    form.tag = webcraft_model::Tag::Form { action: "/order2".into(), flow: Some("order_form".into()) };
+    after.pages[tips].body[1].children.push(copy);
+    let orders = after.pages[shop].body[1].children.iter().position(is_form).expect("the order form");
+    after.pages[shop].body[1].children.remove(orders);
+    assert!(unsealing(&before, &after).is_some_and(|w| w.contains("one of its forms")), "{:?}", unsealing(&before, &after));
+    // A field that took only sealed values takes plain text, and another is made elsewhere.
+    let mut after = before.clone();
+    for c in &mut after.backend.collections {
+        match c.name.as_str() {
+            "tips" => c.fields[0].kind = FieldKind::LongText { max: 10 },
+            "checkins" => c.fields.push(webcraft_model::Field::new("secret", FieldKind::Sealed)),
+            _ => {}
+        }
+    }
+    assert!(unsealing(&before, &after).is_some_and(|w| w.contains("\"tip\" of \"tips\"")));
+    // Page code, as an island: a form can be in it.
+    let mut after = before.clone();
+    after.pages[0].code = Some(webcraft_model::PageCode { syntax: webcraft_model::IslandSyntax::Astro, source: "<form />".into() });
+    assert!(unsealing(&before, &after).is_some_and(|w| w.contains("code that could send it elsewhere")));
+}

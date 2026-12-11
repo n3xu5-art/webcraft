@@ -411,7 +411,8 @@ impl<'a> Run<'a> {
             NodeKind::Seal { to, fields } => {
                 self.seals += 1;
                 if self.seals > MAX_SEALS {
-                    return Err(fault(id, "the flow sealed too many times"));
+                    // It will ask for as many again, so it isn't tried again.
+                    return Err(Stop::Refused(Refusal::new("", "What you sent is too much at once.")));
                 }
                 // Every value is judged by its kind, as a `Store` judges its own, then written as text.
                 let mut texts: Vec<(&str, Option<String>)> = Vec::with_capacity(fields.len());

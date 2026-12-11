@@ -2170,7 +2170,7 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   - The file holds 1 to 8 public keys, and a tip is sealed to all of them. **Two is the advice:** the one in use, and a spare kept somewhere
     else. With one key, losing it loses every tip.
   - **Nothing in the file is left out quietly.** Both libraries skip a key they don't know, such as GnuPG's Ed448 ones, without a word, and a spare
-    that isn't there is worse than none. So keys and subkeys are counted from the raw packets, and a file with one that can't be used, or with
+      that isn't there is worse than none. So the armour is read strictly, keys and subkeys are counted from the raw packets, and a file with one that can't be used, or with
     anything but whole public key blocks and blank lines, is refused. (Found in the review of WC-35a.)
   - **A file with a secret key in it stops the start,** with a sentence saying to remove it and make a new key, because that one has been on the
     server.
@@ -2188,7 +2188,8 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   optional ones were filled in isn't visible. Inside, each field is its name and a colon on a line, then its value with every line indented four
   spaces. A visitor can't forge a field, since all they write is indented. The text is read in a terminal, so that holds for the screen too, when it is
   80 columns or wider: a long line is wrapped before the terminal would wrap it to its edge (it goes on after two spaces, a backslash and a
-  space), and characters that move, reorder or hide text are replaced. The joiners and marks some scripts need are kept.
+  space), and characters that move, reorder or hide text are replaced, those that show as nothing and could carry something hidden
+  among them. The joiners and marks some scripts need are kept.
 - **Length is hidden in steps.** The text is padded with spaces to the next of 1, 2, 4, 8, 16, 32 or 64 KiB before it is sealed. In the trial, tips of 1,
   300 and 1,000 characters gave messages of the same size. What is over 64 KiB is refused, naming no field's content.
 - **`Sealed` is a field kind,** and it is what makes this hold. Only a `Seal` node makes one.
@@ -2201,17 +2202,20 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
   `If`, and that is all. Wired to a `Store`, a `Send`, a `Notify`, a `Respond` or a component as well, the site can't be exported or served, and
   `check` names the node. It is the mistake that would undo all of this without anyone seeing.
 - **Sealing too late is caught.** A `Seal` whose value came in a message, or of nothing but rows read from a collection, seals what is already on
-  disk, and one whose value came in a request's address (`GET`, `DELETE`) seals what browsers and servers on the way have kept. It is the
+  disk; so does one whose value this flow stored and read back; and one whose value came in a request's address (`GET`, `DELETE`) seals what browsers and servers on the way have kept. It is the
   mistake of §27.1, and `check` says to seal it in the flow that takes the form.
 - **Loosening is the designer's.** An agent may add a `Seal` or make a field `Sealed`. Only the designer, at the window, may change a field from
-  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1). It is judged over
-  everything an agent asks for at once, undo included, so an agent can still rebuild a flow. On a site that seals anything, an agent can't:
-  - leave a value unsealed that was sealed, or change which keys open it, more keys included;
-  - add a place where what a visitor sends is kept unsealed, or a form whose answers are. This is wider than what was sealed before, because a form can
-    be copied and the copy pointed elsewhere, and nothing in a site says which of the two a visitor trusts. An agent that adds a plain contact
-    form to such a site is refused too, and the designer adds it.
+  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1). More than that: **on a site
+  that seals anything, what a visitor relies on is the designer's and stays as it is:**
+  - every form: its controls, its words, where it sends and which versions show it, and no other form is added;
+  - code: no HTML island and no page code is added or changed, since either can hold a form or send one elsewhere;
+  - every flow that seals, or takes a message that holds something sealed, whole;
+  - every field that takes only what is sealed.
 
-  What the words on a page promise, no rule can judge. (The first version compared a count, and the review of WC-35a went round it three ways.)
+  How a form looks, the words around it, pages, colours and every other flow are still an agent's to change. It is judged over everything an agent asks
+  for at once, undo included. The rule says what is kept and not what is harmful. The first version counted and the second compared what might do harm,
+  and the review of WC-35a went round each several ways. What an agent can still do is change a *link* or the words outside a form, and no rule can
+  judge where those lead a visitor. The history shows every change it makes.
 - **WebCraft never opens a tip.** There is no code to decrypt, in the editor, the command line or `serve`, and nothing asks for a passphrase. The
   journalist uses GnuPG, or any OpenPGP program, on a machine of their choosing.
 - **Less is left on disk in general.** Every database is opened with `secure_delete` on, and its log is checkpointed and cut to nothing at stop and
@@ -2227,6 +2231,10 @@ keys that open it by their ids, as OpenPGP does, so a copy of the database shows
 - The server's memory can be written to a swap file or a crash dump. The guide says to encrypt swap and turn dumps off.
 - Anyone who records sealed tips today could open them with a large enough quantum computer. There is no form of OpenPGP for that which
   GnuPG and RFC 9580 tools both read. Nothing here stands in the way of one: it is the key that decides.
+- An `If` may look at a value that is sealed, and where it goes next can tell one thing about it: a row stored only when a choice was "yes" says
+  who chose it. Whoever designs such a flow decides that. The checks don't see it.
+- The checks look inside one flow. A value kept by one form's flow and sealed later by another is sealed too late, and they can't know that the two are the
+  same value.
 - A revocation that another key was named to make (RFC 9580's "revocation key") isn't followed, since craft-openpgp doesn't. Put a file without that key
   in place instead.
 - No pictures or files: a form can't send them yet. When one can, they are sealed before they are written, by this rule.

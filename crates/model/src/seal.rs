@@ -5,7 +5,7 @@
 //! stored there. What the kinds can't say is judged here ([`seal_faults`]): the value that was sealed must not be written down anywhere else.
 //! It is a problem while editing, so a flow can be built in any order, and export and `serve` refuse it ([`sealing_ok`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::backend::{BackendError, TRIGGER};
 use crate::{Element, Field, FieldKind, Flow, Input, Method, Node, NodeKind, Site, Tag, Trigger, ValueSource};
@@ -137,15 +137,26 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
             out.push(SealFault { flow: flow.id.clone(), node: node.id.clone(), value, why });
         };
         let stored = |(from, _): &Root| flow.node(from).is_some_and(|n| matches!(n.kind, NodeKind::Get { .. } | NodeKind::List { .. }));
+        // Collections this flow itself puts what was sent into: reading it back and sealing that is too late, whatever is sealed beside it.
+        let kept_here: BTreeSet<&str> = flow
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                NodeKind::Store { collection } if roots(flow, n).iter().any(|(from, _)| from == TRIGGER) => Some(collection.as_str()),
+                _ => None,
+            })
+            .collect();
+        let read_back = |(from, output): &Root| matches!(flow.node(from).map(|n| &n.kind), Some(NodeKind::Get { collection }) if output != "id" && kept_here.contains(collection.as_str()));
         let in_address = matches!(&flow.trigger, Trigger::Request { method: Method::Get | Method::Delete, .. });
         for node in &flow.nodes {
             let from = roots(flow, node);
             if matches!(node.kind, NodeKind::Seal { .. }) {
-                // A row's reference sealed beside what a form sent takes nothing away; a seal of nothing but rows is too late.
+                // A row of something else (what is ordered, its price) sealed beside what a form sent takes nothing away; a seal of nothing but
+                // rows is too late.
                 let all_stored = !from.is_empty() && from.iter().all(stored);
                 for at in &from {
                     if at.0 != TRIGGER {
-                        if all_stored {
+                        if all_stored || read_back(at) {
                             say(node, at, SealWhy::AlreadyStored);
                         }
                     } else if matches!(flow.trigger, Trigger::Message { .. }) {
@@ -176,92 +187,100 @@ pub fn sealing_ok(site: &Site) -> Result<(), BackendError> {
     }
 }
 
-/// What sealing a visitor of the site can rely on, for telling whether a change takes some away.
-struct Promise {
-    /// Each field of a form or request that is sealed, with the lists of keys it is sealed to: who can read it.
-    sealed: BTreeMap<(String, String), BTreeSet<String>>,
-    /// Each field of a form or request that is kept or handed on unsealed, by its flow.
-    plain: BTreeSet<(String, String)>,
-    /// How many forms send to a flow that keeps something unsealed, or to no flow of the site.
-    plain_forms: usize,
-    /// How many fields of collections and messages take only what is sealed.
-    fields: usize,
+/// What a change from `before` to `after` alters of what a visitor of a site that seals relies on, as a sentence, or `None` for nothing. For a change
+/// an agent asks for. On a site that seals anything, these are the designer's, and stay exactly as they are:
+/// - **every form:** its controls, its words, where it sends and which versions show it. One more form, or one fewer, is a change;
+/// - **code:** an HTML island or a page's code can hold a form or send one elsewhere, so none is added or changed. One may be taken away;
+/// - **every flow that seals,** or takes a message that holds something sealed: its trigger, who may ask, its first node, its nodes and wires;
+/// - **every field that takes only what is sealed.**
+///
+/// How a form looks, the words around it, pages, colours and every other flow are still anyone's. The list says what is kept, not what is harmful,
+/// because there was always one more way round a list of harms (the review of WC-35a found seven). What the words of a page promise, and where its
+/// links lead, no rule here can judge.
+pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
+    let (was, is) = (Relied::of(before), Relied::of(after));
+    if was.flows.is_empty() && was.fields.is_empty() {
+        return None;
+    }
+    for flow in &was.flows {
+        if after.backend.flow(&flow.id) != Some(*flow) {
+            return Some(format!("the flow {:?}, which seals or carries what visitors send, would change", flow.id));
+        }
+    }
+    if let Some((what, field)) = was.fields.difference(&is.fields).next() {
+        return Some(format!("{field:?} of {what:?}, which takes only sealed values, would take others or be gone"));
+    }
+    if !same(&was.forms, &is.forms) {
+        return Some("this site seals what visitors send, and one of its forms would change, be added or be gone".to_owned());
+    }
+    if !within(&is.code, &was.code) {
+        return Some("this site seals what visitors send, and code that could send it elsewhere would be added or changed".to_owned());
+    }
+    None
 }
 
-impl Promise {
-    fn of(site: &Site) -> Self {
-        let count = |fields: &[Field]| fields.iter().filter(|f| f.kind == FieldKind::Sealed).count();
-        let mut fields: usize = site.backend.collections.iter().map(|c| count(&c.fields)).sum();
-        let mut sealed: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
-        let mut plain = BTreeSet::new();
-        for flow in &site.backend.flows {
-            match &flow.trigger {
-                Trigger::Message { fields: f, .. } => {
-                    fields += count(f);
-                    continue;
-                }
-                Trigger::Schedule { .. } => continue,
-                Trigger::Form | Trigger::Request { .. } => {}
-            }
-            for node in &flow.nodes {
-                let sent = roots(flow, node).into_iter().filter(|(from, name)| from == TRIGGER && !name.starts_with(PERSON));
-                let sent = sent.map(|(_, name)| (flow.id.clone(), name));
-                match &node.kind {
-                    NodeKind::Seal { to, .. } => sent.for_each(|at| {
-                        sealed.entry(at).or_default().insert(to.clone());
-                    }),
-                    kind if only_looks(kind) => {}
-                    // An answer goes back to the one who sent it.
-                    NodeKind::Respond { .. } => {}
-                    _ => plain.extend(sent),
-                }
-            }
+/// What a visitor of a site that seals relies on ([`unsealing`]).
+struct Relied<'a> {
+    flows: Vec<&'a Flow>,
+    /// The fields of kind [`FieldKind::Sealed`], by their collection's name or their message's.
+    fields: BTreeSet<(&'a str, &'a str)>,
+    /// Each form, less how it looks.
+    forms: Vec<Element>,
+    /// The source of each island and of each page's code.
+    code: Vec<&'a str>,
+}
+
+impl<'a> Relied<'a> {
+    fn of(site: &'a Site) -> Self {
+        let sealed = |owner: &'a str, fields: &'a [Field]| {
+            fields.iter().filter(|f| f.kind == FieldKind::Sealed).map(move |f| (owner, f.name.as_str())).collect::<Vec<_>>()
+        };
+        let mut out = Self { flows: Vec::new(), fields: BTreeSet::new(), forms: Vec::new(), code: Vec::new() };
+        for c in &site.backend.collections {
+            out.fields.extend(sealed(&c.name, &c.fields));
         }
-        let mut plain_forms = 0usize;
+        for flow in &site.backend.flows {
+            let carried = match &flow.trigger {
+                Trigger::Message { name, fields } => sealed(name, fields),
+                _ => Vec::new(),
+            };
+            if !carried.is_empty() || flow.nodes.iter().any(|n| matches!(n.kind, NodeKind::Seal { .. })) {
+                out.flows.push(flow);
+            }
+            out.fields.extend(carried);
+        }
         for page in &site.pages {
+            out.code.extend(page.code.as_ref().map(|c| c.source.as_str()));
             let mut todo: Vec<&Element> = page.body.iter().collect();
             while let Some(el) = todo.pop() {
-                if let Tag::Form { flow, .. } = &el.tag {
-                    let safe = flow.as_ref().is_some_and(|id| {
-                        site.backend.flow(id).is_some_and(|f| f.trigger == Trigger::Form) && !plain.iter().any(|(flow, _)| flow == id)
-                    });
-                    plain_forms += usize::from(!safe);
+                match &el.tag {
+                    Tag::Form { .. } => out.forms.push(essence(el)),
+                    Tag::Island { source, .. } => out.code.push(source),
+                    _ => {}
                 }
                 todo.extend(el.children.iter());
             }
         }
-        Self { sealed, plain, plain_forms, fields }
+        out
     }
 }
 
-/// What a change from `before` to `after` takes away from the sealing a visitor can rely on, as a sentence, or `None` when it takes nothing. For a
-/// change an agent asks for: on a site that seals anything, only the designer may
-/// - leave a value unsealed that was sealed, or change which keys it is sealed to;
-/// - let a field take plain text that took only sealed values;
-/// - add a place where what a visitor sends is kept unsealed, or a form that sends to one.
-///
-/// The last is wider than what was sealed before on purpose: a form can be copied and the copy pointed elsewhere, and nothing in a site says which of
-/// the two the visitor means. What the words of a page promise, no rule here can judge.
-pub fn unsealing(before: &Site, after: &Site) -> Option<String> {
-    let (was, is) = (Promise::of(before), Promise::of(after));
-    if was.sealed.is_empty() && was.fields == 0 {
-        return None;
-    }
-    for ((flow, field), lists) in &was.sealed {
-        match is.sealed.get(&(flow.clone(), field.clone())) {
-            None => return Some(format!("{field:?}, which the flow {flow:?} seals, would no longer be sealed")),
-            Some(now) if now != lists => return Some(format!("{field:?}, which the flow {flow:?} seals, would be sealed to other keys")),
-            Some(_) => {}
-        }
-    }
-    if is.fields < was.fields {
-        return Some("a field that takes only sealed values would take others, or be gone".to_owned());
-    }
-    if let Some((flow, field)) = is.plain.difference(&was.plain).next() {
-        return Some(format!("this site seals what visitors send, and the flow {flow:?} would keep {field:?} unsealed"));
-    }
-    if is.plain_forms > was.plain_forms {
-        return Some("this site seals what visitors send, and there would be another form whose answers aren't sealed".to_owned());
-    }
-    None
+/// An element and what is in it, less its layer names and how it looks.
+fn essence(el: &Element) -> Element {
+    let mut out = Element::new(el.tag.clone(), "");
+    out.text.clone_from(&el.text);
+    out.shown_on.clone_from(&el.shown_on);
+    out.review.clone_from(&el.review);
+    out.children = el.children.iter().map(essence).collect();
+    out
+}
+
+/// Whether every one of `some` is among `all`, each matched once.
+fn within<T: PartialEq>(some: &[T], all: &[T]) -> bool {
+    let mut left: Vec<&T> = all.iter().collect();
+    some.iter().all(|s| left.iter().position(|l| *l == s).map(|at| left.swap_remove(at)).is_some())
+}
+
+fn same<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.len() == b.len() && within(a, b)
 }

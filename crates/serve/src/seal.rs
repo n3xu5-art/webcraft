@@ -22,7 +22,7 @@ use std::io::Read as _;
 
 use craft_openpgp::PublicKey;
 use pgp::armor::{BlockType, Dearmor};
-use pgp::composed::{ArmorOptions, Deserializable, MessageBuilder, SignedPublicKey, SignedPublicSubKey};
+use pgp::composed::{ArmorOptions, Deserializable, EncryptionSeipdV1, MessageBuilder, SignedPublicKey, SignedPublicSubKey};
 use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::packet::{Signature, SignatureType};
@@ -109,6 +109,18 @@ fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }
 
+/// One message of `text`, encrypted to what `to` adds; `None` when `to` says it couldn't, or rPGP failed. The one place anything is encrypted.
+fn encrypts(text: &str, to: impl FnOnce(&mut MessageBuilder<'_, std::io::Cursor<Vec<u8>>, EncryptionSeipdV1>) -> bool) -> Option<String> {
+    guard(|| {
+        let mut message = MessageBuilder::from_bytes("", text.as_bytes().to_vec()).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
+        if !to(&mut message) {
+            return None;
+        }
+        message.to_armored_string(OsRng, ArmorOptions::default()).ok()
+    })
+    .flatten()
+}
+
 /// One key of the file.
 #[derive(Clone)]
 pub struct Recipient {
@@ -119,6 +131,9 @@ pub struct Recipient {
     revoked: bool,
     /// Only what checked: see the module's words.
     key: SignedPublicKey,
+    /// Which of `key`'s subkeys, and whether the primary key, rPGP can encrypt to, each tried once. Some kinds (the Brainpool curves) look like any
+    /// other until then, and one that would be chosen a year from now is found today.
+    able: (Vec<bool>, bool),
 }
 
 impl fmt::Debug for Recipient {
@@ -176,12 +191,18 @@ impl Recipient {
     fn of(key: &PublicKey) -> Option<Self> {
         let seconds = |t: u64| i64::try_from(t).unwrap_or(i64::MAX);
         let bytes = key.to_bytes();
+        let parsed = guard(|| SignedPublicKey::from_bytes(&bytes[..]).ok())??;
+        let able = (
+            parsed.public_subkeys.iter().map(|s| strong(&s.key) && encrypts("trial", |m| m.encrypt_to_key(OsRng, &s).is_ok()).is_some()).collect(),
+            strong(&parsed.primary_key) && encrypts("trial", |m| m.encrypt_to_key(OsRng, &parsed.primary_key).is_ok()).is_some(),
+        );
         Some(Self {
             fingerprint: key.fingerprint().to_hex(),
             created: seconds(key.created()),
             expires: key.expires().map(seconds),
             revoked: key.revoked(),
-            key: guard(|| SignedPublicKey::from_bytes(&bytes[..]).ok())??,
+            key: parsed,
+            able,
         })
     }
 
@@ -202,7 +223,7 @@ impl Recipient {
             return Err(Unusable::NotYet);
         }
         let mut best: Option<(&SignedPublicSubKey, i64, Option<i64>)> = None;
-        for sub in &self.key.public_subkeys {
+        for (sub, able) in self.key.public_subkeys.iter().zip(&self.able.0) {
             // craft-openpgp keeps at most one binding and one revocation, both checked. Any revocation counts, whatever its reason.
             if sub.signatures.iter().any(|s| s.typ() == Some(SignatureType::SubkeyRevocation)) {
                 continue;
@@ -210,7 +231,7 @@ impl Recipient {
             let Some(binding) = sub.signatures.iter().find(|s| s.typ() == Some(SignatureType::SubkeyBinding)) else { continue };
             let made = i64::from(sub.key.created_at().as_secs());
             let end = ends(binding, made);
-            if !for_encryption(binding) || !strong(&sub.key) || created(binding) > now || made > now || end.is_some_and(|e| now >= e) {
+            if !for_encryption(binding) || !able || created(binding) > now || made > now || end.is_some_and(|e| now >= e) {
                 continue;
             }
             if best.is_none_or(|(_, newest, _)| made > newest) {
@@ -224,7 +245,7 @@ impl Recipient {
         let certifications = self.key.details.users.iter().flat_map(|u| &u.signatures).filter(|s| s.typ() != Some(SignatureType::CertRevocation));
         let newest = self.key.details.direct_signatures.iter().chain(certifications).max_by_key(|s| created(s));
         match newest {
-            Some(sig) if for_encryption(sig) && created(sig) <= now && strong(&self.key.primary_key) => Ok((Part::Primary, self.expires)),
+            Some(sig) if for_encryption(sig) && created(sig) <= now && self.able.1 => Ok((Part::Primary, self.expires)),
             _ => Err(Unusable::NoEncryptionKey),
         }
     }
@@ -232,11 +253,6 @@ impl Recipient {
     /// Whether this key can be encrypted to at `now`: when that ends (`None`: never), or why it can't.
     pub fn standing(&self, now: i64) -> Result<Option<i64>, Unusable> {
         self.part(now).map(|(_, end)| end)
-    }
-
-    /// Encrypts a word to this key alone and throws it away: whether rPGP knows its kind of key, which only doing it says.
-    pub fn trial(&self, now: i64) -> Result<(), SealFault> {
-        Recipients(vec![self.clone()]).seal("trial", now).map(|_| ())
     }
 }
 
@@ -275,15 +291,41 @@ fn blocks(text: &str) -> Result<Vec<Vec<u8>>, KeysFault> {
     if inside.is_some() { Err(KeysFault::Unreadable) } else { Ok(out) }
 }
 
-/// The bytes of one armoured block. Its checksum isn't looked at: RFC 9580 §6.1 says not to rely on it, and every part of a key is covered by a
-/// signature that is checked.
+/// The bytes of one armoured block, its first and last line included (RFC 9580 §6.2): headers, a blank line, lines of base64, a checksum, and
+/// nothing else. rPGP stops at the first end it sees, so what follows one (a second key, its heading lost on the way) would go unread. The
+/// checksum isn't judged: §6.1 says not to rely on it, and every part of a key is covered by a signature that is checked.
 fn dearmour(block: &str) -> Option<Vec<u8>> {
-    guard(|| {
+    let mut lines = block.lines().skip(1).skip_while(|l| l.contains(": ") || l.ends_with(':'));
+    if lines.next() != Some("") {
+        return None;
+    }
+    let mut characters = 0usize;
+    // Padding ends the data, and the checksum ends everything but the last line.
+    let (mut padded, mut summed) = (false, false);
+    for line in lines {
+        if line == PUBLIC_END {
+            break;
+        }
+        let data = line.trim_end_matches('=');
+        if summed {
+            return None;
+        } else if line.len() == 5 && line.starts_with('=') {
+            summed = true;
+        } else if padded || data.is_empty() || !data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/')) {
+            return None;
+        } else {
+            padded = line.len() != data.len();
+            characters = characters.checked_add(data.len())?;
+        }
+    }
+    let bytes = guard(|| {
         let mut armour = Dearmor::new(block.as_bytes());
         let mut bytes = Vec::new();
         armour.read_to_end(&mut bytes).ok()?;
         (armour.typ == Some(BlockType::PublicKey)).then_some(bytes)
-    })?
+    })??;
+    // Every character was read: four make three bytes.
+    (bytes.len() == characters.checked_mul(3)? / 4).then_some(bytes)
 }
 
 /// The tag of every packet of `bytes`, from the headers alone (RFC 9580 §4.2). `None` unless they end exactly where `bytes` does; a length that is
@@ -376,17 +418,12 @@ impl Recipients {
         if parts.is_empty() {
             return Err(SealFault::NoUsableKey);
         }
-        guard(|| {
-            let mut message = MessageBuilder::from_bytes("", text.as_bytes().to_vec()).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
-            for (key, part) in &parts {
-                match part {
-                    Part::Subkey(sub) => message.encrypt_to_key(OsRng, sub).ok()?,
-                    Part::Primary => message.encrypt_to_key(OsRng, &key.key.primary_key).ok()?,
-                };
-            }
-            message.to_armored_string(OsRng, ArmorOptions::default()).ok()
+        encrypts(text, |message| {
+            parts.iter().all(|(key, part)| match part {
+                Part::Subkey(sub) => message.encrypt_to_key(OsRng, sub).is_ok(),
+                Part::Primary => message.encrypt_to_key(OsRng, &key.key.primary_key).is_ok(),
+            })
         })
-        .flatten()
         .ok_or(SealFault::Failed)
     }
 }
@@ -463,10 +500,11 @@ fn wrap(line: &str, out: &mut String) {
 const WRAPPED: &str = "\n  \\ ";
 
 /// Whether a character moves, reorders or hides what is shown: control characters but a tab, the bidirectional embeddings, overrides and
-/// isolates, what has no width and no use in writing, and tags. The joiners and marks that some scripts are written with are kept.
+/// isolates, what shows as nothing, tags, and the variation selectors, which can carry hidden data (but not the two that choose how an emoji is
+/// drawn). The joiners and marks that some scripts are written with are kept.
 fn hides(c: char) -> bool {
     (c.is_control() && c != '\t')
-        || matches!(c, '\u{200b}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{fe00}'..='\u{fe0d}' | '\u{e0100}'..='\u{e01ef}' | '\u{200b}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 #[cfg(test)]

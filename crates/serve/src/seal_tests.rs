@@ -205,10 +205,13 @@ fn a_key_or_a_part_of_one_that_cant_be_read_is_never_left_out_without_a_word() {
     assert_eq!(parse(key!("ed448")), KeysFault::Unreadable);
     // A key whose newer encryption subkey can't be read would be sealed to the old one, with nothing said.
     assert_eq!(parse(key!("newersub")), KeysFault::Unreadable);
-    // Known, and of a kind that can't be encrypted to: only doing it says so.
-    let brainpool = Recipients::parse(key!("brainpool")).unwrap();
-    assert_eq!(brainpool.keys()[0].standing(NOW), Ok(None));
-    assert_eq!(brainpool.keys()[0].trial(NOW), Err(SealFault::Failed));
+    // Known, and of a kind that can't be encrypted to, which only doing it says: never chosen, whenever that would have been. Below, its other
+    // subkey ends on 2027-01-01, and the Brainpool one never does. (Found in the second look at #126.)
+    assert_eq!(standing(key!("brainpool"), NOW), Err(Unusable::NoEncryptionKey));
+    assert_eq!(standing(key!("brainpool-then-ending"), NOW), Ok(Some(1_798_761_600)));
+    assert_eq!(standing(key!("brainpool-then-ending"), 1_798_761_600), Err(Unusable::NoEncryptionKey));
+    let both = [&key!("brainpool-then-ending")[..], key!("good")].concat();
+    assert!(Recipients::parse(&both).unwrap().seal("x", 1_798_761_600 + DAY).is_ok(), "and the spare still works then");
 }
 
 #[test]
@@ -226,9 +229,22 @@ fn nothing_but_whole_blocks_of_public_keys_is_in_the_file() {
         spare.replace("PUBLIC KEY BLOCK", "MESSAGE"),
         spare.replace("-----END PGP PUBLIC KEY BLOCK-----", ""),
         "my spare key is in the safe\n".to_owned(),
+        "\u{feff}".to_owned(),
     ] {
-        assert!(matches!(parse(&format!("{good}\n{broken}")), Err(KeysFault::Unreadable)), "{}", &broken[..28]);
+        assert!(matches!(parse(&format!("{good}\n{broken}")), Err(KeysFault::Unreadable)), "{:?}", broken.chars().take(28).collect::<String>());
     }
+    // Two blocks run together, the lines between them lost: rPGP stops at the first one's end and says nothing of the second.
+    let first = good.trim_end().strip_suffix(PUBLIC_END).unwrap();
+    let second = spare.strip_prefix(PUBLIC_BLOCK).unwrap();
+    let checksum = first.trim_end().rsplit('\n').next().unwrap();
+    for between in ["", "\nVersion: GnuPG v2", "\nComment: spare\n"] {
+        for first in [first.to_owned(), first.replace(checksum, "")] {
+            let merged = format!("{}{between}{second}", first.trim_end());
+            assert!(matches!(parse(&merged), Err(KeysFault::Unreadable)), "{between:?}");
+        }
+    }
+    // Headers, which some programs write, are fine.
+    assert_eq!(parse(&good.replacen('\n', "\nVersion: GnuPG v2\nComment: mine: the first\n", 1)), Ok(1));
     // A secret key, whatever the heading says it is.
     let private = secret(1, KeyVersion::V4).to_armored_string(ArmorOptions::default()).unwrap();
     for label in ["PUBLIC KEY BLOCK", "SECRET KEY BLOCK", "MESSAGE", "SIGNATURE"] {
@@ -253,6 +269,9 @@ fn a_long_line_is_wrapped_so_the_screen_cant_show_a_forged_field() {
     assert_eq!(body.replace("\n  \\ ", ""), long);
     // Characters that reorder or hide what is shown are replaced; those that writing needs are kept.
     let text = layout([("m", Some("a\u{202e}b\u{2066}c\u{200b}d\u{feff}e\u{e0041}f \u{200d}\u{200c}\u{200f}"))]).unwrap();
+    for hidden in ['\u{ad}', '\u{34f}', '\u{115f}', '\u{3164}', '\u{ffa0}', '\u{180e}', '\u{2800}', '\u{fe00}', '\u{e0100}', '\u{e01ef}'] {
+        assert!(!layout([("m", Some(format!("a{hidden}b").as_str()))]).unwrap().contains(hidden), "{hidden:?}");
+    }
     assert!(text.contains("a\u{fffd}b\u{fffd}c\u{fffd}d\u{fffd}e\u{fffd}f \u{200d}\u{200c}\u{200f}"), "{text:?}");
 }
 

@@ -274,7 +274,7 @@ async fn it_doesnt_start_unless_every_key_works() {
         (Some(include_str!("data/seal-keys/signonly.asc").to_owned()), "can be encrypted to now"),
         // One block that holds a good key and one that can't be read: the spare that wouldn't have been there.
         (Some(include_str!("data/seal-keys/pair-one-unread.asc").to_owned()), "a part that can't be used here"),
-        (Some(format!("{good}{}", include_str!("data/seal-keys/brainpool.asc"))), "a kind that can't be encrypted to"),
+        (Some(format!("{good}{}", include_str!("data/seal-keys/brainpool.asc"))), "can be encrypted to now"),
     ];
     for (i, (keys, says)) in cases.into_iter().enumerate() {
         let data = folder(&format!("refused-{i}"));
@@ -321,9 +321,12 @@ async fn a_spare_that_cant_be_encrypted_to_doesnt_stop_the_form() {
     let (status, page) = s.tip("message=still").await;
     assert_eq!(status, 200, "{page}");
     let sealing = s.sealing().await;
-    assert!(sealing["file_fault"].as_str().is_some_and(|f| f.contains("a kind that can't be encrypted to")), "{sealing}");
-    assert_eq!(sealing["keys"].as_array().map(Vec::len), Some(1), "the keys in use are the ones from before");
-    assert!(!s.log().contains("can now be opened"), "{}", s.log());
+    let usable: Vec<bool> = sealing["keys"].as_array().expect("keys").iter().map(|k| k["usable"] == true).collect();
+    assert_eq!(usable, [true, false], "{sealing}");
+    let log = s.log();
+    let changed = log.lines().find(|l| l.contains("can now be opened with")).expect("said");
+    assert!(!changed.contains(','), "only the one that works is named: {changed}");
+    assert!(log.contains("can't be used: no part of it can be encrypted to now"), "{log}");
     s.running.stop().await;
 }
 

@@ -5985,12 +5985,15 @@ one task per service that has any, looking every 5 s.
   judges where a sealed value may go (`seal_faults`).
 - Both libraries leave out a key or subkey they don't know without saying so, so they are counted from the raw packets, and a file where one went
   missing is refused.
-- At the start, and when the file changes, each key is encrypted to once, which is the only way to learn that rPGP doesn't know its curve.
+- Whenever the file is read, every subkey is encrypted to once, which is the only way to learn that rPGP doesn't know its curve.
 - A `Seal` that comes too late, in a flow a message starts, is a problem of its own.
 - An agent's undo can't take back sealing either.
 - **Reviewed before the merge** by a second reader who was given the design and none of the author's reasoning, and asked to break it (Nova's call). It
   found no break in the encryption and no way for plain text to be kept when sealing fails. It found ten other faults, two of them serious: the
-  spare key left out in silence, and an agent's guard that counted where it should have compared. All ten are mended, each with a test.
+  spare key left out in silence, and an agent's guard that counted. Looking again at what mended them it found the guard still had ways round it, so
+  the guard now says what is kept instead of what is harmful. Each fault has a test.
+- **An agent can't touch a form on a site that seals,** its words and a control's name included. That is the price of the rule, and the sentence that
+  refuses says the designer can.
 - `secure_delete` and the cut log also clear the sender's copy of an unsealed message, which used to stay in the file. A test holds that.
 
 The brief, as it was written:
