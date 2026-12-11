@@ -92,7 +92,8 @@ want nodes for cryptocurrency:
 Monero comes first, since it fits the privacy and onion sites WebCraft is aimed at. Other chains follow as the same node shapes over
 other wallets.
 
-These need **guided setup**: a step-by-step assistant, in the editor and in `webcraft-cli`, for anything that holds a secret.
+These need **guided setup**: a step-by-step assistant for anything that holds a secret. It is the sidecar (`docs/design.md` §28): a small
+app for the offline machine, which a parcel of needs is carried to and only public material comes back from.
 - What it covers:
   - a wallet, and its watch-only view key;
   - the operator's canary signing key;

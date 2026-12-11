@@ -6030,6 +6030,25 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 **Don't:** write code that decrypts outside tests, log or return a key's name or address, add a crate, or use a site file to name a key file.
 **Stop and say so** if anything about the cryptography is unclear or fails; don't work around it. **Done when:** `just check` passes and C has read every line.
 
+### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · brief (C, 2026-12-11)
+
+`docs/design.md` §28.2 to §28.4. No window yet: that is WC-37b.
+
+1. **The format:** `parcel.json` (`format: "webcraft-parcel"`, `version: 1`, site, made, needs), as types in a new crate `crates/parcel`
+   (`webcraft-parcel`, no network code, no async), with its JSON Schema published like the others (`docs/schema/`). Caps: 64 needs, 16 MiB a
+   parcel, 4 MiB a file, names of files as page slugs are, no folder but `in/` and `out/`, no link followed.
+2. **The needs** of §28.3, each with a rule for what it may bring in and what may come back, both kept in one table in the crate, so the sidecar and
+   `parcel take` can't disagree.
+3. **The core of the sidecar,** as a library in that crate: `makeKeys` (rPGP, version 4 Ed25519 with a Curve25519 subkey, passphrase-protected),
+   `checkKeys`, writing `out/` by the table and nothing else. Opening reads compressed messages too, as GnuPG writes them.
+4. **`webcraft-cli parcel make <site> --data <dir> --need <kind>[=<list>]…`** and **`parcel take <folder> --data <dir>`**. `take` installs keys into
+   `seal/<list>.pub.asc` only after `Recipients::parse` (§27) accepts them, keeping the file it replaces as `<list>.pub.asc.old`, and says what it did.
+
+**Tests:** a parcel made, worked by the core, taken back, and a site sealing to the new keys, whose test message the core opens; every way of putting a
+secret key or anything else in `out/` refused by `take`; hostile `parcel.json` (unknown need, caps, paths with `..`, links); GnuPG opens a message to the
+keys the core made, and the core opens one GnuPG sealed. **Don't:** add a network crate anywhere in `webcraft-parcel`'s tree; CI checks it.
+**Done when:** `just check` passes and C has read every line.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for
