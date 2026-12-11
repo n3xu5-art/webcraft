@@ -213,12 +213,10 @@ proptest! {
     }
 }
 
-/// The README's tool table, in its order: the first column's names in code.
+/// The agents guide's tool table, in its order: the first column's names in code.
 fn readme_tools() -> Vec<String> {
-    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../README.md")).expect("reads the README");
-    let section = text.split("### An agent in your open window").nth(1).expect("the README has the section");
-    section
-        .lines()
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide/agents.md")).expect("reads the agents guide");
+    text.lines()
         .skip_while(|l| !l.starts_with("| Tool"))
         .skip(2)
         .take_while(|l| l.starts_with('|'))
