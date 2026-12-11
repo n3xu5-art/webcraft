@@ -14,6 +14,8 @@ approves a brief in `docs/gaps.md` (label `brief`), someone claims it with a com
 it after `just check` passes in CI and a maintainer reads every line. Small, clear fixes can go straight to a
 pull request; anything that adds a feature, a dependency or a new file format starts as an issue.
 
+**Next: the first alpha** (`docs/alpha.md`): the dogfood run's small fixes, a README and user guide for people, tooltips and a tutorial, and downloadable builds.
+
 ## Where things stand (2026-12-09)
 
 WebCraft now works end to end in each of the three areas opened on 12-03 (`docs/design.md` §16):
