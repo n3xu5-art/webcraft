@@ -288,15 +288,18 @@ async fn account_by_person(db: &Db, person: &str) -> Result<Option<Account>, DbF
     }))
 }
 
-/// Keeps an invite code made by `webcraft-cli people add` (for one `name`) or `invite` (for any). Returns the code to show once.
-pub async fn invite_add(pool: &sqlx::SqlitePool, name: Option<&str>, now: i64) -> Result<String, DbFault> {
+/// Keeps an invite code made by `webcraft-cli people add` (for one `name`) or `invite` (for any), with the `roles` the new account
+/// is given at sign-up (none for most). Returns the code to show once.
+pub async fn invite_add(pool: &sqlx::SqlitePool, name: Option<&str>, roles: &[String], now: i64) -> Result<String, DbFault> {
     let code = new_code().map_err(|_| DbFault::Other)?;
     let normal = normal_code(&code).ok_or(DbFault::Other)?;
     sqlx::query("DELETE FROM _webcraft_invites WHERE expires <= ?1").bind(now).execute(pool).await.map_err(|e| fault(&e))?;
-    sqlx::query("INSERT INTO _webcraft_invites (hash, name, expires) VALUES (?1, ?2, ?3)")
+    let kept_roles = if roles.is_empty() { None } else { Some(serde_json::to_string(roles).map_err(|_| DbFault::Other)?) };
+    sqlx::query("INSERT INTO _webcraft_invites (hash, name, expires, roles) VALUES (?1, ?2, ?3, ?4)")
         .bind(hash_code(&normal))
         .bind(name)
         .bind(now + INVITE_SECONDS)
+        .bind(kept_roles)
         .execute(pool)
         .await
         .map_err(|e| fault(&e))?;
@@ -312,7 +315,8 @@ struct NewAccount {
 }
 
 enum Made {
-    Done,
+    /// Made; holds the roles the code that was spent gave the account (none for an open sign-up).
+    Done(Vec<String>),
     Taken,
     BadCode,
 }
@@ -325,16 +329,19 @@ async fn account_make(db: &Db, name: &str, code: Option<&str>, need_named: bool,
     if taken.is_some() {
         return Ok(Made::Taken);
     }
+    let mut roles = Vec::new();
     if let Some(code) = code {
         let sql = if need_named {
-            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND name = ?3 RETURNING 1"
+            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND name = ?3 RETURNING roles"
         } else {
-            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND (name IS NULL OR name = ?3) RETURNING 1"
+            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND (name IS NULL OR name = ?3) RETURNING roles"
         };
         let took = sqlx::query(sql).bind(hash_code(code)).bind(now).bind(name).fetch_optional(&mut *tx).await.map_err(|e| fault(&e))?;
-        if took.is_none() {
+        let Some(row) = took else {
             return Ok(Made::BadCode);
-        }
+        };
+        let kept: Option<String> = row.try_get(0).map_err(|e| fault(&e))?;
+        roles = kept.and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok()).unwrap_or_default();
     }
     let recovery = normal_code(&new.recovery_code).ok_or(DbFault::Other)?;
     sqlx::query("INSERT INTO _webcraft_local (sub, person, name, password, recovery, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
@@ -348,7 +355,7 @@ async fn account_make(db: &Db, name: &str, code: Option<&str>, need_named: bool,
         .await
         .map_err(|e| fault(&e))?;
     tx.commit().await.map_err(|e| fault(&e))?;
-    Ok(Made::Done)
+    Ok(Made::Done(roles))
 }
 
 async fn set_password(db: &Db, sub: &str, password: &str, recovery_hash: Option<&str>) -> Result<(), DbFault> {
@@ -715,7 +722,21 @@ async fn sign_up(st: &AppState, auth: &Auth, local: &Local, db: &Db, headers: &H
     let new = NewAccount { person: people::person_id(LOCAL_ISSUER, &sub), sub, password: hash, recovery_code };
     let now = Utc::now().timestamp();
     match account_make(db, &name, code.as_deref(), local.sign_up == SignUp::Closed, &new, now).await {
-        Ok(Made::Done) => {}
+        Ok(Made::Done(roles)) => {
+            // The roles the code carried, those the site still declares: the person is made here so the roles can be put on them
+            // before their first request (the session that follows keeps them).
+            let wanted: Vec<String> = roles.into_iter().filter(|r| st.site.backend.roles.contains(r)).collect();
+            if !wanted.is_empty() {
+                let granted = async {
+                    people::person_upsert(db, &new.person, LOCAL_ISSUER, &new.sub, Some(&name), &local.id, now).await?;
+                    people::grant_all(db.pool(), &new.person, &wanted).await
+                };
+                if granted.await.is_err() {
+                    st.log("local accounts: the database couldn't keep a new account's roles");
+                    return busy();
+                }
+            }
+        }
         Ok(Made::Taken) => return refuse("That name is taken. Choose another.".to_owned()),
         Ok(Made::BadCode) => {
             return refuse("That code isn't one this site made for this name, or it was already used, or it is more than 7 days old.".to_owned());

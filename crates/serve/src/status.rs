@@ -30,7 +30,7 @@ const COUNT_KEPT: Duration = Duration::from_secs(1);
 /// What one flow has done since the server started.
 #[derive(Default)]
 pub struct FlowCounters {
-    /// Requests whose first node began to run.
+    /// Requests, and messages, whose first node began to run.
     runs: AtomicU64,
     /// Runs that ended in a fault, a busy database or the time limit (not a request judged wrong, not a row that wasn't there).
     failures: AtomicU64,
@@ -225,7 +225,8 @@ impl Status {
             "storage": {
                 "db_bytes": Self::db_bytes(st),
                 "rows": rows,
-                "outbox": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
+                // The files Notify writes for the operator's mail program; a service's `outbox` is its messages.
+                "mail": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
             },
             "services": services,
             "rate": { "limited": st.limiter.limited() },

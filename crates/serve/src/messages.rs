@@ -309,6 +309,10 @@ pub(crate) async fn run_message(
         Ok(false) => return Outcome::Again,
         Err(f) => return Outcome::Retry(f.word().to_owned()),
     }
+    // A flow run from a message counts in the status like one run from a request: `runs`, and `failures` when it ends in a fault.
+    let counters = st.site.backend.flows.iter().position(|f| f.id == flow.id).and_then(|index| st.status.flow(index));
+    counters.inspect(|c| c.ran());
+    let failed = || counters.inspect(|c| c.failed());
     let run = Run::new(&st.site, flow, Some(db), request).begun(tx);
     let run = match st.wakes.get(receiver) {
         Some(wake) => run.here(Here { service: receiver, clock: &st.clock, wake }),
@@ -322,10 +326,22 @@ pub(crate) async fn run_message(
         }
         Ok(Err(Stop::Refused(r))) => Outcome::Dead(format!("the flow refused it: {}", refusal(&r))),
         Ok(Err(Stop::NotFound)) => Outcome::Retry("a row the flow asked for wasn't there".to_owned()),
-        Ok(Err(Stop::Busy)) => Outcome::Retry(DbFault::Busy.word().to_owned()),
-        Ok(Err(Stop::Fault { node, what })) => Outcome::Retry(format!("node {}: {what}", plain(&node, 64))),
-        Ok(Err(Stop::OutboxFull(service))) => Outcome::Retry(format!("the outbox of service {} is full", plain(&service, 64))),
-        Err(_) => Outcome::Retry("the flow took too long".to_owned()),
+        Ok(Err(Stop::Busy)) => {
+            failed();
+            Outcome::Retry(DbFault::Busy.word().to_owned())
+        }
+        Ok(Err(Stop::Fault { node, what })) => {
+            failed();
+            Outcome::Retry(format!("node {}: {what}", plain(&node, 64)))
+        }
+        Ok(Err(Stop::OutboxFull(service))) => {
+            failed();
+            Outcome::Retry(format!("the outbox of service {} is full", plain(&service, 64)))
+        }
+        Err(_) => {
+            failed();
+            Outcome::Retry("the flow took too long".to_owned())
+        }
     }
 }
 

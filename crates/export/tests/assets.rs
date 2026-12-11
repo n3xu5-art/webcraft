@@ -149,3 +149,12 @@ fn too_many_files_are_a_problem_not_a_pile() {
     assert_eq!(read.len(), webcraft_export::MAX_ASSET_FILES);
     assert_eq!(problems.len(), 2);
 }
+
+#[test]
+fn the_reserved_files_serve_answers_are_not_missing_files() {
+    let s = site(vec![link("/canary.txt"), link("mirrors.txt"), link("files/menu.pdf")]);
+    assert_eq!(local_refs(&s).iter().map(|r| r.file.as_str()).collect::<Vec<_>>(), vec!["files/menu.pdf"]);
+    let (read, problems) = check_files(&s, &[], |_| Err::<Vec<u8>, _>(FileFault::Missing));
+    assert!(read.is_empty());
+    assert_eq!(problems.len(), 1, "only the menu is missing: {problems:?}");
+}

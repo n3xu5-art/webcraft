@@ -230,3 +230,22 @@ fn free_never_appears_in_an_override_and_a_free_element_has_no_layout_overrides(
     s.pages[0].body[0].at.insert("wide".into(), Overrides { layout: Some(Layout::Free), width: None });
     refused_with(&s, "has a breakpoint layout that is a drawing");
 }
+
+#[test]
+fn a_read_error_says_where_in_the_file_it_is() {
+    let text = to_json(&site()).unwrap();
+    // Take the first element's `tag` out of the second page's first child, so the sentence must name the page, the element and the line.
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["site"]["pages"][1]["body"][0].as_object_mut().unwrap().remove("tag");
+    let broken = serde_json::to_string_pretty(&value).unwrap();
+    let Err(FileError::Json(why)) = from_json(&broken) else { panic!("read a file with a missing tag") };
+    assert!(why.contains("site.pages[1].body[0]"), "{why}");
+    assert!(why.contains("missing field `tag`"), "{why}");
+    assert!(why.contains("line ") && why.contains("column "), "{why}");
+    // A wrong kind of value deeper down names the field itself.
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["site"]["pages"][0]["body"][0]["children"][0]["name"] = serde_json::json!(5);
+    let broken = serde_json::to_string_pretty(&value).unwrap();
+    let Err(FileError::Json(why)) = from_json(&broken) else { panic!("read a file with a number for a name") };
+    assert!(why.contains("site.pages[0].body[0].children[0].name"), "{why}");
+}

@@ -100,6 +100,9 @@ pub enum PeopleAction {
     Add {
         /// The name the account will have: 3 to 32 of a to z, 0 to 9, _ and -
         name: String,
+        /// A site role the account is given when it is made (one of the site's roles; repeat for more)
+        #[arg(long = "role", value_name = "ROLE")]
+        roles: Vec<String>,
     },
     /// Make a code that lets anyone make a local account, on a site whose sign-up is by invite (works once, for 7 days)
     Invite,
