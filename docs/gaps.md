@@ -5760,6 +5760,50 @@ can't see (X), and the problem text lists the grants in words.
 
 **Done when:** `just check` passes.
 
+### WC-29: downloadable builds through the suite's release workflow · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
+
+`docs/alpha.md` §4. House rule 11 runs CI through `storytold/craft-common-actions`. Its reusable `release.yml` already builds macOS
+(universal), Linux, Windows and the web, given an app's packaging scripts. **Port FigCraft's pattern** (`storytold/figcraft`:
+`packaging/` and `.github/workflows/release.yml`), adapted to WebCraft. Don't write a release pipeline of our own.
+
+**1. `packaging/`:**
+- `env.sh`: `ROOT`, `VERSION` from `[workspace.package]`, `DIST`, `WEBCRAFT_BUILD_SHA` and `WEBCRAFT_BUILD_DATE`, and
+  `BINS` (`webcraft`, `webcraft-cli`).
+- `linux/package.sh`: a tarball, and an AppImage if FigCraft's script makes one.
+- `macos/package.sh`: a universal `.app` in a `.dmg`, with signing **optional**. With no secrets it is unsigned, and the README says how
+  to open an unsigned app.
+- `windows/package.ps1`: a zip.
+- Keep the existing `web/package.sh` and make it fit the shared workflow's call.
+
+Each script follows FigCraft's, with WebCraft's names. Note at the top of each file which FigCraft revision it came from. The scripts are
+the suite's, so copying them within the suite is reuse, not a second way. Make `WEBCRAFT_GIT_REV` (WC-26d's `build.rs`) come from
+`WEBCRAFT_BUILD_SHA`, so one variable carries the commit.
+**2. `.github/workflows/release.yml`,** calling `storytold/craft-common-actions/.github/workflows/release.yml@main`:
+- **triggers:**
+  - `workflow_dispatch` (with a version override and a dry run);
+  - `push` to a `release` branch, which builds a **draft** release;
+  - a nightly `schedule` **dry run** on main that builds everything and publishes nothing, as FigCraft's does;
+- `macos-runner: macos-15`, because the repository is in a free organisation;
+- `has-riscv64`, `has-freebsd` and `has-arch` off for the alpha, and `has-web` on;
+- no signing secrets for the alpha;
+- permissions as narrow as FigCraft's.
+
+**Never publish:** the workflow may only make a draft. A maintainer publishes it by hand, because releases are one of the things house
+rule 9 says to stop and ask about.
+**3. Version:** set `[workspace.package] version` to `0.1.0-alpha.1`, and make sure every crate inherits it.
+**4. Check locally:**
+- run `packaging/linux/package.sh` on this machine and check that the tarball's binaries run (`--version` for each);
+- run `bash -n` on every script, and `shellcheck` if it is installed;
+- validate the workflow file with `actionlint` if it is installed.
+
+**Do not push the `release` branch, and do not trigger a workflow.** Running the shared workflow is a step for the maintainer.
+**5. Docs:**
+- the README's Install section gets "Download" (the releases page) above "Build from source", saying the builds are unsigned for the
+  alpha and how to open them on macOS and Windows;
+- tick the boxes in `docs/alpha.md` §4, except the release itself.
+
+**Done when:** `just check` passes, the Linux package builds and runs locally, and the scripts pass `bash -n`.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
