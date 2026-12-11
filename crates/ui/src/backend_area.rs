@@ -448,7 +448,7 @@ fn parent_of(site: &Site, pick: &Pick) -> Option<Pick> {
 }
 
 /// A name that no `taken` has: `base`, else `base2`, `base3` and so on.
-fn fresh_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn fresh_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(base) {
         return base.to_owned();
     }

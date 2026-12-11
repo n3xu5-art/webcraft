@@ -393,3 +393,90 @@ pub fn region_names() -> Vec<&'static str> {
 pub fn has(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
     harness.query_by_role_and_label(role, label).is_some()
 }
+
+/// The labels of the menu items in the tree now, each with whether it is disabled.
+pub fn menu_items(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
+    harness
+        .root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::MenuItem)
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
+        .collect()
+}
+
+/// Opens the Insert menu from the keyboard (F10, Right, Right, Down).
+pub fn open_insert_menu(harness: &mut Harness<'_, App>) {
+    press(harness, egui::Key::F10);
+    for _ in 0..2 {
+        press(harness, egui::Key::ArrowRight);
+    }
+    press(harness, egui::Key::ArrowDown);
+}
+
+/// With the Insert menu open, goes Down to the submenu `group` and opens it with Right. The keyboard is then on its first item.
+pub fn open_insert_group(harness: &mut Harness<'_, App>, group: &str) {
+    let labels = menu_items(harness);
+    let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
+    let rows = &labels[start..];
+    let at = rows.iter().position(|(label, _)| label == group).unwrap_or_else(|| panic!("no submenu {group}: {rows:?}"));
+    for _ in 0..rows[..at].iter().filter(|(_, disabled)| !disabled).count() {
+        press(harness, egui::Key::ArrowDown);
+    }
+    press(harness, egui::Key::ArrowRight);
+}
+
+/// Chooses `item` of Insert's submenu `group` by keyboard alone: opens the menu and the submenu, Down past the enabled items before it,
+/// Enter. Panics when the item is not there or not enabled.
+pub fn insert_in(harness: &mut Harness<'_, App>, group: &str, item: &str) {
+    open_insert_menu(harness);
+    let before = menu_items(harness);
+    open_insert_group(harness, group);
+    let after = menu_items(harness);
+    // The submenu's items are the ones that were not in the tree before it opened.
+    let mut fresh: Vec<(String, bool)> = after.clone();
+    for (label, _) in &before {
+        if let Some(at) = fresh.iter().position(|(l, _)| l == label) {
+            fresh.remove(at);
+        }
+    }
+    let at = fresh.iter().position(|(label, _)| label == item).unwrap_or_else(|| panic!("no {item} in {group}: {fresh:?}"));
+    assert!(!fresh[at].1, "{item} is enabled");
+    for _ in 0..fresh[..at].iter().filter(|(_, disabled)| !disabled).count() {
+        press(harness, egui::Key::ArrowDown);
+    }
+    press(harness, egui::Key::Enter);
+}
+
+/// The Insert submenu an item is in.
+pub fn insert_group_of(item: &str) -> &'static str {
+    match item {
+        "Header" | "Navigation" | "Main content" | "Section" | "Article" | "Aside" | "Footer" | "Box" | "Disclosure" | "Disclosure label" => "Structure",
+        "Image" | "Figure" | "Caption" => "Media",
+        "Table" | "Table caption" | "Table head" | "Table body" | "Table row" | "Header cell" | "Cell" => "Tables",
+        "Form" | "Label" | "Field" | "Text area" | "Choice list" | "Choice" | "Send button" | "Sign out button" => "Forms",
+        "Widget…" | "Drawn box…" | "Code island…" => "Parts",
+        _ => "Text",
+    }
+}
+
+/// [`insert_in`] for an item whose submenu is [`insert_group_of`].
+pub fn insert_item(harness: &mut Harness<'_, App>, item: &str) {
+    insert_in(harness, insert_group_of(item), item);
+}
+
+/// Opens the Insert menu and the submenu of `item`, leaving the keyboard on the submenu's first item, so a test can look at which
+/// items are enabled.
+pub fn open_insert_item_menu(harness: &mut Harness<'_, App>, item: &str) {
+    open_insert_menu(harness);
+    open_insert_group(harness, insert_group_of(item));
+}
+
+/// Whether Insert's `item` is enabled, found by opening its submenu from the keyboard and closing the menus again.
+pub fn insert_item_enabled(harness: &mut Harness<'_, App>, item: &str) -> bool {
+    open_insert_item_menu(harness, item);
+    let enabled = !harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled();
+    press(harness, egui::Key::Escape);
+    press(harness, egui::Key::Escape);
+    press(harness, egui::Key::Escape);
+    enabled
+}

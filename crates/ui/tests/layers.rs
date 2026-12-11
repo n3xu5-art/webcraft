@@ -327,7 +327,7 @@ fn moves_that_cannot_happen_say_why() {
 fn insert_paragraph_adds_a_p_after_the_selected_heading_and_selects_it() {
     let mut harness = tree();
     select(&mut harness, &[1, 0]);
-    choose(&mut harness, INSERT, "Paragraph");
+    common::insert_item(&mut harness, "Paragraph");
     let new = element(&harness, &[1, 1]);
     assert_eq!(new.tag, Tag::P);
     assert_eq!(new.name, "Paragraph", "named after the menu item");
@@ -340,7 +340,7 @@ fn insert_paragraph_adds_a_p_after_the_selected_heading_and_selects_it() {
 #[test]
 fn insert_with_nothing_selected_goes_at_the_end_of_the_page_and_a_link_points_at_the_page() {
     let mut harness = tree();
-    choose(&mut harness, INSERT, "Link");
+    common::insert_item(&mut harness, "Link");
     let body = &harness.state().document().open_page().unwrap().body;
     assert_eq!(body.len(), 4);
     assert_eq!(body[3].tag, Tag::A { href: webcraft_model::Href::Page("index".into()) });
@@ -352,7 +352,7 @@ fn the_image_item_asks_for_alt_text_and_cancel_inserts_nothing() {
     let mut harness = tree();
     select(&mut harness, &[1, 0]);
     let before = harness.state().document().site().clone();
-    choose(&mut harness, INSERT, "Image");
+    common::insert_item(&mut harness, "Image");
 
     harness.get_by_role_and_label(Role::Dialog, "Insert an image");
     let field = harness.get_by_role_and_label(Role::TextInput, "Alt text: what the image shows");
@@ -372,7 +372,7 @@ fn the_image_item_asks_for_alt_text_and_cancel_inserts_nothing() {
 fn decorative_and_insert_inserts_a_decorative_image() {
     let mut harness = tree();
     select(&mut harness, &[1, 0]);
-    choose(&mut harness, INSERT, "Image");
+    common::insert_item(&mut harness, "Image");
     harness.get_by_role_and_label(Role::CheckBox, "Decorative").click();
     harness.run();
     let insert = harness.get_by_role_and_label(Role::Button, "Insert");
@@ -388,7 +388,7 @@ fn decorative_and_insert_inserts_a_decorative_image() {
 #[test]
 fn typed_alt_text_and_enter_inserts_an_image_with_that_text() {
     let mut harness = tree();
-    choose(&mut harness, INSERT, "Image");
+    common::insert_item(&mut harness, "Image");
     harness.get_by_role_and_label(Role::TextInput, "Alt text: what the image shows").type_text("A cat on a sofa");
     harness.run();
     assert!(!harness.get_by_role_and_label(Role::Button, "Insert").accesskit_node().is_disabled());
@@ -402,7 +402,7 @@ fn typed_alt_text_and_enter_inserts_an_image_with_that_text() {
 fn shortcuts_wait_while_the_image_dialog_is_open() {
     let mut harness = tree();
     select(&mut harness, &[1, 0]);
-    choose(&mut harness, INSERT, "Image");
+    common::insert_item(&mut harness, "Image");
     let revision = harness.state().document().revision();
     press(&mut harness, Key::Delete);
     assert_eq!(harness.state().document().revision(), revision);
@@ -473,13 +473,8 @@ fn tab_leaves_the_tree_and_shift_tab_comes_back() {
 fn the_insert_menu_works_from_the_keyboard() {
     let mut harness = tree();
     select(&mut harness, &[1, 0]);
-    open_menu(&mut harness, INSERT);
-    // Paragraph is the fourteenth item the keyboard reaches (Main content is disabled: the page has
-    // one); the first is lit once the menu opens.
-    for _ in 0..13 {
-        press(&mut harness, Key::ArrowDown);
-    }
-    press(&mut harness, Key::Enter);
+    // Paragraph is in the Text submenu: Down to it, Right to open it, Down past the headings and Enter.
+    common::insert_in(&mut harness, "Text", "Paragraph");
     assert_eq!(element(&harness, &[1, 1]).tag, Tag::P);
     assert_eq!(selection(&harness), Some(vec![1, 1]));
 }

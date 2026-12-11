@@ -31,16 +31,9 @@ fn editor_with_heading() -> Harness<'static, App> {
 }
 
 fn open_widget_dialog(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowDown);
-    for _ in 0..4 {
-        press(harness, Key::ArrowUp);
-        if focused_role(harness) == Some((Role::MenuItem, "Widget…".to_owned())) {
-            break;
-        }
-    }
+    common::open_insert_menu(harness);
+    common::open_insert_group(harness, "Parts");
+    assert_eq!(focused_role(harness), Some((Role::MenuItem, "Widget…".to_owned())));
     press(harness, Key::Enter);
 }
 

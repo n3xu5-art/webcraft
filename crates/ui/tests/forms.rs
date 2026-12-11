@@ -26,35 +26,13 @@ fn open(selected: &[usize]) -> Harness<'static, App> {
     harness
 }
 
-fn open_insert(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    for _ in 0..INSERT {
-        press(harness, Key::ArrowRight);
-    }
-    press(harness, Key::ArrowDown);
-}
-
-fn enabled(harness: &Harness<'_, App>, item: &str) -> bool {
-    !harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled()
-}
-
-/// Chooses `item` from Insert by keyboard: Down past the enabled items before it, then Enter.
+/// Chooses `item` from Insert by keyboard, through its submenu.
 fn insert(harness: &mut Harness<'_, App>, item: &str) {
-    open_insert(harness);
-    let mut labels: Vec<(String, bool)> = harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::MenuItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
-        .collect();
-    let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
-    let labels = labels.split_off(start);
-    let first = labels.iter().position(|(label, _)| label == item).expect("the item is in the open menu");
-    assert!(!labels[first].1, "{item} is enabled");
-    for _ in 0..labels[..first].iter().filter(|(_, disabled)| !disabled).count() {
-        press(harness, Key::ArrowDown);
-    }
-    press(harness, Key::Enter);
+    common::insert_item(harness, item);
+}
+
+fn enabled(harness: &mut Harness<'_, App>, item: &str) -> bool {
+    common::insert_item_enabled(harness, item)
 }
 
 fn body(harness: &Harness<'_, App>) -> Vec<Element> {
@@ -83,11 +61,9 @@ fn a_form_is_inserted_with_a_labelled_field_and_its_button() {
     assert_eq!(forms.len(), 1);
     let form = forms[0];
     assert_eq!(form.tag, Tag::Form { action: String::new(), flow: None });
-    // Its first part is a label that wraps a text field, and the last is the button.
-    assert!(matches!(form.children[0].tag, Tag::Label { control: None }));
-    assert!(matches!(form.children[0].children[0].tag, Tag::Input { kind: InputKind::Text, .. }));
-    assert_eq!(form.children[0].text.as_deref(), Some("Your name"), "the label has words to type over");
-    assert_eq!(form.children.last().unwrap().tag, Tag::Submit);
+    // It starts empty but for its button (a name field is the wrong default for most forms); a field is added with Insert, Field.
+    assert_eq!(form.children.len(), 1, "{:?}", form.children);
+    assert_eq!(form.children[0].tag, Tag::Submit);
     assert_eq!(harness.state().status(), "Added: Form (after Intro)");
     assert_eq!(forms_ok(harness.state().document().site()), Ok(()));
     // The form has no action yet, and the check says so.
@@ -99,13 +75,10 @@ fn a_form_is_inserted_with_a_labelled_field_and_its_button() {
 #[test]
 fn the_parts_of_a_form_are_offered_only_inside_one() {
     let mut harness = open(&INTRO);
-    open_insert(&mut harness);
-    assert!(enabled(&harness, "Form"));
+    assert!(enabled(&mut harness, "Form"));
     for item in ["Label", "Field", "Text area", "Choice list", "Send button", "Choice"] {
-        assert!(!enabled(&harness, item), "{item} needs a form");
+        assert!(!enabled(&mut harness, item), "{item} needs a form");
     }
-    press(&mut harness, Key::Escape);
-    press(&mut harness, Key::Escape);
     insert(&mut harness, "Form");
     // The form's own first label is selected after Insert? Select the button inside the form, and the parts fit.
     let form_at = {
@@ -116,12 +89,11 @@ fn the_parts_of_a_form_are_offered_only_inside_one() {
     inside.push(0);
     harness.state_mut().document_mut().select(Some(inside)).unwrap();
     harness.run();
-    open_insert(&mut harness);
     for item in ["Label", "Field", "Text area", "Choice list", "Send button"] {
-        assert!(enabled(&harness, item), "{item} fits in a form");
+        assert!(enabled(&mut harness, item), "{item} fits in a form");
     }
-    assert!(!enabled(&harness, "Form"), "never a form in a form");
-    assert!(!enabled(&harness, "Choice"), "a choice goes in a choice list");
+    assert!(!enabled(&mut harness, "Form"), "never a form in a form");
+    assert!(!enabled(&mut harness, "Choice"), "a choice goes in a choice list");
 }
 
 #[test]
@@ -141,11 +113,11 @@ fn a_second_field_gets_a_name_the_first_does_not_have() {
         find(el, &mut fields, &|t| matches!(t, Tag::Input { .. }));
         names.extend(fields.iter().filter_map(|f| if let Tag::Input { name, .. } = &f.tag { Some(name.clone()) } else { None }));
     }
-    assert_eq!(names.len(), 3, "the form's own field and two inserted: {names:?}");
+    assert_eq!(names.len(), 2, "the two inserted: {names:?}");
     let mut unique = names.clone();
     unique.sort();
     unique.dedup();
-    assert_eq!(unique.len(), 3, "no two share a name: {names:?}");
+    assert_eq!(unique.len(), 2, "no two share a name: {names:?}");
     assert_eq!(forms_ok(harness.state().document().site()), Ok(()));
     // Each inserted field is named by a label of its own.
     let problems = webcraft_export::check(harness.state().document().site());

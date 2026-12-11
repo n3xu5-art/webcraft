@@ -139,6 +139,8 @@ enum Field {
 /// One change the form asks for.
 enum Edit {
     Tag(Tag),
+    /// The form (its action as it is) gets a new flow triggered by a form, and names it.
+    NewFormFlow,
     /// The element becomes an image once the alt text question is answered.
     AskImage,
     Name(String, u64),
@@ -205,6 +207,8 @@ struct Facts<'a> {
     tag_fits: &'a [Result<(), String>],
     /// The ids of the controls of the open page, which a label can point at.
     control_ids: &'a [String],
+    /// The ids of the flows a form triggers, which a form can send to.
+    form_flows: &'a [String],
 }
 
 impl Facts<'_> {
@@ -296,6 +300,7 @@ impl App {
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let fits = self.fits();
         let control_ids = self.doc.open_page().map(|p| form_fields::control_ids(&p.body)).unwrap_or_default();
+        let form_flows = form_fields::form_flows(self.doc.site());
         let facts = Facts {
             element: &element,
             breakpoints: &breakpoints,
@@ -304,6 +309,7 @@ impl App {
             scope,
             tag_fits: &fits.tags,
             control_ids: &control_ids,
+            form_flows: &form_flows,
         };
         let mode = self.canvas_mode();
         let mut rating_line = self.element_rating_line(&path);
@@ -361,6 +367,7 @@ impl App {
                     }
                 }
                 Edit::ChangeVideo => self.open_third_party_for(&path, false),
+                Edit::NewFormFlow => self.new_form_flow(&path),
                 edit => self.run(&path, edit),
             }
         }
@@ -445,6 +452,37 @@ impl App {
         }
     }
 
+    /// "A new flow…" on a form: adds a flow triggered by a form, under a name nothing has, makes the form send to it and shows it in
+    /// the Backend area's list. When the document refuses either step, the status line says its sentence and the flow is taken back.
+    fn new_form_flow(&mut self, path: &ElementPath) {
+        let Some(Tag::Form { action, .. }) = self.doc.open_page().and_then(|p| element_at(&p.body, path)).map(|e| e.tag.clone()) else {
+            return;
+        };
+        let id = crate::backend_area::fresh_name("form_flow", |n| self.doc.site().backend.flow(n).is_some());
+        let flow = webcraft_model::Flow {
+            id: id.clone(),
+            trigger: webcraft_model::Trigger::Form,
+            start: None,
+            nodes: Vec::new(),
+            access: Default::default(),
+        };
+        if let Err(why) = self.apply(Command::AddFlow { flow }) {
+            self.status = format!("{} {why}", tr("Couldn't change the page:"));
+            return;
+        }
+        match self.apply(Command::SetTag { path: path.clone(), tag: Tag::Form { action, flow: Some(id.clone()) } }) {
+            Ok(()) => {
+                self.backend.pick = Some(crate::backend_area::Pick::Flow(id.clone()));
+                self.backend.reveal = true;
+                self.status = format!("{} {id}", tr("Added a flow for this form:"));
+            }
+            Err(why) => {
+                self.doc.undo();
+                self.status = format!("{} {why}", tr("Couldn't change the page:"));
+            }
+        }
+    }
+
     /// Turns one edit into a command on the element at `path`, as the document is now.
     fn run(&mut self, path: &ElementPath, edit: Edit) {
         let Some(element) = self.doc.open_page().and_then(|page| element_at(&page.body, path)).cloned() else { return };
@@ -452,7 +490,7 @@ impl App {
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
         let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[], control_ids: &[] };
+        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[], control_ids: &[], form_flows: &[] };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
         let mut replaced = None;
@@ -500,7 +538,7 @@ impl App {
                 self.status = sentence;
                 return;
             }
-            Edit::Who(..) | Edit::ReplacePicture | Edit::ChangeVideo => return,
+            Edit::Who(..) | Edit::ReplacePicture | Edit::ChangeVideo | Edit::NewFormFlow => return,
         };
         match self.apply(command) {
             Ok(()) => {
@@ -577,7 +615,7 @@ pub(crate) enum SizeChange {
 /// The width and the padding the form shows for `element` at the width in `scope` (an index into `breakpoints`, smallest first;
 /// `None` for all widths). The padding is `None` where the layout has none (flow, a drawing).
 pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: Option<usize>) -> (Length, Option<[f64; 4]>) {
-    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[] };
+    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[] };
     let padding = match facts.layout() {
         Layout::Stack(s) => Some(s.padding),
         Layout::Grid(g) => Some(g.padding),
@@ -595,7 +633,7 @@ pub(crate) fn size_command(
     scope: Option<usize>,
     change: SizeChange,
 ) -> Option<Command> {
-    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[] };
+    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[] };
     match change {
         SizeChange::Width(length) => Some(width_command(&facts, path, Some(length))),
         SizeChange::Padding(side, value) => {
@@ -952,7 +990,7 @@ impl App {
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let change = change_of(self.doc.site(), &element);
         let designer = self.designer_name();
-        let facts = Facts { element: &element, breakpoints: &[], pages: &pages, open_slug: &open_slug, scope: None, tag_fits: &[], control_ids: &[] };
+        let facts = Facts { element: &element, breakpoints: &[], pages: &pages, open_slug: &open_slug, scope: None, tag_fits: &[], control_ids: &[], form_flows: &[] };
         let mut edits = Vec::new();
         let state = &mut self.props;
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

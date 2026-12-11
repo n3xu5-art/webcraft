@@ -145,6 +145,8 @@ pub struct App {
     pub(crate) island_dialog: Option<IslandDialog>,
     /// Insert → Widget… (WC-17b).
     pub(crate) widget_dialog: Option<WidgetDialog>,
+    /// The search list of Insert → Insert….
+    pub(crate) insert_dialog: Option<crate::insert_search::InsertDialog>,
     /// The confirmation before a video from another party is added or changed (WC-17c).
     pub(crate) third_party_dialog: Option<crate::third_party::ThirdPartyDialog>,
     pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
@@ -227,6 +229,7 @@ impl App {
             rating: crate::rating::RatingState::default(),
             island_dialog: None,
             widget_dialog: None,
+            insert_dialog: None,
             third_party_dialog: None,
             remove_code_dialog: None,
             discard_dialog: None,
@@ -313,6 +316,7 @@ impl App {
             || self.layout_dialog.is_some()
             || self.island_dialog.is_some()
             || self.widget_dialog.is_some()
+            || self.insert_dialog.is_some()
             || self.third_party_dialog.is_some()
             || self.remove_code_dialog.is_some()
             || self.discard_dialog.is_some()
@@ -376,6 +380,11 @@ impl App {
         commands::menu_bar(&commands::keymap(platform), &state)
     }
 
+    /// Where `region` was drawn in the last frame, in points (nothing for one that is not shown).
+    pub fn region_rect(&self, region: Region) -> egui::Rect {
+        self.rects[region.index()]
+    }
+
     fn visible(&self, region: Region) -> bool {
         match region {
             // Simple mode shows the pages, the canvas, the words and pictures, the notes and publishing, and nothing else.
@@ -436,6 +445,7 @@ impl App {
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
             commands::INSERT_WIDGET => self.open_widget_dialog(),
+            commands::INSERT_SEARCH => self.open_insert_search(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
             commands::EDIT_PREFERENCES => self.open_preferences(),
             commands::SITE_ADD_PAGE
@@ -612,6 +622,7 @@ impl App {
         self.layout_dialog = None;
         self.island_dialog = None;
         self.widget_dialog = None;
+        self.insert_dialog = None;
         self.third_party_dialog = None;
         self.remove_code_dialog = None;
         self.export_dialog = None;
@@ -985,6 +996,7 @@ impl App {
         self.layout_modal(&ctx);
         self.island_modal(&ctx);
         self.widget_modal(&ctx);
+        self.insert_modal(&ctx);
         self.third_party_modal(&ctx);
         self.remove_code_modal(&ctx);
         self.discard_modal(&ctx);
@@ -1159,11 +1171,14 @@ impl App {
             [] => {}
             [only] => self.region(ui, *only),
             _ => {
-                ui.columns(shown.len(), |columns| {
-                    for (column, region) in columns.iter_mut().zip(&shown) {
-                        self.region(column, *region);
-                    }
-                });
+                let area = ui.available_rect_before_wrap();
+                let widths = column_widths(&shown, area.width(), ui.spacing().item_spacing.x);
+                let mut left = area.min.x;
+                for (region, width) in shown.iter().zip(widths) {
+                    let rect = egui::Rect::from_min_size(egui::pos2(left, area.min.y), egui::vec2(width, area.height()));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| self.region(ui, *region));
+                    left += width + ui.spacing().item_spacing.x;
+                }
             }
         }
     }
@@ -1207,6 +1222,28 @@ impl App {
             Region::Code => self.code(ui),
         }
     }
+}
+
+/// The width of the Backend area when it shares the bottom with others, if its share would be narrower: its three columns (the
+/// list, the flow, the inspector) need about this much.
+const BACKEND_WIDE: f32 = 600.0;
+/// The least the other areas of the bottom keep when the Backend area takes more than its share.
+const BOTTOM_LEAST: f32 = 160.0;
+
+/// The widths of the areas side by side in the bottom panel, `total` wide with `gap` between them: equal shares, except that the
+/// Backend area takes up to [`BACKEND_WIDE`] when its share would be narrower, so it opens wide enough to use.
+fn column_widths(shown: &[Region], total: f32, gap: f32) -> Vec<f32> {
+    let count = shown.len();
+    let room = (total - gap * count.saturating_sub(1) as f32).max(0.0);
+    let share = room / count.max(1) as f32;
+    let others = count.saturating_sub(1) as f32;
+    let backend = if shown.contains(&Region::Backend) && count > 1 && share < BACKEND_WIDE {
+        BACKEND_WIDE.min(room - BOTTOM_LEAST * others).max(share)
+    } else {
+        share
+    };
+    let rest = if count > 1 { (room - backend) / others } else { share };
+    shown.iter().map(|r| if *r == Region::Backend && count > 1 { backend } else { rest.max(0.0) }).collect()
 }
 
 /// Adds what the export kept back to the message told after writing: a line each.

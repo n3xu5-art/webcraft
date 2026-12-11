@@ -90,12 +90,10 @@ fn field_value(harness: &Harness<'_, App>, label: &str) -> String {
 }
 
 /// Opens Insert → Code island… from the keyboard: F10 opens the menu bar, Right twice reaches
-/// Insert, Down opens it, and Up from the first item wraps to the last, which it is.
+/// Insert, Down opens it, Down to Parts and Right open that submenu, and Up from the first item wraps to the last, which it is.
 fn open_island_dialog_by_keyboard(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowDown);
+    common::open_insert_menu(harness);
+    common::open_insert_group(harness, "Parts");
     press(harness, Key::ArrowUp);
     assert_eq!(focused_role(harness), Some((Role::MenuItem, "Code island…".to_owned())));
     press(harness, Key::Enter);
