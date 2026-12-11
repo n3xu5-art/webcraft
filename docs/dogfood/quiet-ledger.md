@@ -78,3 +78,65 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
     key" component with no grants, using craft-libs' OpenPGP. Or it becomes a built-in node, since every tipline needs it.
 18. **Papercut: the default form asks for "Your name".** Insert › Form brings a "Your name" field. For a tipline that is the wrong
     default. It should be an empty form with a Send button, or ask what the form is for.
+19. **Blocks: pages can't show what's in a collection.** The blog's posts, the editors' tip inbox, the product list and the
+    reviews can't be drawn on a page from their collections. A page is static, and flows answer only with a fixed page, a redirect or
+    JSON. Every one of these needs a data-bound page: a list of a collection's rows drawn with a repeated part, as a static export
+    for public data and by `serve` for private data. This is the biggest gap the run found.
+20. **Blocks (shop): a flow can't answer with a page that holds values.** After an order, the buyer should see their order code and
+    where to pay. `Respond` with a page can't carry the new row's id or any field, so the reviews form asks for an "order code" the
+    buyer was never given. A page response should be able to fill named holes from wired inputs (with #19).
+21. **Blocks: schedules don't run.** `serve` logs "the flow deadman isn't triggered by a request: it is not run yet". The dead-man
+    switch, the escrow's auto-release after N days, and the canary's staleness warning by mail all need scheduled flows.
+22. **Blocks (dead-man switch): nothing to compare times with, and nothing to reveal.** There is no node for "the newest check-in
+    is older than 48 hours" (no date arithmetic), and nothing a flow can do that a dead-man switch needs: publish a held page, or send
+    a prepared message to named people. Design: a `Now` value, date comparison in `If`, and a "release" action. The held content is
+    encrypted until released (with #17).
+23. **Blocks (shop): no payments and no escrow.** There is no payment node of any kind. For Monero, the site needs:
+    - a fresh subaddress per order;
+    - a watch for the payment;
+    - an escrow state machine (paid, shipped, released or disputed);
+    - release by the buyer, or automatically after N days (#21).
+
+    The escape hatch (§23) can't reach a local `monero-wallet-rpc`, because §23 refuses `http` grants to loopback and private
+    addresses. A wallet on the same machine is the normal, safest way to run one. §23 needs a narrow grant for named local services,
+    or payments become built-in nodes (§17.2 tier 5 lists payments as nodes).
+24. **Works around: a code for a new account can't carry a role.** Wren signed up with a `people add wren` code, and was refused at the
+    workspace until the operator ran `people list`, then `people grant <id> editor`. `people add <name> --role editor` should give the
+    role at sign-up.
+25. **Papercut: status miscounts and a clashing name.** A flow started by a message (`take_tip`) shows `runs: 0` after running. The
+    top-level `storage.outbox` (Notify's mail files) and each service's `outbox` (messages) share a word for two different things.
+26. **Works around: no part shared across pages.** The navigation is repeated on every page in the file. A designer changing a menu
+    link must change it on every page. Shared parts (a site header and footer, or a part used by reference) are needed. Steve's page
+    parts (#91) are copies, not shared.
+27. **Works around (onion): the workspace leaves Tor.** The onion mirror's workspace links to n3xu5's clearnet apps. The onion profile
+    allows that and lists the links, but an onion editor following them leaves Tor. n3xu5 needs an onion address for its apps, or the
+    onion mirror needs its own files and drafts (n3xu5-rs work, not WebCraft's).
+28. **Works around: no real tie to n3xu5 storage.** "Storage and web apps via n3xu5" is only links. Signing in with n3xu5 gives the site
+    a person, not access to that person's n3xu5 files. A grant for the site to read and write a folder in the person's n3xu5 Files
+    (WebDAV or JMAP, with consent) is a design for both projects.
+
+## What worked
+
+- The onion mirror ran end to end behind a stand-in for Tor:
+  - a tip went from the form to the `tips` service's own database by message;
+  - Wren made an account with a one-time code and saw the recovery code once;
+  - a member page refused her until the role was granted, and opened once it was;
+  - her check-in was stored;
+  - an order reached the `shop` service.
+- The onion headers were all there, and a connection without Tor's line got nothing.
+- The editor loaded the whole generated site. The Backend area showed the four services. The block and node views read the tip flow
+  in words and wires.
+
+## Severity count
+
+- **Blocks:** 9, numbers 1, 8, 9, 17, 19, 20, 21, 22 and 23.
+- **Works around:** 9, numbers 12, 13, 14, 15, 24, 26, 27 and 28.
+- **Papercuts and questions:** 11.
+
+The order to fix them, by how much of the site each unblocks:
+1. #19 and #20, pages that show data;
+2. #21, schedules;
+3. #9, mirrors;
+4. #17, encrypting tips;
+5. #23, payments;
+6. #22, the dead-man switch.
