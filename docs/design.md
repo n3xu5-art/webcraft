@@ -2270,8 +2270,12 @@ operator or user through the steps, and bring back whatever information is neede
   better, but it asks them to say so.
 - **Accessible like every Craft app:** egui with AccessKit, every step by keyboard, read by a screen reader, large text, high contrast. The offline
   machine may be a borrowed laptop and its user may not be technical, so every step says what it is for, in a sentence, before it asks for anything.
-- **It can run from a stick.** The forge (`Native/forge`) gains an `offline` profile: a Debian live system with no network drivers loaded, the sidecar
-  and GnuPG, and persistence only on an encrypted partition. That is the recommended machine; any Linux machine will do.
+- **Where it runs: Tails, in offline mode, is the recommendation** (Nova, 2026-12-11; n3xu5's own live images are shelved). Tails starts from a stick,
+  keeps nothing unless told to, and can start with every network turned off; its Persistent Storage is encrypted, so the secret keys can live there.
+  **With Qubes OS, a qube with no network** is better still, since the rest of the machine never touches it. Whonix belongs on the *online* side,
+  for an operator who reaches the server over Tor; it isn't an offline machine. Any Linux machine with its network off will do, and the guide says
+  what each choice gives up. **That the sidecar runs on the current Tails is checked before a release says so** (WC-37e): an AppImage needs FUSE, so a
+  plain archive of the one binary is shipped beside it.
 
 ### 28.2 The parcel
 
@@ -2313,8 +2317,12 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **One way to do the cryptography.** The sidecar uses rPGP, at the version craft-openpgp pins, as `serve` does (§27.3), and reads keys through
   craft-openpgp. Keys it makes are version 4 Ed25519 with a Curve25519 encryption subkey: what GnuPG 2.4 and every RFC 9580 program read today. They
   are not post-quantum, and it says so (§27.5); when the watch list says a post-quantum kind is ready, the sidecar makes that.
-- **Secret keys are protected with a passphrase,** as RFC 9580 lets (Argon2 where the reader supports it, else iterated and salted). The sidecar
+- **Secret keys are protected with a passphrase:** AES-256 with an iterated and salted SHA-256, which GnuPG 2.4 reads. Argon2, which RFC 9580 prefers,
+  waits on the watch list (§27.5) until GnuPG reads it. The sidecar
   shows how to write it down and where to keep it, and says that a lost passphrase loses everything sealed.
+- **It opens what GnuPG writes.** GnuPG compresses what it encrypts unless told not to, and the sidecar reads that. (rPGP and GnuPG 2.4.7 were tried
+  both ways on 2026-12-11: a passphrase-protected key the sidecar would make opens in GnuPG, a key GnuPG exports opens in the sidecar, and a wrong
+  passphrase is refused by both.)
 - **The sidecar never sends, and never asks to.** It writes `out/` and says what is in it, in words, before the person takes the stick away.
 - **It can be trusted only as far as its file.** The release workflow signs it, and the guide says how to check the signature on the online machine
   before copying it over. A reproducible build is a later step.
@@ -2335,4 +2343,5 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **WC-37b, the sidecar's window:** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
 - **WC-37c, `openTips`:** with WC-35b's export on the online side.
 - **WC-37d, `signCanary` and `rotateKeys`.**
-- **WC-37e, getting it there:** the AppImage in the release workflow, its signature, and the forge's `offline` profile.
+- **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
+  qube with no network.

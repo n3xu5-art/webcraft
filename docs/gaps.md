@@ -6040,7 +6040,7 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 2. **The needs** of §28.3, each with a rule for what it may bring in and what may come back, both kept in one table in the crate, so the sidecar and
    `parcel take` can't disagree.
 3. **The core of the sidecar,** as a library in that crate: `makeKeys` (rPGP, version 4 Ed25519 with a Curve25519 subkey, passphrase-protected),
-   `checkKeys`, writing `out/` by the table and nothing else.
+   `checkKeys`, writing `out/` by the table and nothing else. Opening reads compressed messages too, as GnuPG writes them.
 4. **`webcraft-cli parcel make <site> --data <dir> --need <kind>[=<list>]…`** and **`parcel take <folder> --data <dir>`**. `take` installs keys into
    `seal/<list>.pub.asc` only after `Recipients::parse` (§27) accepts them, keeping the file it replaces as `<list>.pub.asc.old`, and says what it did.
 
