@@ -154,7 +154,16 @@ fn choose_flow(harness: &mut Harness<'_, App>, entry: &str, up: bool) {
         }
         press(harness, if up { Key::ArrowUp } else { Key::ArrowDown });
     }
-    panic!("never reached {entry:?}: {:?} {:?}", common::focused_role(harness), harness.root().children_recursive().filter(|n| n.accesskit_node().role()==Role::Button).map(|n| n.accesskit_node().label()).collect::<Vec<_>>());
+    panic!(
+        "never reached {entry:?}: {:?} {:?}",
+        common::focused_role(harness),
+        harness
+            .root()
+            .children_recursive()
+            .filter(|n| n.accesskit_node().role() == Role::Button)
+            .map(|n| n.accesskit_node().label())
+            .collect::<Vec<_>>()
+    );
 }
 
 fn form_flow(harness: &Harness<'_, App>) -> Option<String> {

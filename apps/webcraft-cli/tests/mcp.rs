@@ -357,7 +357,17 @@ fn an_agent_lists_the_tools_reads_the_site_changes_it_and_the_window_shows_it() 
     let inserted = client.call_json("insert_widget", json!({"id": "questions"}));
     assert_eq!(inserted["changed"], true);
     assert!(window.status().starts_with("An agent: Added: Questions"), "{}", window.status());
-    let placed = window.site().pages[0].body.last().expect("the widget").clone();
+    // It goes last in the selected container, or right after the selection (so not necessarily last on the page).
+    let site = window.site();
+    let mut todo: Vec<&webcraft_model::Element> = site.pages[0].body.iter().collect();
+    let mut found = None;
+    while let Some(el) = todo.pop() {
+        if el.entry.as_ref().is_some_and(|e| e.id == "questions") {
+            found = Some(el.clone());
+        }
+        todo.extend(el.children.iter());
+    }
+    let placed = found.expect("the widget");
     assert_eq!(placed.entry.as_ref().map(|e| e.id.as_str()), Some("questions"), "it is placed as the catalogue's entry");
     assert_eq!(placed.children.len(), 4, "a heading and three questions");
     let (is_error, text) = client.call("insert_widget", json!({"id": "no-such-widget"}));

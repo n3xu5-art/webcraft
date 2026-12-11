@@ -211,7 +211,14 @@ pub fn group(tag: &Tag) -> usize {
         Tag::Header | Tag::Nav | Tag::Main | Tag::Section | Tag::Article | Tag::Aside | Tag::Footer | Tag::Div | Tag::Details | Tag::Summary => 0,
         Tag::Img { .. } | Tag::Figure | Tag::Figcaption | Tag::Video { .. } => 2,
         Tag::Table | Tag::Caption | Tag::Thead | Tag::Tbody | Tag::Tr | Tag::Th { .. } | Tag::Td => 3,
-        Tag::Form { .. } | Tag::Label { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } | Tag::Submit | Tag::SignOut => 4,
+        Tag::Form { .. }
+        | Tag::Label { .. }
+        | Tag::Input { .. }
+        | Tag::Textarea { .. }
+        | Tag::Select { .. }
+        | Tag::SelectOption { .. }
+        | Tag::Submit
+        | Tag::SignOut => 4,
         _ => 1,
     }
 }

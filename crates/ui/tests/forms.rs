@@ -5,18 +5,14 @@
 
 mod common;
 
+use common::editor;
 use common::slice::slice_site;
-use common::{editor, press};
-use egui::Key;
-use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Element, InputKind, Tag, forms_ok};
+use webcraft_model::{Element, Tag, forms_ok};
 use webcraft_ui::App;
 
 const INTRO: [usize; 2] = [1, 1];
-const INSERT: usize = 2;
 
 fn open(selected: &[usize]) -> Harness<'static, App> {
     let (mut harness, _log) = editor();

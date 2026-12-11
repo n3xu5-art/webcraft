@@ -490,7 +490,16 @@ impl App {
         breakpoints.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
         let scope = canvas::scope_at(&breakpoints, self.canvas.width);
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
-        let facts = Facts { element: &element, breakpoints: &breakpoints, pages: &[], open_slug: &open_slug, scope, tag_fits: &[], control_ids: &[], form_flows: &[] };
+        let facts = Facts {
+            element: &element,
+            breakpoints: &breakpoints,
+            pages: &[],
+            open_slug: &open_slug,
+            scope,
+            tag_fits: &[],
+            control_ids: &[],
+            form_flows: &[],
+        };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
         let mut replaced = None;
@@ -990,7 +999,16 @@ impl App {
         let open_slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
         let change = change_of(self.doc.site(), &element);
         let designer = self.designer_name();
-        let facts = Facts { element: &element, breakpoints: &[], pages: &pages, open_slug: &open_slug, scope: None, tag_fits: &[], control_ids: &[], form_flows: &[] };
+        let facts = Facts {
+            element: &element,
+            breakpoints: &[],
+            pages: &pages,
+            open_slug: &open_slug,
+            scope: None,
+            tag_fits: &[],
+            control_ids: &[],
+            form_flows: &[],
+        };
         let mut edits = Vec::new();
         let state = &mut self.props;
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

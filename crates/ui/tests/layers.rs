@@ -78,7 +78,6 @@ fn choose(harness: &mut Harness<'_, App>, menus_in: usize, item: &str) {
 }
 
 const EDIT: usize = 1;
-const INSERT: usize = 2;
 
 #[test]
 fn the_tree_publishes_a_tree_of_tree_items_that_match_the_page() {

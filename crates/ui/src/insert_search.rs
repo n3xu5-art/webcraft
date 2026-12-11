@@ -32,7 +32,9 @@ pub(crate) struct InsertDialog {
 /// The rows `text` matches: by words or group.
 fn matching<'a>(rows: &'a [(String, &'static str, Pick)], text: &str) -> Vec<&'a (String, &'static str, Pick)> {
     let wanted = text.trim().to_lowercase();
-    rows.iter().filter(|(label, group, _)| wanted.is_empty() || label.to_lowercase().contains(&wanted) || group.to_lowercase().contains(&wanted)).collect()
+    rows.iter()
+        .filter(|(label, group, _)| wanted.is_empty() || label.to_lowercase().contains(&wanted) || group.to_lowercase().contains(&wanted))
+        .collect()
 }
 
 impl App {
