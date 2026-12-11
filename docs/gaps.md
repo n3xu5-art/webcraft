@@ -5892,13 +5892,15 @@ and bundle identifiers are `webcraft` and `art.n3xu5.webcraft`. Two more things 
 packaging smoke-tests with it) and `cargo xtask version [set V]` (the shared workflow runs `cargo xtask version set` for a version
 override). `crates/export/build.rs` takes the commit from `WEBCRAFT_GIT_REV` or `WEBCRAFT_BUILD_SHA`.
 
-**Two things in the shared workflow stop a real run for this app, and they are the suite's to change (house rule 11), so they wait for an issue
-in `storytold/craft-common-actions`:**
+**Two things in the shared workflow stop a real run for this app, and they are the suite's to change (house rule 11), so they wait on two issues
+in `storytold/craft-common-actions`, filed 2026-12-11 ([#539](https://github.com/storytold/craft-common-actions/issues/539) and
+[#540](https://github.com/storytold/craft-common-actions/issues/540)):**
 1. Its `flatpak` job runs for every app (there is no `has-flatpak` input), calls `packaging/linux/flatpak-bundle.sh`, and uploads
    `dist/release/*.flatpak`, which WebCraft has none of. The job fails, and the draft job needs every build job to have passed. A dry run
-   hits the same job.
+   hits the same job. Asked for: a `has-flatpak` input (#539).
 2. On the `release` branch its macOS and Windows jobs refuse to run with empty signing secrets ("macOS release builds must be signed and
-   notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS).
+   notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS). Asked
+   for: an opt-in for unsigned builds of pre-release versions (#540).
 
 ### WC-31: empty states that teach · Sonnet · done (2026-12-11)
 
