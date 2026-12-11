@@ -5613,6 +5613,68 @@ onion sites is a later slice (Tor in a container is its own design). Without ser
 - Not done: the strongest model's review of the `--private-network` rule (`peers.rs`, `event_url` and `private_host`); a real build of the
   image (no Docker here, and the install line is the brief's).
 
+### WC-28a: pages that show data, in the model · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+
+`docs/design.md` §24.1 and §24.2 (WC-28a), from the dogfood run (`docs/dogfood/quiet-ledger.md`, gaps 19 and 20). There's no rendering
+yet: `serve` refuses a site with a data page at start ("this site has pages that show data; webcraft-cli serve fills them from
+WC-28b").
+**1. Data** (`crates/model`). Every new field is left out of the file when empty or `None`, so files written before are written byte
+for byte as now.
+- **`Tag::Hole { name }`:** an inline element. Content rules: it may stand where text may, and it has no children.
+- **`Href::Hole(name)`,** and an image `src` hole: the `src` field may name a hole as `hole:<name>`, or add a variant if that's
+  cleaner; say which.
+- **`Tag::Repeat { collection, filter: Option<{ field, value }>, order: Option<{ field, desc }>, limit }`:** a container (it may hold
+  what `div` may). `filter.value` names a page input. `limit` is 1 to 100.
+- **`Page.inputs: Vec<Field>`** (at most 16), and **`Page.item: Option<String>`** (a collection).
+- **`Response::Page { page, values }`:** `values` is a map of page input name to the input wired to the `Respond` node. Its inputs
+  (`inputs_of`) are the page's declared inputs, so wiring is checked like any node.
+- **`Collection.shown_to: Option<Access>`.**
+**2. Checks** (a new `data_pages_ok`, run by `backend_ok` or the page checks, whichever owns pages), each refused with a sentence:
+- **What a hole names, by place:**
+  - inside a repeat, a field of that repeat's collection, or `id`;
+  - on an item page, a field of the item collection, or `id`;
+  - elsewhere, a page input;
+  - a hole matching none of these is refused, naming the hole and where it is.
+- **Repeats:**
+  - a repeat names a collection that exists;
+  - a filter names a field of it and a page input;
+  - an order names a field;
+  - no repeat sits inside another repeat in this slice.
+- **Who may see it:**
+  - the collection of a repeat or an item page has a `shown_to`;
+  - the page's `access` is at least as strict as it: `anyone` < `signedIn` < `role(r)`, and a role only satisfies the same role.
+- **Answers:** a `Respond` page's `values` name exactly the page's inputs, with no extra and none missing among the required.
+- **Addresses:** a hole in an `href` or `src` is allowed only where the value will be checked at render time (WC-28b). The model can't
+  know the value, so it only checks that the name resolves.
+- **Profiles:** nothing new, since holes are server-rendered text.
+**3. Export.**
+- `check` reports `Problem::DataPage { page }` once per page that has a hole, a repeat or an item: "only webcraft-cli serve fills this
+  page".
+- Every static and framework target writes the page with the holes and repeats left empty: a repeat's children once, and holes as
+  nothing. It also lists the page in its report.
+- The container export is unchanged.
+- The OpenAPI doesn't change.
+**4. Commands** (`crates/edit`, as data, one undo step each):
+- `SetPageInputs`, `SetPageItem`, and `SetRespondValues` (or the existing node-setting command if that covers it);
+- Repeat and Hole edits go through the existing tag commands;
+- `SetShownTo { collection, shown_to }` is **designer-only and not in the agent tool schema**, like `SetGrants` in WC-27a: who may see
+  data is a person's decision. A test proves it.
+**5. UI:** only what compiling needs: words for the new tags and kinds. The editor slice is WC-28c.
+**Tests:**
+- model: each rule with its allowed shape beside it, and a file without data pages written byte for byte;
+- export: the Problem, and a static target's output for a data page (golden);
+- edit and mcp: the commands, and `SetShownTo` unreachable by agents;
+- serve: the start refusal.
+
+Also add the Quiet Ledger's blog as an example, `docs/examples/wc28a/blog.webcraft`, with:
+- a public `posts` collection (`shown_to` anyone);
+- an index page with a repeat of posts (title, a link to the item page);
+- an item page `post` (title, body);
+- an editors-only `inbox` page showing `tips` (`shown_to` role editor);
+- an order flow answering a `thanks` page with an `order` input.
+
+**Done when:** `just check` passes.
+
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 
 WC-13a forms in the model; 13b the backend as data, with OpenAPI and JSON Schema out (its data model
