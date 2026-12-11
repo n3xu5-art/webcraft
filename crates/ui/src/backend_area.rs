@@ -71,6 +71,14 @@ pub(crate) struct BackendState {
 }
 
 impl BackendState {
+    /// The view the picked flow is shown in, when a flow or one of its nodes is picked.
+    pub(crate) fn shown_mode(&self) -> Option<Mode> {
+        match &self.pick {
+            Some(Pick::Flow(f) | Pick::Node(f, _)) => Some(self.modes.get(f).copied().unwrap_or(self.idle_mode)),
+            _ => None,
+        }
+    }
+
     /// Shows `flow` in the node view from now on, for when a message wire was followed from the node view to the flow at its end.
     pub(crate) fn show_in_nodes(&mut self, flow: &str) {
         self.modes.insert(flow.to_owned(), Mode::Nodes);

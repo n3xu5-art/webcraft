@@ -5892,13 +5892,15 @@ and bundle identifiers are `webcraft` and `art.n3xu5.webcraft`. Two more things 
 packaging smoke-tests with it) and `cargo xtask version [set V]` (the shared workflow runs `cargo xtask version set` for a version
 override). `crates/export/build.rs` takes the commit from `WEBCRAFT_GIT_REV` or `WEBCRAFT_BUILD_SHA`.
 
-**Two things in the shared workflow stop a real run for this app, and they are the suite's to change (house rule 11), so they wait for an issue
-in `storytold/craft-common-actions`:**
+**Two things in the shared workflow stop a real run for this app, and they are the suite's to change (house rule 11), so they wait on two issues
+in `storytold/craft-common-actions`, filed 2026-12-11 ([#539](https://github.com/storytold/craft-common-actions/issues/539) and
+[#540](https://github.com/storytold/craft-common-actions/issues/540)):**
 1. Its `flatpak` job runs for every app (there is no `has-flatpak` input), calls `packaging/linux/flatpak-bundle.sh`, and uploads
    `dist/release/*.flatpak`, which WebCraft has none of. The job fails, and the draft job needs every build job to have passed. A dry run
-   hits the same job.
+   hits the same job. Asked for: a `has-flatpak` input (#539).
 2. On the `release` branch its macOS and Windows jobs refuse to run with empty signing secrets ("macOS release builds must be signed and
-   notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS).
+   notarized"; "Windows release builds must be signed"). The alpha is unsigned. A dry run skips those checks (and skips macOS). Asked
+   for: an opt-in for unsigned builds of pre-release versions (#540).
 
 ### WC-31: empty states that teach · Sonnet · done (2026-12-11)
 
@@ -5920,6 +5922,34 @@ the dispatcher never makes the active panel, so the list still handles the key a
 
 **Tests:** `crates/ui/tests/empty_states.rs` (each line appears when the place is empty and goes when it is not; each is a label in the
 accessibility tree) and a unit test in `tips.rs` for the key per platform. The words are all `tr(…)` arguments, so `strings.rs` covers them.
+
+### WC-30: "Take the tour" · Sonnet · done (2026-12-11)
+
+`docs/alpha.md` §3. A sample site and a side panel of seven short steps, offered on first run and always in Help. It lives in
+`crates/ui/src/tour.rs`; this section follows WC-31 because WC-29 has no section in this file.
+
+- **The steps**, each one sentence with the keys of its commands read from the keymap: pick the heading; change its words; add a page;
+  add a form; send it to a flow; see the flow as blocks, then as nodes; export. The status line says the step when it begins
+  ("Tour, step 3 of 7: …"), and the panel has it as text with a "Step n of 7" line.
+- **Noticing, not scripting.** The editor is watched once a frame for the change a step is about, measured from the document as the step
+  began: a heading selected; the first heading's words changed; more pages; more forms; more forms that send to a flow; the Backend area
+  shown with the picked flow as blocks and then as nodes (blocks has to have been seen first); an export that wrote files. Nothing is
+  clicked for the person, so every step works with the editor's own commands, by keyboard or pointer.
+- **First run.** `App::consider_tour(TourProgress)` is called at start-up by the desktop app, next to the agents question. The offer ("Take a
+  short tour?", Take the tour or Not now, Esc is Not now) opens only when no other question is open, so it comes after the agents
+  question is answered and never stacks on it. The web build doesn't call it, so it makes no offer there; Help has the command on both.
+- **Help.** Take the tour starts it or picks it up; Skip the tour closes the panel (also a button in the panel). Neither has a chord.
+- **Remembering.** `Prefs` has `tour_offered` and `tour_step` (the step to pick up at; 0 when not started or finished), saved by
+  `App::take_tour_change`, the way `agents_asked` is. A tour picked up on another day opens a sample that already has what the earlier
+  steps make (the new words, the page, the form, its flow), so the next step has something to be about.
+- **The open document.** The sample replaces the open document, never writing it. With unsaved changes it asks first with the same
+  question as New (Save, Don't save, Cancel). Opening another site while the tour is open pauses it where it was.
+- **Choices.** The sample is built from `blank_site()` in code. Keys that were handled where a view is drawn (the Backend list's Insert,
+  Ctrl+1 and Ctrl+2) got entries in the keymap so the tour can say them; their scope is the Backend area, which the dispatcher never makes
+  the active panel, so nothing runs twice.
+- **Tests:** `crates/ui/tests/tour.rs`: the offer after the agents question, Not now remembered, Take the tour, Help's items, each step
+  advancing from its action (the form step through Insert, the flow step through Properties, the export through the Export dialog), Skip
+  and resume at the saved step, the unsaved-changes question, and another site pausing the tour.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

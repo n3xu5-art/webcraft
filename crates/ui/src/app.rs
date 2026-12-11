@@ -51,6 +51,8 @@ pub(crate) enum After {
     /// Ask for a folder of HTML files and a stylesheet, and open it as a new site.
     OpenFolder,
     Quit,
+    /// Open the tour's sample site (WC-30).
+    Tour,
 }
 
 /// A question that has been asked through [`Files`] and not yet answered.
@@ -158,6 +160,8 @@ pub struct App {
     pub(crate) export_dialog: Option<ExportDialog>,
     /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
     pub(crate) agents: AgentsState,
+    /// The tour: its offer, its panel and the step being watched for (WC-30).
+    pub(crate) tour: crate::tour::TourState,
     /// Simple mode (`docs/design.md` §14.6): a View setting for a person who keeps a handed-over site. Kept per
     /// computer by the desktop app, and on by itself when a handed-over site opens.
     pub(crate) simple: bool,
@@ -236,6 +240,7 @@ impl App {
             prefs_dialog: None,
             export_dialog: None,
             agents: AgentsState::default(),
+            tour: Default::default(),
             simple: false,
             simple_showed_publish: false,
             simple_choice: None,
@@ -322,6 +327,7 @@ impl App {
             || self.discard_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.agents.question.is_some()
+            || self.tour.offer
             || self.export_dialog.is_some()
             || self.hand_over.is_some()
             || self.take_back.is_some()
@@ -347,6 +353,7 @@ impl App {
             self.dialog_open(),
         )
             .hash(&mut h);
+        self.tour.active.hash(&mut h);
         self.doc.page().hash(&mut h);
         self.doc.selection().hash(&mut h);
         (self.drawing_of().is_some(), self.free_selected()).hash(&mut h);
@@ -375,6 +382,7 @@ impl App {
             handed_over: self.doc.site().handover,
             page: self.doc.page(),
             pages: self.doc.site().pages.len(),
+            tour_active: self.tour.active,
             recent: &self.recent,
         };
         commands::menu_bar(&commands::keymap(platform), &state)
@@ -471,6 +479,8 @@ impl App {
                 self.element_command(command.id.as_str());
             }
             commands::BACKEND_ADD => self.backend_add(self.backend.pick.clone()),
+            commands::HELP_TOUR => self.take_the_tour(ctx),
+            commands::HELP_TOUR_SKIP => self.skip_the_tour(),
             commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
             commands::APP_QUIT => self.guard(ctx, After::Quit),
             id if id.starts_with(commands::INSERT) => {
@@ -570,7 +580,7 @@ impl App {
     // Files
 
     /// Does `after`, once any unsaved changes have been saved or let go.
-    fn guard(&mut self, ctx: &Context, after: After) {
+    pub(crate) fn guard(&mut self, ctx: &Context, after: After) {
         if self.is_edited() {
             let name = self.doc.site().name.clone();
             let ask = self.files.confirm_discard(&name);
@@ -599,6 +609,7 @@ impl App {
                 let ask = self.files.open_site_folder();
                 self.pending.push((ask, Pending::OpenFolder));
             }
+            After::Tour => self.begin_tour(ctx),
             After::Quit => {
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -841,6 +852,7 @@ impl App {
                 }
                 self.files.tell(&message);
                 self.status = written;
+                self.tour.exported = true;
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
         }
@@ -854,6 +866,7 @@ impl App {
                 self.push_problems(&mut message);
                 self.files.tell(&message);
                 self.status = written;
+                self.tour.exported = true;
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
         }
@@ -881,6 +894,7 @@ impl App {
                 self.push_problems(&mut message);
                 self.files.tell(&message);
                 self.status = written;
+                self.tour.exported = true;
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
         }
@@ -982,6 +996,9 @@ impl App {
                     egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Layers));
                 }
             });
+        if self.tour.active {
+            egui::Panel::right("webcraft-tour").default_size(260.0).show(ui, |ui| self.tour_panel(ui));
+        }
         egui::Panel::right("webcraft-properties")
             .resizable(true)
             .default_size(self.areas.right)
@@ -1003,12 +1020,14 @@ impl App {
         self.discard_modal(&ctx);
         self.preferences_modal(&ctx);
         self.agents_question_modal(&ctx);
+        self.tour_offer_modal(&ctx);
         self.export_modal(&ctx);
         self.hand_over_modal(&ctx);
         self.take_back_modal(&ctx);
         self.picture_modal(&ctx);
         self.publish_modals(&ctx);
         self.publish_poll(&ctx);
+        self.tour_watch(&ctx);
         self.announce_selection(&said);
     }
 
