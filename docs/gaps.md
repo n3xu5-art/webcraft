@@ -5978,7 +5978,18 @@ one task per service that has any, looking every 5 s.
 - **Tests:** `mirrors.rs` in `crates/model`, `crates/export`, `crates/edit` and `apps/webcraft-cli`, and two servers on one data folder in
   `crates/serve/tests/onion.rs`.
 
-### WC-35a: sealing what a visitor sends · C (the strongest model writes or reviews every line) · brief (C, 2026-12-11)
+### WC-35a: sealing what a visitor sends · C (the strongest model wrote every line) · **done** (2026-12-11, brief the same day)
+
+**As built, where it differs from the brief or adds to it:**
+- `crates/serve/src/seal.rs` is the cryptography and knows nothing of sites; `crates/serve/src/sealing.rs` keeps the operator's lists; `crates/model/src/seal.rs`
+  judges where a sealed value may go (`seal_faults`).
+- craft-openpgp leaves out a key it can't trust without saying so, so the keys of a file are counted first, and one that went missing is refused.
+- At the start each key is encrypted to once, which is the only way to learn that rPGP doesn't know its curve.
+- A `Seal` that comes too late, in a flow a message starts, is a problem of its own.
+- An agent's undo can't take back sealing either.
+- `secure_delete` and the cut log also clear the sender's copy of an unsealed message, which used to stay in the file. A test holds that.
+
+The brief, as it was written:
 
 `docs/design.md` §27, all of it; gap 17 of `docs/dogfood/quiet-ledger.md`. **Read first:** `crates/serve/src/canary.rs` (a key file of the operator's, looked at again when
 it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs` (`FieldKind`, `NodeKind`, `form_fields`, `unknown_kind`); craft-openpgp's

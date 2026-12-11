@@ -31,6 +31,7 @@ mod host;
 mod mirror;
 pub mod profile;
 mod review;
+mod seal;
 mod video;
 
 pub use auth::{
@@ -82,6 +83,7 @@ pub use mirror::{MAIN, MAX_MIRROR_ID_CHARS, MAX_MIRROR_NAME_CHARS, MAX_MIRRORS, 
 pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, RuleId};
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
+pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, seal_faults, sealed_ok, sealing_count, sealing_ok};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 

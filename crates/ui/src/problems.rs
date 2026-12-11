@@ -147,7 +147,7 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             tr(", which no flow takes. Make a flow triggered by that message in Backend before publishing.")
         ),
         // The sentence is the export's own, so the editor, the command line and the agents' tools say the same thing; it lists the grants.
-        Problem::Component { .. } => problem.to_string(),
+        Problem::Component { .. } | Problem::Unsealed(_) => problem.to_string(),
         Problem::Mirror { mirror, problem } => format!("{} {}: {}", tr("On the mirror"), mirror, sentence(title, problem)),
         Problem::MirrorRefused { mirror, why } => format!("{} {} {} {}", tr("The mirror"), mirror, tr("can't be published:"), why),
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),

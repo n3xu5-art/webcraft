@@ -129,6 +129,8 @@ pub struct AppState {
     pub data: crate::render::DataPages,
     /// The operator's signed canary and mirrors list (WC-25c).
     pub canary: Arc<Canary>,
+    /// The operator's keys that `Seal` nodes encrypt to (WC-35a).
+    pub sealing: Arc<crate::sealing::Sealing>,
     /// The one service this process runs (`serve --service`, WC-26c); `None` when it runs them all.
     pub service: Option<String>,
     /// The key, the peers and the HTTP client of a service run apart (WC-26c).
@@ -145,6 +147,7 @@ impl AppState {
         outbox: Outbox,
         log: Log,
         canary: Arc<Canary>,
+        sealing: Arc<crate::sealing::Sealing>,
         service: Option<String>,
     ) -> Result<Self, ServeError> {
         let mut fields = Vec::new();
@@ -231,6 +234,7 @@ impl AppState {
             page_access,
             data,
             canary,
+            sealing,
             service,
             cluster: None,
         })
@@ -604,7 +608,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
     counters.inspect(|c| c.ran());
     let service = st.site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE);
-    let mut run = Run::new(&st.site, flow, st.db_of(service), request);
+    let mut run = Run::new(&st.site, flow, st.db_of(service), request).sealing(&st.sealing);
     if let Some(wake) = st.wakes.get(service) {
         run = run.here(Here { service, clock: &st.clock, wake });
     }
@@ -643,6 +647,19 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             counters.inspect(|c| c.failed());
             let mut r = error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
             r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            r
+        }
+        Err(Stop::NoKey(list)) => {
+            counters.inspect(|c| c.failed());
+            st.log(&format!("flow {}: refused, since no key for {list} can be used", flow.id));
+            let mut r = error(
+                json,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "This can't be taken now",
+                None,
+                "What you sent couldn't be protected, so it wasn't kept: nothing was saved. Please try again another day, or reach us another way.",
+            );
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("86400"));
             r
         }
         Err(Stop::OutboxFull(service)) => {

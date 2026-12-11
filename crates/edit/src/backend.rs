@@ -309,7 +309,9 @@ fn each_kind(site: &mut Site, mut change: impl FnMut(&mut FieldKind)) {
         }
         for node in &mut flow.nodes {
             match &mut node.kind {
-                NodeKind::Validate { fields: list } | NodeKind::Respond { response: Response::Json { fields: list } } => fields(list, &mut change),
+                NodeKind::Validate { fields: list }
+                | NodeKind::Seal { fields: list, .. }
+                | NodeKind::Respond { response: Response::Json { fields: list } } => fields(list, &mut change),
                 NodeKind::Value { source: ValueSource::Literal { kind, .. } } => walk(kind, &mut change),
                 NodeKind::Component { inputs, outputs, .. } => {
                     fields(inputs, &mut change);

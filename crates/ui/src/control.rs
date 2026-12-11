@@ -591,6 +591,12 @@ impl App {
             }
             told.push(said);
         }
+        if let Err(why) = webcraft_edit::agent_keeps_sealing(before.site(), self.doc.site()) {
+            self.doc = before;
+            self.layers.forget_rows();
+            self.agent_status(format!("{}: {} {why}", tr("An agent"), tr("Couldn't change the page:")));
+            return Err(format!("{} {}", why, tr("Nothing was changed.")));
+        }
         let said = agent_said(&told);
         self.agent_status(said.clone());
         Ok((told.len(), said))
@@ -600,10 +606,20 @@ impl App {
         self.refuse_while_asking()?;
         let NoArgs {} = arguments(params)?;
         let changed = if undo { self.doc.can_undo() } else { self.doc.can_redo() };
+        let before = self.doc.site().clone();
         if undo {
             self.undo();
         } else {
             self.redo();
+        }
+        // Taking back the designer's sealing is as much the designer's as removing it.
+        if let Err(why) = webcraft_edit::agent_keeps_sealing(&before, self.doc.site()) {
+            if undo {
+                self.redo();
+            } else {
+                self.undo();
+            }
+            return Err(format!("{} {}", why, tr("Nothing was changed.")));
         }
         let said = format!("{}: {}", tr("An agent"), self.status);
         self.agent_status(said.clone());

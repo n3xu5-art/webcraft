@@ -198,7 +198,8 @@ fn default_kind(index: usize, site: &Site) -> Result<FieldKind, String> {
                 .ok_or_else(|| tr("Add a collection first, for it to refer to.").to_owned())?,
         },
         10 => FieldKind::List { of: Box::new(FieldKind::Text { max: 100 }) },
-        _ => FieldKind::Person,
+        11 => FieldKind::Person,
+        _ => FieldKind::Sealed,
     })
 }
 
@@ -270,7 +271,7 @@ fn kind_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, key: &str, who: &str
                 result = Some(FieldKind::List { of: Box::new(changed) });
             }
         }
-        FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime | FieldKind::Person => {}
+        FieldKind::Email | FieldKind::Url | FieldKind::Bool | FieldKind::Date | FieldKind::DateTime | FieldKind::Person | FieldKind::Sealed => {}
     }
     result
 }
@@ -775,6 +776,10 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
             }
         }
         NodeKind::ForEach => note(ui, tr("Goes through each item of the list wired to its input.")),
+        NodeKind::Seal { to, .. } => {
+            let words = tr("Encrypts what is wired to it, so that only the holder of a key can read it. The list of keys:");
+            note(ui, &format!("{} {}", words, to));
+        }
         NodeKind::Component { file, .. } => note(ui, &format!("{} {file}", tr("A component, kept in the file"))),
         NodeKind::Value { source } => {
             let labels = [tr("A value written here"), tr("A value of the request")].map(str::to_owned);
@@ -872,6 +877,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
             NodeKind::List { .. } => vec!["items".to_owned()],
             NodeKind::ForEach => vec!["item".to_owned()],
             NodeKind::Value { .. } => vec!["value".to_owned()],
+            NodeKind::Seal { .. } => vec!["sealed".to_owned()],
             NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
             NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
         };

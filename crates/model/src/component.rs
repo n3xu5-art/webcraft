@@ -17,7 +17,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde::{Deserialize, Serialize};
 
-use crate::backend::{fields_ok, name_ok};
+use crate::backend::{fields_ok, name_ok, none_sealed};
 use crate::{Backend, NodeKind, Profile};
 
 /// The most component nodes a site has.
@@ -211,6 +211,7 @@ pub(crate) fn component_ok(backend: &Backend, flow: &str, profile: Profile, kind
         }
         fields_ok(list, backend).map_err(|why| format!("its {what}: {why}"))?;
     }
+    none_sealed(outputs, "a component can't make")?;
     let mine = backend.service_of_flow(flow);
     for (what, list) in [("read", &grants.read), ("write", &grants.write)] {
         let mut seen = BTreeSet::new();

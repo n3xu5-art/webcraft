@@ -94,7 +94,7 @@ impl Which {
 /// What a file looked like when it was read, to tell whether it has changed: its modification time and size. `None` for a file that
 /// isn't there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     modified: Option<SystemTime>,
     len: u64,
 }
@@ -172,7 +172,7 @@ fn locked(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
 
 /// Reads a plain file of at most `max` bytes, with no link on the way. `Ok(None)` when it isn't there; `Err` says why it can't be
 /// used, in a few words.
-fn read_plain(path: &Path, max: u64) -> Result<Option<(Stamp, Vec<u8>)>, &'static str> {
+pub(crate) fn read_plain(path: &Path, max: u64) -> Result<Option<(Stamp, Vec<u8>)>, &'static str> {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -193,7 +193,7 @@ fn read_plain(path: &Path, max: u64) -> Result<Option<(Stamp, Vec<u8>)>, &'stati
 }
 
 /// What a file's stamp is now, without reading it: `Ok(None)` for a file that isn't there.
-fn stamp_now(path: &Path) -> Result<Option<Stamp>, ()> {
+pub(crate) fn stamp_now(path: &Path) -> Result<Option<Stamp>, ()> {
     match std::fs::symlink_metadata(path) {
         Ok(m) => Ok(Some(stamp_of(&m))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

@@ -670,6 +670,12 @@ fn field_kinds(with_list: bool) -> Value {
         ),
     ];
     if with_list {
+        kinds.push(tagged(
+            "sealed",
+            json!({}),
+            &[],
+            "A text encrypted to the operator's OpenPGP keys. Only a seal node makes one, and nothing else fits. For a collection's or a message's field; it can't be compared, filtered or sorted by.",
+        ));
         kinds.push(tagged("list", json!({"of": def("itemKind")}), &["of"], "Several of one kind that is not itself a list."));
     }
     one_of(kinds)
@@ -925,6 +931,15 @@ fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
                     "Publishes a message to the flow that takes it, which may be in another service. No outputs.",
                 ),
                 component_kind(&fields, with_grants),
+                typed(
+                    "seal",
+                    json!({
+                        "to": backend_name("The operator's list of public keys: the file seal/<to>.pub.asc in the folder the server keeps its data in. tips, for example."),
+                        "fields": fields("What to seal, together: one input per field. None is itself sealed."),
+                    }),
+                    &["to", "fields"],
+                    "Encrypts its inputs as one OpenPGP message, the output sealed. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
+                ),
             ]),
         ),
         (

@@ -73,8 +73,9 @@ Each gap gets a severity: **blocks** (the site can't do it), **works around** (i
     designer try a members page and the roles.
 16. **Papercut: the Backend area opens in a corner.** At 1600×1000 it took the bottom-right panel, about 210 px wide, too narrow for
     its three columns until Code and Problems were hidden. In the node view, the inspector draws over the graph.
-17. **Blocks (tipline): tips are stored in plain text.** *(Designed 2026-12-11, `docs/design.md` §27; WC-35a is next. It is worse than
-    first written: the web service's database keeps a readable copy too, after the tip is delivered.)* A tip lands in `tips` as plain text in the `tips` service's database. A
+17. **Blocks (tipline): tips are stored in plain text.** *(Fixed 2026-12-11, WC-35a, `docs/design.md` §27. It was worse than
+    first written: the web service's database kept a readable copy too, after the tip was delivered. Getting tips out as files, the guide
+    for making the key, and the editor's part are WC-35b to d.)* A tip lands in `tips` as plain text in the `tips` service's database. A
     journalist's tipline needs tips encrypted to the journalist's key on arrival, so the server, its backups or a seized disk never
     hold them readable. No node does this. It is the first real use of the component escape hatch (§23): an "encrypt to this OpenPGP
     key" component with no grants, using craft-libs' OpenPGP. Or it becomes a built-in node, since every tipline needs it.

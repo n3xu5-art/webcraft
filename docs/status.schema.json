@@ -4,7 +4,7 @@
   "title": "The operator's status from webcraft-cli serve",
   "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
   "type": "object",
-  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "schedules", "services", "rate", "canary"],
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "schedules", "services", "rate", "canary", "sealing"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1, "description": "The version of this shape." },
@@ -175,6 +175,34 @@
       "additionalProperties": false,
       "properties": {
         "limited": { "type": "integer", "minimum": 0, "description": "Posts refused by the per-address limit since the start." }
+      }
+    },
+    "sealing": {
+      "type": "object",
+      "description": "One entry for each list of keys the site's flows seal to (WC-35a), by its name; empty for a site that seals nothing. Fingerprints, times and counts: never a name or an address from a key.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["keys", "file_fault", "sealed", "failed"],
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["fingerprint", "usable", "ends", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "fingerprint": { "type": "string", "description": "The primary key's fingerprint, in hexadecimal." },
+                "usable": { "type": "boolean", "description": "Whether what is sent now is sealed to it." },
+                "ends": { "type": ["string", "null"], "format": "date-time", "description": "When it stops being usable; null for never, and for one that isn't usable." },
+                "reason": { "type": ["string", "null"], "description": "Why it isn't usable, in a few words." }
+              }
+            }
+          },
+          "file_fault": { "type": ["string", "null"], "description": "What is wrong with the file now, when the keys in use are those it held before." },
+          "sealed": { "type": "integer", "minimum": 0, "description": "How many times something was sealed, since the start." },
+          "failed": { "type": "integer", "minimum": 0, "description": "How many times it couldn't be, and what was sent was refused, since the start." }
+        }
       }
     },
     "canary": {

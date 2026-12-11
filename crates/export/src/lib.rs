@@ -263,6 +263,8 @@ fn plain_ir(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportE
     webcraft_model::form_flows_ok(site).map_err(ExportError::Backend)?;
     // Every message sent is taken by a flow (the same pattern: an edit may send before the flow is made, a published site can't).
     webcraft_model::messages_ok(site).map_err(ExportError::Backend)?;
+    // What a flow seals is readable nowhere else (WC-35a).
+    webcraft_model::sealing_ok(site).map_err(ExportError::Backend)?;
     // A sign-out button needs a way to sign in, which a site may lack while it is edited.
     webcraft_model::sign_out_ok(site).map_err(ExportError::Backend)?;
     // A profile's rules (WC-25a): a site that breaks one is refused, naming the first thing that does.

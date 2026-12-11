@@ -409,3 +409,24 @@ fn an_agent_cannot_unlock_a_handed_over_design_through_apply() {
         assert_eq!(harness.state().document().site().pages[0].body[0].style.font_size, None, "{sent} restyled it");
     }
 }
+
+#[test]
+fn an_agent_can_add_sealing_and_neither_take_it_away_nor_undo_the_designers() {
+    let mut harness = open();
+    let site = webcraft_model::file::from_json(include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft")).expect("opens");
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.run();
+    let before = harness.state().document().site().clone();
+    let remove = json!({"command": "setNodeKind", "flow": "tip_form", "node": "seal", "kind": {"type": "seal", "to": "tips", "fields": [{"name": "message", "kind": {"type": "longText", "max": 10000}, "required": true}]}});
+    let unwire = json!({"command": "wireInput", "flow": "tip_form", "node": "seal", "input": "contact", "from": null});
+    let why = call(&mut harness, "apply", json!({"commands": [unwire, remove]})).unwrap_err();
+    assert!(why.contains("only the designer can do that") && why.contains("Nothing was changed"), "{why}");
+    assert_eq!(harness.state().document().site(), &before);
+    // The designer seals something more; an agent's undo doesn't take that back.
+    let field = webcraft_model::Field::new("secret", webcraft_model::FieldKind::Sealed);
+    harness.state_mut().document_mut().apply(Command::AddField { collection: "checkins".into(), field }).expect("the designer may");
+    let sealed = harness.state().document().site().clone();
+    let why = call(&mut harness, "undo", json!({})).unwrap_err();
+    assert!(why.contains("only the designer can do that"), "{why}");
+    assert_eq!(harness.state().document().site(), &sealed);
+}

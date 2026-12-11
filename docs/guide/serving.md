@@ -66,7 +66,7 @@ before, with no key and no peers. A message for a service run elsewhere is POSTe
 `webcraft.message.<name>`, `source` `/services/<sender>`, `id` the outbox id, `data` the fields), with `X-WebCraft-Timestamp` (unix seconds)
 and `X-WebCraft-Signature` (`v1=` and the hex of HMAC-SHA256 over `timestamp + "." + body`). A 2xx, or a 409 `{"seen": true}` (the peer ran
 it before), is delivered; a 4xx other than 408, 409 or 429 is dead at once; anything else, or no answer, is tried again with the backoff
-above. The receiver checks, in this order and refusing in a few words: the body (at most 64 KiB) and its content type (413, 415), the
+above. The receiver checks, in this order and refusing in a few words: the body (at most 132 KiB) and its content type (413, 415), the
 timestamp (within 300 s of its own clock), the signature (in constant time), and only then reads the JSON: a CloudEvent 1.0 whose `type`
 begins `webcraft.message.` and whose message this service takes (400 for a bad event or data, 404 for a message it doesn't take). A bad
 signature and a bad timestamp get the same 401, and each counts against the sender's address in the rate limit; a good event doesn't.
@@ -86,6 +86,49 @@ refused for a site with the onion profile. A site that lists services is exporte
 `compose.yaml` (one service for each service, each with its own volume, `--peer` and `--private-network`; only the front service publishes a
 port, on `127.0.0.1:8080`), an `.env.example` with every variable empty, and a `README.md` that says what to do and what is not done (no
 TLS, no orchestrator files). A site with the onion profile gets none, and the export says why.
+
+## Sealing what visitors send
+
+A form can take things that should never be readable on the server: a tip, a health question, a job application. A flow with a Seal node
+encrypts them to your OpenPGP key before anything is stored. `serve` never has the key that opens them, and WebCraft has no way to.
+
+**What it does for you:** someone who copies the disk or a backup, or breaks in later, can't read what was sent. **What it doesn't:** someone
+who controls the server while a message arrives can read that one. And it can't hide that something was sent.
+
+You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Best is one that is never online.
+
+1. Make a key. It asks for a passphrase; choose a long one, and don't lose it.
+
+   ```bash
+   gpg --quick-generate-key "Tips 2027" default default 2y
+   ```
+
+2. Make a spare the same way, with another name, and keep it somewhere else. **If you lose every key, everything sealed is lost.**
+
+   ```bash
+   gpg --quick-generate-key "Tips 2027 spare" default default 2y
+   ```
+
+3. Write both public keys to one file. This file is safe to copy anywhere. Never copy the secret keys to the server: `serve` refuses to
+   start if it finds one.
+
+   ```bash
+   gpg --armor --export "Tips 2027" "Tips 2027 spare" > tips.pub.asc
+   ```
+
+4. Put the file in the site's data folder as `seal/tips.pub.asc`. `tips` is the name the Seal node gives.
+5. Start the site. The log says which keys can open what is sent; compare them with what `gpg --fingerprint` prints.
+6. **Before you tell anyone about the form, send yourself a message and open it.** Copy the sealed text to the computer with the key:
+
+   ```bash
+   gpg --decrypt message.asc
+   ```
+
+When a key ends, or you revoke it, put a new file in place: `serve` takes it up within a minute. The log says a month ahead that a key is
+ending. **With no key that works, the form is refused and says nothing was saved.** It never stores a message unsealed.
+
+On the server, encrypt swap and turn off crash dumps, since a message is in memory for a moment. A data folder that held messages from before
+you sealed them still holds them: start a new one.
 
 ## Pages that show data
 

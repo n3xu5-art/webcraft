@@ -558,6 +558,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A text encrypted to the operator's OpenPGP keys. Only a seal node makes one, and nothing else fits. For a collection's or a message's field; it can't be compared, filtered or sorted by.",
+          "properties": {
+            "type": {
+              "const": "sealed"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Several of one kind that is not itself a list.",
           "properties": {
             "of": {
@@ -2016,6 +2029,34 @@
             "type",
             "file",
             "sha256"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Encrypts its inputs as one OpenPGP message, the output sealed. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
+          "properties": {
+            "fields": {
+              "description": "What to seal, together: one input per field. None is itself sealed.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "to": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The operator's list of public keys: the file seal/<to>.pub.asc in the folder the server keeps its data in. tips, for example.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "seal"
+            }
+          },
+          "required": [
+            "type",
+            "to",
+            "fields"
           ],
           "type": "object"
         }

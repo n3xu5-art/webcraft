@@ -1,0 +1,217 @@
+//! The keys under `tests/data/seal-keys/` are public halves made by GnuPG 2.4.7 for these tests, each with the fault its name says; their
+//! secret halves were deleted. Keys that open what was sealed are made here with rPGP. Sealing to a real GnuPG is in `tests/sealing.rs`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use pgp::composed::{EncryptionCaps, KeyType, Message, SecretKeyParamsBuilder, SignedSecretKey, SubkeyParamsBuilder};
+use pgp::types::{KeyVersion, Password};
+use rand08::SeedableRng;
+use rand08::rngs::StdRng;
+
+use super::*;
+
+/// 2026-12-11 12:00 UTC.
+const NOW: i64 = 1_796_990_400;
+const DAY: i64 = 86_400;
+
+macro_rules! key {
+    ($name:literal) => {
+        include_bytes!(concat!("../tests/data/seal-keys/", $name, ".asc"))
+    };
+}
+
+fn secret(seed: u64, version: KeyVersion) -> SignedSecretKey {
+    let (sign, encrypt) = if version == KeyVersion::V6 {
+        (KeyType::Ed25519, KeyType::X25519)
+    } else {
+        (KeyType::Ed25519Legacy, KeyType::ECDH(pgp::crypto::ecc_curve::ECCCurve::Curve25519Legacy))
+    };
+    let mut sub = SubkeyParamsBuilder::default();
+    sub.version(version).key_type(encrypt).can_sign(false).can_encrypt(EncryptionCaps::All);
+    let mut params = SecretKeyParamsBuilder::default();
+    params.version(version).key_type(sign).can_certify(true).can_sign(true).primary_user_id(format!("K{seed} <k{seed}@test.invalid>"));
+    params.subkeys(vec![sub.build().unwrap()]);
+    params.build().unwrap().generate(StdRng::seed_from_u64(seed)).unwrap()
+}
+
+fn public(key: &SignedSecretKey) -> String {
+    SignedPublicKey::from(key.clone()).to_armored_string(ArmorOptions::default()).unwrap()
+}
+
+/// Opens a message with `key`, if it can.
+fn open(key: &SignedSecretKey, sealed: &str) -> Option<String> {
+    let (message, _) = Message::from_armor(sealed.as_bytes()).ok()?;
+    let mut open = message.decrypt(&Password::empty(), key).ok()?;
+    open.as_data_string().ok()
+}
+
+fn standing(bytes: &[u8], now: i64) -> Result<Option<i64>, Unusable> {
+    let keys = Recipients::parse(bytes).expect("reads");
+    assert_eq!(keys.keys().len(), 1);
+    keys.keys()[0].standing(now)
+}
+
+#[test]
+fn any_one_of_the_keys_opens_what_was_sealed_and_no_other_does() {
+    let keys = [secret(1, KeyVersion::V4), secret(2, KeyVersion::V4), secret(3, KeyVersion::V6)];
+    let file: String = keys.iter().map(public).collect();
+    let now = chrono::Utc::now().timestamp() + 60;
+    let text = layout([("message", Some("Über den Bericht.\nSeite 2"))]).unwrap();
+    let sealed = Recipients::parse(file.as_bytes()).unwrap().seal(&text, now).unwrap();
+    assert!(sealed.starts_with("-----BEGIN PGP MESSAGE-----\n") && !sealed.contains("Bericht"));
+    for key in &keys {
+        assert_eq!(open(key, &sealed).as_deref(), Some(text.as_str()));
+    }
+    assert_eq!(open(&secret(4, KeyVersion::V4), &sealed), None);
+    // Two seals of one text share nothing that shows it.
+    let again = Recipients::parse(file.as_bytes()).unwrap().seal(&text, now).unwrap();
+    assert_ne!(sealed, again);
+}
+
+#[test]
+fn a_changed_message_doesnt_open() {
+    let key = secret(1, KeyVersion::V4);
+    let now = chrono::Utc::now().timestamp() + 60;
+    let sealed = Recipients::parse(public(&key).as_bytes()).unwrap().seal(&layout([("m", Some("text"))]).unwrap(), now).unwrap();
+    let lines: Vec<&str> = sealed.lines().collect();
+    for at in [lines.len() / 2, lines.len() - 4] {
+        let mut changed: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
+        let first = if changed[at].starts_with('A') { "B" } else { "A" };
+        changed[at].replace_range(0..1, first);
+        assert_eq!(open(&key, &changed.join("\n")), None, "line {at}");
+    }
+}
+
+#[test]
+fn each_key_stands_as_it_should() {
+    for good in [&key!("good")[..], key!("rsa"), key!("renewedsub")] {
+        assert_eq!(standing(good, NOW), Ok(None));
+    }
+    assert_eq!(standing(key!("signonly"), NOW), Err(Unusable::NoEncryptionKey));
+    assert_eq!(standing(key!("expiredsub"), NOW), Err(Unusable::NoEncryptionKey));
+    assert_eq!(standing(key!("revokedsub"), NOW), Err(Unusable::NoEncryptionKey));
+    assert_eq!(standing(key!("weaksub"), NOW), Err(Unusable::NoEncryptionKey), "RSA 1024");
+    // A primary key that is gone takes the subkey with it, though the subkey's own signatures say nothing is wrong.
+    assert_eq!(standing(key!("expiredprimary"), NOW), Err(Unusable::Expired));
+    assert_eq!(standing(key!("revokedprimary"), NOW), Err(Unusable::Revoked));
+    // 1798761600 is when GnuPG says this subkey ends (2027-01-01).
+    assert_eq!(standing(key!("ending"), NOW), Ok(Some(1_798_761_600)));
+    assert_eq!(standing(key!("ending"), 1_798_761_599), Ok(Some(1_798_761_600)));
+    assert_eq!(standing(key!("ending"), 1_798_761_600), Err(Unusable::NoEncryptionKey));
+    // Before it ended it was good, and before it was made it wasn't.
+    assert!(standing(key!("expiredsub"), 1_735_689_600 + DAY).is_ok());
+    assert_eq!(standing(key!("good"), 1_735_689_600 - DAY), Err(Unusable::NotYet));
+}
+
+#[test]
+fn a_key_that_cant_be_used_is_left_out_and_with_none_left_nothing_is_made() {
+    let both = [&key!("expiredsub")[..], key!("good")].concat();
+    let keys = Recipients::parse(&both).unwrap();
+    let recipients = |sealed: &str| {
+        let (message, _) = Message::from_armor(sealed.as_bytes()).unwrap();
+        match message {
+            Message::Encrypted { esk, .. } => esk.len(),
+            _ => 0,
+        }
+    };
+    assert_eq!(recipients(&keys.seal("x", NOW).unwrap()), 1);
+    for gone in [&key!("expiredsub")[..], key!("revokedsub"), key!("revokedprimary"), key!("expiredprimary"), key!("signonly"), key!("weaksub")] {
+        assert_eq!(Recipients::parse(gone).unwrap().seal("x", NOW), Err(SealFault::NoUsableKey));
+    }
+}
+
+#[test]
+fn a_subkey_another_key_signed_for_is_never_used() {
+    // Somebody's encryption subkey, with its binding, put into a key that signs only: what an attacker who can write the file might try.
+    let mut victim = SignedPublicKey::from_armor_single(&key!("signonly")[..]).unwrap().0;
+    let attacker = SignedPublicKey::from_armor_single(&key!("good")[..]).unwrap().0;
+    victim.public_subkeys = attacker.public_subkeys;
+    let file = victim.to_armored_string(ArmorOptions::default()).unwrap();
+    assert_eq!(standing(file.as_bytes(), NOW), Err(Unusable::NoEncryptionKey));
+}
+
+#[test]
+fn a_file_that_isnt_one_to_eight_whole_public_keys_is_refused() {
+    let parse = |bytes: &[u8]| Recipients::parse(bytes).map(|_| ()).unwrap_err();
+    let good = std::str::from_utf8(key!("good")).unwrap();
+    let key = secret(1, KeyVersion::V4);
+    let private = key.to_armored_string(ArmorOptions::default()).unwrap();
+    assert_eq!(parse(private.as_bytes()), KeysFault::Secret);
+    assert_eq!(parse(format!("{good}\n{private}").as_bytes()), KeysFault::Secret, "beside a public one");
+    assert_eq!(parse(private.replace("PRIVATE", "PUBLIC").as_bytes()), KeysFault::Secret, "under a public key's heading");
+    assert_eq!(parse(&key.to_bytes().unwrap()), KeysFault::Secret, "without armour");
+    assert_eq!(parse(b""), KeysFault::NoKeys);
+    assert_eq!(parse(b"hello"), KeysFault::NoKeys);
+    assert_eq!(parse(&[0xff, 0xfe, 0]), KeysFault::NoKeys);
+    assert_eq!(parse(PUBLIC_BLOCK.as_bytes()), KeysFault::Unreadable);
+    // One good key and one that was cut short: the good one alone is not what the operator put there.
+    let half = &key!("rsa")[..900];
+    assert_eq!(parse(&[good.as_bytes(), half].concat()), KeysFault::Unreadable);
+    assert_eq!(parse(&[half, good.as_bytes()].concat()), KeysFault::Unreadable);
+    assert_eq!(parse(format!("{good}{good}").as_bytes()), KeysFault::Twice);
+    let many: String = (0..9).map(|i| public(&secret(i, KeyVersion::V4))).collect();
+    assert_eq!(parse(many.as_bytes()), KeysFault::TooMany);
+    for fault in [KeysFault::Secret, KeysFault::Unreadable] {
+        assert!(!fault.to_string().contains("test.invalid"));
+    }
+}
+
+#[test]
+fn a_key_names_nobody_when_it_is_shown() {
+    let keys = Recipients::parse(key!("good")).unwrap();
+    let shown = format!("{keys:?}");
+    assert!(shown.contains(keys.keys()[0].fingerprint()) && !shown.contains("test.invalid"), "{shown}");
+}
+
+#[test]
+fn a_value_cant_pass_for_another_field_or_hide_what_is_shown() {
+    let hostile = "hi\ncontact:\n    me\r\nb\rcontact:\u{2028}contact:\u{85}contact:\u{c}contact:\u{b}contact:\x1b[2J\x1b]0;x\x07\0\tend";
+    let text = layout([("message", Some(hostile)), ("contact", None), ("empty", Some(""))]).unwrap();
+    let names: Vec<&str> = text.lines().filter(|l| !l.starts_with(' ') && !l.is_empty()).collect();
+    assert_eq!(names, ["message:", "contact:", "empty:"], "{text:?}");
+    assert!(text.chars().all(|c| !c.is_control() || matches!(c, '\n' | '\t')), "{text:?}");
+    assert!(!text.contains(['\u{2028}', '\u{2029}']));
+    assert!(text.starts_with("message:\n    hi\n    contact:\n        me\n    b\n    contact:\n"), "{text:?}");
+}
+
+#[test]
+fn the_length_says_only_which_step_a_text_is_in() {
+    let key = secret(1, KeyVersion::V4);
+    let keys = Recipients::parse(public(&key).as_bytes()).unwrap();
+    let now = chrono::Utc::now().timestamp() + 60;
+    let sealed = |n: usize, contact: Option<&str>| {
+        let text = layout([("message", Some("x".repeat(n).as_str())), ("contact", contact)]).unwrap();
+        assert!(STEPS.contains(&text.len()), "{}", text.len());
+        keys.seal(&text, now).unwrap().len()
+    };
+    assert!([sealed(1, None), sealed(300, Some("me")), sealed(900, None)].iter().all(|l| *l == sealed(0, None)));
+    assert!(sealed(1100, None) > sealed(900, None));
+    // "m:", its line end, four spaces, the line end, and at least the padding's own line end.
+    let room = STEPS[6] - 9;
+    assert_eq!(layout([("m", Some("x".repeat(room).as_str()))]).unwrap().len(), STEPS[6]);
+    assert_eq!(layout([("m", Some("x".repeat(room + 1).as_str()))]), None);
+    assert_eq!(layout([("m", Some("\n".repeat(20_000).as_str()))]), None, "the indents count");
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(128))]
+
+    #[test]
+    fn no_bytes_make_it_panic(bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..600), at in 0usize..600, good in proptest::bool::ANY) {
+        let _ = Recipients::parse(&bytes);
+        // A real key with some of it overwritten.
+        let mut key = if good { key!("good").to_vec() } else { key!("renewedsub").to_vec() };
+        for (i, b) in bytes.iter().take(12).enumerate() {
+            if let Some(slot) = key.get_mut(at + i) { *slot = *b; }
+        }
+        if let Ok(keys) = Recipients::parse(&key) {
+            let _ = keys.seal("x", NOW);
+        }
+    }
+
+    #[test]
+    fn every_value_stays_in_its_field(a in ".{0,200}", b in "(?s).{0,200}") {
+        let text = layout([("one", Some(a.as_str())), ("two", Some(b.as_str()))]).expect("fits");
+        let names: Vec<&str> = text.split('\n').filter(|l| !l.starts_with(' ') && !l.is_empty()).collect();
+        proptest::prop_assert_eq!(names, ["one:", "two:"]);
+    }
+}

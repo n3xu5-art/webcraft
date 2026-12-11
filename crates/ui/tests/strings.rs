@@ -560,6 +560,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("if", "a name suggested for what is added, or a name the model gives an output (an identifier, not prose)"),
     ("item", "a name suggested for what is added, or a name the model gives an output (an identifier, not prose)"),
     ("items", "a name suggested for what is added, or a name the model gives an output (an identifier, not prose)"),
+    ("sealed", "node output name"),
     ("{key}/{end}", "format template of tr(…) words, names and ids the person typed"),
     ("{key}/{i}", "format template of tr(…) words, names and ids the person typed"),
     ("{key}/{i}/name", "format template of tr(…) words, names and ids the person typed"),

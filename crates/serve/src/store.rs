@@ -229,6 +229,8 @@ impl Db {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
+            // What is deleted is overwritten, not just left in a free page (WC-35a).
+            .pragma("secure_delete", "ON")
             .busy_timeout(Duration::from_secs(5));
         // One connection: flows run one at a time, each in a transaction, so a request is all or nothing.
         let pool = SqlitePoolOptions::new()
@@ -448,7 +450,14 @@ impl Db {
     }
 
     /// Closes the connections.
+    /// Writes the log back into the database and cuts it to nothing, so what was deleted isn't kept in it. Not a fault when it can't: a
+    /// reader was in the way, and the next time does it.
+    pub async fn cut_log(&self) {
+        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&self.pool).await;
+    }
+
     pub async fn close(&self) {
+        self.cut_log().await;
         self.reader.close().await;
         self.pool.close().await;
     }

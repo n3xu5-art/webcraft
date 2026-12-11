@@ -75,7 +75,8 @@ async fn open(data: &Path) -> Result<SqlitePool, ServeError> {
             data.display()
         )));
     }
-    let options = SqliteConnectOptions::new().filename(&file).create_if_missing(false).foreign_keys(true).busy_timeout(WAIT);
+    let options =
+        SqliteConnectOptions::new().filename(&file).create_if_missing(false).foreign_keys(true).pragma("secure_delete", "ON").busy_timeout(WAIT);
     SqlitePoolOptions::new().max_connections(1).acquire_timeout(WAIT + Duration::from_secs(1)).connect_with(options).await.map_err(|e| {
         match crate::store::fault(&e) {
             DbFault::Busy => fail(DbFault::Busy),

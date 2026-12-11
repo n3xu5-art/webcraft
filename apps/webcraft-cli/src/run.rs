@@ -380,6 +380,7 @@ pub fn apply(site: &Path, commands: &Path, out: Option<&Path>, page: Option<&str
     }
     // From text, not from a parsed `Value`: the parser stops at a depth of 128, so a file nested to
     // the sky is an error and not a stack overflow.
+    let before = doc.site().clone();
     let list: Vec<Command> = serde_json::from_str(&read_limited(commands)?)
         .map_err(|e| format!("{}: not an array of commands ({e}); `webcraft-cli schema command` prints what one looks like", commands.display()))?;
     for (i, command) in list.into_iter().enumerate() {
@@ -387,6 +388,7 @@ pub fn apply(site: &Path, commands: &Path, out: Option<&Path>, page: Option<&str
         // The document judges every command; the first refusal stops everything and nothing is written.
         doc.apply(command).map_err(|e| format!("command {i} ({name}) was refused: {e}; nothing was written"))?;
     }
+    webcraft_edit::agent_keeps_sealing(&before, doc.site()).map_err(|e| format!("{e} Nothing was written"))?;
     let target = out.unwrap_or(site);
     let text = doc.to_json().map_err(|e| e.to_string())?;
     write_whole(target, &text)?;

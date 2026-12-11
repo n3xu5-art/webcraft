@@ -264,6 +264,10 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                     );
                 }
             }
+            let by = filter.iter().map(|f| &f.field).chain(order.iter().map(|o| &o.field));
+            if let Some(name) = by.into_iter().find(|n| c.field(n).is_some_and(|f| f.kind == crate::FieldKind::Sealed)) {
+                return fail(place, format!("the field {name:?} of {collection:?} is sealed, so the repeat can't find or order rows by it"));
+            }
             if let Some(o) = order
                 && c.field(&o.field).is_none()
             {

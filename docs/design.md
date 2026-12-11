@@ -2182,7 +2182,8 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
   status says when each key ends.
 - **`Seal { to, fields }` is a node.** It takes the fields wired to it and gives one output, `sealed`. All the fields go into one message, so which
   optional ones were filled in isn't visible. Inside, each field is its name and a colon on a line, then its value with every line indented four
-  spaces. A visitor can't forge a field, since all they write is indented.
+  spaces. A visitor can't forge a field, since all they write is indented. Every other control character but a tab is replaced, because the text is
+  read in a terminal, where an escape sequence could hide or forge what is shown.
 - **Length is hidden in steps.** The text is padded with spaces to the next of 1, 2, 4, 8, 16, 32 or 64 KiB before it is sealed. In the trial, tips of 1,
   300 and 1,000 characters gave messages of the same size. What is over 64 KiB is refused, naming no field's content.
 - **`Sealed` is a field kind,** and it is what makes this hold. Only a `Seal` node makes one.
@@ -2194,8 +2195,11 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
 - **What is sealed goes nowhere else.** In the flow that seals it, a value wired to a `Seal` may also go through `Validate` and be compared in an
   `If`, and that is all. Wired to a `Store`, a `Send`, a `Notify`, a `Respond` or a component as well, the site can't be exported or served, and
   `check` names the node. It is the mistake that would undo all of this without anyone seeing.
+- **Sealing too late is caught.** A `Seal` whose value came in a message, or was read from a collection, seals what is already on disk. It is the
+  mistake of §27.1, and `check` says to seal it in the flow that takes the form.
 - **Loosening is the designer's.** An agent may add a `Seal` or make a field `Sealed`. Only the designer, at the window, may change a field from
-  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1).
+  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1). It is judged by
+  how much of the site is sealed before and after everything an agent asks for at once, undo included, so an agent can still rebuild a flow.
 - **WebCraft never opens a tip.** There is no code to decrypt, in the editor, the command line or `serve`, and nothing asks for a passphrase. The
   journalist uses GnuPG, or any OpenPGP program, on a machine of their choosing.
 - **Less is left on disk in general.** Every database is opened with `secure_delete` on, and its log is checkpointed and cut to nothing at stop and
@@ -2215,7 +2219,7 @@ It also doesn't hide that a tip came, or roughly when: rows are in order, and a 
 
 ### 27.5 Slices, in order
 
-- **WC-35a, sealing:** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
+- **WC-35a, sealing (done):** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
   every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
 - **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page;
   `webcraft-cli sealed <site> --data <folder> --out <folder>` copies them all out, for carrying to a machine that is offline.

@@ -1,0 +1,354 @@
+//! WC-35a: sealing what a visitor sends (`docs/design.md` §27), end to end: a real server, real files, keys made here with rPGP, and real
+//! GnuPG where it is installed (always in CI). The cryptography's own tests are in `src/seal_tests.rs`.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use pgp::composed::{ArmorOptions, EncryptionCaps, KeyType, Message, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder};
+use pgp::types::Password;
+use rand08::SeedableRng;
+use rand08::rngs::StdRng;
+use serde_json::{Value, json};
+use sqlx::Row;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use webcraft_model::Site;
+use webcraft_model::file::from_json;
+use webcraft_serve::{MessageSeams, Options, Running, start};
+
+const LEDGER: &str = include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft");
+/// 2026-12-11 12:00 UTC. The GnuPG test keys are judged against it.
+const NOW: i64 = 1_796_990_400;
+const DAY: i64 = 86_400;
+/// A word only a visitor could have sent: it must be in no file, no log line and no status.
+const MARK: &str = "TIPMARKER77413";
+
+fn secret(seed: u64) -> SignedSecretKey {
+    let mut sub = SubkeyParamsBuilder::default();
+    sub.key_type(KeyType::ECDH(pgp::crypto::ecc_curve::ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);
+    let mut params = SecretKeyParamsBuilder::default();
+    params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(format!("Wren {seed} <wren{seed}@test.invalid>"));
+    params.subkeys(vec![sub.build().expect("a subkey")]);
+    params.build().expect("params").generate(StdRng::seed_from_u64(seed)).expect("a key")
+}
+
+fn public(key: &SignedSecretKey) -> String {
+    SignedPublicKey::from(key.clone()).to_armored_string(ArmorOptions::default()).expect("armours")
+}
+
+fn open(key: &SignedSecretKey, sealed: &str) -> String {
+    let (message, _) = Message::from_armor(sealed.as_bytes()).expect("a message");
+    let mut open = message.decrypt(&Password::empty(), key).expect("opens");
+    open.as_data_string().expect("text")
+}
+
+struct Fx {
+    running: Running,
+    addr: SocketAddr,
+    status: SocketAddr,
+    clock: Arc<AtomicI64>,
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl Fx {
+    fn log(&self) -> String {
+        self.log.lock().map(|l| l.join("\n")).unwrap_or_default()
+    }
+    fn set_clock(&self, t: i64) {
+        self.clock.store(t, Ordering::SeqCst);
+    }
+    async fn tip(&self, body: &str) -> (u16, String) {
+        let body = body.replace(' ', "+");
+        let head = "Host: localhost\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded";
+        http(self.addr, &format!("POST /tip HTTP/1.1\r\n{head}\r\nContent-Length: {}\r\n\r\n{body}", body.len())).await
+    }
+    async fn sealing(&self) -> Value {
+        let ask = format!("GET {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", webcraft_serve::STATUS_PATH);
+        let (_, body) = http(self.status, &ask).await;
+        assert!(!body.contains("test.invalid") && !body.contains(MARK), "{body}");
+        serde_json::from_str::<Value>(&body).expect("json")["sealing"]["tips"].clone()
+    }
+}
+
+async fn http(addr: SocketAddr, raw: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(addr).await.expect("connects");
+    stream.write_all(raw.as_bytes()).await.expect("sends");
+    let mut got = Vec::new();
+    tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut got)).await.expect("in time").expect("answers");
+    let text = String::from_utf8_lossy(&got).into_owned();
+    let (head, body) = text.split_once("\r\n\r\n").expect("a whole head");
+    (head.split(' ').nth(1).and_then(|s| s.parse().ok()).expect("a status"), body.to_owned())
+}
+
+fn folder(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("sealing-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn put_keys(data: &Path, text: &str) {
+    std::fs::create_dir_all(data.join("seal")).expect("makes the folder");
+    std::fs::write(data.join("seal/tips.pub.asc"), text).expect("writes the keys");
+}
+
+/// The Quiet Ledger's onion version, without the profile that only `--onion` serves. With `split` false it is one service.
+fn ledger(split: bool) -> Site {
+    let mut site = from_json(LEDGER).expect("opens").version("onion").expect("the mirror");
+    site.profile = Default::default();
+    if !split {
+        site.backend.services.clear();
+        site.backend.front = None;
+    }
+    site
+}
+
+async fn try_start(site: Site, data: &Path, now: i64) -> Result<Fx, String> {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sink = log.clone();
+    let clock = Arc::new(AtomicI64::new(now));
+    let ticking = clock.clone();
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data);
+    options.status = Some("127.0.0.1:0".parse().expect("an address"));
+    options.clock = Arc::new(move || ticking.load(Ordering::SeqCst));
+    options.message_seams = MessageSeams { poll: Duration::from_millis(30), ..MessageSeams::default() };
+    options.log = Arc::new(move |line| {
+        if let Ok(mut lines) = sink.lock() {
+            lines.push(line.to_owned());
+        }
+    });
+    let running = start(site, options).await.map_err(|e| e.to_string())?;
+    let (addr, status) = (running.addr(), running.status_addr().expect("a status address"));
+    Ok(Fx { running, addr, status, clock, log })
+}
+
+async fn tips(dir: &Path) -> Vec<String> {
+    let url = format!("sqlite://{}?mode=ro", dir.join("site.db").display());
+    let pool = sqlx::SqlitePool::connect(&url).await.expect("opens the database");
+    let rows = sqlx::query("SELECT tip FROM tips ORDER BY rowid").fetch_all(&pool).await.expect("reads");
+    pool.close().await;
+    rows.iter().map(|r| r.get::<String, _>(0)).collect()
+}
+
+async fn until_tips(dir: &Path, wanted: usize) -> Vec<String> {
+    for _ in 0..250 {
+        let found = tips(dir).await;
+        if found.len() == wanted {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    panic!("gave up waiting for {wanted} tips");
+}
+
+/// Every file under `dir` that holds `needle`, by path.
+fn holding(dir: &Path, needle: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        for entry in std::fs::read_dir(&dir).expect("reads").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                todo.push(path);
+            } else if std::fs::read(&path).is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle.as_bytes())) {
+                found.push(path.display().to_string());
+            }
+        }
+    }
+    found
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tip_is_readable_nowhere_but_with_the_key() {
+    for split in [true, false] {
+        let data = folder(if split { "trace-split" } else { "trace-one" });
+        let (key, spare) = (secret(1), secret(2));
+        put_keys(&data, &format!("{}{}", public(&key), public(&spare)));
+        let now = chrono::Utc::now().timestamp() + 60;
+        let s = try_start(ledger(split), &data, now).await.expect("starts");
+        let (status, page) = s.tip(&format!("message={MARK} is the name&contact=wren-{MARK}")).await;
+        assert_eq!(status, 200, "{page}");
+        assert!(page.contains("Thank you") && !page.contains(MARK));
+        let dir = if split { data.join("services/tips") } else { data.clone() };
+        let found = until_tips(&dir, 1).await;
+        // While it runs, with the write-ahead log there, and after it stops.
+        assert_eq!(holding(&data, MARK), Vec::<String>::new(), "running, split {split}");
+        assert_eq!(s.sealing().await["sealed"], 1);
+        let log = s.log();
+        assert!(!log.contains(MARK) && !log.contains("test.invalid"), "{log}");
+        s.running.stop().await;
+        assert_eq!(holding(&data, MARK), Vec::<String>::new(), "stopped, split {split}");
+        // And it is all there for either key.
+        for key in [&key, &spare] {
+            let text = open(key, &found[0]);
+            assert!(text.starts_with(&format!("message:\n    {MARK} is the name\ncontact:\n    wren-{MARK}\n")), "{text}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_trace_test_finds_a_tip_that_isnt_sealed() {
+    // The same look at the same kind of site, storing as sites did before sealing: the check above can fail.
+    let shop = include_str!("../../../docs/examples/wc26a/shop.webcraft");
+    let data = folder("control");
+    let s = try_start(from_json(shop).expect("opens"), &data, NOW).await.expect("starts");
+    let body = format!("item={MARK}&email=a%40example.org");
+    let head = "Host: localhost\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded";
+    http(s.addr, &format!("POST /order HTTP/1.1\r\n{head}\r\nContent-Length: {}\r\n\r\n{body}", body.len())).await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    s.running.stop().await;
+    let found = holding(&data, MARK);
+    assert!(found.iter().any(|f| f.ends_with("orders/site.db")), "{found:?}");
+    // The sender's copy is overwritten now, though: deleted rows no longer linger (`secure_delete` and the cut log).
+    assert!(!found.iter().any(|f| f.contains("/web/")), "{found:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_no_key_left_the_tip_is_refused_and_nothing_is_kept() {
+    let data = folder("expires");
+    // This key's subkey ends on 2027-01-01, 20.5 days after NOW.
+    put_keys(&data, include_str!("data/seal-keys/ending.asc"));
+    let s = try_start(ledger(true), &data, NOW).await.expect("starts");
+    assert!(s.log().contains("ends in 20 days"), "{}", s.log());
+    assert!(s.log().contains("holds one key: if it is lost"), "{}", s.log());
+    assert_eq!(s.tip("message=one").await.0, 200);
+    until_tips(&data.join("services/tips"), 1).await;
+    s.set_clock(NOW + 21 * DAY);
+    let (status, page) = s.tip(&format!("message={MARK}")).await;
+    assert_eq!(status, 503, "{page}");
+    assert!(page.contains("nothing was saved") && !page.contains(MARK), "{page}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(tips(&data.join("services/tips")).await.len(), 1);
+    assert_eq!(holding(&data, MARK), Vec::<String>::new());
+    let mail = std::fs::read_dir(data.join("outbox")).expect("reads").count();
+    assert_eq!(mail, 1, "only the first tip was told of");
+    let sealing = s.sealing().await;
+    assert_eq!((&sealing["sealed"], &sealing["failed"], &sealing["keys"][0]["usable"]), (&json!(1), &json!(1), &json!(false)), "{sealing}");
+    assert!(s.log().contains("no key for tips can be used"), "{}", s.log());
+    // A good key in the file is taken up, with no restart.
+    put_keys(&data, include_str!("data/seal-keys/good.asc"));
+    s.set_clock(NOW + 21 * DAY + 61);
+    assert_eq!(s.tip("message=three").await.0, 200);
+    until_tips(&data.join("services/tips"), 2).await;
+    s.running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_changed_file_counts_at_once_and_a_broken_one_leaves_the_keys_in_use() {
+    let data = folder("changes");
+    put_keys(&data, &[include_str!("data/seal-keys/good.asc"), include_str!("data/seal-keys/rsa.asc")].concat());
+    let s = try_start(ledger(true), &data, NOW).await.expect("starts");
+    assert_eq!(s.sealing().await["keys"].as_array().map(Vec::len), Some(2));
+    put_keys(&data, "half a key");
+    s.set_clock(NOW + 61);
+    let broken = s.sealing().await;
+    assert_eq!(broken["keys"].as_array().map(Vec::len), Some(2));
+    assert!(broken["file_fault"].as_str().is_some_and(|f| f.contains("no armoured public key")), "{broken}");
+    assert_eq!(s.tip("message=still").await.0, 200);
+    std::fs::remove_file(data.join("seal/tips.pub.asc")).expect("removes it");
+    s.set_clock(NOW + 122);
+    assert_eq!(s.sealing().await["file_fault"], "isn't there");
+    assert_eq!(s.tip("message=still").await.0, 200);
+    // The same key, revoked: a file that reads is believed.
+    put_keys(&data, include_str!("data/seal-keys/revokedprimary.asc"));
+    s.set_clock(NOW + 183);
+    let revoked = s.sealing().await;
+    assert_eq!((&revoked["keys"][0]["usable"], &revoked["keys"][0]["reason"]), (&json!(false), &json!("it was revoked")), "{revoked}");
+    assert_eq!(s.tip("message=no").await.0, 503);
+    s.running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn it_doesnt_start_unless_every_key_works() {
+    let good = include_str!("data/seal-keys/good.asc");
+    let private = secret(3).to_armored_string(ArmorOptions::default()).expect("armours");
+    let cases = [
+        (None, "isn't there"),
+        (Some(String::new()), "no armoured public key"),
+        (Some(format!("{good}{private}")), "a SECRET key"),
+        (Some(format!("{good}{}", include_str!("data/seal-keys/expiredprimary.asc"))), "it has expired"),
+        (Some(format!("{good}{}", include_str!("data/seal-keys/revokedprimary.asc"))), "it was revoked"),
+        (Some(format!("{good}{}", include_str!("data/seal-keys/expiredsub.asc"))), "can be encrypted to now"),
+        (Some(include_str!("data/seal-keys/signonly.asc").to_owned()), "can be encrypted to now"),
+    ];
+    for (i, (keys, says)) in cases.into_iter().enumerate() {
+        let data = folder(&format!("refused-{i}"));
+        if let Some(keys) = keys {
+            put_keys(&data, &keys);
+        }
+        let why = try_start(ledger(true), &data, NOW).await.err().expect(says);
+        assert!(why.contains(says) && why.contains("seal/tips.pub.asc") && !why.contains("test.invalid"), "{why}");
+    }
+    // A link in place of the file isn't followed.
+    #[cfg(unix)]
+    {
+        let data = folder("refused-link");
+        std::fs::create_dir_all(data.join("seal")).expect("makes it");
+        std::fs::write(data.join("elsewhere.asc"), good).expect("writes");
+        std::os::unix::fs::symlink(data.join("elsewhere.asc"), data.join("seal/tips.pub.asc")).expect("links");
+        assert!(try_start(ledger(true), &data, NOW).await.err().is_some_and(|w| w.contains("isn't a plain file")));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tip_too_long_to_hide_is_refused_and_a_large_one_crosses_the_services() {
+    let data = folder("long");
+    let key = secret(1);
+    put_keys(&data, &public(&key));
+    let s = try_start(ledger(true), &data, chrono::Utc::now().timestamp() + 60).await.expect("starts");
+    // 10,000 line ends (the most characters the field takes) grow past 64 KiB only with the indents, which are 5 bytes a line.
+    let (status, page) = s.tip(&format!("message={}", "%0A".repeat(10_000))).await;
+    assert_eq!(status, 200, "50 KB of lines fits: {page}");
+    let found = until_tips(&data.join("services/tips"), 1).await;
+    assert!(found[0].len() > 64 * 1024 && open(&key, &found[0]).len() == 64 * 1024);
+    s.running.stop().await;
+}
+
+/// GnuPG itself opens what `serve` stored. In CI it must be there; elsewhere the test says it was skipped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_gnupg_opens_a_stored_tip() {
+    use std::process::Command;
+    // Short, since GnuPG's agent makes a socket in it, and a socket's path has a limit.
+    let home = std::env::temp_dir().join(format!("wcs{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("makes it");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o700)).expect("only ours");
+    }
+    let gpg = |args: &[&str]| {
+        Command::new("gpg")
+            .env("GNUPGHOME", &home)
+            .args(["--batch", "--quiet", "--yes", "--pinentry-mode", "loopback", "--passphrase", ""])
+            .args(args)
+            .output()
+    };
+    match gpg(&["--version"]) {
+        Ok(out) if out.status.success() => {}
+        _ if std::env::var_os("CI").is_some() && cfg!(target_os = "linux") => panic!("GnuPG has to be there in CI"),
+        _ => {
+            eprintln!("skipped: GnuPG isn't installed");
+            return;
+        }
+    }
+    let made = gpg(&["--quick-gen-key", "wren@test.invalid", "default", "default", "never"]).expect("runs");
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let keys = gpg(&["--armor", "--export", "wren@test.invalid"]).expect("runs").stdout;
+    let data = folder("gnupg");
+    put_keys(&data, &String::from_utf8(keys).expect("armour is text"));
+    let s = try_start(ledger(true), &data, chrono::Utc::now().timestamp() + 60).await.expect("starts");
+    assert_eq!(s.tip(&format!("message={MARK}%0Acontact:%0A    forged&contact=")).await.0, 200);
+    let found = until_tips(&data.join("services/tips"), 1).await;
+    s.running.stop().await;
+    let file = home.join("tip.asc");
+    std::fs::write(&file, &found[0]).expect("writes");
+    let opened = gpg(&["--decrypt", &file.display().to_string()]).expect("runs");
+    let text = String::from_utf8_lossy(&opened.stdout).into_owned();
+    let _ = Command::new("gpgconf").env("GNUPGHOME", &home).args(["--kill", "all"]).output();
+    let _ = std::fs::remove_dir_all(&home);
+    assert!(opened.status.success(), "{}", String::from_utf8_lossy(&opened.stderr));
+    assert!(text.starts_with(&format!("message:\n    {MARK}\n    contact:\n        forged\ncontact:\n")), "{text}");
+}

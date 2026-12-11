@@ -1,0 +1,198 @@
+//! WC-35a: the `Seal` node and the `Sealed` kind (`docs/design.md` §27.3): what may be wired to what, and where a sealed value may not go.
+
+use serde_json::{Value, json};
+use webcraft_model::file::{from_json, to_json};
+use webcraft_model::{FieldKind, SealWhy, Site, seal_faults, sealed_ok, sealing_count, sealing_ok};
+
+const LEDGER: &str = include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft");
+
+fn file() -> Value {
+    serde_json::from_str(LEDGER).expect("json")
+}
+
+/// The flow `id` of the file, to change.
+fn flow<'a>(file: &'a mut Value, id: &str) -> &'a mut Value {
+    let flows = file["site"]["backend"]["flows"].as_array_mut().expect("flows");
+    flows.iter_mut().find(|f| f["id"] == id).expect("the flow")
+}
+
+fn opened(file: &Value) -> Result<Site, String> {
+    from_json(&file.to_string()).map_err(|e| e.to_string())
+}
+
+#[test]
+fn the_ledger_seals_its_tips_and_gives_nothing_away() {
+    let site = opened(&file()).expect("opens");
+    assert_eq!(seal_faults(&site), []);
+    assert!(sealing_ok(&site).is_ok());
+    assert_eq!(site.backend.collection("tips").and_then(|c| c.field("tip")).map(|f| &f.kind), Some(&FieldKind::Sealed));
+    // The node, its two wires, the message's field and the collection's.
+    assert_eq!(sealing_count(&site), 5);
+    assert_eq!(opened(&serde_json::from_str(&to_json(&site).expect("saves")).expect("json")).expect("opens"), site);
+}
+
+/// One thing done to the ledger's file that breaks a rule.
+type Change = Box<dyn Fn(&mut Value)>;
+
+#[test]
+fn nothing_but_a_seal_fits_a_sealed_field() {
+    let cases: Vec<(Change, &str)> = vec![
+        (Box::new(|f| flow(f, "tip_form")["nodes"][1]["inputs"]["tip"] = json!({"node": "trigger", "output": "message"})), "takes a sealed value"),
+        (Box::new(|f| flow(f, "tip_form")["nodes"][1]["inputs"]["tip"] = json!("-----BEGIN PGP MESSAGE-----")), "can't be written as a literal"),
+        (
+            Box::new(|f| flow(f, "take_tip")["trigger"]["fields"][0]["kind"] = json!({"type": "longText", "max": 10000})),
+            "seal.sealed is a sealed value",
+        ),
+        (
+            Box::new(|f| {
+                let backend = &mut f["site"]["backend"];
+                let sealed = json!([{"name": "tip", "kind": {"type": "sealed"}}]);
+                let api = json!({"id": "api", "trigger": {"type": "request", "method": "post", "path": "/api/tip", "fields": sealed}});
+                backend["flows"].as_array_mut().expect("flows").push(api);
+                backend["services"][0]["flows"].as_array_mut().expect("flows").push(json!("api"));
+            }),
+            "a request can't carry",
+        ),
+        (
+            Box::new(|f| {
+                let nodes = flow(f, "take_tip")["nodes"].as_array_mut().expect("nodes");
+                nodes.push(json!({"id": "v", "kind": {"type": "validate", "fields": [{"name": "tip", "kind": {"type": "sealed"}}]}}));
+            }),
+            "a validate can't check",
+        ),
+        (
+            Box::new(|f| {
+                let nodes = flow(f, "take_tip")["nodes"].as_array_mut().expect("nodes");
+                let tip = json!({"node": "trigger", "output": "tip"});
+                nodes.push(json!({"id": "i", "kind": {"type": "if", "op": "eq"}, "inputs": {"left": tip, "right": tip}}));
+            }),
+            "can't be compared",
+        ),
+        (
+            Box::new(|f| {
+                let nodes = flow(f, "take_tip")["nodes"].as_array_mut().expect("nodes");
+                nodes.push(json!({"id": "l", "kind": {"type": "list", "collection": "tips", "filter": "tip", "limit": 5}}));
+            }),
+            "nothing can be found by it",
+        ),
+        (
+            Box::new(|f| f["site"]["backend"]["collections"][0]["fields"][0]["kind"] = json!({"type": "list", "of": {"type": "sealed"}})),
+            "isn't kept in a list",
+        ),
+        (Box::new(|f| flow(f, "tip_form")["nodes"][0]["kind"]["fields"] = json!([])), "needs a field to seal"),
+        (Box::new(|f| flow(f, "tip_form")["nodes"][0]["kind"]["to"] = json!("../../etc/x")), "list of keys"),
+        (Box::new(|f| flow(f, "tip_form")["nodes"][0]["kind"]["fields"][0]["kind"] = json!({"type": "sealed"})), "doesn't seal again"),
+    ];
+    for (change, says) in cases {
+        let mut file = file();
+        change(&mut file);
+        let why = opened(&file).expect_err(says);
+        assert!(why.contains(says), "wanted {says:?}: {why}");
+    }
+}
+
+#[test]
+fn what_is_sealed_may_go_nowhere_else() {
+    let message = json!({"node": "trigger", "output": "message"});
+    let field = json!({"name": "message", "kind": {"type": "longText", "max": 10000}});
+    // Each way out of the flow, wired to the value itself and to it after a validate has passed it on.
+    let ways = [
+        json!({"id": "out", "kind": {"type": "notify", "subject": "A tip"}}),
+        json!({"id": "out", "kind": {"type": "respond", "response": {"type": "json", "fields": [field]}}}),
+        json!({"id": "out", "kind": {"type": "component", "file": "components/x.wasm", "sha256": "0".repeat(64), "inputs": [field]}}),
+        json!({"id": "out", "kind": {"type": "send", "message": "tip_copy"}}),
+        json!({"id": "out", "kind": {"type": "store", "collection": "copies"}}),
+    ];
+    for way in ways {
+        for through in [false, true] {
+            let mut file = file();
+            // A service's flow stores only in its own collections, so this is one service; the copies have somewhere to go.
+            let backend = &mut file["site"]["backend"];
+            backend["services"] = json!([]);
+            backend.as_object_mut().expect("an object").remove("front");
+            backend["collections"].as_array_mut().expect("collections").push(json!({"name": "copies", "fields": [field]}));
+            backend["flows"]
+                .as_array_mut()
+                .expect("flows")
+                .push(json!({"id": "take_copy", "trigger": {"type": "message", "name": "tip_copy", "fields": [field]}}));
+            let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
+            nodes.push(json!({"id": "check", "kind": {"type": "validate", "fields": [field]}, "inputs": {"message": message}}));
+            let mut node = way.clone();
+            let from = if through { json!({"node": "check", "output": "message"}) } else { message.clone() };
+            node["inputs"] = json!({"message": from});
+            // A notify takes a text of up to 2000 characters: it is the kinds that would refuse a long one.
+            if node["kind"]["type"] == "notify" {
+                let nodes_ok = json!({"id": "short", "kind": {"type": "validate", "fields": [{"name": "message", "kind": {"type": "longText", "max": 500}}]}, "inputs": {"message": from}});
+                nodes.push(nodes_ok);
+                node["inputs"] = json!({"message": {"node": "short", "output": "message"}});
+            }
+            nodes.push(node);
+            let site = opened(&file).unwrap_or_else(|why| panic!("{way}: {why}"));
+            let faults = seal_faults(&site);
+            assert_eq!(faults.len(), 1, "{way}: {faults:?}");
+            assert_eq!((faults[0].node.as_str(), faults[0].value.as_str(), faults[0].why), ("out", "message", SealWhy::GoesElsewhere));
+            let why = sealing_ok(&site).expect_err("refused").to_string();
+            assert!(why.contains("is given the same value unsealed"), "{why}");
+        }
+    }
+}
+
+#[test]
+fn looking_at_a_value_and_sealing_it_twice_are_allowed() {
+    let mut file = file();
+    let message = json!({"node": "trigger", "output": "message"});
+    let seal = flow(&mut file, "tip_form")["nodes"][0].clone();
+    let nodes = flow(&mut file, "tip_form")["nodes"].as_array_mut().expect("nodes");
+    nodes.push(json!({"id": "look", "kind": {"type": "if", "op": "eq"}, "inputs": {"left": message, "right": "test"}}));
+    let mut again = seal;
+    again["id"] = json!("again");
+    again["kind"]["to"] = json!("editors");
+    nodes.push(again);
+    assert_eq!(seal_faults(&opened(&file).expect("opens")), []);
+}
+
+#[test]
+fn sealing_what_was_already_written_down_is_too_late() {
+    // The mistake found first: the form's flow sends the tip as it is, and the service that takes it seals it.
+    let mut file = file();
+    let long = json!({"type": "longText", "max": 10000});
+    let seal = flow(&mut file, "tip_form")["nodes"][0].clone();
+    let form = flow(&mut file, "tip_form");
+    form["start"] = json!("send");
+    form["nodes"].as_array_mut().expect("nodes").remove(0);
+    form["nodes"][0]["inputs"] = json!({"tip": {"node": "trigger", "output": "message"}});
+    let take = flow(&mut file, "take_tip");
+    take["trigger"]["fields"][0]["kind"] = long.clone();
+    let mut late = seal;
+    late["kind"]["fields"] = json!([{"name": "message", "kind": long, "required": true}]);
+    late["inputs"] = json!({"message": {"node": "trigger", "output": "tip"}});
+    late["next"] = json!({"next": "store"});
+    take["start"] = json!("seal");
+    take["nodes"][0]["inputs"]["tip"] = json!({"node": "seal", "output": "sealed"});
+    take["nodes"].as_array_mut().expect("nodes").push(late);
+    let site = opened(&file).expect("opens: it is a problem, not a broken file");
+    let faults = seal_faults(&site);
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert_eq!((faults[0].flow.as_str(), faults[0].node.as_str(), faults[0].why), ("take_tip", "seal", SealWhy::AlreadyStored));
+    assert!(faults[0].to_string().contains("Seal it in the flow that takes the form"), "{}", faults[0]);
+}
+
+#[test]
+fn an_older_build_says_what_it_is_missing_and_the_shape_of_a_sealed_value_is_judged() {
+    // What a build that doesn't know the word says of it; this one's lists hold both.
+    assert!(webcraft_model::NODE_KINDS.contains(&"seal") && webcraft_model::FIELD_KINDS.contains(&"sealed"));
+    let good = "-----BEGIN PGP MESSAGE-----\n\nwV4DAQ==\n=abcd\n-----END PGP MESSAGE-----\n";
+    assert!(sealed_ok(good));
+    for bad in [
+        "",
+        "hello",
+        "-----BEGIN PGP MESSAGE-----",
+        "-----BEGIN PGP MESSAGE-----my tip-----END PGP MESSAGE-----",
+        "x-----BEGIN PGP MESSAGE-----\nAA\n-----END PGP MESSAGE-----",
+        "-----BEGIN PGP MESSAGE-----\nAA\n-----END PGP MESSAGE-----\nand my tip",
+        "-----BEGIN PGP MESSAGE-----\nComment: my tip\nAA\n-----END PGP MESSAGE-----",
+    ] {
+        assert!(!sealed_ok(bad), "{bad:?}");
+    }
+    assert!(!sealed_ok(&good.replace("wV4DAQ==", &"A".repeat(128 * 1024))));
+}
