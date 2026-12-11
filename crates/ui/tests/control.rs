@@ -251,17 +251,10 @@ fn fits_matches_what_the_insert_menu_offers() {
     assert!(find("List item")["why"].as_str().is_some_and(|w| !w.is_empty()), "the document says why");
 
     // The menu the person opens says the same, item by item.
-    press(&mut harness, Key::F10);
-    press(&mut harness, Key::ArrowRight);
-    press(&mut harness, Key::ArrowRight);
-    press(&mut harness, Key::ArrowDown);
     for choice in insert {
         let name = choice["name"].as_str().unwrap();
-        let item = harness.get_by_role_and_label(Role::MenuItem, name);
-        assert_eq!(!item.accesskit_node().is_disabled(), choice["fits"].as_bool().unwrap(), "Insert → {name}");
+        assert_eq!(common::insert_item_enabled(&mut harness, name), choice["fits"].as_bool().unwrap(), "Insert → {name}");
     }
-    press(&mut harness, Key::Escape);
-    press(&mut harness, Key::Escape);
 
     // The element commands and the tags.
     let element: Vec<(&str, bool)> =

@@ -21,9 +21,9 @@ use crate::tree::Shift;
 /// Where an inserted element goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Where {
-    /// After the selection, at its level.
+    /// Right after the selection, at its level.
     After,
-    /// At the end of the selection's children.
+    /// Last among the selection's children.
     Inside,
     /// At the end of the page: nothing is selected.
     End,
@@ -58,8 +58,8 @@ impl Trial {
         }
     }
 
-    /// Where `element` can be inserted: after the selection when that fits, else at the end of its
-    /// children, else nowhere (the sentence of the first refusal). With nothing selected, at the
+    /// Where `element` can be inserted: last inside the selection when it is a container and that fits, else right after it, else
+    /// (for what is not a container) last inside it, else nowhere (the sentence of the first refusal). With nothing selected, at the
     /// end of the page.
     pub fn place(&mut self, element: &Element) -> Result<(Command, Where), String> {
         // The model lets the button be made before the provider (publishing judges it), but Insert doesn't offer it without one.
@@ -75,7 +75,14 @@ impl Trial {
                 (Some(path), Some(body)) => match path.split_last() {
                     Some((last, parent)) => {
                         let inside = children_at(body, path).map_or(0, <[Element]>::len);
-                        vec![(add(parent.to_vec(), last.saturating_add(1)), Where::After), (add(path.clone(), inside), Where::Inside)]
+                        let after = (add(parent.to_vec(), last.saturating_add(1)), Where::After);
+                        let last_in = (add(path.clone(), inside), Where::Inside);
+                        // A container takes the new element last inside it; anything else, right after it.
+                        if crate::layers::element_at(body, path).is_some_and(|e| tags::is_container(&e.tag)) {
+                            vec![last_in, after]
+                        } else {
+                            vec![after, last_in]
+                        }
                     }
                     None => Vec::new(),
                 },

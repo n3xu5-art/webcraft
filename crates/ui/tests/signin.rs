@@ -363,33 +363,9 @@ fn a_page_with_no_provider_has_the_choice_greyed_out() {
     assert!(harness.query_all_by_label("Add a way to sign in first").count() >= 1);
 }
 
-const INSERT: usize = 2;
-
-fn open_insert(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    for _ in 0..INSERT {
-        press(harness, Key::ArrowRight);
-    }
-    press(harness, Key::ArrowDown);
-}
-
-/// Chooses `item` from Insert by keyboard: Down past the enabled items before it, then Enter.
+/// Chooses `item` from Insert by keyboard, through its submenu.
 fn insert(harness: &mut Harness<'_, App>, item: &str) {
-    open_insert(harness);
-    let mut labels: Vec<(String, bool)> = harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::MenuItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
-        .collect();
-    let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
-    let labels = labels.split_off(start);
-    let first = labels.iter().position(|(label, _)| label == item).expect("the item is in the open menu");
-    assert!(!labels[first].1, "{item} is enabled");
-    for _ in 0..labels[..first].iter().filter(|(_, disabled)| !disabled).count() {
-        press(harness, Key::ArrowDown);
-    }
-    press(harness, Key::Enter);
+    common::insert_item(harness, item);
 }
 
 fn sign_outs(harness: &Harness<'_, App>) -> Vec<Element> {
@@ -409,10 +385,11 @@ fn sign_out_is_in_the_insert_menu_and_is_not_offered_without_a_provider() {
     let mut harness = open_site(slice_site());
     harness.state_mut().document_mut().select(Some(vec![1, 1])).expect("selects");
     harness.run();
-    open_insert(&mut harness);
+    common::open_insert_item_menu(&mut harness, "Sign out button");
     assert!(harness.get_by_role_and_label(Role::MenuItem, "Sign out button").accesskit_node().is_disabled(), "no way to sign in yet");
-    press(&mut harness, Key::Escape);
-    press(&mut harness, Key::Escape);
+    for _ in 0..3 {
+        press(&mut harness, Key::Escape);
+    }
     assert!(sign_outs(&harness).is_empty());
     let mut site = slice_site();
     site.backend.auth = vec![n3xu5()];

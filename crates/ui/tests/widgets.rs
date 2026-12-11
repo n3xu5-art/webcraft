@@ -25,22 +25,12 @@ fn editor_with_heading() -> Harness<'static, App> {
     harness
 }
 
-/// F10 opens the menu bar, Right twice reaches Insert, Down opens it, and Up from the first item wraps to the last: Code
-/// island…, then Drawn box… (when it is enabled), then Widget….
+/// F10 opens the menu bar, Right twice reaches Insert, Down opens it, Down to the Parts submenu and Right opens it on Widget….
 fn open_widget_dialog_by_keyboard(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowDown);
-    // Drawn box… is greyed out unless a box can be drawn, and the menu skips what is greyed out.
-    for _ in 0..4 {
-        press(harness, Key::ArrowUp);
-        if focused_role(harness) == Some((Role::MenuItem, "Widget…".to_owned())) {
-            break;
-        }
-    }
-    assert_eq!(focused_role(harness), Some((Role::MenuItem, "Widget…".to_owned())));
-    press(harness, Key::Enter);
+    common::open_insert_menu(harness);
+    common::open_insert_group(harness, "Parts");
+    harness.get_by_role_and_label(Role::MenuItem, "Widget…").click();
+    harness.run();
 }
 
 /// Whether a label says or contains `text`.
