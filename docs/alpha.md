@@ -63,8 +63,8 @@ These are small, and a first-time user meets them in the first ten minutes:
   12. the command line.
 
   Each page says what's there today and links its known gaps. Screenshots come from the desktop app.
-- [ ] `SECURITY.md`: how to report a vulnerability privately, and what's in scope (`serve`, sign-in, the onion profile).
-- [ ] `CHANGELOG.md`, starting at 0.1.0-alpha.1, in plain words, and kept up from then on.
+- [x] `SECURITY.md`: how to report a vulnerability privately, and what's in scope (`serve`, sign-in, the onion profile).
+- [x] `CHANGELOG.md`, starting at 0.1.0-alpha.1, in plain words, and kept up from then on.
 
 ## 3. Help in the app (tooltips and a tutorial)
 
