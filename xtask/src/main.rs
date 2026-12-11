@@ -1,6 +1,7 @@
 //! `cargo xtask ci`: the gate. Formatting, lints with warnings as errors, every test, then the catalogue's
 //! records re-checked with no browser. `cargo xtask rate [id…]`: rates catalogue entries in headless Chromium
-//! and writes their records (`docs/design.md` §15.3).
+//! and writes their records (`docs/design.md` §15.3). `cargo xtask version [set V]`: prints or sets the workspace version, the one the
+//! suite's shared release workflow sets for a version override.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::path::{Path, PathBuf};
@@ -22,8 +23,94 @@ fn main() -> ExitCode {
         Some("ci") => ci(),
         Some("check-wasm") => check_wasm(),
         Some("rate") => rate(&args.collect::<Vec<_>>()),
+        Some("version") => version(&args.collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: cargo xtask ci | cargo xtask check-wasm | cargo xtask rate [--third-party] [id…]");
+            eprintln!("usage: cargo xtask ci | cargo xtask check-wasm | cargo xtask rate [--third-party] [id…] | cargo xtask version [set VERSION]");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// The `version` under `[workspace.package]` in a root `Cargo.toml`, if it has one.
+fn workspace_version(manifest: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_package = line == "[workspace.package]";
+        } else if in_package && let Some(rest) = line.strip_prefix("version") {
+            let value = rest.trim_start().strip_prefix('=')?.trim();
+            return Some(value.trim_matches('"').to_owned());
+        }
+    }
+    None
+}
+
+/// The manifest with `[workspace.package] version` set to `new`; `None` when it has no such line.
+fn with_workspace_version(manifest: &str, new: &str) -> Option<String> {
+    let mut in_package = false;
+    let mut done = false;
+    let mut out = String::with_capacity(manifest.len() + 16);
+    for line in manifest.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_package = trimmed == "[workspace.package]";
+        }
+        if in_package && !done && trimmed.starts_with("version") && trimmed["version".len()..].trim_start().starts_with('=') {
+            out.push_str(&format!("version = \"{new}\"\n"));
+            done = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    done.then_some(out)
+}
+
+/// A version the release workflow could name: digits, letters, dots and hyphens, starting with a digit, with `X.Y.Z` first.
+fn is_version(text: &str) -> bool {
+    let core = text.split('-').next().unwrap_or("");
+    let parts: Vec<&str> = core.split('.').collect();
+    text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && parts.len() == 3
+        && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `cargo xtask version` prints the workspace version; `cargo xtask version set V` writes it to the root `Cargo.toml` and brings
+/// `Cargo.lock` along (offline), so a build with `--locked` still passes.
+fn version(args: &[String]) -> ExitCode {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let path = root.join("Cargo.toml");
+    let manifest = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("xtask: {}: {e}", path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    match args {
+        [] => match workspace_version(&manifest) {
+            Some(v) => {
+                println!("{v}");
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("xtask: no [workspace.package] version in {}", path.display());
+                ExitCode::FAILURE
+            }
+        },
+        [set, new] if set == "set" && is_version(new) => {
+            let Some(text) = with_workspace_version(&manifest, new) else {
+                eprintln!("xtask: no [workspace.package] version in {}", path.display());
+                return ExitCode::FAILURE;
+            };
+            if let Err(e) = std::fs::write(&path, text) {
+                eprintln!("xtask: {}: {e}", path.display());
+                return ExitCode::FAILURE;
+            }
+            if run(&["update", "--workspace", "--offline"]) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        }
+        _ => {
+            eprintln!("usage: cargo xtask version | cargo xtask version set X.Y.Z[-pre]");
             ExitCode::from(2)
         }
     }
@@ -181,4 +268,30 @@ fn rate(args: &[String]) -> ExitCode {
         }
     }
     if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MANIFEST: &str = "[workspace]\nmembers = [\"x\"]\n\n[workspace.package]\nversion = \"0.1.0-alpha.1\"\nedition = \"2024\"\n\n[workspace.dependencies]\nversion = \"9\"\n";
+
+    #[test]
+    fn reads_and_sets_only_the_workspace_package_version() {
+        assert_eq!(workspace_version(MANIFEST).as_deref(), Some("0.1.0-alpha.1"));
+        let set = with_workspace_version(MANIFEST, "0.2.0-rc.1").unwrap_or_default();
+        assert_eq!(workspace_version(&set).as_deref(), Some("0.2.0-rc.1"));
+        assert!(set.contains("[workspace.dependencies]\nversion = \"9\""), "another table's version is left alone");
+        assert!(with_workspace_version("[workspace]\n", "1.0.0").is_none());
+    }
+
+    #[test]
+    fn only_release_versions_are_taken() {
+        for good in ["0.1.0", "0.1.0-alpha.1", "1.2.3-rc.1"] {
+            assert!(is_version(good), "{good}");
+        }
+        for bad in ["", "1.2", "v1.2.3", "1.2.3\n", "1.2.3;rm", "a.b.c", "1.2.3 "] {
+            assert!(!is_version(bad), "{bad:?}");
+        }
+    }
 }
