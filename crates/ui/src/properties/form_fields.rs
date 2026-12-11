@@ -4,7 +4,7 @@
 //! a half-typed name is never a refusal.
 
 use egui::Ui;
-use webcraft_model::{Element, InputKind, Tag};
+use webcraft_model::{Element, InputKind, Site, Tag, Trigger};
 
 use super::{Edit, Facts, PropertiesState, note, text_on_leave};
 use crate::tr;
@@ -72,6 +72,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             if action.is_empty() {
                 note(ui, tr("Not set. Until it is, the form posts to the page it is on, and Problems says so."));
             }
+            flow_choice(ui, facts, action, flow.as_deref(), edits);
         }
         Tag::Label { control } => label_fields(ui, facts, control.as_deref(), edits),
         Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
@@ -189,6 +190,41 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             note(ui, tr("The words a reader sees are this element's Text."));
         }
         _ => {}
+    }
+}
+
+/// The ids of the flows a form triggers, in the order the backend has them.
+pub(crate) fn form_flows(site: &Site) -> Vec<String> {
+    site.backend.flows.iter().filter(|f| matches!(f.trigger, Trigger::Form)).map(|f| f.id.clone()).collect()
+}
+
+/// Where a form sends what it is sent with: no flow, a flow a form triggers, or a new one. The model judges the choice, and when
+/// it refuses, the status line says why.
+fn flow_choice(ui: &mut Ui, facts: &Facts<'_>, action: &str, flow: Option<&str>, edits: &mut Vec<Edit>) {
+    let mut entries: Vec<String> = vec![tr("None").to_owned()];
+    entries.extend(facts.form_flows.iter().cloned());
+    // A form that names a flow that is gone or isn't triggered by a form still shows where it points.
+    if let Some(f) = flow
+        && !entries.iter().any(|e| e == f)
+    {
+        entries.push(f.to_owned());
+    }
+    let new = entries.len();
+    entries.push(tr("A new flow…").to_owned());
+    let before = flow.and_then(|f| entries.iter().position(|e| e == f)).unwrap_or(0);
+    let mut chosen = before;
+    let response = craft_ui::ComboBox::new("webcraft-form-flow", tr("Sends to flow"))
+        .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str));
+    if response.changed() && chosen != before {
+        if chosen == new {
+            edits.push(Edit::NewFormFlow);
+        } else {
+            let to = if chosen == 0 { None } else { entries.get(chosen).cloned() };
+            edits.push(Edit::Tag(Tag::Form { action: action.to_owned(), flow: to }));
+        }
+    }
+    if facts.form_flows.is_empty() && flow.is_none() {
+        note(ui, tr("No flow is started by a form yet. Choose A new flow to make one."));
     }
 }
 

@@ -504,8 +504,8 @@ impl App {
     // ---------------------------------------------------------------------------------------
     // Insert
 
-    /// An Insert menu item: a new element after the selection when that fits, else at the end of
-    /// the selection's children (at the end of the page when nothing is selected), named after the
+    /// An Insert menu item: a new element last in the selection when that is a container, else right after the selection
+    /// when that fits, else last in it (at the end of the page when nothing is selected), named after the
     /// item, and selected. An image asks for its alt text first, once it is known to fit.
     pub(crate) fn insert_item(&mut self, index: usize) {
         let slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
@@ -542,7 +542,7 @@ impl App {
         };
         let relation = match at {
             Where::After => Some(tr("after")),
-            Where::Inside => Some(tr("inside")),
+            Where::Inside => Some(tr("last in")),
             Where::End => None,
         };
         let done = match relation {

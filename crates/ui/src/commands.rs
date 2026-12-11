@@ -61,6 +61,8 @@ pub const INSERT_BOX: &str = "insert.box";
 pub const INSERT_ISLAND: &str = "insert.island";
 /// Insert → Widget…: a list of the catalogue's widgets, each with its rating (WC-17b). Not a number either.
 pub const INSERT_WIDGET: &str = "insert.widget";
+/// Insert → Insert…: a search list of every Insert item that fits where the selection is. Not a number either.
+pub const INSERT_SEARCH: &str = "insert.search";
 pub const HELP_ABOUT: &str = "help.about";
 pub const APP_QUIT: &str = "app.quit";
 /// `file.open_recent.0` to `file.open_recent.4`: the index of the file in the recent list.
@@ -136,6 +138,8 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(EDIT_LAY_OUT, tr("Lay out drawing…"), tr("Edit"), false, &["Cmd+L"]);
     // No chord: Cmd+, is the platform's on macOS, which its menu bar adds for the Settings role.
     add(EDIT_PREFERENCES, tr("Preferences…"), tr("Edit"), false, &[]);
+    // Ctrl+I: no other command, no platform or text-field binding uses it (Insert and `/` belong to the Backend views).
+    add(INSERT_SEARCH, tr("Insert…"), tr("Insert"), false, &["Cmd+I"]);
     add(VIEW_CODE, tr("Code"), tr("View"), true, &["Cmd+Shift+K"]);
     add(VIEW_PROBLEMS, tr("Problems"), tr("View"), true, &["Cmd+Shift+M"]);
     add(VIEW_NOTES, tr("Notes"), tr("View"), true, &[]);
@@ -251,15 +255,22 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
         .collect(),
     )
     .role(MenuRole::Edit);
-    let mut inserts: Vec<Node> = tags::all("")
-        .iter()
-        .enumerate()
-        .map(|(index, (label, _))| Node::Item(Item::new(CommandRef::new(format!("{INSERT}{index}")), *label)))
-        .collect();
-    inserts.push(Node::Separator);
-    inserts.push(item(INSERT_WIDGET, tr("Widget…")));
-    inserts.push(item(INSERT_BOX, tr("Drawn box…")));
-    inserts.push(item(INSERT_ISLAND, tr("Code island…")));
+    // The items are grouped so the menu fits the window; each keeps its number in `tags::all`, which is its command.
+    let entries = tags::all("");
+    let mut inserts: Vec<Node> = vec![item(INSERT_SEARCH, tr("Insert…")), Node::Separator];
+    for group in 0..5 {
+        let items: Vec<Node> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, tag))| tags::group(tag) == group)
+            .map(|(index, (label, _))| Node::Item(Item::new(CommandRef::new(format!("{INSERT}{index}")), *label)))
+            .collect();
+        inserts.push(Node::submenu(tags::group_name(group), items));
+    }
+    inserts.push(Node::submenu(
+        tr("Parts"),
+        vec![item(INSERT_WIDGET, tr("Widget…")), item(INSERT_BOX, tr("Drawn box…")), item(INSERT_ISLAND, tr("Code island…"))],
+    ));
     let insert = Menu::new(tr("Insert"), inserts);
     let site = Menu::new(
         tr("Site"),
@@ -328,7 +339,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             }
             INSERT_BOX => s.enabled = state.can_draw,
             INSERT_ISLAND => s.enabled = state.fits.island_ok(),
-            INSERT_WIDGET => s.enabled = true,
+            INSERT_WIDGET | INSERT_SEARCH => s.enabled = true,
             _ if id.starts_with(INSERT) => {
                 s.enabled = id.strip_prefix(INSERT).and_then(|n| n.parse::<usize>().ok()).is_some_and(|index| state.fits.insert_ok(index));
             }

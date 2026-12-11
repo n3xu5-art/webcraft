@@ -28,6 +28,7 @@ mod fits;
 mod flow_edit;
 mod handover;
 mod i18n;
+mod insert_search;
 mod island;
 mod layers;
 mod layout_dialog;

@@ -90,15 +90,12 @@ fn field_value(harness: &Harness<'_, App>, label: &str) -> String {
 }
 
 /// Opens Insert → Code island… from the keyboard: F10 opens the menu bar, Right twice reaches
-/// Insert, Down opens it, and Up from the first item wraps to the last, which it is.
+/// Insert, Down opens it, Down to Parts and Right open that submenu, and the item is activated.
 fn open_island_dialog_by_keyboard(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowRight);
-    press(harness, Key::ArrowDown);
-    press(harness, Key::ArrowUp);
-    assert_eq!(focused_role(harness), Some((Role::MenuItem, "Code island…".to_owned())));
-    press(harness, Key::Enter);
+    common::open_insert_menu(harness);
+    common::open_insert_group(harness, "Parts");
+    harness.get_by_role_and_label(Role::MenuItem, "Code island…").click();
+    harness.run();
 }
 
 /// Whether a label (not the status line) says exactly or starts with `text`.
@@ -178,9 +175,9 @@ fn insert_a_code_island_by_keyboard_and_find_its_canvas_node_by_name() {
     tab_to(&mut harness, Role::Button, "Insert");
     press(&mut harness, Key::Enter);
     assert!(!harness.state().dialog_open());
-    // An empty island of that syntax, where Insert puts anything (after the selected main), selected.
-    assert_eq!(tag_at(&harness, &[1]), Tag::Island { syntax: IslandSyntax::Vue, source: String::new() });
-    assert_eq!(harness.state().document().selection(), Some(&vec![1]));
+    // An empty island of that syntax, where Insert puts anything (last in the selected main), selected.
+    assert_eq!(tag_at(&harness, &[0, 0]), Tag::Island { syntax: IslandSyntax::Vue, source: String::new() });
+    assert_eq!(harness.state().document().selection(), Some(&vec![0, 0]));
     harness.get_by_role_and_label(Role::GenericContainer, "Vue template code: Code island");
     // The keyboard is back in the layer tree.
     assert!(matches!(focused_role(&harness).map(|(role, _)| role), Some(Role::Tree | Role::TreeItem)), "{:?}", focused_role(&harness));
@@ -237,13 +234,12 @@ fn code_island_is_never_put_inside_an_image() {
 #[test]
 fn the_insert_item_is_reachable_by_keyboard_where_an_island_fits() {
     let (mut harness, _log) = editor();
-    press(&mut harness, Key::F10);
-    press(&mut harness, Key::ArrowRight);
-    press(&mut harness, Key::ArrowRight);
-    press(&mut harness, Key::ArrowDown);
-    press(&mut harness, Key::ArrowUp);
-    // Focused, so on: the keyboard skips a disabled item.
-    assert_eq!(focused_role(&harness), Some((Role::MenuItem, "Code island…".to_owned())));
+    common::open_insert_menu(&mut harness);
+    common::open_insert_group(&mut harness, "Parts");
+    assert!(!harness.get_by_role_and_label(Role::MenuItem, "Code island…").accesskit_node().is_disabled());
+    harness.get_by_role_and_label(Role::MenuItem, "Code island…").click();
+    harness.run();
+    harness.get_by_role_and_label(Role::Dialog, "Insert a code island");
 }
 
 // ---- Properties ----

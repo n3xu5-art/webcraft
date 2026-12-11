@@ -18,7 +18,6 @@ const INTRO: [usize; 2] = [1, 1];
 const EMPTY_LIST: [usize; 2] = [1, 4];
 const MENU_ITEM: [usize; 4] = [0, 0, 0, 0];
 const EDIT: usize = 1;
-const INSERT: usize = 2;
 
 /// The slice site with an empty bulleted list called "List" at the end of the main content.
 fn site() -> webcraft_model::Site {
@@ -52,29 +51,6 @@ fn enabled(harness: &Harness<'_, App>, item: &str) -> bool {
     !harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled()
 }
 
-/// Chooses `item` from the menu opened by keyboard: Down past the items before it (the keyboard
-/// skips disabled ones), then Enter.
-fn choose_by_keys(harness: &mut Harness<'_, App>, menus_in: usize, item: &str) {
-    open_menu(harness, menus_in);
-    let mut labels: Vec<(String, bool)> = harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::MenuItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
-        .collect();
-    // The open menu's items follow its title in the bar.
-    let title = if menus_in == INSERT { "Insert" } else { "Edit" };
-    let start = labels.iter().position(|(label, _)| label == title).expect("the menu title is in the bar") + 1;
-    let labels = labels.split_off(start);
-    let first = labels.iter().position(|(label, _)| label == item).expect("the item is in the open menu");
-    assert!(!labels[first].1, "{item} is enabled");
-    let downs = labels[..first].iter().filter(|(_, disabled)| !disabled).count();
-    for _ in 0..downs {
-        press(harness, Key::ArrowDown);
-    }
-    press(harness, Key::Enter);
-}
-
 fn close_menus(harness: &mut Harness<'_, App>) {
     press(harness, Key::Escape);
     press(harness, Key::Escape);
@@ -83,17 +59,17 @@ fn close_menus(harness: &mut Harness<'_, App>) {
 #[test]
 fn insert_after_a_paragraph_offers_blocks_and_not_list_or_table_parts() {
     let mut harness = open(&INTRO);
-    open_menu(&mut harness, INSERT);
-    assert!(enabled(&harness, "Box"), "a box fits after a paragraph");
-    assert!(enabled(&harness, "Section"));
-    assert!(!enabled(&harness, "List item"), "an item goes only in a list");
-    assert!(!enabled(&harness, "Table row"));
-    assert!(!enabled(&harness, "Header cell"));
-    close_menus(&mut harness);
+    assert!(common::insert_item_enabled(&mut harness, "Box"), "a box fits after a paragraph");
+    assert!(common::insert_item_enabled(&mut harness, "Section"));
+    assert!(!common::insert_item_enabled(&mut harness, "List item"), "an item goes only in a list");
+    assert!(!common::insert_item_enabled(&mut harness, "Table row"));
+    assert!(!common::insert_item_enabled(&mut harness, "Header cell"));
 
-    choose_by_keys(&mut harness, INSERT, "Box");
+    // A window of its own for the insertion: the menus keep where they were after being read this many times.
+    let mut harness = open(&INTRO);
+    common::insert_item(&mut harness, "Box");
     let body = &harness.state().document().open_page().unwrap().body[1].children;
-    assert_eq!(body[2].tag, Tag::Div, "the box is right after the paragraph");
+    assert_eq!(body[2].tag, Tag::Div, "the box is right after the paragraph: {}", status(&harness));
     assert_eq!(body.len(), 6);
     assert_eq!(status(&harness), "Added: Box (after Intro)");
 }
@@ -101,15 +77,13 @@ fn insert_after_a_paragraph_offers_blocks_and_not_list_or_table_parts() {
 #[test]
 fn an_empty_list_takes_its_first_item_from_insert() {
     let mut harness = open(&EMPTY_LIST);
-    open_menu(&mut harness, INSERT);
-    assert!(enabled(&harness, "List item"), "an item fits inside an empty list");
-    close_menus(&mut harness);
+    assert!(common::insert_item_enabled(&mut harness, "List item"), "an item fits inside an empty list");
 
-    choose_by_keys(&mut harness, INSERT, "List item");
+    common::insert_item(&mut harness, "List item");
     let list = &harness.state().document().open_page().unwrap().body[1].children[4];
     assert_eq!(list.children.len(), 1);
     assert_eq!(list.children[0].tag, Tag::Li);
-    assert_eq!(status(&harness), "Added: List item (inside List)");
+    assert_eq!(status(&harness), "Added: List item (last in List)");
     assert_eq!(harness.state().document().selection(), Some(&vec![1, 4, 0]), "the new item is selected");
 }
 
@@ -118,11 +92,12 @@ fn nothing_selected_inserts_at_the_end_of_the_page() {
     let (mut harness, _log) = editor();
     harness.state_mut().open_document(Document::new(site()), None);
     harness.run();
-    open_menu(&mut harness, INSERT);
-    assert!(enabled(&harness, "Box"));
-    assert!(!enabled(&harness, "List item"), "not at the top of a page");
-    close_menus(&mut harness);
-    choose_by_keys(&mut harness, INSERT, "Box");
+    assert!(common::insert_item_enabled(&mut harness, "Box"));
+    assert!(!common::insert_item_enabled(&mut harness, "List item"), "not at the top of a page");
+    let (mut harness, _log) = editor();
+    harness.state_mut().open_document(Document::new(site()), None);
+    harness.run();
+    common::insert_item(&mut harness, "Box");
     assert_eq!(harness.state().document().open_page().unwrap().body.len(), 4, "after header, content and footer");
     assert_eq!(status(&harness), "Added: Box");
 }
@@ -182,7 +157,7 @@ fn the_answers_are_kept_until_the_document_changes_and_then_worked_out_again() {
     }
     assert_eq!(harness.state().fits_runs(), runs, "frames alone don't work them out again");
 
-    choose_by_keys(&mut harness, INSERT, "List item");
+    common::insert_item(&mut harness, "List item");
     assert!(harness.state().fits_runs() > runs, "an edit does");
     open_menu(&mut harness, EDIT);
     assert!(!enabled(&harness, "Move Up"), "the new item is the first in its list");
