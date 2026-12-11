@@ -5978,6 +5978,40 @@ one task per service that has any, looking every 5 s.
 - **Tests:** `mirrors.rs` in `crates/model`, `crates/export`, `crates/edit` and `apps/webcraft-cli`, and two servers on one data folder in
   `crates/serve/tests/onion.rs`.
 
+### WC-35a: sealing what a visitor sends · C (the strongest model writes or reviews every line) · brief (C, 2026-12-11)
+
+`docs/design.md` §27, all of it; gap 17 of `docs/dogfood/quiet-ledger.md`. **Read first:** `crates/serve/src/canary.rs` (a key file of the operator's, looked at again when
+it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs` (`FieldKind`, `NodeKind`, `form_fields`, `unknown_kind`); craft-openpgp's
+`PublicKey` and `secret::holds_secret`; rPGP's `MessageBuilder`.
+
+1. **`crates/serve/src/seal.rs`,** with nothing of WebCraft's model in its interface, so it can move to craft-libs:
+   - `Recipients::parse(bytes, now)`: refuses a file that holds a secret key, none or over 8 keys, and gives each key's fingerprint, its
+     encryption key, when that ends, and why it can't be used if it can't.
+   - `Recipients::seal(text, now)`: to every usable key; an error when there is none.
+   - `layout(fields)`: the text of §27.3, padded.
+   - `pgp` moves from a test dependency of `webcraft-serve` to a dependency, at the version the workspace pins. It is in the lockfile: no new crate.
+   - Random numbers from the operating system only. Every call into rPGP is guarded against a panic.
+2. **The model:** `NodeKind::Seal { to, fields }`, `FieldKind::Sealed`, what each may be wired to, "what is sealed goes nowhere else" as a check that export and
+   `serve` refuse on, and the two words in `unknown_kind`, so an older build says what it is missing.
+3. **`serve`:** the lists read at the start and watched; the node in `flow.rs`; a 503 with nothing saved when no key is usable; the warning a month ahead.
+   A message's data may be 128 KiB, and so may an event's, since a sealed 64 KiB is about 88 KiB.
+4. **The disk:** `secure_delete`, the checkpoints, and the inbox's day.
+5. **Export:** JSON Schema, SQL, OpenAPI and AsyncAPI for `Sealed`. **Commands:** the two that only the designer may give. **Status** and its schema.
+6. **The Quiet Ledger** seals its tips, on both versions, and its `take_tip` flow stores what it is sent.
+
+**Tests:**
+- **The one that matters:** a marked tip is posted, delivered and stored, and the server stopped; the mark is in no file under the data folder, the log
+  or the status. It is run with services and without. It must fail on today's code.
+- What is sealed opens, with real GnuPG where it is installed and with rPGP always, with each key alone, and says exactly what was sent.
+- Keys: revoked, expired, an expired or revoked primary key with a good subkey, an expired subkey with a good newer one, sign-only, RSA 1024, a secret key, nine keys, none, garbage, and a key with a subkey
+  another key signed.
+- The last key expires while it runs: 503, no row, no outbox row, no `Notify`.
+- A value that writes `contact:` on a line of its own stays inside its field. Three lengths in one step give one size.
+- Every way of wiring a sealed field elsewhere is refused by name; every way of wiring plain text into a `Sealed` field is refused.
+
+**Don't:** write code that decrypts outside tests, log or return a key's name or address, add a crate, or use a site file to name a key file.
+**Stop and say so** if anything about the cryptography is unclear or fails; don't work around it. **Done when:** `just check` passes and C has read every line.
+
 ### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
 
 `docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.
