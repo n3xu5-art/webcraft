@@ -48,7 +48,7 @@ These are small, and a first-time user meets them in the first ten minutes:
   - Links to the guide.
 
   The command-line and agent reference moves to `docs/guide/command-line.md` and `docs/guide/agents.md`.
-- [ ] **A user guide** in `docs/guide/`, in plain words, one page per thing a person does:
+- [x] **A user guide** in `docs/guide/`, in plain words, one page per thing a person does:
   1. getting started;
   2. pages and the canvas;
   3. styles, type and colour;
@@ -68,7 +68,7 @@ These are small, and a first-time user meets them in the first ten minutes:
 
 ## 3. Help in the app (tooltips and a tutorial)
 
-- [ ] **Tooltips everywhere.** Every button, choice, checkbox and field in the editor gets a hover text through `tr()`: what it does,
+- [x] **Tooltips everywhere.** Every button, choice, checkbox and field in the editor gets a hover text through `tr()`: what it does,
       and its shortcut when it has one. Today there are 3 hover texts for about 116 controls. A test fails when a control is added
       without one, the way `strings.rs` guards the words. The hover text also becomes the control's accessible description, so a
       screen reader hears it too.

@@ -55,6 +55,7 @@ mod signin;
 mod site;
 mod tags;
 mod third_party;
+mod tips;
 mod tree;
 mod widget_tools;
 mod widgets;

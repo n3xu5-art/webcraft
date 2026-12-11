@@ -14,6 +14,7 @@ use webcraft_catalogue::Item;
 use crate::App;
 use crate::fits::Trial;
 use crate::listbox::{Event, ListBox};
+use crate::tips::Tip;
 use crate::tr;
 use webcraft_catalogue::words;
 
@@ -118,7 +119,7 @@ impl App {
                     }
                 }
                 ui.add_space(4.0);
-                if ui.button(tr("Back")).clicked() {
+                if ui.button(tr("Back")).tip(tr("Goes back to the list of widgets.")).clicked() {
                     answer = Some(Answer::Back);
                 }
             } else {
@@ -177,13 +178,17 @@ impl App {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let adds = dialog.in_party;
-                    if ui.button(if adds { tr("Add…") } else { tr("Insert") }).clicked() {
+                    if ui
+                        .button(if adds { tr("Add…") } else { tr("Insert") })
+                        .tip(if adds { tr("Asks for the details, then adds the widget.") } else { tr("Puts the widget on the page.") })
+                        .clicked()
+                    {
                         answer = Some(if adds { Answer::Ask } else { Answer::Insert });
                     }
-                    if ui.button(tr("Details")).clicked() {
+                    if ui.button(tr("Details")).tip(tr("Shows what the widget does and what it needs.")).clicked() {
                         answer = Some(Answer::Show);
                     }
-                    if ui.button(tr("Cancel")).clicked() {
+                    if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                         answer = Some(Answer::Close);
                     }
                 });

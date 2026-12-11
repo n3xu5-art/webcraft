@@ -199,7 +199,7 @@ pub(crate) fn tag_and_attrs(host: VideoHost, id: &str, title: &str, load: VideoL
 /// What a poster-first figure holds: the poster, the link and the button.
 pub(crate) fn poster_first_children(host: VideoHost, id: &str, title: &str, poster: Option<&str>, path: &[usize]) -> Vec<Node> {
     let leaf = |tag: &'static str, attrs: Vec<(String, String)>, text: Option<String>, void: bool| {
-        Node::Element(ElementIr { tag, attrs, children: text.into_iter().map(Node::Text).collect(), path: path.to_vec(), void })
+        Node::Element(ElementIr { tag, attrs, children: text.into_iter().map(Node::Text).collect(), path: path.to_vec(), void, data: None })
     };
     let mut kids = Vec::with_capacity(3);
     if let Some(src) = poster {

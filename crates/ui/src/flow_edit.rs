@@ -14,6 +14,7 @@ use webcraft_model::{
 use crate::App;
 use crate::backend_area::{Making, field_glyph, kind_phrase, method_word, node_labels, node_of, port_word, suggest};
 use crate::listbox::{Event as ListEvent, ListBox};
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::Glyph;
 
@@ -447,7 +448,10 @@ impl App {
                     }
                     ui.label(tr("Type to search the blocks. Arrow keys choose, Enter places the block."));
                     let prompt = ui.label(tr("Search"));
-                    let field = ui.add(TextEdit::singleline(&mut place.text).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut place.text).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("Type a word to find a block."));
                     if std::mem::take(&mut place.fresh) {
                         field.request_focus();
                     }
@@ -484,10 +488,10 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let button = if matches!(dialog, FlowDialog::Fill(_)) { tr("Fill") } else { tr("Place") };
-                if ui.button(button).clicked() {
+                if ui.button(button).tip(tr("Puts the chosen block in the flow.")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

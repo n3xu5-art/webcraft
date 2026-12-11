@@ -152,6 +152,39 @@ pub struct ElementIr {
     pub path: Vec<usize>,
     /// An element with no content and no closing tag (`img`).
     pub void: bool,
+    /// What `webcraft-cli serve` fills in, on a page that shows data (WC-28b, `docs/design.md` §24.1). Only [`crate::site_ir_fill`]
+    /// makes any; every other build has `None` everywhere, so no static target ever sees one.
+    pub data: Option<Data>,
+}
+
+/// What an element of a data page stands for, as typed data: the writer never reads markup to find it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Data {
+    /// A hole: the element is replaced by the value of this name, as text.
+    Hole(String),
+    /// A repeat: the element's children are written once for each row its path is given (see [`crate::fill::PageFill`]).
+    Repeat,
+    /// The element's `href` or `src` is the value of this name, if it passes the address rule.
+    Address { attr: Attr, name: String },
+}
+
+/// The two attributes that may hold a hole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attr {
+    /// A link's address: a path on the site or an `https://` address.
+    Href,
+    /// An image's source: a file of the site.
+    Src,
+}
+
+impl Attr {
+    /// The attribute's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Attr::Href => "href",
+            Attr::Src => "src",
+        }
+    }
 }
 
 /// A top-level element that is the same on every page.
@@ -181,6 +214,7 @@ pub fn same(a: &Node, b: &Node) -> bool {
             x.tag == y.tag
                 && x.void == y.void
                 && x.attrs == y.attrs
+                && x.data == y.data
                 && x.children.len() == y.children.len()
                 && x.children.iter().zip(&y.children).all(|(p, q)| same(p, q))
         }

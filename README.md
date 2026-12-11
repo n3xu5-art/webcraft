@@ -71,6 +71,16 @@ including accessibility.
 
 ## The guide
 
+Start at the [guide index](docs/guide/index.md). The pages:
+
+- [Getting started](docs/guide/getting-started.md): the window, open and save, your first edit, export
+- [Pages and the canvas](docs/guide/pages-and-canvas.md): pages, Insert, editing text, handles, breakpoints
+- [Styles](docs/guide/styles.md): colours, light and dark, type, presets
+- [Forms](docs/guide/forms.md): building a form and sending it to a flow
+- [The backend](docs/guide/backend.md): collections, flows, blocks and nodes, services
+- [Sign-in and roles](docs/guide/sign-in.md): providers, roles, and who sees what
+- [The onion profile](docs/guide/onion.md): a site fit for Tor
+- [Publishing](docs/guide/publishing.md): hosts, drafts, review notes, handing a site over
 - [Exporting](docs/guide/exporting.md): plain files, frameworks, writing into an existing project, components, and Tailwind
 - [Running a site with `serve`](docs/guide/serving.md): the backend, sign-in, the onion profile, services and containers
 - [The command line](docs/guide/command-line.md): exporting, checking, applying commands, importing, and the schemas

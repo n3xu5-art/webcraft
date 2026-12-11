@@ -24,6 +24,7 @@ mod status;
 use crate::files::{Answer, Ask};
 use crate::listbox::{Event, ListBox};
 use crate::notes::Said;
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// What a request in flight is for, so its answer is told right.
@@ -159,13 +160,13 @@ fn secret_field_ids() -> [Id; 3] {
 }
 
 /// A labelled one-line field; its label is its accessible name. Returns whether it changed.
-fn labelled(ui: &mut Ui, label: &str, value: &mut String, width: f32, secret: Option<Id>) -> bool {
+fn labelled(ui: &mut Ui, label: &str, tip: &'static str, value: &mut String, width: f32, secret: Option<Id>) -> bool {
     let label = ui.label(label);
     let mut edit = TextEdit::singleline(value).desired_width(width);
     if let Some(id) = secret {
         edit = edit.id(id).password(true);
     }
-    ui.add(edit).labelled_by(label.id).changed()
+    ui.add(edit).labelled_by(label.id).tip(tip).changed()
 }
 
 /// Which address shows the site and which shows drafts, in words, for the choice made now. `random_drafts` is whether a
@@ -812,7 +813,11 @@ impl App {
         let ctx = ui.ctx().clone();
         let Some(host) = self.doc.site().host.clone() else {
             ui.label(tr("No host is connected. A host is where the site is published: a folder, a server over SFTP, a WebDAV folder, an S3-style bucket, or Cloudflare."));
-            if ui.add_enabled(!self.publish_busy(), Button::new(tr("Connect a host…"))).clicked() {
+            if ui
+                .add_enabled(!self.publish_busy(), Button::new(tr("Connect a host…")))
+                .tip(tr("Opens a window to choose where the site is published."))
+                .clicked()
+            {
                 self.open_connect();
             }
             return;
@@ -835,22 +840,22 @@ impl App {
             });
 
             ui.horizontal_wrapped(|ui| {
-                if can.draft && ui.add_enabled(!busy, Button::new(tr("Make a draft"))).clicked() {
+                if can.draft && ui.add_enabled(!busy, Button::new(tr("Make a draft"))).tip(tr("Publishes a copy for people to look at, without changing the live site.")).clicked() {
                     self.make_draft();
                 }
-                if can.notes && ui.add_enabled(!busy, Button::new(tr("Get notes"))).clicked() {
+                if can.notes && ui.add_enabled(!busy, Button::new(tr("Get notes"))).tip(tr("Fetches the notes people left on the draft.")).clicked() {
                     self.publish_notes(&host);
                 }
-                if can.versions && ui.add_enabled(!busy, Button::new(tr("Refresh versions"))).clicked() {
+                if can.versions && ui.add_enabled(!busy, Button::new(tr("Refresh versions"))).tip(tr("Asks the host for its list of published versions again.")).clicked() {
                     self.publish_refresh(true);
                 }
-                if matches!(host, HostRef::N3xu5 { .. }) && ui.add_enabled(!busy, Button::new(tr("Sign in to n3xu5 again"))).clicked() {
+                if matches!(host, HostRef::N3xu5 { .. }) && ui.add_enabled(!busy, Button::new(tr("Sign in to n3xu5 again"))).tip(tr("Opens your browser to sign in again, because the last sign-in ended.")).clicked() {
                     self.publish_start(Request::SignIn { host: host.clone() }, Job::SignIn, tr("Signing in to n3xu5: finish in your browser…"));
                 }
-                if ui.add_enabled(!busy, Button::new(tr("Host details…"))).clicked() {
+                if ui.add_enabled(!busy, Button::new(tr("Host details…"))).tip(tr("Shows and changes the public address of this host.")).clicked() {
                     self.open_host_details(&host);
                 }
-                if ui.add_enabled(!busy, Button::new(tr("Disconnect"))).clicked() {
+                if ui.add_enabled(!busy, Button::new(tr("Disconnect"))).tip(tr("Forgets this host, after asking you first.")).clicked() {
                     self.publish.confirm = Some(Confirm { what: What::Disconnect, fresh: true, by_claude: false });
                 }
             });
@@ -860,7 +865,7 @@ impl App {
             if let Some(draft) = self.publish.draft.clone() {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Label::new(format!("{} {} {} {}", tr("Draft"), draft.label, tr("link:"), draft.url)).selectable(true));
-                    if ui.button(tr("Copy link")).clicked() {
+                    if ui.button(tr("Copy link")).tip(tr("Copies the draft's link, so you can send it to people.")).clicked() {
                         ctx.copy_text(draft.url.clone());
                         self.status = tr("Copied the draft link.").to_owned();
                     }
@@ -929,7 +934,7 @@ impl App {
                         .wrap_mode(egui::TextWrapMode::Wrap),
                 );
                 ui.label(tr("WebCraft filled this in from the host. Where people see the site, so Status can check it."));
-                let other = ui.button(tr("Use another address"));
+                let other = ui.button(tr("Use another address")).tip(tr("Lets you type a different public address."));
                 if std::mem::take(&mut fresh) {
                     other.request_focus();
                 }
@@ -940,7 +945,10 @@ impl App {
                 }
             } else {
                 let label = ui.label(tr("Public address (optional)"));
-                let field = ui.add(TextEdit::singleline(&mut dialog.text).desired_width(360.0)).labelled_by(label.id);
+                let field = ui
+                    .add(TextEdit::singleline(&mut dialog.text).desired_width(360.0))
+                    .labelled_by(label.id)
+                    .tip(tr("The address where people see the site, so Status can check it."));
                 if std::mem::take(&mut fresh) {
                     field.request_focus();
                 }
@@ -954,10 +962,14 @@ impl App {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if !known && ui.button(tr("Save address")).clicked() {
+                if !known && ui.button(tr("Save address")).tip(tr("Keeps this public address for the host.")).clicked() {
                     mv = Move::Save;
                 }
-                if ui.button(if known { tr("Close") } else { tr("Cancel") }).clicked() {
+                if ui
+                    .button(if known { tr("Close") } else { tr("Cancel") })
+                    .tip(if known { tr("Closes this window.") } else { tr("Closes this window and keeps no address.") })
+                    .clicked()
+                {
                     mv = Move::Cancel;
                 }
             });
@@ -1022,12 +1034,15 @@ impl App {
         let can_restore = can.restore && !busy && version.as_ref().is_some_and(|v| v.was_live && !v.live);
         let mut ask: Option<What> = None;
         ui.horizontal(|ui| {
-            if ui.add_enabled(can_promote, Button::new(tr("Make live"))).clicked()
+            if ui.add_enabled(can_promote, Button::new(tr("Make live"))).tip(tr("Makes the chosen version the one people see.")).clicked()
                 && let Some(v) = &version
             {
                 ask = Some(What::Promote(v.clone()));
             }
-            if ui.add_enabled(can_restore, Button::new(tr("Put back"))).clicked()
+            if ui
+                .add_enabled(can_restore, Button::new(tr("Put back")))
+                .tip(tr("Makes the chosen earlier version the one people see again."))
+                .clicked()
                 && let Some(v) = &version
             {
                 ask = Some(What::Restore(v.clone()));
@@ -1155,7 +1170,7 @@ impl App {
                     (Kind::N3xu5, tr("n3xu5")),
                     (Kind::Cloudflare, tr("Cloudflare")),
                 ] {
-                    let radio = ui.radio(dialog.kind == kind, label);
+                    let radio = ui.radio(dialog.kind == kind, label).tip(tr("Chooses the kind of host the site is published to."));
                     if radio.clicked() && dialog.kind != kind {
                         dialog.kind = kind;
                         edited = true;
@@ -1171,8 +1186,8 @@ impl App {
                 Kind::Folder => {
                     ui.label(tr("Any host that syncs a folder can serve what WebCraft puts there: drafts, the live site and every version."));
                     let label = ui.label(tr("Folder"));
-                    edited |= ui.add(TextEdit::singleline(&mut dialog.path).desired_width(360.0)).labelled_by(label.id).changed();
-                    if ui.add_enabled(!busy, Button::new(tr("Choose folder…"))).clicked() {
+                    edited |= ui.add(TextEdit::singleline(&mut dialog.path).desired_width(360.0)).labelled_by(label.id).tip(tr("The folder on this computer the site is published into.")).changed();
+                    if ui.add_enabled(!busy, Button::new(tr("Choose folder…"))).tip(tr("Opens a window to pick the folder.")).clicked() {
                         mv = Move::Choose;
                     }
                 }
@@ -1180,18 +1195,18 @@ impl App {
                     ui.label(tr(
                         "WebCraft uses this computer's own sftp program and your own SSH keys and settings (your ssh agent and ~/.ssh/config). It holds no SSH password or key. If you have never connected to the server, run the ssh line it shows once in a terminal.",
                     ));
-                    edited |= labelled(ui, tr("Server"), &mut dialog.sftp_host, 300.0, None);
-                    edited |= labelled(ui, tr("User name"), &mut dialog.sftp_user, 200.0, None);
-                    edited |= labelled(ui, tr("Port"), &mut dialog.sftp_port, 80.0, None);
-                    edited |= labelled(ui, tr("Folder on the server (empty: the login folder)"), &mut dialog.sftp_path, 300.0, None);
+                    edited |= labelled(ui, tr("Server"), tr("The name or address of the server to connect to."), &mut dialog.sftp_host, 300.0, None);
+                    edited |= labelled(ui, tr("User name"), tr("The name you sign in to the server with."), &mut dialog.sftp_user, 200.0, None);
+                    edited |= labelled(ui, tr("Port"), tr("The number of the port the server listens on."), &mut dialog.sftp_port, 80.0, None);
+                    edited |= labelled(ui, tr("Folder on the server (empty: the login folder)"), tr("The folder on the server the site goes into."), &mut dialog.sftp_path, 300.0, None);
                 }
                 Kind::WebDav => {
                     ui.label(tr(
                         "A folder on a web server that speaks WebDAV. The password is sent only over https and is kept in this computer's keychain.",
                     ));
-                    edited |= labelled(ui, tr("Folder address"), &mut dialog.dav_url, 360.0, None);
-                    edited |= labelled(ui, tr("User name (empty: none)"), &mut dialog.dav_user, 200.0, None);
-                    edited |= labelled(ui, tr("Password"), &mut dialog.dav_password, 240.0, Some(secret_field_ids()[0]));
+                    edited |= labelled(ui, tr("Folder address"), tr("The web address of the WebDAV folder."), &mut dialog.dav_url, 360.0, None);
+                    edited |= labelled(ui, tr("User name (empty: none)"), tr("The name you sign in to the folder with, if it needs one."), &mut dialog.dav_user, 200.0, None);
+                    edited |= labelled(ui, tr("Password"), tr("The password for the folder. It is kept in this computer\'s keychain."), &mut dialog.dav_password, 240.0, Some(secret_field_ids()[0]));
                     if dialog.tested.is_some() {
                         ui.label(tr("The password is kept in the keychain."));
                     }
@@ -1200,13 +1215,15 @@ impl App {
                     ui.label(tr(
                         "Any bucket that speaks the S3 protocol (Amazon S3, Cloudflare R2, Backblaze B2, MinIO and others). Make an access key that can read, write and delete in this bucket only. WebCraft keeps it in this computer's keychain and never shows it again.",
                     ));
-                    edited |= labelled(ui, tr("Service address"), &mut dialog.s3_endpoint, 360.0, None);
-                    edited |= labelled(ui, tr("Region"), &mut dialog.s3_region, 160.0, None);
-                    edited |= labelled(ui, tr("Bucket"), &mut dialog.s3_bucket, 240.0, None);
-                    edited |= labelled(ui, tr("Folder inside the bucket (empty: the top)"), &mut dialog.s3_prefix, 240.0, None);
-                    edited |= ui.checkbox(&mut dialog.s3_path_style, tr("Put the bucket in the address path (for MinIO and servers on an IP address)")).changed();
-                    edited |= labelled(ui, tr("Access key id"), &mut dialog.s3_key, 240.0, Some(secret_field_ids()[1]));
-                    edited |= labelled(ui, tr("Secret access key"), &mut dialog.s3_secret, 240.0, Some(secret_field_ids()[2]));
+                    edited |= labelled(ui, tr("Service address"), tr("The web address of the storage service."), &mut dialog.s3_endpoint, 360.0, None);
+                    edited |= labelled(ui, tr("Region"), tr("The region the bucket is in."), &mut dialog.s3_region, 160.0, None);
+                    edited |= labelled(ui, tr("Bucket"), tr("The name of the bucket the site goes into."), &mut dialog.s3_bucket, 240.0, None);
+                    edited |= labelled(ui, tr("Folder inside the bucket (empty: the top)"), tr("The folder inside the bucket the site goes into."), &mut dialog.s3_prefix, 240.0, None);
+                    edited |= ui.checkbox(&mut dialog.s3_path_style, tr("Put the bucket in the address path (for MinIO and servers on an IP address)"))
+                        .tip(tr("Writes the bucket into the address path, which some servers need."))
+                        .changed();
+                    edited |= labelled(ui, tr("Access key id"), tr("The id of the access key. It is kept in this computer\'s keychain."), &mut dialog.s3_key, 240.0, Some(secret_field_ids()[1]));
+                    edited |= labelled(ui, tr("Secret access key"), tr("The secret part of the access key. It is kept in this computer\'s keychain."), &mut dialog.s3_secret, 240.0, Some(secret_field_ids()[2]));
                     if dialog.tested.is_some() {
                         ui.label(tr("The access key is kept in the keychain."));
                     }
@@ -1226,14 +1243,17 @@ impl App {
                         ui.label(tr(
                             "Turning on the server's pages is your job (on Codeberg, a branch named pages, or a pages repository); WebCraft changes no setting of the repository.",
                         ));
-                        edited |= labelled(ui, tr("Server address"), &mut dialog.git_base, 360.0, None);
+                        edited |= labelled(ui, tr("Server address"), tr("The web address of the server that holds the repository."), &mut dialog.git_base, 360.0, None);
                     }
-                    edited |= labelled(ui, tr("Owner"), &mut dialog.git_owner, 240.0, None);
-                    edited |= labelled(ui, tr("Repository"), &mut dialog.git_repo, 240.0, None);
-                    edited |= labelled(ui, tr("Branch"), &mut dialog.git_branch, 200.0, None);
-                    edited |= labelled(ui, tr("Folder in the repository (empty: the top)"), &mut dialog.git_folder, 240.0, None);
+                    edited |= labelled(ui, tr("Owner"), tr("The person or group that owns the repository."), &mut dialog.git_owner, 240.0, None);
+                    edited |= labelled(ui, tr("Repository"), tr("The name of the repository."), &mut dialog.git_repo, 240.0, None);
+                    edited |= labelled(ui, tr("Branch"), tr("The branch the site is written to."), &mut dialog.git_branch, 200.0, None);
+                    edited |= labelled(ui, tr("Folder in the repository (empty: the top)"), tr("The folder in the repository the site goes into."), &mut dialog.git_folder, 240.0, None);
                     let label = ui.label(tr("Access token"));
-                    let token = ui.add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0)).labelled_by(label.id);
+                    let token = ui
+                        .add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The access token. It is kept in this computer's keychain."));
                     edited |= token.changed();
                     if dialog.tested.is_some() {
                         ui.label(tr("The token is kept in the keychain."));
@@ -1246,9 +1266,12 @@ impl App {
                     ui.label(tr(
                         "Netlify's tokens can't be limited to one site: this token can do everything your Netlify account can. Make a separate Netlify account for this site and make the token there (User settings, Applications, Personal access tokens). WebCraft keeps it in this computer's keychain and never shows it again.",
                     ));
-                    edited |= labelled(ui, tr("Site id or name"), &mut dialog.netlify_site, 300.0, None);
+                    edited |= labelled(ui, tr("Site id or name"), tr("The id or name of the site on this host."), &mut dialog.netlify_site, 300.0, None);
                     let label = ui.label(tr("Access token"));
-                    let token = ui.add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0)).labelled_by(label.id);
+                    let token = ui
+                        .add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The access token. It is kept in this computer's keychain."));
                     edited |= token.changed();
                     if dialog.tested.is_some() {
                         ui.label(tr("The token is kept in the keychain."));
@@ -1265,8 +1288,8 @@ impl App {
                         "A draft's link is private to whoever has it. Going live is approved on n3xu5.art by an owner of the site; an editor can make drafts and ask.",
                     ));
                     egui::CollapsingHeader::new(tr("Advanced")).id_salt("webcraft-publish-n3xu5-advanced").show(ui, |ui| {
-                        edited |= labelled(ui, tr("Sign-in address"), &mut dialog.n3xu5_issuer, 360.0, None);
-                        edited |= labelled(ui, tr("n3xu5 address"), &mut dialog.n3xu5_api, 360.0, None);
+                        edited |= labelled(ui, tr("Sign-in address"), tr("The web address of the page where you sign in."), &mut dialog.n3xu5_issuer, 360.0, None);
+                        edited |= labelled(ui, tr("n3xu5 address"), tr("The web address of the n3xu5 server."), &mut dialog.n3xu5_api, 360.0, None);
                     });
                     if dialog.tested.is_some() {
                         ui.label(tr("The sign-in is kept in the keychain."));
@@ -1277,11 +1300,14 @@ impl App {
                         "In Cloudflare, make an API token for your account with these permissions: Workers Scripts Edit, Workers R2 Storage Edit and Account Settings Read. Paste it below. WebCraft keeps it in this computer's keychain and never shows it again.",
                     ));
                     let label = ui.label(tr("Account id"));
-                    edited |= ui.add(TextEdit::singleline(&mut dialog.account).desired_width(360.0)).labelled_by(label.id).changed();
+                    edited |= ui.add(TextEdit::singleline(&mut dialog.account).desired_width(360.0)).labelled_by(label.id).tip(tr("The id of your account on this host.")).changed();
                     let label = ui.label(tr("Worker name"));
-                    edited |= ui.add(TextEdit::singleline(&mut dialog.worker).desired_width(240.0)).labelled_by(label.id).changed();
+                    edited |= ui.add(TextEdit::singleline(&mut dialog.worker).desired_width(240.0)).labelled_by(label.id).tip(tr("The name of the worker that serves the site.")).changed();
                     let label = ui.label(tr("API token"));
-                    let token = ui.add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0)).labelled_by(label.id);
+                    let token = ui
+                        .add(TextEdit::singleline(&mut dialog.token).id(token_id).password(true).desired_width(360.0))
+                        .labelled_by(label.id)
+                        .tip(tr("The API token. It is kept in this computer's keychain."));
                     edited |= token.changed();
                     if dialog.tested.is_some() {
                         ui.label(tr("The token is kept in the keychain."));
@@ -1293,17 +1319,17 @@ impl App {
                 ui.label(tr("Public address: WebCraft fills this in when you test the connection, so Status can check the site."));
             } else if let Some(address) = reported.as_ref().filter(|_| provider_knows(dialog.kind)) {
                 ui.add(egui::Label::new(format!("{} {}", tr("Public address:"), address)).wrap_mode(egui::TextWrapMode::Wrap));
-                if ui.checkbox(&mut dialog.public_other, tr("Use another address")).changed() && dialog.public_other && dialog.public.is_empty() {
+                if ui.checkbox(&mut dialog.public_other, tr("Use another address")).tip(tr("Lets you type a different public address from the one the host reported.")).changed() && dialog.public_other && dialog.public.is_empty() {
                     dialog.public = address.clone();
                 }
             }
             if !provider_knows(dialog.kind) || reported.is_none() && dialog.tested.is_some() || dialog.public_other {
                 // Typing here changes nothing that was tested, so the test stands.
-                labelled(ui, tr("Public address (optional)"), &mut dialog.public, 360.0, None);
+                labelled(ui, tr("Public address (optional)"), tr("The address where people see the site, so Status can check it."), &mut dialog.public, 360.0, None);
                 ui.label(tr("Where people see the site, so Status can check it. WebCraft can't tell where this host shows it."));
             }
             if !matches!(dialog.kind, Kind::Cloudflare | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5) {
-                edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).changed();
+                edited |= ui.checkbox(&mut dialog.live_at_top, tr("Show the site at the top of the folder")).tip(tr("Puts the live site at the top of the folder, not in a folder of its own.")).changed();
                 let noun = match dialog.kind {
                     Kind::S3 => tr("bucket folder"),
                     Kind::Cloudflare | Kind::Folder | Kind::Sftp | Kind::WebDav | Kind::GitHub | Kind::Forgejo | Kind::Netlify | Kind::N3xu5 => tr("folder"),
@@ -1312,7 +1338,7 @@ impl App {
             }
             if dialog.kind != Kind::N3xu5 {
                 let label = ui.label(tr("Shared word (optional)"));
-                edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).changed();
+                edited |= ui.add(TextEdit::singleline(&mut dialog.gate).desired_width(200.0)).labelled_by(label.id).tip(tr("A word people must type before a draft shows.")).changed();
                 ui.label(tr("Drafts ask for this word before they show. It is a door, not a lock: the word is written in the draft's pages."));
             }
             if let Some((ok, text)) = &dialog.result {
@@ -1322,13 +1348,17 @@ impl App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let test = if dialog.kind == Kind::N3xu5 { tr("Sign in with n3xu5") } else { tr("Test the connection") };
-                if ui.add_enabled(!busy, Button::new(test)).clicked() {
+                if ui
+                    .add_enabled(!busy, Button::new(test))
+                    .tip(if dialog.kind == Kind::N3xu5 { tr("Opens your browser so you can sign in.") } else { tr("Tries the connection and does not publish anything.") })
+                    .clicked()
+                {
                     mv = Move::Test;
                 }
-                if ui.add_enabled(dialog.tested.is_some() && !busy, Button::new(tr("Connect"))).clicked() {
+                if ui.add_enabled(dialog.tested.is_some() && !busy, Button::new(tr("Connect"))).tip(tr("Keeps this host for the site. It works once the connection test has passed.")).clicked() {
                     mv = Move::Keep;
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and connects nothing.")).clicked() {
                     mv = Move::Cancel;
                 }
             });
@@ -1587,14 +1617,14 @@ impl App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 // The keyboard starts on Cancel, so a stray Enter changes nothing.
-                let cancel = ui.add(Button::new(tr("Cancel")));
+                let cancel = ui.add(Button::new(tr("Cancel"))).tip(tr("Closes this window and changes nothing."));
                 if std::mem::take(&mut fresh) {
                     cancel.request_focus();
                 }
                 if cancel.clicked() {
                     mv = Move::Cancel;
                 }
-                if ui.add(Button::new(yes.as_str())).clicked() {
+                if ui.add(Button::new(yes.as_str())).tip(tr("Goes ahead as the question says.")).clicked() {
                     mv = Move::Yes;
                 }
             });

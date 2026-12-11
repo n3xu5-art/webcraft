@@ -9,6 +9,7 @@ use webcraft_model::{Element, Page, Tag};
 use crate::App;
 use crate::commands;
 use crate::listbox::{Event, ListBox, Shift};
+use crate::tips::Tip;
 use crate::tr;
 
 /// What the Pages area remembers. It is dropped when another document opens.
@@ -183,7 +184,10 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             let title_label = ui.label(tr("Title"));
-            let title = ui.add(TextEdit::singleline(&mut dialog.title).desired_width(320.0)).labelled_by(title_label.id);
+            let title = ui
+                .add(TextEdit::singleline(&mut dialog.title).desired_width(320.0))
+                .labelled_by(title_label.id)
+                .tip(tr("The name readers see for the page, in the browser tab and in links."));
             if std::mem::take(&mut dialog.fresh) {
                 title.request_focus();
             }
@@ -191,7 +195,10 @@ impl App {
                 dialog.slug = suggest_slug(&dialog.title);
             }
             let slug_label = ui.label(tr("Page name"));
-            let slug = ui.add(TextEdit::singleline(&mut dialog.slug).desired_width(320.0)).labelled_by(slug_label.id);
+            let slug = ui
+                .add(TextEdit::singleline(&mut dialog.slug).desired_width(320.0))
+                .labelled_by(slug_label.id)
+                .tip(tr("The name of the page's file, and its address on the site."));
             if slug.changed() {
                 dialog.touched = true;
             }
@@ -212,10 +219,10 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button(if renaming { tr("Rename") } else { tr("Add") }).clicked() {
+                if ui.button(if renaming { tr("Rename") } else { tr("Add") }).tip(tr("Makes the change and closes this window.")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

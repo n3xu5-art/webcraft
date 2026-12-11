@@ -111,8 +111,8 @@ fn strictness(access: &Access) -> u8 {
     }
 }
 
-/// Whether a page with `page` access is at least as strict as `shown_to`.
-fn at_least_as_strict(page: &Access, shown_to: &Access) -> bool {
+/// Whether a page with `page` access is at least as strict as `shown_to`. `serve` asks it again when a page is drawn (WC-28b).
+pub fn at_least_as_strict(page: &Access, shown_to: &Access) -> bool {
     match (page, shown_to) {
         (Access::Role { name: a }, Access::Role { name: b }) => a == b,
         _ => strictness(page) >= strictness(shown_to),
