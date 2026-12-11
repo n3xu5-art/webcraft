@@ -148,12 +148,18 @@ pub fn list(data: &Path) -> Result<Vec<Entry>, ServeError> {
     })
 }
 
-async fn change(data: &Path, site_roles: &[String], who: &str, role: &str, give: bool) -> Result<Change, ServeError> {
-    if !site_roles.iter().any(|r| r == role) {
-        let known =
-            if site_roles.is_empty() { "this site declares no roles".to_owned() } else { format!("the site's roles are {}", site_roles.join(", ")) };
-        return Err(ServeError::new(format!("that isn't one of the site's roles: {known}")));
+/// Refuses a role the site doesn't declare, saying which ones it does.
+fn check_role(site_roles: &[String], role: &str) -> Result<(), ServeError> {
+    if site_roles.iter().any(|r| r == role) {
+        return Ok(());
     }
+    let known =
+        if site_roles.is_empty() { "this site declares no roles".to_owned() } else { format!("the site's roles are {}", site_roles.join(", ")) };
+    Err(ServeError::new(format!("that isn't one of the site's roles: {known}")))
+}
+
+async fn change(data: &Path, site_roles: &[String], who: &str, role: &str, give: bool) -> Result<Change, ServeError> {
+    check_role(site_roles, role)?;
     let pool = open(data).await?;
     let outcome = async {
         let id = resolve(&entries(&pool).await?, who)?;
@@ -215,12 +221,25 @@ pub enum CodeFor<'a> {
 }
 
 /// Makes a code that lets someone make a local account (WC-25d, `docs/design.md` §21.3), and gives it to show once. It works once and
-/// ends after 7 days; only its SHA-256 is kept. `sign_up` is the site's local provider's setting, `None` when it has none.
-pub fn code(data: &Path, sign_up: Option<webcraft_model::SignUp>, wanted: CodeFor<'_>) -> Result<String, ServeError> {
+/// ends after 7 days; only its SHA-256 is kept. `sign_up` is the site's local provider's setting, `None` when it has none. The
+/// account made with a code for a name is given `roles` at sign-up; each must be one of `site_roles`, and one that isn't is refused here.
+pub fn code(
+    data: &Path,
+    sign_up: Option<webcraft_model::SignUp>,
+    site_roles: &[String],
+    roles: &[String],
+    wanted: CodeFor<'_>,
+) -> Result<String, ServeError> {
     use webcraft_model::SignUp;
     let Some(sign_up) = sign_up else {
         return Err(ServeError::new("this site has no local accounts: add a provider of the local kind first"));
     };
+    for role in roles {
+        check_role(site_roles, role)?;
+    }
+    if !roles.is_empty() && !matches!(wanted, CodeFor::Name(_)) {
+        return Err(ServeError::new("roles go with a code for one name: use `people add <name> --role <role>`"));
+    }
     let name = match wanted {
         CodeFor::Name(raw) => Some(crate::local::normal_name(raw).ok_or_else(|| ServeError::new("a name is 3 to 32 of a to z, 0 to 9, _ and -"))?),
         CodeFor::Anyone if sign_up == SignUp::Invite => None,
@@ -242,7 +261,7 @@ pub fn code(data: &Path, sign_up: Option<webcraft_model::SignUp>, wanted: CodeFo
                     return Err(ServeError::new("that name already has an account"));
                 }
             }
-            crate::local::invite_add(&pool, name.as_deref(), chrono::Utc::now().timestamp()).await.map_err(fail)
+            crate::local::invite_add(&pool, name.as_deref(), roles, chrono::Utc::now().timestamp()).await.map_err(fail)
         }
         .await;
         pool.close().await;

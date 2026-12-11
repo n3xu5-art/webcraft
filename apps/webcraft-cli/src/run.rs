@@ -190,12 +190,13 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Out
             let done = admin::revoke(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
             changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
         }
-        PeopleAction::Add { name } => {
-            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
-            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name"))?;
+        PeopleAction::Add { name, roles: given } => {
+            let code = admin::code(data, local_sign_up(site_file)?, &roles()?, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
+            let with = if given.is_empty() { String::new() } else { format!(", and gives them the role {}", given.join(", ")) };
+            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name{with}"))?;
         }
         PeopleAction::Invite => {
-            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(site_file)?, &[], &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
             say(&format!("{code}\nthis code lets one person make an account: it works once, for 7 days"))?;
         }
         PeopleAction::Forget { id } => {

@@ -403,11 +403,11 @@ fn a_wires_kinds_must_match() {
     assert_eq!(backend_ok(&flow(vec![store(Input::wire("trigger", "body"))])), Ok(()));
     // trigger.size is a number; the store's body is a text.
     let why = refused(&flow(vec![store(Input::wire("trigger", "size"))]));
-    assert!(why.contains("takes a text, and trigger.size is a number"), "{why}");
+    assert!(why.contains("takes text of up to 100 characters, and trigger.size is a number"), "{why}");
     // A text that is longer than the input takes.
     let long = value("v", text(500), Literal::Text("x".into()));
     let why = refused(&flow(vec![long, store(Input::wire("v", "value"))]));
-    assert!(why.contains("takes a text"), "{why}");
+    assert!(why.contains("takes text of up to 100 characters, and v.value is text of up to 500 characters"), "{why}");
     let why = refused(&flow(vec![store(Input::wire("ghost", "body"))]));
     assert!(why.contains("isn't one of the flow's nodes"), "{why}");
     let why = refused(&flow(vec![store(Input::wire("trigger", "ghost"))]));
@@ -504,13 +504,13 @@ fn a_foreach_takes_a_list_and_gives_its_item() {
     let ok = with_flow(request("f", vec![list.clone(), each(Input::wire("l", "items")), get]));
     assert_eq!(backend_ok(&ok), Ok(()));
     let why = refused(&with_flow(request("f", vec![each(Input::wire("trigger", "body"))])));
-    assert!(why.contains("takes a list, and trigger.body is a text"), "{why}");
+    assert!(why.contains("takes a list, and trigger.body is text of up to 100 characters"), "{why}");
     let why = refused(&with_flow(request("f", vec![each(Input::Literal(Literal::Text("x".into())))])));
     assert!(why.contains("takes a list"), "{why}");
     // An item of a list of ids is an id: it doesn't fit a text.
     let notify = Node::new("n", NodeKind::Notify { subject: "s".into() }).with_input("message", Input::wire("e", "item"));
     let why = refused(&with_flow(request("f", vec![list, each(Input::wire("l", "items")), notify])));
-    assert!(why.contains("takes a long text, and e.item is a reference"), "{why}");
+    assert!(why.contains("takes long text of up to") && why.contains("e.item is a reference to"), "{why}");
     // A foreach is never the source of another: its item is not a list.
     let two = Node::new("e2", NodeKind::ForEach).with_input("items", Input::wire("e", "item"));
     assert!(backend_ok(&with_flow(request("f", vec![each(Input::wire("e", "item")), two]))).is_err());
@@ -594,7 +594,7 @@ fn a_file_with_a_broken_backend_is_refused() {
     s.backend.flows[0].nodes[1].inputs.insert("name".into(), Input::wire("trigger", "email"));
     let text = serde_json::to_string(&webcraft_model::file::SiteFile { format: "webcraft".into(), version: 1, site: s }).expect("json");
     match from_json(&text) {
-        Err(FileError::BadBackend(why)) => assert!(why.contains("takes a text"), "{why}"),
+        Err(FileError::BadBackend(why)) => assert!(why.contains("takes text of up to 100 characters, and trigger.email is an email"), "{why}"),
         other => panic!("not refused: {other:?}"),
     }
     assert!(

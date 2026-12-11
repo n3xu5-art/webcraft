@@ -298,13 +298,13 @@ async fn a_closed_site_takes_only_a_code_made_for_that_name_once() {
     let no_code = sign_up(&s, &mut Browser::default(), "ada", None).await;
     assert_eq!(no_code.status, 400);
     let data = s.data.clone();
-    let code = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), CodeFor::Name("ada")))
+    let code = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), &[], &[], CodeFor::Name("ada")))
         .await
         .expect("joins")
         .expect("a code is made");
     // `invite` (for anyone) is refused on a closed site, and so is a code for a taken name later.
     let data = s.data.clone();
-    let anyone = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), CodeFor::Anyone)).await.expect("joins");
+    let anyone = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), &[], &[], CodeFor::Anyone)).await.expect("joins");
     assert!(anyone.is_err());
     // Another name can't use it.
     let other = sign_up(&s, &mut Browser::default(), "bob", Some(&code)).await;
@@ -318,7 +318,7 @@ async fn a_closed_site_takes_only_a_code_made_for_that_name_once() {
     let twice = sign_up(&s, &mut Browser::default(), "ada2", Some(&code)).await;
     assert_eq!(twice.status, 400);
     let data = s.data.clone();
-    let taken = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), CodeFor::Name("ada"))).await.expect("joins");
+    let taken = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), &[], &[], CodeFor::Name("ada"))).await.expect("joins");
     assert!(taken.is_err(), "a name that has an account gets no code");
     assert!(!s.log().contains(&code));
     s.running.stop().await;
@@ -328,7 +328,10 @@ async fn a_closed_site_takes_only_a_code_made_for_that_name_once() {
 async fn an_invite_works_once_for_any_name() {
     let s = launch("invite", SignUp::Invite).await;
     let data = s.data.clone();
-    let code = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Invite), CodeFor::Anyone)).await.expect("joins").expect("a code");
+    let code = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Invite), &[], &[], CodeFor::Anyone))
+        .await
+        .expect("joins")
+        .expect("a code");
     assert_eq!(sign_up(&s, &mut Browser::default(), "carol", Some(&code)).await.status, 200);
     assert_eq!(sign_up(&s, &mut Browser::default(), "dave", Some(&code)).await.status, 400, "used once");
     s.running.stop().await;
@@ -393,4 +396,74 @@ async fn the_sign_in_page_lists_the_local_form_and_status_counts_it() {
     assert!(differ.text().contains("aren't the same"));
     let _ = json!({});
     s.running.stop().await;
+}
+
+async fn roles_of(s: &Server, name: &str) -> Vec<String> {
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", s.data.join("site.db").display())).await.expect("opens");
+    let text: String = sqlx::query_scalar("SELECT p.roles FROM _webcraft_people p JOIN _webcraft_local l ON l.person = p.id WHERE l.name = ?1")
+        .bind(name)
+        .fetch_one(&pool)
+        .await
+        .expect("the person");
+    pool.close().await;
+    serde_json::from_str(&text).expect("a list")
+}
+
+#[tokio::test]
+async fn a_code_made_with_a_role_gives_it_at_sign_up_and_a_role_the_site_lacks_is_refused() {
+    let s = launch("code-role", SignUp::Closed).await;
+    let site_roles = vec!["editor".to_owned()];
+    // A role the site doesn't declare is refused when the code is made, and no code is kept.
+    let (data, roles) = (s.data.clone(), site_roles.clone());
+    let bad = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), &roles, &["admin".to_owned()], CodeFor::Name("wren")))
+        .await
+        .expect("joins");
+    assert!(bad.is_err_and(|e| e.to_string().contains("the site's roles are editor")));
+    // Roles go with a code for one name.
+    let (data, roles) = (s.data.clone(), site_roles.clone());
+    let anyone = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Invite), &roles, &["editor".to_owned()], CodeFor::Anyone))
+        .await
+        .expect("joins");
+    assert!(anyone.is_err());
+    // A code with a role: the account has it from sign-up, and the next account made with a plain code has none.
+    let (data, roles) = (s.data.clone(), site_roles.clone());
+    let with = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), &roles, &["editor".to_owned()], CodeFor::Name("wren")))
+        .await
+        .expect("joins")
+        .expect("a code");
+    let (data, roles) = (s.data.clone(), site_roles);
+    let plain = tokio::task::spawn_blocking(move || admin::code(&data, Some(SignUp::Closed), &roles, &[], CodeFor::Name("ada")))
+        .await
+        .expect("joins")
+        .expect("a code");
+    assert_eq!(sign_up(&s, &mut Browser::default(), "wren", Some(&with)).await.status, 200);
+    assert_eq!(sign_up(&s, &mut Browser::default(), "ada", Some(&plain)).await.status, 200);
+    assert_eq!(roles_of(&s, "wren").await, vec!["editor".to_owned()]);
+    assert!(roles_of(&s, "ada").await.is_empty());
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_invites_table_from_before_roles_gets_its_column() {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("local-old-invites-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(&data).expect("a folder");
+    let url = format!("sqlite://{}?mode=rwc", data.join("site.db").display());
+    let pool = sqlx::SqlitePool::connect(&url).await.expect("opens");
+    sqlx::query("CREATE TABLE _webcraft_invites (hash TEXT PRIMARY KEY NOT NULL, name TEXT, expires INTEGER NOT NULL)")
+        .execute(&pool)
+        .await
+        .expect("old table");
+    sqlx::query("INSERT INTO _webcraft_invites (hash, name, expires) VALUES ('old', NULL, 9999999999)").execute(&pool).await.expect("old row");
+    pool.close().await;
+    let d = data.clone();
+    tokio::task::spawn_blocking(move || admin::code(&d, Some(SignUp::Closed), &["editor".to_owned()], &["editor".to_owned()], CodeFor::Name("wren")))
+        .await
+        .expect("joins")
+        .expect("a code");
+    let pool = sqlx::SqlitePool::connect(&url).await.expect("opens");
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _webcraft_invites").fetch_one(&pool).await.expect("counts");
+    let with: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _webcraft_invites WHERE roles IS NOT NULL").fetch_one(&pool).await.expect("counts");
+    assert_eq!((rows, with), (2, 1), "the old row stays, with no roles");
+    pool.close().await;
 }

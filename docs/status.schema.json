@@ -41,7 +41,7 @@
     },
     "storage": {
       "type": "object",
-      "required": ["db_bytes", "rows", "outbox"],
+      "required": ["db_bytes", "rows", "mail"],
       "additionalProperties": false,
       "properties": {
         "db_bytes": { "type": "integer", "minimum": 0, "description": "The size of the SQLite file and its write-ahead log; with services (WC-26b), of every service's file and log together." },
@@ -50,13 +50,14 @@
           "description": "The number of rows in each collection, by the collection's name (a collection of any service). Counts only.",
           "additionalProperties": { "type": "integer", "minimum": 0 }
         },
-        "outbox": {
+        "mail": {
           "type": "object",
           "required": ["waiting", "limit"],
           "additionalProperties": false,
+          "description": "The files Notify writes for the operator's mail program. Not the messages between services: those are each service's `outbox`.",
           "properties": {
-            "waiting": { "type": "integer", "minimum": 0, "description": "Files in the outbox." },
-            "limit": { "type": "integer", "minimum": 1, "description": "The most the outbox holds; past it a message isn't written." }
+            "waiting": { "type": "integer", "minimum": 0, "description": "Files waiting in the mail folder." },
+            "limit": { "type": "integer", "minimum": 1, "description": "The most the mail folder holds; past it a notification isn't written." }
           }
         }
       }

@@ -1,0 +1,42 @@
+# Changes
+
+Each release says what changed for people who use WebCraft, in plain words. Versions follow [SemVer](https://semver.org). Until 1.0,
+a minor version can change the site file or the command line, and when it does, the entry says how.
+
+## Unreleased: 0.1.0-alpha.1
+
+The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:
+
+- **The editor:**
+  - pages on a canvas, with text you edit in place, elements you move, and size and spacing handles;
+  - breakpoints, a light and dark theme, and fonts;
+  - a Problems panel and an accessibility rating;
+  - Files, Pages and Layers areas;
+  - simple mode;
+  - everything works by keyboard and is published to screen readers in the desktop app.
+- **Export:**
+  - plain HTML and CSS;
+  - projects for Eleventy, Hugo, Jekyll, Astro, askama, React, Solid, Vue, Svelte and Web Components, written into a new folder or
+    into a project you already have, optionally with Tailwind;
+  - opening sites and projects back in, keeping what WebCraft can't read as islands.
+- **The backend:** collections and flows, built as blocks or as nodes, and run by `webcraft-cli serve` with SQLite, with OpenAPI, JSON
+  Schema and SQL migrations written beside the site.
+- **Sign-in:**
+  - n3xu5, Google or any OpenID Connect provider, or accounts kept by the site itself (a name and a password, no email, with a
+    recovery code);
+  - roles, and pages and flows for signed-in people or a role;
+  - `webcraft-cli people` to manage them.
+- **The onion profile:**
+  - sites with no script and nothing from other origins;
+  - `serve --onion` behind Tor, with limits per circuit and no address kept;
+  - a signed canary and mirrors list.
+- **Services:**
+  - one site as several services that talk by signed CloudEvents and never lose a message, described in AsyncAPI;
+  - run in one process or apart;
+  - exported with a `Containerfile` and `compose.yaml`.
+- **Status:** a status listener for operators, and a Status tab and a client's page for designers.
+- **Publishing:** to a folder, SFTP, WebDAV, S3 or git, with drafts, review notes and handing a site over.
+- **Agents:** with your permission, an AI agent can edit the site you have open, and every change shows and can be undone.
+
+Known gaps are in `docs/alpha.md`. The biggest: pages can't yet show data from a collection, scheduled flows don't run, there are no
+payments, and the browser version isn't yet usable with a screen reader.

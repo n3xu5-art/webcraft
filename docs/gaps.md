@@ -5392,7 +5392,7 @@ other seams are.
   `retry <id>` sets attempts to 0 and `created` and `next_try` to now (a fresh 7 days); `drop <id>` deletes. Both take a whole id or 8 or more
   characters that start exactly one dead row, and refuse a row that isn't dead. They never select `data`.
 - **Status:** `services` is a required property of the version-1 shape (no version bump: it only adds). `oldest_age_s` is 0 when nothing
-  waits. `db_bytes` is the sum of every service's file. The `Notify` outbox in `storage.outbox` is unchanged.
+  waits. `db_bytes` is the sum of every service's file. The `Notify` outbox in `storage.outbox` (now `storage.mail`) is unchanged.
 - **WC-26a's refusal test** in `tests/services.rs` (the shop is refused) is replaced by one saying the shop now starts, since the refusal is
   what this slice removes. Every other serve test is unchanged.
 
