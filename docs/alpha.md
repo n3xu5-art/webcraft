@@ -48,7 +48,7 @@ These are small, and a first-time user meets them in the first ten minutes:
   - Links to the guide.
 
   The command-line and agent reference moves to `docs/guide/command-line.md` and `docs/guide/agents.md`.
-- [ ] **A user guide** in `docs/guide/`, in plain words, one page per thing a person does:
+- [x] **A user guide** in `docs/guide/`, in plain words, one page per thing a person does:
   1. getting started;
   2. pages and the canvas;
   3. styles, type and colour;
