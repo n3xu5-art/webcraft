@@ -14,6 +14,7 @@ use webcraft_model::{Collection, Field, FieldKind, Flow, Method, Node, NodeKind,
 
 use crate::App;
 use crate::listbox::{Event as ListEvent, ListBox};
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::{Event, Glyph, GlyphShape, Row, Tree};
 
@@ -545,10 +546,14 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if ui.selectable_label(mode == Mode::Blocks, tr("Blocks")).clicked() {
+            if ui
+                .selectable_label(mode == Mode::Blocks, tr("Blocks"))
+                .tip(tr("Shows the flows as blocks that you stack, like a list of steps."))
+                .clicked()
+            {
                 chosen = Some(Mode::Blocks);
             }
-            if ui.selectable_label(mode == Mode::Nodes, tr("Nodes")).clicked() {
+            if ui.selectable_label(mode == Mode::Nodes, tr("Nodes")).tip(tr("Shows the flows as nodes joined by wires.")).clicked() {
                 chosen = Some(Mode::Nodes);
             }
         });
@@ -895,7 +900,10 @@ impl App {
                         }
                     }
                     let prompt = ui.label(tr("Name"));
-                    let field = ui.add(TextEdit::singleline(&mut add.name).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut add.name).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("The name of the new item. It starts with a letter."));
                     if !several && std::mem::take(&mut add.fresh) {
                         field.request_focus();
                     }
@@ -911,7 +919,10 @@ impl App {
                 }
                 Dialog::Rename(rename) => {
                     let prompt = ui.label(tr("New name"));
-                    let field = ui.add(TextEdit::singleline(&mut rename.name).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut rename.name).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("The new name. It starts with a letter."));
                     if std::mem::take(&mut rename.fresh) {
                         field.request_focus();
                     }
@@ -925,7 +936,10 @@ impl App {
                 }
                 Dialog::Message(message) => {
                     let prompt = ui.label(tr("Name of the new message"));
-                    let field = ui.add(TextEdit::singleline(&mut message.name).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut message.name).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("The name of the new message. It starts with a letter."));
                     if std::mem::take(&mut message.fresh) {
                         field.request_focus();
                     }
@@ -935,7 +949,8 @@ impl App {
                     if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         enter = true;
                     }
-                    ui.checkbox(&mut message.make_flow, tr("Also make the flow that takes it"));
+                    ui.checkbox(&mut message.make_flow, tr("Also make the flow that takes it"))
+                        .tip(tr("Adds a flow that starts when this message arrives."));
                     message.error.clone()
                 }
             };
@@ -949,10 +964,10 @@ impl App {
                     Dialog::Add(_) | Dialog::Message(_) => tr("Add"),
                     Dialog::Rename(_) => tr("Rename"),
                 };
-                if ui.button(button).clicked() {
+                if ui.button(button).tip(tr("Makes the change and closes this window.")).clicked() {
                     enter = true;
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

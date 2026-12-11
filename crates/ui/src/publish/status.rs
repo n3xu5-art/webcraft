@@ -12,6 +12,7 @@ use webcraft_publish::{CertificateState, PageReport, Reply, Report, Request, Rob
 
 use super::Job;
 use crate::listbox::{Event, ListBox};
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// Which view of the Publish area is showing.
@@ -213,7 +214,10 @@ impl App {
                 let mut focused = None;
                 for (i, (tab, label)) in tabs.into_iter().enumerate() {
                     let selected = self.publish.tab == tab;
-                    let response = ui.selectable_label(selected, label);
+                    let response = ui.selectable_label(selected, label).tip(match tab {
+                        Tab::Publish => tr("Shows the controls for putting the site on a host."),
+                        Tab::Status => tr("Shows whether the live site is up and which version it is."),
+                    });
                     ctx.accesskit_node_builder(response.id, |node| {
                         node.set_role(Role::Tab);
                         node.set_selected(selected);
@@ -271,7 +275,7 @@ impl App {
                     return;
                 };
                 ui.add(egui::Label::new(format!("{} {address}", tr("Live address:"))).wrap_mode(egui::TextWrapMode::Wrap));
-                let button = ui.add_enabled(!busy, Button::new(tr("Check now")));
+                let button = ui.add_enabled(!busy, Button::new(tr("Check now"))).tip(tr("Checks the live site now."));
                 if std::mem::take(&mut self.publish.status.focus_check) && !busy {
                     button.request_focus();
                 }

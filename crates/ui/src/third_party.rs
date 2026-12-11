@@ -17,6 +17,7 @@ use webcraft_edit::{Command, ElementPath};
 use webcraft_model::{Element, Tag, VideoHost, VideoLoad, video_error, video_id_in};
 
 use crate::fits::Trial;
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// What the confirmation is for.
@@ -165,10 +166,10 @@ impl App {
                     Purpose::Change(_) => tr("Change"),
                     _ => tr("Add"),
                 };
-                if ui.add_enabled(problem.is_none(), Button::new(label)).clicked() {
+                if ui.add_enabled(problem.is_none(), Button::new(label)).tip(tr("Makes the change to the video.")).clicked() {
                     answer = Some(Answer::Confirm);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(Answer::Cancel);
                 }
             });
@@ -279,7 +280,7 @@ fn what_it_does(ui: &mut egui::Ui, item: &Item, today: NaiveDate) {
     }
     if let Some(terms) = &entry.terms {
         ui.add_space(4.0);
-        ui.hyperlink_to(format!("{} ({terms})", tr("The provider's terms")), terms);
+        ui.hyperlink_to(format!("{} ({terms})", tr("The provider's terms")), terms).tip(tr("Opens the provider's terms in your browser."));
     }
 }
 
@@ -288,20 +289,30 @@ fn fields(ui: &mut egui::Ui, dialog: &mut ThirdPartyDialog, answer: &mut Option<
     ui.strong(tr("The video"));
     let before = (dialog.address.clone(), dialog.title.clone(), dialog.poster.clone(), dialog.load);
     let prompt = ui.label(tr("Video address or id"));
-    let address = ui.add(TextEdit::singleline(&mut dialog.address).desired_width(360.0)).labelled_by(prompt.id);
+    let address = ui
+        .add(TextEdit::singleline(&mut dialog.address).desired_width(360.0))
+        .labelled_by(prompt.id)
+        .tip(tr("The web address or the id of the video."));
     if std::mem::take(&mut dialog.fresh) {
         address.request_focus();
     }
     let prompt = ui.label(tr("Title"));
-    let title = ui.add(TextEdit::singleline(&mut dialog.title).desired_width(360.0)).labelled_by(prompt.id);
+    let title = ui
+        .add(TextEdit::singleline(&mut dialog.title).desired_width(360.0))
+        .labelled_by(prompt.id)
+        .tip(tr("A short name for the video, which readers and screen readers see."));
     ui.label(tr("How it loads"));
     ui.horizontal(|ui| {
-        ui.radio_value(&mut dialog.load, VideoLoad::PosterFirst, tr("Poster first: loads the player when the reader asks"));
-        ui.radio_value(&mut dialog.load, VideoLoad::Player, tr("Plain player: loads as the page loads"));
+        ui.radio_value(&mut dialog.load, VideoLoad::PosterFirst, tr("Poster first: loads the player when the reader asks"))
+            .tip(tr("Shows a picture first, so the page loads fast and nothing is fetched until the reader plays."));
+        ui.radio_value(&mut dialog.load, VideoLoad::Player, tr("Plain player: loads as the page loads"))
+            .tip(tr("Loads the player with the page, which tells the provider that someone visited."));
     });
     if dialog.load == VideoLoad::PosterFirst {
         let prompt = ui.label(tr("Poster: a picture in your site's folder, like images/poster.jpg (optional)"));
-        ui.add(TextEdit::singleline(&mut dialog.poster).desired_width(360.0)).labelled_by(prompt.id);
+        ui.add(TextEdit::singleline(&mut dialog.poster).desired_width(360.0))
+            .labelled_by(prompt.id)
+            .tip(tr("The path of the picture shown before the video plays."));
     }
     if before != (dialog.address.clone(), dialog.title.clone(), dialog.poster.clone(), dialog.load) {
         dialog.refusal = None;

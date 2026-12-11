@@ -1038,7 +1038,9 @@ impl App {
     fn begin_frame(&mut self, ctx: &Context) {
         let platform = craft_keymap::egui::platform(ctx);
         if self.keymap.as_ref().is_none_or(|k| k.platform() != platform) {
-            self.keymap = Some(commands::keymap(platform));
+            let keymap = commands::keymap(platform);
+            crate::tips::publish_shortcuts(ctx, &keymap);
+            self.keymap = Some(keymap);
         }
         for (ask, answer) in self.files.answers() {
             if let Some(at) = self.pending.iter().position(|(a, _)| *a == ask) {

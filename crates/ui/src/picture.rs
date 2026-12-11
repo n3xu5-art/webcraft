@@ -11,6 +11,7 @@ use webcraft_model::{Alt, Tag};
 use crate::files::{Answer, Ask};
 use crate::layers::element_at;
 use crate::regions::Region;
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// A picture the person chose, read and waiting for Replace picture.
@@ -133,7 +134,7 @@ impl App {
             } else {
                 ui.label(format!("{} {}", tr("Choose a new picture for"), crate::i18n::stop(&dialog.label)));
             }
-            let choose = ui.add_enabled(!waiting, Button::new(tr("Choose a picture…")));
+            let choose = ui.add_enabled(!waiting, Button::new(tr("Choose a picture…"))).tip(tr("Opens a window to pick a picture file."));
             if std::mem::take(&mut dialog.fresh) {
                 choose.request_focus();
             }
@@ -145,8 +146,11 @@ impl App {
                 None => ui.label(tr("No picture chosen yet.")),
             };
             let prompt = ui.label(tr("Alt text: what the picture shows"));
-            ui.add(TextEdit::singleline(&mut dialog.alt).desired_width(360.0)).labelled_by(prompt.id);
-            ui.checkbox(&mut dialog.decorative, tr("Decorative"));
+            ui.add(TextEdit::singleline(&mut dialog.alt).desired_width(360.0))
+                .labelled_by(prompt.id)
+                .tip(tr("Words that say what the picture shows, for people who cannot see it."));
+            ui.checkbox(&mut dialog.decorative, tr("Decorative"))
+                .tip(tr("Marks the picture as only decoration, so screen readers skip it and it needs no alt text."));
             ui.label(tr("The description stays as it was unless you change it here."));
             if let Some(why) = &dialog.error {
                 ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
@@ -154,10 +158,14 @@ impl App {
             let ready = dialog.chosen.is_some() && (dialog.decorative || !dialog.alt.trim().is_empty());
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(ready && !waiting, Button::new(tr("Replace picture"))).clicked() {
+                if ui
+                    .add_enabled(ready && !waiting, Button::new(tr("Replace picture")))
+                    .tip(tr("Puts the chosen picture in place of the old one."))
+                    .clicked()
+                {
                     mv = Move::Replace;
                 }
-                if ui.add_enabled(!waiting, Button::new(tr("Cancel"))).clicked() {
+                if ui.add_enabled(!waiting, Button::new(tr("Cancel"))).tip(tr("Closes this window and changes nothing.")).clicked() {
                     mv = Move::Cancel;
                 }
             });

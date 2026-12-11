@@ -18,6 +18,7 @@ use webcraft_edit::notes::{self, FileKind, Item, Kind, Proposal, State, read_sna
 
 use crate::layers::{element_at, excerpt};
 use crate::listbox::{Event, ListBox};
+use crate::tips::Tip;
 use crate::{App, tags, tr};
 
 /// The most notes `review_notes` lists in one answer.
@@ -273,11 +274,13 @@ impl App {
         let mut asked = None;
         if let Some(item) = items.get(active) {
             ui.horizontal(|ui| {
-                let accept = ui.add_enabled(item.proposal.is_some() && matches!(item.state, State::Open), Button::new(tr("Accept")));
+                let accept = ui
+                    .add_enabled(item.proposal.is_some() && matches!(item.state, State::Open), Button::new(tr("Accept")))
+                    .tip(tr("Makes the change this note proposes."));
                 if accept.clicked() {
                     asked = Some(true);
                 }
-                if ui.add(Button::new(tr("Dismiss"))).clicked() {
+                if ui.add(Button::new(tr("Dismiss"))).tip(tr("Closes this note and changes nothing.")).clicked() {
                     asked = Some(false);
                 }
             });

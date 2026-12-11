@@ -14,6 +14,7 @@ use webcraft_model::{MAX_DESIGNER_CHARS, MAX_HANDOVER_NOTE_CHARS, Role as Who};
 
 use crate::layers::element_at;
 use crate::regions::Region;
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// The most lines of what stays changeable or locked that the dialog lists; the rest are counted.
@@ -174,12 +175,17 @@ impl App {
             });
             ui.add_space(4.0);
             let label = ui.label(tr("Who to ask"));
-            let field = ui.add(TextEdit::singleline(&mut dialog.designer).char_limit(MAX_DESIGNER_CHARS).desired_width(420.0)).labelled_by(label.id);
+            let field = ui
+                .add(TextEdit::singleline(&mut dialog.designer).char_limit(MAX_DESIGNER_CHARS).desired_width(420.0))
+                .labelled_by(label.id)
+                .tip(tr("The name or address of the person to ask before changing what is locked."));
             if std::mem::take(&mut dialog.fresh) {
                 field.request_focus();
             }
             let label = ui.label(tr("A note to the person who keeps the site"));
-            ui.add(TextEdit::multiline(&mut dialog.note).char_limit(MAX_HANDOVER_NOTE_CHARS).desired_rows(4).desired_width(420.0)).labelled_by(label.id);
+            ui.add(TextEdit::multiline(&mut dialog.note).char_limit(MAX_HANDOVER_NOTE_CHARS).desired_rows(4).desired_width(420.0))
+                .labelled_by(label.id)
+                .tip(tr("A message that is written into the guide for the person who keeps the site."));
             if !saved {
                 ui.label(RichText::new(tr("Save the site first, so the guide can be written beside it.")).color(ui.visuals().error_fg_color));
             }
@@ -188,10 +194,10 @@ impl App {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(saved, Button::new(tr("Hand over"))).clicked() {
+                if ui.add_enabled(saved, Button::new(tr("Hand over"))).tip(tr("Hands the site over and writes the guide beside it.")).clicked() {
                     mv = Move::Go;
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     mv = Move::Cancel;
                 }
             });
@@ -271,14 +277,14 @@ impl App {
             ));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let cancel = ui.add(Button::new(tr("Cancel")));
+                let cancel = ui.add(Button::new(tr("Cancel"))).tip(tr("Closes this window and keeps the design handed over."));
                 if std::mem::take(&mut fresh) {
                     cancel.request_focus();
                 }
                 if cancel.clicked() {
                     mv = Move::Cancel;
                 }
-                if ui.add(Button::new(tr("Take back"))).clicked() {
+                if ui.add(Button::new(tr("Take back"))).tip(tr("Takes the design back, so you can change everything again.")).clicked() {
                     mv = Move::Yes;
                 }
             });

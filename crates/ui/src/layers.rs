@@ -16,6 +16,7 @@ use crate::App;
 use crate::commands;
 use crate::fits::{Trial, Where};
 use crate::tags;
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::{Event, Row, Shift, Tree};
 
@@ -582,11 +583,15 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             let prompt = ui.label(tr("Alt text: what the image shows"));
-            let field = ui.add(TextEdit::singleline(&mut dialog.alt).desired_width(320.0)).labelled_by(prompt.id);
+            let field = ui
+                .add(TextEdit::singleline(&mut dialog.alt).desired_width(320.0))
+                .labelled_by(prompt.id)
+                .tip(tr("Words that say what the image shows, for people who cannot see it."));
             if std::mem::take(&mut dialog.fresh) {
                 field.request_focus();
             }
-            ui.checkbox(&mut dialog.decorative, tr("Decorative"));
+            ui.checkbox(&mut dialog.decorative, tr("Decorative"))
+                .tip(tr("Marks the image as only decoration, so screen readers skip it and it needs no alt text."));
             let ready = dialog.decorative || !dialog.alt.trim().is_empty();
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if enter {
@@ -598,10 +603,14 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(ready, egui::Button::new(if changing { tr("Change") } else { tr("Insert") })).clicked() {
+                if ui
+                    .add_enabled(ready, egui::Button::new(if changing { tr("Change") } else { tr("Insert") }))
+                    .tip(tr("Puts the image on the page."))
+                    .clicked()
+                {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

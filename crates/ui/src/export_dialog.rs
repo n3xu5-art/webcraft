@@ -15,6 +15,7 @@ use webcraft_export::{ReviewOptions, Styles};
 use webcraft_model::{Element, Site};
 
 use crate::layers::element_at;
+use crate::tips::Tip;
 use crate::{App, tags, tr};
 
 /// The Export dialog, while it is open.
@@ -255,13 +256,13 @@ impl ExportDialog {
     fn draft_fields(&mut self, ui: &mut Ui) {
         ui.indent("webcraft-review-draft", |ui| {
             let label = ui.label(tr("Where notes are sent (optional)"));
-            ui.add(TextEdit::singleline(&mut self.fields.notes).desired_width(360.0)).labelled_by(label.id);
+            ui.add(TextEdit::singleline(&mut self.fields.notes).desired_width(360.0)).labelled_by(label.id).tip(tr("Where the draft sends the notes people write."));
             ui.label(tr("An https address, an address on this machine (localhost or 127.0.0.1), or a path on this site starting with /. Left empty, the draft saves the notes as a file to email."));
             let label = ui.label(tr("Where files are put (optional)"));
-            ui.add(TextEdit::singleline(&mut self.fields.uploads).desired_width(360.0)).labelled_by(label.id);
+            ui.add(TextEdit::singleline(&mut self.fields.uploads).desired_width(360.0)).labelled_by(label.id).tip(tr("Where the draft sends files people attach."));
             ui.label(tr("The same kinds of address. It needs a place for notes. Left empty, a file goes inside the notes."));
             let label = ui.label(tr("Shared word (optional)"));
-            ui.add(TextEdit::singleline(&mut self.fields.gate).desired_width(200.0)).labelled_by(label.id);
+            ui.add(TextEdit::singleline(&mut self.fields.gate).desired_width(200.0)).labelled_by(label.id).tip(tr("A word people must type before the draft shows."));
             ui.label(tr("The draft asks for this word before it shows. It is a door, not a lock: the word is written in the page, so it keeps a draft out of the way and does not keep it private."));
             if let Some(why) = &self.error {
                 ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
@@ -282,7 +283,9 @@ impl ExportDialog {
                 node.set_label(group);
             });
             for target in Target::ALL {
-                let radio = ui.radio(self.target == target && !self.draft, name_of(target));
+                let radio = ui
+                    .radio(self.target == target && !self.draft, name_of(target))
+                    .tip(tr("Chooses how the site is written out. The sentence under it says more."));
                 if radio.clicked() {
                     self.target = target;
                     self.draft = false;
@@ -294,7 +297,7 @@ impl ExportDialog {
                 ui.add_space(2.0);
             }
             // The review draft is a choice among the formats; its fields are on the next step.
-            let radio = ui.radio(self.draft, draft_name());
+            let radio = ui.radio(self.draft, draft_name()).tip(tr("Writes a copy for people to review, with a way for them to send notes back."));
             if radio.clicked() {
                 self.draft = true;
             }
@@ -315,7 +318,11 @@ impl ExportDialog {
                         node.set_label(styles_group);
                     });
                     for styles in Styles::ALL {
-                        if ui.radio(self.styles == styles, styles_name(styles)).clicked() {
+                        if ui
+                            .radio(self.styles == styles, styles_name(styles))
+                            .tip(tr("Chooses how the style rules are named. The sentence under it says more."))
+                            .clicked()
+                        {
                             self.styles = styles;
                         }
                     }
@@ -325,10 +332,10 @@ impl ExportDialog {
             ui.add_space(6.0);
         }
         ui.horizontal(|ui| {
-            if ui.button(tr("Next")).clicked() {
+            if ui.button(tr("Next")).tip(tr("Goes to the next step.")).clicked() {
                 mv = Move::Next;
             }
-            if ui.button(tr("Cancel")).clicked() {
+            if ui.button(tr("Cancel")).tip(tr("Closes this window and writes nothing.")).clicked() {
                 mv = Move::Close;
             }
         });
@@ -354,7 +361,8 @@ impl ExportDialog {
                     node.set_label(group);
                 });
                 for place in [Place::NewFolder, Place::Project] {
-                    let radio = ui.radio(self.place == place, place_name(place));
+                    let radio =
+                        ui.radio(self.place == place, place_name(place)).tip(tr("Chooses where the files go. The sentence under it says more."));
                     if radio.clicked() {
                         self.place = place;
                     }
@@ -368,17 +376,17 @@ impl ExportDialog {
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            let choose = ui.button(tr("Choose folder…"));
+            let choose = ui.button(tr("Choose folder…")).tip(tr("Opens a window to pick the folder to write into."));
             if self.draft && std::mem::take(&mut self.fresh) {
                 choose.request_focus();
             }
             if choose.clicked() {
                 mv = Move::Choose;
             }
-            if ui.button(tr("Back")).clicked() {
+            if ui.button(tr("Back")).tip(tr("Goes back to the step before.")).clicked() {
                 mv = Move::Back;
             }
-            if ui.button(tr("Cancel")).clicked() {
+            if ui.button(tr("Cancel")).tip(tr("Closes this window and writes nothing.")).clicked() {
                 mv = Move::Close;
             }
         });
@@ -466,14 +474,14 @@ fn review_step(fresh: &mut bool, plan: &Plan, stays: &[String], ui: &mut Ui) -> 
     });
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        let write = ui.button(tr("Write the files"));
+        let write = ui.button(tr("Write the files")).tip(tr("Writes the site into the folder you chose."));
         if std::mem::take(fresh) {
             write.request_focus();
         }
         if write.clicked() {
             mv = Move::Write;
         }
-        if ui.button(tr("Cancel")).clicked() {
+        if ui.button(tr("Cancel")).tip(tr("Closes this window and writes nothing.")).clicked() {
             mv = Move::Close;
         }
     });

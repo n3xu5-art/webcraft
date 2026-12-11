@@ -9,6 +9,7 @@ use crate::App;
 use crate::commands;
 use crate::listbox::{Event, ListBox};
 use crate::tags;
+use crate::tips::Tip;
 use crate::tr;
 
 /// What choosing a row does.
@@ -84,7 +85,10 @@ impl App {
             }
             ui.label(tr("Type to search. Arrow keys choose, Enter adds it, Escape closes."));
             let prompt = ui.label(tr("Search"));
-            let field = ui.add(TextEdit::singleline(&mut dialog.text).desired_width(320.0)).labelled_by(prompt.id);
+            let field = ui
+                .add(TextEdit::singleline(&mut dialog.text).desired_width(320.0))
+                .labelled_by(prompt.id)
+                .tip(tr("Type a word to find what you can add here."));
             if std::mem::take(&mut dialog.fresh) {
                 field.request_focus();
             }
@@ -118,10 +122,10 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("Insert")).clicked() {
+                if ui.button(tr("Insert")).tip(tr("Adds the chosen item to the page.")).clicked() {
                     answer = Some(shown.get(dialog.active).map(|(_, _, pick)| *pick));
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(None);
                 }
             });

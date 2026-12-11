@@ -6,6 +6,7 @@ use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers};
 
 use crate::files::{Ask, Choice};
+use crate::tips::Tip;
 use crate::{App, Region, tr};
 
 /// The question while it is open.
@@ -47,17 +48,17 @@ impl App {
             ui.label(format!("{} {} {}", tr("Save the changes to"), dialog.name, tr("before going on?")));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let save = ui.button(tr("Save"));
+                let save = ui.button(tr("Save")).tip(tr("Saves the site, then goes on."));
                 if std::mem::take(&mut dialog.fresh) {
                     save.request_focus();
                 }
                 if save.clicked() {
                     choice = Some(Choice::Save);
                 }
-                if ui.button(tr("Don't save")).clicked() {
+                if ui.button(tr("Don't save")).tip(tr("Goes on and throws away the changes.")).clicked() {
                     choice = Some(Choice::DontSave);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Stops, and keeps the site open as it is.")).clicked() {
                     choice = Some(Choice::Cancel);
                 }
             });

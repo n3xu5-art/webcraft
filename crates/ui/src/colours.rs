@@ -13,6 +13,7 @@ use egui::{Id, Key, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use webcraft_model::{Colour, Mode, Paint, Site, Token};
 
 use crate::canvas::colour32;
+use crate::tips::Tip;
 use crate::tr;
 
 /// The side of a swatch, in points.
@@ -115,19 +116,23 @@ pub(crate) fn paint_picker(ui: &mut Ui, state: &mut PickerState, picker: &Picker
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
         swatch(ui, current.and_then(|p| site.paint(p, mode)));
-        craft_ui::ComboBox::new(("webcraft-paint", key), label).selected_text(value).show_ui(ui, |ui| {
-            if none && ui.selectable_label(selected == 0, tr("None")).clicked() {
-                picked = Some(0);
-            }
-            for (at, token) in site.tokens.iter().enumerate() {
-                if ui.selectable_label(selected == at + offset, token_text(token)).clicked() {
-                    picked = Some(at + offset);
+        craft_ui::ComboBox::new(("webcraft-paint", key), label)
+            .selected_text(value)
+            .show_ui(ui, |ui| {
+                if none && ui.selectable_label(selected == 0, tr("None")).clicked() {
+                    picked = Some(0);
                 }
-            }
-            if ui.selectable_label(selected == custom_at, tr("Custom colour")).clicked() {
-                picked = Some(custom_at);
-            }
-        });
+                for (at, token) in site.tokens.iter().enumerate() {
+                    if ui.selectable_label(selected == at + offset, token_text(token)).clicked() {
+                        picked = Some(at + offset);
+                    }
+                }
+                if ui.selectable_label(selected == custom_at, tr("Custom colour")).clicked() {
+                    picked = Some(custom_at);
+                }
+            })
+            .response
+            .tip(tr("Chooses one of the site\'s colours, or a custom colour."));
         let mut focus_hex = false;
         if let Some(at) = picked {
             if at == custom_at {
@@ -155,7 +160,10 @@ pub(crate) fn paint_picker(ui: &mut Ui, state: &mut PickerState, picker: &Picker
             let had_focus = ui.memory(|m| m.has_focus(hex_id));
             let mut text = if had_focus { state.texts.get(&hex_id).cloned().unwrap_or_else(|| was.clone()) } else { was.clone() };
             let name = ui.label(format!("{label} {}", tr("hex")));
-            let field = ui.add(TextEdit::singleline(&mut text).id(hex_id).desired_width(90.0)).labelled_by(name.id);
+            let field = ui
+                .add(TextEdit::singleline(&mut text).id(hex_id).desired_width(90.0))
+                .labelled_by(name.id)
+                .tip(tr("The colour written in hex, like #1a2b3c."));
             if focus_hex {
                 field.request_focus();
             }
