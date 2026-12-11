@@ -88,6 +88,15 @@ These need **guided setup**: a step-by-step assistant, in the editor and in `web
   machine, a live USB or an offline laptop. It moves only public material to the server: a watch-only wallet, a public key, a signed
   statement. It checks each step before going on, and says in plain words what each piece is and what losing it means.
 
+**Fiat money is never handled by the site itself** (Nova, 2026-12-10). Card payments, bank transfers and other regulated money go
+through a provider that carries the regulation:
+- a **hosted checkout redirect**: the buyer goes to the provider's page and comes back, and the site checks the result with the
+  provider before trusting it;
+- or the **provider's own embedded widget**.
+
+No card number or bank detail ever reaches a WebCraft site or `serve`. Crypto, handled well first, is where WebCraft learns to do
+payments; fiat stays a hand-off.
+
 These are designed first. They'll be shaped by the payments gap and by §23's grants, since a wallet RPC on the same machine needs a
 narrow local grant, and they'll be built once data pages (§24) and schedules land.
 
