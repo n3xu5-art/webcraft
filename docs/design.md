@@ -1993,3 +1993,60 @@ anything" (§17) true without the node library growing without end, or a site fi
   with the designer-only command, and the rating's `X` with the grants listed.
 - **WC-27e, for authors:** `docs/components.md` (build one in Rust, JavaScript and Python against the WIT, with the limits) and two
   example components (a slug maker, and a price formatter with no grants).
+
+## 24. Pages that show data (WC-28, designed 2026-12-10 by C)
+
+The Quiet Ledger dogfood run (`docs/dogfood/quiet-ledger.md`, gaps 19 and 20) showed the biggest thing a working site lacks. A page
+can't show what's in a collection: a blog's posts, an editor's inbox, a shop's products and reviews. A flow can't answer with a page
+that carries values: an order's code, or where to pay. Both are one idea, **a page with holes, filled by `serve`**.
+
+### 24.1 Decided
+
+- **Rendered by `serve`, on the server, as plain HTML.** No script runs, so it works under the onion profile, without JavaScript, and
+  for every reader. The static and framework exports can't fill these pages: they keep the static parts, report a Problem per data
+  page ("only `webcraft-cli serve` fills this page"), and are refused under no profile. The container export (§22) carries them, since
+  it runs `serve`.
+- **Three new things in the model:**
+  - **`Hole { name }`**, an inline element that `serve` replaces with a value as text. It is always escaped with craft-html. A hole
+    is never HTML. Holes also go in a link's address and an image's source, as `Href::Hole` and `src` holes, escaped for the attribute,
+    and only paths on the site or `https://` addresses pass.
+  - **`Repeat { collection, filter, order, limit }`**, a container whose children are drawn once for each row, newest first by
+    default. Inside a repeat, a hole names a field of the row (`title`, `stars`), or `id`. `filter` is one field equal to a page
+    value, as `List` does. `limit` is 1 to 100, and a page asks for the next rows with `?after=<id>`, a link the repeat draws itself.
+  - **Page inputs.** A page may declare `inputs: Vec<Field>`. Two things fill them:
+    - **an item page:** a page with `item: { collection }` is reached at `/<slug>/<id>`, and its holes read that row's fields. A
+      missing id gets the site's not-found answer;
+    - **a flow's answer:** `Respond { page }` gains `values`, its wired inputs, one per page input. The thanks page can show the order
+      code and the payment address.
+- **Who may see the data.** Each collection gains `shown_to: Option<Access>`.
+  - `None`, the default and every collection today, means **no page may show it**.
+  - A page that shows a collection (through a repeat or as an item page) must have an `access` at least as strict as the
+    collection's `shown_to`. `anyone` is less strict than `signedIn`, which is less strict than a role. The model refuses anything
+    else, naming both.
+
+  The tips can be shown on the editors' workspace and never on a public page by mistake. Rows are never filtered per person in this
+  slice; "show each person their own orders" comes later, as a filter on `person.id`.
+- **Escaping and limits.**
+  - Every value is text-escaped, or attribute-escaped for an address, after the address rule.
+  - A long text keeps its line breaks as `<br>`, and nothing else is ever interpreted.
+  - At most 100 rows a page, and 1 MiB of rendered output (past that, the page ends with a sentence saying so).
+  - Rendering reads on the read-only connection.
+- **Services (§22).** A page that shows a collection is rendered by the service that owns it. In one process that is free. With
+  services apart (`serve --service`), the front service forwards the page request to the owning service over the signed peer channel
+  of WC-26c. That is a later slice, and until it lands such a site is refused with `--service`.
+- **The editor** draws a repeat with three sample rows made from the fields' kinds ("Title", "A few lines of text", "12 May"), marked
+  "sample" in words. A hole shows its name in a chip. In Properties, "Show rows of" picks the collection and "Fill with" picks a field,
+  so holes come from choices, never typed.
+
+### 24.2 Slices, in order
+
+- **WC-28a, the model:**
+  - `Hole`, `Repeat`, `Href::Hole`, page `inputs` and `item`, `Respond { page, values }`, and `Collection.shown_to`;
+  - every check above, including access strictness and holes naming real fields;
+  - the commands as data, with `SetShownTo` designer-only, like grants;
+  - the static exports' Problems and refusal;
+  - `serve` refuses a site with data pages until WC-28b.
+- **WC-28b, `serve` renders:** repeats, item pages and filled answers, with the escaping and the limits. The strongest model reviews
+  the renderer.
+- **WC-28c, in the editor:** the sample rows, the hole chips, and the Properties choices.
+- **WC-28d, across services:** forwarding a page to the service that owns its data.
