@@ -201,7 +201,7 @@ fn a_send_is_added_wired_and_judged() {
             input: "email".into(),
             from: Some(webcraft_model::Input::wire("trigger", "item")),
         },
-        "takes an email, and trigger.item is a text",
+        "takes an email, and trigger.item is text of up to",
     );
     refused(
         &mut doc,

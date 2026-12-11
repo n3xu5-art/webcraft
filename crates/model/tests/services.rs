@@ -272,7 +272,7 @@ fn a_send_names_a_message_and_wires_what_the_taker_wants() {
     // A wire whose kind doesn't fit the field.
     let mut s = shop();
     s.backend.flows[0].nodes[0].inputs.insert("email".into(), Input::wire("trigger", "item"));
-    assert!(refused(&s).contains("the input \"email\" takes an email, and trigger.item is a text"), "{}", refused(&s));
+    assert!(refused(&s).contains("the input \"email\" takes an email, and trigger.item is text of up to"), "{}", refused(&s));
     // A literal of the wrong kind.
     let mut s = shop();
     s.backend.flows[0].nodes[0].inputs.insert("email".into(), Input::Literal(webcraft_model::Literal::Text("nope".into())));

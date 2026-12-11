@@ -718,6 +718,32 @@ pub fn kind_word(kind: &FieldKind) -> &'static str {
     }
 }
 
+/// A kind in full, limits included, for a sentence that says why two kinds don't fit: "text of up to 200 characters", "a number
+/// from 1 to 5, whole numbers only", "a list of a reference to notes". [`kind_word`] is the same without the limits.
+pub fn kind_phrase(kind: &FieldKind) -> String {
+    match kind {
+        FieldKind::Text { max } => format!("text of up to {max} characters"),
+        FieldKind::LongText { max } => format!("long text of up to {max} characters"),
+        FieldKind::Number { min, max, whole } => {
+            let mut s = String::from("a number");
+            match (min, max) {
+                (Some(a), Some(b)) => s.push_str(&format!(" from {a} to {b}")),
+                (Some(a), None) => s.push_str(&format!(" of at least {a}")),
+                (None, Some(b)) => s.push_str(&format!(" of at most {b}")),
+                (None, None) => {}
+            }
+            if *whole {
+                s.push_str(if min.is_some() || max.is_some() { ", whole numbers only" } else { " (whole numbers only)" });
+            }
+            s
+        }
+        FieldKind::Choice { options } => format!("a choice of {}", options.iter().map(|o| format!("{o:?}")).collect::<Vec<_>>().join(", ")),
+        FieldKind::Ref { collection } => format!("a reference to {collection}"),
+        FieldKind::List { of } => format!("a list of {}", kind_phrase(of)),
+        other => kind_word(other).to_owned(),
+    }
+}
+
 /// What an `If` can compare: values of one class.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Class {
@@ -1509,12 +1535,12 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
         match (&socket.want, input, kind) {
             (Want::Kind(want), Input::Wire { node: from, output }, Some(got)) => {
                 if !assignable(&got, want) {
-                    return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_word(want), kind_word(&got)));
+                    return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));
                 }
             }
             (Want::Check(want), Input::Wire { node: from, output }, Some(got)) => {
                 if !checkable(&got, want) {
-                    return Err(format!("the input {name:?} checks {}, and {from}.{output} is {}", kind_word(want), kind_word(&got)));
+                    return Err(format!("the input {name:?} checks {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));
                 }
             }
             (Want::Kind(want) | Want::Check(want), Input::Literal(value), _) => {
@@ -1522,7 +1548,7 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
             }
             (Want::AnyList, Input::Wire { node: from, output }, Some(got)) => {
                 if !matches!(got, FieldKind::List { .. }) {
-                    return Err(format!("the input {name:?} takes a list, and {from}.{output} is {}", kind_word(&got)));
+                    return Err(format!("the input {name:?} takes a list, and {from}.{output} is {}", kind_phrase(&got)));
                 }
             }
             (Want::AnyList, Input::Literal(_), _) => return Err(format!("the input {name:?} takes a list, which can't be written as a literal")),

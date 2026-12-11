@@ -258,13 +258,13 @@ async fn the_answer_matches_its_schema_and_carries_the_right_headers() {
     assert_eq!(body["site"]["pages"], contact().pages.len());
     assert_eq!(body["flows"]["contact"], json!({"runs": 0, "failures": 0, "refused": 0, "last_failure": null}));
     assert_eq!(body["storage"]["rows"]["messages"], 0);
-    assert_eq!(body["storage"]["outbox"], json!({"waiting": 0, "limit": 10000}));
+    assert_eq!(body["storage"]["mail"], json!({"waiting": 0, "limit": 10000}));
     // No canary files: nothing is present, and there is no key (WC-25c).
     let nothing = json!({"present": false, "verified": false, "signed": null, "age_days": null, "stale": false, "reason": null});
     assert_eq!(body["canary"], json!({"operator_key": null, "canary": nothing, "mirrors": nothing}));
     // The checker itself can fail: a body that breaks the schema is found.
     let mut broken = body.clone();
-    broken["storage"]["outbox"]["waiting"] = json!("many");
+    broken["storage"]["mail"]["waiting"] = json!("many");
     broken["extra"] = json!(1);
     assert!(matches_schema(&broken).len() >= 2);
     s.running.stop().await;
@@ -281,7 +281,7 @@ async fn counts_move_after_a_good_post_a_refused_post_a_failure_and_a_flood() {
     assert_eq!(body["flows"]["contact"]["failures"], 0);
     assert_eq!(body["flows"]["contact"]["last_failure"], Value::Null);
     assert_eq!(body["storage"]["rows"]["messages"], 1);
-    assert_eq!(body["storage"]["outbox"]["waiting"], 1);
+    assert_eq!(body["storage"]["mail"]["waiting"], 1);
     assert!(body["storage"]["db_bytes"].as_u64().unwrap_or(0) > 0);
     assert_eq!(body["rate"]["limited"], 0);
     assert!(matches_schema(&body).is_empty());

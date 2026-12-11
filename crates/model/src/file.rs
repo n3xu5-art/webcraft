@@ -115,6 +115,22 @@ fn json_error(e: serde_json::Error) -> FileError {
     FileError::Json(e.to_string())
 }
 
+/// An error with the path to the part of the file it is in ("site.pages[2].body[0].children[1]"), and serde's own words, which
+/// carry the line and column. A missing field is named in the part that lacks it.
+fn path_error(e: serde_path_to_error::Error<serde_json::Error>) -> FileError {
+    let path = e.path().to_string();
+    let inner = e.into_inner();
+    let (line, column) = (inner.line(), inner.column());
+    // serde_json ends its sentence with " at line N column M"; the position is said once, after the path.
+    let text = inner.to_string();
+    let words = text.rsplit_once(" at line ").map_or(text.as_str(), |(head, _)| head);
+    if path == "." || path.is_empty() {
+        FileError::Json(format!("{words} (line {line}, column {column})"))
+    } else {
+        FileError::Json(format!("{words}, in {path} (line {line}, column {column})"))
+    }
+}
+
 /// Writes a site as pretty-printed `.webcraft` JSON.
 pub fn to_json(site: &Site) -> Result<String, FileError> {
     let file = SiteFile { format: FORMAT.to_owned(), version: file_version(site), site: site.clone() };
@@ -156,7 +172,8 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     if let Some(why) = value.get("site").and_then(|site| crate::unknown_syntax(site, version)) {
         return Err(FileError::BadCode(why));
     }
-    let file: SiteFile = serde_json::from_value(value).map_err(json_error)?;
+    // Read again from the text, not the parsed value, so the error has a line and column as well as the path to the part.
+    let file: SiteFile = serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(text)).map_err(path_error)?;
     drawing_ok(&file.site).map_err(|e| FileError::BadDrawing(e.to_string()))?;
     tokens_ok(&file.site).map_err(|e| FileError::BadColours(e.to_string()))?;
     content_ok(&file.site).map_err(|e| FileError::BadContent(e.to_string()))?;

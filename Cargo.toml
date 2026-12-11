@@ -31,6 +31,7 @@ webcraft-serve = { path = "crates/serve" }
 taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_path_to_error = "0.1"
 clap = { version = "4", features = ["derive"] }
 proptest = "1"
 

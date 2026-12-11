@@ -514,3 +514,20 @@ async fn the_people_of_a_site_with_services_are_in_the_front_services_folder() {
     plain.backend.front = None;
     assert_eq!(webcraft_serve::admin::people_dir(&plain, Path::new("/data")), PathBuf::from("/data"));
 }
+
+#[tokio::test]
+async fn a_flow_run_from_a_message_counts_in_the_status() {
+    let s = launch(shop(), "counted").await;
+    assert_eq!(s.order(ORDER).await.status, 200);
+    let orders = s.pool("orders").await;
+    until("the order is stored", || async { count(&orders, "SELECT COUNT(*) FROM orders").await == 1 }).await;
+    until("mail has told someone", || async { notified(&s.data).len() == 1 }).await;
+    let status = s.status().await;
+    let flows = status["flows"].as_object().expect("flows");
+    // The flow that takes a message ran once, with no failure; the Notify files are `storage.mail`, the messages `services.<id>.outbox`.
+    let ran: Vec<(&String, u64)> = flows.iter().map(|(id, f)| (id, f["runs"].as_u64().unwrap_or(0))).collect();
+    assert!(ran.iter().all(|(_, runs)| *runs == 1), "each flow of the chain ran once: {ran:?}");
+    assert!(flows.values().all(|f| f["failures"] == 0), "{flows:?}");
+    assert!(status["storage"].get("outbox").is_none() && status["storage"]["mail"]["limit"].is_u64(), "{}", status["storage"]);
+    s.running.stop().await;
+}

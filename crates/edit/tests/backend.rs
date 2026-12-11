@@ -196,10 +196,14 @@ fn an_input_is_wired_and_cleared() {
     done(&mut doc, wire("notify", "message", Some(Input::wire("trigger", "message"))));
     done(&mut doc, wire("store", "name", Some(Input::Literal(Literal::Text("Anonymous".into())))));
     refused(&mut doc, wire("store", "name", Some(Input::Literal(Literal::Number(3.0)))), "isn't the kind of value");
-    refused(&mut doc, wire("store", "email", Some(Input::wire("trigger", "name"))), "takes an email, and trigger.name is a text");
+    refused(&mut doc, wire("store", "email", Some(Input::wire("trigger", "name"))), "takes an email, and trigger.name is text of up to");
     refused(&mut doc, wire("store", "nope", Some(Input::wire("trigger", "name"))), "has no input \"nope\"");
     refused(&mut doc, wire("store", "name", Some(Input::wire("ghost", "name"))), "isn't one of the flow's nodes");
-    refused(&mut doc, wire("validate", "name", Some(Input::wire("store", "id"))), "checks a text");
+    refused(
+        &mut doc,
+        wire("validate", "name", Some(Input::wire("store", "id"))),
+        "checks text of up to 100 characters, and store.id is a reference to messages",
+    );
     refused(&mut doc, wire("ghost", "name", None), "has no node");
     // A node can't read what comes from itself.
     refused(&mut doc, wire("validate", "name", Some(Input::wire("validate", "name"))), "depends on itself");
