@@ -18,8 +18,15 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
         let head = page_head(ir, page);
-        let mut out =
-            Writer { html: String::new(), lines: head.matches('\n').count(), map: PageMap::default(), syntax: Syntax::Html, extra: 0, pre: false, fill: None };
+        let mut out = Writer {
+            html: String::new(),
+            lines: head.matches('\n').count(),
+            map: PageMap::default(),
+            syntax: Syntax::Html,
+            extra: 0,
+            pre: false,
+            fill: None,
+        };
         for node in &page.body {
             out.node(node, 1, &page.slug)?;
         }

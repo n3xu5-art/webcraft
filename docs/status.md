@@ -27,6 +27,9 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `flows`: for each flow id, `runs` (requests, and messages from other flows, whose first node began), `failures` (a node fault, a busy database or the time limit),
   `refused` (requests refused before any node ran: too big, the wrong kind, or failing the trigger's fields) and `last_failure` (or
   null). A visitor's request judged wrong by a `Validate` node, or a `Get` for a row that isn't there, is a run but not a failure.
+- `pages` (WC-28b): for each page that shows data (a hole, a repeat or an item page), by its slug, `renders` (times it was drawn and sent) and
+  `refused` (requests turned away at the gate, or by the run-time check of what the page shows). Empty for a site with none. Slugs and
+  counts only: never an id, a row or a path asked for.
 - `storage`: `db_bytes` (the SQLite file and its log; with services, every service's together), `rows` (a count for each collection) and
   `mail` (`waiting` files and the `limit`: the files `Notify` writes for the operator's mail program; a service's `outbox` below is its
   messages, a different thing). Before this name was `storage.outbox`; there is no alias.

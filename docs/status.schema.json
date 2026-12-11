@@ -4,7 +4,7 @@
   "title": "The operator's status from webcraft-cli serve",
   "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
   "type": "object",
-  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "storage", "services", "rate", "canary"],
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "services", "rate", "canary"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1, "description": "The version of this shape." },
@@ -36,6 +36,19 @@
           "failures": { "type": "integer", "minimum": 0, "description": "Runs that ended in a fault, a busy database or the time limit." },
           "refused": { "type": "integer", "minimum": 0, "description": "Requests refused before any node ran." },
           "last_failure": { "type": ["string", "null"], "format": "date-time", "description": "When the last failure was, or null when there has been none." }
+        }
+      }
+    },
+    "pages": {
+      "type": "object",
+      "description": "One entry for each page that shows data (WC-28b), by the page's slug.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["renders", "refused"],
+        "additionalProperties": false,
+        "properties": {
+          "renders": { "type": "integer", "minimum": 0, "description": "Times the page was drawn and sent, since the start." },
+          "refused": { "type": "integer", "minimum": 0, "description": "Requests turned away: not allowed in, or stopped by the run-time check of what the page shows." }
         }
       }
     },

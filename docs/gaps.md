@@ -5760,7 +5760,7 @@ can't see (X), and the problem text lists the grants in words.
 
 **Done when:** `just check` passes.
 
-### WC-28b: `serve` fills pages that show data · Sonnet (the renderer reviewed line by line by the strongest model) · brief (C, 2026-12-11)
+### WC-28b: `serve` fills pages that show data · Sonnet (the renderer reviewed line by line by the strongest model) · done (2026-12-11)
 
 `docs/design.md` §24.1, and WC-28a's model (`crates/model/src/data.rs`, `Tag::Repeat`, `Tag::Hole`, `Href::Hole`, `hole:` sources,
 `Page.inputs` and `item`, `Response::Page.values`, `Collection.shown_to`). Removes WC-28a's refusal to start.
@@ -5825,6 +5825,22 @@ shows data from service Y; run them together until WC-28d"). In one process, eve
   - a long text with `<b>` and line breaks.
 
 **Done when:** `just check` passes.
+
+**Done (2026-12-11).** Approach: the export builds the page's tree with `webcraft_export::site_ir_fill`, where a hole, a repeat and a hole in an
+address or source are typed `ir::Data` on their elements (no markup text, no placeholders, nothing parsed); `export::fill` is the export's own HTML
+writer with hooks for those three, and the only place a value becomes markup (`craft_html::escape` for text and attributes). `serve::render` decides
+which values: it reads rows on the read-only connection (`Db::read_rows`, `read_row`, statements built from the model's checked names, every value
+a bind) and gives the writer a `PageFill`. Choices the brief left open:
+- **Cursor:** `?after=<id>` for the first repeat of a page, `?after2=…` for the second; newest first is `rowid DESC`, an `order` is by field then id
+  the same way, with a NULL before every value. A malformed cursor is ignored, a well-formed one that names no row gives no rows.
+- **Filter with no value:** a page with no value for the filter's input (asked for directly, not as a flow's answer) shows no rows.
+- **Data pages are never in the table of files:** `/` and `/<slug>.html` render, `/<slug>/<id>` for an item page, and an item page has no
+  `/<slug>.html`. Signed-out requests to a gated data page get the usual sign-in redirect (303), the wrong role 403.
+- **Numbers and yes-no:** numbers as the export writes numbers (`12`, `1.5`), a yes-no as `yes` or `no`, a list as its items joined by `, `.
+- **Image sources** may name only files the site already serves (a file some page names): the folder isn't loaded whole.
+- **Cut short:** checked before each row, so the page may pass 1 MiB by at most one row; the sentence ends the body, and the More link follows the
+  last row drawn. **Status:** `pages: { slug: { renders, refused } }`; `refused` is the gate and the run-time check.
+- Not done: the strongest model's line-by-line review; `serve --service` with data in the front service only (data elsewhere is refused at start).
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

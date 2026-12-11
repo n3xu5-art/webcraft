@@ -229,7 +229,11 @@ fn show_row(site: &Site, collection: &str, row: &BTreeMap<String, Value>) -> Row
 
 /// The cursor a request carries for the repeat that reads `param`: the first such pair of the query, if it is shaped like an id.
 fn cursor(query: Option<&str>, param: &str) -> Option<String> {
-    form_urlencoded::parse(query?.as_bytes()).take(crate::value::MAX_PAIRS).find(|(k, _)| k == param).map(|(_, v)| v.into_owned()).filter(|v| id_ok(v))
+    form_urlencoded::parse(query?.as_bytes())
+        .take(crate::value::MAX_PAIRS)
+        .find(|(k, _)| k == param)
+        .map(|(_, v)| v.into_owned())
+        .filter(|v| id_ok(v))
 }
 
 /// Everything a page reads, or why it can't: the item's row, and the rows of each repeat.

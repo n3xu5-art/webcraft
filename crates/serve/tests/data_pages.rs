@@ -1,18 +1,650 @@
-//! WC-28a: `serve` refuses to start a site with a page that shows data, until WC-28b draws it; a site whose collections are hidden
-//! or whose pages show nothing starts as before.
+//! WC-28b: `serve` fills pages that show data (`docs/design.md` §24.1), against a real server on a free port and the
+//! `docs/examples/wc28a/blog.webcraft` example. Each test is a browser speaking raw HTTP; rows are put in the database the way a flow
+//! would leave them (32 hex digits for an id), so a test can say exactly what is stored.
 
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 use webcraft_model::file::from_json;
-use webcraft_serve::{Options, start};
+use webcraft_model::{Access, Element, FieldKind, Href, Input, NodeKind, Provider, ProviderKind, RepeatFilter, Response, SignUp, Site, Tag};
+use webcraft_serve::{Options, RateLimit, Running, start};
 
 const BLOG: &str = include_str!("../../../docs/examples/wc28a/blog.webcraft");
+const SHOP: &str = include_str!("../../../docs/examples/wc26a/shop.webcraft");
+const PASSWORD: &str = "correct horse battery staple";
+
+struct Reply {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+    fn sets(&self, name: &str) -> Option<String> {
+        self.headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
+            .filter(|(_, c)| !c.contains("Max-Age=0"))
+            .filter_map(|(_, c)| c.split(';').next())
+            .find_map(|pair| pair.strip_prefix(&format!("{name}=")).map(str::to_owned))
+    }
+    /// The `href` of every link (`a`) in the body, `None` for an `a` with none.
+    fn links(&self) -> Vec<Option<String>> {
+        let text = self.text();
+        let mut out = Vec::new();
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("<a") {
+            rest = &rest[at + 2..];
+            let Some(end) = rest.find('>') else { break };
+            let tag = &rest[..end];
+            if !(tag.is_empty() || tag.starts_with(' ')) {
+                continue;
+            }
+            out.push(tag.split_once("href=\"").and_then(|(_, v)| v.split('"').next()).map(str::to_owned));
+        }
+        out
+    }
+}
+
+async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
+    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+    for (k, v) in headers {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+    let mut raw = head.into_bytes();
+    raw.extend_from_slice(body);
+    let mut stream = TcpStream::connect(addr).await.expect("connects");
+    stream.write_all(&raw).await.expect("writes");
+    let mut got = Vec::new();
+    tokio::time::timeout(Duration::from_secs(30), stream.read_to_end(&mut got)).await.expect("answers in time").expect("reads");
+    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
+    let head = String::from_utf8_lossy(&got[..split]).into_owned();
+    let mut lines = head.lines();
+    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
+    let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
+    let mut body = got[split + 4..].to_vec();
+    if method != "HEAD"
+        && let Some(n) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse::<usize>().ok())
+    {
+        body.truncate(n);
+    }
+    Reply { status, headers, body }
+}
+
+async fn get(s: &Server, path: &str) -> Reply {
+    request(s.addr, "GET", path, &[], b"").await
+}
+
+fn form(pairs: &[(&str, &str)]) -> Vec<u8> {
+    let mut s = form_urlencoded::Serializer::new(String::new());
+    for (k, v) in pairs {
+        s.append_pair(k, v);
+    }
+    s.finish().into_bytes()
+}
+
+/// The blog with local accounts in place of its n3xu5 sign-in, so a test can sign in with no provider.
+fn blog() -> Site {
+    let mut site = from_json(BLOG).expect("the example opens");
+    site.backend.auth = vec![Provider { id: "here".into(), kind: ProviderKind::Local { sign_up: SignUp::Open }, label: "Sign in here".into() }];
+    site
+}
+
+struct Server {
+    running: Running,
+    addr: SocketAddr,
+    data: PathBuf,
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl Server {
+    fn log(&self) -> String {
+        self.log.lock().map(|l| l.join("\n")).unwrap_or_default()
+    }
+
+    async fn db(&self, service: Option<&str>) -> sqlx::SqlitePool {
+        let file = match service {
+            Some(s) => self.data.join("services").join(s).join("site.db"),
+            None => self.data.join("site.db"),
+        };
+        sqlx::SqlitePool::connect(&format!("sqlite://{}", file.display())).await.expect("opens")
+    }
+}
+
+fn data_dir(name: &str) -> PathBuf {
+    let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("data-pages-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    data
+}
+
+async fn launch(name: &str, site: Site) -> Server {
+    let data = data_dir(name);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sink = log.clone();
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.rate = RateLimit { burst: 100_000, per_second: 100_000.0 };
+    options.log = Arc::new(move |line: &str| {
+        if let Ok(mut l) = sink.lock() {
+            l.push(line.to_owned());
+        }
+    });
+    let running = start(site, options).await.expect("starts");
+    let addr = running.addr();
+    Server { running, addr, data, log }
+}
+
+/// The id of the `n`th row a test makes: 32 lower-case hex digits, so a later row has a larger one.
+fn id(n: u32) -> String {
+    format!("{n:032x}")
+}
+
+async fn add_post(pool: &sqlx::SqlitePool, n: u32, title: &str, body: &str, path: &str) {
+    sqlx::query("INSERT INTO \"posts\" (\"id\", \"title\", \"body\", \"path\") VALUES (?1, ?2, ?3, ?4)")
+        .bind(id(n))
+        .bind(title)
+        .bind(body)
+        .bind(path)
+        .execute(pool)
+        .await
+        .expect("a row");
+}
+
+fn order(text: &str, titles: &[&str]) -> Vec<Option<usize>> {
+    titles.iter().map(|t| text.find(&format!(">{t}<"))).collect()
+}
+
+fn in_order(positions: &[Option<usize>]) -> bool {
+    positions.iter().all(Option::is_some) && positions.windows(2).all(|w| w[0] < w[1])
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Rendering.
 
 #[tokio::test]
-async fn a_site_with_a_data_page_is_refused_at_start_naming_the_page() {
-    let site = from_json(BLOG).expect("opens");
-    let data = std::env::temp_dir().join("webcraft-serve-data-pages-never-made");
-    let options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
-    let err = start(site, options).await.err().expect("refused");
-    let why = err.to_string();
-    assert!(why.contains("pages that show data") && why.contains("\"index\"") && why.contains("WC-28b"), "{why}");
-    assert!(!data.exists(), "nothing was made before the refusal");
+async fn the_index_lists_the_posts_newest_first_and_an_item_page_shows_one() {
+    let s = launch("list", blog()).await;
+    let pool = s.db(None).await;
+    for (n, title) in [(1, "First"), (2, "Second"), (3, "Third")] {
+        add_post(&pool, n, title, &format!("Body of {title}"), &format!("/post/{}", id(n))).await;
+    }
+    let r = get(&s, "/").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(r.header("content-type"), Some("text/html; charset=utf-8"));
+    assert_eq!(r.header("cache-control"), Some("no-store"));
+    assert!(r.header("content-security-policy").is_some_and(|c| c.contains("script-src 'self'")));
+    assert!(in_order(&order(&r.text(), &["Third", "Second", "First"])), "newest first: {}", r.text());
+    assert_eq!(r.links(), [Some(format!("/post/{}", id(3))), Some(format!("/post/{}", id(2))), Some(format!("/post/{}", id(1)))]);
+    assert_eq!(get(&s, "/index.html").await.body, r.body);
+    let item = get(&s, &format!("/post/{}", id(2))).await;
+    assert_eq!(item.status, 200, "{}", item.text());
+    assert!(item.text().contains(">Second<") && item.text().contains("Body of Second") && !item.text().contains("Third"), "{}", item.text());
+    let head = request(s.addr, "HEAD", "/", &[], b"").await;
+    assert_eq!(head.status, 200);
+    assert_eq!(head.header("content-length").and_then(|n| n.parse::<usize>().ok()), Some(r.body.len()));
+    assert!(head.body.is_empty());
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_unknown_or_malformed_id_gets_the_not_found_every_unknown_path_gets() {
+    let s = launch("ids", blog()).await;
+    let pool = s.db(None).await;
+    add_post(&pool, 1, "Only", "Body", "/").await;
+    let nothing = get(&s, "/nothing-here").await;
+    assert_eq!(nothing.status, 404);
+    for path in [
+        format!("/post/{}", id(99)),
+        "/post/".to_owned(),
+        "/post".to_owned(),
+        "/post.html".to_owned(),
+        "/post/1".to_owned(),
+        format!("/post/{}", "A".repeat(32)),
+        format!("/post/{}/more", id(1)),
+        "/post/%27%20OR%201%3D1".to_owned(),
+        format!("/post/{}%00", id(1)),
+        "/post/..%2f..%2fsite.db".to_owned(),
+    ] {
+        let r = get(&s, &path).await;
+        assert_eq!(r.status, 404, "{path}");
+        assert_eq!(r.body, nothing.body, "{path}: the same answer as a path the site doesn't have");
+    }
+    assert_eq!(get(&s, &format!("/post/{}", id(1))).await.status, 200);
+    assert_eq!(request(s.addr, "POST", "/index.html", &[], b"").await.status, 405);
+    pool.close().await;
+    s.running.stop().await;
+}
+
+fn paged(limit: u32) -> Site {
+    let mut site = blog();
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    for el in &mut index.body[0].children {
+        if let Tag::Repeat { limit: l, .. } = &mut el.tag {
+            *l = limit;
+        }
+    }
+    site
+}
+
+#[tokio::test]
+async fn paging_with_more_is_stable_when_new_rows_arrive_between_requests() {
+    let s = launch("paging", paged(2)).await;
+    let pool = s.db(None).await;
+    for n in 1..=5 {
+        add_post(&pool, n, &format!("Post {n}"), "", "/").await;
+    }
+    let first = get(&s, "/").await;
+    assert!(in_order(&order(&first.text(), &["Post 5", "Post 4"])) && !first.text().contains("Post 3"), "{}", first.text());
+    let more = first.links().into_iter().flatten().find(|l| l.starts_with('?')).expect("a More link");
+    assert_eq!(more, format!("?after={}", id(4)));
+    add_post(&pool, 6, "Post 6", "", "/").await;
+    add_post(&pool, 7, "Post 7", "", "/").await;
+    let second = get(&s, &format!("/{more}")).await;
+    assert!(in_order(&order(&second.text(), &["Post 3", "Post 2"])), "{}", second.text());
+    assert!(!second.text().contains("Post 6") && !second.text().contains("Post 4"));
+    let more = second.links().into_iter().flatten().find(|l| l.starts_with('?')).expect("a More link");
+    assert_eq!(more, format!("?after={}", id(2)));
+    let third = get(&s, &format!("/{more}")).await;
+    assert!(third.text().contains(">Post 1<") && !third.text().contains("More"), "{}", third.text());
+    let top = get(&s, "/").await;
+    assert!(in_order(&order(&top.text(), &["Post 7", "Post 6"])), "{}", top.text());
+    for bad in ["?after=junk", "?after=", "?after=%27%3B%20DROP%20TABLE%20posts"] {
+        let r = get(&s, &format!("/{bad}")).await;
+        assert!(r.status == 200 && r.text().contains("Post 7"), "{bad}");
+    }
+    let none = get(&s, &format!("/?after={}", id(500))).await;
+    assert!(none.status == 200 && !none.text().contains("Post "), "{}", none.text());
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM posts").fetch_one(&pool).await.expect("counts");
+    assert_eq!(n, 7);
+    pool.close().await;
+    s.running.stop().await;
+}
+
+/// The blog whose thanks page also lists the orders for the item ordered: a repeat of `orders` filtered by the page input `wanted`.
+fn filtered() -> Site {
+    let mut site = blog();
+    let thanks = site.pages.iter_mut().find(|p| p.slug == "thanks").expect("a page");
+    thanks.inputs.push(webcraft_model::Field { name: "wanted".into(), kind: FieldKind::Text { max: 100 }, required: false });
+    let template = thanks.body[0].children[0].clone();
+    let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
+    let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
+    let repeat = Element {
+        tag: Tag::Repeat {
+            collection: "orders".into(),
+            filter: Some(RepeatFilter { field: "item".into(), value: "wanted".into() }),
+            order: None,
+            limit: 10,
+        },
+        text: None,
+        children: vec![line],
+        ..template
+    };
+    thanks.body[0].children.push(repeat);
+    site.backend.collections.iter_mut().find(|c| c.name == "orders").expect("a collection").shown_to = Some(Access::Anyone);
+    let flow = site.backend.flows.iter_mut().find(|f| f.id == "order").expect("a flow");
+    for node in &mut flow.nodes {
+        if let NodeKind::Respond { response: Response::Page { values, .. } } = &mut node.kind {
+            values.insert("wanted".into(), Input::Wire { node: "trigger".into(), output: "item".into() });
+        }
+    }
+    site
+}
+
+#[tokio::test]
+async fn a_flows_answer_page_shows_its_values_and_a_filter_keeps_the_rows_that_match() {
+    let s = launch("answer", filtered()).await;
+    let order = |item: &'static str| {
+        let addr = s.addr;
+        async move { request(addr, "POST", "/order", &[("Content-Type", "application/x-www-form-urlencoded")], &form(&[("item", item)])).await }
+    };
+    let apple = order("apple").await;
+    assert_eq!(apple.status, 200, "{}", apple.text());
+    assert_eq!(apple.header("cache-control"), Some("no-store"));
+    order("banana").await;
+    let last = order("apple").await;
+    let pool = s.db(None).await;
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM orders ORDER BY rowid").fetch_all(&pool).await.expect("rows");
+    assert_eq!(ids.len(), 3);
+    assert!(last.text().contains(&ids[2]) && !last.text().contains(&ids[0]), "{}", last.text());
+    assert_eq!(last.text().matches("apple").count(), 2, "{}", last.text());
+    assert!(!last.text().contains("banana"));
+    // Asked for with no answer behind it, the page has no values, so a filter matches nothing.
+    let bare = get(&s, "/thanks.html").await;
+    assert_eq!(bare.status, 200);
+    assert!(!bare.text().contains("apple") && !bare.text().contains(&ids[0]), "{}", bare.text());
+    pool.close().await;
+    s.running.stop().await;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Access.
+
+async fn sign_up(s: &Server, name: &str) -> String {
+    let page = request(s.addr, "GET", "/_webcraft/auth/local/sign-up", &[], b"").await;
+    assert_eq!(page.status, 200, "{}", page.text());
+    let signin = page.sets("webcraft-signin").expect("a sign-in cookie");
+    let text = page.text();
+    let at = text.find("name=\"t\" value=\"").expect("a token") + "name=\"t\" value=\"".len();
+    let token = text[at..].split('"').next().expect("a token").to_owned();
+    let body = form(&[("t", &token), ("name", name), ("password", PASSWORD), ("again", PASSWORD)]);
+    let made = request(
+        s.addr,
+        "POST",
+        "/_webcraft/auth/local/sign-up",
+        &[("Cookie", &format!("webcraft-signin={signin}")), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", "application/x-www-form-urlencoded")],
+        &body,
+    )
+    .await;
+    assert_eq!(made.status, 200, "{}", made.text());
+    format!("webcraft-session={}", made.sets("webcraft-session").expect("a session"))
+}
+
+#[tokio::test]
+async fn the_tips_inbox_is_for_editors_and_for_nobody_else() {
+    let s = launch("inbox", blog()).await;
+    let pool = s.db(None).await;
+    sqlx::query("INSERT INTO \"tips\" (\"id\", \"message\", \"contact\") VALUES (?1, ?2, ?3)")
+        .bind(id(1))
+        .bind("A secret tip about the mayor")
+        .bind("x")
+        .execute(&pool)
+        .await
+        .expect("a row");
+    let out = get(&s, "/inbox.html").await;
+    assert_eq!(out.status, 303);
+    assert!(out.header("location").is_some_and(|l| l.starts_with("/_webcraft/auth/sign-in?next=")));
+    assert!(!out.text().contains("secret"));
+    let ada = sign_up(&s, "ada").await;
+    let wrong = request(s.addr, "GET", "/inbox.html", &[("Cookie", &ada)], b"").await;
+    assert_eq!(wrong.status, 403);
+    assert!(!wrong.text().contains("secret"));
+    let data = s.data.clone();
+    let who = tokio::task::spawn_blocking(move || webcraft_serve::admin::list(&data)).await.expect("joins").expect("lists");
+    let person = who.iter().find(|e| e.name.as_deref() == Some("ada")).expect("ada").id.clone();
+    let data = s.data.clone();
+    tokio::task::spawn_blocking(move || webcraft_serve::admin::grant(&data, &["editor".to_owned()], &person, "editor"))
+        .await
+        .expect("joins")
+        .expect("granted");
+    let editor = request(s.addr, "GET", "/inbox.html", &[("Cookie", &ada)], b"").await;
+    assert_eq!(editor.status, 200, "{}", editor.text());
+    assert!(editor.text().contains("A secret tip about the mayor"));
+    assert_eq!(editor.header("cache-control"), Some("no-store"));
+    assert!(!get(&s, "/").await.text().contains("secret"));
+    pool.close().await;
+    s.running.stop().await;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Escaping: no stored value is ever interpreted.
+
+#[tokio::test]
+async fn a_stored_value_is_text_and_never_markup() {
+    let s = launch("escape", blog()).await;
+    let pool = s.db(None).await;
+    let titles = ["<script>alert(1)</script>", "\"><img src=x onerror=1>", "</p><p>", "Tom & 'Jerry' <b>"];
+    for (n, t) in titles.iter().enumerate() {
+        add_post(&pool, n as u32 + 1, t, "", "/").await;
+    }
+    let text = get(&s, "/").await.text();
+    assert!(!text.contains("<script>alert") && !text.contains("<img src=x") && !text.contains("</p><p>") && !text.contains("<b>"), "{text}");
+    for escaped in [
+        "&lt;script&gt;alert(1)&lt;/script&gt;",
+        "&quot;&gt;&lt;img src=x onerror=1&gt;",
+        "&lt;/p&gt;&lt;p&gt;",
+        "Tom &amp; &#39;Jerry&#39; &lt;b&gt;",
+    ] {
+        assert!(text.contains(escaped), "{escaped} in {text}");
+    }
+    let drawn = [
+        "!doctype", "html", "/html", "head", "/head", "meta", "title", "/title", "link", "body", "/body", "main", "/main", "div", "/div", "h1",
+        "/h1", "h2", "/h2", "article", "/article", "a", "/a",
+    ];
+    for tag in text.split('<').skip(1) {
+        let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '/' || *c == '!').collect();
+        assert!(drawn.contains(&name.as_str()), "a tag the designer didn't draw: <{name} in {text}");
+    }
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_link_is_drawn_with_an_address_only_if_it_passes_the_rule() {
+    let s = launch("addresses", blog()).await;
+    let pool = s.db(None).await;
+    let paths = [
+        ("good path", "/post/abc?x=1&y=\"2\""),
+        ("good https", "https://example.org/a?b=1&c=2"),
+        ("javascript", "javascript:alert(1)"),
+        ("protocol relative", "//evil.test"),
+        ("backslash", "/\\evil"),
+        ("leading space", " https://x"),
+        ("data", "data:text/html,<script>alert(1)</script>"),
+        ("plain http", "http://insecure.test/"),
+        ("newline", "/ok\n//evil.test"),
+        ("tab", "/\t/evil.test"),
+        ("not a url", "https://"),
+        ("uppercase scheme", "JAVASCRIPT:alert(1)"),
+        ("empty", ""),
+    ];
+    for (n, (title, path)) in paths.iter().enumerate() {
+        add_post(&pool, n as u32 + 1, title, "", path).await;
+    }
+    let r = get(&s, "/").await;
+    let links: Vec<Option<String>> = r.links().into_iter().rev().collect();
+    assert_eq!(links.len(), paths.len());
+    let shown: Vec<(&str, Option<&str>)> = paths.iter().map(|(t, _)| *t).zip(links.iter().map(Option::as_deref)).collect();
+    let allowed = |name: &str| shown.iter().find(|(t, _)| *t == name).and_then(|(_, l)| *l);
+    assert_eq!(allowed("good path"), Some("/post/abc?x=1&amp;y=&quot;2&quot;"));
+    assert_eq!(allowed("good https"), Some("https://example.org/a?b=1&amp;c=2"));
+    for refused in [
+        "javascript",
+        "protocol relative",
+        "backslash",
+        "leading space",
+        "data",
+        "plain http",
+        "newline",
+        "tab",
+        "not a url",
+        "uppercase scheme",
+        "empty",
+    ] {
+        assert_eq!(allowed(refused), None, "{refused}");
+    }
+    let text = r.text().to_lowercase();
+    for never in ["javascript:", "//evil", "\\evil", "data:text", "http://insecure"] {
+        assert!(!text.contains(never), "{never} is in the page: {text}");
+    }
+    let log = s.log();
+    assert!(log.contains("page index:") && log.contains("left out"), "{log}");
+    assert!(!log.contains("evil") && !log.contains("javascript"), "{log}");
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_long_text_keeps_its_line_breaks_and_nothing_else() {
+    let s = launch("long", blog()).await;
+    let pool = s.db(None).await;
+    add_post(&pool, 1, "T", "one <b>bold</b>\ntwo\r\nthree\rfour <i onclick=x>&amp;</i>\n\nsix", "/").await;
+    let text = get(&s, &format!("/post/{}", id(1))).await.text();
+    assert!(text.contains("one &lt;b&gt;bold&lt;/b&gt;<br>two<br>three<br>four &lt;i onclick=x&gt;&amp;amp;&lt;/i&gt;<br><br>six"), "{text}");
+    assert!(!text.contains("<b>") && !text.contains("<i "));
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn an_image_source_is_a_file_of_the_site_or_nothing() {
+    let mut site = blog();
+    let post = site.pages.iter_mut().find(|p| p.slug == "post").expect("a page");
+    let template = post.body[0].children[0].clone();
+    let image =
+        Element { tag: Tag::Img { src: "hole:path".into(), alt: webcraft_model::Alt::Decorative }, text: None, children: vec![], ..template.clone() };
+    let link = Element { tag: Tag::A { href: Href::Hole("path".into()) }, text: Some("Go".into()), children: vec![], ..template };
+    // A page names the file, so the site serves it; an image whose source is a hole may name only files the site serves.
+    let named =
+        Element { tag: Tag::Img { src: "images/a.png".into(), alt: webcraft_model::Alt::Decorative }, text: None, children: vec![], ..image.clone() };
+    post.body[0].children.push(named);
+    post.body[0].children.push(image);
+    post.body[0].children.push(link);
+    let folder = data_dir("img-site");
+    std::fs::create_dir_all(folder.join("images")).expect("a folder");
+    std::fs::write(folder.join("images/a.png"), b"\x89PNG").expect("a file");
+    let data = data_dir("img");
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.assets = Some(folder.clone());
+    let running = start(site, options).await.expect("starts");
+    let addr = running.addr();
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", data.join("site.db").display())).await.expect("opens");
+    let sources = ["/images/a.png", "/images/missing.png", "https://example.org/a.png", "/images/a.png?x=1", "/", "/../site.db", "javascript:x"];
+    for (n, path) in sources.iter().enumerate() {
+        add_post(&pool, n as u32 + 1, "T", "", path).await;
+    }
+    let mut got = Vec::new();
+    for n in 1..=sources.len() as u32 {
+        let r = request(addr, "GET", &format!("/post/{}", id(n)), &[], b"").await;
+        assert_eq!(r.status, 200);
+        let text = r.text();
+        got.push(text.rsplit_once("<img").and_then(|(_, v)| v.split_once("src=\"")).and_then(|(_, v)| v.split('"').next()).map(str::to_owned));
+    }
+    assert_eq!(got, [Some("/images/a.png".to_owned()), None, None, None, None, None, None]);
+    pool.close().await;
+    running.stop().await;
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Limits.
+
+#[tokio::test]
+async fn a_page_past_a_megabyte_is_cut_short_and_says_so() {
+    let mut site = paged(100);
+    site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("a collection").fields[1].kind = FieldKind::LongText { max: 100_000 };
+    let post_body = site.pages.iter().find(|p| p.slug == "post").expect("a page").body[0].children[1].clone();
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    let repeat = index.body[0].children.iter_mut().find(|e| matches!(e.tag, Tag::Repeat { .. })).expect("a repeat");
+    repeat.children[0].children.push(post_body);
+    let s = launch("cut", site).await;
+    let pool = s.db(None).await;
+    let big = "x".repeat(20_000);
+    for n in 1..=100 {
+        add_post(&pool, n, &format!("Post {n}"), &big, "/").await;
+    }
+    let r = get(&s, "/").await;
+    assert_eq!(r.status, 200);
+    let text = r.text();
+    assert!(text.contains("it was cut short."), "the sentence is there");
+    assert!(r.body.len() < 1024 * 1024 + 64 * 1024, "{} bytes", r.body.len());
+    let rows = text.matches("<article>").count();
+    assert!((40..100).contains(&rows), "{rows} rows");
+    let more = r.links().into_iter().flatten().find(|l| l.starts_with('?')).expect("a More link");
+    assert_eq!(more, format!("?after={}", id(101 - rows as u32)));
+    assert!(s.log().contains("page index: it was cut short"));
+    sqlx::query("DELETE FROM posts WHERE rowid <= 90").execute(&pool).await.expect("deleted");
+    let small = get(&s, "/").await;
+    assert!(!small.text().contains("cut short") && !small.links().iter().flatten().any(|l| l.starts_with('?')));
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_repeat_draws_at_most_its_limit_and_a_page_has_at_most_sixteen_repeats() {
+    let s = launch("limit", paged(3)).await;
+    let pool = s.db(None).await;
+    for n in 1..=10 {
+        add_post(&pool, n, &format!("Post {n}"), "", "/").await;
+    }
+    assert_eq!(get(&s, "/").await.text().matches("<article>").count(), 3);
+    pool.close().await;
+    s.running.stop().await;
+
+    let mut site = blog();
+    let main = &mut site.pages.iter_mut().find(|p| p.slug == "index").expect("a page").body[0];
+    let repeat = main.children.iter().find(|e| matches!(e.tag, Tag::Repeat { .. })).expect("a repeat").clone();
+    for _ in 0..16 {
+        main.children.push(repeat.clone());
+    }
+    let err = start(site, Options::new("127.0.0.1:0".parse().expect("an address"), data_dir("sixteen"))).await.err().expect("refused");
+    assert!(err.to_string().contains("\"index\"") && err.to_string().contains("at most 16"), "{err}");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Status, and services.
+
+#[tokio::test]
+async fn status_counts_each_data_pages_renders_and_refusals() {
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data_dir("status"));
+    options.status = Some("127.0.0.1:0".parse().expect("an address"));
+    let running = start(blog(), options).await.expect("starts");
+    let (addr, status) = (running.addr(), running.status_addr().expect("a status address"));
+    for _ in 0..3 {
+        assert_eq!(request(addr, "GET", "/", &[], b"").await.status, 200);
+    }
+    assert_eq!(request(addr, "GET", "/inbox.html", &[], b"").await.status, 303);
+    assert_eq!(request(addr, "GET", &format!("/post/{}", id(7)), &[], b"").await.status, 404);
+    let body = request(status, "GET", "/.well-known/webcraft-status", &[], b"").await;
+    let json: serde_json::Value = serde_json::from_slice(&body.body).expect("json");
+    assert_eq!(json["pages"]["index"], serde_json::json!({"renders": 3, "refused": 0}));
+    assert_eq!(json["pages"]["inbox"], serde_json::json!({"renders": 0, "refused": 1}));
+    assert_eq!(json["pages"]["post"], serde_json::json!({"renders": 0, "refused": 0}));
+    assert!(!json.to_string().contains(&id(7)));
+    running.stop().await;
+}
+
+/// The shop with a page that lists its orders, which live in the `orders` service.
+fn shop_with_a_list() -> Site {
+    let mut site = from_json(SHOP).expect("the example opens");
+    site.backend.collections[0].shown_to = Some(Access::Anyone);
+    let mut page = site.pages[0].clone();
+    page.slug = "list".into();
+    page.title = "list".into();
+    let template = page.body[0].children[0].clone();
+    let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
+    let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
+    let repeat = Element {
+        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: 10 },
+        text: None,
+        children: vec![line],
+        ..template
+    };
+    page.body = vec![Element { tag: Tag::Main, text: None, children: vec![repeat], ..page.body[0].clone() }];
+    site.pages.push(page);
+    webcraft_model::backend_ok(&site).expect("valid");
+    site
+}
+
+#[tokio::test]
+async fn rows_of_another_service_are_read_in_one_process_and_refused_when_run_apart() {
+    let s = launch("shop", shop_with_a_list()).await;
+    let pool = s.db(Some("orders")).await;
+    sqlx::query("INSERT INTO \"orders\" (\"id\", \"item\", \"email\") VALUES (?1, ?2, ?3)")
+        .bind(id(1))
+        .bind("a kettle")
+        .bind("a@b.test")
+        .execute(&pool)
+        .await
+        .expect("a row");
+    let r = get(&s, "/list.html").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(r.text().contains("a kettle"), "{}", r.text());
+    pool.close().await;
+    s.running.stop().await;
+
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data_dir("apart"));
+    options.service = Some("web".into());
+    let why = start(shop_with_a_list(), options).await.err().expect("refused").to_string();
+    assert!(why.contains("\"list\"") && why.contains("shows data from service \"orders\"") && why.contains("WC-28d"), "{why}");
 }
