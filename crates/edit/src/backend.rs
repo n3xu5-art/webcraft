@@ -49,11 +49,31 @@ fn access_naming(site: &Site, name: &str) -> Option<String> {
         .or_else(|| site.pages.iter().find(|p| names(&p.access)).map(|p| format!("the page {:?}", p.slug)))
 }
 
+/// A component node a command brings in has no grants (WC-27a): a grant is the designer's, given by [`Command::SetGrants`] and by no
+/// command that carries a node. `kept` is the settings the node had when the command replaces them: then its grants are to stay exactly as
+/// they were, neither more nor fewer (taking one away is the designer's decision too).
+fn starts_without_grants(kind: &NodeKind, kept: Option<&NodeKind>) -> Result<(), EditError> {
+    let NodeKind::Component { grants, .. } = kind else { return Ok(()) };
+    let fine = match kept {
+        Some(NodeKind::Component { grants: before, .. }) => before == grants,
+        _ => grants.is_empty(),
+    };
+    if fine {
+        Ok(())
+    } else {
+        Err(refused(
+            "component",
+            "a command that carries a component can't set what it may reach: it is added with no grants and keeps the ones it has, and the designer grants in WebCraft's window",
+        ))
+    }
+}
+
 /// Says why `command` can't be applied to what is there, or `Ok`. Changes nothing.
 pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
     let site = &doc.site;
     match command {
-        Command::AddCollection { .. } | Command::AddFlow { .. } => Ok(()),
+        Command::AddCollection { .. } => Ok(()),
+        Command::AddFlow { flow: added } => added.nodes.iter().try_for_each(|n| starts_without_grants(&n.kind, None)),
         Command::RenameCollection { from: name, .. } | Command::RemoveCollection { name } => collection(site, name).map(|_| ()),
         Command::AddField { collection: c, .. } => collection(site, c).map(|_| ()),
         Command::RenameField { collection: c, from: name, .. } | Command::RemoveField { collection: c, name } => collection(site, c)?
@@ -68,7 +88,10 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             }
             Ok(())
         }
-        Command::AddNode { flow: f, .. } => flow(site, f).map(|_| ()),
+        Command::AddNode { flow: f, node } => {
+            flow(site, f)?;
+            starts_without_grants(&node.kind, None)
+        }
         Command::RemoveNode { flow: f, node } | Command::WireInput { flow: f, node, .. } | Command::SetNext { flow: f, node, .. } => {
             flow(site, f)?.node(node).map(|_| ()).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))
         }
@@ -79,7 +102,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
         Command::SetNodeKind { flow: f, node, kind } => {
             let found = flow(site, f)?.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
             if std::mem::discriminant(&found.kind) == std::mem::discriminant(kind) {
-                Ok(())
+                starts_without_grants(kind, Some(&found.kind))
             } else {
                 Err(refused(
                     format!("flow {f}"),
@@ -88,6 +111,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             }
         }
         Command::InsertNode { flow: f, node, after } => {
+            starts_without_grants(&node.kind, None)?;
             let found = flow(site, f)?;
             if found.node(&node.id).is_some() {
                 return Err(refused(format!("flow {f}"), format!("the flow already has a node {:?}", node.id)));
@@ -111,6 +135,13 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
                     format!("a {} node has no next exit, so it can't go in front of {old:?}; put it at the end of a stack", node.kind.word()),
                 )),
                 _ => Ok(()),
+            }
+        }
+        Command::SetComponent { flow: f, node, .. } | Command::SetGrants { flow: f, node, .. } => {
+            let found = flow(site, f)?.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
+            match found.kind {
+                NodeKind::Component { .. } => Ok(()),
+                _ => Err(refused(format!("flow {f}"), format!("the node {node:?} is a {} node, not a component", found.kind.word()))),
             }
         }
         Command::AddProvider { .. } | Command::AddRole { .. } => Ok(()),
@@ -219,6 +250,8 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetField { .. }
             | Command::SetTrigger { .. }
             | Command::SetNodeKind { .. }
+            | Command::SetComponent { .. }
+            | Command::SetGrants { .. }
             | Command::InsertNode { .. }
             | Command::LiftNode { .. }
             | Command::AddProvider { .. }
@@ -264,6 +297,10 @@ fn each_kind(site: &mut Site, mut change: impl FnMut(&mut FieldKind)) {
             match &mut node.kind {
                 NodeKind::Validate { fields: list } | NodeKind::Respond { response: Response::Json { fields: list } } => fields(list, &mut change),
                 NodeKind::Value { source: ValueSource::Literal { kind, .. } } => walk(kind, &mut change),
+                NodeKind::Component { inputs, outputs, .. } => {
+                    fields(inputs, &mut change);
+                    fields(outputs, &mut change);
+                }
                 _ => {}
             }
         }
@@ -308,6 +345,12 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                         && *collection == from
                     {
                         collection.clone_from(&to);
+                    }
+                    // A grant names the collection too; the same access under the new name, nothing added.
+                    if let NodeKind::Component { grants, .. } = &mut node.kind {
+                        for name in grants.read.iter_mut().chain(grants.write.iter_mut()).filter(|n| **n == from) {
+                            name.clone_from(&to);
+                        }
                     }
                 }
             }
@@ -405,6 +448,24 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             n.kind = kind;
             if let Some(keep) = keep {
                 n.inputs.retain(|name, _| keep.contains(name));
+            }
+        }
+        Command::SetComponent { flow: f, node, file, sha256, inputs: new_inputs, outputs: new_outputs } => {
+            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            if let NodeKind::Component { file: held_file, sha256: held_sha, inputs, outputs, .. } = &mut n.kind {
+                *held_file = file;
+                *held_sha = sha256;
+                *inputs = new_inputs;
+                *outputs = new_outputs;
+                // Wires into inputs the component no longer declares go with them; wires out of a dropped output are the judgment's.
+                let keep: Vec<String> = inputs.iter().map(|i| i.name.clone()).collect();
+                n.inputs.retain(|name, _| keep.contains(name));
+            }
+        }
+        Command::SetGrants { flow: f, node, grants, .. } => {
+            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            if let NodeKind::Component { grants: held, .. } = &mut n.kind {
+                *held = grants;
             }
         }
         Command::InsertNode { flow: f, mut node, after } => {

@@ -675,6 +675,44 @@
       ],
       "type": "string"
     },
+    "grants": {
+      "additionalProperties": false,
+      "description": "What a component may reach. Each list is left out when empty. Only the designer grants anything.",
+      "properties": {
+        "http": {
+          "description": "https:// origins it may send requests to: a host and an optional port, no path. Never under the onion profile.",
+          "items": {
+            "pattern": "^https://[^/?#@\\s\\\\]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "read": {
+          "description": "Collections of the flow's own service it may read.",
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "write": {
+          "description": "Collections of the flow's own service it may change.",
+          "items": {
+            "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "type": "object"
+    },
     "grid": {
       "additionalProperties": false,
       "description": "A grid of tracks.",
@@ -1855,6 +1893,50 @@
           "required": [
             "type",
             "message"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A WebAssembly component kept in the site's folder, run sandboxed by the server. It reaches nothing but what the designer grants it.",
+          "properties": {
+            "file": {
+              "description": "The component's file in the site's folder: components/<name>.wasm, the name as a collection's is.",
+              "pattern": "^components/[a-z][a-z0-9_]{0,31}\\.wasm$",
+              "type": "string"
+            },
+            "grants": {
+              "$ref": "#/$defs/grants"
+            },
+            "inputs": {
+              "description": "The inputs it declares, at most 32: each is an input of that name and kind.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "outputs": {
+              "description": "The outputs it declares, at most 32: each is an output of that name and kind.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "sha256": {
+              "description": "The SHA-256 of the file's exact bytes, in 64 lower case hexadecimal characters. A file that changes doesn't run until the designer accepts the new hash.",
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "component"
+            }
+          },
+          "required": [
+            "type",
+            "file",
+            "sha256"
           ],
           "type": "object"
         }

@@ -24,6 +24,7 @@ use webcraft_style::{
 pub mod assets;
 pub mod backend;
 pub mod check;
+pub mod components;
 pub mod containers;
 pub mod html;
 pub mod into;
@@ -35,6 +36,9 @@ pub mod targets;
 pub mod video;
 pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_files, local_file, local_refs};
 pub use check::{MarkKind, Problem, check};
+pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs, has_components, read_components, sha256_hex};
+#[cfg(not(target_arch = "wasm32"))]
+pub use components::{read_plain, write_component_files};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review, review_with_status};
 pub use status::{LiveState, STATUS_PATH, StatusFacts, number_status, status_file};
 pub use tailwind::Styles;
@@ -94,6 +98,8 @@ pub enum ExportError {
     /// The site breaks a rule of its profile (WC-25a, `docs/design.md` §21): the first thing in document order. While editing, each
     /// is a [`Problem::Profile`]; export and `serve` refuse the site.
     Profile(webcraft_model::Finding),
+    /// A component file is missing, too big, or not the bytes its node pins (WC-27a, `docs/design.md` §23). The sentence says which.
+    Component(String),
 }
 
 impl std::fmt::Display for ExportError {
@@ -117,6 +123,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
             ExportError::Profile(finding) => write!(f, "the site's profile doesn't allow this: {finding}"),
+            ExportError::Component(why) => f.write_str(why),
             ExportError::NotLaidOut { page, element } => {
                 write!(f, "{element:?} on page {page:?} is drawn but not laid out yet; use Lay out on it first")
             }

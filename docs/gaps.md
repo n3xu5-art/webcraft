@@ -5569,7 +5569,7 @@ onion sites is a later slice (Tor in a container is its own design). Without ser
 - Not done: the strongest model's review of the `--private-network` rule (`peers.rs`, `event_url` and `private_host`); a real build of the
   image (no Docker here, and the install line is the brief's).
 
-### WC-27a: components in the model, and the interface · Sonnet (every line outside tests reviewed by the strongest model) · brief (C, 2026-12-10)
+### WC-27a: components in the model, and the interface · Sonnet (every line outside tests reviewed by the strongest model) · done (2026-12-10)
 
 `docs/design.md` §23.1 and §23.2 (WC-27a), §18 (the backend model). There is no runtime in this slice: `serve` refuses a site with a
 `Component` node at start ("this site has component nodes; webcraft-cli serve runs them from WC-27b").
@@ -5618,6 +5618,12 @@ can't see (X), and the problem text lists the grants in words.
 - check: the Problem and the rating's X;
 - serve: the start refusal;
 - the WIT file's presence and names.
+
+**Done (2026-12-10).**
+- No file version bump: an older build reads a `component` node kind as unknown and refuses the file (`unknown_kind`), so nothing is silently misread; a site with components is written as version 1 (2 only for services), and a site without them is byte for byte as before (a test reads every `docs/examples` file back).
+- `SetGrants` carries `#[serde(skip)] designer` like `SetRole`, is refused first without it, and is in no agent schema (`agent_model_defs` leaves `grants` out of the component node too). `AddNode`, `InsertNode`, `AddFlow` and `SetNodeKind` are refused for anyone if a component carries grants other than the ones it already has; the person grants with `SetGrants`.
+- Components rate `X` for the whole site (`PartKind::Component`, no page). Export reads files through `read_components`, the CLI `export` carries them (`write_component_files`); `read_plain` moved from `serve` into `webcraft-export`.
+- `wit-parser` and `wasm-tools` are absent, so the WIT test checks the file's text. The repository has no `SLIM.md`; the wasmtime line for it (§23.1) waits for WC-27b, which adds the dependency.
 
 **Done when:** `just check` passes.
 

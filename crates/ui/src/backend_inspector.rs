@@ -634,6 +634,7 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
             }
         }
         NodeKind::ForEach => note(ui, tr("Goes through each item of the list wired to its input.")),
+        NodeKind::Component { file, .. } => note(ui, &format!("{} {file}", tr("A component, kept in the file"))),
         NodeKind::Value { source } => {
             let labels = [tr("A value written here"), tr("A value of the request")].map(str::to_owned);
             let at = usize::from(matches!(source, ValueSource::Request { .. }));
@@ -730,6 +731,7 @@ fn outputs(site: &Site, flow: &Flow, except: &str) -> Vec<(String, String, Field
             NodeKind::List { .. } => vec!["items".to_owned()],
             NodeKind::ForEach => vec!["item".to_owned()],
             NodeKind::Value { .. } => vec!["value".to_owned()],
+            NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
             NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
         };
         for name in names {

@@ -24,6 +24,8 @@
 //! - **Services** (WC-26a, `docs/design.md` §22): at most [`MAX_SERVICES`], each a name; when there are any, every collection and flow
 //!   is in exactly one; a `Store`, `Get` or `List` uses only its own flow's service's collections; a `Send`'s message is a name and
 //!   its wired inputs fit the taking flow's trigger fields. A message no flow takes is [`messages_ok`]'s, like a form's flow.
+//! - **Components** (WC-27a, `docs/design.md` §23): a `Component` node's file, hash, declared fields and grants are judged by `component_ok`
+//!   for each node, and at most `MAX_COMPONENTS` a site.
 //! - **Unknown node kinds are refused on load** ([`unknown_kind`]), saying which version of the file would need them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +34,8 @@ use std::fmt;
 use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::{Access, Element, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok};
+use crate::component::{MAX_COMPONENTS, component_ok};
+use crate::{Access, Element, Grants, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok};
 
 /// The most collections a site has.
 pub const MAX_COLLECTIONS: usize = 64;
@@ -69,7 +72,7 @@ pub const MAX_SERVICES: usize = 32;
 /// The service a site is when it lists none: everything is in it.
 pub const SITE_SERVICE: &str = "site";
 /// The node kinds this release knows, as the file writes them.
-pub const NODE_KINDS: [&str; 10] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send"];
+pub const NODE_KINDS: [&str; 11] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component"];
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
@@ -444,6 +447,19 @@ pub enum NodeKind {
     /// Publishes the message `message` (WC-26a, `docs/design.md` §22): the flow whose trigger is that message takes it. One input
     /// for each field of that trigger; no outputs; it goes on at `next`.
     Send { message: String },
+    /// A WebAssembly component kept in the site's folder (WC-27a, `docs/design.md` §23): `file` is `components/<name>.wasm` and
+    /// `sha256` pins its exact bytes. It has the declared `inputs`, wired like any node's, and gives the declared `outputs`. It
+    /// reaches only what `grants` names, which only the designer sets. Nothing runs it yet: `serve` refuses a site that has one.
+    Component {
+        file: String,
+        sha256: String,
+        #[serde(default)]
+        inputs: Vec<Field>,
+        #[serde(default)]
+        outputs: Vec<Field>,
+        #[serde(default, skip_serializing_if = "Grants::is_empty")]
+        grants: Grants,
+    },
 }
 
 impl NodeKind {
@@ -460,6 +476,7 @@ impl NodeKind {
             NodeKind::ForEach => "forEach",
             NodeKind::Value { .. } => "value",
             NodeKind::Send { .. } => "send",
+            NodeKind::Component { .. } => "component",
         }
     }
 
@@ -798,6 +815,7 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
             Some(Trigger::Message { fields, .. }) => of_fields(fields),
             _ => Vec::new(),
         },
+        NodeKind::Component { inputs, .. } => of_fields(inputs),
     })
 }
 
@@ -991,6 +1009,7 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
                 _ => None,
             }
         }
+        NodeKind::Component { outputs, .. } => from_fields(outputs),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => None,
     }
 }
@@ -1042,7 +1061,7 @@ fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), Str
     }
 }
 
-fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
+pub(crate) fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
     if fields.len() > MAX_FIELDS {
         return Err(format!("there are at most {MAX_FIELDS} fields, not {}", fields.len()));
     }
@@ -1111,6 +1130,10 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
             }
         }
         flow_ok(site, flow).or_else(|why| fail(place, why))?;
+    }
+    let components: usize = backend.flows.iter().map(|f| f.nodes.iter().filter(|n| matches!(n.kind, NodeKind::Component { .. })).count()).sum();
+    if components > MAX_COMPONENTS {
+        return fail("flows", format!("a site has at most {MAX_COMPONENTS} component nodes, not {components}"));
     }
     forms_ok_for_flows(site, &mut routes)
 }
@@ -1360,6 +1383,7 @@ fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
     for n in &flow.nodes {
         let at = |why: String| format!("node {}: {why}", n.id);
         node_config_ok(site, &n.kind, &trigger).map_err(at)?;
+        component_ok(&site.backend, &flow.id, site.profile, &n.kind).map_err(at)?;
         service_data_ok(&site.backend, flow, &n.kind).map_err(at)?;
         for (port, to) in exits(n) {
             if !n.kind.ports().contains(&port) {
@@ -1435,6 +1459,8 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
         }
         NodeKind::If { .. } | NodeKind::ForEach => Ok(()),
         NodeKind::Send { message } => name_ok("message name", message),
+        // A component is judged by `component_ok`, which needs the flow it is in.
+        NodeKind::Component { .. } => Ok(()),
         NodeKind::Value { source } => match source {
             ValueSource::Literal { kind, value } => {
                 kind_ok(kind, backend, false)?;

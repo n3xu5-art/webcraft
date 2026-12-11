@@ -428,6 +428,8 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
+        | Command::SetComponent { .. }
+        | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
         | Command::AddService { .. }

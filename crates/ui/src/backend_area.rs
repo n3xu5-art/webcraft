@@ -195,13 +195,28 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
         NodeKind::Respond { .. } => pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]),
         NodeKind::Notify { .. } => pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]),
         NodeKind::Send { .. } => pick([0x5A, 0x3E, 0xA8], [0xB9, 0xA3, 0xF0]),
+        // Code WebCraft can't see inside: the warning colour, as the rating's `X` is.
+        NodeKind::Component { .. } => pick([0x9C, 0x2B, 0x1F], [0xF2, 0x8B, 0x7E]),
     };
     Glyph { shape: GlyphShape::Triangle, colour }
 }
 
-/// The node kinds a person can add, in the order of `webcraft_model::NODE_KINDS`.
-pub(crate) fn node_labels() -> [&'static str; 10] {
-    [tr("Validate"), tr("Store"), tr("Get"), tr("List"), tr("Respond"), tr("Notify"), tr("If"), tr("For each"), tr("Value"), tr("Send")]
+/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten; a `Component` has no place in
+/// the editor until WC-27d, so no menu lists it.
+pub(crate) fn node_labels() -> [&'static str; 11] {
+    [
+        tr("Validate"),
+        tr("Store"),
+        tr("Get"),
+        tr("List"),
+        tr("Respond"),
+        tr("Notify"),
+        tr("If"),
+        tr("For each"),
+        tr("Value"),
+        tr("Send"),
+        tr("Component"),
+    ]
 }
 
 /// The word for a node's kind, as the list says it.
@@ -217,6 +232,7 @@ pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
         NodeKind::ForEach => 7,
         NodeKind::Value { .. } => 8,
         NodeKind::Send { .. } => 9,
+        NodeKind::Component { .. } => 10,
     };
     node_labels()[at]
 }

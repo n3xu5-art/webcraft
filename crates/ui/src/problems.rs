@@ -141,6 +141,8 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             tr("sends the message"),
             tr(", which no flow takes. Make a flow triggered by that message in Backend before publishing.")
         ),
+        // The sentence is the export's own, so the editor, the command line and the agents' tools say the same thing; it lists the grants.
+        Problem::Component { .. } => problem.to_string(),
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
             "{title}: {} {px} {}",
@@ -232,7 +234,7 @@ fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
         | Problem::NotLaidOut { page, path } => (page, Some(path)),
         Problem::Profile { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
         Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } => ("", None),
+        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::Component { .. } => ("", None),
     }
 }
 

@@ -86,6 +86,7 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
         }
         NodeKind::ForEach => tr("For each").to_owned(),
         NodeKind::Send { message } => format!("{} {message}", tr("Send the message")),
+        NodeKind::Component { file, .. } => format!("{} {file}", tr("Component")),
         NodeKind::Value { source } => match source {
             ValueSource::Literal { value, .. } => {
                 let name = literal_text(value);
@@ -174,6 +175,7 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
         NodeKind::List { .. } => vec!["items".to_owned()],
         NodeKind::Value { .. } => vec!["value".to_owned()],
         NodeKind::ForEach => vec!["item".to_owned()],
+        NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
     }
 }

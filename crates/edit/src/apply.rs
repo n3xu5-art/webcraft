@@ -41,6 +41,8 @@ impl Document {
         // Another party comes into a site only by the designer's own command from the window: judged first, before any
         // other refusal can say anything else.
         designers_only(&command)?;
+        // What a component may reach is the designer's to grant, whatever else is wrong with the command.
+        grants_designers_only(&command)?;
         validate(self, &command)?;
         // Who may change what, once the site is handed over; with it off, nothing here refuses.
         crate::roles::allowed(self, &command)?;
@@ -118,6 +120,17 @@ fn designers_only(command: &Command) -> Result<(), EditError> {
         _ => false,
     };
     if refused { Err(EditError::ThirdParty(THIRD_PARTY_IS_THE_WINDOWS.to_owned())) } else { Ok(()) }
+}
+
+/// The sentence for a grant that came by any road but the designer's own command from the window.
+pub(crate) const GRANTS_ARE_THE_DESIGNERS: &str = "What a component may reach can only be granted by the designer, in WebCraft's window; an agent can add a component, and the designer decides what it may do";
+
+/// Refuses `SetGrants` without `designer` (the flag is never read from JSON), before anything else is looked at.
+fn grants_designers_only(command: &Command) -> Result<(), EditError> {
+    match command {
+        Command::SetGrants { designer: false, .. } => Err(EditError::Protected(GRANTS_ARE_THE_DESIGNERS.to_owned())),
+        _ => Ok(()),
+    }
 }
 
 /// `Ok` when a command that took the site from `before` to `after` third-party elements was allowed to: it added none, or it
@@ -361,6 +374,8 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
+        | Command::SetComponent { .. }
+        | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
         | Command::AddProvider { .. }
@@ -640,6 +655,8 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
+        | Command::SetComponent { .. }
+        | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
         | Command::AddProvider { .. }
