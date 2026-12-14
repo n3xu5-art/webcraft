@@ -290,7 +290,7 @@ impl Cloudflare {
             let digest = Sha256::digest(format!("{encoded}{extension}").as_bytes());
             let hash: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
             manifest.insert(path.clone(), json!({ "hash": hash, "size": bytes.len() }));
-            by_hash.insert(hash, (encoded, content_type(path).as_bytes().to_vec()));
+            by_hash.insert(hash, (encoded, webcraft_export::media_type(path).as_bytes().to_vec()));
         }
         let body = json!({ "manifest": manifest });
         let session = self.call("POST", &self.script_url("/assets-upload-session"), Body::Json(&body), "starting the upload of the site's files")?;
@@ -447,19 +447,6 @@ impl Cloudflare {
 /// A Worker version id is a UUID: hex digits and dashes.
 fn version_id_ok(id: &str) -> bool {
     id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
-}
-
-/// The media type a file is served with.
-fn content_type(path: &str) -> &'static str {
-    match path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).as_deref() {
-        Some("html") => "text/html; charset=utf-8",
-        Some("css") => "text/css; charset=utf-8",
-        Some("js") => "text/javascript; charset=utf-8",
-        Some("json") => "application/json",
-        Some("svg") => "image/svg+xml",
-        Some("txt") => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
 }
 
 impl Host for Cloudflare {

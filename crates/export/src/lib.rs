@@ -35,7 +35,7 @@ mod status;
 pub mod tailwind;
 pub mod targets;
 pub mod video;
-pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_files, local_file, local_refs};
+pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_files, local_file, local_refs, media_type};
 pub use check::{MarkKind, Problem, check};
 pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs, has_components, read_components, sha256_hex};
 #[cfg(not(target_arch = "wasm32"))]
