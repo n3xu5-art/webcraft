@@ -155,6 +155,20 @@ pub fn serve(
     Ok(ExitCode::SUCCESS)
 }
 
+/// `serve --alerts-test`: one test alert through each channel in `data`'s `alerts.toml`, a line for each, and exit 1 if any failed.
+/// Starts no server.
+pub fn alerts_test(site_file: &Path, data: &Path, onion: bool, mirror: Option<&str>) -> Outcome {
+    let text = read_limited(site_file)?;
+    let site = version(&from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
+    let lines = webcraft_serve::alerts_test(&site, data, onion).map_err(|e| e.to_string())?;
+    let mut all_sent = true;
+    for (line, sent) in lines {
+        println!("{}", plain(&line));
+        all_sent &= sent;
+    }
+    Ok(if all_sent { ExitCode::SUCCESS } else { ExitCode::from(1) })
+}
+
 /// `serve --onion --print-torrc DIR`: the lines to add to Tor's `torrc`, on standard output. Starts nothing and reads no site.
 pub fn print_torrc(dir: &Path, listen: std::net::SocketAddr) -> Outcome {
     let lines = webcraft_serve::torrc(dir, listen).map_err(|e| e.to_string())?;

@@ -4,7 +4,7 @@
   "title": "The operator's status from webcraft-cli serve",
   "description": "The answer to GET /.well-known/webcraft-status on the status listener (version 1). Counts and names from the site file only; never a value, a row, a message, a path a visitor asked for, an address or a header.",
   "type": "object",
-  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "schedules", "services", "rate", "canary", "sealing"],
+  "required": ["version", "webcraft", "started", "uptime_s", "site", "flows", "pages", "storage", "schedules", "services", "rate", "canary", "sealing", "alerts"],
   "additionalProperties": false,
   "properties": {
     "version": { "const": 1, "description": "The version of this shape." },
@@ -204,6 +204,36 @@
           "sealed": { "type": "integer", "minimum": 0, "description": "How many times something was sealed, since the start." },
           "failed": { "type": "integer", "minimum": 0, "description": "How many times it couldn't be, and what was sent was refused, since the start." }
         }
+      }
+    },
+    "alerts": {
+      "type": "object",
+      "description": "What each alert channel in --data/alerts.toml has done since the start (WC-22e2): counts only, never the topic, the token or an alert's text.",
+      "required": ["ntfy", "mail"],
+      "additionalProperties": false,
+      "properties": {
+        "ntfy": {
+        "type": "object",
+        "required": ["on", "sent", "failed", "held_back"],
+        "additionalProperties": false,
+        "properties": {
+          "on": { "type": "boolean", "description": "Whether alerts.toml sets this channel up." },
+          "sent": { "type": "integer", "minimum": 0, "description": "Alerts sent through it since the start." },
+          "failed": { "type": "integer", "minimum": 0, "description": "Alerts that couldn't be sent after a second try, and were dropped." },
+          "held_back": { "type": "integer", "minimum": 0, "description": "Alerts not sent because more than 10 went this hour." }
+        }
+      },
+        "mail": {
+        "type": "object",
+        "required": ["on", "sent", "failed", "held_back"],
+        "additionalProperties": false,
+        "properties": {
+          "on": { "type": "boolean", "description": "Whether alerts.toml sets this channel up." },
+          "sent": { "type": "integer", "minimum": 0, "description": "Alerts sent through it since the start." },
+          "failed": { "type": "integer", "minimum": 0, "description": "Alerts that couldn't be sent after a second try, and were dropped." },
+          "held_back": { "type": "integer", "minimum": 0, "description": "Alerts not sent because more than 10 went this hour." }
+        }
+      }
       }
     },
     "canary": {

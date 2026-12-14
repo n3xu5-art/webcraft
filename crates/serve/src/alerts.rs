@@ -1,12 +1,9 @@
 //! Alerts' conditions and their state (WC-22e1, `docs/design.md` §30): which lines the site's counts have crossed, when an alert starts,
-//! is said again and clears, and the hourly cap. No channel sends anything yet (WC-22e2).
+//! is said again and clears, and the hourly cap. `crate::channels` (WC-22e2) sends what it says.
 //!
 //! The counts are read from the status document (WC-22d, [`Reading::from_status`]), never from the site's rows or messages, so an alert can
 //! say no more than status may, and every sentence here is fixed words around those values: a site name, flow, service and peer ids,
 //! counts, ages and times. A reason a peer or a key gives, a field, a row or an address never reaches an alert.
-
-// Built ahead of its channels (WC-22e2): only the tests call it yet.
-#![allow(dead_code)]
 
 use std::collections::{BTreeMap, VecDeque};
 

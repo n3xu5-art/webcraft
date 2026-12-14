@@ -62,6 +62,9 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
   `post_quantum` is false for every key today (see the guide). `file_fault` says what is wrong with the list's
   file when the keys in use are those it held before, else null. `sealed` and `failed` count since the start; `failed` is how many were refused
   because nothing could be sealed. **Watch `ends` and `failed`.** Empty for a site that seals nothing. Never a name or an address from a key.
+- `alerts` (WC-22e2): for each channel, `ntfy` and `mail`, `{ on, sent, failed, held_back }`: whether `--data/alerts.toml` sets it up, the
+  alerts sent, those that couldn't be sent after a second try, and those held back because more than 10 went that hour. Counts only:
+  never the topic, the token or what an alert said.
 
 All counts are since the server started, except `schedules`, and `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `schedules` and `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.

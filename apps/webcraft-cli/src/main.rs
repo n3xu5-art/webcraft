@@ -316,6 +316,9 @@ enum Command {
         /// Serve this mirror of the site instead of the site itself: the id of one of its mirrors. Each version is a server of its own; give two the same --data to share their rows (and their risks), or a folder each to keep them apart
         #[arg(long, value_name = "ID")]
         mirror: Option<String>,
+        /// Send one "test alert from <site name>" through each channel set up in --data/alerts.toml (an ntfy topic, the mail folder), say what came of each, and start nothing. Exits with 1 if any failed
+        #[arg(long)]
+        alerts_test: bool,
     },
     /// List, grant roles to, revoke roles from and forget the people who signed in to a served site, working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
     People {
@@ -395,8 +398,10 @@ fn main() -> ExitCode {
             peer,
             private_network,
             mirror,
+            alerts_test,
         } => match print_torrc {
             Some(dir) => run::print_torrc(&dir, listen),
+            None if alerts_test => run::alerts_test(&site, &data, onion, mirror.as_deref()),
             None => {
                 run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion, service, &peer, private_network, mirror.as_deref())
             }
