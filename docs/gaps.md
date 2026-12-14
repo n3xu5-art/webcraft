@@ -6053,6 +6053,14 @@ From `docs/design.md` §27.6; no brief of its own. What was built:
   post-quantum" beside it; Seal in both views' Insert lists; a Seal node's settings (its list of keys, its fields); a padlock glyph
   for a sealed value. Kittests: `crates/ui/tests/sealing.rs`; the command: `crates/edit/tests/seal_form.rs`.
 
+### WC-35b (first part): a sealed value is offered as an `.asc` file · C · **done** (2026-12-14)
+
+From `docs/design.md` §27.6. A page that shows a sealed value, on an item page or in a repeat, writes a link before its text, "Sealed message
+(.asc)", whose address is the armoured message itself (`data:application/pgp-encrypted,…`, every byte but a letter or digit
+percent-encoded) with `download="<field>-<id>.asc"`. Only an ASCII-armoured message gets one. No new path: whoever may read the page
+gets the file, and nobody else, by the gate the page already has. Tests: `crates/export/src/fill.rs`. **Left:** putting sealed tips in a
+parcel for the offline machine, which needs WC-37a (#130).
+
 ### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · **done** (2026-12-11, brief the same day)
 
 **As built:**

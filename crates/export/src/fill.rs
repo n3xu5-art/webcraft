@@ -39,6 +39,47 @@ pub struct Shown {
     pub text: String,
     /// A long text: each line break is written as `<br>`.
     pub long: bool,
+    /// A sealed message (`docs/design.md` §27.6, WC-35b): when its text is an ASCII-armoured OpenPGP message, it is offered as an
+    /// `.asc` file too, a link whose address is the message itself, so it reaches only those who may read the page.
+    pub sealed: bool,
+}
+
+/// The first line of an ASCII-armoured OpenPGP message.
+const ARMOUR: &str = "-----BEGIN PGP MESSAGE-----";
+
+/// The words of the link that offers a sealed message as a file.
+const SEALED_LINK: &str = "Sealed message (.asc)";
+
+/// The link that offers a sealed message as a file named `file`: a `data:` address, every byte but a letter or a digit
+/// percent-encoded, so nothing in it can end the attribute. `None` when the text isn't an armoured message.
+///
+/// [`crate::runs_code`] refuses `data:` for an address a person writes, since `data:text/html` runs. This one is never written by a
+/// person: its type is always `application/pgp-encrypted`, which no browser runs, and `download` makes it a file. Serving it from a
+/// path of its own would need a second gate for who may read it; this way the page's own gate is the only one.
+fn sealed_link(text: &str, file: &str) -> Option<String> {
+    if !text.trim_start().starts_with(ARMOUR) || !text.is_ascii() {
+        return None;
+    }
+    let mut href = String::with_capacity(text.len() + text.len() / 4 + 40);
+    href.push_str("data:application/pgp-encrypted,");
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() {
+            href.push(char::from(b));
+        } else {
+            let _ = write!(href, "%{b:02X}");
+        }
+    }
+    Some(format!("<a href=\"{href}\" download=\"{}\" type=\"application/pgp-encrypted\">{}</a><br>", escape(file), escape(SEALED_LINK)))
+}
+
+/// The file name a sealed value of the field `name` is offered under: `<name>-<id>.asc` when the row's id is plain, else `<name>.asc`.
+fn sealed_file(name: &str, id: Option<&str>) -> String {
+    let plain = |t: &str| !t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let name = if plain(name) { name } else { "sealed" };
+    match id.filter(|i| plain(i)) {
+        Some(id) => format!("{name}-{id}.asc"),
+        None => format!("{name}.asc"),
+    }
 }
 
 /// One row's values, by field name (`id` included).
@@ -148,7 +189,14 @@ impl<'a> Filling<'a> {
         if self.raw_text {
             return Err(ExportError::Fill("a hole stands inside script or style".to_owned()));
         }
-        Ok(self.value(name).map(text_html).unwrap_or_default())
+        let Some(shown) = self.value(name) else { return Ok(String::new()) };
+        let link = if shown.sealed {
+            let id = self.value("id").map(|v| v.text.as_str());
+            sealed_link(&shown.text, &sealed_file(name, id)).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        Ok(link + &text_html(shown))
     }
 
     /// The attribute `attr` of an element: its value escaped for an attribute, or `None` when the value is missing or fails the rule
@@ -184,4 +232,74 @@ pub(crate) fn more_href(param: &str, id: &str) -> String {
 /// Whether the element is a hole to fill; used by the writer's one-line form.
 pub(crate) fn is_hole(el: &ElementIr) -> bool {
     matches!(el.data, Some(crate::ir::Data::Hole(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nothing;
+
+    impl Judge for Nothing {
+        fn url_ok(&self, _: &str) -> bool {
+            false
+        }
+        fn file_ok(&self, _: &str) -> bool {
+            false
+        }
+    }
+
+    const MESSAGE: &str = "-----BEGIN PGP MESSAGE-----\n\nwV4D+abc/1=\n=AbCd\n-----END PGP MESSAGE-----\n";
+
+    fn page(row: &[(&str, &str, bool)]) -> PageFill {
+        let mut fill = PageFill::default();
+        for (name, text, sealed) in row {
+            fill.page.insert((*name).to_owned(), Shown { text: (*text).to_owned(), long: true, sealed: *sealed });
+        }
+        fill
+    }
+
+    #[test]
+    fn a_sealed_message_is_offered_as_an_asc_file_named_by_its_row() {
+        let fill = page(&[("tip", MESSAGE, true), ("id", "0123456789abcdef0123456789abcdef", false)]);
+        let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
+        let link = html.split("</a>").next().expect("a link");
+        assert!(
+            link.starts_with(
+                "<a href=\"data:application/pgp-encrypted,%2D%2D%2D%2D%2DBEGIN%20PGP%20MESSAGE%2D%2D%2D%2D%2D%0A%0AwV4D%2Babc%2F1%3D%0A"
+            ),
+            "{html}"
+        );
+        assert!(link.contains("download=\"tip-0123456789abcdef0123456789abcdef.asc\""), "{html}");
+        assert!(link.ends_with(">Sealed message (.asc)"), "{html}");
+        // The text is still there to copy, as before.
+        assert!(html.ends_with("-----BEGIN PGP MESSAGE-----<br><br>wV4D+abc/1=<br>=AbCd<br>-----END PGP MESSAGE-----<br>"), "{html}");
+    }
+
+    #[test]
+    fn nothing_in_the_address_can_end_the_attribute() {
+        let odd = format!("{MESSAGE}\"><script>x</script>");
+        let fill = page(&[("tip", &odd, true)]);
+        let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
+        let href = html.split('"').nth(1).expect("the address");
+        assert!(href.bytes().all(|b| b.is_ascii_alphanumeric() || b"%:/,-".contains(&b)), "{href}");
+        assert!(!html.contains("<script>"), "{html}");
+        assert!(html.contains("download=\"tip.asc\""), "no id, so the field's name alone: {html}");
+    }
+
+    #[test]
+    fn only_an_armoured_sealed_message_gets_a_link() {
+        for (text, sealed) in [(MESSAGE, false), ("not sealed at all", true), ("-----BEGIN PGP MESSAGE-----\né", true)] {
+            let fill = page(&[("tip", text, sealed)]);
+            let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
+            assert!(!html.contains("<a "), "{text:?} {sealed}: {html}");
+        }
+    }
+
+    #[test]
+    fn a_file_name_takes_only_plain_names_and_ids() {
+        assert_eq!(sealed_file("tip", Some("ab12")), "tip-ab12.asc");
+        assert_eq!(sealed_file("tip", Some("../x")), "tip.asc");
+        assert_eq!(sealed_file("a b", None), "sealed.asc");
+    }
 }

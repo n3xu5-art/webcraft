@@ -212,7 +212,7 @@ fn shown(kind: &FieldKind, value: &Value) -> Shown {
             items.iter().map(|i| shown(of, i).text).collect::<Vec<_>>().join(", ")
         }
     };
-    Shown { text, long }
+    Shown { text, long, sealed: matches!(kind, FieldKind::Sealed) }
 }
 
 /// A row's values as the page shows them, each by its field's kind; `id` is text.
@@ -436,6 +436,9 @@ mod tests {
         assert_eq!(shown(&FieldKind::Bool, &Value::Bool(true)).text, "yes");
         assert!(shown(&FieldKind::LongText { max: 10 }, &Value::Text("a\nb".into())).long);
         assert!(!shown(&FieldKind::Text { max: 10 }, &Value::Text("a".into())).long);
+        // A sealed value is long text that the page also offers as a file (WC-35b); nothing else is.
+        assert!(shown(&FieldKind::Sealed, &Value::Text("a".into())).sealed);
+        assert!(!shown(&FieldKind::LongText { max: 10 }, &Value::Text("a".into())).sealed);
         let list = FieldKind::List { of: Box::new(FieldKind::Text { max: 10 }) };
         assert_eq!(shown(&list, &Value::List(vec![Value::Text("a".into()), Value::Text("b".into())])).text, "a, b");
     }

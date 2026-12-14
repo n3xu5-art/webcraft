@@ -2258,7 +2258,9 @@ What would change §27.3, and what to look for each time:
 - **WC-35a, sealing (done):** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
   every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
 - **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page; and the sealed
-  tips can be put in a parcel (§28) for the offline machine, where the sidecar opens them (WC-37c).
+  tips can be put in a parcel (§28) for the offline machine, where the sidecar opens them (WC-37c) (The `.asc` part done 2026-12-14: a sealed value on a page is a
+  link to a `data:application/pgp-encrypted` address named `<field>-<id>.asc`, before its text, so the page's own gate is the only one.
+  The parcel part waits for WC-37a, which moves sealing into its own crate.)
 - **WC-35c, making the key:** done by the sidecar (§28): `makeKeys` and `checkKeys`, so **the journalist opens a test message before the form goes
   live.** `webcraft-cli seal check <file>` says whether a public key file can be used, for those who make keys with GnuPG. (`seal check` done 2026-12-14; `makeKeys` and
   `checkKeys` are the sidecar's core, WC-37a.)
