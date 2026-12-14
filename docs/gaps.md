@@ -6158,6 +6158,13 @@ them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/des
 **Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
 of these. **Done when:** the design is merged, with a brief here for each part of the first group.
 
+### WC-34b (first part): "Shown on" in Properties · C · **done** (2026-12-14)
+
+Item 2 of the brief below. Properties has a Shown on group, only when the site has mirrors: a check box for the site ("The site") and for
+each mirror (its name and id, or its id), all ticked when the element names none. Every box ticked is written as an empty list; the last
+ticked box is disabled, its tip saying why. Changes go through `setShownOn`, so undo and handing over work as for any change.
+Tests: `crates/ui/tests/mirrors.rs`. **Left:** items 1, 3 and 4.
+
 ### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
 
 `docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.

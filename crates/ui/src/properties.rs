@@ -172,6 +172,8 @@ enum Edit {
     ReplacePicture,
     /// Opens the confirmation to change the video's fields.
     ChangeVideo,
+    /// The versions of the site that show the element (WC-34b): `main` and mirrors' ids, none for every version.
+    ShownOn(Vec<String>),
 }
 
 /// One change the Page code group asks for.
@@ -326,6 +328,7 @@ impl App {
             line.push_str(&format!(" ({ago})"));
         }
         let site = self.doc.site();
+        let versions = versions(site);
 
         let mut edits = Vec::new();
         let mut page_edits = Vec::new();
@@ -341,6 +344,7 @@ impl App {
                 });
             }
             who_group(ui, state, &facts, site.handover, &mut edits);
+            shown_on_group(ui, &facts, &versions, &mut edits);
             drawn_group(ui, state, &facts, &mut edits);
             // Code has no layout of its own and writes no style: its source is all of it.
             if !island {
@@ -544,6 +548,10 @@ impl App {
             }
             Edit::Clear(Field::Layout) => layout_command(&facts, path, None),
             Edit::Clear(Field::Width) => width_command(&facts, path, None),
+            Edit::ShownOn(on) => {
+                replaced = Some(tr("Changed which versions of the site show this part."));
+                Command::SetShownOn { path, on }
+            }
             Edit::Say(sentence) => {
                 self.status = sentence;
                 return;
@@ -964,6 +972,59 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
 
 /// "Who may change this": the designer's own choice for the selected part, once the site is handed over. It is a command of the
 /// designer's (`SetRole`, with the designer's say-so), built by the window and by nothing else.
+/// The versions of the site, the site itself first, each as its id and the words that name it; none when the site has no mirrors.
+pub(crate) fn versions(site: &webcraft_model::Site) -> Vec<(String, String)> {
+    if site.mirrors.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![(webcraft_model::MAIN.to_owned(), tr("The site").to_owned())];
+    out.extend(site.mirrors.iter().map(|m| (m.id.clone(), mirror_label(m))));
+    out
+}
+
+/// What a mirror is called in the editor: its name and id, or its id alone.
+pub(crate) fn mirror_label(mirror: &webcraft_model::Mirror) -> String {
+    match &mirror.name {
+        Some(name) => format!("{} ({})", name, mirror.id),
+        None => mirror.id.clone(),
+    }
+}
+
+/// "Shown on" (WC-34b, `docs/design.md` §26): a check box for the site and for each mirror, only when the site has mirrors. Every box
+/// ticked is written as no list at all; the last ticked box can't be cleared, since an element is shown somewhere.
+fn shown_on_group(ui: &mut Ui, facts: &Facts, versions: &[(String, String)], edits: &mut Vec<Edit>) {
+    if versions.is_empty() {
+        return;
+    }
+    let element = facts.element;
+    let shown: Vec<bool> = versions.iter().map(|(id, _)| element.shows_on(id)).collect();
+    let count = shown.iter().filter(|s| **s).count();
+    group(ui, tr("Shown on"), |ui| {
+        for (i, (_, label)) in versions.iter().enumerate() {
+            let mut ticked = shown.get(i).copied().unwrap_or(true);
+            let last = ticked && count == 1;
+            let tip = if last {
+                tr("This part is shown only here; tick another version before clearing this one.")
+            } else {
+                tr("Whether this version of the site shows this part and everything inside it.")
+            };
+            let response = ui.add_enabled(!last, egui::Checkbox::new(&mut ticked, label.as_str())).tip(tip);
+            if response.changed() {
+                let mut now = shown.clone();
+                if let Some(slot) = now.get_mut(i) {
+                    *slot = ticked;
+                }
+                let on: Vec<String> = if now.iter().all(|s| *s) {
+                    Vec::new()
+                } else {
+                    versions.iter().zip(&now).filter(|(_, s)| **s).map(|((v, _), _)| v.clone()).collect()
+                };
+                edits.push(Edit::ShownOn(on));
+            }
+        }
+    });
+}
+
 fn who_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, handed_over: bool, edits: &mut Vec<Edit>) {
     let element = facts.element;
     group(ui, tr("Who may change this"), |ui| {
