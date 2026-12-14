@@ -272,6 +272,7 @@ impl Files for Fake {
             R::Decision { .. } => "decision",
             R::SignIn { .. } => "sign_in",
             R::Check { .. } => "check",
+            R::Status { .. } => "status",
             R::HostFiles { .. } => "host_files",
             R::HostGet { .. } => "host_get",
             R::HostPut { .. } => "host_put",
@@ -306,6 +307,8 @@ impl Files for Fake {
             R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => real(host),
             R::Restore { host, .. } | R::SetUp { host } | R::Decision { host, .. } | R::SignIn { host } => real(host),
             R::Disconnect { .. } | R::Check { .. } => false,
+            // A status address is a server the test started on this computer, or nothing.
+            R::Status { address } => !address.trim_start().starts_with("http://127.0.0.1:"),
             R::HostFiles { host } | R::HostGet { host, .. } | R::HostPut { host, .. } => real(host),
         };
         let reply = if cloudflare && log.endpoints.is_none() {

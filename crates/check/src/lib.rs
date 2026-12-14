@@ -20,6 +20,7 @@
 mod fetch;
 mod report;
 mod robots;
+mod status;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -28,6 +29,7 @@ pub use fetch::user_agent;
 use fetch::{Fetcher, MAX_REDIRECTS, Method, Reply};
 pub use report::{Broken, Certificate, CertificateState, FORMAT, PageReport, Report, RobotsState, Source, Summary};
 pub use robots::Robots;
+pub use status::{FlowCounts, MAX_ENTRIES, OUTBOX_LIMIT, STATUS_PATH, ServedStatus, StatusV1, fetch_status, read_status, status_url};
 use url::Url;
 use webcraft_htmlread::{Limits, Node, parse};
 
