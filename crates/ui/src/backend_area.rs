@@ -1149,4 +1149,39 @@ mod tests {
         assert_ne!(node_glyph(&NodeKind::ForEach, false).shape, person);
         assert_ne!(field_glyph(&FieldKind::Person, true).colour, field_glyph(&FieldKind::Person, false).colour);
     }
+
+    /// Issue #63: every kind's mark is a graphic that tells kinds apart, so it needs 3:1 against the panel it sits on
+    /// (accessibility rule 5), in the light and the dark theme.
+    #[test]
+    fn every_kinds_mark_has_three_to_one_against_the_panel_in_both_themes() {
+        use webcraft_model::{Colour, contrast};
+        let colour = |c: Color32| Colour::rgb(c.r(), c.g(), c.b());
+        let mut site = crate::site::blank_site();
+        site.backend.collections.push(Collection { name: "messages".to_owned(), fields: Vec::new(), shown_to: None });
+        let mut nodes: Vec<NodeKind> = (0..10).chain([11]).map(|i| node_of(&site, i, "n").expect("a node of each kind").kind).collect();
+        nodes.push(NodeKind::Component {
+            file: String::new(),
+            sha256: String::new(),
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            grants: Default::default(),
+        });
+        let kinds = every_kind();
+        let mut low = Vec::new();
+        for dark in [false, true] {
+            let visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+            let panel = colour(visuals.panel_fill);
+            let marks = kinds
+                .iter()
+                .map(|k| (format!("{k:?}"), field_glyph(k, dark).colour))
+                .chain(nodes.iter().map(|n| (n.word().to_owned(), node_glyph(n, dark).colour)));
+            for (what, mark) in marks {
+                let ratio = contrast(colour(mark), panel);
+                if ratio < 3.0 {
+                    low.push(format!("{what} ({}) {ratio:.2}:1", if dark { "dark" } else { "light" }));
+                }
+            }
+        }
+        assert!(low.is_empty(), "marks under 3:1 against the panel: {low:#?}");
+    }
 }
