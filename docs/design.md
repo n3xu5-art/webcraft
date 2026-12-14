@@ -2377,7 +2377,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 
 - **WC-37a, the parcel (done; the JSON Schema waits for WC-37b):** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
   interface (a library and its tests), each need's rule for what may come back.
-- **WC-37b, the sidecar's window:** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
+- **WC-37b, the sidecar's window (done):** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
 - **WC-37c, `openTips`:** with WC-35b's export on the online side.
 - **WC-37d, `signCanary` and `rotateKeys`.**
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes

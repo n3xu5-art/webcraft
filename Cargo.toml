@@ -127,6 +127,8 @@ unicode-normalization = "0.1.26"
 # craft-openpgp doesn't do yet, and its tests make keys and signatures with it.
 pgp = { version = "=0.21.0", default-features = false }
 rand08 = { package = "rand", version = "0.8", default-features = false, features = ["std", "std_rng"] }
+# Wiping passphrases from memory in the sidecar's window (WC-37b). Already in the lockfile through rPGP; no new crate. MIT OR Apache-2.0.
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 
 # The control channel and agents in the open window (WC-11b): the loopback server and its token, the
 # connection file, the ArtCraft Launcher's switch and the CLI's side that finds the window

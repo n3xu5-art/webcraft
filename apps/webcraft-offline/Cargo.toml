@@ -1,0 +1,33 @@
+[package]
+name = "webcraft-offline-app"
+description = "WebCraft Offline, the sidecar (docs/design.md section 28): the window that walks a person through a parcel's needs on the offline machine. It has no network code, which CI checks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "webcraft_offline_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "webcraft-offline"
+path = "src/main.rs"
+
+[dependencies]
+webcraft-offline = { workspace = true }
+webcraft-parcel = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true }
+# Passphrases are wiped from memory when they are let go. Already in the tree through rPGP; no new crate.
+zeroize = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true }
+egui = { workspace = true, features = ["default_fonts"] }
+pgp = { workspace = true }
+webcraft-seal = { workspace = true }
+
+[lints]
+workspace = true

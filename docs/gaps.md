@@ -6095,6 +6095,47 @@ secret key or anything else in `out/` refused by `take`; hostile `parcel.json` (
 keys the core made, and the core opens one GnuPG sealed. **Don't:** add a network crate anywhere in `webcraft-parcel`'s tree; CI checks it.
 **Done when:** `just check` passes and C has read every line.
 
+### WC-37b: the sidecar's window · C · **done** (2026-12-14)
+
+**As built:**
+- **`apps/webcraft-offline`** (`webcraft-offline-app`, binary `webcraft-offline [<parcel>]`): eframe and egui with AccessKit, one screen at a time.
+  Open a parcel (typed, given on the command line, or one of the `*.parcel` folders found on the sticks under `/media/<user>` and
+  `/run/media/<user>`), the list of its needs, each need's steps, and a last screen that says what is in `out/`, in words, before the stick goes.
+  The window is a library (`Sidecar::ui`) so kittests drive it; `main.rs` only opens it.
+- **Every step says what it is for before it asks for anything.** `makeKeys` in five: what the two keys are, that each has its own passphrase to
+  write down, that a lost passphrase loses everything sealed, that they aren't post-quantum, and where the key in use is kept; the key in use (made,
+  or a GnuPG export read with `import_key`); the spare, to a folder on its own stick; the spare read back from that stick and unlocked whole with its
+  passphrase typed again; the two fingerprints in groups of four, as `parcel take` shows them, then `make_keys`. `checkKeys`: what a check is, then
+  each key found in the keys' folder by its fingerprint or pointed to (the spare), unlocked, or said not to be here (answered not opened), then
+  `check_keys` and each key's answer in words.
+- **Where secret keys go** (`store.rs`): `<list>.<fingerprint>.secret.asc`, the armoured secret part as it is protected, created new with mode 0600 in
+  a folder made 0700, never written over. A folder in the parcel is refused, for the key in use and the spare alike. One on the same disk as the
+  parcel, or a spare on the same disk as the key in use, is said and needs a tick ("the parcel was copied onto it"), since a test or a copied parcel
+  can't be told from the real thing by the disk alone. Suggested: `~/Persistent/WebCraft Offline keys` on Tails, else `~/WebCraft Offline keys`.
+- **The network check** (`network.rs`): `/sys/class/net`, each interface's `flags` and `operstate`; up, not loopback, and not `down`, `dormant`,
+  `lowerlayerdown` or `notpresent` counts as online (a tunnel says `unknown`, and counts). Said at the start and on every screen; on a step that
+  touches a secret the step's button waits until the person ticks that they'll go on, and is asked again when another interface comes up. Off Linux it
+  says it can't tell. Never refuses.
+- **The core gained `import_key` and `public_of`** (`crates/offline/src/import.rs`): a key read and unlocked whole by `read_secret`, armoured again
+  from what was read. Passphrases in the window are wiped (`zeroize`, already in the tree through rPGP) when let go, and cleared once used.
+- **`cargo xtask ci`** now checks the window as it does the core: no network crate in its tree on the six desktop targets, no socket in any of its
+  files. Its tree on the web target isn't judged, since it is never built for it (eframe carries tokio there through `wasm-bindgen-futures`).
+  **On Linux the tree holds `zbus`:** AccessKit talks to the screen reader over the session's D-Bus (AT-SPI), a local socket and not the network.
+  It is the price of the screen reader, which §28.1 asks for.
+- **Larger text and high contrast** are buttons at the top; egui's own zoom keys work too.
+- **Tests** (`apps/webcraft-offline/tests/window.rs`, kittest with the accessibility check on): parcels made with `make`, keys made by the window,
+  taken back with `take` and `--accept` of the fingerprints the window showed, a site sealing to them and the kept key opening it; a check with the key
+  in use found and the spare pointed to, believed by `take`; a key skipped; another key's file refused; the network read from fake lists and the
+  button waiting; passphrases that differ, one shared with the spare, and the parcel as a keys' folder, all refused; a GnuPG export used; focus and
+  the status line on each screen. `crates/offline/tests/import.rs` for the core.
+
+**Still open:**
+- No file chooser: folders and files are typed or picked from what is found on the sticks. A native dialog would bring a D-Bus portal client on
+  Linux; worth weighing with WC-37e.
+- The renderer is wgpu, as the editor's. Whether Tails without a GPU draws it is WC-37e's to find out.
+- The parcel's JSON Schema in `docs/schema/` still waits: the window reads `parcel.json` through `Manifest::read`, as `take` does.
+- A screen reader has not been tried on it; the tests read the tree.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

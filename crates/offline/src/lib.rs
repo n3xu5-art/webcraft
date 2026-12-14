@@ -22,6 +22,9 @@ use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::CompressionAlgorithm;
 use pgp::types::{KeyDetails, KeyVersion, Password};
 use rand08::rngs::OsRng;
+mod import;
+pub use import::{import_key, public_of};
+
 use webcraft_parcel::{MAX_FILE, Manifest, NOT_OPENED, Need, OPENED, Returned, answer_ok, real_folder, returns, test_file, test_value, write_new};
 
 /// The fewest characters of a passphrase.
