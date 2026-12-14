@@ -3,90 +3,19 @@
 
 mod common;
 
-use std::path::PathBuf;
-
+use common::backend_area::{backend, example, open_backend, status, type_over, walk_to_named as walk_to};
 use common::{editor, focused_role, press};
 use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Backend, NodeKind, Site};
-use webcraft_ui::{App, CommandRef};
-
-fn example() -> Site {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/wc13b1/contact.webcraft");
-    Document::open_json(&std::fs::read_to_string(path).expect("the example")).expect("opens").site().clone()
-}
+use webcraft_model::NodeKind;
+use webcraft_ui::App;
 
 /// The contact site, with the keyboard in the Backend list.
 fn loaded() -> Harness<'static, App> {
-    let (mut harness, _log) = editor();
-    harness.set_size(egui::vec2(1500.0, 1100.0));
-    harness.state_mut().open_document(Document::new(example()), None);
-    harness.run();
-    let ctx = harness.ctx.clone();
-    harness.state_mut().run_command(&ctx, &CommandRef::new("view.backend"));
-    harness.run_steps(4);
-    press(&mut harness, Key::Tab);
-    harness
-}
-
-fn status(harness: &Harness<'_, App>) -> String {
-    harness.state().status().to_owned()
-}
-
-fn backend(harness: &Harness<'_, App>) -> Backend {
-    harness.state().document().site().backend.clone()
-}
-
-fn labels(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
-    harness
-        .get_by_role_and_label(Role::Tree, "Backend list")
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::TreeItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_selected().unwrap_or(false)))
-        .collect()
-}
-
-fn selected(harness: &Harness<'_, App>) -> Option<String> {
-    labels(harness).into_iter().find(|r| r.1).map(|r| r.0)
-}
-
-/// Moves the list's selection to the row whose words start with `name`, by arrow keys.
-fn walk_to(harness: &mut Harness<'_, App>, name: &str) {
-    press(harness, Key::Home);
-    for _ in 0..80 {
-        if selected(harness).is_some_and(|s| s == name || s.starts_with(&format!("{name}:")) || s.starts_with(&format!("{name},"))) {
-            return;
-        }
-        press(harness, Key::ArrowDown);
-    }
-    panic!("never reached {name:?}: {:?}", labels(harness));
-}
-
-fn tab_to(harness: &mut Harness<'_, App>, role: Role, label: &str) {
-    for _ in 0..12 {
-        if focused_role(harness) == Some((role, label.to_owned())) {
-            return;
-        }
-        press(harness, Key::Tab);
-    }
-    // A change redraws the form, and the keyboard may be somewhere else when it does: the control is then given it, as the
-    // accessibility tree's own Focus action does, and the keys that follow are the person's.
-    harness.get_by_role_and_label(role, label).focus();
-    harness.run();
-    assert_eq!(focused_role(harness), Some((role, label.to_owned())));
-}
-
-fn type_over(harness: &mut Harness<'_, App>, role: Role, label: &str, text: &str) {
-    assert_eq!(focused_role(harness), Some((role, label.to_owned())), "the keyboard is in the field");
-    press(harness, Key::End);
-    for _ in 0..harness.get_by_role_and_label(role, label).value().unwrap_or_default().chars().count() {
-        press(harness, Key::Backspace);
-    }
-    harness.get_by_role_and_label(role, label).type_text(text);
-    harness.run();
+    open_backend(example("wc13b1/contact.webcraft"), egui::vec2(1500.0, 1100.0))
 }
 
 fn seal_list(harness: &Harness<'_, App>) -> Option<String> {
@@ -177,7 +106,7 @@ fn form_path(harness: &Harness<'_, App>) -> Vec<usize> {
 fn a_form_on_the_page_offers_to_seal_what_it_sends() {
     let (mut harness, _log) = editor();
     harness.set_size(egui::vec2(1500.0, 1100.0));
-    harness.state_mut().open_document(Document::new(example()), None);
+    harness.state_mut().open_document(Document::new(example("wc13b1/contact.webcraft")), None);
     harness.run();
     let path = form_path(&harness);
     harness.state_mut().document_mut().select(Some(path)).expect("selects the form");
@@ -192,4 +121,8 @@ fn a_form_on_the_page_offers_to_seal_what_it_sends() {
     assert_eq!(seal_list(&harness).as_deref(), Some("tips"));
     harness.get_by_label_contains("What this form sends is sealed as soon as it arrives.");
     assert!(harness.query_by_role_and_label(Role::Button, "Seal what this form sends").is_none());
+}
+
+fn tab_to(harness: &mut Harness<'_, App>, role: Role, label: &str) {
+    common::backend_area::tab_to(harness, role, label, 12);
 }
