@@ -404,6 +404,92 @@ fn a_layout_is_followed_only_when_nothing_would_be_lost() {
 }
 
 #[test]
+fn a_layout_that_renames_its_title_prop_is_followed() {
+    // WC-33: `const { title: heading } = Astro.props;`, the title `{heading}`, the tag still says `title`.
+    let base = BASE.replacen("const { title }", "const { title: heading }", 1).replacen("<title>{title}</title>", "<title>{heading}</title>", 1);
+    for (what, page) in [
+        ("a string", "---\nimport Base from '../layouts/Base.astro';\n---\n<Base title=\"Hello\">\n  <main><p>Hi</p></main>\n</Base>\n"),
+        ("a const", PAGE_OF_BASE),
+    ] {
+        let dir = Scratch::astro("layout-renamed");
+        dir.file("src/layouts/Base.astro", &base);
+        dir.file("src/pages/index.astro", page);
+        let (site, report, _) = dir.open().expect("opens");
+        assert_eq!(site.pages[0].title, "Hello", "{what}");
+        assert_eq!(outline(&site.pages[0]), ["Main", "  P \"Hi\""], "{what}");
+        assert!(site.pages[0].code.is_none(), "{what}: {:?}", site.pages[0].code);
+        assert!(!report.items.iter().any(|i| i.what == "its layout"), "{what}: {:?}", report.items);
+    }
+
+    // Two props, one renamed: the tag's name is what is matched, not the layout's own.
+    let dir = Scratch::astro("layout-renamed-two");
+    dir.file(
+        "src/layouts/Base.astro",
+        &BASE.replacen("const { title }", "const { lede, title: heading, }", 1).replacen("<title>{title}</title>", "<title>{heading}</title>", 1),
+    );
+    dir.file("src/pages/index.astro", "---\nimport Base from '../layouts/Base.astro';\n---\n<Base lede=\"x\" title=\"Hello\"><p>Hi</p></Base>\n");
+    assert_eq!(dir.page("index").title, "Hello");
+
+    // The tag giving the layout's own name for it gives a prop the layout doesn't take.
+    let dir = Scratch::astro("layout-renamed-wrong");
+    dir.file("src/layouts/Base.astro", &base);
+    dir.file("src/pages/index.astro", "---\nimport Base from '../layouts/Base.astro';\n---\n<Base heading=\"Hello\"><p>Hi</p></Base>\n");
+    let (site, report, _) = dir.open().expect("opens");
+    assert!(outline(&site.pages[0])[0].starts_with("island Astro"), "{:?}", outline(&site.pages[0]));
+    assert!(whats(&report).iter().any(|w| w.ends_with(": its layout")), "{:?}", report.items);
+    assert!(report.items.iter().any(|i| i.why.contains("`heading`, a prop it doesn't take")), "{:?}", report.items);
+}
+
+#[test]
+fn a_layout_that_is_not_followed_says_why() {
+    // WC-33: one layout (or tag) for each reason; each keeps the page as code and says why in the report.
+    let page_with = |tag: &str| format!("---\nimport Base from '../layouts/Base.astro';\nconst title = \"Hello\";\n---\n{tag}<p>Hi</p></Base>\n");
+    let cases: [(&str, String, String, &str); 9] = [
+        (
+            "code of its own",
+            BASE.replacen("const { title } = Astro.props;\n", "const { title } = Astro.props;\nconst year = 2026;\n", 1),
+            page_with("<Base title={title}>"),
+            "it holds code of its own",
+        ),
+        ("a default", BASE.replacen("const { title }", "const { title = \"x\" }", 1), page_with("<Base title={title}>"), "a default"),
+        (
+            "a prop beside text in the title",
+            BASE.replacen("<title>{title}</title>", "<title>{title} | Site</title>", 1),
+            page_with("<Base title={title}>"),
+            "somewhere other than alone in its <title>",
+        ),
+        (
+            "a prop in the body",
+            BASE.replacen("<slot />", "<p>{title}</p>\n<slot />", 1),
+            page_with("<Base title={title}>"),
+            "somewhere other than alone in its <title>",
+        ),
+        ("no slot", BASE.replacen("<slot />", "<p>x</p>", 1), page_with("<Base title={title}>"), "no `<slot />`"),
+        ("two slots", BASE.replacen("<slot />", "<slot />\n<slot />", 1), page_with("<Base title={title}>"), "2 places"),
+        ("a directive", BASE.to_owned(), page_with("<Base title={title} client:load>"), "an attribute that is code"),
+        ("a prop it doesn't take", BASE.to_owned(), page_with("<Base title={title} lede=\"x\">"), "`lede`, a prop it doesn't take"),
+        ("a name the page doesn't set", BASE.to_owned(), page_with("<Base title={nowhere}>"), "isn't text the page sets"),
+    ];
+    for (what, layout, page, why) in cases {
+        let dir = Scratch::astro("layout-why");
+        dir.file("src/layouts/Base.astro", &layout);
+        dir.file("src/pages/index.astro", &page);
+        let (site, report, _) = dir.open().expect("opens");
+        assert!(outline(&site.pages[0])[0].starts_with("island Astro \"<Base "), "{what}: {:?}", outline(&site.pages[0]));
+        let lines: Vec<&str> = report.items.iter().filter(|i| i.what == "its layout").map(|i| i.why.as_str()).collect();
+        assert_eq!(lines.len(), 1, "{what}: {:?}", report.items);
+        assert!(lines[0].starts_with("it wasn't followed, so the page stays code: ") && lines[0].contains(why), "{what}: {lines:?}");
+    }
+
+    // A tag of a component that is no layout gets no such line.
+    let dir = Scratch::astro("not-a-layout");
+    dir.file("src/components/Card.astro", "<div class=\"card\"><slot /></div>\n");
+    dir.file("src/pages/index.astro", "---\nimport Card from '../components/Card.astro';\n---\n<Card><p>Hi</p></Card>\n");
+    let (_, report, _) = dir.open().expect("opens");
+    assert!(!report.items.iter().any(|i| i.what == "its layout"), "{:?}", report.items);
+}
+
+#[test]
 fn a_prop_that_is_not_text_keeps_the_layout_an_island_and_a_const_used_elsewhere_stays() {
     let dir = Scratch::astro("props");
     dir.file("src/layouts/Base.astro", BASE);

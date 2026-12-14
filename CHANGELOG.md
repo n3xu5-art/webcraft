@@ -18,7 +18,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
   - plain HTML and CSS;
   - projects for Eleventy, Hugo, Jekyll, Astro, askama, React, Solid, Vue, Svelte and Web Components, written into a new folder or
     into a project you already have, optionally with Tailwind;
-  - opening sites and projects back in, keeping what WebCraft can't read as islands.
+  - opening sites and projects back in, keeping what WebCraft can't read as islands. An Astro layout that renames its title prop is
+    followed, and when a layout isn't, the report says why.
 - **The backend:** collections and flows, built as blocks or as nodes, and run by `webcraft-cli serve` with SQLite, with OpenAPI, JSON
   Schema and SQL migrations written beside the site. Flows run when a form is sent, a request arrives, a message comes or a schedule
   says so (every hour, day or week).
