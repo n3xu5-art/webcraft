@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use webcraft_model::HostRef;
 
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_LISTED, Store, parents, path_ok, prefix_ok, too_large};
+use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, parents, path_ok, prefix_ok};
 use crate::{PublishError, random_hex};
 
 /// The most standard output kept from one run of `sftp`.
@@ -525,10 +525,7 @@ impl Store for Sftp {
             return Ok(());
         }
         for (path, bytes) in files {
-            path_ok(path)?;
-            if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(too_large(path, bytes.len()));
-            }
+            file_ok(path, bytes.len())?;
         }
         let mut script = String::new();
         let mut wanted: BTreeSet<String> = BTreeSet::new();

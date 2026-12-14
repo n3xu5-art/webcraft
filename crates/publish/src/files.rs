@@ -27,7 +27,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_SITE_BYTES, MAX_SITE_FILES, Store, path_ok, too_large};
+use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_SITE_BYTES, MAX_SITE_FILES, Store, file_ok, path_ok, too_large};
 use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, OutFile, PublishError, Version, now_rfc3339, random_hex};
 
 /// The most snapshot files `notes` reads in one go.
@@ -299,10 +299,7 @@ impl<S: Store> FilesHost<S> {
             )));
         }
         for file in files {
-            path_ok(&file.path)?;
-            if u64::try_from(file.contents.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(too_large(&file.path, file.contents.len()));
-            }
+            file_ok(&file.path, file.contents.len())?;
         }
         Ok(())
     }
@@ -345,10 +342,7 @@ impl<S: Store> FilesHost<S> {
     fn replace_live(&mut self, files: &[(String, Vec<u8>)], index: &mut Index, what: &str) -> Result<(), PublishError> {
         let message = format!("WebCraft: {what}");
         for (path, bytes) in files {
-            path_ok(path)?;
-            if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(too_large(path, bytes.len()));
-            }
+            file_ok(path, bytes.len())?;
         }
         let live = self.layout.live();
         let new_paths: BTreeSet<String> = files.iter().map(|(p, _)| format!("{live}{p}")).collect();

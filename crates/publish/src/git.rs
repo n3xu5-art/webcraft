@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sha1::{Digest as _, Sha1};
 
 use crate::PublishError;
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_LISTED, Store, path_ok, prefix_ok, too_large};
+use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, path_ok, prefix_ok, size_ok};
 
 /// The most entries of a repository's tree WebCraft reads.
 pub const MAX_TREE_ENTRIES: usize = 200_000;
@@ -295,9 +295,7 @@ impl<F: Forge> Store for GitStore<F> {
             if dot_git(path) {
                 return Err(PublishError::new(format!("A file was named {path:?}, and git keeps .git for itself.")));
             }
-            if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(too_large(path, bytes.len()));
-            }
+            size_ok(path, bytes.len())?;
             wanted.insert(path.clone(), bytes.clone());
         }
         let snapshot = self.read()?;
