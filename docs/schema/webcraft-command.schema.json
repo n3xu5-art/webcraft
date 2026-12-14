@@ -5582,6 +5582,62 @@
     },
     {
       "additionalProperties": false,
+      "description": "Moves a node to another place in its flow, as one step: out as liftNode takes it out, in as insertNode puts it in. Its inputs and other exits go with it. Refused where it already is, inside its own branches, and where insertNode would refuse it.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "description": "Where it goes, as for insertNode. Null or left out: it becomes the start.",
+              "properties": {
+                "node": {
+                  "description": "The node to put it after.",
+                  "type": "string"
+                },
+                "port": {
+                  "description": "The exit of that node; only the exits its kind has.",
+                  "enum": [
+                    "next",
+                    "then",
+                    "else",
+                    "each",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "const": "moveNode"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "node": {
+          "description": "The node to move.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "node"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Seals what the form sends, as one step: a Seal node first, taking every value of the form; stores keep its sealed value and no plain one, a notice carries the sealed value, and nothing else gets a plain value. Refused when the flow already seals what its form sends. It seals more and never less, so it is open to agents.",
       "properties": {
         "command": {

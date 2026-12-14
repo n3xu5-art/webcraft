@@ -434,6 +434,7 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::MoveNode { .. }
         | Command::SealForm { .. }
         | Command::SetPageInputs { .. }
         | Command::SetPageItem { .. }

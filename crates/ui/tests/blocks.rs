@@ -466,3 +466,142 @@ fn option_rows(harness: &Harness<'_, App>, list: &str) -> Vec<String> {
         .map(|n| n.accesskit_node().label().unwrap_or_default())
         .collect()
 }
+
+// ---------------------------------------------------------------------------------------------
+// WC-13d1b: dragging a block to another place, with the pointer.
+
+/// The block view of `flow` in a window tall enough to show every line.
+fn tall(flow: &str) -> Harness<'static, App> {
+    let mut harness = viewing(flow);
+    harness.set_size(egui::vec2(2400.0, 1400.0));
+    harness.run_steps(2);
+    harness
+}
+
+/// The rectangle of the line whose name starts with `prefix`.
+fn line_rect(harness: &Harness<'_, App>, prefix: &str) -> egui::Rect {
+    view(harness)
+        .children_recursive()
+        .find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(prefix)))
+        .unwrap_or_else(|| panic!("no line {prefix:?}: {:?}", lines(harness)))
+        .rect()
+}
+
+/// The rectangle of the line whose name starts with `prefix`, with the view scrolled until the whole line is well inside the
+/// window, so a press on it lands on the view.
+fn shown(harness: &mut Harness<'_, App>, prefix: &str) -> egui::Rect {
+    for _ in 0..20 {
+        let rect = line_rect(harness, prefix);
+        let bottom = harness.ctx.content_rect().bottom() - 24.0;
+        if rect.bottom() <= bottom {
+            return rect;
+        }
+        harness.hover_at(view(harness).rect().center());
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -20.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        harness.run();
+    }
+    panic!("{prefix:?} never scrolled into view")
+}
+
+/// A drag with the pointer down from `from` to `to`, in steps, with `during` run at the end before the button goes up.
+fn drag(harness: &mut Harness<'_, App>, from: egui::Pos2, to: egui::Pos2, during: impl FnOnce(&mut Harness<'_, App>)) {
+    harness.hover_at(from);
+    harness.run();
+    harness.drag_at(from);
+    harness.run();
+    for step in 1..=6 {
+        harness.hover_at(from + (to - from) * (step as f32 / 6.0));
+        harness.run();
+    }
+    during(harness);
+    harness.drop_at(to);
+    harness.run();
+}
+
+fn order(harness: &Harness<'_, App>) -> Vec<String> {
+    names(harness, Role::Group).into_iter().map(|n| n.split(':').next().unwrap_or_default().to_owned()).collect()
+}
+
+#[test]
+fn dragging_a_block_onto_another_puts_it_after_that_one_in_one_undo_step() {
+    let mut harness = tall("contact");
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    let from = shown(&mut harness, "Notify the owner").center();
+    let to = line_rect(&harness, "Validate").center();
+    drag(&mut harness, from, to, |harness| {
+        assert!(!status(harness).starts_with("Can't move it there"), "a place that is allowed says nothing: {}", status(harness));
+    });
+    assert_eq!(order(&harness), ["Validate", "Notify the owner", "Store into messages", "Respond with the page thanks"]);
+    assert_eq!(status(&harness), "Moved notify");
+    assert_eq!(harness.state().document().revision(), revision + 1, "one change");
+    assert!(at(&harness).starts_with("Notify the owner"), "the keyboard is on the block it moved: {}", at(&harness));
+    undo(&mut harness);
+    assert_eq!(harness.state().document().site(), &before, "one undo puts it back");
+    // Onto the hat: it becomes the first block. A slot counts as its block.
+    let spare =
+        serde_json::from_value(json!({"id": "spare", "kind": {"type": "notify", "subject": "Spare"}, "inputs": {"message": "hi"}})).expect("node");
+    harness.state_mut().document_mut().apply(Command::AddNode { flow: "contact".into(), node: spare }).expect("added");
+    harness.run();
+    let from = shown(&mut harness, "Notify the owner: Spare").center();
+    let to = line_rect(&harness, "When the contact form is sent").center();
+    drag(&mut harness, from, to, |_| {});
+    assert_eq!(order(&harness)[0], "Notify the owner", "{:?}", order(&harness));
+    assert!(names(&harness, Role::Group)[0].contains("Spare"));
+    assert_eq!(backend(&harness).flow("contact").and_then(|f| f.start.clone()).as_deref(), Some("spare"));
+}
+
+#[test]
+fn a_place_that_would_be_refused_shows_no_line_and_says_why_and_the_drop_changes_nothing() {
+    let mut harness = tall("contact");
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    // Store reads from Validate, so it can't go above it.
+    let from = shown(&mut harness, "Store into messages").center();
+    let to = line_rect(&harness, "When the contact form is sent").center();
+    drag(&mut harness, from, to, |harness| {
+        assert_eq!(
+            status(harness),
+            "Can't move it there: \"store\" reads data from \"validate\", which wouldn't run before it there (flow contact)",
+            "the status line, a live region, says why"
+        );
+    });
+    assert_eq!(harness.state().document().revision(), revision, "the drop changed nothing");
+    assert_eq!(harness.state().document().site(), &before);
+    // A block that ends the flow can't go in front of another.
+    let from = shown(&mut harness, "Respond with the page thanks").center();
+    let to = line_rect(&harness, "Validate").center();
+    drag(&mut harness, from, to, |harness| assert!(status(harness).contains("has no next exit"), "{}", status(harness)));
+    assert_eq!(harness.state().document().revision(), revision);
+}
+
+#[test]
+fn escape_while_dragging_a_block_cancels_it() {
+    let mut harness = tall("contact");
+    let before = harness.state().document().site().clone();
+    let from = shown(&mut harness, "Notify the owner").center();
+    let to = line_rect(&harness, "Validate").center();
+    drag(&mut harness, from, to, |harness| {
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert_eq!(status(harness), "Move cancelled.");
+    });
+    assert_eq!(harness.state().document().site(), &before, "nothing moved");
+    assert_eq!(order(&harness), ["Validate", "Store into messages", "Notify the owner", "Respond with the page thanks"]);
+}
+
+#[test]
+fn a_c_block_dragged_into_an_empty_branch_takes_its_own_branch_with_it() {
+    let mut harness = tall("digest");
+    // gate (an If, with tell in its then) goes from the each branch of loop to... it can't go inside itself.
+    let from = shown(&mut harness, "If").center();
+    let to = line_rect(&harness, "Notify the owner: Hello").center();
+    drag(&mut harness, from, to, |harness| assert!(status(harness).contains("can't go inside itself"), "{}", status(harness)));
+    assert_eq!(backend(&harness).flow("digest").and_then(|f| f.node("gate")).and_then(|n| n.next.get(&Port::Then).cloned()).as_deref(), Some("tell"));
+}
