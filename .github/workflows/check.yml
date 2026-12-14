@@ -1,8 +1,8 @@
 name: CI
 
 # Quality gates (`cargo xtask ci`: formatting, clippy, every test, the web build's crates for wasm32,
-# the catalogue records), through the suite's shared gate workflow in craft-common-actions (house
-# rule 11). Runs on every pull request and push to main, on GitHub's own runners: this repository is
+# the catalogue records), through the suite's shared gate workflow in craft-common-actions (shared
+# rule 17). Runs on every pull request and push to main, on GitHub's own runners: this repository is
 # outside storytold, so it doesn't use the suite's shared runners.
 on:
   pull_request:
@@ -32,3 +32,8 @@ jobs:
   # RFC-0072) unchanged, at a commit on craft-contrib's main. An edited copy fails; an older intact copy warns.
   house-rules:
     uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@main
+
+  # Cargo.lock is present and current, no Cargo config replaces or patches a source, and every git
+  # dependency comes from github.com/storytold, as in every Craft app.
+  git-sources:
+    uses: storytold/craft-common-actions/.github/workflows/git-sources.yml@main
