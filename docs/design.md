@@ -2667,3 +2667,65 @@ This section is what the issue asks for before code: the crate, its licence, its
   followed, rename and the `DELE` fallback, and that no password appears in any error or log line. The credential and TLS code gets a
   line-by-line review, as the issue asks.
 - **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
+
+## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, not built)
+
+People coming from Dreamweaver change words on the rendered page (Live View), not only in the canvas or the code view
+(storytold/artcraft#2220). WebCraft's canvas lays pages out with its own engine (`crates/preview`), whose text widths are approximate,
+so the place to see the real page is a real browser. The review layer (WC-16b, §14.4) already runs a script of WebCraft's own in a
+browser and turns what comes back into commands, never HTML. WC-20 is an edit layer on the same path.
+
+### 33.1 Decided
+
+- **"Edit in browser" (desktop, View menu).** The editor starts a small server on `127.0.0.1` at a free port, exports the current site
+  as an **edit build** into memory, and opens the current page in the person's own browser (craft-platform's `open_external`). The
+  server stops when the person chooses Stop editing in browser, closes the site, or closes the editor.
+- **The edit build is the plain export plus two files**, `edit/edit.js` and `edit/edit.css` from `crates/export/assets/edit/`, written as
+  the review layer's are (vanilla, every class `wce-`). Each element whose words are its own (`Element.text`) carries
+  `data-wce-path="0/2/1"`, its path in the page, and `tabindex="0"`. Nothing else differs from the live export, so what the person sees
+  is what publishes. Live export and the review build are unchanged.
+- **Text only, in this slice.** The model has no inline content (§7), so an element's text is one plain string: the layer edits it as
+  plain text (`contenteditable="plaintext-only"`, with a fallback that strips anything pasted down to text). Enter ends the edit in a
+  one-line element (a heading, a button, a link) and adds a line break in a paragraph; Escape puts the words back; leaving the element
+  saves. Islands, page code, data holes (WC-28) and form controls' values are outlined and say "Change this in WebCraft" instead. A
+  breakpoint never holds text (`Overrides` has none), so the words are the same at every width.
+- **Edits come back as commands.** Saving POSTs `{ page, path, version, text }`; the editor checks it and applies `SetText` as an ordinary
+  command: one undo step, grouped with the next edit of the same element as typing is, seen by agents and the Problems list like any
+  other change. The text passes the same checks as typing in the canvas (no control character but a line break, the same length limit).
+  Nothing the browser sends is ever applied as HTML.
+- **One version, no surprises.** Each answer carries the document's change counter. A POST made against an older version, or for a path
+  that no longer has that element, is refused with 409, and the layer says "This page changed in WebCraft. Reload to edit it."
+  The layer asks for the version once a second while its tab is visible, and reloads the page itself when the editor changed something
+  (keeping the scroll position and, if it can, the element in focus), so the browser follows edits made in the canvas.
+- **Locked to this computer and this session.**
+  - It listens on loopback only, never another address, and has no setting to change that.
+  - Every address is under a random 128-bit token (`/e/<token>/…`), made when the server starts and never written to disk or a log.
+  - The `Host` header must be `127.0.0.1:<port>` (so a page on another site can't reach it by DNS rebinding), a POST must carry
+    `Content-Type: application/json` and an `Origin` of the same address, and there are no CORS headers.
+  - A body over 64 KiB is refused. Answers carry `Cache-Control: no-store` and `serve`'s page policy (`PAGE_CSP`), so the edit build runs only its
+    own files.
+- **The server is small and blocking.** The editor has no async runtime and this needs three files and two routes, so it is
+  `std::net` in a thread of its own, one request per connection (`Connection: close`), with `Content-Length` required and a time limit on
+  each read. The brief may choose a crate already in the lockfile instead, if one serves HTTP without an async runtime; it adds none.
+- **Keyboard and screen readers.** Every editable element is reachable with Tab; Enter (or F2) starts editing; a polite live region says
+  "Saved" or why not. The outline has a 3:1 contrast and follows forced colours, as the review layer's does.
+- **Agents change nothing here.** They already edit text through commands; the browser is one more source of the same commands.
+
+### 33.2 Not decided here
+
+- Editing styles, moving elements, or choosing an element in the browser to select it in the editor's Layers (a likely next slice:
+  Alt-click selects).
+- The web build: it runs in a browser already, so its version is the edit build in a frame of the editor, talking by `postMessage`.
+  Designed when the web build's canvas is settled.
+- Servo or another engine inside the editor, noted in `docs/gaps.md`: this design doesn't need one.
+- Inline content (bold words inside a paragraph): waits for §7.
+
+### 33.3 Slices, in order
+
+- **WC-20a, the edit build:** `webcraft_export::edit_build`, the `data-wce-path` and `tabindex` attributes, the two asset files and their
+  tests (paths match the model's; live export and the review build stay byte for byte as they were).
+- **WC-20b, the server and the commands:** the loopback server, token, `Host`/`Origin` checks, the version and 409, `SetText` through the
+  editor's command path; tests over a real socket in process, including a rebinding `Host`, a foreign `Origin`, a stale version and a
+  body too large.
+- **WC-20c, in the editor:** the View menu item, opening the browser, Stop, and the status line saying where it is open. Driven by hand in
+  a browser on the laptop (the cloud session has no browser).
