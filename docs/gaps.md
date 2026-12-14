@@ -6179,6 +6179,15 @@ them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/des
 **Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
 of these. **Done when:** the design is merged, with a brief here for each part of the first group.
 
+### #85a: island scripts, the setting and the hashes · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, first slice. `Site.islandScripts` (`blocked`, the default and left out of the file, or `hashed`) and
+`setIslandScripts`, open to agents and the designer's while handed over. `webcraft_export::island_scripts` reads each page's HTML islands as
+the plain export writes them and gives the `sha256-…` source of each inline script that runs, and once per island what won't (a script by a
+full address, an event-handler attribute, a `javascript:` address); `island_script_hashes(site, page)` is one page's sources. A page past 32
+different scripts is `Problem::TooManyIslandScripts` when the setting is on. Nothing serves the hashes yet. Tests:
+`crates/export/tests/island_scripts.rs` (the drift test), `crates/edit/tests/island_scripts.rs`. **Left:** #85b (`serve`), #85c (the editor).
+
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 
 Items 2 and 3 of the brief below.

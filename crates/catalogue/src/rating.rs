@@ -160,6 +160,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::SignOutNoProvider { .. }
         | Problem::MessageNotTaken { .. }
         | Problem::DataPage { .. }
+        | Problem::TooManyIslandScripts { .. }
         | Problem::Profile { .. }
         | Problem::FileUnusable { .. } => (Caps::default(), None),
         // A component is code, rated `X` by what it is (`rate_site` counts each), and is on no page.

@@ -2780,6 +2780,14 @@
         "host": {
           "$ref": "#/$defs/host"
         },
+        "islandScripts": {
+          "description": "Whether the inline scripts of the site's HTML islands may run under `webcraft-cli serve`: hashed allows each by its exact text. Left out: blocked.",
+          "enum": [
+            "blocked",
+            "hashed"
+          ],
+          "type": "string"
+        },
         "lang": {
           "description": "A BCP 47 language tag.",
           "type": "string"
@@ -4672,6 +4680,28 @@
         "command",
         "path",
         "on"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it. Each script is allowed by its exact text; a changed script is blocked until the site is served again. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setIslandScripts"
+        },
+        "scripts": {
+          "description": "blocked: island scripts don't run under `webcraft-cli serve` (the default). hashed: each page's policy allows the inline scripts its HTML islands hold, by their exact text.",
+          "enum": [
+            "blocked",
+            "hashed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "scripts"
       ],
       "type": "object"
     },

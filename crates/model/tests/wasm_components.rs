@@ -21,6 +21,7 @@ fn site_with(backend: Backend) -> Site {
         handover_note: None,
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         backend,

@@ -2471,6 +2471,14 @@ run under `serve` without weakening the policy for anything else.
 - **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
   will or won't run.
 
+**As built for #85a (2026-12-14):** the export re-indents an island to its place in the page, which changes the text between a script's
+tags, so a hash of the island's source as stored would not match what the browser runs. The hashes are taken from the island's lines as the
+plain export writes them, found by the line map the writer already keeps (`export_with_map`), and only from HTML islands of the model: a
+script that reached the page any other way is never read. The function is `webcraft_export::island_scripts(site)`, every page at once, since
+it renders the site; `island_script_hashes(site, page)` is one page's. A `<script src>` with a full address (a scheme or `//`) is counted as
+another origin; one by a path runs already. The editor's problem for a page past 32 is computed only when the setting is on and an HTML island
+holds `<script`, so a site without one costs nothing.
+
 ## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
 
 §16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later

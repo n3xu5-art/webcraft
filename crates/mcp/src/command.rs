@@ -172,6 +172,12 @@ pub fn command_schema() -> Value {
             "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
         ),
         command(
+            "setIslandScripts",
+            json!({"scripts": json!({"type": "string", "enum": webcraft_model::IslandScripts::ALL.map(webcraft_model::IslandScripts::word), "description": "blocked: island scripts don't run under `webcraft-cli serve` (the default). hashed: each page's policy allows the inline scripts its HTML islands hold, by their exact text."})}),
+            &["scripts"],
+            "Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it. Each script is allowed by its exact text; a changed script is blocked until the site is served again. Refused while the site is handed over.",
+        ),
+        command(
             "editSite",
             json!({"name": string("Not empty."), "lang": string("A BCP 47 language tag.")}),
             &["name", "lang"],
