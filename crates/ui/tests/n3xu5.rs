@@ -17,6 +17,7 @@ use std::net::TcpStream;
 use std::rc::Rc;
 use std::time::Duration;
 
+use common::chairs::chair_site;
 use common::{Log, editor, focused_role, press, tree_text};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
@@ -25,38 +26,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use n3xu5_server::{SITE, Shared, TOKEN, pair};
 use serde_json::json;
 use webcraft_edit::Document;
-use webcraft_model::{Element, HostRef, Page, Site, Tag, Theme};
+use webcraft_model::HostRef;
 use webcraft_publish::{TokenStore, secrets};
 use webcraft_ui::{App, CommandRef};
-
-fn site() -> Site {
-    Site {
-        fonts: Vec::new(),
-        handover: false,
-        designer: None,
-        handover_note: None,
-        backend: Default::default(),
-        profile: Default::default(),
-        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
-        mirrors: Vec::new(),
-        mirror: None,
-        host: None,
-        name: "Chair Co.".into(),
-        lang: "en".into(),
-        pages: vec![Page {
-            slug: "index".into(),
-            title: "Home".into(),
-            body: vec![Element::new(Tag::Heading(1), "Headline").with_text("Chairs")],
-            code: None,
-            access: Default::default(),
-            inputs: Vec::new(),
-            item: None,
-        }],
-        breakpoints: Vec::new(),
-        tokens: Vec::new(),
-        theme: Theme::default(),
-    }
-}
 
 fn status(harness: &Harness<'_, App>) -> String {
     harness.state().status().to_owned()
@@ -103,7 +75,7 @@ fn browser(opened: Rc<RefCell<Vec<String>>>) -> impl Fn(&str) -> Result<(), Stri
 fn start() -> (Harness<'static, App>, Rc<RefCell<Log>>, standin::Server, Shared) {
     let (w, server) = pair();
     let (mut harness, log) = editor();
-    harness.state_mut().open_document(Document::new(site()), None);
+    harness.state_mut().open_document(Document::new(chair_site(None)), None);
     let endpoints = webcraft_publish::cloudflare::Endpoints::stand_in(&server.base)
         .expect("stand-in")
         .with_browser(browser(Rc::default()))
