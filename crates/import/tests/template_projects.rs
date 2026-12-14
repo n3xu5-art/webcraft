@@ -3,68 +3,15 @@
 //!
 //! The round trip of what WebCraft itself writes is in `project_roundtrip.rs`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use proptest::prelude::*;
 use webcraft_import::{FolderError, ImportReport, Opened, Skip, open_folder};
-use webcraft_model::{Element, IslandSyntax, Page, Site, Tag};
+use webcraft_model::{IslandSyntax, Site};
 
-fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects").join(name)
-}
-
-fn read_file(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| e.to_string())
-}
-
-fn open(name: &str) -> Opened {
-    open_folder(&fixture(name), read_file).expect("opens")
-}
-
-/// The tree of a page, one line per element: its tag (islands with their language and source), its name and
-/// text, indented by depth.
-fn outline(page: &Page) -> Vec<String> {
-    fn line(el: &Element, depth: usize, out: &mut Vec<String>) {
-        let tag = match &el.tag {
-            Tag::Island { syntax, source } => format!("island {} {source:?}", syntax.name()),
-            other => format!("{other:?}"),
-        };
-        let name = if el.name.is_empty() { String::new() } else { format!(" [{}]", el.name) };
-        let text = el.text.as_ref().map_or(String::new(), |t| format!(" {t:?}"));
-        out.push(format!("{}{tag}{name}{text}", "  ".repeat(depth)));
-        for kid in &el.children {
-            line(kid, depth + 1, out);
-        }
-    }
-    let mut out = Vec::new();
-    for el in &page.body {
-        line(el, 0, &mut out);
-    }
-    out
-}
-
-fn page<'s>(site: &'s Site, slug: &str) -> &'s Page {
-    site.pages.iter().find(|p| p.slug == slug).unwrap_or_else(|| panic!("no page {slug}"))
-}
-
-fn slugs(site: &Site) -> Vec<&str> {
-    site.pages.iter().map(|p| p.slug.as_str()).collect()
-}
-
-/// The report's lines that are not the one every island gets or about the stylesheet, as `page: what (why)`.
-fn notes(report: &ImportReport) -> Vec<String> {
-    report
-        .items
-        .iter()
-        .filter(|i| !i.why.starts_with("kept as code") && !i.what.contains("on the page body") && !i.what.starts_with("the layout of"))
-        .map(|i| format!("{}: {} ({})", i.page, i.what, i.why))
-        .collect()
-}
-
-fn has(report: &ImportReport, what: &str) -> bool {
-    report.items.iter().any(|i| format!("{} {} {}", i.page, i.what, i.why).contains(what))
-}
+mod common;
+use common::folders::*;
 
 // ---- the fixture projects ----
 
