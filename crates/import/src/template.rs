@@ -2839,7 +2839,21 @@ pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, S
 /// Eleventy's and Jekyll's is). `Ok(None)` when it has none, an error when it never closes. `title` and `layout` are
 /// read, and every other key is said.
 pub(crate) fn read_hugo_front(text: &str) -> Result<Option<Front>, String> {
-    let Some((whole, content)) = fenced(text, "+++")? else { return read_front(text, false) };
+    if fenced(text, "+++")?.is_none() {
+        return read_front(text, false);
+    }
+    read_toml_front(text, "layout")
+}
+
+/// The front matter of a Zola content file, TOML between two lines `+++`: `title` and `template` (kept as the
+/// layout) are read, and every other key is said. `Ok(None)` when it has none, an error when it never closes.
+pub(crate) fn read_zola_front(text: &str) -> Result<Option<Front>, String> {
+    read_toml_front(text, "template")
+}
+
+/// TOML front matter between two lines `+++`, with `title` and the key `layout_key` read into the title and layout.
+fn read_toml_front(text: &str, layout_key: &str) -> Result<Option<Front>, String> {
+    let Some((whole, content)) = fenced(text, "+++")? else { return Ok(None) };
     let mut front = Front { whole, ..Front::default() };
     let mut lines = slice(text, content).split('\n');
     let mut in_table = false;
@@ -2886,7 +2900,7 @@ pub(crate) fn read_hugo_front(text: &str) -> Result<Option<Front>, String> {
             }
             value.clear();
         }
-        if !matches!(key, "title" | "layout") {
+        if key != "title" && key != layout_key {
             note(&mut front, key, "export writes its own front matter");
             continue;
         }

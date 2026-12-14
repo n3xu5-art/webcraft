@@ -66,8 +66,18 @@ fn only_own(mut site: Site, own: &[IslandSyntax]) -> Site {
     site
 }
 
-const TARGETS: [Target; 9] =
-    [Target::React, Target::Solid, Target::Vue, Target::Svelte, Target::Astro, Target::Eleventy, Target::Jekyll, Target::Hugo, Target::Askama];
+const TARGETS: [Target; 10] = [
+    Target::React,
+    Target::Solid,
+    Target::Vue,
+    Target::Svelte,
+    Target::Astro,
+    Target::Eleventy,
+    Target::Jekyll,
+    Target::Hugo,
+    Target::Askama,
+    Target::Zola,
+];
 
 #[test]
 fn the_test_sites_open_and_export_again_the_same() {
@@ -103,6 +113,19 @@ fn the_islands_site_without_page_code_opens_and_exports_again_the_same() {
         assert_eq!(report.items.len(), 1, "{:?}", report.items);
         assert!(back.pages[0].code.is_none());
     }
+}
+
+#[test]
+fn a_zola_site_with_html_islands_opens_and_exports_again_the_same() {
+    // Zola's templates are Tera, which WebCraft writes no code in: its islands are HTML, which is markup to read
+    // again, so nothing is reported.
+    let mut site = only_own(island_site(IslandSyntax::Html), &[IslandSyntax::Html]);
+    for page in &mut site.pages {
+        page.code = None;
+    }
+    let (first, second, _, report) = again(&site, Target::Zola, "islands-zola");
+    same(&first, &second, "zola islands");
+    assert_eq!(report.items, Vec::new());
 }
 
 #[test]

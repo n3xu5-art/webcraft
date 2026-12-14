@@ -333,7 +333,7 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   #2271). So the target rewrites the site's addresses: a page's file becomes its folder (`/about/`, the home page `/`), and
   every other address relative to the site starts from the root, since a page sits a folder down. Islands are kept as
   they are and their addresses are not rewritten; a Jinja island is kept as a comment, since Tera reads only most of
-  Jinja. The import doesn't read Zola, and a `config.toml` beside `templates/` and no `layouts/` is not taken for Hugo.
+  Jinja. A `config.toml` beside `templates/` and no `layouts/` is not taken for Hugo; the import reads Zola since issue 18.
   The Export dialog lists its twelve formats in two columns, so it still fits a window of ordinary height.
   Zola can't be installed in the cloud session, so the real build test (`tests/zola.rs`, ignored) runs on a machine with
   `zola`.
@@ -549,6 +549,20 @@ to use other frameworks." Two journeys, both first-class:
    `languageCode` (Hugo 0.158 deprecated it; checked with Hugo 0.170.1, whose build says nothing of `locale`). The
    real checks are the Hugo fixture (opens, builds, exports, builds again, same text on every page, no warning) and the
    askama fixture (`cargo check` of a scratch crate with the README's structs, before and after).
+   **As built for Zola (issue 18):** a folder is a Zola site when a `config.toml` sits beside `templates/` and `content/`
+   with no `layouts/` (checked before Hugo, so Hugo's `config.toml` rule doesn't take it). Its name is the config's
+   `title`. The pages are the Markdown files under `content/`, read for their `+++` TOML front matter alone (`title` and
+   `template`; other keys are said), routed as Zola routes them: the top `_index.md` is the home page shown with
+   `templates/index.html`, a folder's `_index.md` is that folder's page with `section.html`, `index.md` is its folder's
+   page with `page.html`, and any other `x.md` is the page `x` with `page.html`. A file with no `+++` front matter, a
+   template that isn't a file under `templates/` (or that would leave it), the Markdown text of a page (the page is what
+   its template draws) and the files kept beside pages are said and not read. Templates are read with the Jinja dialect,
+   as askama's are (Tera is near enough for what WebCraft writes: `extends`, named `endblock`s, `include`), from
+   `templates/`, and stylesheet links resolve into `static/`. The import is the export read back: the addresses the
+   export moved to the root and to folders come back as pages' files (`/about/` is `about.html`, `/` is `index.html`,
+   query and fragment kept, `srcset` each address), and an address that is no page drops its leading `/`. A site exported
+   to Zola opens and exports to Zola again byte for byte (the test site, the hostile site, the themed site, and an
+   island site); a Zola site written by hand opens as far as it holds the same shapes, and says the rest.
 
 5. **Design files and tokens:** tokens in and out as W3C Design Tokens (WC-12e: Tokens Studio,
    Penpot, Style Dictionary); FigCraft documents when its maintainers answer (WC-09).
