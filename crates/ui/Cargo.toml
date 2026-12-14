@@ -18,9 +18,14 @@ webcraft-reflow = { workspace = true }
 # Publishing (keychain, ureq, rustls) cannot be part of the web build (WC-18a1): the desktop app keeps it on.
 webcraft-publish = { workspace = true, optional = true }
 egui = { workspace = true }
+# The editor is an eframe app of its own that hosts the Craft runtime (`impl eframe::App for App`).
+eframe = { workspace = true }
 craft-menu = { workspace = true }
 craft-keymap = { workspace = true }
 craft-ui = { workspace = true }
+# The platform the window's runtime is told it runs on, and its OS services (`window_spec`).
+craft-host = { workspace = true }
+craft-window = { workspace = true }
 craft-control = { workspace = true }
 craft-settings = { workspace = true }
 # The age of a rating, said in days (house rule: all time goes through chrono); the clock is std's.
@@ -35,7 +40,10 @@ publish = ["dep:webcraft-publish"]
 
 [dev-dependencies]
 base64 = { workspace = true }
-egui_kittest = { workspace = true }
+# `testing`: the headless runtime the tests host (`install_spec`: no native windows, jobs run inline).
+craft-ui = { workspace = true, features = ["testing"] }
+# `eframe`: the tests run the editor as the eframe app it is, so the runtime's hook runs before every frame.
+egui_kittest = { workspace = true, features = ["eframe"] }
 egui = { workspace = true, features = ["default_fonts"] }
 # The stand-in n3xu5 the publish crate's tests use (hashes of blobs, form and address parsing); already in the workspace.
 sha2 = { workspace = true }

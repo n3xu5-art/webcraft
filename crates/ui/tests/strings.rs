@@ -43,6 +43,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("provider/sign-up-taken", "an egui id key"),
     ("role/name", "an egui id key"),
     ("webcraft-page-access", "egui id"),
+    ("webcraft-pick", "egui id"),
+    ("webcraft-signin-kind", "egui id"),
     ("CLIENT_ID", "the end of the environment variable `webcraft-cli serve` reads a provider's client id from"),
     ("SECRET", "the end of the environment variable `webcraft-cli serve` reads a provider's secret from"),
     ("WEBCRAFT_AUTH_{}_{suffix}", "the environment variable `webcraft-cli serve` reads a provider's credentials from"),
@@ -470,11 +472,6 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("font-size", "field id"),
     (". ", "punctuation"),
     ("\\n- ", "a list bullet"),
-    // The glyphs the in-window menu bar uses, swapped for ones the default fonts can draw.
-    ("⋯", "the menu bar's own overflow mark, swapped for \u{2026}"),
-    ("…", "the glyph that replaces it"),
-    ("√", "check mark the default fonts can draw"),
-    ("•", "radio mark the default fonts can draw"),
     // HTML element names, as the layer tree shows them before the layer name.
     ("h{}", "template: h1 to h6"),
     ("header", "HTML element name"),

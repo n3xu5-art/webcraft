@@ -10,7 +10,6 @@ mod prefs;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use craft_dialogs::Dialogs;
 use craft_settings::{Location, SettingsStore};
@@ -129,25 +128,27 @@ impl eframe::App for Editor {
     /// Runs before `ui`, also while the window is hidden: an unsaved-changes question belongs
     /// here, and the platform's own quit goes last (craft-quit).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.app.close_requested(ctx);
-        craft_quit::on_close_request(ctx);
         self.serve_agents(ctx);
+        // The runtime's close path last: the unsaved-changes question, then the platform's quit.
+        self.app.logic(ctx);
     }
 
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // A key equivalent the native menu caught reaches egui as the key press it stands for.
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.menu {
-            menu.raw_input(_raw_input);
+            menu.poll(ctx);
         }
+        self.app.before_input(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.app.before_ui(ui.ctx(), frame);
         #[cfg(target_os = "macos")]
         let ctx = ui.ctx().clone();
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.menu {
-            let gate = craft_menu::Gate { modal: self.app.dialog_open(), recording_shortcut: false, text_editing: ctx.text_edit_focused() };
+            let gate = craft_menu::Gate::default().modal(self.app.dialog_open()).text_editing(ctx.text_edit_focused());
             menu.set_gate(gate);
             for command in menu.take_clicks(&ctx) {
                 self.app.run_command(&ctx, &command);
@@ -166,7 +167,7 @@ impl eframe::App for Editor {
             let options = craft_menu::LayoutOptions::new(tr("WebCraft"));
             let app = &self.app;
             // The menu lays itself out again only when the app's state hash changed.
-            let _ = menu.sync_with(app.menu_state_hash(), || craft_menu::mac_layout(&app.menu_bar(webcraft_ui::Platform::Mac), &options));
+            let _ = menu.sync_with(&app.menu_state_hash(), || craft_menu::mac_layout(&app.menu_bar(webcraft_ui::Platform::Mac), &options));
         }
     }
 
@@ -254,23 +255,22 @@ fn main() -> eframe::Result {
         .with_app_id("webcraft")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([720.0, 480.0]);
-    // Who draws the window frame is decided once, by the shared crate. WebCraft has no title bar
-    // of its own yet, so where a desktop asks the app to draw one (GNOME) the system frame stays.
-    viewport = match craft_window::Choice::probe(craft_window::Prefix::new("WEBCRAFT")).into_frame() {
-        frame @ craft_window::Frame::Desktop => craft_window::decorate(viewport, &frame),
-        craft_window::Frame::App(_) => viewport.with_decorations(true),
-    };
+    // WebCraft has no title bar of its own yet, so the system frame stays on every desktop, even where one asks the
+    // app to draw it (GNOME).
+    viewport = viewport.with_decorations(true);
     let options = eframe::NativeOptions { viewport, renderer: eframe::Renderer::Wgpu, ..Default::default() };
 
     eframe::run_native(
         "WebCraft",
         options,
         Box::new(|cc| {
+            // The Craft runtime the window hosts: shortcuts, menus, focus and the close path.
+            App::install(&cc.egui_ctx, App::window_spec())?;
             // A dialog that answers from another thread wakes the window.
             let ctx = cc.egui_ctx.clone();
             let wake = cc.egui_ctx.clone();
             let agents = Agents::start(prefs.dir().map(Path::to_owned), move || wake.request_repaint());
-            let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(move || ctx.request_repaint()))));
+            let dialogs: Shared = Rc::new(RefCell::new(Dialogs::new(craft_dialogs::Wake::new(move || ctx.request_repaint()))));
             #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
             let mut app = start(Box::new(Desktop::new(dialogs.clone())), prefs.get(), open.as_deref(), width.as_deref(), select.as_deref());
 
@@ -312,7 +312,7 @@ mod tests {
     }
 
     fn desktop() -> Box<dyn Files> {
-        Box::new(Desktop::new(Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {}))))))
+        Box::new(Desktop::new(Rc::new(RefCell::new(Dialogs::new(craft_dialogs::Wake::none())))))
     }
 
     #[test]

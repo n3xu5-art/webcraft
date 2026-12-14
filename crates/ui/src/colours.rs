@@ -113,26 +113,21 @@ pub(crate) fn paint_picker(ui: &mut Ui, state: &mut PickerState, picker: &Picker
     };
 
     let mut out = Picked::default();
-    let mut picked = None;
+    let mut list = Vec::new();
+    if none {
+        list.push(craft_ui::contract::Entry::new(0, tr("None").to_owned()));
+    }
+    for (at, token) in site.tokens.iter().enumerate() {
+        list.push(craft_ui::contract::Entry::new(at + offset, token_text(token)));
+    }
+    // The custom entry, when it is the one chosen, says the colour chosen ("Custom colour #c0ffee"), on the box and to
+    // assistive technology alike.
+    let custom = if selected == custom_at { value } else { tr("Custom colour").to_owned() };
+    list.push(craft_ui::contract::Entry::new(custom_at, custom));
     ui.horizontal_wrapped(|ui| {
         swatch(ui, current.and_then(|p| site.paint(p, mode)));
-        craft_ui::ComboBox::new(("webcraft-paint", key), label)
-            .selected_text(value)
-            .show_ui(ui, |ui| {
-                if none && ui.selectable_label(selected == 0, tr("None")).clicked() {
-                    picked = Some(0);
-                }
-                for (at, token) in site.tokens.iter().enumerate() {
-                    if ui.selectable_label(selected == at + offset, token_text(token)).clicked() {
-                        picked = Some(at + offset);
-                    }
-                }
-                if ui.selectable_label(selected == custom_at, tr("Custom colour")).clicked() {
-                    picked = Some(custom_at);
-                }
-            })
-            .response
-            .tip(tr("Chooses one of the site\'s colours, or a custom colour."));
+        let (response, picked) = crate::pick::Pick::new(("webcraft-paint", key), label, &list, selected).show(ui);
+        let _ = response.tip(tr("Chooses one of the site\'s colours, or a custom colour."));
         let mut focus_hex = false;
         if let Some(at) = picked {
             if at == custom_at {

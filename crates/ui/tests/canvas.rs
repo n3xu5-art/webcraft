@@ -245,15 +245,9 @@ fn the_picker_and_the_width_are_one_thing() {
 
     harness.state_mut().set_canvas_width("800");
     harness.run();
-    harness.get_by_role_and_label(Role::ComboBox, "Changes apply to").click();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, "All widths").click();
-    harness.run();
+    common::pick_by_pointer(&mut harness, "Changes apply to", "All widths");
     assert_eq!(slider_value(&harness), 240.0);
-    harness.get_by_role_and_label(Role::ComboBox, "Changes apply to").click();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, "From 768 px (wide)").click();
-    harness.run();
+    common::pick_by_pointer(&mut harness, "Changes apply to", "From 768 px (wide)");
     assert_eq!(slider_value(&harness), 768.0);
 }
 
@@ -342,7 +336,8 @@ fn a_command_keeps_its_own_words_in_the_status_line() {
 fn helper_lines_in_the_properties_are_body_size() {
     let mut harness = canvas("240");
     select(&mut harness, &H1);
-    let body = harness.get_by_role(Role::Status).rect().height();
+    // The status line: the window's own live region for the runtime's announcements is a status with no name.
+    let body = harness.query_all_by_role(Role::Status).find(|n| n.accesskit_node().label().is_some()).expect("the status line").rect().height();
     let notes: Vec<f32> = harness.query_all_by_label("Same at every width.").map(|n| n.rect().height()).collect();
     assert!(!notes.is_empty());
     for height in notes {
@@ -654,7 +649,8 @@ fn alt_right_into_what_cannot_hold_it_says_why_and_changes_nothing() {
 fn the_refusal_is_in_the_status_line_a_live_region() {
     let mut harness = on_page("1024", &H1);
     alt(&mut harness, Key::ArrowUp);
-    let status = harness.get_by_role(Role::Status);
+    // The status line: the window's own live region for the runtime's announcements is a status with no name.
+    let status = harness.query_all_by_role(Role::Status).find(|n| n.accesskit_node().label().is_some()).expect("the status line");
     assert!(status.accesskit_node().label().is_some_and(|l| l.contains("already the first")));
     assert_eq!(status.accesskit_node().live(), egui::accesskit::Live::Polite);
 }

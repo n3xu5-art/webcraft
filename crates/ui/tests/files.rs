@@ -20,7 +20,7 @@ fn edit(harness: &mut egui_kittest::Harness<'_, webcraft_ui::App>) {
 /// Opens the File menu from the keyboard and moves down to the item `steps` below the first.
 fn file_menu_item(harness: &mut egui_kittest::Harness<'_, webcraft_ui::App>, steps: usize) {
     press(harness, Key::F10);
-    press(harness, Key::ArrowDown);
+    // the bar's Down opens the menu with its first item lit
     press(harness, Key::ArrowDown);
     for _ in 0..steps {
         press(harness, Key::ArrowDown);
@@ -34,8 +34,7 @@ fn file_open_from_the_keyboard_asks_open_and_the_answer_loads_the_site() {
     log.borrow_mut().files.insert(path.clone(), webcraft_model::file::to_json(&slice_site()).unwrap());
     log.borrow_mut().answer("open", Answer::Path(path.clone()));
 
-    // F10 puts the keyboard on the bar, Down opens File, Down again lights New, and one more Down
-    // lights Open…
+    // F10 puts the keyboard on the bar, Down opens File and lights New, and Down again lights Open…
     file_menu_item(&mut harness, 1);
     let open = harness.get_by_role_and_label(Role::MenuItem, "Open…");
     assert!(open.accesskit_node().is_focused(), "Open… has the keyboard");

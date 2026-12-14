@@ -104,12 +104,7 @@ fn says(harness: &Harness<'_, App>, text: &str) -> bool {
 }
 
 fn pick(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
-    harness.get_by_role_and_label(Role::ComboBox, combo).click();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, item).scroll_to_me();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, item).click();
-    harness.run();
+    common::pick_by_pointer(harness, combo, item);
 }
 
 // ---- the canvas ----
@@ -253,15 +248,16 @@ fn the_tag_box_shows_code_island_and_offers_nothing_else_and_no_tag_offers_it() 
     harness.get_by_role_and_label(Role::ComboBox, "Tag").click();
     harness.run();
     // The list holds the island alone, so nothing turns it into anything.
-    assert!(harness.query_by_role_and_label(Role::Button, "Header").is_none());
-    assert!(harness.query_by_role_and_label(Role::Button, "Paragraph").is_none());
+    let entries = common::picker_entries(&harness, "Tag");
+    assert!(!entries.iter().any(|e| e == "Header" || e == "Paragraph"), "{entries:?}");
     press(&mut harness, Key::Escape);
     // A heading's list has no island entry.
     select(&mut harness, &[0, 0]);
     harness.get_by_role_and_label(Role::ComboBox, "Tag").click();
     harness.run();
-    harness.get_by_role_and_label(Role::Button, "Paragraph");
-    assert!(harness.query_by_role_and_label(Role::Button, "Code island").is_none());
+    let entries = common::picker_entries(&harness, "Tag");
+    assert!(entries.iter().any(|e| e == "Paragraph"), "{entries:?}");
+    assert!(!entries.iter().any(|e| e == "Code island"), "{entries:?}");
 }
 
 #[test]

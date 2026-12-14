@@ -10,7 +10,7 @@ use common::{editor, insert_in, press, press_with};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use webcraft_edit::Document;
 use webcraft_model::{Element, Tag, Trigger};
 use webcraft_ui::{App, Region};
@@ -71,7 +71,7 @@ fn inserting_with_something_else_selected_puts_the_new_element_right_after_it() 
 fn the_insert_menu_is_grouped_and_every_group_opens_by_keyboard() {
     let mut harness = open(&MAIN);
     common::open_insert_menu(&mut harness);
-    let top: Vec<String> = common::menu_items(&harness).into_iter().map(|(l, _)| l).skip_while(|l| l != "Insert").skip(1).collect();
+    let top: Vec<String> = common::menu_rows(&harness).into_iter().map(|(l, _)| l).collect();
     for group in ["Insert…", "Structure", "Text", "Media", "Tables", "Forms", "Parts"] {
         assert!(top.iter().any(|l| l == group), "{group} is in the Insert menu: {top:?}");
     }
@@ -137,33 +137,12 @@ fn form_selected() -> Harness<'static, App> {
     harness
 }
 
-/// Opens the "Sends to flow" box and chooses `entry` with the arrows: Down from the current choice, or Up when `up`.
+/// Chooses `entry` in the "Sends to flow" picker with the arrows: Down from the current choice, or Up when `up`.
 fn choose_flow(harness: &mut Harness<'_, App>, entry: &str, up: bool) {
     let combo = harness.get_by_role_and_label(Role::ComboBox, "Sends to flow");
     combo.focus();
     harness.run();
-    press(harness, Key::Enter);
-    if harness.query_by_role_and_label(Role::Button, "A new flow…").is_none() {
-        // The box was left open or shut by the last choice: Enter again.
-        press(harness, Key::Enter);
-    }
-    for _ in 0..16 {
-        if common::focused_role(harness) == Some((Role::Button, entry.to_owned())) {
-            press(harness, Key::Enter);
-            return;
-        }
-        press(harness, if up { Key::ArrowUp } else { Key::ArrowDown });
-    }
-    panic!(
-        "never reached {entry:?}: {:?} {:?}",
-        common::focused_role(harness),
-        harness
-            .root()
-            .children_recursive()
-            .filter(|n| n.accesskit_node().role() == Role::Button)
-            .map(|n| n.accesskit_node().label())
-            .collect::<Vec<_>>()
-    );
+    common::choose_by_keys(harness, "Sends to flow", entry, if up { Key::ArrowUp } else { Key::ArrowDown });
 }
 
 fn form_flow(harness: &Harness<'_, App>) -> Option<String> {

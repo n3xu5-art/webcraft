@@ -56,6 +56,8 @@ pub fn start() {
                 canvas,
                 options,
                 Box::new(move |cc| {
+                    // The Craft runtime the editor hosts: shortcuts, menus and focus.
+                    App::install(&cc.egui_ctx, App::window_spec())?;
                     let state = Shared::default();
                     let surface = Rc::new(Browser { host: shell_host.clone(), state: state.clone(), ctx: cc.egui_ctx.clone() });
                     let mut app = App::new(Box::new(WebFiles::new(state.clone(), surface)));
@@ -96,7 +98,10 @@ fn listen(host: &Rc<Host>, state: Shared, ctx: egui::Context) {
     host.listen(move |message| {
         match message {
             Message::Open { name, data } => match data {
-                FileData::Bytes(array) if f64::from(array.length()) <= MAX_SITE_BYTES as f64 => state.borrow_mut().host_open(&name, array.to_vec()),
+                // A page that sent no usable name still opens the site, under the name a new site file has.
+                FileData::Bytes(array) if f64::from(array.length()) <= MAX_SITE_BYTES as f64 => {
+                    state.borrow_mut().host_open(name.as_deref().unwrap_or("site.webcraft"), array.to_vec())
+                }
                 FileData::Bytes(_) => {
                     let _ = reply.post_failed("the file is too big to be a site", None);
                 }
@@ -149,7 +154,16 @@ impl<T: Storage + ?Sized> Storage for Box<T> {
 }
 
 impl eframe::App for Shell {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.app.before_input(ctx, raw_input);
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.app.logic(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.app.before_ui(ui.ctx(), frame);
         // The host's site opens as File, Open would (nothing is asked: the host decided).
         let open = self.state.borrow_mut().take_open();
         if let Some(name) = open {

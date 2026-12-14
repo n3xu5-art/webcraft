@@ -61,15 +61,9 @@ fn name_of(harness: &Harness<'_, App>, path: &[usize]) -> String {
     element(harness, path).name.clone()
 }
 
-/// Chooses `item` in the combo box called `combo`.
+/// Chooses `item` in the picker called `combo`, with the pointer.
 fn pick(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
-    harness.get_by_role_and_label(Role::ComboBox, combo).click();
-    harness.run();
-    // A long menu scrolls: bring the item into view before pointing at it.
-    harness.get_by_role_and_label(Role::Button, item).scroll_to_me();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, item).click();
-    harness.run();
+    common::pick_by_pointer(harness, combo, item);
 }
 
 fn radio(harness: &mut Harness<'_, App>, group: &str, answer: &str) {

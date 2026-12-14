@@ -129,16 +129,20 @@ fn the_tag_box_greys_a_list_for_a_paragraph_with_text_and_says_why() {
     let mut harness = open(&INTRO);
     harness.get_by_role_and_label(Role::ComboBox, "Tag").click();
     harness.run();
-    harness.get_by_role_and_label(Role::Button, "Bulleted list").scroll_to_me();
-    harness.run();
-    let list = harness.get_by_role_and_label(Role::Button, "Bulleted list");
+    // The list draws the rows in view: the wheel brings the list entries down into it.
+    common::reveal_entry(&mut harness, "Tag", "Bulleted list");
+    let list = harness.get_by_role_and_label(Role::ListBox, "Tag").get_by_role_and_label(Role::ListBoxOption, "Bulleted list");
     assert!(list.accesskit_node().is_disabled());
     let why = list.accesskit_node().description().unwrap_or_default();
     assert!(!why.is_empty(), "the refusal is the option's description");
     assert!(why.contains("text"), "it is the document's sentence: {why}");
     // The ones that fit are still there to choose, and so is the one it already is.
-    assert!(!harness.get_by_role_and_label(Role::Button, "Heading 2").accesskit_node().is_disabled());
-    assert!(!harness.get_by_role_and_label(Role::Button, "Paragraph").accesskit_node().is_disabled());
+    assert!(
+        !harness.get_by_role_and_label(Role::ListBox, "Tag").get_by_role_and_label(Role::ListBoxOption, "Heading 2").accesskit_node().is_disabled()
+    );
+    assert!(
+        !harness.get_by_role_and_label(Role::ListBox, "Tag").get_by_role_and_label(Role::ListBoxOption, "Paragraph").accesskit_node().is_disabled()
+    );
     // Esc closes the list; nothing changed.
     press(&mut harness, Key::Escape);
     assert_eq!(harness.state().document().open_page().unwrap().body[1].children[1].tag, Tag::P);

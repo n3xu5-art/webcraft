@@ -167,17 +167,9 @@ fn each_step_advances_when_its_action_happens() {
     assert!(step_line(&harness, 5), "{}", status(&harness));
 
     // 5. Send it to a flow, in Properties.
-    let combo = harness.get_by_role_and_label(Role::ComboBox, "Sends to flow");
-    combo.focus();
+    harness.get_by_role_and_label(Role::ComboBox, "Sends to flow").focus();
     harness.run();
-    press(&mut harness, Key::Enter);
-    for _ in 0..16 {
-        if common::focused_role(&harness) == Some((Role::Button, "A new flow…".to_owned())) {
-            press(&mut harness, Key::Enter);
-            break;
-        }
-        press(&mut harness, Key::ArrowDown);
-    }
+    common::choose_by_keys(&mut harness, "Sends to flow", "A new flow…", Key::ArrowDown);
     harness.run_steps(3);
     assert!(step_line(&harness, 6), "{}", status(&harness));
 

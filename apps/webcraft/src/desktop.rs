@@ -470,6 +470,8 @@ fn answer_of(reply: Reply) -> Answer {
     match reply {
         Reply::Paths(mut paths) if paths.len() > 1 => Answer::Paths(std::mem::take(&mut paths)),
         Reply::Paths(paths) => paths.into_iter().next().map_or(Answer::Cancelled, Answer::Path),
+        // A Save panel's name as typed; WebCraft's own file type is the only one it offers.
+        Reply::Saved { path, .. } => Answer::Path(path),
         Reply::Message(result) => Answer::Choice(choice_of(&result)),
         Reply::Cancelled => Answer::Cancelled,
         Reply::Unavailable(why) => Answer::Failed(why),
@@ -509,7 +511,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("webcraft-guide-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let shared: Shared = Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {}))));
+        let shared: Shared = Rc::new(RefCell::new(Dialogs::new(craft_dialogs::Wake::none())));
         let mut desktop = Desktop::with_store(shared, Arc::new(webcraft_publish::Memory::default()));
         let site = dir.join("chairs.webcraft");
         let own = format!("{}\n\n# Chairs\n", webcraft_edit::guide::GUIDE_MARK);
@@ -557,7 +559,7 @@ mod tests {
     }
 
     fn desktop() -> Desktop {
-        Desktop::new(Rc::new(RefCell::new(Dialogs::new(std::sync::Arc::new(|| {})))))
+        Desktop::new(Rc::new(RefCell::new(Dialogs::new(craft_dialogs::Wake::none()))))
     }
 
     #[test]
@@ -699,7 +701,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         assert!(fs::create_dir_all(&dir).is_ok());
         let store = webcraft_publish::Memory::new();
-        let mut files = Desktop::with_store(Rc::new(RefCell::new(Dialogs::new(Arc::new(|| {})))), Arc::new(store.clone()));
+        let mut files = Desktop::with_store(Rc::new(RefCell::new(Dialogs::new(craft_dialogs::Wake::none()))), Arc::new(store.clone()));
         let setup = webcraft_publish::Setup::Folder {
             path: dir.display().to_string(),
             gate: Some(webcraft_publish::Secret::new("blue-door")),

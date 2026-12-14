@@ -33,22 +33,11 @@ fn has(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
     harness.query_by_role_and_label(role, label).is_some()
 }
 
-/// Opens the combo box, chooses `item` in it with the arrow keys and Enter, and puts the keyboard back on the combo box (the list
-/// it opened stays on screen until it is dismissed, and what follows is another choice in the same box or a Tab on from it).
+/// Tabs to the picker `combo` and chooses `item` in it with the arrow keys and Enter; the keyboard stays on the picker, so
+/// what follows is another choice in the same picker or a Tab on from it.
 fn choose(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
     tab_to(harness, Role::ComboBox, combo);
-    press(harness, Key::Enter);
-    for _ in 0..16 {
-        if focused_role(harness) == Some((Role::Button, item.to_owned())) {
-            press(harness, Key::Enter);
-            press(harness, Key::Escape);
-            harness.get_by_role_and_label(Role::ComboBox, combo).focus();
-            harness.run();
-            return;
-        }
-        press(harness, Key::ArrowDown);
-    }
-    panic!("the keyboard never reached {item:?} in {combo:?}: {:?}", focused_role(harness));
+    common::choose_by_keys(harness, combo, item, Key::ArrowDown);
 }
 
 /// Insert, then the name, then Enter, with the keyboard in the list on the Sign-in or Roles group.

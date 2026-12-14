@@ -814,11 +814,13 @@ impl App {
                 if field.lost_focus() && typed.trim() != provider.label {
                     set(commits, Provider { label: typed.trim().to_owned(), ..provider.clone() }, tr("Changed a way to sign in."));
                 }
-                let mut selected = crate::signin::kind_index(&provider.kind);
-                let response = craft_ui::ComboBox::from_label(format!("{} ({})", tr("Kind"), provider.id))
-                    .show_index(ui, &mut selected, kinds.len(), |i| kinds[i])
-                    .tip(tr("How people sign in this way."));
-                if response.changed() && selected != crate::signin::kind_index(&provider.kind) {
+                let list = crate::pick::entries(&kinds);
+                let kind_label = format!("{} ({})", tr("Kind"), provider.id);
+                let (response, picked) =
+                    crate::pick::Pick::new(("webcraft-signin-kind", &provider.id), kind_label, &list, crate::signin::kind_index(&provider.kind))
+                        .show(ui);
+                let _ = response.tip(tr("How people sign in this way."));
+                if let Some(selected) = picked {
                     set(
                         commits,
                         Provider { kind: crate::signin::kind_of(selected, &provider.kind), ..provider.clone() },
