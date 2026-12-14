@@ -21,25 +21,26 @@ when its PR lands. Shared code that more than WebCraft could use belongs in `sto
    `ui/tests/common/backend_area.rs`.
 7. **The "Chair Co." test site** (#167): the Files, Status, Publish and n3xu5 area tests share
    one site, one scratch folder and one list-rows reader in `ui/tests/common/chairs.rs`.
-8. **The serve tests' HTTP client** (this PR): nine tests each carried their own copy of one
+8. **The serve tests' HTTP client** (#168): nine tests each carried their own copy of one
    HTTP/1.1 exchange and its `Reply`; `serve/tests/common/mod.rs` holds it once.
+9. **Opening a test project folder** (this PR): the five import tests of project folders (React,
+   Astro, Vue and Svelte, Hugo and Askama, templates) each had their own `fixture`, `open`,
+   `outline` and report helpers; `import/tests/common/folders.rs` holds them once.
 
 ## Next, ranked
 
-9. **The test slice fixture.** One ~120-line `tests/common/slice.rs` is copied into `mcp`, `ui`,
-   `export`, `webcraft-cli` and `preview` tests (about 480 lines). A dev-only shared fixture
-   (a `test-support` feature of `webcraft-model`, or a small unpublished crate) would hold it.
-   Waits on #90, which edits those files.
-10. **`edit`: backend and roles.** `crates/edit/src/backend.rs` and `roles.rs` share a 37-line
+10. **The test slice fixture.** One ~120-line `tests/common/slice.rs` is copied into `mcp`, `ui`,
+    `export`, `webcraft-cli` and `preview` tests (about 480 lines). A dev-only shared fixture
+    (a `test-support` feature of `webcraft-model`, or a small unpublished crate) would hold it.
+    Waits on #90, which edits those files.
+11. **`edit`: backend and roles.** `crates/edit/src/backend.rs` and `roles.rs` share a 37-line
     block. Waits on #90 (#133 has landed).
-11. **Hex in four more crates** (`serve` peers, `rate` driver, `parcel`, `publish` n3xu5, and
+12. **Hex in four more crates** (`serve` peers, `rate` driver, `parcel`, `publish` n3xu5, and
     `offline` in upper case). A craft-libs helper is the right home; `offline` must keep its own
     unless that helper has no network code, which it wouldn't.
-12. **UI and edit tests.** `ui/tests/blocks.rs` and `nodes.rs` (112 lines), `layers`/`properties`,
+13. **UI and edit tests.** `ui/tests/blocks.rs` and `nodes.rs` (112 lines), `layers`/`properties`,
     and `edit/tests` commands/refusals/undo set up the same way; shared helpers in each crate's
     test common module.
-13. **Import tests.** The Astro, SFC and template project tests (about 180 lines) build the same
-    project folders.
 
 ## Across WebCraft and n3xu5
 
