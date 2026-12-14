@@ -263,3 +263,47 @@ fn removing_a_mirror_says_why_when_it_is_refused() {
     harness.get_by_label("Removed a mirror.");
     harness.get_by_label("No mirrors: the site is published as one version.");
 }
+
+#[test]
+fn the_export_dialog_writes_the_version_chosen_and_nothing_only_another_version_shows() {
+    let mut site: Site = slice_site();
+    site.mirrors = vec![onion()];
+    let mut tor = webcraft_model::Element::new(webcraft_model::Tag::P, "Over Tor").with_text("Reach us over Tor");
+    tor.shown_on = vec!["onion".to_owned()];
+    site.pages[0].body.push(tor);
+    let (mut harness, log) = editor();
+    harness.set_size(egui::vec2(1100.0, 1700.0));
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.run();
+    log.borrow_mut().answer("export_folder", webcraft_ui::Answer::Path(std::path::PathBuf::from("/out/main")));
+    log.borrow_mut().answer("export_folder", webcraft_ui::Answer::Path(std::path::PathBuf::from("/out/onion")));
+
+    // The site itself, chosen to start with: nothing only the mirror shows.
+    press_with(&mut harness, Modifiers::CTRL, Key::E);
+    harness.get_by_role_and_label(Role::RadioGroup, "Write this version:");
+    assert!(chosen(&harness, Role::RadioButton, "The site"));
+    press_on(&mut harness, Role::Button, "Next");
+    press_on(&mut harness, Role::Button, "Choose folder…");
+    harness.run_steps(3);
+
+    // The mirror, chosen by keyboard.
+    press_with(&mut harness, Modifiers::CTRL, Key::E);
+    press_on(&mut harness, Role::RadioButton, "Onion (onion)");
+    assert!(chosen(&harness, Role::RadioButton, "Onion (onion)"));
+    press_on(&mut harness, Role::Button, "Next");
+    press_on(&mut harness, Role::Button, "Choose folder…");
+    harness.run_steps(3);
+
+    let exported = log.borrow().exported.clone();
+    assert_eq!(exported.len(), 2, "{:?}", log.borrow().told);
+    assert!(!exported[0].contains("Reach us over Tor"), "the site itself leaves out what only the mirror shows");
+    assert!(exported[1].contains("Reach us over Tor"), "the mirror has it");
+}
+
+#[test]
+fn a_site_without_mirrors_has_no_version_to_choose_in_the_export_dialog() {
+    let mut harness = form(Vec::new());
+    press_with(&mut harness, Modifiers::CTRL, Key::E);
+    harness.get_by_role_and_label(Role::Dialog, "Export");
+    assert!(!has(&harness, Role::RadioGroup, "Write this version:"));
+}

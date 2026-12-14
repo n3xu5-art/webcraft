@@ -37,6 +37,8 @@ pub struct ExportDialog {
     fields: DraftFields,
     /// Why the review draft can't be written with these fields, under them.
     error: Option<String>,
+    /// The version of the site to write, for a site with mirrors (WC-34b): none is the site itself.
+    version: Option<String>,
 }
 
 /// What a person types for a review draft: where notes and files go, and a shared word. Empty means none.
@@ -243,6 +245,7 @@ impl ExportDialog {
             draft: false,
             fields: DraftFields::default(),
             error: None,
+            version: None,
         }
     }
 
@@ -271,8 +274,9 @@ impl ExportDialog {
     }
 
     /// The format and classes: what the first step shows.
-    fn format_step(&mut self, ui: &mut Ui) -> Move {
+    fn format_step(&mut self, ui: &mut Ui, versions: &[(String, String)]) -> Move {
         let mut mv = Move::Stay;
+        self.version_group(ui, versions);
         let group = tr("Write the site as:");
         ui.label(group);
         ui.scope(|ui| {
@@ -340,6 +344,30 @@ impl ExportDialog {
             }
         });
         mv
+    }
+
+    /// Which version of the site is written, only when it has mirrors (WC-34b): the site itself, or one mirror, each a plain site of its
+    /// own that holds only what that version shows.
+    fn version_group(&mut self, ui: &mut Ui, versions: &[(String, String)]) {
+        if versions.is_empty() {
+            self.version = None;
+            return;
+        }
+        let group = tr("Write this version:");
+        ui.label(group);
+        ui.horizontal_wrapped(|ui| {
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(Role::RadioGroup);
+                node.set_label(group);
+            });
+            for (id, label) in versions {
+                let on = self.version.as_deref().unwrap_or(webcraft_model::MAIN) == id;
+                if ui.radio(on, label.as_str()).tip(tr("Chooses which version of the site is written: only what that version shows.")).clicked() {
+                    self.version = (id != webcraft_model::MAIN).then(|| id.clone());
+                }
+            }
+        });
+        ui.add_space(6.0);
     }
 
     /// A new folder, or an existing project.
@@ -501,6 +529,7 @@ impl App {
             draft: false,
             fields: DraftFields::default(),
             error: None,
+            version: None,
         });
     }
 
@@ -509,6 +538,7 @@ impl App {
     pub(crate) fn export_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.export_dialog.take() else { return };
         let mut mv = Move::Stay;
+        let versions = crate::properties::versions(self.doc.site());
         egui::Modal::new(Id::unique("webcraft-export-dialog")).show(ctx, |ui| {
             let name = tr("Export");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
@@ -522,7 +552,7 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             let step = match dialog.step {
-                Step::Format => dialog.format_step(ui),
+                Step::Format => dialog.format_step(ui, &versions),
                 Step::Place => dialog.place_step(ui),
                 Step::Review(ref plan) => review_step(&mut dialog.fresh, plan, &dialog.report, ui),
             };
@@ -546,8 +576,9 @@ impl App {
                 self.export_dialog = Some(dialog);
             }
             (Move::Choose, Step::Place) if dialog.draft => {
+                self.export_version = dialog.version.clone();
                 // The fields are judged before a folder is asked for, so a refusal is read where it was typed.
-                match webcraft_export::review(self.doc.site(), &dialog.options()) {
+                match webcraft_export::review(&crate::app::export_source(self.doc.site(), self.export_version.as_deref()), &dialog.options()) {
                     Err(why) => {
                         self.status = why.to_string();
                         dialog.error = Some(why.to_string());
@@ -560,6 +591,7 @@ impl App {
                 }
             }
             (Move::Choose, Step::Place) => {
+                self.export_version = dialog.version.clone();
                 match dialog.place {
                     Place::NewFolder => self.ask_export_folder(dialog.target, dialog.styles),
                     Place::Project => self.ask_export_project(dialog.target, dialog.styles),

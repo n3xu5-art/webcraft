@@ -39,6 +39,8 @@ pub struct Log {
     pub exports: Vec<PathBuf>,
     /// The format each of those exports was asked for, in order.
     pub targets: Vec<webcraft_ui::Target>,
+    /// Every file of each of those exports, its text all in one, in order.
+    pub exported: Vec<String>,
     pub styles: Vec<webcraft_ui::Styles>,
     /// The folders a plan into a project was made for, and the plans' sizes (files to write), in order.
     pub plans: Vec<PathBuf>,
@@ -165,6 +167,7 @@ impl Files for Fake {
         self.0.borrow_mut().targets.push(target);
         self.0.borrow_mut().styles.push(styles);
         let (files, mut report) = webcraft_export::targets::export_report(site, target, styles).map_err(|e| e.to_string())?;
+        self.0.borrow_mut().exported.push(files.iter().map(|f| f.contents.as_str()).collect());
         report.unmapped.extend(self.0.borrow().unmapped.clone());
         Ok((files.len(), report))
     }
