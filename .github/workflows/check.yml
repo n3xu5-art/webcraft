@@ -27,3 +27,8 @@ jobs:
       packages: >-
         libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev
         libgtk-3-dev libdbus-1-dev pkg-config
+
+  # AGENTS.md carries the suite's shared agent rules (standards/app-agents.md in storytold/craft-contrib,
+  # RFC-0072) unchanged, at a commit on craft-contrib's main. An edited copy fails; an older intact copy warns.
+  house-rules:
+    uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@main

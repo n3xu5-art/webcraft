@@ -6,7 +6,7 @@ name: Release
 # WebCraft's names; the packaging scripts it calls are in packaging/.
 #
 # It only ever makes a DRAFT release. `publish` is never passed, so a maintainer publishes the draft
-# by hand: releases are one of the things house rule 9 says to stop and ask about.
+# by hand: releases are one of the things shared rule 4 says to stop and ask about.
 #
 # For the alpha nothing is signed. No signing secrets are passed. The builds are unsigned (macOS
 # ad-hoc signed, not notarized; Windows unsigned); README.md says how to open them.
