@@ -2412,7 +2412,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
   qube with no network.
 
-## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, not built)
+## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, built 2026-12-14 in #171–#173, held for review)
 
 An HTML island (#83) keeps a hand-written page's `<script>` elements as they are. `webcraft-cli serve` sends every page with
 `PAGE_CSP`, whose `script-src 'self'` lets only script files of the site run, so an island's inline script is blocked when the site

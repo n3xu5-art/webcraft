@@ -196,6 +196,16 @@ fn read_island(written: &str, path: &[usize], found: &mut PageScripts) {
     found.not_run.extend(kinds.into_iter().map(|kind| IslandNotRun { path: path.to_vec(), kind }));
 }
 
+/// What one island's own source holds, for the editor's inspector (#85c): how many different inline scripts would run with their hash
+/// allowed, and each kind of thing that won't run, once. Read from the source as stored; the hashes `serve` sends are read from the
+/// page as written ([`island_scripts`]), which can differ in indentation but never in what runs.
+pub fn island_summary(source: &str) -> (usize, Vec<NotRun>) {
+    let mut found = PageScripts::default();
+    read_island(source, &[], &mut found);
+    let distinct: std::collections::BTreeSet<&str> = found.scripts.iter().map(|s| s.hash.as_str()).collect();
+    (distinct.len(), found.not_run.into_iter().map(|n| n.kind).collect())
+}
+
 /// The policy source for a script's text: CR LF and lone CR made LF, as the HTML parser makes them before the script exists, then
 /// SHA-256 as base64.
 pub fn hash(text: &str) -> String {

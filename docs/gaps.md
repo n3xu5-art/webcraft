@@ -6195,6 +6195,14 @@ hashes added to `script-src`, and no other answer names them; a page past 32 is 
 or how many are blocked, and each thing that still won't run by page and island; the status document gains `site.island_scripts` (`allowed`,
 `blocked`). Onion sites are unchanged. Tests: `crates/serve/tests/island_scripts.rs`. **Left:** #85c (the editor).
 
+### #85c: island scripts in the editor · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, last slice, stacked on #85b. Site settings has "Let island scripts run when served", a check box with the sentence
+from §29.1, greyed out under the onion profile with the reason. An HTML island's inspector says how many of its inline scripts will run when
+served, or that the setting blocks them, and each kind of thing that won't run, never quoting the code
+(`webcraft_export::island_summary`). Tests: `crates/ui/tests/island_scripts.rs` and the unit test in `crates/ui/src/island.rs`. #85 is
+done once the three are merged.
+
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 
 Items 2 and 3 of the brief below.
