@@ -119,3 +119,53 @@ fn a_second_field_gets_a_name_the_first_does_not_have() {
     let problems = webcraft_export::check(harness.state().document().site());
     assert!(!problems.iter().any(|p| matches!(p, webcraft_export::Problem::UnlabelledControl { .. })), "{problems:?}");
 }
+
+#[test]
+fn a_text_areas_starting_text_takes_more_than_one_line_and_tab_leaves_it() {
+    use common::press;
+    use egui::Key;
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+
+    let mut harness = open(&INTRO);
+    harness.set_size(egui::vec2(1100.0, 1600.0));
+    insert(&mut harness, "Form");
+    insert(&mut harness, "Text area");
+    let areas = |harness: &Harness<'_, App>| {
+        let page = body(harness);
+        let mut found = Vec::new();
+        for el in &page {
+            find(el, &mut found, &|t| matches!(t, Tag::Textarea { .. }));
+        }
+        found.into_iter().cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(areas(&harness).len(), 1, "{}", harness.state().status());
+    // Insert leaves the new label selected; the text area is its one child.
+    let mut at = harness.state().document().selection().cloned().unwrap();
+    at.push(0);
+    harness.state_mut().document_mut().select(Some(at)).unwrap();
+    harness.run();
+    harness.get_by_role_and_label(Role::MultilineTextInput, "Starting text").focus();
+    harness.run();
+    harness.event(egui::Event::Text("Dear editor,".to_owned()));
+    harness.run();
+    press(&mut harness, Key::Enter);
+    harness.event(egui::Event::Text("thank you.".to_owned()));
+    harness.run();
+    // Enter made a new line and nothing is applied yet; Tab leaves the field and applies it.
+    press(&mut harness, Key::Tab);
+    harness.run();
+    let el = areas(&harness).remove(0);
+    assert_eq!(
+        el.tag,
+        Tag::Textarea {
+            name: "message".to_owned(),
+            id: None,
+            required: false,
+            placeholder: None,
+            value: Some("Dear editor,\nthank you.".to_owned())
+        }
+    );
+    let html = webcraft_export::export(harness.state().document().site()).unwrap().into_iter().map(|f| f.contents).collect::<String>();
+    assert!(html.contains("Dear editor,\nthank you.</textarea>"), "{html}");
+}

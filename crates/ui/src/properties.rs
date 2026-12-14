@@ -753,12 +753,26 @@ struct Typed {
 /// not when Esc leaves it. While it has the keyboard it keeps what is typed; otherwise it shows
 /// `current`.
 fn text_on_leave(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label: &'static str, current: &str, enabled: bool) -> Typed {
+    lines_on_leave(state, ui, key, label, current, enabled, 1)
+}
+
+/// [`text_on_leave`] with `rows` lines: more than one makes it a multi-line field, where Enter starts a new line and Tab still
+/// leaves the field (egui's multi-line field doesn't hold on to the keyboard unless asked to), which applies what was typed.
+fn lines_on_leave(
+    state: &mut PropertiesState,
+    ui: &mut Ui,
+    key: &'static str,
+    label: &'static str,
+    current: &str,
+    enabled: bool,
+    rows: usize,
+) -> Typed {
     let id = ui.make_persistent_id(("webcraft-text", key));
     let had_focus = ui.memory(|m| m.has_focus(id));
     let mut text = if had_focus { state.texts.get(&id).cloned().unwrap_or_else(|| current.to_owned()) } else { current.to_owned() };
     let name = ui.label(label);
-    let response =
-        ui.add_enabled(enabled, TextEdit::singleline(&mut text).id(id).desired_width(f32::INFINITY)).labelled_by(name.id).tip(leave_tip(key));
+    let field = if rows > 1 { TextEdit::multiline(&mut text).desired_rows(rows).lock_focus(false) } else { TextEdit::singleline(&mut text) };
+    let response = ui.add_enabled(enabled, field.id(id).desired_width(f32::INFINITY)).labelled_by(name.id).tip(leave_tip(key));
     let mut commit = None;
     if response.lost_focus() {
         let kept = state.texts.remove(&id).unwrap_or_else(|| text.clone());
@@ -1616,6 +1630,7 @@ fn leave_tip(key: &str) -> &'static str {
         "field-id" => tr("A name that a label can point at to describe this field."),
         "field-placeholder" => tr("A hint shown in the empty field."),
         "field-value" => tr("The value the field starts with, or sends when chosen."),
+        "field-lines" => tr("The text the field starts with. Enter starts a new line; Tab leaves the field and keeps it."),
         "field-min" => tr("The lowest value the field accepts."),
         "field-max" => tr("The highest value the field accepts."),
         "option-value" => tr("The value sent when a reader chooses this choice."),
