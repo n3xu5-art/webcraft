@@ -2538,6 +2538,14 @@ slice. Status (WC-22d) is read when someone asks; an alert is the same counts, p
   test that no log line, error or status answer holds the token.
 - **WC-22e3, the guide:** `docs/status.md` gains "Alerts", with the file, the conditions and an ntfy example.
 
+**As built for WC-22e1 (2026-12-14):** the checker reads the status document itself (`Reading::from_status`), so an alert can only
+say what status says. Two readings of §30.1 had to be made. Status counts a peer's failed tries since the start, not in a row, so "a peer is
+unreachable" is 5 or more failed tries within 10 minutes with no delivery in that time. The cap's pause is one alert at the 11th, "more than
+10 alerts this hour, so alerts are paused until 15:00 UTC; status counts the ones held back": the number held back isn't known when the
+pause is sent, so it goes in status (`alerts.held_back`, WC-22e2) instead of the alert. Sealing counts are summed over every list, so no
+list's name is in an alert. Messages that died and sends that couldn't be sealed are "went up within 10 minutes", so they clear 10 minutes
+after the last one.
+
 ## 31. Translations: how the editor gets other languages (issue #17, designed 2026-12-14 by C, not built)
 
 Every string the editor shows already goes through `tr()` (`crates/ui/src/i18n.rs`) with the English text as the key, and

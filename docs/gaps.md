@@ -6179,6 +6179,13 @@ them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/des
 **Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
 of these. **Done when:** the design is merged, with a brief here for each part of the first group.
 
+### WC-22e1: alerts' conditions and their state · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, first slice. `crates/serve/src/alerts.rs`: a `Reading` of the counts in a status document, a `Checker` that is
+called once a minute and says which of the nine lines of §30.1 started, are still crossed after 6 hours (a day for the canary) or cleared,
+in fixed sentences around ids, counts and times, and a `Cap` of 10 alerts an hour per channel. Nothing calls it yet and nothing is sent.
+Tests: the unit tests in the module, with a clock and counts set by the test. **Left:** WC-22e2 (the channels), WC-22e3 (the guide).
+
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 
 Items 2 and 3 of the brief below.
