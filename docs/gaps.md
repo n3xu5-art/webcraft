@@ -6195,6 +6195,17 @@ Items 2 and 3 of the brief below.
 Tests: `crates/ui/tests/mirrors.rs`, `crates/export/tests/mirrors.rs`. **Left:** item 1 (the Mirrors group in Site settings) and item 4
 (the Export dialog).
 
+### WC-34b (second part): the Mirrors group in Site settings · C · **done** (2026-12-14)
+
+Item 1 of the brief below. Under Profile: a radio group of the mirrors ("Mirror: " and its name and id, or its id), **Add a mirror** (the
+first free id of `mirror`, `mirror-2` and on; no profile; the site's sign-in), and for the chosen mirror its **Mirror id** and **Mirror name**
+fields (an empty name is the site's), a **Mirror profile choice** with the profile's rules in words, and a **Mirror sign-in** choice: "the
+site's" or "its own". Its own list has each way's label, kind (a combo box) and Remove, and **Add a way to sign in** (accounts on the
+version, or n3xu5 when it has those); an OpenID issuer is shown, and changed with `editMirror` for now. **Remove this mirror** shows the
+refusal under it when an element is shown only there. Each change is one `editMirror`, `addMirror` or `removeMirror`.
+
+Tests: `crates/ui/tests/mirrors.rs`. **Left:** item 4 (the Export dialog).
+
 ### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
 
 `docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.

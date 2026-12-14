@@ -63,7 +63,8 @@ ways to sign in. An element can be shown on one version only, for a line like "R
 
    `webcraft-cli apply site.webcraft commands.json` applies them. `main` is the site itself.
 
-   Once the site has a mirror, the editor's Properties has **Shown on** for the selected element: a check box for the site and for each
+   In the editor, **Site settings › Mirrors** does the same: **Add a mirror**, then its id, name, profile and sign-in ("the site's", or its
+   own list). Once the site has a mirror, the editor's Properties has **Shown on** for the selected element: a check box for the site and for each
    mirror, all ticked to start with. The last ticked box can't be cleared, since an element is shown somewhere. **Version**, beside the
    canvas width, shows the page as one version shows it, in the canvas and the Code area; Layers still lists every element, and says
    "not shown here" of the ones that version leaves out.

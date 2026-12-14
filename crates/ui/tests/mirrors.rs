@@ -4,13 +4,13 @@
 mod common;
 
 use common::slice::slice_site;
-use common::{editor, focused_role, has, press};
-use egui::Key;
+use common::{editor, focused_role, has, press, press_with};
 use egui::accesskit::{Role, Toggled};
+use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Mirror, Site};
+use webcraft_model::{Mirror, Profile, ProviderKind, Site};
 use webcraft_ui::App;
 
 fn onion() -> Mirror {
@@ -163,4 +163,103 @@ fn the_canvas_code_and_layers_show_the_version_chosen() {
 fn a_site_without_mirrors_has_no_version_choice() {
     let harness = form(Vec::new());
     assert!(!has(&harness, Role::ComboBox, "Version"));
+}
+
+/// Opens Site settings from the Site menu, by keyboard.
+fn open_settings(harness: &mut Harness<'_, App>) {
+    press(harness, Key::F10);
+    for _ in 0..3 {
+        press(harness, Key::ArrowRight);
+    }
+    press(harness, Key::ArrowDown);
+    harness.get_by_role_and_label(Role::MenuItem, "Site settings…").click();
+    harness.run();
+    harness.get_by_role_and_label(Role::Dialog, "Site settings");
+}
+
+/// Gives the control the keyboard, as the accessibility tree's Focus action does, and presses Space.
+fn press_on(harness: &mut Harness<'_, App>, role: Role, label: &str) {
+    harness.get_by_role_and_label(role, label).focus();
+    harness.run();
+    assert_eq!(focused_role(harness), Some((role, label.to_owned())));
+    press(harness, Key::Space);
+    harness.run();
+}
+
+/// Types `text` over what the field `label` holds, then Tab, which commits it.
+fn retype(harness: &mut Harness<'_, App>, label: &str, text: &str) {
+    harness.get_by_role_and_label(Role::TextInput, label).focus();
+    harness.run();
+    press(harness, Key::Home);
+    press_with(harness, Modifiers::SHIFT, Key::End);
+    harness.event(egui::Event::Text(text.to_owned()));
+    harness.run();
+    press(harness, Key::Tab);
+    harness.run();
+}
+
+fn mirrors(harness: &Harness<'_, App>) -> Vec<Mirror> {
+    harness.state().document().site().mirrors.clone()
+}
+
+fn chosen(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
+    harness.get_by_role_and_label(role, label).accesskit_node().toggled() == Some(Toggled::True)
+}
+
+#[test]
+fn a_mirror_is_added_named_and_given_its_own_profile_and_sign_in_in_site_settings() {
+    let mut harness = form(Vec::new());
+    open_settings(&mut harness);
+    harness.get_by_label("No mirrors: the site is published as one version.");
+
+    press_on(&mut harness, Role::Button, "Add a mirror");
+    assert_eq!(mirrors(&harness).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["mirror"]);
+    harness.get_by_label("Added a mirror.");
+    harness.get_by_role_and_label(Role::RadioGroup, "Mirror choice");
+    assert!(chosen(&harness, Role::RadioButton, "Mirror: mirror"));
+
+    retype(&mut harness, "Mirror id", "onion");
+    assert_eq!(mirrors(&harness)[0].id, "onion");
+    harness.get_by_label("Changed the mirror's id.");
+    retype(&mut harness, "Mirror name", "Over Tor");
+    assert_eq!(mirrors(&harness)[0].name.as_deref(), Some("Over Tor"));
+    assert!(chosen(&harness, Role::RadioButton, "Mirror: Over Tor (onion)"));
+
+    // The mirror's profile is its own: the site keeps none.
+    press_on(&mut harness, Role::RadioButton, "Mirror profile: Onion (Tor, no script)");
+    assert_eq!(mirrors(&harness)[0].profile, Profile::Onion);
+    assert_eq!(harness.state().document().site().profile, Profile::None);
+    harness.get_by_label_contains(&Profile::Onion.rules()[0].allows[..30]);
+
+    press_on(&mut harness, Role::RadioButton, "Sign-in: its own");
+    assert_eq!(mirrors(&harness)[0].sign_in, Some(Vec::new()));
+    harness.get_by_label("No way to sign in: no one can sign in on this version.");
+    press_on(&mut harness, Role::Button, "Add a way to sign in");
+    let sign_in = mirrors(&harness)[0].sign_in.clone().unwrap_or_default();
+    assert!(matches!(sign_in.as_slice(), [p] if matches!(p.kind, ProviderKind::Local { .. })), "{sign_in:?}");
+    assert!(harness.state().document().site().backend.auth.is_empty(), "the site's own sign-in is untouched");
+    harness.get_by_role_and_label(Role::TextInput, "Label (accounts)");
+
+    press_on(&mut harness, Role::RadioButton, "Sign-in: the site's");
+    assert_eq!(mirrors(&harness)[0].sign_in, None);
+}
+
+#[test]
+fn removing_a_mirror_says_why_when_it_is_refused() {
+    let mut harness = form(vec![onion()]);
+    harness.state_mut().document_mut().apply(webcraft_edit::Command::SetShownOn { path: vec![0], on: vec!["onion".to_owned()] }).unwrap();
+    harness.run();
+    open_settings(&mut harness);
+    press_on(&mut harness, Role::Button, "Remove this mirror");
+    assert_eq!(mirrors(&harness).len(), 1, "an element is shown only there, so the mirror stays");
+    // Said under the button and in the status line.
+    let why = harness.query_all(egui_kittest::kittest::By::new().label_contains("is shown only on the mirror \"onion\"")).count();
+    assert_eq!(why, 2);
+
+    harness.state_mut().document_mut().apply(webcraft_edit::Command::SetShownOn { path: vec![0], on: Vec::new() }).unwrap();
+    harness.run();
+    press_on(&mut harness, Role::Button, "Remove this mirror");
+    assert!(mirrors(&harness).is_empty());
+    harness.get_by_label("Removed a mirror.");
+    harness.get_by_label("No mirrors: the site is published as one version.");
 }
