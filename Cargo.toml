@@ -26,6 +26,9 @@ webcraft-catalogue = { path = "crates/catalogue" }
 webcraft-publish = { path = "crates/publish" }
 webcraft-check = { path = "crates/check" }
 webcraft-serve = { path = "crates/serve" }
+webcraft-seal = { path = "crates/seal" }
+webcraft-parcel = { path = "crates/parcel" }
+webcraft-offline = { path = "crates/offline" }
 # Layout of a page at one width (block, flexbox and grid), for the preview. Default features minus
 # `parse` (an MPL-2.0 CSS parser we don't need: styles are typed values, never CSS text).
 taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
@@ -138,6 +141,8 @@ craft-suite-account = { git = "https://github.com/storytold/craft-libs", rev = "
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 # A random read key and draft ids (WC-16d); `craft-update` uses this crate at this version for the same job. ISC.
 getrandom = "0.3"
+# Opening a file without following a link (O_NOFOLLOW) in the parcel; already in the lock through getrandom, tokio and others.
+libc = "0.2.191"
 
 # More hosts that hold files (WC-16f1). WebDAV answers (PROPFIND multistatus) are read by craft-libs' `craft-dav` and the XML of an
 # S3 listing by its `craft-xml` (rule 16: no second XML reader). Both are bounded readers for hostile input; same revision as above.

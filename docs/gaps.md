@@ -6030,7 +6030,43 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 **Don't:** write code that decrypts outside tests, log or return a key's name or address, add a crate, or use a site file to name a key file.
 **Stop and say so** if anything about the cryptography is unclear or fails; don't work around it. **Done when:** `just check` passes and C has read every line.
 
-### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · brief (C, 2026-12-11)
+### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · **done** (2026-12-11, brief the same day)
+
+**As built:**
+- **Three crates, so the boundaries can be checked:** `webcraft-seal` (the sealing code of WC-35a, moved out of `serve` unchanged, encrypts and never
+  decrypts), `webcraft-parcel` (the format, the one table of what each need carries, `make` and `take`; used by the command line) and `webcraft-offline` (making
+  keys, opening, writing `out/`; used only by the sidecar). `cargo xtask ci` checks that `webcraft-offline` depends on no network crate, and that the command
+  line, `serve`, the editor and `webcraft-parcel` don't depend on `webcraft-offline`: the code that decrypts runs only in the sidecar. It judges every
+  target, not only the one it runs on, and scans every source file of the offline crate and its build script for sockets.
+- **A check proves each key opened its own test:** each key's test is sealed to it alone and holds a random value; the SHA-256 of that value is in
+  the online side's record (`<data>/parcels/<id>.json`), never in the parcel. Each key must answer with its own test's value, and the sidecar sends
+  one only from a message that is a test word for word.
+- **Reviewed before the merge** by a second reader given the design and none of the author's reasoning (Nova's call). It found nine faults, two serious:
+  the check's answer was in the parcel, so anyone could make one up, and `take` believed whatever needs the parcel listed, so new keys could be slipped in
+  on the way. Both are mended by the record and by `--accept`.
+- **Reviewed again** after the mending, by a fresh reader (Nova's call). It found eleven more, one serious: one test sealed to every key let the main
+  key's answer be copied onto the spare's line. Mended by a test for each key. Also mended: a captured tip put in a test's place had its digest sent
+  back (now only a test's own value goes back); `--accept` couldn't settle a parcel of two lists; the fingerprints were printed as a command to paste;
+  the boundary check saw only Linux dependencies and top-level files; `in/` could be a link; a file could be swapped after it was looked at (now opened
+  with `O_NOFOLLOW`); keys that can't be sealed to counted toward the two; two takes could run at once (now a lock file), and renames weren't synced to
+  the disk; the answer had two readers (now one).
+- **Reviewed a third time** (Nova's call): nothing serious; two moderate faults mended. An older parcel could put back keys a newer one replaced, and
+  taking a parcel again put its keys in again: the record now keeps the digest of the keys file each parcel was made over, and which lists went in.
+  Two takes for one list could cross: one take at a time in a data folder now, and the lock says which process holds it. Also mended: `make` followed
+  a link that led nowhere; fingerprints were still printed whole enough to paste (now four digits at each end); an error after keys went in didn't
+  say they had; an answer with carriage returns was read; `--accept` with something that isn't a fingerprint got a confusing sentence; the boundary
+  check's unit tests, said to be there, weren't (a script skipped them), and its scan missed `libc::{…}` and running another program.
+- **Tests:** each fault above has one, the boundary check's as unit tests in `xtask`, and a FIFO in `in/` is refused without waiting. **Not tested,
+  and why:** that a key that can't be sealed to doesn't count toward the two (rPGP can't make an expired key to test with: WC-37f); a file swapped
+  in the instant between being looked at and opened (no way to time it in a test; `O_NOFOLLOW` and the handle's own type cover the last part of the
+  path); what `parcel take` prints (the command line has no output tests yet).
+- **Still open, written down:** `out/`, `in/` and `seal/` are checked to be folders and then used by their paths, so a process running on the same
+  machine at that moment could swap a parent folder for a link, on reads as on writes; closing it needs directory handles (`openat`), which std
+  doesn't have. The socket scan in the boundary check is a backstop, not a proof: the dependency check is the guard. A take that fails partway
+  through several lists leaves the lists before it in place, each whole with the old file kept, and says so; the record knows they are in.
+- **Not built yet:** the parcel's JSON Schema in `docs/schema/` (with WC-37b, when the sidecar reads it), and `seal check <file>` (WC-35c).
+
+The brief, as it was written:
 
 `docs/design.md` §28.2 to §28.4. No window yet: that is WC-37b.
 
@@ -6110,3 +6146,12 @@ n3xu5 does); 13d the node graph's design. Briefed in turn.
 
 See `docs/design.md` §6. Nothing to do until they answer how a candidate app may use FigCraft's
 model.
+
+## WC-37f: keys that expire (open)
+
+- **Now:** keys the sidecar makes don't expire, because rPGP's key builder can't set an expiry (checked 0.21.0, 0.22.1 and main, 2026-12-11; no
+  upstream issue). The workaround is `rotateKeys`, on the schedule the guide gives.
+- **Fix:** an upstream rPGP pull request adding an expiry option to `SecretKeyParamsBuilder`, written into the primary key's self-signature and each
+  subkey's binding signature as a key expiration time subpacket, with tests that GnuPG and Sequoia read it. It goes up only with Nova's go. Once it is
+  released, pin that rPGP, make sidecar keys expire after two years, and warn the operator when a list's key has under ninety days left.
+- **Not to do:** re-sign keys with hand-built signatures in our own code. That is a second way of making keys, and cryptography that belongs upstream.

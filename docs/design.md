@@ -2306,8 +2306,24 @@ quiet-ledger.parcel/
 - **Made by** `webcraft-cli parcel make <site> --data <dir> --need …` on the online side, or by hand. **Taken back by** `webcraft-cli parcel take
   <folder>`, which reads only `out/`.
 - **What may come back is decided by the need's kind, on both sides.** The sidecar writes only those files into `out/`, and `parcel take` checks each
-  one before using it: a public key must hold no secret key, which is the check §27.3 already makes, and a signature must verify. Nothing else that it
+  one before using it: a public key must hold no secret key, which is the check §27.3 already makes; a check's answer must be only its lines; and, once a need returns
+  one (`signCanary`), a signature must verify. Nothing else that it
   finds is used, and it says so. **A secret key, and anything a sealed tip held, can never come back**: there is no kind that carries either.
+- **The online side believes its own record, not the parcel** (found in the review of WC-37a). `parcel make` keeps a record in the data folder:
+  the needs it asked for, and for a check the digest of each key's test. `parcel take` acts on that record: a parcel whose needs differ from it is
+  refused whole, one made elsewhere is refused, a check is judged against what only the record knows (so it can't be made up by whoever carries the
+  stick), one take runs at a time in a data folder, and once everything in a parcel is settled it can't be taken again. A list's keys are put in
+  place once: taken again, a parcel says they are in and doesn't put them in twice. A parcel made before a list's keys last changed can't put its
+  keys in: it would bring back older ones (found in the third review).
+- **Each key has a test of its own,** sealed to it alone and holding a random value. A key's line must carry its own test's value, so the main key's
+  answer can't stand in for a spare that was lost (found in the second review). The sidecar sends a value back only when what it opened is a test, word
+  for word: a sealed tip put in a test's place by a server that isn't trusted is answered "not opened", and nothing of it travels.
+- **New keys are put in place only when the operator says so,** with `--accept` and each fingerprint, after comparing them with what the sidecar showed
+  on the offline machine: a list's keys go in when every one of its fingerprints is named, and a fingerprint that came back for no list stops the
+  take. `parcel take` shows only the first and last four digits of each, enough to find it on the sidecar's screen; the whole fingerprint given
+  with `--accept` is typed from that screen, so the comparison is made by typing it. Two keys that can be
+  sealed to, at least. The file they replace is kept, named for when, and never written over; the new one takes its place in one
+  step, so a running server never finds none.
 - **A parcel is untrusted on both sides.** Whoever controls the server can write the parcel, so every value in it is judged as hostile input with caps,
   and every text that someone will sign is shown whole, never summarised, before they sign it. Whoever finds the stick can read the parcel, so nothing
   secret is ever written to it unencrypted: the secret keys live on the offline machine, or on a second stick that never touches the online one.
@@ -2317,7 +2333,7 @@ quiet-ledger.parcel/
 | Need | On the offline machine | Comes back |
 |---|---|---|
 | `makeKeys` (list `tips`) | Makes a key in use and a spare, each with its own passphrase, as GnuPG would read them. Asks for the spare to be saved to a second medium, and checks it can be read back. | Both public keys, in one file |
-| `checkKeys` (§27, WC-35c) | Opens a test message `serve` sealed to the list, with each key in turn | One line for each key: "opened", or why not |
+| `checkKeys` (§27, WC-35c) | Opens each key's own test, sealed to it alone, with that key | One line for each key: "opened" and its test's value, or "not opened" |
 | `openTips` (WC-35b) | Opens the sealed tips it was given, shows them one at a time, and saves any the person chooses as plain files **on the offline medium only** | Nothing. At most the ids of the tips the person marked as read, if they choose to send that back |
 | `signCanary` (§21.1) | Shows the text in full; the person edits it, dates it and signs it with the operator's key | `canary.txt.asc`, which `parcel take` verifies against `operator.pub.asc` |
 | `rotateKeys` | `makeKeys`, and a revocation for the key it replaces, kept offline until it is needed | The new public keys |
@@ -2330,6 +2346,13 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **One way to do the cryptography.** The sidecar uses rPGP, at the version craft-openpgp pins, as `serve` does (§27.3), and reads keys through
   craft-openpgp. Keys it makes are version 4 Ed25519 with a Curve25519 encryption subkey: what GnuPG 2.4 and every RFC 9580 program read today. They
   are not post-quantum, and it says so (§27.5); when the watch list says a post-quantum kind is ready, the sidecar makes that.
+- **Every part of a secret key is protected, and must open with the passphrase:** a key read for use (one GnuPG exported, or a spare checked
+  before it is put away) is read by craft-openpgp, must be one key protected all through, and must unlock whole. A message that says more than 16 MiB
+  once opened is refused. Nothing is written into a parcel through a link.
+- **Keys the sidecar makes don't expire yet: a limitation, not the design.** rPGP's key builder (0.21, and 0.22.1 and main as of 2026-12-11) can't
+  set an expiry, though rPGP reads and writes the expiry subpacket and has an `ExpirationDuration` type. *For now:* a key is replaced with `rotateKeys`,
+  and the guide says when. *The fix* (WC-37f): add an expiry option to rPGP's `SecretKeyParamsBuilder` upstream, offered as a pull request once
+  Nova approves posting it; then move up to the release that has it and give the keys the sidecar makes a two-year expiry.
 - **Secret keys are protected with a passphrase:** AES-256 with an iterated and salted SHA-256, which GnuPG 2.4 reads. Argon2, which RFC 9580 prefers,
   waits on the watch list (§27.5) until GnuPG reads it. The sidecar
   shows how to write it down and where to keep it, and says that a lost passphrase loses everything sealed.
@@ -2351,7 +2374,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 
 ### 28.6 Slices, in order
 
-- **WC-37a, the parcel:** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
+- **WC-37a, the parcel (done; the JSON Schema waits for WC-37b):** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
   interface (a library and its tests), each need's rule for what may come back.
 - **WC-37b, the sidecar's window:** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
 - **WC-37c, `openTips`:** with WC-35b's export on the online side.

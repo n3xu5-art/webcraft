@@ -116,6 +116,139 @@ fn version(args: &[String]) -> ExitCode {
     }
 }
 
+/// Crates that reach a network, which the sidecar's core must never depend on (`docs/design.md` §28.1).
+const NETWORK_CRATES: [&str; 22] = [
+    "tokio",
+    "mio",
+    "socket2",
+    "hyper",
+    "h2",
+    "h3",
+    "quinn",
+    "axum",
+    "reqwest",
+    "ureq",
+    "isahc",
+    "curl",
+    "rustls",
+    "openssl",
+    "native-tls",
+    "tungstenite",
+    "openidconnect",
+    "sqlx",
+    "async-std",
+    "smol",
+    "hickory-resolver",
+    "trust-dns-resolver",
+];
+/// What may depend on the sidecar's core: itself, and the sidecar's own app when there is one.
+const MAY_HOLD_OFFLINE: [&str; 2] = ["webcraft-offline", "webcraft-offline-app"];
+
+/// The normal dependencies of `package`, one name a line.
+fn tree(package: &str, invert: bool) -> Option<Vec<String>> {
+    // `-i` looks across the whole workspace for what depends on the package; `-p` alone, since `--workspace` with it lists every member's tree.
+    let scope: &[&str] = if invert { &["--workspace", "-i"] } else { &["-p"] };
+    let out = Command::new(env!("CARGO"))
+        // Every target, so a dependency only Windows or macOS builds have is judged too.
+        .args(["tree", "--locked", "--all-features", "--target", "all"])
+        .args(scope)
+        .args([package, "-e", "normal,build", "--prefix", "none", "--format", "{p}"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.split_whitespace().next().map(str::to_owned)).collect())
+}
+
+/// What may depend on what, for the sealing work (WC-37a): the sidecar's core has no network code, and nothing that runs on the online side has
+/// the sidecar's core, which is the only code that decrypts.
+fn boundaries_ok() -> bool {
+    eprintln!("xtask: crate boundaries");
+    let Some(offline) = tree("webcraft-offline", false) else {
+        eprintln!("xtask: cargo tree failed for webcraft-offline");
+        return false;
+    };
+    let mut ok = true;
+    for found in networked(&offline) {
+        eprintln!("xtask: webcraft-offline depends on {found}, which reaches a network; the sidecar must have no network code");
+        ok = false;
+    }
+    // Its own code, every file of it and its build script, doesn't reach for sockets either.
+    let mut files = vec![PathBuf::from("crates/offline/build.rs")];
+    rust_files(Path::new("crates/offline/src"), &mut files);
+    for file in files {
+        if std::fs::read_to_string(&file).is_ok_and(|t| reaches_socket(&t)) {
+            eprintln!("xtask: {} reaches for a socket; the sidecar must have no network code", file.display());
+            ok = false;
+        }
+    }
+    // Everything in the workspace that depends on it, whatever the features and targets: only the sidecar may.
+    match tree("webcraft-offline", true) {
+        Some(holders) => {
+            for holder in strays(&holders) {
+                eprintln!("xtask: {holder} depends on webcraft-offline, which decrypts; that runs only in the sidecar");
+                ok = false;
+            }
+        }
+        None => {
+            eprintln!("xtask: cargo tree -i failed for webcraft-offline");
+            ok = false;
+        }
+    }
+    ok
+}
+
+/// The crates of `tree` that reach a network.
+fn networked(tree: &[String]) -> Vec<&str> {
+    tree.iter().map(String::as_str).filter(|c| NETWORK_CRATES.contains(c)).collect()
+}
+
+/// The crates of `holders` (what depends on the sidecar's core) that may not.
+fn strays(holders: &[String]) -> Vec<&str> {
+    holders.iter().map(String::as_str).filter(|c| !MAY_HOLD_OFFLINE.contains(c)).collect()
+}
+
+/// Whether Rust source reaches for a socket: the standard library's, named or brought in with others, or the system's through libc or nix.
+fn reaches_socket(text: &str) -> bool {
+    const SAID: [&str; 12] = [
+        "std::net",
+        "TcpStream",
+        "TcpListener",
+        "UdpSocket",
+        "UnixStream",
+        "UnixListener",
+        "UnixDatagram",
+        "libc::socket",
+        "nix::sys::socket",
+        "use libc::*",
+        // Another program can reach a network for it.
+        "Command::new",
+        "process::Command",
+    ];
+    const LIBC: [&str; 6] = ["socket", "connect", "bind", "sendto", "recvfrom", "getaddrinfo"];
+    SAID.iter().any(|s| text.contains(s))
+        || text
+            .split("libc::{")
+            .skip(1)
+            .any(|rest| rest.split('}').next().is_some_and(|inside| inside.split([',', ' ', '\n']).any(|w| LIBC.contains(&w.trim()))))
+        || text
+            .split("std::{")
+            .skip(1)
+            .any(|rest| rest.split('}').next().is_some_and(|inside| inside.split([',', ' ', '\n']).any(|w| w.trim() == "net")))
+}
+
+/// Every `.rs` file under `dir`, found into `files`.
+fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                rust_files(&path, files);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                files.push(path);
+            }
+        }
+    }
+}
+
 fn ci() -> ExitCode {
     let steps: [&[&str]; 3] = [
         &["fmt", "--all", "--check"],
@@ -128,7 +261,7 @@ fn ci() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if !wasm_ok() {
+    if !wasm_ok() || !boundaries_ok() {
         eprintln!("xtask: FAIL");
         return ExitCode::FAILURE;
     }
@@ -283,6 +416,31 @@ mod tests {
         assert_eq!(workspace_version(&set).as_deref(), Some("0.2.0-rc.1"));
         assert!(set.contains("[workspace.dependencies]\nversion = \"9\""), "another table's version is left alone");
         assert!(with_workspace_version("[workspace]\n", "1.0.0").is_none());
+    }
+
+    fn names(n: &[&str]) -> Vec<String> {
+        n.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_sidecars_boundaries_are_judged() {
+        assert_eq!(networked(&names(&["pgp", "tokio", "serde", "ureq"])), ["tokio", "ureq"]);
+        assert!(networked(&names(&["pgp", "sha2"])).is_empty());
+        assert_eq!(strays(&names(&["webcraft-offline", "webcraft-offline-app", "webcraft-cli"])), ["webcraft-cli"]);
+        for socket in [
+            "use std::net::TcpStream;",
+            "use std::{io, net};",
+            "use std::{\n    fs,\n    net::UdpSocket,\n};",
+            "libc::socket(2, 1, 0)",
+            "use libc::{socket, connect};",
+            "use libc::*;",
+            "std::process::Command::new(\"curl\")",
+        ] {
+            assert!(reaches_socket(socket), "{socket}");
+        }
+        for fine in ["use std::{io, fs};", "// a network of nodes", "use std::path::Path;", "libc::O_NOFOLLOW", "use libc::{O_NOFOLLOW};"] {
+            assert!(!reaches_socket(fine), "{fine}");
+        }
     }
 
     #[test]

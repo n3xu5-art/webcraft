@@ -16,6 +16,7 @@
 //!
 //! **Nothing decrypts**, outside the tests. **Every call into rPGP is guarded**: a panic there is an error here. No error holds a User ID or any
 //! of the text.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::fmt;
 use std::io::Read as _;
@@ -432,6 +433,11 @@ impl Recipients {
         &self.0
     }
 
+    /// The key `fingerprint` of these, alone: what a key's own test is sealed to, so that only it can open it.
+    pub fn only(&self, fingerprint: &str) -> Option<Recipients> {
+        self.0.iter().find(|k| k.fingerprint == fingerprint).map(|k| Recipients(vec![k.clone()]))
+    }
+
     /// Encrypts `text` to every key that can be encrypted to at `now`, as one armoured message any one of them opens. A key that can't is
     /// left out; when none can, nothing is made. If encrypting to a key that should work fails, the whole fails: a key is never dropped
     /// without a reason [`Recipient::standing`] gives.
@@ -530,5 +536,4 @@ fn hides(c: char) -> bool {
 }
 
 #[cfg(test)]
-#[path = "seal_tests.rs"]
 mod tests;

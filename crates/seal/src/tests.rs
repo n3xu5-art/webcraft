@@ -1,4 +1,4 @@
-//! The keys under `tests/data/seal-keys/` are public halves made by GnuPG 2.4.7 for these tests, each with the fault its name says; their
+//! The keys under `tests/keys/` are public halves made by GnuPG 2.4.7 for these tests, each with the fault its name says; their
 //! secret halves were deleted. Keys that open what was sealed are made here with rPGP. Sealing to a real GnuPG is in `tests/sealing.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,7 +15,7 @@ const DAY: i64 = 86_400;
 
 macro_rules! key {
     ($name:literal) => {
-        include_bytes!(concat!("../tests/data/seal-keys/", $name, ".asc"))
+        include_bytes!(concat!("../tests/keys/", $name, ".asc"))
     };
 }
 

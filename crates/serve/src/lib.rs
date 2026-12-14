@@ -49,7 +49,6 @@ mod proxy;
 mod rate;
 mod render;
 mod schedules;
-mod seal;
 mod sealing;
 mod status;
 mod store;
