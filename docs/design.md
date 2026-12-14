@@ -2470,3 +2470,70 @@ run under `serve` without weakening the policy for anything else.
   script's hash is in its page's header and nowhere else, and that a changed script's old hash is gone after a reload.
 - **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
   will or won't run.
+
+## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
+
+§16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later
+slice. Status (WC-22d) is read when someone asks; an alert is the same counts, pushed when something crosses a line.
+
+### 30.1 Decided
+
+- **Off unless set up.** No channel, no alerts, and `serve` says nothing about it. Alerts never change how the site answers.
+- **Two channels, both the operator's own:**
+  - **ntfy:** an HTTP POST of a short text to a topic URL the operator gives, on their own ntfy server or ntfy.sh. HTTPS only, except
+    `http://` to a loopback address (a server on the same machine). Sent with the workspace's `ureq` 3 and rustls, which `serve`
+    already uses for sign-in, so no new dependency.
+  - **mail:** a file in the same mail folder `Notify` writes for the operator's mail program (`storage.mail` in status), addressed to the
+    owner address `serve` already has. WebCraft speaks no SMTP and keeps no SMTP settings: whatever sends the operator's `Notify` mail
+    sends alerts too. An alert file counts against the folder's limit like any other, and when the folder is full the alert is dropped
+    and logged, never the site's own mail.
+  Either, both, or neither. A site with no `Notify` owner address can't use mail and is told so at start.
+- **Where the settings live: one file in `--data`,** `alerts.toml`, never the site file (the site file is shared and published; the channel
+  is the operator's).
+  ```toml
+  ntfy = "https://ntfy.example.org/my-site-alerts"
+  ntfy_token_file = "ntfy.token"   # optional, relative to --data
+  mail = true
+  ```
+  The token is in its own file, read at start and when its modification time changes (the canary's rule, §21.1). `serve` refuses to
+  start if the token file can be read by anyone but its owner (mode wider than `0600` on Unix), naming the file and the mode. The token is
+  sent only as `Authorization: Bearer …` to the topic's own host, never in a URL, and is never printed, logged, put in status or in an error
+  (errors say "the ntfy server refused the token", not the token). A redirect to another host is not followed. `serve --alerts-test` sends one
+  "test alert from <site name>" through each channel and exits, so the operator can check the setup.
+- **What raises an alert.** Each is a line crossed, read from the counts status already keeps, checked once a minute:
+  1. **A flow is failing:** `failures` for one flow up by 5 or more within 10 minutes.
+  2. **A schedule is behind:** a scheduled flow with `failed_tries` of 3 or more.
+  3. **The mail folder or an outbox is filling:** past 80% of its limit (8,000 of 10,000), and again at 95%.
+  4. **Messages died:** a service's `dead` went up.
+  5. **A peer is unreachable:** `serve --service` with a peer whose last 5 tries failed.
+  6. **The rate limit is refusing a lot:** `rate.limited` up by 100 or more within 10 minutes (a flood, or a limit set too low).
+  7. **The database is large:** `db_bytes` past a size the file sets (`db_alert_mb`, off unless set).
+  8. **The canary is stale or doesn't verify** (§21.1), once a day while it stays so, the same rule as its log line.
+  9. **A sealing key ends within 14 days, or sealing `failed` went up** (§27).
+  The lines are fixed in this slice, except the database size; making the others settable waits until someone needs it.
+- **No flood.** An alert is sent when a condition starts, not while it lasts. The same condition is sent again only after it has cleared
+  and come back, or after 6 hours if it never cleared ("still: …"). Across all conditions at most 10 alerts an hour per channel; past that,
+  one "alerts paused for an hour, N held back" and then nothing until the hour ends. A condition that clears sends "cleared: …" once, so
+  the operator knows they can stop looking.
+- **What an alert may say: what status may say, and less.** The site's name, the condition in words, flow ids, service ids, collection
+  names, counts, ages and the time. Never a field value, a row, a message's data, an address, a path a visitor asked for, a header, a
+  person, or a key's name: the same list as status's "What is never in it". The text is made only from those values, from fixed sentences,
+  so nothing a visitor sends can reach it. Example: "contact-site: flow `contact` failed 7 times in the last 10 minutes (last at 14:02 UTC)."
+- **Under the onion profile,** ntfy is allowed only to an `.onion` topic or loopback (`serve --onion` keeps no clearnet connection of its own),
+  and mail as usual. The alert text never says the site is an onion site or gives its address.
+- **Sending never holds up the site.** Alerts go through a small queue on their own task with a 10 s timeout per send; a failed send is
+  retried once after a minute, then dropped and counted. Status gains `alerts: { sent, failed, held_back }` per channel, counts only.
+
+### 30.2 Not decided here
+
+- A history of alerts, other channels (Matrix, Signal, webhooks), and settable thresholds: each when someone asks.
+- Alerts in the editor's Status tab: it reads status on demand (§16.3) and stays that way.
+
+### 30.3 Slices, in order
+
+- **WC-22e1, conditions and their state:** the checker over status's counts, start/still/cleared, the hourly cap, and the fixed sentences,
+  tested with a clock and counts set by the test. No channel yet.
+- **WC-22e2, the channels:** `alerts.toml`, the token file and its mode check, ntfy over `ureq` and mail into the mail folder,
+  `--alerts-test`, the onion rule, and status's `alerts`. Tested against a local fake ntfy server on a free port, never a real service, with a
+  test that no log line, error or status answer holds the token.
+- **WC-22e3, the guide:** `docs/status.md` gains "Alerts", with the file, the conditions and an ntfy example.
