@@ -172,6 +172,9 @@ craft-dialogs = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7
 craft-settings = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38" }
 craft-window = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38" }
 craft-quit = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38", features = ["egui"] }
+# The editor in other languages (issue #17, `docs/design.md` §31): lookup with fallback, plurals and language names over the
+# craft-i18n catalogs, which `crates/ui/build.rs` embeds when `CRAFT_I18N_DIR` is set. Already in the lock through craft-ui.
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e4777d9b60f55a18a8865c73bb12297f38" }
 # egui 0.37 comes from ArtCraft's fork through [patch.crates-io] below, as craft-libs requires.
 egui = "0.37"
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11"] }

@@ -162,6 +162,8 @@ pub struct App {
     pub(crate) export_version: Option<String>,
     /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
     pub(crate) agents: AgentsState,
+    /// The language chosen in Preferences (issue #17).
+    pub(crate) language: crate::preferences::LanguageState,
     /// The tour: its offer, its panel and the step being watched for (WC-30).
     pub(crate) tour: crate::tour::TourState,
     /// Simple mode (`docs/design.md` §14.6): a View setting for a person who keeps a handed-over site. Kept per
@@ -243,6 +245,7 @@ impl App {
             export_dialog: None,
             export_version: None,
             agents: AgentsState::default(),
+            language: Default::default(),
             tour: Default::default(),
             simple: false,
             simple_showed_publish: false,

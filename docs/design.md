@@ -2607,6 +2607,14 @@ So WebCraft writes no format or lookup of its own. It is one more app on the cra
 - **Then languages,** each a contribution in craft-i18n plus one line in WebCraft's offered list; right-to-left and CJK after their own
   checks.
 
+**As built for #17a (2026-12-14):** craft-libs at the pinned revision has `craft-i18n` but no `craft-i18n-build` crate; its README
+leaves the embedding to each app's `build.rs`, following craft-i18n's `docs/integration.md`. So `crates/ui/build.rs` does it with the
+standard library alone: each folder of `$CRAFT_I18N_DIR/locales/` with a `common.tsv` or a `webcraft.tsv`, as `include_str!`, and
+`CRAFT_I18N_REQUIRED=1` stops a build that has none to embed (the rule craft-libs' `craft-proof` build script follows). The craft-i18n
+README names the catalog repository `benandez/craft-i18n`; which one `craft-i18n.rev` pins is settled in that pull request. The current
+language is held in a `RwLock`, not an atomic, since craft-i18n's `Lang` can't be made from a number; `tr()` takes its read lock once a
+call. "Same as the system" is the browser's language in the web build (`sys-locale`'s `js` feature, which craft-i18n turns on there).
+
 ## 32. Publishing over FTPS (issue #15, designed 2026-12-14 by C, not built)
 
 People coming from Dreamweaver publish over FTP (storytold/artcraft#2220). WebCraft publishes over SFTP, WebDAV, S3 and git. The issue

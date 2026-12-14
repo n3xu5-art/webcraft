@@ -62,6 +62,18 @@ impl Editor {
 }
 
 impl Editor {
+    /// Remembers the language chosen in Preferences (issue #17).
+    fn keep_language(&mut self) {
+        if let Some(choice) = self.app.take_language_change() {
+            self.prefs.update(|p| p.language = choice);
+            if let Err(why) = self.prefs.flush() {
+                eprintln!("{}: {why}", tr("WebCraft couldn't remember the language"));
+            }
+        }
+    }
+}
+
+impl Editor {
     /// Remembers that the tour was offered and the step the person reached (WC-30).
     fn keep_tour(&mut self) {
         if let Some(progress) = self.app.take_tour_change() {
@@ -159,6 +171,7 @@ impl eframe::App for Editor {
         self.keep_recent();
         self.keep_simple();
         self.keep_tour();
+        self.keep_language();
         let ctx = ui.ctx().clone();
         self.keep_sizes(&ctx);
         #[cfg(target_os = "macos")]
@@ -221,6 +234,7 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
     app.set_recent(prefs.recent.clone());
     app.set_area_sizes(prefs.area_sizes());
     app.set_simple_mode(prefs.simple);
+    app.set_language(&prefs.language);
     app.set_agent_settings(prefs.agents.clone());
     // No saved answer yet: ask. The web build never calls this (it has no agents).
     app.consider_agents_question(prefs.agents_asked);

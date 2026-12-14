@@ -182,3 +182,31 @@ fn yes_then_no_round_trips_through_preferences() {
     let no = harness.state_mut().take_agent_settings_change().expect("turning it off in Preferences is a change");
     assert!(!no.allow_agent_control);
 }
+
+#[test]
+fn the_language_box_follows_the_system_until_another_is_chosen_and_the_choice_is_a_change() {
+    let (mut harness, _log) = editor();
+    assert_eq!(harness.state().language(), "auto");
+    harness.state_mut().set_language("auto");
+    assert!(harness.state_mut().take_language_change().is_none(), "set at start-up, not chosen");
+    open_preferences(&mut harness);
+    let combo = harness.get_by_role_and_label(Role::ComboBox, "Language");
+    assert_eq!(combo.accesskit_node().value().as_deref(), Some("Same as the system"));
+    combo.click();
+    harness.run();
+    // With no catalogs embedded, English is the one language besides the system's.
+    harness.get_by_label("English").click();
+    harness.run();
+    assert_eq!(harness.state().language(), "en");
+    assert_eq!(harness.state_mut().take_language_change().as_deref(), Some("en"));
+    assert!(harness.state_mut().take_language_change().is_none(), "once");
+    assert_eq!(webcraft_ui::tr("Preferences"), "Preferences");
+    harness.state_mut().set_language("auto");
+}
+
+#[test]
+fn the_language_is_kept_and_defaults_to_the_systems() {
+    assert_eq!(Prefs::default().language, "auto");
+    let old: Prefs = serde_json::from_str(r#"{ "simple": true }"#).expect("reads");
+    assert_eq!(old.language, "auto", "settings saved before the choice existed follow the system");
+}

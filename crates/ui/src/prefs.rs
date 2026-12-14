@@ -34,6 +34,9 @@ pub struct Prefs {
     pub tour_offered: bool,
     /// The step of the tour to pick up at, 0 to 6; 0 for a tour not started or finished.
     pub tour_step: u8,
+    /// The editor's language (issue #17): `"auto"` for the system's (the browser's in the web build), else a language's code. One
+    /// that isn't offered shows English.
+    pub language: String,
 }
 
 /// WebCraft's agent settings before the person chooses: agents off (craft-control's own default lets them in; WebCraft asks
@@ -56,6 +59,7 @@ impl Default for Prefs {
             agents_asked: false,
             tour_offered: false,
             tour_step: 0,
+            language: crate::i18n::AUTO.to_owned(),
         }
     }
 }

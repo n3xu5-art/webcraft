@@ -652,6 +652,11 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-tree", "egui id"),
     ("held-for-others", "egui id"),
     ("webcraft-tree-rows", "egui id"),
+    // Translations (issue #17).
+    ("OUT_DIR", "the environment variable Cargo names the build script's output folder by"),
+    ("/craft_i18n.rs", "the file build.rs writes the embedded catalogs to"),
+    ("translation catalog: {problem}", "a line on standard error about a catalog that can't be used, for whoever built the editor"),
+    ("webcraft-preferences-language", "egui id"),
 ];
 
 /// One string literal found in a source file.

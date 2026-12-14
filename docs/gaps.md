@@ -6157,6 +6157,15 @@ keys the core made, and the core opens one GnuPG sealed. **Don't:** add a networ
 - The parcel's JSON Schema in `docs/schema/` still waits: the window reads `parcel.json` through `Manifest::read`, as `take` does.
 - A screen reader has not been tried on it; the tests read the tree.
 
+### #17a: translations, the wiring · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §31.4, first slice. `tr()` now looks the English text up in craft-i18n (`crates/ui/src/i18n.rs`), with the catalogs
+`crates/ui/build.rs` embeds from `CRAFT_I18N_DIR` (none when it is unset, so every build today is English only), and the language chosen
+in Preferences (**Language**: "Same as the system", then each offered language by its own name) is kept as `Prefs.language` by both builds.
+No language but English is offered yet (`OFFERED` is empty). Tests: `crates/ui/tests/preferences.rs` (the box, the change, the saved
+default), the unit test in `i18n.rs`, and the strings test as before. **Left:** `craft-i18n.rev` and the release workflow's
+`CRAFT_I18N_REQUIRED=1` (a CI file, its own pull request, house rule 17); #17b (the translator's tools); #17c (whole sentences).
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

@@ -68,7 +68,7 @@ pub use control::{MAX_COMMANDS, TOOLS};
 pub use craft_keymap::{CommandRef, Platform};
 pub use export_dialog::ExportDialog;
 pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
-pub use i18n::{stop, tr};
+pub use i18n::{AUTO as LANGUAGE_AUTO, languages, set_language, stop, tr};
 pub use preferences::PrefsDialog;
 pub use prefs::Prefs;
 pub use regions::Region;
