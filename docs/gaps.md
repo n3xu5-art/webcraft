@@ -6166,6 +6166,15 @@ No language but English is offered yet (`OFFERED` is empty). Tests: `crates/ui/t
 default), the unit test in `i18n.rs`, and the strings test as before. **Left:** `craft-i18n.rev` and the release workflow's
 `CRAFT_I18N_REQUIRED=1` (a CI file, its own pull request, house rule 17); #17b (the translator's tools); #17c (whole sentences).
 
+### #17b: translations, the translator's tools · C · **built in part** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §31.3. `webcraft-cli strings` prints every English string the editor shows as a `webcraft.tsv` to fill in, and
+`webcraft-cli strings --compare FILE [--json]` says which rows are gone, which strings are missing and which lines can't be read
+(`crates/strings`, a new crate whose `build.rs` reads the list from `crates/ui/src`). Tests: the unit tests in `crates/strings`,
+`apps/webcraft-cli/tests/strings.rs`, and a new check in `crates/ui/tests/strings.rs` that the list misses nothing. **Left (#17b2):** Try
+a translation file in Preferences, which reads a `.tsv` while the editor runs and shows it, with craft-i18n's problems by line, saving
+nothing.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

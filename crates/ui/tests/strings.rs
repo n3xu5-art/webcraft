@@ -784,3 +784,38 @@ fn the_scanner_reads_comments_chars_and_escapes() {
     let seen: Vec<(&str, bool)> = found.iter().map(|l| (l.text.as_str(), l.in_tr)).collect();
     assert_eq!(seen, [("One", true), ("a \\\" quote", false), ("Two", true), ("Three", false)]);
 }
+
+/// The scanner's escapes read, for comparing with the list `build.rs` makes; `None` for one it doesn't read (`\u{…}`, a line
+/// continuation).
+fn unescape(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        out.push(match chars.next()? {
+            'n' => '\n',
+            't' => '\t',
+            'r' => '\r',
+            '0' => '\0',
+            c @ ('\\' | '"' | '\'') => c,
+            _ => return None,
+        });
+    }
+    Some(out)
+}
+
+#[test]
+fn the_list_for_translators_has_every_string_the_scan_finds() {
+    let listed: BTreeSet<&str> = webcraft_strings::strings().iter().copied().collect();
+    let missing: Vec<String> = literals()
+        .iter()
+        .filter(|l| l.in_tr)
+        .filter_map(|l| unescape(&l.text).map(|text| (l, text)))
+        .filter(|(_, text)| !listed.contains(text.as_str()))
+        .map(|(l, text)| format!("{}:{}: {text:?}", l.file, l.line))
+        .collect();
+    assert!(missing.is_empty(), "strings in tr(…) that `webcraft-cli strings` leaves out:\n{}", missing.join("\n"));
+}
