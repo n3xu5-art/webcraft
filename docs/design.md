@@ -2537,3 +2537,72 @@ slice. Status (WC-22d) is read when someone asks; an alert is the same counts, p
   `--alerts-test`, the onion rule, and status's `alerts`. Tested against a local fake ntfy server on a free port, never a real service, with a
   test that no log line, error or status answer holds the token.
 - **WC-22e3, the guide:** `docs/status.md` gains "Alerts", with the file, the conditions and an ntfy example.
+
+## 31. Translations: how the editor gets other languages (issue #17, designed 2026-12-14 by C, not built)
+
+Every string the editor shows already goes through `tr()` (`crates/ui/src/i18n.rs`) with the English text as the key, and
+`crates/ui/tests/strings.rs` checks that nothing goes around it. This section is where the other languages come from and how one is
+chosen.
+
+### 31.1 What craft-libs already has (house rule 16)
+
+`storytold/craft-libs` has the whole of it, at the revision WebCraft already pins (`62f7a7e`):
+- **`craft-i18n`:** lookup with fallback (`pt-br` → `pt` → English), plurals on CLDR rules, `{name}` placeholders with right-to-left
+  isolation, language names, the system's language, a pseudo locale, and a checker (`check_all`) for tests.
+- **`craft-i18n-build`:** embeds the catalogs from a `build.rs`, from a checkout named by `CRAFT_I18N_DIR`, and embeds nothing when it is
+  unset (English only, so a developer's build needs nothing).
+- **The catalogs live in `storytold/craft-i18n`,** one folder per language, `locales/<locale>/<app>.tsv` beside a shared `common.tsv`.
+  craft-libs' AGENTS.md rule 16: feature work adds English only, translations are added in craft-i18n, and a missing translation shows
+  in English and never blocks a pull request or a release.
+
+So WebCraft writes no format or lookup of its own. It is one more app on the craft-i18n catalogs, with the catalog name `webcraft`.
+
+### 31.2 Decided
+
+- **The file format is craft-i18n's,** one file per language, reviewable as text: `locales/fr/webcraft.tsv`, each row
+  `context⇥English⇥translation`, `#` comment lines, `@plural` rows for counts ("{n} page|{n} pages"). A translator never touches
+  WebCraft's repository.
+- **`tr()` keeps its signature.** It becomes `I18N.t(current(), english)`. `I18N` is a `static` and the English text is `&'static`,
+  so the answer is `&'static str` and none of the 2,270 calls change. `current()` reads one atomic set from the preference. The strings
+  test stays as it is.
+- **How a language is picked.** `Prefs.language`, `"auto"` by default: the system's language (`I18N.system_lang()`), else English.
+  Preferences gains **Language** with "Same as the system" first, then each offered language by its own name (`I18N.name`), English
+  always. A change shows at once: egui draws every string again each frame. Text already made into a sentence and kept (a status
+  line) changes when it is next made. The web build uses the browser's language and keeps the choice in its stored settings, as it keeps
+  the rest.
+- **A missing string is English,** row by row, as craft-i18n does. Nothing warns the person using the editor.
+- **Which languages are offered.** Only those whose catalog is embedded and whose script the editor can show: WebCraft passes its own
+  list to `I18n::new`, so a catalog in craft-i18n doesn't by itself put a language in the menu. Left-to-right languages in Latin, Cyrillic
+  and Greek come first. A right-to-left language (Arabic, Hebrew) is offered after the editor's panels are checked mirrored, and a CJK one
+  after its interface font is embedded (craft-fonts-build's subset to the catalogs, as craft-i18n-build's README shows). Each is a slice
+  of its own.
+- **Release builds embed the catalogs.** A file `craft-i18n.rev` pins the craft-i18n commit (craft-libs does the same). The release
+  workflow checks it out and builds with `CRAFT_I18N_DIR` set and `CRAFT_I18N_REQUIRED=1`, so a release can't ship English-only by
+  mistake. Day-to-day builds and CI tests embed nothing unless asked.
+- **What isn't translated.** The sites people make (their text is the designer's), exported files, log lines, and product and format
+  names (WebCraft, Zola, Tailwind, SFTP). The CLI's messages are a later question.
+- **Sentences built from pieces are fixed over time.** Today some lines join `tr()` pieces with `format!`, like
+  `format!("{} {}: {}", tr("Couldn't select"), path, tr(…))`, which fixes the English word order. Each becomes one string with
+  placeholders through `I18N.fmt` (and counts through `trn`), file by file. The strings test gains a check that lists `format!` templates
+  holding more than one `tr()` call, so the list only shrinks.
+
+### 31.3 How a translator checks their work without building Rust
+
+1. **The rows:** craft-i18n's own CI checks every row on their pull request (columns, placeholders that match the English, plural form
+   counts), with the same rules the app reads by.
+2. **What to translate:** `webcraft-cli strings` (in the released CLI) prints every English string of the editor as a `webcraft.tsv` with
+   empty translations, and `webcraft-cli strings --compare <file.tsv>` lists the rows the editor no longer has and the strings the file
+   is missing. Both come from the same list `tests/strings.rs` builds.
+3. **Seeing it in the editor:** the desktop editor's Preferences has **Try a translation file…**: it reads one `.tsv`, checks it with
+   `check_all` and shows the problems with their line numbers, then shows the editor in it until the editor closes. Nothing is saved,
+   the file is never sent anywhere, and the pseudo locale is offered there too, to spot strings that don't go through `tr()`.
+
+### 31.4 Slices, in order
+
+- **#17a, the wiring:** craft-i18n and craft-i18n-build from the pinned craft-libs, `build.rs` in `webcraft-ui`, `tr()` on `I18N`,
+  `Prefs.language` and the Language choice, offering English only until a catalog exists, and `craft-i18n.rev` with the release workflow
+  change (a CI file, so its own pull request, rule 17).
+- **#17b, the translator's tools:** `webcraft-cli strings` and `--compare`, and Try a translation file.
+- **#17c, whole sentences:** the strings test's `format!` check and the first files moved to `fmt` and `trn`.
+- **Then languages,** each a contribution in craft-i18n plus one line in WebCraft's offered list; right-to-left and CJK after their own
+  checks.
