@@ -14,58 +14,23 @@ mod gitrepo;
 mod standin;
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
+use common::chairs::{chair_site, list_rows as rows, scratch as area_scratch};
 use common::{Log, editor, focused_role, press};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Element, HostRef, Page, Site, Tag, Theme};
+use webcraft_model::{Element, HostRef, Tag};
 use webcraft_publish::{Memory, Secret, TokenStore, secrets};
 use webcraft_ui::{App, CommandRef, TOOLS};
 
-fn site() -> Site {
-    Site {
-        fonts: Vec::new(),
-        handover: false,
-        designer: None,
-        handover_note: None,
-        backend: Default::default(),
-        profile: Default::default(),
-        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
-        mirrors: Vec::new(),
-        mirror: None,
-        host: None,
-        name: "Chair Co.".into(),
-        lang: "en".into(),
-        pages: vec![Page {
-            slug: "index".into(),
-            title: "Home".into(),
-            body: vec![Element::new(Tag::Heading(1), "Headline").with_text("Chairs")],
-            code: None,
-            access: Default::default(),
-            inputs: Vec::new(),
-            item: None,
-        }],
-        breakpoints: Vec::new(),
-        tokens: Vec::new(),
-        theme: Theme::default(),
-    }
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("webcraft-ui-publish-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
-}
-
 fn open(host: Option<HostRef>) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
     let (mut harness, log) = editor();
-    harness.state_mut().open_document(Document::new(Site { host, ..site() }), None);
+    harness.state_mut().open_document(Document::new(chair_site(host)), None);
     harness.run();
     (harness, log)
 }
@@ -120,15 +85,6 @@ fn tree_text(harness: &Harness<'_, App>) -> String {
         out.push('\n');
     }
     out
-}
-
-fn rows(harness: &Harness<'_, App>) -> Vec<String> {
-    harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
-        .filter_map(|n| n.accesskit_node().label())
-        .collect()
 }
 
 /// The version rows: "1: live (…)" with the time cut off, so the tests don't depend on the clock.
@@ -207,7 +163,7 @@ fn the_connect_dialog_takes_the_keyboard_and_gives_it_back_on_escape() {
 
 #[test]
 fn a_folder_is_connected_by_testing_it_first() {
-    let dir = scratch("connect");
+    let dir = area_scratch("publish", "connect");
     let (mut harness, log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -243,7 +199,7 @@ fn a_folder_that_is_not_there_is_a_sentence_in_the_dialog_and_connect_stays_off(
 
 #[test]
 fn a_draft_goes_live_only_through_its_confirmation_and_an_older_version_comes_back_the_same_way() {
-    let dir = scratch("flow");
+    let dir = area_scratch("publish", "flow");
     let (mut harness, log) = open(Some(folder_host(&dir)));
     view_publish(&mut harness);
     click(&mut harness, "Make a draft");
@@ -329,12 +285,12 @@ fn notes_file(page: &str, reader: &str, fill: &str) -> String {
 
 #[test]
 fn get_notes_reads_the_hosts_snapshots_into_the_notes_area() {
-    let dir = scratch("notes");
+    let dir = area_scratch("publish", "notes");
     std::fs::create_dir_all(dir.join("notes")).expect("mkdir");
     std::fs::write(dir.join("notes/sam.json"), notes_file("index", "Sam", "Better chairs")).expect("write");
     std::fs::write(dir.join("notes/bad.json"), "not notes at all").expect("write");
     // A site with a blank to fill, so the note is a proposal.
-    let mut with_blank = site();
+    let mut with_blank = chair_site(None);
     with_blank.pages[0].body[0].review = Some(webcraft_model::ReviewMark::Fill { id: "headline".into(), label: "Headline".into() });
     with_blank.host = Some(folder_host(&dir));
     let (mut harness, log) = editor();
@@ -358,7 +314,7 @@ fn get_notes_reads_the_hosts_snapshots_into_the_notes_area() {
 
 #[test]
 fn a_host_with_no_notes_says_so() {
-    let dir = scratch("nonotes");
+    let dir = area_scratch("publish", "nonotes");
     let (mut harness, _log) = open(Some(folder_host(&dir)));
     view_publish(&mut harness);
     click(&mut harness, "Get notes");
@@ -368,7 +324,7 @@ fn a_host_with_no_notes_says_so() {
 
 #[test]
 fn disconnecting_asks_first_then_removes_every_secret_and_the_host() {
-    let dir = scratch("disconnect");
+    let dir = area_scratch("publish", "disconnect");
     let (mut harness, log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -399,7 +355,7 @@ fn disconnecting_asks_first_then_removes_every_secret_and_the_host() {
 
 #[test]
 fn a_missing_keychain_is_said_plainly_in_the_dialog() {
-    let dir = scratch("nokeychain");
+    let dir = area_scratch("publish", "nokeychain");
     let (mut harness, log) = open(None);
     log.borrow_mut().keychain = Memory::missing("no Secret Service on this machine");
     view_publish(&mut harness);
@@ -522,7 +478,7 @@ fn a_worker_that_does_not_exist_is_made_only_after_a_confirmation() {
 
 #[test]
 fn no_command_shortcut_menu_or_tool_goes_live_or_puts_back() {
-    let dir = scratch("nopath");
+    let dir = area_scratch("publish", "nopath");
     let (mut harness, log) = open(Some(folder_host(&dir)));
     view_publish(&mut harness);
     click(&mut harness, "Make a draft");
@@ -572,7 +528,7 @@ fn press_with_ctrl(harness: &mut Harness<'_, App>, key: Key) {
 
 #[test]
 fn another_document_forgets_the_area_and_a_tested_host_is_not_left_in_the_keychain() {
-    let dir = scratch("reset");
+    let dir = area_scratch("publish", "reset");
     let (mut harness, log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -580,7 +536,7 @@ fn another_document_forgets_the_area_and_a_tested_host_is_not_left_in_the_keycha
     type_in(&mut harness, "Shared word (optional)", "blue-door");
     click(&mut harness, "Test the connection");
     assert_eq!(log.borrow().keychain.count(), 1);
-    harness.state_mut().open_document(Document::new(site()), None);
+    harness.state_mut().open_document(Document::new(chair_site(None)), None);
     harness.run_steps(2);
     assert_eq!(log.borrow().keychain.count(), 0, "a host that was only tested is forgotten when the document goes");
     assert!(!harness.state().dialog_open());
@@ -589,7 +545,7 @@ fn another_document_forgets_the_area_and_a_tested_host_is_not_left_in_the_keycha
 
 #[test]
 fn editing_a_field_after_a_test_forgets_the_test() {
-    let dir = scratch("edited");
+    let dir = area_scratch("publish", "edited");
     let (mut harness, log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -630,7 +586,7 @@ fn nothing_secret_is_in_a_message_or_the_tree_after_an_error() {
 
 #[test]
 fn an_older_site_file_without_a_host_opens_and_one_with_a_host_round_trips() {
-    let dir = scratch("roundtrip");
+    let dir = area_scratch("publish", "roundtrip");
     let (harness, _log) = open(Some(folder_host(&dir)));
     let text = harness.state().document().to_json().expect("json");
     assert!(text.contains("\"provider\": \"folder\""));
@@ -653,7 +609,7 @@ fn an_older_site_file_without_a_host_opens_and_one_with_a_host_round_trips() {
 
 #[test]
 fn cancel_works_while_a_request_waits_and_what_a_cancelled_test_kept_is_removed() {
-    let dir = scratch("slow");
+    let dir = area_scratch("publish", "slow");
     let (mut harness, log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -750,7 +706,7 @@ fn the_connect_dialog_offers_five_kinds_and_each_says_which_address_shows_the_si
 
 #[test]
 fn a_folder_with_the_site_at_its_top_is_connected_and_remembers_it() {
-    let dir = scratch("top");
+    let dir = area_scratch("publish", "top");
     let (mut harness, _log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -866,7 +822,7 @@ fn an_sftp_host_with_a_hostile_name_is_refused_and_one_with_no_secret_never_asks
 
 #[test]
 fn a_click_on_a_version_row_only_selects_it_and_leaves_the_keyboard_there_so_enter_then_asks() {
-    let dir = scratch("click-then-enter");
+    let dir = area_scratch("publish", "click-then-enter");
     let (mut harness, log) = open(Some(folder_host(&dir)));
     view_publish(&mut harness);
     click(&mut harness, "Make a draft");
@@ -1048,7 +1004,7 @@ fn a_netlify_site_that_cannot_be_reached_or_a_token_that_is_refused_is_a_sentenc
 
 #[test]
 fn connecting_a_folder_takes_an_optional_public_address_and_refuses_one_with_a_login() {
-    let dir = scratch("public");
+    let dir = area_scratch("publish", "public");
     let (mut harness, _log) = open(None);
     view_publish(&mut harness);
     click(&mut harness, "Connect a host…");
@@ -1075,7 +1031,7 @@ fn connecting_a_folder_takes_an_optional_public_address_and_refuses_one_with_a_l
 
 #[test]
 fn the_host_details_edit_the_public_address_later() {
-    let dir = scratch("details");
+    let dir = area_scratch("publish", "details");
     let (mut harness, _log) = open(Some(folder_host(&dir)));
     view_publish(&mut harness);
     harness.get_by_label_contains("Published to the folder");
@@ -1135,7 +1091,7 @@ const PICTURE: [u8; 5] = [0x89, b'P', 0xff, 0x00, 0x80];
 
 fn open_with_picture(dir: &Path) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
     let (mut harness, log) = editor();
-    let mut site = Site { host: Some(folder_host(dir)), ..site() };
+    let mut site = chair_site(Some(folder_host(dir)));
     site.pages[0].body.push(Element::new(Tag::Img { src: "images/chair.png".into(), alt: webcraft_model::Alt::Text("A chair".into()) }, "Chair"));
     // A site that names a file has a folder: the document was saved beside it.
     harness.state_mut().open_document(Document::new(site), Some(dir.join("elsewhere/site.webcraft")));
@@ -1145,7 +1101,7 @@ fn open_with_picture(dir: &Path) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
 
 #[test]
 fn a_draft_carries_the_pictures_the_pages_name() {
-    let dir = scratch("assets");
+    let dir = area_scratch("publish", "assets");
     let (mut harness, log) = open_with_picture(&dir);
     log.borrow_mut().site_folder.insert("images/chair.png".to_owned(), PICTURE.to_vec());
     view_publish(&mut harness);
@@ -1157,7 +1113,7 @@ fn a_draft_carries_the_pictures_the_pages_name() {
 
 #[test]
 fn a_missing_picture_stops_the_draft_with_a_problem_before_anything_is_sent() {
-    let dir = scratch("assets-missing");
+    let dir = area_scratch("publish", "assets-missing");
     let (mut harness, log) = open_with_picture(&dir);
     view_publish(&mut harness);
     click(&mut harness, "Make a draft");

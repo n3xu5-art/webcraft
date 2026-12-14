@@ -8,51 +8,16 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use common::chairs::{chair_site, list_rows as rows, scratch as area_scratch};
 use common::{Log, editor, focused_role, press, tree_text};
 use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Element, HostRef, Page, Site, Tag, Theme};
+use webcraft_model::HostRef;
 use webcraft_publish::{Secret, secrets};
 use webcraft_ui::{App, CommandRef};
-
-fn site(host: Option<HostRef>) -> Site {
-    Site {
-        backend: Default::default(),
-        profile: Default::default(),
-        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
-        mirrors: Vec::new(),
-        mirror: None,
-        fonts: Vec::new(),
-        handover: false,
-        designer: None,
-        handover_note: None,
-        host,
-        name: "Chair Co.".into(),
-        lang: "en".into(),
-        pages: vec![Page {
-            slug: "index".into(),
-            title: "Home".into(),
-            body: vec![Element::new(Tag::Heading(1), "Headline").with_text("Chairs")],
-            code: None,
-            access: Default::default(),
-            inputs: Vec::new(),
-            item: None,
-        }],
-        breakpoints: Vec::new(),
-        tokens: Vec::new(),
-        theme: Theme::default(),
-    }
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("webcraft-ui-files-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
-}
 
 /// A folder host as Connect a host leaves it, with the live site under `live/`.
 fn folder_host(dir: &Path) -> HostRef {
@@ -62,7 +27,7 @@ fn folder_host(dir: &Path) -> HostRef {
 
 fn open(host: Option<HostRef>) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
     let (mut harness, log) = editor();
-    harness.state_mut().open_document(Document::new(site(host)), Some(PathBuf::from("/site/chairs.webcraft")));
+    harness.state_mut().open_document(Document::new(chair_site(host)), Some(PathBuf::from("/site/chairs.webcraft")));
     harness.run();
     (harness, log)
 }
@@ -75,15 +40,6 @@ fn view_files(harness: &mut Harness<'_, App>) {
 
 fn status(harness: &Harness<'_, App>) -> String {
     harness.state().status().to_owned()
-}
-
-fn rows(harness: &Harness<'_, App>) -> Vec<String> {
-    harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
-        .filter_map(|n| n.accesskit_node().label())
-        .collect()
 }
 
 fn enabled(harness: &Harness<'_, App>, label: &str) -> bool {
@@ -123,7 +79,7 @@ fn live(dir: &Path, path: &str) -> Option<String> {
 
 /// A host folder with an old index.html and an about.html of its own on the live site.
 fn host_with_files(name: &str) -> (PathBuf, HostRef) {
-    let dir = scratch(name);
+    let dir = area_scratch("files", name);
     let host = folder_host(&dir);
     std::fs::create_dir_all(dir.join("live")).expect("live");
     std::fs::write(dir.join("live/index.html"), "old home").expect("index");
@@ -355,7 +311,7 @@ fn hosts_that_hold_no_files_and_no_host_say_so_and_ask_nothing() {
 
 #[test]
 fn the_window_does_not_wait_for_the_host_and_no_secret_is_shown() {
-    let dir = scratch("busy");
+    let dir = area_scratch("files", "busy");
     webcraft_publish::folder::Folder::claim(&dir, "chairs").expect("claim");
     let host = HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: true, live_at_top: true, public: None };
     let (mut harness, log) = open(Some(host.clone()));

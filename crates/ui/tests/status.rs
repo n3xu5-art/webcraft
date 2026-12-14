@@ -8,9 +8,10 @@ mod common;
 mod server;
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
+use common::chairs::{chair_site, list_rows as rows, scratch as area_scratch};
 use common::{Log, editor, focused_role, press};
 use egui::Key;
 use egui::accesskit::Role;
@@ -18,44 +19,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use server::{Resp, Server};
 use webcraft_edit::Document;
-use webcraft_model::{Element, HostRef, Page, Site, Tag, Theme};
+use webcraft_model::HostRef;
 use webcraft_ui::{App, CommandRef};
-
-fn site(host: Option<HostRef>) -> Site {
-    Site {
-        backend: Default::default(),
-        profile: Default::default(),
-        canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
-        mirrors: Vec::new(),
-        mirror: None,
-        fonts: Vec::new(),
-        handover: false,
-        designer: None,
-        handover_note: None,
-        host,
-        name: "Chair Co.".into(),
-        lang: "en".into(),
-        pages: vec![Page {
-            slug: "index".into(),
-            title: "Home".into(),
-            body: vec![Element::new(Tag::Heading(1), "Headline").with_text("Chairs")],
-            code: None,
-            access: Default::default(),
-            inputs: Vec::new(),
-            item: None,
-        }],
-        breakpoints: Vec::new(),
-        tokens: Vec::new(),
-        theme: Theme::default(),
-    }
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("webcraft-ui-status-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
-}
 
 /// A folder host, and the Publish area showing. `address` is the host's public address.
 fn open(dir: &Path, address: Option<&str>) -> (Harness<'static, App>, Rc<RefCell<Log>>) {
@@ -63,7 +28,7 @@ fn open(dir: &Path, address: Option<&str>) -> (Harness<'static, App>, Rc<RefCell
     let host =
         HostRef::Folder { id: "chairs".into(), path: dir.display().to_string(), gate: false, live_at_top: false, public: address.map(str::to_owned) };
     let (mut harness, log) = editor();
-    harness.state_mut().open_document(Document::new(site(Some(host))), None);
+    harness.state_mut().open_document(Document::new(chair_site(Some(host))), None);
     harness.run();
     let ctx = harness.ctx.clone();
     harness.state_mut().run_command(&ctx, &CommandRef::new("view.publish"));
@@ -86,15 +51,6 @@ fn has_label(harness: &Harness<'_, App>, text: &str) -> bool {
 
 fn label_starting(harness: &Harness<'_, App>, prefix: &str) -> String {
     labels(harness).into_iter().find(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("no label starts with {prefix:?}: {:?}", labels(harness)))
-}
-
-fn rows(harness: &Harness<'_, App>) -> Vec<String> {
-    harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
-        .filter_map(|n| n.accesskit_node().label())
-        .collect()
 }
 
 /// Moves the keyboard to the control with this role and name by Tab, starting from the Publish heading (F6).
@@ -159,7 +115,7 @@ fn sitemap(base: &str, paths: &[&str]) -> String {
 
 #[test]
 fn with_nothing_live_the_tab_says_so_and_offers_no_check() {
-    let dir = scratch("nothing");
+    let dir = area_scratch("status", "nothing");
     let (mut harness, log) = open(&dir, None);
     // The tabs are a tab list, and Publish is chosen.
     harness.get_by_role_and_label(Role::TabList, "Publish views");
@@ -185,7 +141,7 @@ fn a_good_site_is_up_and_says_which_version_is_live() {
         "/about" => Resp::html(&doc("About", "<a href=\"/\">Home</a>")),
         _ => Resp::status(404),
     });
-    let dir = scratch("good");
+    let dir = area_scratch("status", "good");
     let (mut harness, log) = open(&dir, Some(&server.base));
     go_live(&mut harness);
     open_status_tab(&mut harness);
@@ -223,7 +179,7 @@ fn a_broken_link_is_a_problem_row_the_keyboard_reaches() {
         "/blank" => Resp::html("<!doctype html><html lang=en><head></head><body><p>x</p></body></html>"),
         _ => Resp::status(404),
     });
-    let dir = scratch("broken");
+    let dir = area_scratch("status", "broken");
     let (mut harness, _log) = open(&dir, Some(&server.base));
     open_status_tab(&mut harness);
     check_now(&mut harness);
@@ -256,7 +212,7 @@ fn a_page_that_fails_is_counted_and_listed() {
         "/robots.txt" => Resp::status(404),
         _ => Resp::status(500),
     });
-    let dir = scratch("fails");
+    let dir = area_scratch("status", "fails");
     let (mut harness, _log) = open(&dir, Some(&server.base));
     open_status_tab(&mut harness);
     check_now(&mut harness);
@@ -274,7 +230,7 @@ fn check_now_is_off_while_a_check_runs_and_the_window_goes_on() {
         "/" => Resp::html(&doc("Home", "")),
         _ => Resp::status(404),
     });
-    let dir = scratch("busy");
+    let dir = area_scratch("status", "busy");
     let (mut harness, log) = open(&dir, Some(&server.base));
     open_status_tab(&mut harness);
     log.borrow_mut().hold_publish = true;
@@ -303,7 +259,7 @@ fn the_status_tab_checks_the_address_typed_in_the_host_details() {
         "/" => Resp::html(&doc("Home", "<p>hi</p>")),
         _ => Resp::status(404),
     });
-    let dir = scratch("typed");
+    let dir = area_scratch("status", "typed");
     let (mut harness, log) = open(&dir, None);
     // No address yet: the Status tab says where to type one, and offers no check.
     open_status_tab(&mut harness);
@@ -364,7 +320,7 @@ fn a_served_sites_status_shows_its_counts_in_words() {
         "/.well-known/webcraft-status" => json(STATUS_V1),
         _ => Resp::status(404),
     });
-    let dir = scratch("served");
+    let dir = area_scratch("status", "served");
     // Nothing is live on the host, and the server's status is still there to read.
     let (mut harness, log) = open(&dir, None);
     open_status_tab(&mut harness);
@@ -410,7 +366,7 @@ fn a_status_of_another_version_is_said_not_guessed() {
         "/broken" => json(r#"{"version": 1, "error": "the database is locked"}"#),
         _ => Resp::status(404),
     });
-    let dir = scratch("served-other");
+    let dir = area_scratch("status", "served-other");
     let (mut harness, _log) = open(&dir, None);
     open_status_tab(&mut harness);
     read_status(&mut harness, &server.base);
