@@ -6178,6 +6178,13 @@ stale version or a missing element, another page leaves the editor's page and se
 the site). **Left:** WC-20c (the View menu item, opening the browser, Stop, the status line; driven by hand on the laptop), serving pictures
 and other site files, and the "Change this in WebCraft" outline.
 
+### WC-20c: editing text in the browser, in the editor · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. View > Edit in browser: starts the server, opens the open page with `Files::open_link`, says where in the status
+line (the port, never the token), and stops when chosen again or when the browser can't be opened. Test: `crates/ui/tests/live_edit.rs`
+(the item, the address opened once, the status line, stopping). **Left:** driving it by hand on the laptop (the cloud session has no
+browser), pictures in the edit build, and the "Change this in WebCraft" outline.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

@@ -16,6 +16,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // Editing text in the browser (WC-20b).
     ("live-edit", "a Cargo feature name in a cfg"),
     ("{} {e}", "format template of tr(…) words and an error"),
+    ("view.edit_in_browser", "command id"),
+    ("{} 127.0.0.1:{port}. {}", "format template of tr(…) words, the loopback address and its port, and a tr(…) sentence"),
     ("{slug}.html", "format template of a page's file in the edit build, its slug and the extension"),
     ("only the Publish area asks questions", "the reason of a lint expectation"),
     // Forms (WC-13a).

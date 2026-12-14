@@ -196,3 +196,49 @@ fn it_stops_when_asked_and_when_another_site_is_opened() {
     assert!(app.live_edit_address().is_none());
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
 }
+
+// ---- View > Edit in browser (WC-20c) ------------------------------------------------------------------------------------------
+
+/// The View menu's Edit in browser item, and whether it is checked.
+fn menu_item(app: &App) -> Option<bool> {
+    let bar = app.menu_bar(webcraft_ui::Platform::Linux);
+    let view = bar.menus.iter().find(|m| m.title == "View")?;
+    view.children.iter().find_map(|n| match n {
+        craft_menu::Node::Item(i) if i.label == "Edit in browser" => Some(i.kind.checked().unwrap_or(false)),
+        _ => None,
+    })
+}
+
+fn choose(app: &mut App, ctx: &egui::Context) {
+    app.run_command(ctx, &craft_menu::CommandRef::new("view.edit_in_browser"));
+}
+
+#[test]
+fn edit_in_browser_opens_the_open_page_says_where_and_stops_when_chosen_again() {
+    let log = Rc::new(RefCell::new(Log::default()));
+    let mut app = App::new(Box::new(Fake(log.clone())));
+    app.open_document(Document::new(site()), None);
+    let ctx = egui::Context::default();
+    assert_eq!(menu_item(&app), Some(false), "the item is in the View menu, off");
+
+    choose(&mut app, &ctx);
+    assert_eq!(menu_item(&app), Some(true));
+    assert!(app.live_editing());
+    let opened = log.borrow().opened.clone();
+    let address = app.live_edit_address().expect("an address");
+    assert_eq!(opened, std::slice::from_ref(&address), "the open page was opened in the browser, once");
+    assert!(address.ends_with("/index.html"));
+    assert_eq!(status(&get(&address, "index.html")), 200, "and it is served");
+    let (port, base) = port_and_base(&address);
+    let said = app.status().to_owned();
+    assert!(said.contains(&format!("127.0.0.1:{port}")), "the status line says where: {said}");
+    let token = base.trim_matches('/').trim_start_matches("e/");
+    assert!(!said.contains(token), "and never the token: {said}");
+
+    choose(&mut app, &ctx);
+    assert_eq!(menu_item(&app), Some(false));
+    assert!(!app.live_editing());
+    assert!(app.status().contains("Stopped"), "{}", app.status());
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err(), "the server stopped");
+    assert_eq!(log.borrow().opened.len(), 1, "stopping opens nothing");
+}
