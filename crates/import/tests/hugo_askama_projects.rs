@@ -818,6 +818,13 @@ fn a_hugo_site_is_a_config_beside_a_content_or_layouts_folder_and_only_then() {
     scratch.file("hugo.toml", "");
     scratch.file("layouts/x.html", "");
     assert!(matches!(scratch.open(), Err(FolderError::NoProjectPages)));
+    // A Zola site has a `config.toml` beside `content/` too, with `templates/` and no `layouts/`: not Hugo's.
+    let scratch = Scratch::new("zola");
+    scratch.file("config.toml", "base_url = \"/\"\n");
+    scratch.file("templates/index.html", ONE_LINE);
+    scratch.file("content/p.md", "+++\n+++\n");
+    let opened = format!("{:?}", scratch.open().map(|(site, ..)| format!("{:?}", slugs(&site))));
+    assert!(!opened.contains("\"p\""), "{opened}");
 }
 
 #[test]

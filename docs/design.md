@@ -325,6 +325,18 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   themselves with their markup when they connect, so the page holds no wrapper element. Real renders (React, Solid, Vue
   and Svelte through their server renderers, Web Components through jsdom) match the plain export for the test site and
   the hostile site; the renderers' own markers are named in `tests/components.rs`.
+- **As built (issue 14, Zola):** `Target::Zola` (id `zola`, `Syntax::Tera`, delimiters made inert as askama's) writes
+  `config.toml`, `templates/base.html` with `{% block title %}` and `{% block content %}`, `templates/parts/`, a template per
+  page (`templates/index.html` for the home page, `templates/pages/<slug>.html` for the others) and a content file per page
+  that holds only front matter (`title`, `template`). Unlike every other target, its pages are folders (`about/`, not
+  `about.html`): Zola writes every page as `<path>/index.html` and has no setting for anything else (getzola/zola #840,
+  #2271). So the target rewrites the site's addresses: a page's file becomes its folder (`/about/`, the home page `/`), and
+  every other address relative to the site starts from the root, since a page sits a folder down. Islands are kept as
+  they are and their addresses are not rewritten; a Jinja island is kept as a comment, since Tera reads only most of
+  Jinja. The import doesn't read Zola, and a `config.toml` beside `templates/` and no `layouts/` is not taken for Hugo.
+  The Export dialog lists its twelve formats in two columns, so it still fits a window of ordinary height.
+  Zola can't be installed in the cloud session, so the real build test (`tests/zola.rs`, ignored) runs on a machine with
+  `zola`.
 - **As built (WC-12d):** `--styles tailwind` (and the Export dialog's "Styles") writes any target with Tailwind 4's utility
   classes. `export::tailwind` holds the one table, both ways: `utilities(property, value)` and `declarations(class, …)`, and a
   property test over generated sites checks that every declaration export writes comes back unchanged. `Css` now also keeps what

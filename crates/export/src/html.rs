@@ -139,6 +139,8 @@ pub enum Syntax {
     Astro,
     /// Askama: `{{`, `{%`, `{#`.
     Askama,
+    /// Tera (Zola): `{{`, `{%`, `{#`.
+    Tera,
     /// JSX for React: `{` and `}` hold expressions, `class` is `className`, void elements close with `/>`.
     Jsx,
     /// TSX for React: written exactly as [`Syntax::Jsx`]. It differs in what it writes as it is
@@ -184,6 +186,7 @@ impl Syntax {
             | Syntax::Liquid
             | Syntax::Hugo
             | Syntax::Askama
+            | Syntax::Tera
             | Syntax::Astro
             | Syntax::Jsx
             | Syntax::Tsx
@@ -237,7 +240,7 @@ impl Syntax {
 
     /// Whether code of `syntax` is written as it is in this syntax, rather than kept as a comment: the
     /// one rule the writer, the page code and the report share. Plain HTML writes an HTML island as
-    /// it is, and so do the template targets (Nunjucks, Liquid, Hugo, askama), which pass HTML
+    /// it is, and so do the template targets (Nunjucks, Liquid, Hugo, askama, Tera), which pass HTML
     /// through. The framework targets, including Web Components, write none of it: a comment stands
     /// where the island was. A TSX syntax writes its JSX twin's code too, since JSX is valid TSX;
     /// the reverse is not so.
@@ -250,6 +253,8 @@ impl Syntax {
             Syntax::Hugo => matches!(syntax, IslandSyntax::GoTemplate | IslandSyntax::Html),
             Syntax::Astro => syntax == IslandSyntax::Astro,
             Syntax::Askama => matches!(syntax, IslandSyntax::Jinja | IslandSyntax::Html),
+            // Tera reads most of Jinja but not all of it, so a Jinja island is kept as a comment, not passed on.
+            Syntax::Tera => syntax == IslandSyntax::Html,
             Syntax::Jsx => syntax == IslandSyntax::Jsx,
             Syntax::Tsx => matches!(syntax, IslandSyntax::Jsx | IslandSyntax::Tsx),
             Syntax::SolidJsx => syntax == IslandSyntax::SolidJsx,

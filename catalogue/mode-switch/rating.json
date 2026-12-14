@@ -88,7 +88,7 @@
       "id": "s1-escaped",
       "level": 1,
       "result": "pass",
-      "sentence": "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in 63 file(s) of 11 target(s); the entry has no field a reader types into"
+      "sentence": "hostile text in every field (a closing quote, a tag, a handler, template braces) came out escaped in 69 file(s) of 12 target(s); the entry has no field a reader types into"
     },
     {
       "axis": "S",

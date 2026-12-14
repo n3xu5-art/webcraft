@@ -28,6 +28,7 @@ pub mod svelte;
 pub mod vite;
 pub mod vue;
 pub mod web_components;
+pub mod zola;
 
 /// What the site is written as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,8 @@ pub enum Target {
     Astro,
     /// Askama templates, for a Rust site.
     Askama,
+    /// A Zola site (Tera templates). Its pages are folders (`about/`), as Zola writes every page.
+    Zola,
     /// React components (JSX) in a Vite project.
     React,
     /// Solid components (JSX) in a Vite project.
@@ -58,13 +61,14 @@ pub enum Target {
 
 impl Target {
     /// Every target, the plain one first.
-    pub const ALL: [Target; 11] = [
+    pub const ALL: [Target; 12] = [
         Target::Html,
         Target::Eleventy,
         Target::Hugo,
         Target::Jekyll,
         Target::Astro,
         Target::Askama,
+        Target::Zola,
         Target::React,
         Target::Solid,
         Target::Vue,
@@ -81,6 +85,7 @@ impl Target {
             Target::Jekyll => "jekyll",
             Target::Astro => "astro",
             Target::Askama => "askama",
+            Target::Zola => "zola",
             Target::React => "react",
             Target::Solid => "solid",
             Target::Vue => "vue",
@@ -99,7 +104,7 @@ impl Target {
     pub fn built_stylesheet(self) -> Option<&'static str> {
         match self {
             Target::Html | Target::Eleventy | Target::Jekyll | Target::WebComponents => Some(crate::STYLESHEET),
-            Target::Hugo | Target::Askama => Some("static/style.css"),
+            Target::Hugo | Target::Askama | Target::Zola => Some("static/style.css"),
             Target::Astro => Some("public/style.css"),
             Target::React | Target::Solid | Target::Vue | Target::Svelte => None,
         }
@@ -114,6 +119,7 @@ impl Target {
             Target::Jekyll => Syntax::Liquid,
             Target::Astro => Syntax::Astro,
             Target::Askama => Syntax::Askama,
+            Target::Zola => Syntax::Tera,
             Target::React => Syntax::Jsx,
             Target::Solid => Syntax::SolidJsx,
             Target::Vue => Syntax::Vue,
@@ -425,6 +431,7 @@ pub fn render(ir: &SiteIr, target: Target) -> Result<Vec<OutFile>, ExportError> 
         Target::Jekyll => jekyll::files(ir),
         Target::Astro => astro::files(ir),
         Target::Askama => askama::files(ir),
+        Target::Zola => zola::files(ir),
         Target::React => react::files(ir),
         Target::Solid => solid::files(ir),
         Target::Vue => vue::files(ir),

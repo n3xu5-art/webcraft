@@ -271,9 +271,17 @@ fn askama_dirs(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, St
     found
 }
 
+/// Whether `dir` is laid out as a Zola site: `config.toml` is its only config, beside a `templates/` folder and no
+/// `layouts/` (Hugo's). Zola and Hugo share the file name, and Zola is not read (the Zola export writes this layout).
+fn zola(dir: &Path) -> bool {
+    is_plain_dir(dir, "templates")
+        && !is_plain_dir(dir, "layouts")
+        && !HUGO_CONFIGS.iter().filter(|c| **c != "config.toml").any(|c| is_plain_file(dir, c))
+}
+
 /// What kind of project `dir` is: what `package.json` names (the frameworks of source files, then Eleventy); else
 /// an Eleventy config file (a project WebCraft writes for Eleventy has no `package.json`), else a Jekyll
-/// `_config.yml` or `_config.toml` at the top, else a Hugo config beside a `content/` or `layouts/` folder, else a
+/// `_config.yml` or `_config.toml` at the top, else a Hugo config beside a `content/` or `layouts/` folder (not a Zola site's, [`zola`]), else a
 /// `Cargo.toml` that names askama beside its templates folder.
 fn detect(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<Manifest> {
     let found = read_manifest(dir, read_file).map(|text| manifest(&text));
@@ -285,7 +293,7 @@ fn detect(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>
         Flavour::Eleventy
     } else if ["_config.yml", "_config.toml"].iter().any(|c| is_plain_file(dir, c)) {
         Flavour::Jekyll
-    } else if HUGO_CONFIGS.iter().any(|c| is_plain_file(dir, c)) && (is_plain_dir(dir, "content") || is_plain_dir(dir, "layouts")) {
+    } else if HUGO_CONFIGS.iter().any(|c| is_plain_file(dir, c)) && (is_plain_dir(dir, "content") || is_plain_dir(dir, "layouts")) && !zola(dir) {
         Flavour::Hugo
     } else if let Some((true, package)) = read_small(dir, "Cargo.toml", read_file).map(|t| cargo_askama(&t))
         && is_plain_dir(dir, &askama_dirs(dir, read_file).dir)
