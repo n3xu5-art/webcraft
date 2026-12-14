@@ -2668,7 +2668,7 @@ This section is what the issue asks for before code: the crate, its licence, its
   line-by-line review, as the issue asks.
 - **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
 
-## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, not built)
+## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, WC-20a built 2026-12-14, held for review)
 
 People coming from Dreamweaver change words on the rendered page (Live View), not only in the canvas or the code view
 (storytold/artcraft#2220). WebCraft's canvas lays pages out with its own engine (`crates/preview`), whose text widths are approximate,
@@ -2729,3 +2729,14 @@ browser and turns what comes back into commands, never HTML. WC-20 is an edit la
   body too large.
 - **WC-20c, in the editor:** the View menu item, opening the browser, Stop, and the status line saying where it is open. Driven by hand in
   a browser on the laptop (the cloud session has no browser).
+
+**As built for WC-20a (2026-12-14, held for review):** `webcraft_export::edit_build` (`crates/export/src/edit.rs`) builds the site
+through the same walk as the live export with a third kind of build beside live and review (`Build::Edit`), so every check and refusal is
+the export's; the onion profile refuses it as it refuses a review draft. An element is marked only when its words are its own *and* it
+holds no element, since the layer edits plain text and `innerText` would carry a child's words with it; such an element is left as it
+is, unmarked. The path is filled in after the tree is whole, so with mirrors it is the whole design's path (`path_in_all`), the one
+`SetText` needs. `<body>` carries `data-wce-page`. The pages name no address: `edit.js` finds the server from its own script's
+address (`new URL("../", script.src)`), so the token stays out of the pages. It posts `{ page, path, version, text }` to `_wce/text` and
+asks `_wce/version`, both under that base, which WC-20b serves; it never reads or writes HTML (`innerText` and `textContent` only), a
+paste is inserted as text, and a form's submit is stopped. **Not built in WC-20a:** the "Change this in WebCraft" outline on islands,
+page code and form controls' values; those elements are simply not offered yet.

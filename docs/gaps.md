@@ -6157,6 +6157,15 @@ keys the core made, and the core opens one GnuPG sealed. **Don't:** add a networ
 - The parcel's JSON Schema in `docs/schema/` still waits: the window reads `parcel.json` through `Manifest::read`, as `take` does.
 - A screen reader has not been tried on it; the tests read the tree.
 
+### WC-20a: editing text in the browser, the edit build · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. `webcraft_export::edit_build`: the live export plus `data-wce-path` and `tabindex="0"` on each element whose words are
+its own (and that holds no element), `data-wce-page` on `<body>`, and the layer, `edit/edit.css` and `edit/edit.js`. Tests:
+`crates/export/tests/edit.rs` (the paths are the model's, the build without its marks is the live export byte for byte, an element that
+holds elements isn't offered, hostile words stay text, the onion profile refuses it, the layer never touches HTML) and one in
+`tests/mirrors.rs` (paths are the whole design's). **Left:** WC-20b (the loopback server and `SetText`), WC-20c (the View menu item), and
+the "Change this in WebCraft" outline on islands, page code and form values.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

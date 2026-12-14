@@ -148,3 +148,18 @@ fn the_exports_report_names_places_in_the_whole_design() {
     let (_, report) = export_report(&site, Target::Html, Styles::Plain).expect("exports");
     assert_eq!(report.left_out[0].path, [1, 2]);
 }
+
+#[test]
+fn an_edit_builds_paths_are_in_the_whole_design_so_the_change_lands_on_the_right_element() {
+    // The onion's paragraph first, then the main version's: in the whole design the main one is second, in what is written it is first.
+    let mut site = from_json(LEDGER).expect("opens");
+    for (id, word) in [(MAIN, ONLY_MAIN), ("onion", ONLY_ONION)] {
+        let el = Element::new(Tag::P, "Words").with_text(word);
+        site.pages[0].body[1].children.insert(0, shown_on(id, el));
+    }
+    assert_eq!(site.pages[0].body[1].children[1].text.as_deref(), Some(ONLY_MAIN), "the main version's paragraph is second");
+    let files = webcraft_export::edit_build(&site).expect("the main version builds for editing");
+    let index = all(&files);
+    assert!(index.contains(&format!("data-wce-path=\"1/1\" tabindex=\"0\">{ONLY_MAIN}")), "the path is the whole design's");
+    assert!(!index.contains(ONLY_ONION));
+}
