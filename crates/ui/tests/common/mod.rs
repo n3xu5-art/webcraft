@@ -14,6 +14,7 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, kittest::NodeT};
 use webcraft_model::Site;
 
+pub mod backend_area;
 pub mod slice;
 use webcraft_ui::{Answer, App, Ask, Files, NotesFolder, Region, SiteFiles};
 

@@ -4,75 +4,33 @@
 
 mod common;
 
-use std::path::PathBuf;
-
+use common::backend_area::{backend, example, in_list, open_backend, rows, selected, status, type_over};
 use common::{editor, focused_role, press, press_with};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::{Command, Document};
-use webcraft_model::{Backend, NodeKind, Service, Site};
+use webcraft_model::{NodeKind, Service, Site};
 use webcraft_ui::{App, CommandRef};
 
-fn open(example: &str) -> Site {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples").join(example);
-    Document::open_json(&std::fs::read_to_string(path).expect("the example")).expect("opens").site().clone()
-}
-
 fn contact() -> Site {
-    open("wc13b1/contact.webcraft")
+    example("wc13b1/contact.webcraft")
 }
 
 fn shop() -> Site {
-    open("wc26a/shop.webcraft")
+    example("wc26a/shop.webcraft")
 }
 
 /// The site, with the Backend area open and the keyboard in its list.
 fn loaded(site: Site) -> Harness<'static, App> {
-    let (mut harness, _log) = editor();
-    harness.set_size(egui::vec2(3000.0, 2400.0));
-    harness.state_mut().open_document(Document::new(site), None);
-    harness.run();
-    let ctx = harness.ctx.clone();
-    harness.state_mut().run_command(&ctx, &CommandRef::new("view.backend"));
-    harness.run_steps(4);
-    press(&mut harness, Key::Tab);
+    let harness = open_backend(site, egui::vec2(3000.0, 2400.0));
     assert!(in_list(&harness));
     harness
 }
 
-fn status(harness: &Harness<'_, App>) -> String {
-    harness.state().status().to_owned()
-}
-
-fn backend(harness: &Harness<'_, App>) -> Backend {
-    harness.state().document().site().backend.clone()
-}
-
-fn rows(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
-    harness
-        .get_by_role_and_label(Role::Tree, "Backend list")
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::TreeItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_selected().unwrap_or(false)))
-        .collect()
-}
-
 fn labels(harness: &Harness<'_, App>) -> Vec<String> {
     rows(harness).into_iter().map(|r| r.0).collect()
-}
-
-fn selected(harness: &Harness<'_, App>) -> Option<String> {
-    rows(harness).into_iter().find(|r| r.1).map(|r| r.0)
-}
-
-fn in_list(harness: &Harness<'_, App>) -> bool {
-    match focused_role(harness) {
-        Some((Role::Tree, name)) => name == "Backend list",
-        Some((Role::TreeItem, name)) => rows(harness).iter().any(|r| r.0 == name),
-        _ => false,
-    }
 }
 
 /// Moves the list's selection to the row with exactly this label, by arrow keys. `nth` counts rows with the same label.
@@ -94,30 +52,6 @@ fn walk_to_nth(harness: &mut Harness<'_, App>, label: &str, nth: usize) {
 
 fn walk_to(harness: &mut Harness<'_, App>, label: &str) {
     walk_to_nth(harness, label, 0);
-}
-
-fn type_over(harness: &mut Harness<'_, App>, role: Role, label: &str, text: &str) {
-    assert_eq!(focused_role(harness), Some((role, label.to_owned())), "the keyboard is in the field");
-    press(harness, Key::End);
-    for _ in 0..harness.get_by_role_and_label(role, label).value().unwrap_or_default().chars().count() {
-        press(harness, Key::Backspace);
-    }
-    harness.get_by_role_and_label(role, label).type_text(text);
-    harness.run();
-}
-
-fn tab_to(harness: &mut Harness<'_, App>, role: Role, label: &str) {
-    for _ in 0..60 {
-        if focused_role(harness) == Some((role, label.to_owned())) {
-            return;
-        }
-        press(harness, Key::Tab);
-    }
-    // A change redraws the form, and the keyboard may be somewhere else when it does: the control is then given it, as the
-    // accessibility tree's own Focus action does.
-    harness.get_by_role_and_label(role, label).focus();
-    harness.run();
-    assert_eq!(focused_role(harness), Some((role, label.to_owned())));
 }
 
 fn choose(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
@@ -531,4 +465,8 @@ fn a_send_in_a_site_without_services_has_its_wire_to_a_flow_but_no_service_is_sa
     assert!(has(&harness, Role::Button, "Message wire order_placed, to take_order"));
     let said: Vec<String> = block_names(&harness).into_iter().filter(|n| n.to_lowercase().contains("service")).collect();
     assert_eq!(said, ["Services", "Add a service"], "{said:?}");
+}
+
+fn tab_to(harness: &mut Harness<'_, App>, role: Role, label: &str) {
+    common::backend_area::tab_to(harness, role, label, 60);
 }
