@@ -36,7 +36,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release builds only from what Cargo.lock names, with git dependencies from storytold alone.
+  git-sources:
+    permissions:
+      contents: read
+    uses: storytold/craft-common-actions/.github/workflows/git-sources.yml@main
+
   release:
+    needs: git-sources
     permissions:
       contents: write
       # The shared workflow's Flatpak job asks for it; a called workflow cannot ask for more than its caller grants.
