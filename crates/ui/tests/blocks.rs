@@ -509,6 +509,43 @@ fn shown(harness: &mut Harness<'_, App>, prefix: &str) -> egui::Rect {
     panic!("{prefix:?} never scrolled into view")
 }
 
+/// A drag from `from` to the line whose name starts with `to`: the pointer goes to that line, waits at the view's edge while the
+/// view scrolls it into sight, then lets go on it; `during` runs just before the button goes up.
+fn drag_to(harness: &mut Harness<'_, App>, from: egui::Pos2, to: &str, during: impl FnOnce(&mut Harness<'_, App>)) {
+    harness.hover_at(from);
+    harness.run();
+    harness.drag_at(from);
+    harness.run();
+    let shows = |harness: &Harness<'_, App>, rect: egui::Rect| {
+        let view = view(harness).rect();
+        rect.height() > 10.0 && rect.top() >= view.top() && rect.bottom() <= harness.ctx.content_rect().bottom() - 24.0
+    };
+    let mut at = from;
+    for _ in 0..40 {
+        let rect = line_rect(harness, to);
+        let goal = if shows(harness, rect) {
+            rect.center()
+        } else if rect.center().y < at.y {
+            egui::pos2(rect.center().x, view(harness).rect().top() + 4.0)
+        } else {
+            egui::pos2(rect.center().x, harness.ctx.content_rect().bottom() - 12.0)
+        };
+        at = at + (goal - at) * 0.5;
+        harness.hover_at(at);
+        // The view may scroll while the pointer waits at its edge, so each frame runs alone.
+        harness.step();
+        if shows(harness, rect) && (at - rect.center()).length() < 1.0 {
+            break;
+        }
+    }
+    let target = line_rect(harness, to).center();
+    harness.hover_at(target);
+    harness.run();
+    during(harness);
+    harness.drop_at(target);
+    harness.run();
+}
+
 /// A drag with the pointer down from `from` to `to`, in steps, with `during` run at the end before the button goes up.
 fn drag(harness: &mut Harness<'_, App>, from: egui::Pos2, to: egui::Pos2, during: impl FnOnce(&mut Harness<'_, App>)) {
     harness.hover_at(from);
@@ -517,7 +554,7 @@ fn drag(harness: &mut Harness<'_, App>, from: egui::Pos2, to: egui::Pos2, during
     harness.run();
     for step in 1..=6 {
         harness.hover_at(from + (to - from) * (step as f32 / 6.0));
-        harness.run();
+        harness.step();
     }
     during(harness);
     harness.drop_at(to);
@@ -550,8 +587,7 @@ fn dragging_a_block_onto_another_puts_it_after_that_one_in_one_undo_step() {
     harness.state_mut().document_mut().apply(Command::AddNode { flow: "contact".into(), node: spare }).expect("added");
     harness.run();
     let from = shown(&mut harness, "Notify the owner: Spare").center();
-    let to = line_rect(&harness, "When the contact form is sent").center();
-    drag(&mut harness, from, to, |_| {});
+    drag_to(&mut harness, from, "When the contact form is sent", |_| {});
     assert_eq!(order(&harness)[0], "Notify the owner", "{:?}", order(&harness));
     assert!(names(&harness, Role::Group)[0].contains("Spare"));
     assert_eq!(backend(&harness).flow("contact").and_then(|f| f.start.clone()).as_deref(), Some("spare"));
@@ -604,4 +640,108 @@ fn a_c_block_dragged_into_an_empty_branch_takes_its_own_branch_with_it() {
     let to = line_rect(&harness, "Notify the owner: Hello").center();
     drag(&mut harness, from, to, |harness| assert!(status(harness).contains("can't go inside itself"), "{}", status(harness)));
     assert_eq!(backend(&harness).flow("digest").and_then(|f| f.node("gate")).and_then(|n| n.next.get(&Port::Then).cloned()).as_deref(), Some("tell"));
+}
+
+/// The palette's entry called `name`: a button to the left of the stack.
+fn palette_entry(harness: &Harness<'_, App>, name: &str) -> egui::Rect {
+    let left = view(harness).rect().left();
+    harness
+        .query_all_by_role_and_label(Role::Button, name)
+        .map(|n| n.rect())
+        .find(|r| r.right() <= left)
+        .unwrap_or_else(|| panic!("no palette entry {name:?}"))
+}
+
+/// [`palette_entry`], with the palette scrolled until the whole entry is well inside the window.
+fn shown_entry(harness: &mut Harness<'_, App>, name: &str) -> egui::Rect {
+    for _ in 0..30 {
+        let rect = palette_entry(harness, name);
+        if rect.height() > 10.0 && rect.bottom() <= harness.ctx.content_rect().bottom() - 24.0 {
+            return rect;
+        }
+        harness.hover_at(egui::pos2(rect.center().x, view(harness).rect().top() + 40.0));
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -20.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(8);
+    }
+    panic!("{name:?} never scrolled into view")
+}
+
+#[test]
+fn the_palette_holds_the_library_in_its_groups_and_tab_reaches_the_stack_first() {
+    let harness = tall("contact");
+    for name in ["Validate", "Store", "Get", "List", "Value", "Seal", "If", "For each", "Respond", "Notify", "Send"] {
+        palette_entry(&harness, name);
+    }
+    for group in ["Data", "Logic", "Respond", "Notify", "Services"] {
+        assert!(harness.query_all_by_label(group).any(|n| n.rect().right() <= view(&harness).rect().left()), "the {group} group is named");
+    }
+    // `viewing` tabbed from the list's toggles straight into the stack: the palette comes after it.
+    assert!(cursor(&harness).is_some(), "the stack has the keyboard");
+}
+
+#[test]
+fn dragging_a_palette_entry_into_the_stack_places_a_new_block_there_in_one_undo_step() {
+    let mut harness = tall("contact");
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+    let from = shown_entry(&mut harness, "Notify").center();
+    drag_to(&mut harness, from, "Validate", |harness| {
+        assert!(!status(harness).starts_with("Can't place it there"), "a place that is allowed says nothing: {}", status(harness));
+    });
+    assert_eq!(order(&harness), ["Validate", "Notify the owner", "Store into messages", "Notify the owner", "Respond with the page thanks"]);
+    assert!(status(&harness).starts_with("Placed "), "{}", status(&harness));
+    assert_eq!(harness.state().document().revision(), revision + 1, "one change");
+    let validate = backend(&harness).flow("contact").and_then(|f| f.node("validate")).and_then(|n| n.next.get(&Port::Next).cloned());
+    let placed = status(&harness).trim_start_matches("Placed ").to_owned();
+    assert_eq!(validate.as_deref(), Some(placed.as_str()), "the new block comes right after Validate");
+    assert!(at(&harness).starts_with("Notify the owner"), "the keyboard is on the new block: {}", at(&harness));
+    undo(&mut harness);
+    assert_eq!(harness.state().document().site(), &before, "one undo takes it away");
+}
+
+#[test]
+fn a_palette_entry_dropped_where_it_would_be_refused_places_nothing_and_says_why() {
+    let mut harness = tall("contact");
+    let before = harness.state().document().site().clone();
+    // Respond ends the flow: nothing goes after it.
+    let from = shown_entry(&mut harness, "Notify").center();
+    drag_to(&mut harness, from, "Respond with the page thanks", |harness| {
+        assert!(status(harness).starts_with("Can't place it there:"), "the status line says why: {}", status(harness));
+    });
+    assert_eq!(harness.state().document().site(), &before, "the drop changed nothing");
+}
+
+#[test]
+fn escape_while_dragging_a_palette_entry_places_nothing() {
+    let mut harness = tall("contact");
+    let before = harness.state().document().site().clone();
+    let from = shown_entry(&mut harness, "Notify").center();
+    drag_to(&mut harness, from, "Validate", |harness| {
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert_eq!(status(harness), "Nothing placed.");
+    });
+    assert_eq!(harness.state().document().site(), &before, "nothing placed");
+}
+
+#[test]
+fn pressing_a_palette_entry_places_it_after_the_block_that_has_the_keyboard() {
+    let mut harness = tall("contact");
+    press(&mut harness, Key::ArrowDown);
+    assert!(at(&harness).starts_with("Validate"), "{}", at(&harness));
+    let entry = shown_entry(&mut harness, "Notify").center();
+    harness.hover_at(entry);
+    harness.run();
+    harness.drag_at(entry);
+    harness.run();
+    harness.drop_at(entry);
+    harness.run();
+    assert_eq!(order(&harness), ["Validate", "Notify the owner", "Store into messages", "Notify the owner", "Respond with the page thanks"]);
+    assert!(status(&harness).starts_with("Placed "), "{}", status(&harness));
 }
