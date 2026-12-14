@@ -6030,6 +6030,16 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 **Don't:** write code that decrypts outside tests, log or return a key's name or address, add a crate, or use a site file to name a key file.
 **Stop and say so** if anything about the cryptography is unclear or fails; don't work around it. **Done when:** `just check` passes and C has read every line.
 
+### WC-35c (first part): `webcraft-cli seal check <file>` · C · **done** (2026-12-14)
+
+`docs/design.md` §27.6. For those who make keys with GnuPG: reads a file of public keys as `serve` reads `seal/<list>.pub.asc` at the start, by the
+same code (`webcraft_serve::check_seal_keys`, which the status's `sealing` now shares), and prints each key's fingerprint and whether it can be
+used and until when, or why not; that one key needs a spare; that none is post-quantum. `--json` prints the status's object for each key. It
+exits 0 only when `serve` would start with the file. A secret key, a file that doesn't read whole and a file over 1 MiB are refused with their
+sentence. Nothing of a key's name or address is printed. Tests: `apps/webcraft-cli/tests/seal.rs`. **Still WC-35c:** `makeKeys` and
+`checkKeys`, so the journalist opens a test message before the form goes live, come with the sidecar's core (WC-37a, #130) and its window
+(WC-37b).
+
 ### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · **done** (2026-12-11, brief the same day)
 
 **As built:**

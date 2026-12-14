@@ -2260,7 +2260,8 @@ What would change §27.3, and what to look for each time:
 - **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page; and the sealed
   tips can be put in a parcel (§28) for the offline machine, where the sidecar opens them (WC-37c).
 - **WC-35c, making the key:** done by the sidecar (§28): `makeKeys` and `checkKeys`, so **the journalist opens a test message before the form goes
-  live.** `webcraft-cli seal check <file>` says whether a public key file can be used, for those who make keys with GnuPG.
+  live.** `webcraft-cli seal check <file>` says whether a public key file can be used, for those who make keys with GnuPG. (`seal check` done 2026-12-14; `makeKeys` and
+  `checkKeys` are the sidecar's core, WC-37a.)
 - **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it,
   with "not yet post-quantum" in words.
 - **Later:** a page that shows the key to visitors who want to encrypt a message themselves. It is off unless the operator turns it on, because a

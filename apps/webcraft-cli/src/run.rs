@@ -261,6 +261,55 @@ pub fn messages(site_file: &Path, data: &Path, action: crate::MessagesAction) ->
 
 /// Reads the site, writes it as a review draft, prints the path of each file written, then warns about each
 /// problem `check` finds (on stderr).
+/// The most bytes of a key file `seal check` reads: as `serve` reads one.
+const MAX_KEY_FILE: u64 = 1024 * 1024;
+
+/// `seal check <FILE>` (WC-35c): whether a file of public keys can be sealed to, by the checks `serve` makes at the start.
+pub fn seal_check(file: &Path, json: bool) -> Outcome {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    let opened = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    opened.take(MAX_KEY_FILE.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_KEY_FILE) {
+        return Err(format!("{}: the file is too big to be a file of public keys", file.display()));
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let keys = webcraft_serve::check_seal_keys(&bytes, now).map_err(|why| format!("{} {why}", file.display()))?;
+    let usable = |k: &Value| k.get("usable").and_then(Value::as_bool).unwrap_or(false);
+    let all_usable = keys.iter().all(usable);
+    if json {
+        say(&serde_json::to_string_pretty(&keys).map_err(|e| e.to_string())?)?;
+    } else {
+        for key in &keys {
+            let fingerprint = key.get("fingerprint").and_then(Value::as_str).unwrap_or("?");
+            let line = if usable(key) {
+                match key.get("ends").and_then(Value::as_str) {
+                    Some(ends) => format!("{fingerprint}  can be used, until {ends}"),
+                    None => format!("{fingerprint}  can be used, and doesn't end"),
+                }
+            } else {
+                let why = key.get("reason").and_then(Value::as_str).unwrap_or("it can't be encrypted to");
+                format!("{fingerprint}  can't be used: {}", plain(why))
+            };
+            say(&line)?;
+        }
+        if keys.len() == 1 {
+            say("One key: if it is lost, everything sealed to it is lost. Add a spare, kept somewhere else")?;
+        }
+        if keys.iter().any(|k| !k.get("post_quantum").and_then(Value::as_bool).unwrap_or(false)) {
+            say(
+                "Not post-quantum: what is sealed is safe from anyone today, but someone who keeps a copy could open it with a large quantum computer one day",
+            )?;
+        }
+        say(if all_usable {
+            "serve can seal to this file"
+        } else {
+            "serve won't start with this file: mend or take away the keys that can't be used"
+        })?;
+    }
+    Ok(if all_usable { ExitCode::SUCCESS } else { ExitCode::from(1) })
+}
+
 pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
     let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
