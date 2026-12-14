@@ -19,7 +19,7 @@ use crate::listbox::{Event, ListBox};
 use crate::publish::{Job, describe};
 use crate::regions::Region;
 use crate::tips::Tip;
-use crate::{App, tr};
+use crate::{App, ltr, tf, tr};
 
 /// Which list a question is about.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,11 +92,11 @@ impl FilesState {
 /// "340 bytes", "1.2 kB", "3.4 MB".
 fn size_text(bytes: u64) -> String {
     if bytes < 1_000 {
-        format!("{bytes} {}", tr("bytes"))
+        tf("{n} bytes", &[("n", &ltr(&bytes.to_string()))])
     } else if bytes < 1_000_000 {
-        format!("{:.1} {}", bytes as f64 / 1_000.0, tr("kB"))
+        tf("{n} kB", &[("n", &ltr(&format!("{:.1}", bytes as f64 / 1_000.0)))])
     } else {
-        format!("{:.1} {}", bytes as f64 / 1_000_000.0, tr("MB"))
+        tf("{n} MB", &[("n", &ltr(&format!("{:.1}", bytes as f64 / 1_000_000.0)))])
     }
 }
 
@@ -110,7 +110,7 @@ fn describe_file(size: Option<u64>, modified: Option<i64>) -> String {
     let mut parts = Vec::new();
     let when = when_text(modified);
     if !when.is_empty() {
-        parts.push(format!("{} {when}", tr("changed")));
+        parts.push(tf("changed {when}", &[("when", &ltr(&when))]));
     }
     if let Some(size) = size {
         parts.push(size_text(size));
@@ -168,7 +168,7 @@ impl App {
             }
             Err(why) => {
                 self.publish.files.exports.clear();
-                self.publish.files.export_error = Some(format!("{} {why}", tr("The site can't be exported:")));
+                self.publish.files.export_error = Some(tf("The site can't be exported: {why}", &[("why", &why.to_string())]));
             }
         }
     }
@@ -179,7 +179,7 @@ impl App {
             self.status = match files.len() {
                 0 => tr("The host has no files yet.").to_owned(),
                 1 => tr("The host has 1 file.").to_owned(),
-                n => format!("{} {n} {}", tr("The host has"), tr("files.")),
+                n => tf("The host has {n} files.", &[("n", &ltr(&n.to_string()))]),
             };
         }
         self.publish.files.active_host = self.publish.files.active_host.min(files.len().saturating_sub(1));
@@ -200,7 +200,7 @@ impl App {
         };
         match self.files.site_file_write(&dir, &path, &bytes, replace) {
             Ok(()) => {
-                self.status = format!("{} {path} {}", tr("Got"), tr("from the host into the site's folder."));
+                self.status = tf("Got {path} from the host into the site's folder.", &[("path", &ltr(&path))]);
                 self.files_refresh(false);
             }
             Err(why) => self.fail(tr("Couldn't get the file"), why),
@@ -210,7 +210,7 @@ impl App {
     /// The host wrote the file.
     pub(crate) fn files_put_done(&mut self, path: String, replaced: bool) {
         let how = if replaced { tr("replaced the one there") } else { tr("added to the host") };
-        self.status = format!("{} {path}: {how}.", tr("Put"));
+        self.status = tf("Put {path}: {how}.", &[("path", &ltr(&path)), ("how", how)]);
         self.files_refresh(false);
     }
 
@@ -240,8 +240,8 @@ impl App {
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 let line = match (&host, files_host) {
                     (None, _) => tr("No host is connected. Connect one in Publish to see its files.").to_owned(),
-                    (Some(h), Some(_)) => format!("{} {}", tr("On"), describe(h)),
-                    (Some(h), None) => format!("{} {}", describe(h), tr("takes a built site, not a folder of files, so there are no files to list or move here.")),
+                    (Some(h), Some(_)) => tf("On {host}", &[("host", &describe(h))]),
+                    (Some(h), None) => tf("{host} takes a built site, not a folder of files, so there are no files to list or move here.", &[("host", &describe(h))]),
                 };
                 ui.add(egui::Label::new(line).wrap_mode(egui::TextWrapMode::Wrap));
             });
@@ -390,35 +390,35 @@ impl App {
             What::Put { path, there, .. } => match there {
                 Some((size, modified)) => (
                     tr("Put a file on the host"),
-                    format!("{} {path} {}", tr("Put"), tr("on the host?")),
-                    format!(
-                        "{} {path} {}{}. {}",
-                        tr("Replaces"),
-                        tr("on the host"),
-                        describe_file(*size, *modified),
-                        tr("The file that is there now isn't kept.")
+                    tf("Put {path} on the host?", &[("path", &ltr(path))]),
+                    tf(
+                        "Replaces {path} on the host{file}. The file that is there now isn't kept.",
+                        &[("path", &ltr(path)), ("file", &describe_file(*size, *modified))],
                     ),
-                    format!("{} {path}", tr("Replace")),
+                    tf("Replace {path}", &[("path", &ltr(path))]),
                 ),
                 None => (
                     tr("Put a file on the host"),
-                    format!("{} {path} {}", tr("Put"), tr("on the host?")),
-                    format!("{path} {}", tr("isn't on the host yet, so this adds it. Nothing is replaced.")),
-                    format!("{} {path}", tr("Put")),
+                    tf("Put {path} on the host?", &[("path", &ltr(path))]),
+                    tf("{path} isn't on the host yet, so this adds it. Nothing is replaced.", &[("path", &ltr(path))]),
+                    tf("Put {path}", &[("path", &ltr(path))]),
                 ),
             },
             What::Get { path, here } => match here {
                 Some(info) => (
                     tr("Get a file from the host"),
-                    format!("{} {path} {}", tr("Get"), tr("from the host?")),
-                    format!("{} {path} {}{}.", tr("Replaces"), tr("in the site's folder"), describe_file(Some(info.size), info.modified)),
-                    format!("{} {path}", tr("Replace")),
+                    tf("Get {path} from the host?", &[("path", &ltr(path))]),
+                    tf(
+                        "Replaces {path} in the site's folder{file}.",
+                        &[("path", &ltr(path)), ("file", &describe_file(Some(info.size), info.modified))],
+                    ),
+                    tf("Replace {path}", &[("path", &ltr(path))]),
                 ),
                 None => (
                     tr("Get a file from the host"),
-                    format!("{} {path} {}", tr("Get"), tr("from the host?")),
-                    format!("{path} {}", tr("isn't in the site's folder yet, so this adds it. Nothing is replaced.")),
-                    format!("{} {path}", tr("Get")),
+                    tf("Get {path} from the host?", &[("path", &ltr(path))]),
+                    tf("{path} isn't in the site's folder yet, so this adds it. Nothing is replaced.", &[("path", &ltr(path))]),
+                    tf("Get {path}", &[("path", &ltr(path))]),
                 ),
             },
         };
@@ -480,12 +480,12 @@ impl App {
                     Ok(bytes) => bytes,
                     Err(why) => return self.fail(tr("Couldn't put the file"), why),
                 };
-                let saying = format!("{} {path} {}", tr("Putting"), tr("on the host…"));
+                let saying = tf("Putting {path} on the host…", &[("path", &ltr(&path))]);
                 let request = Request::HostPut { host, path: path.clone(), bytes, replace: there.is_some() };
                 self.publish_start(request, Job::FilesPut(path), &saying);
             }
             What::Get { path, here } => {
-                let saying = format!("{} {path} {}", tr("Getting"), tr("from the host…"));
+                let saying = tf("Getting {path} from the host…", &[("path", &ltr(&path))]);
                 self.publish_start(Request::HostGet { host, path: path.clone() }, Job::FilesGet { path, replace: here.is_some() }, &saying);
             }
         }
@@ -497,12 +497,12 @@ impl App {
             let dir = self.site_dir().ok_or_else(|| tr("Save the site first, so it has a folder.").to_owned())?;
             return self.files.site_file_read(&dir, path);
         }
-        let files = webcraft_export::export(self.doc.site()).map_err(|why| format!("{} {why}", tr("The site can't be exported:")))?;
+        let files = webcraft_export::export(self.doc.site()).map_err(|why| tf("The site can't be exported: {why}", &[("why", &why.to_string())]))?;
         files
             .into_iter()
             .find(|f| f.path == path)
             .map(|f| f.contents.into_bytes())
-            .ok_or_else(|| format!("{path} {}", tr("isn't one of the site's files any more.")))
+            .ok_or_else(|| tf("{path} isn't one of the site's files any more.", &[("path", &ltr(path))]))
     }
 }
 
@@ -518,6 +518,6 @@ fn site_row_text(row: &LocalRow, remote: Option<&[HostFile]>) -> String {
 fn host_row_text(file: &HostFile) -> String {
     let size = file.size.map(|s| format!(", {}", size_text(s))).unwrap_or_default();
     let when = when_text(file.modified);
-    let when = if when.is_empty() { String::new() } else { format!(", {} {when}", tr("changed")) };
+    let when = if when.is_empty() { String::new() } else { format!(", {}", tf("changed {when}", &[("when", &ltr(&when))])) };
     format!("{}{size}{when}", file.path)
 }

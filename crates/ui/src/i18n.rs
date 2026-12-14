@@ -66,6 +66,15 @@ pub fn tr(english: &'static str) -> &'static str {
     I18N.t(current(), english)
 }
 
+/// A whole sentence with `{name}` placeholders, in the current language, the placeholders filled from `args` (issue #17c): one string a
+/// translator can put the words of in any order, where `format!` around two `tr()` pieces fixed the English order. Pass a path, a
+/// number or a code through [`ltr`], which reads left to right in every language; in English text the marks come off again.
+pub fn tf(english: &'static str, args: &[(&str, &str)]) -> String {
+    craft_i18n::fmt(tr(english), args)
+}
+
+pub use craft_i18n::ltr;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +87,12 @@ mod tests {
             assert_eq!(tr("Preferences"), "Preferences", "{choice}");
         }
         set_language("en");
+    }
+
+    #[test]
+    fn a_whole_sentence_fills_its_placeholders_and_english_keeps_no_direction_marks() {
+        let said = tf("Put {path} on the host?", &[("path", &ltr("blog/index.html"))]);
+        assert_eq!(said, "Put blog/index.html on the host?");
+        assert_eq!(tf("The host has {n} files.", &[("n", "{n}")]), "The host has {n} files.", "a value is never read as a template");
     }
 }
