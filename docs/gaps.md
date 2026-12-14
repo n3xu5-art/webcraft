@@ -6186,7 +6186,7 @@ of these. **Done when:** the design is merged, with a brief here for each part o
 **Don't:** change the model, or add text for each mirror. **Tests:** kittests for each, by keyboard, with roles, names and announcements. **Done when:**
 `just check` passes.
 
-### WC-33: Astro layouts with a renamed or defaulted prop · any · brief (C, 2026-12-11)
+### WC-33: Astro layouts with a renamed or defaulted prop · any · **done** (2026-12-14, brief C, 2026-12-11)
 
 The importer follows an Astro layout whose code is `const { title } = Astro.props;`. A layout that renames the prop (`const { title: heading }
 = Astro.props;`) isn't followed: the page opens as one piece of code. Nothing is lost, but nothing can be edited on the canvas either, and the
@@ -6198,6 +6198,13 @@ report says only "kept as code".
 
 **Read first:** `crates/import/src/project.rs` (the Astro layout), `crates/import/tests/astro_projects.rs`. **Tests:** a layout for each reason, and the
 renamed prop with a string and with a `const`. **Done when:** `just check` passes.
+
+**Done:** `const { title: heading } = Astro.props;` with `<title>{heading}</title>` is followed; the tag still says `title`, and a tag that
+gives `heading` gives a prop the layout doesn't take. A layout that isn't followed adds one line to the report, "its layout: it wasn't
+followed, so the page stays code: …", with the reason: its props are taken with a default or a type, its markup isn't a plain document, a
+prop stands somewhere other than alone in `<title>` (in the title beside text, or in the body), it has no `<slot />` or more than one, it
+holds code of its own, or the tag gives it code, a name the page doesn't set as text, or a prop it doesn't take. A prop with a default
+is still code: following it would need the default in the site. Tests: `crates/import/tests/astro_projects.rs`.
 
 ### WC-13: the backend · design (`docs/design.md` §11.4)
 

@@ -1027,11 +1027,29 @@ impl Project<'_> {
         let page_ctx = Rc::new(Ctx { file: id, slot: None });
         let before = islands.len();
         // An Astro page that is one layout's tag is read as the layout's markup around the tag's children.
-        let layout = self.page_layout(id, sfc);
+        let layout = match self.page_layout(id, sfc) {
+            Ok(layout) => Some(layout),
+            Err(why) => {
+                if let Some(why) = why {
+                    self.report.add(rel, &[], "its layout".to_owned(), format!("it wasn't followed, so the page stays code: {why}"));
+                }
+                None
+            }
+        };
         let items = layout.as_ref().map_or_else(|| sfc.nodes.clone(), |l| l.items.clone());
         self.active_layout = layout.as_ref().map(|l| (id, l.file));
         let (mut nodes, mut notes, mut truncated, mut followed) = self.expand_page(items, islands, &page_ctx);
         self.active_layout = None;
+        if let Some(l) = &layout
+            && !followed.contains(&l.local)
+        {
+            self.report.add(
+                rel,
+                &[],
+                "its layout".to_owned(),
+                "it wasn't followed, so the page stays code: its markup holds something that can't be drawn".to_owned(),
+            );
+        }
         let layout = layout.filter(|l| followed.contains(&l.local));
         let plan_of = |followed: &BTreeSet<String>, mine: &[Island]| {
             sfc.plan(&|i| import_is_followed(i, followed), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), false, &|name| {
@@ -1142,23 +1160,53 @@ impl Project<'_> {
     /// that one tag; the layout is a document that holds only the code `Sfc::layout` allows, its own code
     /// is nothing but imports of components and styles that can be read and the props it takes; and what the
     /// tag gives it is text, or the name of a `const` of the page that is text.
-    fn page_layout(&mut self, id: usize, sfc: &Sfc) -> Option<PageLayout> {
+    ///
+    /// `Err(None)` when the page is no layout's tag; `Err(Some(why))` when it is, and the layout can't be followed.
+    fn page_layout(&mut self, id: usize, sfc: &Sfc) -> Result<PageLayout, Option<String>> {
         if self.flavour != Flavour::Astro {
-            return None;
+            return Err(None);
         }
-        let props = sfc.root_props.as_ref()?;
-        let [Jx::Use { local, kids, span, .. }] = sfc.nodes.as_slice() else { return None };
-        let (file, imported) = self.component_file(id, local)?;
+        // A layout's tag with an attribute that is code (a directive, a spread) is read as one piece of code.
+        if let [Jx::Island { span, .. }] = sfc.nodes.as_slice()
+            && let Some(tag) = sfc.text.get(span.0..span.1).and_then(|t| t.strip_prefix('<'))
+        {
+            let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if name.starts_with(|c: char| c.is_ascii_uppercase())
+                && let Some((file, None)) = self.component_file(id, &name)
+                && self.files.get(file).and_then(|f| f.sfc.as_ref()).is_some_and(|s| s.is_document())
+            {
+                return Err(Some("the tag gives it an attribute that is code (a directive or a spread)".to_owned()));
+            }
+        }
+        let props = sfc.root_props.as_ref().ok_or(None)?;
+        let [Jx::Use { local, kids, span, .. }] = sfc.nodes.as_slice() else { return Err(None) };
+        let (file, imported) = self.component_file(id, local).ok_or(None)?;
         if imported.is_some() {
-            return None;
+            return Err(None);
         }
-        let layout_sfc = self.files.get(file)?.sfc.as_ref()?;
-        let layout = layout_sfc.layout()?;
+        let layout_sfc = self.files.get(file).and_then(|f| f.sfc.as_ref()).ok_or(None)?;
+        if !layout_sfc.is_document() {
+            return Err(None);
+        }
+        if layout_sfc.takes().is_empty() && layout_sfc.text.contains("Astro.props") {
+            return Err(Some(
+                "it takes its props in a way that isn't read (a default, a type or a computed value), which is code of its own".to_owned(),
+            ));
+        }
+        let layout = layout_sfc.layout_why().map_err(Some)?;
+        match count_slots(&layout.body) {
+            0 => return Err(Some("it has no `<slot />` for the page's content".to_owned())),
+            1 => {}
+            n => return Err(Some(format!("it has {n} places for the page's content, not one `<slot />`"))),
+        }
+        if layout_sfc.mentions_a_prop(&layout.body, &layout_sfc.takes()) {
+            return Err(Some("a prop it takes stands somewhere other than alone in its <title>".to_owned()));
+        }
         let flavour = self.flavour;
         let code =
             layout_sfc.plan(&|i| component_import(flavour, i), &|k| layout_sfc.styles.get(k).is_some_and(|s| s.readable), true, &|_| false).code;
         if code {
-            return None;
+            return Err(Some("it holds code of its own".to_owned()));
         }
         let consts: Vec<&ConstDecl> = sfc.scripts.iter().flat_map(|s| s.consts.iter()).collect();
         let mut title = None;
@@ -1167,12 +1215,20 @@ impl Project<'_> {
             let value = match &prop.value {
                 PropValue::Text(text) => text.clone(),
                 PropValue::Ident(name) => {
-                    let decl = consts.iter().find(|c| c.name == *name)?;
+                    let Some(decl) = consts.iter().find(|c| c.name == *name) else {
+                        return Err(Some(format!("the tag gives `{}` the value `{{{name}}}`, which isn't text the page sets", prop.name)));
+                    };
                     used.insert(name.clone());
                     decl.value.clone()
                 }
-                PropValue::Other => return None,
+                PropValue::Other if prop.name.contains(':') => {
+                    return Err(Some(format!("the tag gives it `{}`, which is code", prop.name)));
+                }
+                PropValue::Other => return Err(Some(format!("the tag gives `{}` a value that isn't text, which is code", prop.name))),
             };
+            if !layout.takes.contains(&prop.name) {
+                return Err(Some(format!("the tag gives it `{}`, a prop it doesn't take", prop.name)));
+            }
             if matches!(&layout.title, Title::Prop(p) if *p == prop.name) {
                 title = Some(value);
             }
@@ -1182,7 +1238,7 @@ impl Project<'_> {
             Title::Prop(_) => title,
             Title::None => None,
         };
-        Some(PageLayout {
+        Ok(PageLayout {
             file,
             local: local.clone(),
             items: vec![Jx::Use { local: local.clone(), plain: true, kids: kids.clone(), span: *span, expr: false }],
