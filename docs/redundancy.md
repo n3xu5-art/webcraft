@@ -23,7 +23,7 @@ when its PR lands. Shared code that more than WebCraft could use belongs in `sto
    one site, one scratch folder and one list-rows reader in `ui/tests/common/chairs.rs`.
 8. **The serve tests' HTTP client** (#168): nine tests each carried their own copy of one
    HTTP/1.1 exchange and its `Reply`; `serve/tests/common/mod.rs` holds it once.
-9. **Opening a test project folder** (this PR): the five import tests of project folders (React,
+9. **Opening a test project folder** (#170): the five import tests of project folders (React,
    Astro, Vue and Svelte, Hugo and Askama, templates) each had their own `fixture`, `open`,
    `outline` and report helpers; `import/tests/common/folders.rs` holds them once.
 
