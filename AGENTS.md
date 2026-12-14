@@ -111,6 +111,7 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 | `crates/parcel` (`webcraft-parcel`) | The parcel for the offline machine (§28): its format, the one table of what each need may bring in and send back, and `make` and `take` for the command line. No decryption. |
 | `crates/offline` (`webcraft-offline`) | The sidecar's core (§28): makes and holds secret keys, opens what was sealed. **No network code, and nothing online depends on it**; `cargo xtask ci` checks both. |
 | `apps/webcraft` | The desktop editor; its binary is `webcraft`. |
+| `apps/webcraft-offline` (`webcraft-offline-app`) | WebCraft Offline, the sidecar's window (§28, WC-37b); its binary is `webcraft-offline`. Opens a parcel and walks each need a step at a time; keeps secret keys outside the parcel (`store.rs`); says when the machine is online (`network.rs`, reading `/sys/class/net`, no sockets). **No network code**: `cargo xtask ci` checks its tree on the desktop targets and every source file. |
 | `apps/webcraft-cli` | The command line; its binary is `webcraft-cli`: `export`, `check` (a site file, or a live site's address), `apply`, `import`, `schema`, `serve`. |
 | `xtask` | `cargo xtask ci`, the gate. |
 

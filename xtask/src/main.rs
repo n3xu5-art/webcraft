@@ -146,11 +146,27 @@ const MAY_HOLD_OFFLINE: [&str; 2] = ["webcraft-offline", "webcraft-offline-app"]
 
 /// The normal dependencies of `package`, one name a line.
 fn tree(package: &str, invert: bool) -> Option<Vec<String>> {
+    tree_for(package, invert, "all")
+}
+
+/// The sidecar's window is built for the desktop only: its tree on the web target (eframe's, which carries tokio through wasm-bindgen-futures)
+/// is never shipped, so it is judged on these.
+const DESKTOP_TARGETS: [&str; 6] = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+];
+
+/// The normal dependencies of `package` on `target` (`all` for every target), one name a line.
+fn tree_for(package: &str, invert: bool, target: &str) -> Option<Vec<String>> {
     // `-i` looks across the whole workspace for what depends on the package; `-p` alone, since `--workspace` with it lists every member's tree.
     let scope: &[&str] = if invert { &["--workspace", "-i"] } else { &["-p"] };
     let out = Command::new(env!("CARGO"))
         // Every target, so a dependency only Windows or macOS builds have is judged too.
-        .args(["tree", "--locked", "--all-features", "--target", "all"])
+        .args(["tree", "--locked", "--all-features", "--target", target])
         .args(scope)
         .args([package, "-e", "normal,build", "--prefix", "none", "--format", "{p}"])
         .output()
@@ -163,22 +179,30 @@ fn tree(package: &str, invert: bool) -> Option<Vec<String>> {
 /// the sidecar's core, which is the only code that decrypts.
 fn boundaries_ok() -> bool {
     eprintln!("xtask: crate boundaries");
-    let Some(offline) = tree("webcraft-offline", false) else {
-        eprintln!("xtask: cargo tree failed for webcraft-offline");
-        return false;
-    };
     let mut ok = true;
-    for found in networked(&offline) {
-        eprintln!("xtask: webcraft-offline depends on {found}, which reaches a network; the sidecar must have no network code");
-        ok = false;
-    }
-    // Its own code, every file of it and its build script, doesn't reach for sockets either.
-    let mut files = vec![PathBuf::from("crates/offline/build.rs")];
-    rust_files(Path::new("crates/offline/src"), &mut files);
-    for file in files {
-        if std::fs::read_to_string(&file).is_ok_and(|t| reaches_socket(&t)) {
-            eprintln!("xtask: {} reaches for a socket; the sidecar must have no network code", file.display());
+    // The sidecar's core and its window (WC-37b): neither depends on a network crate, and no file of either reaches for a socket.
+    let core = tree("webcraft-offline", false).map(|t| vec![t]);
+    let window = DESKTOP_TARGETS.iter().map(|t| tree_for("webcraft-offline-app", false, t)).collect::<Option<Vec<_>>>();
+    for (package, folder, trees) in [("webcraft-offline", "crates/offline", core), ("webcraft-offline-app", "apps/webcraft-offline", window)] {
+        let Some(trees) = trees else {
+            eprintln!("xtask: cargo tree failed for {package}");
+            return false;
+        };
+        let mut found: Vec<&str> = trees.iter().flat_map(|t| networked(t)).collect();
+        found.sort_unstable();
+        found.dedup();
+        for crate_name in found {
+            eprintln!("xtask: {package} depends on {crate_name}, which reaches a network; the sidecar must have no network code");
             ok = false;
+        }
+        // Its own code, every file of it and its build script, doesn't reach for sockets either.
+        let mut files = vec![Path::new(folder).join("build.rs")];
+        rust_files(&Path::new(folder).join("src"), &mut files);
+        for file in files {
+            if std::fs::read_to_string(&file).is_ok_and(|t| reaches_socket(&t)) {
+                eprintln!("xtask: {} reaches for a socket; the sidecar must have no network code", file.display());
+                ok = false;
+            }
         }
     }
     // Everything in the workspace that depends on it, whatever the features and targets: only the sidecar may.

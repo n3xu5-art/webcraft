@@ -7610,6 +7610,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-offline-app"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "pgp",
+ "webcraft-offline",
+ "webcraft-parcel",
+ "webcraft-seal",
+ "zeroize",
+]
+
+[[package]]
 name = "webcraft-parcel"
 version = "0.1.0-alpha.1"
 dependencies = [
