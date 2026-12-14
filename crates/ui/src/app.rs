@@ -191,6 +191,9 @@ pub struct App {
     pub(crate) announced: (u64, Option<ElementPath>),
     /// What fits the selection, as last worked out.
     pub(crate) fits: FitsCache,
+    /// Editing text in the person's own browser (WC-20b), while it is on.
+    #[cfg(feature = "live-edit")]
+    pub(crate) live: crate::live_edit::LiveState,
 }
 
 impl App {
@@ -257,6 +260,8 @@ impl App {
             code: CodeState::default(),
             announced: (0, None),
             fits: FitsCache::default(),
+            #[cfg(feature = "live-edit")]
+            live: crate::live_edit::LiveState::default(),
         }
     }
 
@@ -623,6 +628,9 @@ impl App {
     /// Makes `doc` the document being edited, saved at `path` if it came from a file. Nothing is
     /// asked about the document it replaces.
     pub fn open_document(&mut self, doc: Document, path: Option<PathBuf>) {
+        // The browser was editing the site that is going: the server stops with it (`docs/design.md` §33.1).
+        #[cfg(feature = "live-edit")]
+        self.stop_live_edit();
         self.doc = doc;
         self.generation = self.generation.wrapping_add(1);
         self.path = path;
@@ -966,6 +974,10 @@ impl App {
         let ctx = ui.ctx().clone();
         let said = self.status.clone();
         self.begin_frame(&ctx);
+        #[cfg(feature = "live-edit")]
+        if let Some(wait) = self.live_edit_step() {
+            ctx.request_repaint_after(wait);
+        }
         self.sync_areas(&ctx, ui.scope_id());
         self.close_requested(&ctx);
         self.keys(&ctx);

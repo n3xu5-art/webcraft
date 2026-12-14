@@ -13,6 +13,10 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // The web build (WC-18a1).
     ("publish", "a Cargo feature name in a cfg"),
     ("publish_off.rs", "a module's file name"),
+    // Editing text in the browser (WC-20b).
+    ("live-edit", "a Cargo feature name in a cfg"),
+    ("{} {e}", "format template of tr(…) words and an error"),
+    ("{slug}.html", "format template of a page's file in the edit build, its slug and the extension"),
     ("only the Publish area asks questions", "the reason of a lint expectation"),
     // Forms (WC-13a).
     ("{base}-{n}", "format template of a field's name and a number, so two fields of a form never share a name"),
