@@ -14,7 +14,7 @@ when its PR lands. Shared code that more than WebCraft could use belongs in `sto
    pictures, fonts and video as downloads. One table now, in `webcraft-export`.
 3. **Git hosts** (#158): Forgejo and GitHub share one copy of reading a tree item, decoding a
    blob and checking a repository, in `publish/src/git.rs`, each with its own wording.
-4. **The size check before a put** (this PR): seven stores and two hosts spelled out the size
+4. **The size check before a put** (#159): seven stores and two hosts spelled out the size
    limit; `store::file_ok` and `store::size_ok` hold it once.
 5. **The draft test server's media types** (#157): it calls `webcraft_export::media_type`.
 
