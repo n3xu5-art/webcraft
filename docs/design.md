@@ -2411,3 +2411,62 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **WC-37d, `signCanary` and `rotateKeys`.**
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
   qube with no network.
+
+## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, not built)
+
+An HTML island (#83) keeps a hand-written page's `<script>` elements as they are. `webcraft-cli serve` sends every page with
+`PAGE_CSP`, whose `script-src 'self'` lets only script files of the site run, so an island's inline script is blocked when the site
+is served and runs through hosts that send no policy. That stays the default. This section is how a site can let those scripts
+run under `serve` without weakening the policy for anything else.
+
+### 29.1 Decided
+
+- **Opt-in, per site.** One field, `Site.islandScripts`: `blocked` (the default, and every site today, not written to the file) or
+  `hashed`. It is changed by one command (one undo step, open to agents) and shown in the site settings as "Let island scripts run
+  when served", with one sentence under it: "Each script is allowed by its exact text. A changed script is blocked until the site
+  is served again." Nothing turns it on by itself, importing included.
+- **Hashes, never `'unsafe-inline'` and never nonces.** With `hashed`, a page's `script-src` gains one `'sha256-…'` source for each
+  inline script its islands hold: `script-src 'self' 'sha256-A' 'sha256-B'`. The rest of the policy is unchanged, and so is the
+  video line appended after it. A hash allows exactly one text, so an injected script still doesn't run. Nonces would need every
+  response rewritten, and `serve` sends pages as the files the export wrote.
+- **What is hashed.** A `<script>` with no `src` whose `type` is missing, empty, a JavaScript MIME type, `module` or `importmap`
+  (inline import maps are governed by `script-src` too). Its text is taken from the island's source as the browser will see it: the
+  characters between the start and end tags, with CR LF and lone CR made LF (the HTML parser does that before the script exists),
+  as UTF-8, SHA-256, base64. Data blocks (`application/ld+json` and other types) don't run and aren't hashed.
+- **What still doesn't run, and is said.** A script with a `src` on another origin (the policy names no other script origin; same
+  origin ones already run), event-handler attributes (`onclick="…"`, which would need `'unsafe-hashes'`), and `javascript:` URLs.
+  Each is listed once per island in the island's inspector and in `serve`'s start-up lines, by island and page, never by quoting
+  the script.
+- **Per page, not per site.** Each page's header carries only the hashes of the islands it serves, its shared parts included. `serve`
+  already builds per-page state at start (`page_access`), so the policy becomes a map from page file to header value, with
+  `PAGE_CSP` for every file that has no island script. At most 32 hashes on a page; more is a Problem in the editor, and `serve`
+  refuses to start, naming the page, as it does for other broken rules (#61).
+- **Computed from the model, checked against the files.** The hashes come from the islands in `Site`, which is what the designer
+  approved, not from scanning the served HTML, so a script that reached a page some other way is never allowed. A test exports the
+  test sites and checks that every hash matches a script in that page's file, so the export and the hash can't drift apart. They are
+  computed when `serve` loads the site; a site saved later is served with new hashes when `serve` loads it again.
+- **The onion profile is unchanged.** Rule 1 (§21.1) already refuses an HTML island holding a `<script>`, so under `onion` the field
+  has nothing to allow. The editor greys the setting out under that profile and says why.
+- **Ratings are unchanged.** An island is already unrated and makes the site rate `X` (§15, §12.5); allowing its script doesn't change
+  that, and the rating's own page-policy server keeps `PAGE_CSP`.
+- **What the operator sees.** At start `serve` prints one line, "3 island scripts on 2 pages may run (allowed by hash)", or nothing when
+  the field is `blocked` and no island holds a script; with `blocked` and island scripts present it prints "2 island scripts are
+  blocked by the page policy; the site setting can allow them". The status document (`/.well-known/webcraft-status`, WC-22d) gains
+  `islandScripts: { allowed: n, blocked: n }`, counts only.
+- **Other hosts.** The export writes no policy for non-onion sites, so other hosts keep running island scripts as they do today. A
+  `<meta>` policy for exports is a separate question, not part of this.
+
+### 29.2 Not decided here
+
+- Hashing scripts that a page's own code (not an island) writes: page code is a framework target's business, and `serve` serves the
+  plain export.
+- `'strict-dynamic'`, which would let an allowed script load others. It widens what runs, so it waits for someone to need it.
+
+### 29.3 Slices, in order
+
+- **#85a, the field and the hashes:** `Site.islandScripts`, its command and schema, `webcraft_export::island_script_hashes(site,
+  page)` with the rules above, the drift test against exported pages, and the Problem past 32.
+- **#85b, `serve`:** the per-page header map, the start-up lines, the status counts, refusal past the limit; tests that an allowed
+  script's hash is in its page's header and nowhere else, and that a changed script's old hash is gone after a reload.
+- **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
+  will or won't run.
