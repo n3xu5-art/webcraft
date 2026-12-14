@@ -553,13 +553,13 @@ pub fn parcel(action: crate::ParcelAction) -> Outcome {
                         fingerprints.join(", ")
                     ),
                     Taken::ToConfirm { list, fingerprints } => {
-                        // Grouped to read against the sidecar's screen, and never as a command to paste: the check is the reading.
+                        // Only enough to find each key on the sidecar's screen, never the whole: the fingerprint given with --accept is typed from
+                        // the offline machine, so the comparison is made by typing it, not by pasting what came back.
                         let mut line = format!(
-                            "{list}: new keys came back and were NOT put in place. Read each against what WebCraft Offline showed; if every one is the same, take the parcel again with --accept and each fingerprint, typed from the offline machine's screen:"
+                            "{list}: new keys came back and were NOT put in place. Find each on WebCraft Offline's screen; if they are the ones it made, take the parcel again with --accept and each whole fingerprint, typed from that screen:"
                         );
                         for f in fingerprints {
-                            let groups: Vec<String> = f.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
-                            line.push_str(&format!("\n  {}", groups.join(" ")));
+                            line.push_str(&format!("\n  {} … {}", &f[..4.min(f.len())], &f[f.len().saturating_sub(4)..]));
                         }
                         line
                     }

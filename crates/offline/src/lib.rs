@@ -225,6 +225,10 @@ pub fn check_keys(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Resul
     let mut lines = String::new();
     let mut said = Vec::new();
     for (secret, passphrase) in keys {
+        // A key given twice is answered once.
+        if said.iter().any(|(f, _): &(String, bool)| *f == secret.fingerprint) {
+            continue;
+        }
         let value = if asked.contains(&secret.fingerprint) {
             let sealed = webcraft_parcel::read_file(&inbox.join(test_file(list, &secret.fingerprint)), MAX_FILE)
                 .map_err(|e| OfflineError(format!("The test message {e}.")))?;

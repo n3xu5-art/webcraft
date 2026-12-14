@@ -2312,13 +2312,16 @@ quiet-ledger.parcel/
 - **The online side believes its own record, not the parcel** (found in the review of WC-37a). `parcel make` keeps a record in the data folder:
   the needs it asked for, and for a check the digest of each key's test. `parcel take` acts on that record: a parcel whose needs differ from it is
   refused whole, one made elsewhere is refused, a check is judged against what only the record knows (so it can't be made up by whoever carries the
-  stick), one take runs at a time, and once everything in a parcel is settled it can't be taken again.
+  stick), one take runs at a time in a data folder, and once everything in a parcel is settled it can't be taken again. A list's keys are put in
+  place once: taken again, a parcel says they are in and doesn't put them in twice. A parcel made before a list's keys last changed can't put its
+  keys in: it would bring back older ones (found in the third review).
 - **Each key has a test of its own,** sealed to it alone and holding a random value. A key's line must carry its own test's value, so the main key's
   answer can't stand in for a spare that was lost (found in the second review). The sidecar sends a value back only when what it opened is a test, word
   for word: a sealed tip put in a test's place by a server that isn't trusted is answered "not opened", and nothing of it travels.
 - **New keys are put in place only when the operator says so,** with `--accept` and each fingerprint, after comparing them with what the sidecar showed
   on the offline machine: a list's keys go in when every one of its fingerprints is named, and a fingerprint that came back for no list stops the
-  take. `parcel take` shows the fingerprints in groups of four to read against the sidecar's screen, never as a command to paste. Two keys that can be
+  take. `parcel take` shows only the first and last four digits of each, enough to find it on the sidecar's screen; the whole fingerprint given
+  with `--accept` is typed from that screen, so the comparison is made by typing it. Two keys that can be
   sealed to, at least. The file they replace is kept, named for when, and never written over; the new one takes its place in one
   step, so a running server never finds none.
 - **A parcel is untrusted on both sides.** Whoever controls the server can write the parcel, so every value in it is judged as hostile input with caps,

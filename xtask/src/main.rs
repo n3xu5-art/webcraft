@@ -209,9 +209,27 @@ fn strays(holders: &[String]) -> Vec<&str> {
 
 /// Whether Rust source reaches for a socket: the standard library's, named or brought in with others, or the system's through libc or nix.
 fn reaches_socket(text: &str) -> bool {
-    const SAID: [&str; 9] =
-        ["std::net", "TcpStream", "TcpListener", "UdpSocket", "UnixStream", "UnixListener", "UnixDatagram", "libc::socket", "nix::sys::socket"];
+    const SAID: [&str; 12] = [
+        "std::net",
+        "TcpStream",
+        "TcpListener",
+        "UdpSocket",
+        "UnixStream",
+        "UnixListener",
+        "UnixDatagram",
+        "libc::socket",
+        "nix::sys::socket",
+        "use libc::*",
+        // Another program can reach a network for it.
+        "Command::new",
+        "process::Command",
+    ];
+    const LIBC: [&str; 6] = ["socket", "connect", "bind", "sendto", "recvfrom", "getaddrinfo"];
     SAID.iter().any(|s| text.contains(s))
+        || text
+            .split("libc::{")
+            .skip(1)
+            .any(|rest| rest.split('}').next().is_some_and(|inside| inside.split([',', ' ', '\n']).any(|w| LIBC.contains(&w.trim()))))
         || text
             .split("std::{")
             .skip(1)
@@ -398,6 +416,31 @@ mod tests {
         assert_eq!(workspace_version(&set).as_deref(), Some("0.2.0-rc.1"));
         assert!(set.contains("[workspace.dependencies]\nversion = \"9\""), "another table's version is left alone");
         assert!(with_workspace_version("[workspace]\n", "1.0.0").is_none());
+    }
+
+    fn names(n: &[&str]) -> Vec<String> {
+        n.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_sidecars_boundaries_are_judged() {
+        assert_eq!(networked(&names(&["pgp", "tokio", "serde", "ureq"])), ["tokio", "ureq"]);
+        assert!(networked(&names(&["pgp", "sha2"])).is_empty());
+        assert_eq!(strays(&names(&["webcraft-offline", "webcraft-offline-app", "webcraft-cli"])), ["webcraft-cli"]);
+        for socket in [
+            "use std::net::TcpStream;",
+            "use std::{io, net};",
+            "use std::{\n    fs,\n    net::UdpSocket,\n};",
+            "libc::socket(2, 1, 0)",
+            "use libc::{socket, connect};",
+            "use libc::*;",
+            "std::process::Command::new(\"curl\")",
+        ] {
+            assert!(reaches_socket(socket), "{socket}");
+        }
+        for fine in ["use std::{io, fs};", "// a network of nodes", "use std::path::Path;", "libc::O_NOFOLLOW", "use libc::{O_NOFOLLOW};"] {
+            assert!(!reaches_socket(fine), "{fine}");
+        }
     }
 
     #[test]

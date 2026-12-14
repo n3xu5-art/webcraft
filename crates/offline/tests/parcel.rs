@@ -415,9 +415,17 @@ fn keys_for_several_lists_are_accepted_together_and_a_stray_fingerprint_is_refus
     // One list's keys alone: that list goes in, the other waits.
     let (taken, _) = take(&parcel, &data, &accept[..2], now()).expect("taken");
     assert!(matches!(&taken[..], [Taken::Installed { .. }, Taken::ToConfirm { .. }]), "{taken:?}");
+    let tips = std::fs::read(data.join("seal/tips.pub.asc")).expect("in place");
     accept.reverse();
     let (taken, _) = take(&parcel, &data, &accept, now()).expect("taken");
     assert!(taken.iter().all(Taken::settled), "{taken:?}");
+    // Taken again, the list already in place isn't put in twice (found in the third review of #130).
+    assert_eq!(std::fs::read(data.join("seal/tips.pub.asc")).expect("in place"), tips);
+    assert!(!std::fs::read_dir(data.join("seal")).expect("reads").flatten().any(|e| e.file_name().to_string_lossy().ends_with(".old")));
+    for bad in ["", "0x1234", "ABCD EFGH"] {
+        let why = take(&parcel, &data, &[bad.to_owned()], now()).expect_err("refused").to_string();
+        assert!(why.contains("40 or 64 hexadecimal digits") || why.contains("taken back already"), "{why}");
+    }
     assert!(take(&parcel, &data, &accept, now()).expect_err("once").to_string().contains("taken back already"));
 }
 
@@ -427,8 +435,10 @@ fn one_take_at_a_time() {
     let data = dir.join("data");
     let parcel = dir.join("p.parcel");
     let manifest = make(&parcel, "Site", &data, &[Wanted::MakeKeys("tips".into())], now()).expect("made");
-    std::fs::write(data.join("parcels").join(format!("{}.lock", manifest.id)), "").expect("writes");
-    assert!(take(&parcel, &data, &[], now()).expect_err("refused").to_string().contains("being taken back now"));
+    let _ = manifest;
+    std::fs::write(data.join("parcels/.take.lock"), "process 1, from then\n").expect("writes");
+    let why = take(&parcel, &data, &[], now()).expect_err("refused").to_string();
+    assert!(why.contains("another take is running") && why.contains("process 1, from then"), "{why}");
 }
 
 #[cfg(unix)]
@@ -451,5 +461,52 @@ fn a_test_is_never_found_through_a_link() {
     std::fs::create_dir(parcel.join("in")).expect("makes");
     std::os::unix::fs::symlink(elsewhere.join(test_file("tips", &key.fingerprint)), parcel.join("in").join(test_file("tips", &key.fingerprint)))
         .expect("links");
+    assert!(check_keys(&parcel, &manifest.needs[0], &[(&secret, PASS)]).is_err());
+}
+
+#[test]
+fn an_older_parcel_never_puts_back_keys_a_newer_one_replaced() {
+    // Found in the third review of #130: two parcels made from the same keys, the newer taken first.
+    let dir = folder("older");
+    let data = dir.join("data");
+    first_keys(&dir, &data);
+    let older = dir.join("older.parcel");
+    let made = make(&older, "Site", &data, &[Wanted::MakeKeys("tips".into())], now()).expect("made");
+    let (a, a2) = keys();
+    make_keys(&older, &made.needs[0], &[&a, &a2]).expect("sent back");
+    first_keys(&dir.join("newer"), &data);
+    let now_there = std::fs::read(data.join("seal/tips.pub.asc")).expect("in place");
+    let why = take(&older, &data, &[a.fingerprint.clone(), a2.fingerprint.clone()], now()).expect_err("refused").to_string();
+    assert!(why.contains("make a new parcel"), "{why}");
+    assert_eq!(std::fs::read(data.join("seal/tips.pub.asc")).expect("in place"), now_there);
+}
+
+#[test]
+fn a_parcel_is_never_made_through_a_link() {
+    let dir = folder("make-link");
+    let elsewhere = dir.join("elsewhere");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&elsewhere, dir.join("p.parcel")).expect("links");
+        let why = make(&dir.join("p.parcel"), "Site", &dir.join("data"), &[Wanted::MakeKeys("tips".into())], now()).expect_err("refused").to_string();
+        assert!(why.contains("there already"), "{why}");
+        assert!(!elsewhere.exists(), "nothing made where it leads");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_in_a_parcel_is_refused_without_waiting() {
+    // Found in the third review of #130: a FIFO where a test goes would block a read that waits for a writer.
+    let dir = folder("fifo");
+    let data = dir.join("data");
+    let (key, _) = first_keys(&dir, &data);
+    let parcel = dir.join("c.parcel");
+    let manifest = make(&parcel, "Site", &data, &[Wanted::CheckKeys("tips".into())], now()).expect("made");
+    let test = parcel.join("in").join(test_file("tips", &key.fingerprint));
+    std::fs::remove_file(&test).expect("removes");
+    let made = std::process::Command::new("mkfifo").arg(&test).status().expect("mkfifo runs");
+    assert!(made.success());
+    let secret = read_secret(&key.secret, PASS).expect("unlocks");
     assert!(check_keys(&parcel, &manifest.needs[0], &[(&secret, PASS)]).is_err());
 }

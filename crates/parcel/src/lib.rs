@@ -249,6 +249,10 @@ fn fingerprint_ok(key: &str) -> bool {
 /// but such lines, at most 64 and one a key. The one reader of the format, used on both sides.
 pub fn read_answer(bytes: &[u8]) -> Option<Vec<(String, Option<String>)>> {
     let text = std::str::from_utf8(bytes).ok()?;
+    // Exactly as the sidecar writes it: every line ended with a line feed, and no carriage return.
+    if text.contains('\r') || !(text.is_empty() || text.ends_with('\n')) {
+        return None;
+    }
     let mut said: Vec<(String, Option<String>)> = Vec::new();
     for line in text.lines() {
         let (key, rest) = line.split_once(' ')?;
@@ -300,14 +304,17 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Asked {
+    /// `replaces` is the SHA-256 of the list's keys file when the parcel was made (`None`: there was none): new keys go in only over that
+    /// file, so an older parcel can't put back keys a newer one replaced. `installed` once they went in, so taking the parcel again doesn't
+    /// put them in twice.
     MakeKeys {
         list: String,
+        replaces: Option<String>,
+        #[serde(default)]
+        installed: bool,
     },
     /// A test for each key, sealed to it alone; each must answer with its own test's value.
-    CheckKeys {
-        list: String,
-        tests: Vec<KeyTest>,
-    },
+    CheckKeys { list: String, tests: Vec<KeyTest> },
 }
 
 /// One key's test, as the record keeps it: `expect` is the SHA-256 of the value it holds, never the value.
@@ -321,7 +328,7 @@ pub struct KeyTest {
 impl Asked {
     fn need(&self) -> Need {
         match self {
-            Asked::MakeKeys { list } => Need::MakeKeys { list: list.clone() },
+            Asked::MakeKeys { list, .. } => Need::MakeKeys { list: list.clone() },
             Asked::CheckKeys { list, tests } => Need::CheckKeys { list: list.clone(), keys: tests.iter().map(|t| t.key.clone()).collect() },
         }
     }
@@ -333,7 +340,8 @@ pub const RECORDS: &str = "parcels";
 /// Makes the parcel `dir` (which must not exist) for the site `site`, keeping its data in `data`, and the record of it there. A check seals a
 /// fresh test to each of the list's keys that can be sealed to now, to it alone; the digest of what each holds stays in the record.
 pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) -> Result<Manifest, ParcelError> {
-    if dir.exists() {
+    // Anything there, a link that leads nowhere included, is refused: the folder is made new, and nothing is made through a link.
+    if std::fs::symlink_metadata(dir).is_ok() {
         return fail(format!("{} is there already: a parcel is made into a new folder", dir.display()));
     }
     let random = |n: usize| -> Result<String, ParcelError> {
@@ -346,7 +354,11 @@ pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) ->
     let mut files: Vec<(PathBuf, String)> = Vec::new();
     for w in wanted {
         match w {
-            Wanted::MakeKeys(list) => asked.push(Asked::MakeKeys { list: list.clone() }),
+            Wanted::MakeKeys(list) => {
+                webcraft_model::name_ok("list of keys", list).map_err(ParcelError)?;
+                let now_there = read_file(&data.join("seal").join(format!("{list}.pub.asc")), MAX_FILE)?;
+                asked.push(Asked::MakeKeys { list: list.clone(), replaces: now_there.map(|b| sha256_hex(&b)), installed: false });
+            }
             Wanted::CheckKeys(list) => {
                 webcraft_model::name_ok("list of keys", list).map_err(ParcelError)?;
                 let keys = data.join("seal").join(format!("{list}.pub.asc"));
@@ -383,8 +395,12 @@ pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) ->
         &records.join(format!("{id}.json")),
         (serde_json::to_string_pretty(&record).map_err(|e| ParcelError(e.to_string()))? + "\n").as_bytes(),
     )?;
-    std::fs::create_dir_all(dir.join("in")).map_err(io)?;
-    std::fs::create_dir_all(dir.join("out")).map_err(io)?;
+    if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(io)?;
+    }
+    std::fs::create_dir(dir).map_err(io)?;
+    std::fs::create_dir(dir.join("in")).map_err(io)?;
+    std::fs::create_dir(dir.join("out")).map_err(io)?;
     for (name, text) in files {
         write_new(&dir.join("in").join(name), text.as_bytes())?;
     }
@@ -439,14 +455,14 @@ impl Taken {
 
 /// Takes back what the parcel `dir` holds in `out/`, for the site keeping its data in `data`, by the online side's record of it and not by what
 /// the parcel says it asked for. A list's new keys are put in place only when every one of their fingerprints is in `accept`: the operator
-/// compares them with what the sidecar showed. A fingerprint in `accept` that came back for no list is refused. Everything is judged before
-/// anything is changed, and one take runs at a time. When everything is settled the record is marked taken, and the parcel can't be taken
+/// compares them with what the sidecar showed. A fingerprint in `accept` that came back for no list is refused, and so are keys for a list whose
+/// keys changed since the parcel was made. Everything is judged before anything is changed, and one take runs at a time in a data folder. When everything is settled the record is marked taken, and the parcel can't be taken
 /// again. Anything in `out/` the record doesn't name is left alone, and named in the second list.
 pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec<Taken>, Vec<String>), ParcelError> {
     let manifest = Manifest::read(dir)?;
     let records = data.join(RECORDS);
     let record_file = records.join(format!("{}.json", manifest.id));
-    let _lock = Lock::take(&records.join(format!("{}.lock", manifest.id)))?;
+    let _lock = Lock::take(&records.join(".take.lock"), now)?;
     if records.join(format!("{}.taken.json", manifest.id)).exists() {
         return fail("was taken back already");
     }
@@ -460,8 +476,17 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
     if out.exists() && !real_folder(&out) {
         return fail("has an out/ that isn't a folder of its own");
     }
-    let given: std::collections::BTreeSet<String> =
-        accept.iter().map(|a| a.chars().filter(char::is_ascii_hexdigit).collect::<String>().to_uppercase()).collect();
+    let mut given = std::collections::BTreeSet::new();
+    for a in accept {
+        let typed: String = a.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+        if !fingerprint_ok(&typed) {
+            return fail(format!(
+                "can't be taken with --accept {:?}: a fingerprint is 40 or 64 hexadecimal digits, typed from the offline machine's screen",
+                a.chars().take(80).collect::<String>()
+            ));
+        }
+        given.insert(typed);
+    }
     let mut came_back = std::collections::BTreeSet::new();
     // Judged first, all of it.
     let mut plan: Vec<(Taken, Option<Vec<u8>>)> = Vec::new();
@@ -470,12 +495,22 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
         let need = asked.need();
         for (file, _) in returns(&need).returns {
             expected.insert(file.clone());
+            if let Asked::MakeKeys { list, installed: true, .. } = asked {
+                // Put in place by an earlier take of this parcel: said again, never put in twice.
+                let bytes = read_file(&out.join(&file), MAX_FILE).ok().flatten().unwrap_or_default();
+                let fingerprints: Vec<String> = webcraft_seal::Recipients::parse(&bytes)
+                    .map(|k| k.keys().iter().map(|k| k.fingerprint().to_owned()).collect())
+                    .unwrap_or_default();
+                came_back.extend(fingerprints.iter().cloned());
+                plan.push((Taken::Installed { list: list.clone(), fingerprints }, None));
+                continue;
+            }
             let Some(bytes) = read_file(&out.join(&file), MAX_FILE)? else {
                 plan.push((Taken::NotDone { list: need.list().to_owned(), file }, None));
                 continue;
             };
             plan.push(match asked {
-                Asked::MakeKeys { list } => {
+                Asked::MakeKeys { list, replaces, .. } => {
                     let keys = webcraft_seal::Recipients::parse(&bytes)
                         .map_err(|why| ParcelError(format!("sent back keys for {list}, and the file {why}")))?;
                     if keys.keys().iter().filter(|k| k.standing(now).is_ok()).count() < 2 {
@@ -486,6 +521,12 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
                     let fingerprints: Vec<String> = keys.keys().iter().map(|k| k.fingerprint().to_owned()).collect();
                     came_back.extend(fingerprints.iter().cloned());
                     if fingerprints.iter().all(|f| given.contains(f)) {
+                        let now_there = read_file(&data.join("seal").join(format!("{list}.pub.asc")), MAX_FILE)?.map(|b| sha256_hex(&b));
+                        if &now_there != replaces {
+                            return fail(format!(
+                                "was made before the keys for {list} last changed, so its keys would put back older ones: make a new parcel. Nothing was put in place"
+                            ));
+                        }
                         (Taken::Installed { list: list.clone(), fingerprints }, Some(bytes))
                     } else {
                         (Taken::ToConfirm { list: list.clone(), fingerprints }, None)
@@ -498,14 +539,25 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
     if let Some(stray) = given.iter().find(|f| !came_back.contains(*f)) {
         return fail(format!("brought back no key {stray}, which --accept names: nothing was put in place"));
     }
+    let mut record = record;
+    let mut put = Vec::new();
     for (taken, bytes) in &plan {
         if let (Taken::Installed { list, .. }, Some(bytes)) = (taken, bytes) {
-            install(data, list, bytes, now)?;
+            install(data, list, bytes, now).map_err(|e| ParcelError(format!("{e}{}", already(&put))))?;
+            put.push(list.clone());
+            for asked in &mut record.asked {
+                if let Asked::MakeKeys { list: l, installed, .. } = asked
+                    && l == list
+                {
+                    *installed = true;
+                }
+            }
+            save_record(&record_file, &record).map_err(|e| ParcelError(format!("{e}{}", already(&put))))?;
         }
     }
     if plan.iter().all(|(t, _)| t.settled()) {
         std::fs::rename(&record_file, records.join(format!("{}.taken.json", manifest.id)))
-            .map_err(|e| ParcelError(format!("couldn't mark the record taken: {e}")))?;
+            .map_err(|e| ParcelError(format!("couldn't mark the record taken: {e}{}", already(&put))))?;
         sync_folder(&records);
     }
     let mut left = Vec::new();
@@ -521,18 +573,48 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
     Ok((plan.into_iter().map(|(t, _)| t).collect(), left))
 }
 
-/// A take of one parcel at a time: a file made new beside its record, and removed when the take ends. One left by a take that stopped partway
-/// is said, and removed by hand.
+/// What an error says after keys went in, so the operator knows they did.
+fn already(put: &[String]) -> String {
+    if put.is_empty() { String::new() } else { format!(". The keys for {} were put in place before this", put.join(", ")) }
+}
+
+/// Writes the record anew in one step.
+fn save_record(path: &Path, record: &Record) -> Result<(), ParcelError> {
+    let part = path.with_extension("json.part");
+    if std::fs::symlink_metadata(&part).is_ok() {
+        std::fs::remove_file(&part).map_err(|e| ParcelError(format!("couldn't keep its record: {e}")))?;
+    }
+    write_new(&part, (serde_json::to_string_pretty(record).map_err(|e| ParcelError(e.to_string()))? + "\n").as_bytes())?;
+    std::fs::rename(&part, path).map_err(|e| ParcelError(format!("couldn't keep its record: {e}")))?;
+    if let Some(dir) = path.parent() {
+        sync_folder(dir);
+    }
+    Ok(())
+}
+
+/// One take at a time in a data folder, whichever parcel: a file made new among the records, saying which process and when, and removed when
+/// the take ends. One left by a take that was stopped is said, with what it says, and removed by hand.
 struct Lock(PathBuf);
 
 impl Lock {
-    fn take(path: &Path) -> Result<Lock, ParcelError> {
+    fn take(path: &Path, now: i64) -> Result<Lock, ParcelError> {
+        use std::io::Write as _;
         match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
-            Ok(_) => Ok(Lock(path.to_owned())),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => fail(format!(
-                "is being taken back now, or a take of it stopped partway: if none is running, remove {} and take it again",
-                path.display()
-            )),
+            Ok(mut file) => {
+                let _ = writeln!(file, "process {}, from {}", std::process::id(), said(now));
+                Ok(Lock(path.to_owned()))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let held = read_file(path, 200)
+                    .ok()
+                    .flatten()
+                    .map(|b| String::from_utf8_lossy(&b).trim().chars().filter(|c| !c.is_control()).collect::<String>());
+                fail(format!(
+                    "can't be taken now: another take is running in this data folder, or one was stopped ({}). If none is running, remove {} and take it again",
+                    held.filter(|h| !h.is_empty()).unwrap_or_else(|| "it says nothing".to_owned()),
+                    path.display()
+                ))
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => fail("wasn't made here: there is no record of it in this data folder"),
             Err(e) => fail(format!("couldn't be taken: {e}")),
         }
