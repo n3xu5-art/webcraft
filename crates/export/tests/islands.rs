@@ -32,7 +32,7 @@ fn index_file(target: Target) -> &'static str {
         Target::Html | Target::Jekyll | Target::Eleventy => "index.html",
         Target::Hugo => "layouts/index.html",
         Target::Astro => "src/pages/index.astro",
-        Target::Askama => "templates/index.html",
+        Target::Askama | Target::Zola => "templates/index.html",
         Target::React | Target::Solid => "src/pages/Index.jsx",
         Target::Vue => "src/pages/Index.vue",
         Target::Svelte => "src/pages/Index.svelte",

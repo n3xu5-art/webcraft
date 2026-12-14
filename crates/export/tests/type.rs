@@ -181,7 +181,9 @@ fn every_target_puts_the_script_in_the_head_with_no_template_delimiters() {
             files.iter().all(|f| !f.contents.contains("setAttribute(\"data-mode-js\"") || f.path.ends_with("mode.js")),
             "{target:?}: no page carries the script"
         );
-        let linking: Vec<_> = files.iter().filter(|f| f.contents.contains("src=\"mode.js\"")).collect();
+        // Zola's pages are folders, so its addresses start from the site's root.
+        let link = if target == Target::Zola { "src=\"/mode.js\"" } else { "src=\"mode.js\"" };
+        let linking: Vec<_> = files.iter().filter(|f| f.contents.contains(link)).collect();
         assert!(!linking.is_empty(), "{target:?} links the script");
         if target == Target::Astro {
             assert!(linking.iter().all(|f| f.contents.contains("<script is:inline src=\"mode.js\">")), "Astro must not bundle it");

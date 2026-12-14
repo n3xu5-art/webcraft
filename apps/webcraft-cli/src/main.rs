@@ -1,6 +1,6 @@
 //! The `webcraft-cli` command line, for scripts, CI and agents: what the editor does, from a shell.
 //!
-//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
+//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|zola|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
 //! - `export --review [--notes <url>] [--uploads <url>] [--gate <word>] <SITE.webcraft> <OUT_DIR>` writes a review draft: plain pages that carry the site's review marks, with a feedback layer (`review/review.css` and `review/review.js`) that sends a reader's notes to `--notes` or saves them as a file, and puts their files at `--uploads`.
 //! - `export … --into <PROJECT> [--dry-run] <SITE.webcraft>` writes into an existing project instead, owning only what WebCraft wrote before (`.webcraft/manifest.json`): a file you changed is left alone with the new version beside it as `<name>.webcraft-new`, nothing is deleted, and `--dry-run` prints what would happen and writes nothing.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
@@ -178,7 +178,7 @@ pub enum MessagesAction {
 enum Command {
     /// Write a site as HTML and CSS files, or as a project for a template system or a component framework
     Export {
-        /// What to write: html (the default), eleventy, hugo, jekyll, astro, askama, react, solid, vue, svelte or web-components
+        /// What to write: html (the default), eleventy, hugo, jekyll, astro, askama, zola, react, solid, vue, svelte or web-components
         #[arg(long, default_value = "html", value_parser = parse_target)]
         target: Target,
         /// How classes are written: plain (semantic classes and a stylesheet, the default) or tailwind (utility classes and a Tailwind build)

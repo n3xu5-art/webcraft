@@ -26,6 +26,7 @@ fn export_opens_a_dialog_with_a_choice_of_formats_and_a_sentence_each() {
         "Liquid templates with front matter",
         "Astro components (.astro)",
         "Jinja-style templates for Rust",
+        "Tera templates with content files",
         "JSX components (.jsx)",
         "Solid JSX components (.jsx)",
         "Vue single-file components (.vue)",
@@ -35,6 +36,7 @@ fn export_opens_a_dialog_with_a_choice_of_formats_and_a_sentence_each() {
         harness.get_by_role_and_label(Role::RadioButton, name);
     }
     assert!(harness.query_by_label_contains("Builds with Eleventy").is_some(), "each choice says what it writes");
+    assert!(harness.query_by_label_contains("Builds with Zola.").is_some());
     for tool in ["React", "Solid", "Vue", "Svelte"] {
         assert!(harness.query_by_label_contains(&format!("Builds with {tool}.")).is_some(), "{tool}");
     }

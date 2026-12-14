@@ -15,7 +15,7 @@ all with one command, or export plain HTML and CSS, or a project for the framewo
 | You want | WebCraft gives you | Today |
 |---|---|---|
 | A homepage, a portfolio, a zine | Pages laid out on a canvas, with breakpoints, a light and dark theme, and accessible markup by default | Works |
-| The same site in your framework | An Eleventy, Hugo, Jekyll, Astro, askama, React, Solid, Vue, Svelte or Web Components project, optionally with Tailwind | Works |
+| The same site in your framework | An Eleventy, Hugo, Jekyll, Astro, askama, Zola, React, Solid, Vue, Svelte or Web Components project, optionally with Tailwind | Works |
 | Forms that do something | Collections and flows built as blocks or nodes, run by `webcraft-cli serve` with SQLite | Works |
 | Members and roles | Sign-in with n3xu5, Google, GitHub (coming) or any OpenID provider, or accounts kept by the site itself, and pages only some people see | Works |
 | A site that must work over Tor | The onion profile: no script, nothing from other sites, a signed canary, and limits per Tor circuit | Works |

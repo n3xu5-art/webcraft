@@ -18,6 +18,9 @@ use crate::layers::element_at;
 use crate::tips::Tip;
 use crate::{App, tags, tr};
 
+/// How wide each of the two columns of formats is.
+const FORMAT_COLUMN_WIDTH: f32 = 320.0;
+
 /// The Export dialog, while it is open.
 pub struct ExportDialog {
     /// The first control of the step has not had the keyboard yet.
@@ -185,6 +188,7 @@ fn name_of(target: Target) -> &'static str {
         Target::Jekyll => tr("Liquid templates with front matter"),
         Target::Astro => tr("Astro components (.astro)"),
         Target::Askama => tr("Jinja-style templates for Rust"),
+        Target::Zola => tr("Tera templates with content files"),
         Target::React => tr("JSX components (.jsx)"),
         Target::Solid => tr("Solid JSX components (.jsx)"),
         Target::Vue => tr("Vue single-file components (.vue)"),
@@ -202,6 +206,7 @@ fn sentence_of(target: Target) -> &'static str {
         Target::Jekyll => tr("A layout, includes and page files with front matter. Builds with Jekyll."),
         Target::Astro => tr("A layout, a component for each shared part and a page for each page, with a package.json. Builds with Astro."),
         Target::Askama => tr("A base template, parts and one template for each page, for a Rust site that renders them with the askama crate."),
+        Target::Zola => tr("Templates and content files, with pages at about/ as Zola writes them. Builds with Zola."),
         Target::React => {
             tr("A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with React.")
         }
@@ -286,20 +291,28 @@ impl ExportDialog {
                 node.set_role(Role::RadioGroup);
                 node.set_label(group);
             });
-            for target in Target::ALL {
-                let radio = ui
-                    .radio(self.target == target && !self.draft, name_of(target))
-                    .tip(tr("Chooses how the site is written out. The sentence under it says more."));
-                if radio.clicked() {
-                    self.target = target;
-                    self.draft = false;
+            // Two columns, read down the first and then the second (the order Tab takes), so the list is half as tall.
+            ui.horizontal_top(|ui| {
+                for column in Target::ALL.chunks(Target::ALL.len().div_ceil(2)) {
+                    ui.vertical(|ui| {
+                        ui.set_width(FORMAT_COLUMN_WIDTH);
+                        for &target in column {
+                            let radio = ui
+                                .radio(self.target == target && !self.draft, name_of(target))
+                                .tip(tr("Chooses how the site is written out. The sentence under it says more."));
+                            if radio.clicked() {
+                                self.target = target;
+                                self.draft = false;
+                            }
+                            if target == self.target && !self.draft && std::mem::take(&mut self.fresh) {
+                                radio.request_focus();
+                            }
+                            ui.label(sentence_of(target));
+                            ui.add_space(2.0);
+                        }
+                    });
                 }
-                if target == self.target && !self.draft && std::mem::take(&mut self.fresh) {
-                    radio.request_focus();
-                }
-                ui.label(sentence_of(target));
-                ui.add_space(2.0);
-            }
+            });
             // The review draft is a choice among the formats; its fields are on the next step.
             let radio = ui.radio(self.draft, draft_name()).tip(tr("Writes a copy for people to review, with a way for them to send notes back."));
             if radio.clicked() {
