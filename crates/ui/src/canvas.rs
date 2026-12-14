@@ -15,7 +15,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, vec2,
 };
 use webcraft_edit::{Command, ElementPath};
-use webcraft_model::{Alt, Breakpoint, Colour, Element, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
+use webcraft_model::{Alt, Breakpoint, Colour, Element, InputKind, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
 use webcraft_preview::{Placed, layout_page};
 use webcraft_style::LINE_HEIGHT;
 
@@ -211,6 +211,36 @@ enum Content {
     Text(String),
     /// An image: its alt text, or `None` when it is decorative.
     Image(Option<String>),
+    /// A one-line field or a text area, as a browser draws it: its starting value, else its hint in grey.
+    Field {
+        text: Option<String>,
+        hint: bool,
+    },
+    /// A checkbox (square) or a radio button (round).
+    Mark {
+        round: bool,
+    },
+    /// A list of choices: the first choice, which is the one shown, and an arrow.
+    Choice(Option<String>),
+    /// A button: a grey face with its words.
+    Button(Option<String>),
+}
+
+/// The browser's own colours for a form control with none of its own (a light page's): the face, the edge, a button's
+/// face, and a hint's grey.
+const CONTROL_FACE: Color32 = Color32::WHITE;
+const CONTROL_EDGE: Color32 = Color32::from_gray(118);
+const BUTTON_FACE: Color32 = Color32::from_gray(239);
+const HINT: Color32 = Color32::from_gray(117);
+
+/// What a field shows: its starting value, else its hint, which is drawn grey.
+fn field_content(value: Option<&String>, placeholder: Option<&String>) -> Content {
+    let shown = |t: &&String| !t.is_empty();
+    match (value.filter(shown), placeholder.filter(shown)) {
+        (Some(v), _) => Content::Field { text: Some(v.clone()), hint: false },
+        (None, Some(p)) => Content::Field { text: Some(p.clone()), hint: true },
+        (None, None) => Content::Field { text: None, hint: false },
+    }
 }
 
 /// What the person did in one frame, applied once the page is drawn.
@@ -338,6 +368,14 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
                 Alt::Text(text) => Some(text.clone()),
                 Alt::Decorative => None,
             }),
+            Tag::Input { kind: InputKind::Hidden, .. } => Content::Nothing,
+            Tag::Input { kind: InputKind::Checkbox, .. } => Content::Mark { round: false },
+            Tag::Input { kind: InputKind::Radio, .. } => Content::Mark { round: true },
+            Tag::Input { placeholder, value, .. } | Tag::Textarea { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref()),
+            Tag::Select { .. } => {
+                Content::Choice(element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone()))
+            }
+            Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
             _ => element.text.clone().filter(|t| !t.trim().is_empty()).map_or(Content::Nothing, Content::Text),
         };
         items.push(Item {
@@ -1177,12 +1215,65 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
                 false,
             );
         }
-        Content::Text(text) => {
-            // Where the preview laid the text out, moved into the element's scaled rectangle.
-            let Some(boxed) = item.placed.text else { return };
-            let origin =
-                rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
-            paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, item.color, false);
+        Content::Text(text) => paint_laid_out(painter, item, rect, scale, text, size, line, item.color),
+        Content::Field { text, hint } => {
+            painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
+            painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+            if let Some(text) = text {
+                let inner = rect.shrink2(vec2(3.0 * scale, 2.0 * scale));
+                let colour = if *hint { HINT } else { Color32::BLACK };
+                paint_text(
+                    &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
+                    text,
+                    inner.min,
+                    inner.width().max(0.0),
+                    size,
+                    line,
+                    colour,
+                    false,
+                );
+            }
+        }
+        Content::Mark { round } => {
+            let stroke = Stroke::new(1.0, CONTROL_EDGE);
+            if *round {
+                let radius = rect.width().min(rect.height()) / 2.0;
+                painter.circle(rect.center(), radius, CONTROL_FACE, stroke);
+            } else {
+                painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
+                painter.rect_stroke(rect, 2.0 * scale, stroke, StrokeKind::Inside);
+            }
+        }
+        Content::Choice(first) => {
+            painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
+            painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+            // The arrow: a small triangle pointing down, at the right.
+            let arrow = 4.0 * scale;
+            let tip = Pos2::new(rect.max.x - 8.0 * scale, rect.center().y + arrow / 2.0);
+            let points = vec![tip + vec2(-arrow, -arrow), tip + vec2(arrow, -arrow), tip];
+            painter.add(Shape::convex_polygon(points, Color32::BLACK, Stroke::NONE));
+            if let Some(first) = first {
+                let inner = Rect::from_min_max(rect.min + vec2(4.0 * scale, 2.0 * scale), Pos2::new(tip.x - 2.0 * arrow, rect.max.y));
+                if inner.is_positive() {
+                    paint_text(
+                        &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
+                        first,
+                        inner.min,
+                        f32::INFINITY,
+                        size,
+                        line,
+                        Color32::BLACK,
+                        false,
+                    );
+                }
+            }
+        }
+        Content::Button(words) => {
+            painter.rect_filled(rect, 2.0 * scale, BUTTON_FACE);
+            painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+            if let Some(words) = words {
+                paint_laid_out(painter, item, rect, scale, words, size, line, Color32::BLACK);
+            }
         }
         Content::Image(alt) => {
             painter.rect_filled(rect, 0.0, Color32::from_gray(224));
@@ -1194,6 +1285,14 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             paint_text(painter, text, rect.min + vec2(margin, margin), (rect.width() - 2.0 * margin).max(0.0), size, line, Color32::BLACK, italics);
         }
     }
+}
+
+/// `text` where the preview laid the element's text out, moved into the element's scaled rectangle.
+#[allow(clippy::too_many_arguments)]
+fn paint_laid_out(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, text: &str, size: f32, line: f32, colour: Color32) {
+    let Some(boxed) = item.placed.text else { return };
+    let origin = rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
+    paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, colour, false);
 }
 
 #[allow(clippy::too_many_arguments)]
