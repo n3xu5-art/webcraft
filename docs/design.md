@@ -2306,14 +2306,20 @@ quiet-ledger.parcel/
 - **Made by** `webcraft-cli parcel make <site> --data <dir> --need …` on the online side, or by hand. **Taken back by** `webcraft-cli parcel take
   <folder>`, which reads only `out/`.
 - **What may come back is decided by the need's kind, on both sides.** The sidecar writes only those files into `out/`, and `parcel take` checks each
-  one before using it: a public key must hold no secret key, which is the check §27.3 already makes, and a signature must verify. Nothing else that it
+  one before using it: a public key must hold no secret key, which is the check §27.3 already makes; a check's answer must be only its lines; and, once a need returns
+  one (`signCanary`), a signature must verify. Nothing else that it
   finds is used, and it says so. **A secret key, and anything a sealed tip held, can never come back**: there is no kind that carries either.
 - **The online side believes its own record, not the parcel** (found in the review of WC-37a). `parcel make` keeps a record in the data folder:
-  the needs it asked for, and for a check what the test says and which keys it was sealed to. `parcel take` acts on that record: a parcel whose needs
-  differ from it is refused whole, one made elsewhere is refused, a check is judged against what only the record knows (so it can't be made up by
-  whoever carries the stick), and a parcel is taken once.
+  the needs it asked for, and for a check the digest of each key's test. `parcel take` acts on that record: a parcel whose needs differ from it is
+  refused whole, one made elsewhere is refused, a check is judged against what only the record knows (so it can't be made up by whoever carries the
+  stick), one take runs at a time, and once everything in a parcel is settled it can't be taken again.
+- **Each key has a test of its own,** sealed to it alone and holding a random value. A key's line must carry its own test's value, so the main key's
+  answer can't stand in for a spare that was lost (found in the second review). The sidecar sends a value back only when what it opened is a test, word
+  for word: a sealed tip put in a test's place by a server that isn't trusted is answered "not opened", and nothing of it travels.
 - **New keys are put in place only when the operator says so,** with `--accept` and each fingerprint, after comparing them with what the sidecar showed
-  on the offline machine. Two keys, at least. The file they replace is kept, named for when, and never written over; the new one takes its place in one
+  on the offline machine: a list's keys go in when every one of its fingerprints is named, and a fingerprint that came back for no list stops the
+  take. `parcel take` shows the fingerprints in groups of four to read against the sidecar's screen, never as a command to paste. Two keys that can be
+  sealed to, at least. The file they replace is kept, named for when, and never written over; the new one takes its place in one
   step, so a running server never finds none.
 - **A parcel is untrusted on both sides.** Whoever controls the server can write the parcel, so every value in it is judged as hostile input with caps,
   and every text that someone will sign is shown whole, never summarised, before they sign it. Whoever finds the stick can read the parcel, so nothing
@@ -2324,7 +2330,7 @@ quiet-ledger.parcel/
 | Need | On the offline machine | Comes back |
 |---|---|---|
 | `makeKeys` (list `tips`) | Makes a key in use and a spare, each with its own passphrase, as GnuPG would read them. Asks for the spare to be saved to a second medium, and checks it can be read back. | Both public keys, in one file |
-| `checkKeys` (§27, WC-35c) | Opens a test message `serve` sealed to the list, with each key in turn | One line for each key: "opened", or why not |
+| `checkKeys` (§27, WC-35c) | Opens each key's own test, sealed to it alone, with that key | One line for each key: "opened" and its test's value, or "not opened" |
 | `openTips` (WC-35b) | Opens the sealed tips it was given, shows them one at a time, and saves any the person chooses as plain files **on the offline medium only** | Nothing. At most the ids of the tips the person marked as read, if they choose to send that back |
 | `signCanary` (§21.1) | Shows the text in full; the person edits it, dates it and signs it with the operator's key | `canary.txt.asc`, which `parcel take` verifies against `operator.pub.asc` |
 | `rotateKeys` | `makeKeys`, and a revocation for the key it replaces, kept offline until it is needed | The new public keys |

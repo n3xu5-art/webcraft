@@ -149,7 +149,8 @@ fn tree(package: &str, invert: bool) -> Option<Vec<String>> {
     // `-i` looks across the whole workspace for what depends on the package; `-p` alone, since `--workspace` with it lists every member's tree.
     let scope: &[&str] = if invert { &["--workspace", "-i"] } else { &["-p"] };
     let out = Command::new(env!("CARGO"))
-        .args(["tree", "--locked", "--all-features"])
+        // Every target, so a dependency only Windows or macOS builds have is judged too.
+        .args(["tree", "--locked", "--all-features", "--target", "all"])
         .args(scope)
         .args([package, "-e", "normal,build", "--prefix", "none", "--format", "{p}"])
         .output()
@@ -167,23 +168,23 @@ fn boundaries_ok() -> bool {
         return false;
     };
     let mut ok = true;
-    for found in offline.iter().filter(|c| NETWORK_CRATES.contains(&c.as_str())) {
+    for found in networked(&offline) {
         eprintln!("xtask: webcraft-offline depends on {found}, which reaches a network; the sidecar must have no network code");
         ok = false;
     }
-    // Its own code doesn't reach for the standard library's sockets either.
-    if let Ok(entries) = std::fs::read_dir(Path::new("crates/offline/src")) {
-        for entry in entries.flatten() {
-            if std::fs::read_to_string(entry.path()).is_ok_and(|t| t.contains("std::net") || t.contains("TcpStream") || t.contains("UdpSocket")) {
-                eprintln!("xtask: {} reaches for a socket; the sidecar must have no network code", entry.path().display());
-                ok = false;
-            }
+    // Its own code, every file of it and its build script, doesn't reach for sockets either.
+    let mut files = vec![PathBuf::from("crates/offline/build.rs")];
+    rust_files(Path::new("crates/offline/src"), &mut files);
+    for file in files {
+        if std::fs::read_to_string(&file).is_ok_and(|t| reaches_socket(&t)) {
+            eprintln!("xtask: {} reaches for a socket; the sidecar must have no network code", file.display());
+            ok = false;
         }
     }
-    // Everything in the workspace that depends on it, whatever the features: only the sidecar may.
+    // Everything in the workspace that depends on it, whatever the features and targets: only the sidecar may.
     match tree("webcraft-offline", true) {
         Some(holders) => {
-            for holder in holders.iter().filter(|c| !MAY_HOLD_OFFLINE.contains(&c.as_str())) {
+            for holder in strays(&holders) {
                 eprintln!("xtask: {holder} depends on webcraft-offline, which decrypts; that runs only in the sidecar");
                 ok = false;
             }
@@ -194,6 +195,40 @@ fn boundaries_ok() -> bool {
         }
     }
     ok
+}
+
+/// The crates of `tree` that reach a network.
+fn networked(tree: &[String]) -> Vec<&str> {
+    tree.iter().map(String::as_str).filter(|c| NETWORK_CRATES.contains(c)).collect()
+}
+
+/// The crates of `holders` (what depends on the sidecar's core) that may not.
+fn strays(holders: &[String]) -> Vec<&str> {
+    holders.iter().map(String::as_str).filter(|c| !MAY_HOLD_OFFLINE.contains(c)).collect()
+}
+
+/// Whether Rust source reaches for a socket: the standard library's, named or brought in with others, or the system's through libc or nix.
+fn reaches_socket(text: &str) -> bool {
+    const SAID: [&str; 9] =
+        ["std::net", "TcpStream", "TcpListener", "UdpSocket", "UnixStream", "UnixListener", "UnixDatagram", "libc::socket", "nix::sys::socket"];
+    SAID.iter().any(|s| text.contains(s))
+        || text
+            .split("std::{")
+            .skip(1)
+            .any(|rest| rest.split('}').next().is_some_and(|inside| inside.split([',', ' ', '\n']).any(|w| w.trim() == "net")))
+}
+
+/// Every `.rs` file under `dir`, found into `files`.
+fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                rust_files(&path, files);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                files.push(path);
+            }
+        }
+    }
 }
 
 fn ci() -> ExitCode {

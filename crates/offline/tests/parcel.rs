@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use webcraft_offline::{Made, check_keys, make_key, make_keys, open, read_secret, send_back};
-use webcraft_parcel::{Manifest, Need, Taken, Wanted, make, take};
+use webcraft_parcel::{Manifest, Need, Taken, Wanted, make, take, test_file};
 use webcraft_seal::Recipients;
 
 const PASS: &str = "correct horse battery 9";
@@ -76,7 +76,7 @@ fn a_check_says_which_keys_opened_the_test() {
     let parcel = dir.join("check.parcel");
     let manifest = make(&parcel, "The Quiet Ledger", &data, &[Wanted::CheckKeys("tips".into())], now()).expect("made");
     let need = &manifest.needs[0];
-    assert_eq!(need, &Need::CheckKeys { list: "tips".into() });
+    assert_eq!(need, &Need::CheckKeys { list: "tips".into(), keys: vec![key.fingerprint.clone(), spare.fingerprint.clone()] });
     let (key, spare) = (read_secret(&key.secret, PASS).expect("unlocks"), read_secret(&spare.secret, SPARE).expect("unlocks"));
     let stranger = make_key("Someone else", PASS).expect("a key");
     let stranger = read_secret(&stranger.secret, PASS).expect("unlocks");
@@ -89,13 +89,25 @@ fn a_check_says_which_keys_opened_the_test() {
             .expect("reads")
             .contains(answer.lines().next().unwrap_or("").split(' ').nth(2).unwrap_or("-"))
     );
-    // Made up, without a key (found in the review of #130): another digest, made-up keys, nothing at all.
-    for fake in [format!("{} opened {}\n", key.fingerprint, "0".repeat(64)), "DEADBEEF opened x\nCAFE opened y\n".to_owned(), String::new()] {
+    // Made up, without a key (found in the reviews of #130): another value, a stranger's key, nothing at all; and the key's own value
+    // copied to the spare's line, which must answer its own test.
+    let first = answer.lines().next().expect("a line").to_owned();
+    let value = first.rsplit(' ').next().expect("a value").to_owned();
+    let copied = format!("{first}\n{} opened {value}\n", spare.fingerprint);
+    for (fake, opens) in [
+        (format!("{} opened {}\n", key.fingerprint, "0".repeat(64)), 0),
+        (format!("{} opened {value}\n", stranger.fingerprint), 0),
+        (String::new(), 0),
+        (copied, 1),
+    ] {
         std::fs::write(parcel.join("out/tips.check.txt"), &fake).expect("writes");
         let (taken, _) = take(&parcel, &data, &[], now()).expect("taken");
         let [Taken::Checked { opened, not, .. }] = taken.as_slice() else { panic!("{taken:?}") };
-        assert!(opened.is_empty() && not.len() == 2 && !taken[0].settled(), "{fake:?}: {taken:?}");
+        assert!(opened.len() == opens && not.len() == 2 - opens && !taken[0].settled(), "{fake:?}: {taken:?}");
     }
+    // Anything but the strict lines is refused whole.
+    std::fs::write(parcel.join("out/tips.check.txt"), "DEADBEEF opened x\n").expect("writes");
+    assert!(take(&parcel, &data, &[], now()).expect_err("refused").to_string().contains("only a line for each key"));
     std::fs::write(parcel.join("out/tips.check.txt"), &answer).expect("writes");
     let (taken, _) = take(&parcel, &data, &[], now()).expect("taken");
     let [Taken::Checked { opened, not, .. }] = taken.as_slice() else { panic!("{taken:?}") };
@@ -359,4 +371,85 @@ fn a_checks_answer_carries_nothing_but_what_each_key_did() {
         let why = send_back(&parcel, &manifest.needs[0], "tips.check.txt", bad.as_bytes()).expect_err("refused").to_string();
         assert!(why.contains("only a line for each key"), "{why}");
     }
+}
+
+#[test]
+fn a_sealed_tip_put_in_a_tests_place_sends_nothing_of_itself_back() {
+    // Found in the second review of #130: a server that isn't trusted puts a captured tip where a test goes, to learn its digest.
+    let dir = folder("tip");
+    let data = dir.join("data");
+    let (key, _) = first_keys(&dir, &data);
+    let parcel = dir.join("c.parcel");
+    let manifest = make(&parcel, "Site", &data, &[Wanted::CheckKeys("tips".into())], now()).expect("made");
+    let installed = std::fs::read(data.join("seal/tips.pub.asc")).expect("in place");
+    let tip = Recipients::parse(&installed)
+        .expect("reads")
+        .only(&key.fingerprint)
+        .expect("the key")
+        .seal("message:\n    meet at nine\n", now())
+        .expect("sealed");
+    std::fs::write(parcel.join("in").join(test_file("tips", &key.fingerprint)), tip).expect("writes");
+    let secret = read_secret(&key.secret, PASS).expect("unlocks");
+    let said = check_keys(&parcel, &manifest.needs[0], &[(&secret, PASS)]).expect("checked");
+    assert_eq!(said, [(key.fingerprint.clone(), false)]);
+    assert_eq!(std::fs::read_to_string(parcel.join("out/tips.check.txt")).expect("reads"), format!("{} not opened\n", key.fingerprint));
+}
+
+#[test]
+fn keys_for_several_lists_are_accepted_together_and_a_stray_fingerprint_is_refused() {
+    // Found in the second review of #130: --accept had to equal one list's keys, so a parcel of two could never be settled.
+    let dir = folder("lists");
+    let data = dir.join("data");
+    let parcel = dir.join("two.parcel");
+    let manifest = make(&parcel, "Site", &data, &[Wanted::MakeKeys("tips".into()), Wanted::MakeKeys("orders".into())], now()).expect("made");
+    let (a, a2) = keys();
+    let (b, b2) = keys();
+    make_keys(&parcel, &manifest.needs[0], &[&a, &a2]).expect("sent back");
+    make_keys(&parcel, &manifest.needs[1], &[&b, &b2]).expect("sent back");
+    let (stranger, _) = keys();
+    let mut accept = vec![a.fingerprint.clone(), a2.fingerprint.clone(), b.fingerprint.clone(), b2.fingerprint.clone()];
+    let mut stray = accept.clone();
+    stray.push(stranger.fingerprint.clone());
+    assert!(take(&parcel, &data, &stray, now()).expect_err("refused").to_string().contains("brought back no key"));
+    assert!(!data.join("seal/tips.pub.asc").exists(), "nothing put in place");
+    // One list's keys alone: that list goes in, the other waits.
+    let (taken, _) = take(&parcel, &data, &accept[..2], now()).expect("taken");
+    assert!(matches!(&taken[..], [Taken::Installed { .. }, Taken::ToConfirm { .. }]), "{taken:?}");
+    accept.reverse();
+    let (taken, _) = take(&parcel, &data, &accept, now()).expect("taken");
+    assert!(taken.iter().all(Taken::settled), "{taken:?}");
+    assert!(take(&parcel, &data, &accept, now()).expect_err("once").to_string().contains("taken back already"));
+}
+
+#[test]
+fn one_take_at_a_time() {
+    let dir = folder("lock");
+    let data = dir.join("data");
+    let parcel = dir.join("p.parcel");
+    let manifest = make(&parcel, "Site", &data, &[Wanted::MakeKeys("tips".into())], now()).expect("made");
+    std::fs::write(data.join("parcels").join(format!("{}.lock", manifest.id)), "").expect("writes");
+    assert!(take(&parcel, &data, &[], now()).expect_err("refused").to_string().contains("being taken back now"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_test_is_never_found_through_a_link() {
+    // Found in the second review of #130: in/ a link to somewhere else on the offline machine.
+    let dir = folder("in-link");
+    let data = dir.join("data");
+    let (key, _) = first_keys(&dir, &data);
+    let parcel = dir.join("c.parcel");
+    let manifest = make(&parcel, "Site", &data, &[Wanted::CheckKeys("tips".into())], now()).expect("made");
+    let elsewhere = dir.join("elsewhere");
+    std::fs::rename(parcel.join("in"), &elsewhere).expect("moves");
+    std::os::unix::fs::symlink(&elsewhere, parcel.join("in")).expect("links");
+    let secret = read_secret(&key.secret, PASS).expect("unlocks");
+    let why = check_keys(&parcel, &manifest.needs[0], &[(&secret, PASS)]).expect_err("refused").to_string();
+    assert!(why.contains("folder of its own"), "{why}");
+    // A test file that is a link is refused too.
+    std::fs::remove_file(parcel.join("in")).expect("removes");
+    std::fs::create_dir(parcel.join("in")).expect("makes");
+    std::os::unix::fs::symlink(elsewhere.join(test_file("tips", &key.fingerprint)), parcel.join("in").join(test_file("tips", &key.fingerprint)))
+        .expect("links");
+    assert!(check_keys(&parcel, &manifest.needs[0], &[(&secret, PASS)]).is_err());
 }

@@ -128,7 +128,7 @@ pub enum ParcelAction {
         /// The folder to make, like tips.parcel; it must not be there
         out: PathBuf,
     },
-    /// Take back what a parcel brought, by this data folder's record of it: checks are read, and new keys are put in seal/ (the old file kept) once --accept names each of them. Nothing else in it is used, and it can't be taken twice
+    /// Take back what a parcel brought, by this data folder's record of it: checks are read, and new keys are put in seal/ (the old file kept) once --accept names each of them. Nothing else in it is used, and once all of it is settled it can't be taken again
     Take {
         /// The parcel's folder
         parcel: PathBuf,

@@ -6036,12 +6036,23 @@ it changes), `flow.rs`, `messages.rs`, `store.rs`; `crates/model/src/backend.rs`
 - **Three crates, so the boundaries can be checked:** `webcraft-seal` (the sealing code of WC-35a, moved out of `serve` unchanged, encrypts and never
   decrypts), `webcraft-parcel` (the format, the one table of what each need carries, `make` and `take`; used by the command line) and `webcraft-offline` (making
   keys, opening, writing `out/`; used only by the sidecar). `cargo xtask ci` checks that `webcraft-offline` depends on no network crate, and that the command
-  line, `serve`, the editor and `webcraft-parcel` don't depend on `webcraft-offline`: the code that decrypts runs only in the sidecar.
-- **A check proves it opened the test:** the SHA-256 of the test's text, and the keys it was sealed to, are in the online side's record
-  (`<data>/parcels/<id>.json`), never in the parcel. Each of those keys must answer with that digest.
+  line, `serve`, the editor and `webcraft-parcel` don't depend on `webcraft-offline`: the code that decrypts runs only in the sidecar. It judges every
+  target, not only the one it runs on, and scans every source file of the offline crate and its build script for sockets.
+- **A check proves each key opened its own test:** each key's test is sealed to it alone and holds a random value; the SHA-256 of that value is in
+  the online side's record (`<data>/parcels/<id>.json`), never in the parcel. Each key must answer with its own test's value, and the sidecar sends
+  one only from a message that is a test word for word.
 - **Reviewed before the merge** by a second reader given the design and none of the author's reasoning (Nova's call). It found nine faults, two serious:
   the check's answer was in the parcel, so anyone could make one up, and `take` believed whatever needs the parcel listed, so new keys could be slipped in
-  on the way. Both are mended by the record and by `--accept`. Each fault has a test.
+  on the way. Both are mended by the record and by `--accept`.
+- **Reviewed again** after the mending, by a fresh reader (Nova's call). It found eleven more, one serious: one test sealed to every key let the main
+  key's answer be copied onto the spare's line. Mended by a test for each key. Also mended: a captured tip put in a test's place had its digest sent
+  back (now only a test's own value goes back); `--accept` couldn't settle a parcel of two lists; the fingerprints were printed as a command to paste;
+  the boundary check saw only Linux dependencies and top-level files; `in/` could be a link; a file could be swapped after it was looked at (now opened
+  with `O_NOFOLLOW`); keys that can't be sealed to counted toward the two; two takes could run at once (now a lock file), and renames weren't synced to
+  the disk; the answer had two readers (now one). Each has a test, the boundary check's as unit tests in `xtask`.
+- **Still open, written down:** writing into `out/` and `seal/` checks the folder and then writes in it, which a process running on the same machine
+  at that moment could race; closing it needs directory handles (`openat`), which std doesn't have. A take that fails partway through several lists
+  leaves the lists before it installed, each whole, with the old file kept.
 - **Not built yet:** the parcel's JSON Schema in `docs/schema/` (with WC-37b, when the sidecar reads it), and `seal check <file>` (WC-35c).
 
 The brief, as it was written:

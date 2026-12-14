@@ -22,7 +22,7 @@ use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::CompressionAlgorithm;
 use pgp::types::{KeyDetails, KeyVersion, Password};
 use rand08::rngs::OsRng;
-use webcraft_parcel::{MAX_FILE, Manifest, NOT_OPENED, Need, OPENED, Returned, answer_ok, real_folder, returns, sha256_hex, write_new};
+use webcraft_parcel::{MAX_FILE, Manifest, NOT_OPENED, Need, OPENED, Returned, answer_ok, real_folder, returns, test_file, test_value, write_new};
 
 /// The fewest characters of a passphrase.
 pub const MIN_PASSPHRASE: usize = 12;
@@ -213,25 +213,30 @@ pub fn make_keys(parcel: &Path, need: &Need, made: &[&Made]) -> Result<(), Offli
     send_back(parcel, need, &format!("{list}.pub.asc"), file.as_bytes())
 }
 
-/// `checkKeys`: opens the test with each of `keys`, and sends back one line for each.
+/// `checkKeys`: opens each of `keys`' own test, and sends back one line for each. A key's line carries the value its test held only when what
+/// it opened is that test word for word: anything else put in a test's place (a sealed tip, say) is answered [`NOT_OPENED`], and nothing of
+/// it goes back.
 pub fn check_keys(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Result<Vec<(String, bool)>, OfflineError> {
-    let Need::CheckKeys { list } = need else { return fail("That isn't a check.") };
-    let sealed = webcraft_parcel::read_file(&parcel.join("in").join(format!("{list}.check.asc")), MAX_FILE)
-        .map_err(|e| OfflineError(format!("The test message {e}.")))?
-        .ok_or_else(|| OfflineError("The parcel has no test message.".to_owned()))?;
+    let Need::CheckKeys { list, keys: asked } = need else { return fail("That isn't a check.") };
+    let inbox = parcel.join("in");
+    if !real_folder(parcel) || !real_folder(&inbox) {
+        return fail("The parcel's in/ isn't a folder of its own.");
+    }
     let mut lines = String::new();
     let mut said = Vec::new();
     for (secret, passphrase) in keys {
-        match open(secret, passphrase, &sealed) {
-            Ok(text) => {
-                lines.push_str(&format!("{} {OPENED} {}\n", secret.fingerprint, sha256_hex(text.as_bytes())));
-                said.push((secret.fingerprint.clone(), true));
-            }
-            Err(_) => {
-                lines.push_str(&format!("{} {NOT_OPENED}\n", secret.fingerprint));
-                said.push((secret.fingerprint.clone(), false));
-            }
+        let value = if asked.contains(&secret.fingerprint) {
+            let sealed = webcraft_parcel::read_file(&inbox.join(test_file(list, &secret.fingerprint)), MAX_FILE)
+                .map_err(|e| OfflineError(format!("The test message {e}.")))?;
+            sealed.and_then(|sealed| open(secret, passphrase, &sealed).ok()).and_then(|text| test_value(&text, list, &secret.fingerprint))
+        } else {
+            None
+        };
+        match &value {
+            Some(value) => lines.push_str(&format!("{} {OPENED} {value}\n", secret.fingerprint)),
+            None => lines.push_str(&format!("{} {NOT_OPENED}\n", secret.fingerprint)),
         }
+        said.push((secret.fingerprint.clone(), value.is_some()));
     }
     send_back(parcel, need, &format!("{list}.check.txt"), lines.as_bytes())?;
     Ok(said)

@@ -46,15 +46,16 @@ pub const NEED_KINDS: [&str; 2] = ["makeKeys", "checkKeys"];
 pub enum Need {
     /// Make a key in use and a spare for the list `list` (`seal/<list>.pub.asc` on the server).
     MakeKeys { list: String },
-    /// Open the test message `in/<list>.check.asc`, sealed to the list's keys, with each key held offline. What it says is known only to the
-    /// online side's record ([`Record`]), so an answer can't be made up by whoever carries the parcel.
-    CheckKeys { list: String },
+    /// Open each key's own test, `in/<list>.<fingerprint>.check.asc`, sealed to that key alone, with the key held offline. Each test carries a
+    /// value of its own that only the online side's record ([`Record`]) knows the digest of, so one key's answer can't stand for another's,
+    /// and none can be made up by whoever carries the parcel. `keys` are the fingerprints, which aren't secret.
+    CheckKeys { list: String, keys: Vec<String> },
 }
 
 impl Need {
     pub fn list(&self) -> &str {
         match self {
-            Need::MakeKeys { list } | Need::CheckKeys { list } => list,
+            Need::MakeKeys { list } | Need::CheckKeys { list, .. } => list,
         }
     }
 }
@@ -71,8 +72,9 @@ pub struct Carries {
 pub enum Returned {
     /// Armoured public keys and nothing else: `webcraft-seal`'s file check, which refuses a secret key.
     PublicKeys,
-    /// One line for each key: its fingerprint, a space, and [`OPENED`] with the SHA-256 of what it opened, or [`NOT_OPENED`]. Nothing else
-    /// ([`answer_ok`]), so nothing that was opened can travel in one.
+    /// One line for each key: its fingerprint, a space, and [`OPENED`] with the value its own test held, or [`NOT_OPENED`]. Nothing else
+    /// ([`answer_ok`]); and the sidecar sends a value only from a message that is a test, word for word ([`test_value`]), so nothing else that
+    /// was opened can travel in one.
     CheckLines,
 }
 
@@ -80,9 +82,10 @@ pub enum Returned {
 pub fn returns(need: &Need) -> Carries {
     match need {
         Need::MakeKeys { list } => Carries { brings: Vec::new(), returns: vec![(format!("{list}.pub.asc"), Returned::PublicKeys)] },
-        Need::CheckKeys { list, .. } => {
-            Carries { brings: vec![format!("{list}.check.asc")], returns: vec![(format!("{list}.check.txt"), Returned::CheckLines)] }
-        }
+        Need::CheckKeys { list, keys } => Carries {
+            brings: keys.iter().map(|key| test_file(list, key)).collect(),
+            returns: vec![(format!("{list}.check.txt"), Returned::CheckLines)],
+        },
     }
 }
 
@@ -117,6 +120,36 @@ fn fail<T>(why: impl Into<String>) -> Result<T, ParcelError> {
     Err(ParcelError(why.into()))
 }
 
+/// The file a key's test is brought in as, under `in/`.
+pub fn test_file(list: &str, key: &str) -> String {
+    format!("{list}.{key}.check.asc")
+}
+
+/// The text of a key's test: what it is, which list and key, and `value`, 64 hexadecimal digits that only the online side knew.
+pub fn test_text(list: &str, key: &str, value: &str) -> String {
+    format!("A test from WebCraft.\nList: {list}\nKey: {key}\nIf you can read this, the key works. Its answer: {value}\n")
+}
+
+/// The value a test holds, when `text` is that list's and that key's test word for word; `None` for anything else, so a sealed tip put in a
+/// test's place sends nothing of itself back.
+pub fn test_value(text: &str, list: &str, key: &str) -> Option<String> {
+    let whole = test_text(list, key, "");
+    let value = text.strip_prefix(whole.strip_suffix('\n')?)?.strip_suffix('\n')?;
+    hex_of(value, 64).then(|| value.to_owned())
+}
+
+/// Opens a file that isn't a link and won't wait, as a FIFO would: `O_NOFOLLOW`, so a link swapped in after it was looked at is refused too.
+#[cfg(unix)]
+fn open_plain(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)
+}
+
+#[cfg(not(unix))]
+fn open_plain(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(path)
+}
+
 /// Reads a plain file of at most `max` bytes that isn't a link. `Ok(None)` when it isn't there.
 pub fn read_file(path: &Path, max: u64) -> Result<Option<Vec<u8>>, ParcelError> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -128,10 +161,13 @@ pub fn read_file(path: &Path, max: u64) -> Result<Option<Vec<u8>>, ParcelError> 
     if !meta.is_file() {
         return fail(format!("{name} isn't a plain file (a link or a folder is never followed)"));
     }
+    // Judged again by what was opened, so nothing put in its place since is read.
+    let file = open_plain(path).map_err(|_| ParcelError(format!("{name} can't be read (a link is never followed)")))?;
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return fail(format!("{name} isn't a plain file (a link or a folder is never followed)"));
+    }
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(max.saturating_add(1)).read_to_end(&mut bytes))
-        .map_err(|_| ParcelError(format!("{name} can't be read")))?;
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|_| ParcelError(format!("{name} can't be read")))?;
     if bytes.len() as u64 > max {
         return fail(format!("{name} is over {} KiB", max / 1024));
     }
@@ -141,6 +177,9 @@ pub fn read_file(path: &Path, max: u64) -> Result<Option<Vec<u8>>, ParcelError> 
 impl Manifest {
     /// Reads and judges `parcel.json` in `dir`.
     pub fn read(dir: &Path) -> Result<Self, ParcelError> {
+        if !real_folder(dir) {
+            return fail("isn't a folder of its own (a link is never followed)");
+        }
         let bytes = read_file(&dir.join("parcel.json"), MAX_MANIFEST)?.ok_or_else(|| ParcelError("has no parcel.json".to_owned()))?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| ParcelError(format!("parcel.json isn't JSON: {e}")))?;
         if value.get("format").and_then(serde_json::Value::as_str) != Some(FORMAT) {
@@ -179,6 +218,14 @@ impl Manifest {
         let mut files = std::collections::BTreeSet::new();
         for need in &self.needs {
             webcraft_model::name_ok("list of keys", need.list()).map_err(ParcelError)?;
+            if let Need::CheckKeys { keys, .. } = need {
+                if keys.is_empty() || keys.len() > 64 || !keys.iter().all(|k| fingerprint_ok(k)) {
+                    return fail("has a check whose keys aren't 1 to 64 fingerprints");
+                }
+                if keys.iter().enumerate().any(|(i, k)| keys[..i].contains(k)) {
+                    return fail("names a key twice in one check");
+                }
+            }
             for (file, _) in returns(need).returns {
                 if !files.insert(file.clone()) {
                     return fail(format!("asks twice for {file}"));
@@ -193,17 +240,38 @@ fn hex_of(text: &str, len: usize) -> bool {
     text.len() == len && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// Whether a check's answer is only lines of a fingerprint and [`OPENED`] with a digest, or [`NOT_OPENED`], at most one a key.
+/// A version 4 or 6 fingerprint, in upper-case hexadecimal.
+fn fingerprint_ok(key: &str) -> bool {
+    (key.len() == 40 || key.len() == 64) && key.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
+}
+
+/// A check's answer read: each key and what it said, `Some(value)` for [`OPENED`] and `None` for [`NOT_OPENED`]. `None` when it is anything
+/// but such lines, at most 64 and one a key. The one reader of the format, used on both sides.
+pub fn read_answer(bytes: &[u8]) -> Option<Vec<(String, Option<String>)>> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let mut said: Vec<(String, Option<String>)> = Vec::new();
+    for line in text.lines() {
+        let (key, rest) = line.split_once(' ')?;
+        let value = if rest == NOT_OPENED {
+            None
+        } else {
+            let value = rest.strip_prefix(OPENED)?.strip_prefix(' ')?;
+            if !hex_of(value, 64) {
+                return None;
+            }
+            Some(value.to_owned())
+        };
+        if !fingerprint_ok(key) || said.len() == 64 || said.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        said.push((key.to_owned(), value));
+    }
+    Some(said)
+}
+
+/// Whether a check's answer is only lines of a fingerprint and [`OPENED`] with a value, or [`NOT_OPENED`], at most one a key.
 pub fn answer_ok(bytes: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(bytes) else { return false };
-    let lines: Vec<&str> = text.lines().collect();
-    lines.len() <= 64
-        && lines.iter().all(|line| {
-            let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
-            let key_ok = (key.len() == 40 || key.len() == 64) && key.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b));
-            let rest_ok = rest == NOT_OPENED || rest.strip_prefix(OPENED).and_then(|d| d.strip_prefix(' ')).is_some_and(|d| hex_of(d, 64));
-            key_ok && rest_ok
-        })
+    read_answer(bytes).is_some()
 }
 
 /// The SHA-256 of `text`, in lower-case hexadecimal.
@@ -235,19 +303,26 @@ pub enum Asked {
     MakeKeys {
         list: String,
     },
-    /// `expect` is the SHA-256 of the test's text; `keys` the fingerprints it was sealed to, each of which must answer.
+    /// A test for each key, sealed to it alone; each must answer with its own test's value.
     CheckKeys {
         list: String,
-        expect: String,
-        keys: Vec<String>,
+        tests: Vec<KeyTest>,
     },
+}
+
+/// One key's test, as the record keeps it: `expect` is the SHA-256 of the value it holds, never the value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyTest {
+    pub key: String,
+    pub expect: String,
 }
 
 impl Asked {
     fn need(&self) -> Need {
         match self {
             Asked::MakeKeys { list } => Need::MakeKeys { list: list.clone() },
-            Asked::CheckKeys { list, .. } => Need::CheckKeys { list: list.clone() },
+            Asked::CheckKeys { list, tests } => Need::CheckKeys { list: list.clone(), keys: tests.iter().map(|t| t.key.clone()).collect() },
         }
     }
 }
@@ -256,7 +331,7 @@ impl Asked {
 pub const RECORDS: &str = "parcels";
 
 /// Makes the parcel `dir` (which must not exist) for the site `site`, keeping its data in `data`, and the record of it there. A check seals a
-/// fresh test message to the list's keys as they are now; what it says stays in the record.
+/// fresh test to each of the list's keys that can be sealed to now, to it alone; the digest of what each holds stays in the record.
 pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) -> Result<Manifest, ParcelError> {
     if dir.exists() {
         return fail(format!("{} is there already: a parcel is made into a new folder", dir.display()));
@@ -278,12 +353,21 @@ pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) ->
                 let bytes = read_file(&keys, MAX_FILE)?.ok_or_else(|| ParcelError(format!("can't check {list}: {} isn't there", keys.display())))?;
                 let recipients =
                     webcraft_seal::Recipients::parse(&bytes).map_err(|why| ParcelError(format!("can't check {list}: its file {why}")))?;
-                let usable: Vec<String> = recipients.keys().iter().filter(|k| k.standing(now).is_ok()).map(|k| k.fingerprint().to_owned()).collect();
-                let text = format!("A test from WebCraft, made {}.\nIf you can read this, the key works: {}\n", said(now), random(16)?);
-                let sealed =
-                    recipients.seal(&text, now).map_err(|_| ParcelError(format!("can't check {list}: none of its keys can be sealed to now")))?;
-                asked.push(Asked::CheckKeys { list: list.clone(), expect: sha256_hex(text.as_bytes()), keys: usable });
-                files.push((PathBuf::from(format!("{list}.check.asc")), sealed));
+                let mut tests = Vec::new();
+                for key in recipients.keys().iter().filter(|k| k.standing(now).is_ok()) {
+                    let fingerprint = key.fingerprint().to_owned();
+                    let value = random(32)?;
+                    let sealed = recipients
+                        .only(&fingerprint)
+                        .and_then(|one| one.seal(&test_text(list, &fingerprint, &value), now).ok())
+                        .ok_or_else(|| ParcelError(format!("can't check {list}: its key {fingerprint} can't be sealed to")))?;
+                    files.push((PathBuf::from(test_file(list, &fingerprint)), sealed));
+                    tests.push(KeyTest { key: fingerprint, expect: sha256_hex(value.as_bytes()) });
+                }
+                if tests.is_empty() {
+                    return fail(format!("can't check {list}: none of its keys can be sealed to now"));
+                }
+                asked.push(Asked::CheckKeys { list: list.clone(), tests });
             }
         }
     }
@@ -354,26 +438,31 @@ impl Taken {
 }
 
 /// Takes back what the parcel `dir` holds in `out/`, for the site keeping its data in `data`, by the online side's record of it and not by what
-/// the parcel says it asked for. New keys are put in place only when `accept` lists exactly their fingerprints: the operator compares them with
-/// what the sidecar showed. Everything is judged before anything is changed. When everything is settled the record is marked taken, and the
-/// parcel can't be taken again. Anything in `out/` the record doesn't name is left alone, and named in the second list.
+/// the parcel says it asked for. A list's new keys are put in place only when every one of their fingerprints is in `accept`: the operator
+/// compares them with what the sidecar showed. A fingerprint in `accept` that came back for no list is refused. Everything is judged before
+/// anything is changed, and one take runs at a time. When everything is settled the record is marked taken, and the parcel can't be taken
+/// again. Anything in `out/` the record doesn't name is left alone, and named in the second list.
 pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec<Taken>, Vec<String>), ParcelError> {
     let manifest = Manifest::read(dir)?;
     let records = data.join(RECORDS);
     let record_file = records.join(format!("{}.json", manifest.id));
+    let _lock = Lock::take(&records.join(format!("{}.lock", manifest.id)))?;
     if records.join(format!("{}.taken.json", manifest.id)).exists() {
         return fail("was taken back already");
     }
     let bytes = read_file(&record_file, MAX_MANIFEST)?
         .ok_or_else(|| ParcelError("wasn't made here: there is no record of it in this data folder".to_owned()))?;
     let record: Record = serde_json::from_slice(&bytes).map_err(|e| ParcelError(format!("has a record that can't be read: {e}")))?;
-    if record.asked.iter().map(Asked::need).collect::<Vec<_>>() != manifest.needs {
+    if record.id != manifest.id || record.asked.iter().map(Asked::need).collect::<Vec<_>>() != manifest.needs {
         return fail("asks for something else than what was made: it was changed on the way, so nothing in it is used");
     }
     let out = dir.join("out");
     if out.exists() && !real_folder(&out) {
         return fail("has an out/ that isn't a folder of its own");
     }
+    let given: std::collections::BTreeSet<String> =
+        accept.iter().map(|a| a.chars().filter(char::is_ascii_hexdigit).collect::<String>().to_uppercase()).collect();
+    let mut came_back = std::collections::BTreeSet::new();
     // Judged first, all of it.
     let mut plan: Vec<(Taken, Option<Vec<u8>>)> = Vec::new();
     let mut expected = std::collections::BTreeSet::new();
@@ -389,24 +478,25 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
                 Asked::MakeKeys { list } => {
                     let keys = webcraft_seal::Recipients::parse(&bytes)
                         .map_err(|why| ParcelError(format!("sent back keys for {list}, and the file {why}")))?;
-                    if keys.keys().len() < 2 {
-                        return fail(format!("sent back one key for {list}: a key and a spare are needed, so that losing one loses nothing"));
+                    if keys.keys().iter().filter(|k| k.standing(now).is_ok()).count() < 2 {
+                        return fail(format!(
+                            "sent back fewer than two keys for {list} that can be sealed to: a key and a spare are needed, so that losing one loses nothing"
+                        ));
                     }
                     let fingerprints: Vec<String> = keys.keys().iter().map(|k| k.fingerprint().to_owned()).collect();
-                    let mut given: Vec<String> =
-                        accept.iter().map(|a| a.chars().filter(char::is_ascii_hexdigit).collect::<String>().to_uppercase()).collect();
-                    let mut have = fingerprints.clone();
-                    given.sort();
-                    have.sort();
-                    if given == have {
+                    came_back.extend(fingerprints.iter().cloned());
+                    if fingerprints.iter().all(|f| given.contains(f)) {
                         (Taken::Installed { list: list.clone(), fingerprints }, Some(bytes))
                     } else {
                         (Taken::ToConfirm { list: list.clone(), fingerprints }, None)
                     }
                 }
-                Asked::CheckKeys { list, expect, keys } => (checked(list, expect, keys, &bytes)?, None),
+                Asked::CheckKeys { list, tests } => (checked(list, tests, &bytes)?, None),
             });
         }
+    }
+    if let Some(stray) = given.iter().find(|f| !came_back.contains(*f)) {
+        return fail(format!("brought back no key {stray}, which --accept names: nothing was put in place"));
     }
     for (taken, bytes) in &plan {
         if let (Taken::Installed { list, .. }, Some(bytes)) = (taken, bytes) {
@@ -416,6 +506,7 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
     if plan.iter().all(|(t, _)| t.settled()) {
         std::fs::rename(&record_file, records.join(format!("{}.taken.json", manifest.id)))
             .map_err(|e| ParcelError(format!("couldn't mark the record taken: {e}")))?;
+        sync_folder(&records);
     }
     let mut left = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&out) {
@@ -428,6 +519,38 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
     }
     left.sort();
     Ok((plan.into_iter().map(|(t, _)| t).collect(), left))
+}
+
+/// A take of one parcel at a time: a file made new beside its record, and removed when the take ends. One left by a take that stopped partway
+/// is said, and removed by hand.
+struct Lock(PathBuf);
+
+impl Lock {
+    fn take(path: &Path) -> Result<Lock, ParcelError> {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+            Ok(_) => Ok(Lock(path.to_owned())),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => fail(format!(
+                "is being taken back now, or a take of it stopped partway: if none is running, remove {} and take it again",
+                path.display()
+            )),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => fail("wasn't made here: there is no record of it in this data folder"),
+            Err(e) => fail(format!("couldn't be taken: {e}")),
+        }
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Writes a folder's list of names to the disk, so a rename in it outlasts a loss of power. Where a folder can't be opened for this, as on
+/// Windows, the rename stands as the system keeps it.
+fn sync_folder(dir: &Path) {
+    if let Ok(folder) = std::fs::File::open(dir) {
+        let _ = folder.sync_all();
+    }
 }
 
 /// Puts new public keys in place of the list's in one step: the new file is written whole beside it and renamed over it, so a running server
@@ -459,26 +582,40 @@ fn install(data: &Path, list: &str, bytes: &[u8], now: i64) -> Result<(), Parcel
             return fail("couldn't keep the keys it would replace");
         }
     }
-    std::fs::rename(&part, &file).map_err(io)
+    std::fs::rename(&part, &file).map_err(io)?;
+    sync_folder(&dir);
+    Ok(())
 }
 
-/// Reads a check's answer, a line for each key: judged against what the record knows, the test's digest and the keys it was sealed to. A key
-/// the record names that sent no line, or sent another digest, didn't open it; a line for a key the record doesn't name is ignored.
-fn checked(list: &str, expect: &str, keys: &[String], bytes: &[u8]) -> Result<Taken, ParcelError> {
-    let text = std::str::from_utf8(bytes).map_err(|_| ParcelError(format!("sent back a check of {list} that isn't text")))?;
-    let mut said: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()).take(64) {
-        let (fingerprint, rest) = line.split_once(' ').unwrap_or((line, ""));
-        said.insert(fingerprint.to_uppercase(), rest.to_owned());
-    }
+/// Reads a check's answer, a line for each key, judged against what the record knows: each key's test and the digest of the value it held. A
+/// key the record names that sent no line, or another value, didn't open its test; a line for a key the record doesn't name is ignored. An
+/// answer that is anything but such lines is refused whole.
+fn checked(list: &str, tests: &[KeyTest], bytes: &[u8]) -> Result<Taken, ParcelError> {
+    let said = read_answer(bytes).ok_or_else(|| ParcelError(format!("sent back a check of {list} that isn't only a line for each key")))?;
     let (mut opened, mut not) = (Vec::new(), Vec::new());
-    for key in keys {
-        match said.get(key).map(|r| r.strip_prefix(OPENED).map(str::trim)) {
-            Some(Some(digest)) if digest == expect => opened.push(key.clone()),
-            Some(Some(_)) => not.push((key.clone(), "it opened something else than the test".to_owned())),
-            Some(None) => not.push((key.clone(), "it couldn't open the test".to_owned())),
-            None => not.push((key.clone(), "it sent no answer".to_owned())),
+    for test in tests {
+        match said.iter().find(|(k, _)| *k == test.key).map(|(_, v)| v) {
+            Some(Some(value)) if sha256_hex(value.as_bytes()) == test.expect => opened.push(test.key.clone()),
+            Some(Some(_)) => not.push((test.key.clone(), "it answered with something else than its test held".to_owned())),
+            Some(None) => not.push((test.key.clone(), "it couldn't open its test".to_owned())),
+            None => not.push((test.key.clone(), "it sent no answer".to_owned())),
         }
     }
     Ok(Taken::Checked { list: list.to_owned(), opened, not })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_test_word_for_word_gives_its_value() {
+        let key = "A".repeat(40);
+        let value = "0123456789abcdef".repeat(4);
+        assert_eq!(test_value(&test_text("tips", &key, &value), "tips", &key).as_deref(), Some(value.as_str()));
+        assert_eq!(test_value(&test_text("tips", &key, &value), "orders", &key), None, "another list's");
+        assert_eq!(test_value(&test_text("tips", &key, &value), "tips", &"B".repeat(40)), None, "another key's");
+        assert_eq!(test_value(&(test_text("tips", &key, &value) + "more"), "tips", &key), None);
+        assert_eq!(test_value("message:\n    meet at nine\n", "tips", &key), None);
+    }
 }

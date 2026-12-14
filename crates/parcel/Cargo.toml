@@ -17,5 +17,9 @@ getrandom = { workspace = true }
 # When a parcel was made (house rule: time goes through chrono).
 chrono = { workspace = true, features = ["now"] }
 
+[target.'cfg(unix)'.dependencies]
+# O_NOFOLLOW and O_NONBLOCK when a parcel's file is opened, so nothing swapped in after it was looked at is read.
+libc = { workspace = true }
+
 [lints]
 workspace = true

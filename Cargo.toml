@@ -141,6 +141,8 @@ craft-suite-account = { git = "https://github.com/storytold/craft-libs", rev = "
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 # A random read key and draft ids (WC-16d); `craft-update` uses this crate at this version for the same job. ISC.
 getrandom = "0.3"
+# Opening a file without following a link (O_NOFOLLOW) in the parcel; already in the lock through getrandom, tokio and others.
+libc = "0.2.191"
 
 # More hosts that hold files (WC-16f1). WebDAV answers (PROPFIND multistatus) are read by craft-libs' `craft-dav` and the XML of an
 # S3 listing by its `craft-xml` (rule 16: no second XML reader). Both are bounded readers for hostile input; same revision as above.

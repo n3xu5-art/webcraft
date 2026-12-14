@@ -552,10 +552,17 @@ pub fn parcel(action: crate::ParcelAction) -> Outcome {
                         "{list}: new keys in seal/{list}.pub.asc ({}). A running server takes them up within a minute; the old file is kept beside it",
                         fingerprints.join(", ")
                     ),
-                    Taken::ToConfirm { list, fingerprints } => format!(
-                        "{list}: new keys came back and were NOT put in place. Compare each with what WebCraft Offline showed; if every one is the same, take it again with {}",
-                        fingerprints.iter().map(|f| format!("--accept {f}")).collect::<Vec<_>>().join(" ")
-                    ),
+                    Taken::ToConfirm { list, fingerprints } => {
+                        // Grouped to read against the sidecar's screen, and never as a command to paste: the check is the reading.
+                        let mut line = format!(
+                            "{list}: new keys came back and were NOT put in place. Read each against what WebCraft Offline showed; if every one is the same, take the parcel again with --accept and each fingerprint, typed from the offline machine's screen:"
+                        );
+                        for f in fingerprints {
+                            let groups: Vec<String> = f.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
+                            line.push_str(&format!("\n  {}", groups.join(" ")));
+                        }
+                        line
+                    }
                     Taken::Checked { list, opened, not } => {
                         let mut line = format!("{list}: {} of {} keys opened the test", opened.len(), opened.len() + not.len());
                         for (key, why) in not {
