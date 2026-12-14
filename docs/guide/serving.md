@@ -6,6 +6,10 @@ and failures, rows per collection, the files Notify wrote (`storage.mail`), post
 password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
 says what is in it and what never is.
 
+**Alerts.** Put an `alerts.toml` in `--data` and `serve` tells you when something needs a look (a flow failing, a folder filling, the
+canary going stale), through an ntfy topic, the mail folder, or both. `--alerts-test` checks the setup. "Alerts" in `docs/status.md` has
+the file, what raises an alert and how often.
+
 **As a Tor onion service.** A site with the onion profile (Site settings, Profile) is served only with `--onion`, and `--onion` is
 refused for any other site, so the two always go together. `--listen` and `--status` must be loopback, and `--status-public` and
 `--public-url` are refused. Tor must be told `HiddenServiceExportCircuitID haproxy`: it then starts every connection with a PROXY

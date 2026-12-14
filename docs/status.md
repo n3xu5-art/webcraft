@@ -110,6 +110,88 @@ against"). It never says what the file holds.
 settings has it as "Canary is stale after (days)"). A file that is there but isn't verified is also stale, because it assures nothing (its `reason` says why); a missing file isn't (`present` is false). While a verified canary is stale `serve` logs "the canary is N days old", once a day. The key's fingerprint is logged at
 start and whenever the key file changes. No log line has the text of a file.
 
+## Alerts
+
+Status answers when it is asked. Alerts are for when nobody is asking: `serve` looks at the same counts once a minute and, when a line is
+crossed, tells you where you already look. Nothing goes to a third party you didn't choose, and an alert says no more than status would.
+
+### Setting it up
+
+Put a file called `alerts.toml` in the data folder (`--data`). Without one there are no alerts and nothing is said about them.
+
+```toml
+# Where alerts go: an ntfy topic, the mail folder, or both.
+ntfy = "https://ntfy.example.org/my-site-alerts"
+ntfy_token_file = "ntfy.token"   # optional: a file inside --data holding the topic's access token
+mail = true                      # also write each alert into the mail folder
+db_alert_mb = 500                # optional: say when the database passes 500 MB
+```
+
+- **`ntfy`** is a topic on an [ntfy](https://ntfy.sh) server: your own, or one you trust. It must be `https://`, or `http://` to a server
+  on this machine. It holds no user name, password, `?` or `#`; a token goes in its own file. Under `--onion` the server must be an
+  `.onion` address or on this machine, because an onion site keeps no clearnet connection of its own.
+- **`ntfy_token_file`** names a file inside the data folder that holds the token, on one line. Make it yours alone (`chmod 600
+  ntfy.token`): `serve` won't start if anyone else can read it, and says which mode it found. It is read again when it changes, so you can
+  replace the token without a restart. The token is sent only to the topic, as `Authorization: Bearer …`, and is never logged, printed or
+  put in status or an error.
+- **`mail = true`** writes each alert as a file in the mail folder, the one `Notify` writes for your mail program (`storage.mail`). Whatever
+  already sends that folder's mail sends alerts too. They count against its limit of 10,000.
+- **`db_alert_mb`** turns on the database-size alert. It is off unless set.
+
+Any other key, a key set twice, or a value of the wrong kind stops `serve` at start, naming the line.
+
+To check the setup without starting the site:
+
+```sh
+webcraft-cli serve site.webcraft --data ./webcraft-data --alerts-test
+```
+
+It sends "test alert from <site name>" through each channel, prints a line for each ("ntfy: sent to ntfy.example.org", "mail: written to
+outbox/…") and exits with 1 if any failed. When `serve` starts with alerts on, one line says where they go: "alerts go to the ntfy server
+at ntfy.example.org and the mail folder".
+
+### What raises an alert
+
+Each is a line crossed in the counts above:
+
+| Alert | When |
+|---|---|
+| A flow is failing | one flow's `failures` went up by 5 or more in 10 minutes |
+| A schedule is behind | a scheduled flow has failed 3 tries in a row |
+| A folder is filling | the mail folder or a service's outbox is past 80% of its limit, and again past 95% |
+| Messages gave up | a service's `dead` went up in the last 10 minutes |
+| A peer is unreachable | `serve --service`: 5 failed tries to a peer in 10 minutes with none delivered |
+| The rate limit is busy | 100 or more requests refused in 10 minutes |
+| The database is large | `db_bytes` past `db_alert_mb` |
+| The canary | it is stale or doesn't verify |
+| Sealing | a key stops being usable within 14 days, or a send couldn't be sealed |
+
+An alert is a short fixed sentence, for example:
+
+```text
+contact-site: flow `contact` failed 7 times in the last 10 minutes (last at 14:02 UTC).
+still: contact-site: the canary is 20 days old.
+cleared: contact-site: flow `contact` is no longer failing.
+```
+
+### How often
+
+- An alert is sent when a condition **starts**. While it lasts you hear again only every 6 hours ("still: …"), or once a day for the
+  canary.
+- When it ends you get one "cleared: …", so you know you can stop looking.
+- Each channel sends at most 10 alerts an hour. The 11th is "alerts are paused until HH:MM UTC", and the rest of that hour is held back
+  and counted in status.
+- A send that fails is tried once more a minute later, then dropped and counted as failed, with a line in the log.
+
+### In status
+
+`alerts` has `ntfy` and `mail`, each `{ on, sent, failed, held_back }`. **Watch `failed`**: it means alerts aren't reaching you.
+
+### What an alert never says
+
+The same as status: no value, row, message, address, header, name of a person, reason a peer or key gave, or a sealing list's name. An
+onion site's alerts don't say it is an onion site or give its address.
+
 ## Not yet
 
-Alerts through ntfy or email, a history, a page for people, and other metrics formats are later slices.
+A history, a page for people, settable lines for the alerts other than the database size, and other metrics formats are later slices.
