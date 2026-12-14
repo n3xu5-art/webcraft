@@ -30,7 +30,7 @@ use webcraft_model::HostRef;
 
 use crate::PublishError;
 use crate::api::{Api, Body, Service, object_id_ok, text_at};
-use crate::git::{Change, Forge, GitStore, Head, TreeEntry, moved_sentence};
+use crate::git::{Change, Forge, GitStore, Head, TreeEntry, blob_bytes, moved_sentence, repo_words, repo_writable, tree_entry};
 use crate::store::MAX_GET_BYTES;
 use crate::web::encode_path;
 
@@ -101,19 +101,7 @@ impl Forge for Forgejo {
             let Some(items) = found.get("tree").and_then(Value::as_array) else {
                 return Err(PublishError::new("The server's answer about the branch's files wasn't one WebCraft can read."));
             };
-            for item in items {
-                let (kind, mode) = (text_at(item, &["type"]), text_at(item, &["mode"]));
-                let (sha, path) = (text_at(item, &["sha"]), text_at(item, &["path"]));
-                if kind == "tree" || !object_id_ok(sha) || path.is_empty() {
-                    continue;
-                }
-                out.push(TreeEntry {
-                    path: path.to_owned(),
-                    sha: sha.to_owned(),
-                    size: item.get("size").and_then(Value::as_u64),
-                    link: kind != "blob" || mode == "120000",
-                });
-            }
+            out.extend(items.iter().filter_map(tree_entry));
             if out.len() > crate::git::MAX_TREE_ENTRIES {
                 return Err(PublishError::new("The repository has too many files for WebCraft."));
             }
@@ -127,13 +115,7 @@ impl Forge for Forgejo {
     fn blob(&mut self, entry: &TreeEntry) -> Result<Vec<u8>, PublishError> {
         let reply = self.api.send("GET", &self.url(&format!("/git/blobs/{}", entry.sha)), Body::None, MAX_BLOB_ANSWER, "reading a file")?;
         let found = self.api.ok(&reply, "reading a file")?;
-        if text_at(&found, &["encoding"]) != "base64" || found.get("size").and_then(Value::as_u64).is_some_and(|s| s > MAX_GET_BYTES) {
-            return Err(PublishError::new(format!("{} isn't a file WebCraft can read back.", entry.path)));
-        }
-        let packed: String = text_at(&found, &["content"]).chars().filter(|c| !c.is_whitespace()).collect();
-        base64::engine::general_purpose::STANDARD
-            .decode(packed)
-            .map_err(|_| PublishError::new(format!("The server's copy of {} wasn't readable.", entry.path)))
+        blob_bytes(&found, entry, "The server's")
     }
 
     fn push(&mut self, head: &Head, tree: &[TreeEntry], changes: &[Change], message: &str) -> Result<(), PublishError> {
@@ -180,23 +162,9 @@ impl Forge for Forgejo {
 
     fn check(&mut self) -> Result<String, PublishError> {
         let repo = self.api.json("GET", &self.url(""), Body::None, "reading the repository")?;
-        let (push, archived) = (repo.pointer("/permissions/push").and_then(Value::as_bool), repo.get("archived").and_then(Value::as_bool));
-        if archived == Some(true) {
-            return Err(PublishError::new(format!("The repository {}/{} is archived, so nothing can be written to it.", self.owner, self.repo)));
-        }
-        if push == Some(false) {
-            return Err(PublishError::new(format!(
-                "The token can read {}/{} but not write to it. Make an access token that can read and write repositories, and connect again.",
-                self.owner, self.repo
-            )));
-        }
+        let push = repo_writable(&repo, &self.owner, &self.repo, "Make an access token that can read and write repositories, and connect again.")?;
         self.commit_id()?;
-        let private = if repo.get("private").and_then(Value::as_bool) == Some(true) { "private" } else { "public" };
-        let can = if push == Some(true) {
-            "can be read and written to"
-        } else {
-            "can be read (the token's write permission couldn't be confirmed until a draft is made)"
-        };
+        let (private, can) = repo_words(&repo, push);
         Ok(format!("The {private} repository {}/{} on {} and its branch {} {can}.", self.owner, self.repo, self.server, self.branch))
     }
 }
