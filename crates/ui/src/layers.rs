@@ -214,24 +214,21 @@ pub(crate) fn children_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a
     Some(list)
 }
 
-/// The rows of a page: its elements depth first, each named by its path.
-fn rows_of(body: &[Element]) -> Vec<Row<ElementPath>> {
-    fn walk(list: &[Element], path: &mut Vec<usize>, out: &mut Vec<Row<ElementPath>>) {
+/// The rows of a page: its elements depth first, each named by its path. With a version of the site chosen (WC-34b), an element that
+/// version doesn't show, or that is inside one, says so in its name: "not shown here", never by colour alone.
+fn rows_of(body: &[Element], version: Option<&str>) -> Vec<Row<ElementPath>> {
+    fn walk(list: &[Element], path: &mut Vec<usize>, hidden: bool, version: Option<&str>, out: &mut Vec<Row<ElementPath>>) {
         for (index, element) in list.iter().enumerate() {
             path.push(index);
-            out.push(Row {
-                id: path.clone(),
-                depth: path.len() - 1,
-                label: label_of(element),
-                has_children: !element.children.is_empty(),
-                glyph: None,
-            });
-            walk(&element.children, path, out);
+            let hidden = hidden || version.is_some_and(|v| !element.shows_on(v));
+            let label = if hidden { format!("{} ({})", label_of(element), tr("not shown here")) } else { label_of(element) };
+            out.push(Row { id: path.clone(), depth: path.len() - 1, label, has_children: !element.children.is_empty(), glyph: None });
+            walk(&element.children, path, hidden, version, out);
             path.pop();
         }
     }
     let mut out = Vec::new();
-    walk(body, &mut Vec::new(), &mut out);
+    walk(body, &mut Vec::new(), false, version, &mut out);
     out
 }
 
@@ -369,7 +366,8 @@ impl App {
     pub(crate) fn layers(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.layers.sync(self.generation, &self.doc);
-        let rows = self.doc.open_page().map(|page| rows_of(&page.body)).unwrap_or_default();
+        let version = self.canvas.version.as_deref().filter(|v| *v == webcraft_model::MAIN || self.doc.site().mirrors.iter().any(|m| m.id == *v));
+        let rows = self.doc.open_page().map(|page| rows_of(&page.body, version)).unwrap_or_default();
         if rows.is_empty() {
             ui.label(tr("This page is empty. Use Insert to add an element."));
             return;

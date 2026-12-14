@@ -248,6 +248,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{sentence} {more} {}", "template; the words are tr() arguments"),
     ("webcraft-notes-scroll", "an egui id, not shown"),
     ("webcraft-publish-details", "an egui id, not shown"),
+    ("webcraft-version", "an egui id, not shown"),
     ("wasm32", "a cfg target name, not shown"),
     ("webcraft", "the settings app id, not shown"),
     ("{}: {}.", "template; the words are tr() arguments"),

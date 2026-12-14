@@ -62,6 +62,11 @@ ways to sign in. An element can be shown on one version only, for a line like "R
    ```
 
    `webcraft-cli apply site.webcraft commands.json` applies them. `main` is the site itself.
+
+   Once the site has a mirror, the editor's Properties has **Shown on** for the selected element: a check box for the site and for each
+   mirror, all ticked to start with. The last ticked box can't be cleared, since an element is shown somewhere. **Version**, beside the
+   canvas width, shows the page as one version shows it, in the canvas and the Code area; Layers still lists every element, and says
+   "not shown here" of the ones that version leaves out.
 2. `webcraft-cli check site.webcraft` says what is wrong with each version.
 3. Serve each one: `webcraft-cli serve site.webcraft`, and `webcraft-cli serve site.webcraft --mirror onion --onion` on another port.
    `export` and `people` take `--mirror` too.
@@ -74,7 +79,7 @@ part.
 
 ## Not yet
 
-- Making a mirror in the editor. Agents and `webcraft-cli apply` can, as below.
+- Making a mirror in the editor. Agents and `webcraft-cli apply` can, as above.
 - A site that links to a clearnet app, such as n3xu5's, sends the reader off Tor
   ([gap 27](../dogfood/quiet-ledger.md)).
 - Peers on `.onion` addresses between services. `serve` can't reach them yet.

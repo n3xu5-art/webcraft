@@ -6171,6 +6171,22 @@ them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/des
 **Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
 of these. **Done when:** the design is merged, with a brief here for each part of the first group.
 
+### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
+
+Items 2 and 3 of the brief below.
+
+- **Shown on:** Properties has the group only when the site has mirrors: a check box for the site ("The site") and for each mirror (its
+  name and id, or its id), all ticked when the element names none. Every box ticked is written as an empty list; the last ticked box is
+  disabled, its tip saying why. Changes go through `setShownOn`.
+- **Which version you see:** a Version box beside the canvas width, only when the site has mirrors: "Everything" (as before) or one version.
+  The canvas lays out that version's own plain site (`Site::version`) and puts each box's path back as one in the whole design
+  (`Site::path_in_all`), so selecting and editing work as for any element; the Code area writes it with `export_version_with_map`, new in
+  `webcraft-export`, whose map also has the whole design's paths. The Layers tree keeps every element; one the version doesn't show, or
+  inside one, ends its name with "(not shown here)". Not in the file.
+
+Tests: `crates/ui/tests/mirrors.rs`, `crates/export/tests/mirrors.rs`. **Left:** item 1 (the Mirrors group in Site settings) and item 4
+(the Export dialog).
+
 ### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
 
 `docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.

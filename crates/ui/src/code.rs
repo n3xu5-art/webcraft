@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use egui::text::LayoutJob;
 use egui::{Align2, Frame, Rect, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, TextStyle, Ui, vec2};
 use webcraft_edit::ElementPath;
-use webcraft_export::{Lines, PageMap, STYLESHEET, export_with_map};
+use webcraft_export::{Lines, PageMap, STYLESHEET, export_version_with_map, export_with_map};
 
 use crate::canvas::accent;
 use crate::tips::Tip;
@@ -28,6 +28,13 @@ pub(crate) struct CodeState {
     revealed: Option<ElementPath>,
     /// The line the caret was on in the HTML pane last frame, while that pane had the keyboard.
     caret: Option<usize>,
+}
+
+impl CodeState {
+    /// Forgets the files written, so that they are written again: the version shown changed.
+    pub(crate) fn forget(&mut self) {
+        self.shown = None;
+    }
 }
 
 /// What the files were made from: the document, its revision and the open page.
@@ -99,7 +106,12 @@ impl App {
         if self.code.shown.as_ref().is_some_and(|s| s.key == key) {
             return;
         }
-        let result = match export_with_map(self.doc.site()) {
+        // A version chosen beside the canvas width is what the Code area shows too (WC-34b).
+        let written = match &self.canvas.version {
+            Some(version) => export_version_with_map(self.doc.site(), version),
+            None => export_with_map(self.doc.site()),
+        };
+        let result = match written {
             Ok((files, map)) => {
                 let page = files.get(key.2);
                 let css = files.iter().find(|f| f.path == STYLESHEET);
