@@ -58,11 +58,17 @@ pub fn has_components(site: &Site) -> bool {
 
 /// The SHA-256 of `bytes`, in lower case hexadecimal.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(64);
-    for b in Sha256::digest(bytes) {
-        let _ = write!(text, "{b:02x}");
+    hex(Sha256::digest(bytes).as_slice())
+}
+
+/// `bytes` in lower case hexadecimal (also what `into` writes a streamed hash with).
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        // Writing to a `String` cannot fail.
+        let _ = write!(out, "{byte:02x}");
     }
-    text
+    out
 }
 
 fn refuse(r: &ComponentRef, why: impl std::fmt::Display) -> ExportError {

@@ -23,12 +23,12 @@
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use sha2::{Digest, Sha256};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -258,19 +258,10 @@ impl Plan {
     }
 }
 
-/// The SHA-256 of `bytes`, in lowercase hexadecimal.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    hex(Sha256::digest(bytes).as_slice())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        // Writing to a `String` cannot fail.
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
-}
+#[cfg(not(target_arch = "wasm32"))]
+use crate::components::hex;
+/// The SHA-256 of `bytes`, in lowercase hexadecimal (one copy, in `components`).
+pub use crate::components::sha256_hex;
 
 /// Checks that `path` is a plain relative path: parts separated by `/`, none empty, `.` or `..`, no
 /// backslash, colon or control character.

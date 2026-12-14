@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
-use axum::body::{Body, to_bytes};
+use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
@@ -36,7 +36,7 @@ use unicode_normalization::UnicodeNormalization;
 use webcraft_model::{LOCAL_ISSUER, Provider, ProviderKind, SignUp};
 
 use crate::app::{AppState, respond};
-use crate::auth::{Auth, PREFIX, safe_next};
+use crate::auth::{Auth, PREFIX, redirect, safe_next};
 use crate::people;
 use crate::store::{Db, DbFault, fault};
 
@@ -554,7 +554,7 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate:
             "recover" => show(st, auth, &headers, StatusCode::OK, &recover_form(local, None, &next_q), &next_q),
             "password" => match signed_in_local(st, auth, &headers).await {
                 Some(_) => show(st, auth, &headers, StatusCode::OK, &password_form(None), "/"),
-                None => redirect_to(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password")))),
+                None => redirect(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password")))),
             },
             _ => not_found(),
         };
@@ -610,15 +610,6 @@ fn not_found() -> Response {
     crate::app::error(false, StatusCode::NOT_FOUND, "Not found", None, "There is nothing at this address.")
 }
 
-fn redirect_to(to: &str) -> Response {
-    let mut r = respond(StatusCode::SEE_OTHER, "text/plain; charset=utf-8", Body::empty());
-    if let Ok(v) = HeaderValue::try_from(to) {
-        r.headers_mut().insert(header::LOCATION, v);
-    }
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    r
-}
-
 /// The person signed in with this site's local account, when there is one.
 async fn signed_in_local(st: &AppState, auth: &Auth, headers: &HeaderMap) -> Option<(people::Person, String)> {
     let token = auth.session_token(headers)?;
@@ -640,7 +631,7 @@ async fn start_session(st: &AppState, auth: &Auth, local: &Local, db: &Db, perso
         return busy();
     }
     let mut r = match then {
-        Then::Go(to) => redirect_to(to),
+        Then::Go(to) => redirect(to),
         Then::Show(body) => answer(StatusCode::OK, body),
     };
     r.headers_mut().append(header::SET_COOKIE, auth.session_cookie_value(&session));
@@ -802,7 +793,7 @@ async fn change_password(st: &AppState, auth: &Auth, local: &Local, db: &Db, hea
     let get = |k: &str| fields.get(k).map(String::as_str).unwrap_or("");
     let refuse = |status: StatusCode, note: &str| show(st, auth, headers, status, &password_form(Some(note.to_owned())), "/");
     let Some((person, token)) = signed_in_local(st, auth, headers).await else {
-        return redirect_to(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password"))));
+        return redirect(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password"))));
     };
     let acct = match account_by_person(db, &person.id).await {
         Ok(Some(a)) => a,
