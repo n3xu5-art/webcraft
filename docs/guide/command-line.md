@@ -11,6 +11,7 @@ webcraft-cli check site.webcraft [--json] [--strict]   # problems; --strict exit
 webcraft-cli apply site.webcraft commands.json [--out changed.webcraft] [--page about]
 webcraft-cli import ./dist site.webcraft [--json]  # a folder of .html files and a style.css
 webcraft-cli schema command                         # or: schema file
+webcraft-cli seal check tips.pub.asc [--json]      # can serve seal to these keys? exits 1 when not
 ```
 
 `apply` reads an array of edit commands and applies them in order, all or nothing: the first command

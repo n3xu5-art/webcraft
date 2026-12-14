@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 
 use crate::canary::{Clock, RECHECK_SECONDS, Stamp, read_plain, stamp_now};
 use crate::{Log, ServeError};
-use webcraft_seal::{Recipients, SealFault};
+use webcraft_seal::{Recipient, Recipients, SealFault};
 
 /// The folder of the lists, in the data folder.
 pub const DIR: &str = "seal";
@@ -210,21 +210,7 @@ impl Sealing {
         let now = (self.clock)();
         let one = |list: &List| {
             let held = locked(&list.held);
-            let keys: Vec<Value> = held
-                .keys
-                .keys()
-                .iter()
-                .map(|key| {
-                    let standing = key.standing(now);
-                    json!({
-                        "fingerprint": key.fingerprint(),
-                        "usable": standing.is_ok(),
-                        "post_quantum": key.post_quantum(now),
-                        "ends": standing.as_ref().ok().copied().flatten().and_then(crate::schedules::said),
-                        "reason": standing.err().map(|why| why.to_string()),
-                    })
-                })
-                .collect();
+            let keys: Vec<Value> = held.keys.keys().iter().map(|key| key_object(key, now)).collect();
             json!({
                 "keys": keys,
                 "file_fault": held.fault,
@@ -234,4 +220,27 @@ impl Sealing {
         };
         Value::Object(self.lists.iter().map(|(name, list)| (name.clone(), one(list))).collect::<Map<_, _>>())
     }
+}
+
+/// What `webcraft-cli seal check <file>` says of a file of public keys (WC-35c, `docs/design.md` §27.6), for those who make keys with GnuPG
+/// rather than with the sidecar: whether `serve` would start with it, judged by the same code that seals.
+///
+/// `Ok` holds one object for each key, as the status's `sealing` gives them (`{ fingerprint, usable, post_quantum, ends, reason }`); `Err`
+/// says in a few words why the file as a whole can't be used, to follow its name. Nothing of a key's name or address is in either.
+pub fn check_keys(bytes: &[u8], now: i64) -> Result<Vec<Value>, String> {
+    let keys = Recipients::parse(bytes).map_err(|why| why.to_string())?;
+    Ok(keys.keys().iter().map(|key| key_object(key, now)).collect())
+}
+
+/// One key as the status and `seal check` say it: its fingerprint, whether it can be encrypted to at `now`, whether that would be post-quantum,
+/// when it ends and why it can't be used.
+fn key_object(key: &Recipient, now: i64) -> Value {
+    let standing = key.standing(now);
+    json!({
+        "fingerprint": key.fingerprint(),
+        "usable": standing.is_ok(),
+        "post_quantum": key.post_quantum(now),
+        "ends": standing.as_ref().ok().copied().flatten().and_then(crate::schedules::said),
+        "reason": standing.err().map(|why| why.to_string()),
+    })
 }

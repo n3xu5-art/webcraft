@@ -33,7 +33,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
   - a signed canary and mirrors list;
   - one design published as an ordinary site and an onion mirror, from the command line.
 - **Sealing:** what a form sends can be encrypted to your own OpenPGP keys before anything is stored, so the server, its backups and whoever
-  breaks in later can't read it. `serve` never has the key that opens it.
+  breaks in later can't read it. `serve` never has the key that opens it. `webcraft-cli seal check` says whether a file of keys can be used before you
+  put it in place.
 - **Services:**
   - one site as several services that talk by signed CloudEvents and never lose a message, described in AsyncAPI;
   - run in one process or apart;

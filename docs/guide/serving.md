@@ -116,9 +116,17 @@ You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Be
    gpg --armor --export "Tips 2027" "Tips 2027 spare" > tips.pub.asc
    ```
 
-4. Put the file in the site's data folder as `seal/tips.pub.asc`. `tips` is the name the Seal node gives.
-5. Start the site. The log says which keys can open what is sent; compare them with what `gpg --fingerprint` prints.
-6. **Before you tell anyone about the form, send yourself a message and open it.** Copy the sealed text to the computer with the key:
+4. Check the file on the server, or on any computer with WebCraft, before you put it in place. It says, for each key, whether it can be used
+   and until when, by the same checks `serve` makes when it starts:
+
+   ```bash
+   webcraft-cli seal check tips.pub.asc
+   ```
+
+   It exits with 0 only when every key can be used. `--json` prints each key as the status does.
+5. Put the file in the site's data folder as `seal/tips.pub.asc`. `tips` is the name the Seal node gives.
+6. Start the site. The log says which keys can open what is sent; compare them with what `gpg --fingerprint` prints.
+7. **Before you tell anyone about the form, send yourself a message and open it.** Copy the sealed text to the computer with the key:
 
    ```bash
    gpg --decrypt message.asc

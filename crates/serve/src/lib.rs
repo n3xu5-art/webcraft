@@ -75,6 +75,7 @@ pub use peers::{
 };
 pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
+pub use sealing::check_keys as check_seal_keys;
 pub use status::STATUS_PATH;
 
 use app::{AppState, Outbox, handle};
