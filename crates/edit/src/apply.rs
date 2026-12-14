@@ -393,6 +393,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::SealForm { .. }
         | Command::AddProvider { .. }
         | Command::RemoveProvider { .. }
         | Command::SetProvider { .. }
@@ -694,6 +695,7 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::SealForm { .. }
         | Command::AddProvider { .. }
         | Command::RemoveProvider { .. }
         | Command::SetProvider { .. }

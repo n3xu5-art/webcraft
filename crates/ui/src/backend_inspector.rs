@@ -10,7 +10,7 @@ use egui::{Button, Id, Key, Label, Response as Reply, RichText, ScrollArea, Text
 use webcraft_edit::Command;
 use webcraft_model::{
     Access, Collection, Compare, Every, Field, FieldKind, Flow, Input, Literal, Method, Node, NodeKind, Provider, ProviderKind, Response, Site,
-    TRIGGER, Trigger, ValueSource, Want, assignable, checkable, forms_naming, inputs_of, issuer_ok, output_kind, trigger_fields,
+    TRIGGER, Trigger, ValueSource, Want, assignable, checkable, forms_naming, inputs_of, issuer_ok, name_ok, output_kind, trigger_fields,
 };
 
 use crate::App;
@@ -453,6 +453,7 @@ fn trigger_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
             Trigger::Form => {
                 let forms = forms_naming(site, &flow.id).len();
                 note(ui, &format!("{forms} {}", tr("forms name this flow; their controls are its fields.")));
+                seal_form_group(form, ui, site, flow);
             }
             Trigger::Request { method, path, fields } => {
                 let methods: Vec<String> =
@@ -633,6 +634,52 @@ fn role_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, name: &str) {
     });
 }
 
+/// What sealing promises and doesn't, in the one sentence of `docs/design.md` §27.2, with "not yet post-quantum" in words.
+pub(crate) fn seal_promise() -> &'static str {
+    tr(
+        "Sealed values stay unreadable to anyone who copies the disk, a backup or the database, or breaks in later; not to someone who controls the server while one arrives. Not yet post-quantum.",
+    )
+}
+
+/// "Seal what this form sends" for a flow a form starts (WC-35d): one command, undone in one step. A flow that already seals what
+/// its form sends says so, with the list it seals for.
+fn seal_form_group(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow) {
+    match seals_form(flow) {
+        Some(to) => note(ui, &format!("{} {}", tr("What this form sends is sealed for the list"), crate::i18n::stop(&to))),
+        None => {
+            let to = fresh_list(site);
+            if form.button(ui, tr("Seal what this form sends"), tr("Encrypts what the form sends as soon as it arrives, and keeps only that.")) {
+                form.ask(
+                    Command::SealForm { flow: flow.id.clone(), to: to.clone() },
+                    format!("{} {to}", tr("Sealed what the form sends for the list")),
+                );
+            }
+        }
+    }
+    note(ui, seal_promise());
+}
+
+/// The list a flow's seal is for, when a `Seal` in it takes what the request carries.
+pub(crate) fn seals_form(flow: &Flow) -> Option<String> {
+    flow.nodes.iter().find_map(|n| match &n.kind {
+        NodeKind::Seal { to, .. } if n.inputs.values().any(|i| matches!(i, Input::Wire { node, .. } if node == TRIGGER)) => Some(to.clone()),
+        _ => None,
+    })
+}
+
+/// The list a new seal is for: the one the site's seals already use, or `tips`.
+pub(crate) fn fresh_list(site: &Site) -> String {
+    site.backend
+        .flows
+        .iter()
+        .flat_map(|f| &f.nodes)
+        .find_map(|n| match &n.kind {
+            NodeKind::Seal { to, .. } => Some(to.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "tips".to_owned())
+}
+
 /// A node's settings.
 fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, node: &Node) {
     let set = |form: &mut Form<'_>, kind: NodeKind| {
@@ -776,9 +823,24 @@ fn settings_form(form: &mut Form<'_>, ui: &mut Ui, site: &Site, flow: &Flow, nod
             }
         }
         NodeKind::ForEach => note(ui, tr("Goes through each item of the list wired to its input.")),
-        NodeKind::Seal { to, .. } => {
-            let words = tr("Encrypts what is wired to it, so that only the holder of a key can read it. The list of keys:");
-            note(ui, &format!("{} {}", words, to));
+        NodeKind::Seal { to, fields } => {
+            note(
+                ui,
+                tr(
+                    "Encrypts what is wired to it, so that only the holder of a key in the list can read it. The server keeps the list in its data folder, as seal/<list>.pub.asc.",
+                ),
+            );
+            if let Some(text) = form.text(ui, "node/seal-to", tr("List of keys"), to) {
+                match name_ok(tr("the list of keys"), &text) {
+                    Ok(()) => set(form, NodeKind::Seal { to: text, fields: fields.clone() }),
+                    Err(why) => form.say = Some(why),
+                }
+            }
+            ui.strong(tr("Fields to seal"));
+            if let Some(next) = fields_form(form, ui, site, "node/fields", fields) {
+                set(form, NodeKind::Seal { to: to.clone(), fields: next });
+            }
+            note(ui, seal_promise());
         }
         NodeKind::Component { file, .. } => note(ui, &format!("{} {file}", tr("A component, kept in the file"))),
         NodeKind::Value { source } => {
@@ -1125,6 +1187,7 @@ fn inspector_tip(key: &str) -> &'static str {
         "trigger/every" => tr("Chooses how often this flow runs."),
         "trigger/message" => tr("The name of the message that starts this flow."),
         "flow/start" => tr("Chooses the step this flow starts at."),
+        "node/seal-to" => tr("The name of the list of public keys this node seals for."),
         "flow/access" => tr("Chooses who may start this flow."),
         "provider/label" => tr("The name people see on the sign-in button."),
         "provider/kind" => tr("Chooses the kind of sign-in this provider offers."),

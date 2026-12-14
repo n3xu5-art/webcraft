@@ -576,6 +576,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("node", "a name suggested for what is added, or a name the model gives an output (an identifier, not prose)"),
     ("node/collection", "egui id of an inspector field"),
     ("node/fields", "egui id of an inspector field"),
+    ("node/seal-to", "egui id of an inspector field"),
+    ("tips", "the name a new seal's list of keys starts with, a file name the operator may change"),
     ("node/filter", "egui id of an inspector field"),
     ("node/json", "egui id of an inspector field"),
     ("node/limit", "egui id of an inspector field"),

@@ -402,6 +402,16 @@ pub enum Command {
         flow: String,
         node: String,
     },
+    /// "Seal what this form sends" (WC-35d, `docs/design.md` §27.6): a `Seal` of every field the form sends, to the operator's list `to`,
+    /// becomes the flow's first node, and nothing in the flow is given those values unsealed any more. A `Store` or a `Send` is given the
+    /// sealed value instead, in a field of the `Sealed` kind that is added to its collection or message when there is none (`sealed`), and the
+    /// fields it no longer fills stop being required; a `Notify` mails the sealed value; a `Validate` and an `If` keep theirs; any other node
+    /// loses those wires, and the problems list says what it needs. Refused for a flow no form starts, one a form sends nothing to, or one
+    /// that already seals what its form sends. Open to agents: it seals more and never less.
+    SealForm {
+        flow: String,
+        to: String,
+    },
     /// Sets a component node's file, its hash and its declared inputs and outputs (WC-27a, `docs/design.md` §23.2), keeping its grants. Open
     /// to agents: a different file or hash reaches nothing more, since what a component may reach is only what it is granted
     /// ([`Command::SetGrants`]). Refused for a node that isn't a component, and judged as any node is (the file's name, the hash's form,

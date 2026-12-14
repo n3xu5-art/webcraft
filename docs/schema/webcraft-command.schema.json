@@ -5582,6 +5582,29 @@
     },
     {
       "additionalProperties": false,
+      "description": "Seals what the form sends, as one step: a Seal node first, taking every value of the form; stores keep its sealed value and no plain one, a notice carries the sealed value, and nothing else gets a plain value. Refused when the flow already seals what its form sends. It seals more and never less, so it is open to agents.",
+      "properties": {
+        "command": {
+          "const": "sealForm"
+        },
+        "flow": {
+          "description": "A flow a form starts.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The list of keys to seal for: the file seal/<to>.pub.asc in the folder serve keeps its data in. a-z first, then a-z, 0-9 and _, at most 32.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "to"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Adds a way to sign in; refused for a used id, a bad label or issuer, or a ninth provider.",
       "properties": {
         "command": {

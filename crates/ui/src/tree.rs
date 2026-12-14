@@ -50,6 +50,8 @@ pub enum GlyphShape {
     Double,
     Triangle,
     Pentagon,
+    /// A padlock: a sealed value (WC-35d).
+    Lock,
 }
 
 /// A coloured shape before a row's label.
@@ -460,6 +462,10 @@ pub(crate) fn paint_glyph(painter: &egui::Painter, centre: Pos2, size: f32, glyp
         }
         GlyphShape::Pentagon => {
             painter.add(Shape::convex_polygon(polygon(5, -std::f32::consts::FRAC_PI_2), colour, Stroke::NONE));
+        }
+        GlyphShape::Lock => {
+            painter.circle_stroke(centre - vec2(0.0, r * 0.3), r * 0.5, Stroke::new(1.5, colour));
+            painter.rect_filled(Rect::from_center_size(centre + vec2(0.0, r * 0.3), vec2(size * 0.85, size * 0.55)), 1.0, colour);
         }
     }
 }
