@@ -627,6 +627,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-blocks-holder", "egui id"),
     ("webcraft-blocks-line", "egui id"),
     ("webcraft-blocks-scroll", "egui id"),
+    ("webcraft-blocks-palette-scroll", "egui id"),
     ("{who} {}", "format template of tr(…) words, names and ids the person typed"),
     ("{word} {} {}", "format template of tr(…) words, names and ids the person typed"),
     ("{word} {} {collection}", "format template of tr(…) words, names and ids the person typed"),
