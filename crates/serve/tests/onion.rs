@@ -1,11 +1,14 @@
 //! `webcraft-cli serve --onion` end to end (WC-25b): real listeners on loopback, and each test writes Tor's PROXY protocol line itself.
 //! Run against the contact example with the onion profile.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{Reply, exchange, parse};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use webcraft_model::file::from_json;
@@ -64,44 +67,6 @@ async fn launch(name: &str) -> Fixture {
     launch_with(name, |_| {}).await
 }
 
-/// Sends `raw` and reads until the server closes; whatever arrived before a reset counts.
-async fn exchange(addr: SocketAddr, raw: &[u8]) -> Vec<u8> {
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let _ = stream.write_all(raw).await;
-    let mut got = Vec::new();
-    let mut buf = [0u8; 8192];
-    let reading = async {
-        loop {
-            match stream.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), reading).await.expect("the server answers or closes in time");
-    got
-}
-
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-}
-
-impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-}
-
-fn parse(got: &[u8]) -> Reply {
-    let head = String::from_utf8_lossy(got).into_owned();
-    let mut lines = head.split("\r\n");
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status line");
-    let headers =
-        lines.take_while(|l| !l.is_empty()).filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    Reply { status, headers }
-}
-
 fn request(method: &str, path: &str, body: &str) -> Vec<u8> {
     format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}", body.len())
         .into_bytes()
@@ -110,7 +75,7 @@ fn request(method: &str, path: &str, body: &str) -> Vec<u8> {
 async fn via(addr: SocketAddr, circuit: u32, method: &str, path: &str, body: &str) -> Reply {
     let mut raw = line(circuit);
     raw.extend(request(method, path, body));
-    parse(&exchange(addr, &raw).await)
+    parse(&exchange(addr, &raw).await, false)
 }
 
 #[tokio::test]

@@ -2,13 +2,13 @@
 //! `docs/examples/wc28a/blog.webcraft` example. Each test is a browser speaking raw HTTP; rows are put in the database the way a flow
 //! would leave them (32 hex digits for an id), so a test can say exactly what is stored.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use common::{Reply, request};
 use webcraft_model::file::from_json;
 use webcraft_model::{Access, Element, FieldKind, Href, Input, NodeKind, Provider, ProviderKind, RepeatFilter, Response, SignUp, Site, Tag};
 use webcraft_serve::{Options, RateLimit, Running, start};
@@ -17,19 +17,7 @@ const BLOG: &str = include_str!("../../../docs/examples/wc28a/blog.webcraft");
 const SHOP: &str = include_str!("../../../docs/examples/wc26a/shop.webcraft");
 const PASSWORD: &str = "correct horse battery staple";
 
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-}
-
 impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
     fn sets(&self, name: &str) -> Option<String> {
         self.headers
             .iter()
@@ -54,32 +42,6 @@ impl Reply {
         }
         out
     }
-}
-
-async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
-    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    for (k, v) in headers {
-        head.push_str(&format!("{k}: {v}\r\n"));
-    }
-    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
-    let mut raw = head.into_bytes();
-    raw.extend_from_slice(body);
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    stream.write_all(&raw).await.expect("writes");
-    let mut got = Vec::new();
-    tokio::time::timeout(Duration::from_secs(30), stream.read_to_end(&mut got)).await.expect("answers in time").expect("reads");
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let mut lines = head.lines();
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    let mut body = got[split + 4..].to_vec();
-    if method != "HEAD"
-        && let Some(n) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse::<usize>().ok())
-    {
-        body.truncate(n);
-    }
-    Reply { status, headers, body }
 }
 
 async fn get(s: &Server, path: &str) -> Reply {

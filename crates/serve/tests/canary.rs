@@ -1,19 +1,20 @@
 //! The operator's signed canary and mirrors list end to end (WC-25c): real listeners on loopback, a key and signatures made in the
 //! test with rPGP (the crate craft-libs' OpenPGP crate is built on), and a test clock. No network.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use common::{Reply, exchange, parse};
 use pgp::composed::{ArmorOptions, CleartextSignedMessage, KeyType, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey};
 use pgp::types::{KeyDetails, KeyVersion, Password, SigningKey, Timestamp};
 use rand08::SeedableRng;
 use rand08::rngs::StdRng;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use webcraft_model::file::from_json;
 use webcraft_model::{Profile, Site};
 use webcraft_serve::{Options, RateLimit, Running, STATUS_PATH, start};
@@ -47,60 +48,6 @@ fn clearsign(key: &SignedSecretKey, text: &str) -> String {
 }
 
 // ---- a server and a way to ask it ------------------------------------------------------------------------------------------
-
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-}
-
-impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
-    }
-}
-
-async fn exchange(addr: SocketAddr, raw: &[u8]) -> Vec<u8> {
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let (mut read, mut write) = stream.split();
-    let writing = async {
-        let _ = write.write_all(raw).await;
-    };
-    let mut got = Vec::new();
-    let reading = async {
-        let mut buf = [0u8; 8192];
-        loop {
-            match read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), async {
-        tokio::join!(writing, reading);
-    })
-    .await
-    .expect("answers in time");
-    got
-}
-
-fn parse(got: &[u8], head_only: bool) -> Reply {
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let mut lines = head.lines();
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    let mut body = got[split + 4..].to_vec();
-    if head_only {
-        body.clear();
-    } else if let Some(n) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse::<usize>().ok()) {
-        body.truncate(n);
-    }
-    Reply { status, headers, body }
-}
 
 async fn http(addr: SocketAddr, method: &str, path: &str) -> Reply {
     let raw = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").into_bytes();

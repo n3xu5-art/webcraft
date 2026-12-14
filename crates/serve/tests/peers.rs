@@ -2,6 +2,8 @@
 //! (`docs/examples/wc26a/shop.webcraft`): `web`, `orders` and `mail` are three `serve --service` instances (in-process, each its own
 //! `Running`, data folder and port) that share a test key and a test clock. Nothing but loopback is reached.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -10,12 +12,11 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use common::{Reply, request};
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::Row;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use webcraft_model::Site;
 use webcraft_model::file::from_json;
 use webcraft_serve::{MessageSeams, Options, Running, start};
@@ -26,53 +27,10 @@ const KEY_BYTES: [u8; 32] = [9u8; 32];
 /// Only a visitor could have sent this: it must be in no log line, no status and no answer.
 const MARKER: &str = "SECRET-MARKER-5519";
 
-struct Reply {
-    status: u16,
-    body: Vec<u8>,
-}
-
-impl Reply {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
-    }
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
-}
-
 /// One request with the headers given, written by hand so a test can send what a client library wouldn't.
 async fn http(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, String)], body: &[u8]) -> Reply {
-    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    for (k, v) in headers {
-        head.push_str(&format!("{k}: {v}\r\n"));
-    }
-    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
-    let mut raw = head.into_bytes();
-    raw.extend_from_slice(body);
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let (mut read, mut write) = stream.split();
-    let writing = async {
-        let _ = write.write_all(&raw).await;
-    };
-    let mut got = Vec::new();
-    let reading = async {
-        let mut buf = [0u8; 8192];
-        loop {
-            match read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), async {
-        tokio::join!(writing, reading);
-    })
-    .await
-    .expect("answers in time");
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let status = head.lines().next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    Reply { status, body: got[split + 4..].to_vec() }
+    let headers: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    request(addr, method, path, &headers, body).await
 }
 
 struct Node {
