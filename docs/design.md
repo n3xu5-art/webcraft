@@ -2606,3 +2606,64 @@ So WebCraft writes no format or lookup of its own. It is one more app on the cra
 - **#17c, whole sentences:** the strings test's `format!` check and the first files moved to `fmt` and `trn`.
 - **Then languages,** each a contribution in craft-i18n plus one line in WebCraft's offered list; right-to-left and CJK after their own
   checks.
+
+## 32. Publishing over FTPS (issue #15, designed 2026-12-14 by C, not built)
+
+People coming from Dreamweaver publish over FTP (storytold/artcraft#2220). WebCraft publishes over SFTP, WebDAV, S3 and git. The issue
+already decided the limits: **FTPS only** (explicit TLS, certificate checked), never plain FTP; the password only in the keychain; and
+it is a `Store` (`crates/publish/src/store.rs`), so drafts, versions and approval come from `FilesHost` (WC-16f1) as for the others.
+This section is what the issue asks for before code: the crate, its licence, its TLS, and craft-libs.
+
+### 32.1 What already exists
+
+- **craft-libs (house rule 16):** nothing. No crate or design names FTP (checked at the current `main`, `d180bd3`).
+- **The crate: `suppaftp` 13.1.** MIT OR Apache-2.0 (to confirm on craft-contrib's `standards/licences.md`, rule 26, before the brief).
+  It has a blocking client, which fits `crates/publish` (no async runtime there), and the feature `rustls-ring`: rustls 0.23 with the
+  `ring` provider, which is what the workspace already builds for ureq (`rustls-no-provider` + `_ring`). Of its own dependencies, `jiff`,
+  `thiserror`, `log` and `regex` are already in the lockfile; `lazy-regex` (MIT) and its macro crate are new. No OpenSSL, no native-tls.
+  It speaks explicit FTPS (`AUTH TLS`, then `PBSZ 0` and `PROT P`), `MLSD`, `EPSV`/`PASV`, `RNFR`/`RNTO` and `DELE`.
+
+### 32.2 Decided
+
+- **A host kind `ftps`,** `HostRef::Ftps { host, port, user, folder }` in the site file, port 21 by default. The password is in the
+  keychain under the host, as WebDAV's is. Nothing secret is in the site file, in `describe()`, in errors or in logs.
+- **Explicit TLS before anything else.** Connect, `AUTH TLS` at once, and refuse the host if the server doesn't accept it. The user
+  name and password are sent only after the handshake. The data connections are protected too (`PROT P`); a server that won't do
+  `PROT P` is refused, because the site's files would otherwise cross in the clear. Implicit FTPS (port 990) isn't offered: it is
+  the older form, and the issue chose explicit.
+- **The certificate is checked by the operating system,** with `rustls-platform-verifier` (already in the lockfile for ureq), for the
+  host name the person typed. A self-signed or expired certificate is refused with a sentence that says which. There is no "accept
+  anyway"; a later slice can add pinning a certificate the person checked, if someone needs it.
+- **Data connections are passive only:** `EPSV`, else `PASV`. The address in a `PASV` answer is ignored and the control connection's
+  host is used (suppaftp's NAT workaround), so a server can't send WebCraft's data connection elsewhere. Active mode isn't offered.
+- **Many FTPS servers require the data connection's TLS session to resume the control connection's** (vsftpd's
+  `require_ssl_reuse`, FileZilla Server). The client config keeps rustls' session cache and uses it for both. The first brief's tests
+  must show this works against such a server; if suppaftp can't do it, that stops the slice and comes back here.
+- **Listing reads `MLSD`** (RFC 3659), whose lines are facts with a defined form, never `LIST`, whose output differs by server. A server
+  without `MLSD` is refused with that reason. Types `file` and `dir` are read; `OS.unix=symlink` and anything else is reported as a
+  link and never followed. `size` and `modify` fill `Listed`.
+- **Writing is a temporary name, then a rename,** as for SFTP: `STOR` to `.webcraft-tmp-<n>`, then `RNFR`/`RNTO` over the final name. A
+  server that refuses to rename over an existing file gets `DELE` then the rename, and the host is described as "replaces files
+  with a short gap", since the live site is only ever moved by `FilesHost` and a visitor may see the gap. Folders are made with `MKD`
+  as needed. Every path passes `path_ok` first, and a path with a character FTP can't carry in a command (a line break, a leading
+  space) is refused.
+- **One connection per batch.** `put_many`, `delete_many` and `get_many` sign in once, as the SFTP store does, with a 20 s connect timeout
+  and a 60 s timeout on each command, and `QUIT` at the end.
+- **The limits are `Store`'s:** 25 MB a file, 2,000 files, `MAX_LISTED`, so FTPS needs no rule of its own.
+- **In the editor,** Publish › Add a host lists "FTPS (FTP over TLS)" with one sentence: "For hosts that only offer FTP. Your password
+  and files are sent encrypted, and the server's certificate must be valid." A host that offers only plain FTP can't be used, and
+  the sentence after a refused connection says so plainly, with SFTP as the suggestion.
+
+### 32.3 Not decided here
+
+- Pinning a certificate, implicit FTPS, active mode: each if someone needs it.
+- Resuming a large upload that was cut off: `Store`'s 25 MB limit makes it unneeded today.
+
+### 32.4 Slices
+
+- **#15a, the store:** `ftps.rs` behind the `publish` feature (the web build has none of it), `HostRef::Ftps` and the keychain entry.
+  Tested against a small FTPS server written for the test, in process, with a certificate made for the test: the order of `AUTH TLS`
+  before `USER`, refusal without `PROT P`, a `PASV` address that is ignored, session reuse required, `MLSD` read, a symlink not
+  followed, rename and the `DELE` fallback, and that no password appears in any error or log line. The credential and TLS code gets a
+  line-by-line review, as the issue asks.
+- **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
