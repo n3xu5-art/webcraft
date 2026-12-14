@@ -2263,7 +2263,8 @@ What would change §27.3, and what to look for each time:
   live.** `webcraft-cli seal check <file>` says whether a public key file can be used, for those who make keys with GnuPG. (`seal check` done 2026-12-14; `makeKeys` and
   `checkKeys` are the sidecar's core, WC-37a.)
 - **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it,
-  with "not yet post-quantum" in words.
+  with "not yet post-quantum" in words (Done 2026-12-14: `sealForm` is one command, open to agents because it seals more and never
+  less; the button is on the form's properties and the flow's settings; a sealed value's glyph is a padlock.)
 - **Later:** a page that shows the key to visitors who want to encrypt a message themselves. It is off unless the operator turns it on, because a
   key holds the name and address it was made with.
 

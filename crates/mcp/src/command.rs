@@ -379,6 +379,15 @@ pub fn command_schema() -> Value {
             "Removes a node and closes the gap: whatever went to it goes where its next went. Refused while a node reads data from it or an exit other than next still goes somewhere.",
         ),
         command(
+            "sealForm",
+            json!({
+                "flow": string("A flow a form starts."),
+                "to": string("The list of keys to seal for: the file seal/<to>.pub.asc in the folder serve keeps its data in. a-z first, then a-z, 0-9 and _, at most 32."),
+            }),
+            &["flow", "to"],
+            "Seals what the form sends, as one step: a Seal node first, taking every value of the form; stores keep its sealed value and no plain one, a notice carries the sealed value, and nothing else gets a plain value. Refused when the flow already seals what its form sends. It seals more and never less, so it is open to agents.",
+        ),
+        command(
             "addProvider",
             json!({"provider": def("provider")}),
             &["provider"],

@@ -200,6 +200,16 @@ pub(crate) fn form_flows(site: &Site) -> Vec<String> {
     site.backend.flows.iter().filter(|f| matches!(f.trigger, Trigger::Form)).map(|f| f.id.clone()).collect()
 }
 
+/// The ids of the flows a form triggers that already seal what the form sends.
+pub(crate) fn sealed_flows(site: &Site) -> Vec<String> {
+    site.backend
+        .flows
+        .iter()
+        .filter(|f| matches!(f.trigger, Trigger::Form) && crate::backend_inspector::seals_form(f).is_some())
+        .map(|f| f.id.clone())
+        .collect()
+}
+
 /// Where a form sends what it is sent with: no flow, a flow a form triggers, or a new one. The model judges the choice, and when
 /// it refuses, the status line says why.
 fn flow_choice(ui: &mut Ui, facts: &Facts<'_>, action: &str, flow: Option<&str>, edits: &mut Vec<Edit>) {
@@ -228,6 +238,19 @@ fn flow_choice(ui: &mut Ui, facts: &Facts<'_>, action: &str, flow: Option<&str>,
     }
     if facts.form_flows.is_empty() && flow.is_none() {
         note(ui, tr("No flow is started by a form yet. Choose A new flow to make one."));
+    }
+    // Sealing is offered on the form as well as on its flow (WC-35d), with what it promises beside it.
+    if let Some(f) = flow.filter(|f| facts.form_flows.iter().any(|e| e == f)) {
+        if facts.sealed_flows.iter().any(|e| e == f) {
+            note(ui, tr("What this form sends is sealed as soon as it arrives."));
+        } else if ui
+            .button(tr("Seal what this form sends"))
+            .tip(tr("Encrypts what the form sends as soon as it arrives, and keeps only that."))
+            .clicked()
+        {
+            edits.push(Edit::SealForm(f.to_owned()));
+        }
+        note(ui, crate::backend_inspector::seal_promise());
     }
 }
 

@@ -95,6 +95,11 @@ encrypts them to your OpenPGP key before anything is stored. `serve` never has t
 **What it does for you:** someone who copies the disk or a backup, or breaks in later, can't read what was sent. **What it doesn't:** someone
 who controls the server while a message arrives can read that one. And it can't hide that something was sent, or which keys open it.
 
+In the editor, select the form and choose **Seal what this form sends** in Properties, or the same button in the flow's settings. The
+flow then seals everything the form sends as soon as it arrives, stores only the sealed text, and its notice carries the sealed text too.
+The button names the list of keys `tips`; a Seal node's settings change it. The sentence beside the button says what sealing does and
+doesn't promise, and that it is not yet post-quantum.
+
 You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Best is one that is never online.
 
 1. Make a key. It asks for a passphrase; choose a long one, and don't lose it.

@@ -44,5 +44,6 @@ smallest and largest if you set them. A Validate node in the flow can check them
 - No node joins text together, such as "A new tip, number 12" ([gap 13](../dogfood/quiet-ledger.md)).
 - A page can't yet show what a flow stored, so a form can collect but a page can't list the answers. That is under way
   ([`docs/alpha.md`](../alpha.md)).
-- Answers are stored as plain text unless the form's flow seals them. Adding that in the editor isn't built yet: an agent or
-  `webcraft-cli apply` can ([Sealing](serving.md#sealing-what-visitors-send)).
+- Answers are stored as plain text unless the form's flow seals them. To seal them, select the form and choose **Seal what this form
+  sends** in Properties (the flow's settings have the same button). It is one step, and Ctrl+Z takes it back
+  ([Sealing](serving.md#sealing-what-visitors-send)).

@@ -6040,6 +6040,19 @@ sentence. Nothing of a key's name or address is printed. Tests: `apps/webcraft-c
 `checkKeys`, so the journalist opens a test message before the form goes live, come with the sidecar's core (WC-37a, #130) and its window
 (WC-37b).
 
+### WC-35d: sealing in the editor · C · **done** (2026-12-14)
+
+From `docs/design.md` §27.6; no brief of its own. What was built:
+
+- `sealForm { flow, to }`, one command and one undo step: a Seal node becomes the flow's start and takes every value the form sends
+  (followed back through Validate and Value nodes); a Store keeps a required Sealed field `sealed` and no plain one (its other fields
+  stop being required); a Send does the same in the message's own flow; a Notify carries the sealed value; every other node loses its
+  plain inputs. Validate and If keep theirs, as §27 allows. Refused for a flow no form starts, one no form sends to yet, a bad list
+  name, or one that already seals. Open to agents (`webcraft_edit::agent_keeps_sealing` passes), since it seals more and never less.
+- The editor: **Seal what this form sends** on a form's properties and on its flow's settings, with the §27.2 sentence and "Not yet
+  post-quantum" beside it; Seal in both views' Insert lists; a Seal node's settings (its list of keys, its fields); a padlock glyph
+  for a sealed value. Kittests: `crates/ui/tests/sealing.rs`; the command: `crates/edit/tests/seal_form.rs`.
+
 ### WC-37a: the parcel, and the sidecar's core · C (cryptography and the checks of what comes back are the strongest model's) · **done** (2026-12-11, brief the same day)
 
 **As built:**

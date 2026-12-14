@@ -142,6 +142,8 @@ enum Edit {
     Tag(Tag),
     /// The form (its action as it is) gets a new flow triggered by a form, and names it.
     NewFormFlow,
+    /// The flow this form sends to seals what the form sends (WC-35d).
+    SealForm(String),
     /// The element becomes an image once the alt text question is answered.
     AskImage,
     Name(String, u64),
@@ -210,6 +212,8 @@ struct Facts<'a> {
     control_ids: &'a [String],
     /// The ids of the flows a form triggers, which a form can send to.
     form_flows: &'a [String],
+    /// Those of them that already seal what their form sends (WC-35d).
+    sealed_flows: &'a [String],
 }
 
 impl Facts<'_> {
@@ -302,6 +306,7 @@ impl App {
         let fits = self.fits();
         let control_ids = self.doc.open_page().map(|p| form_fields::control_ids(&p.body)).unwrap_or_default();
         let form_flows = form_fields::form_flows(self.doc.site());
+        let sealed_flows = form_fields::sealed_flows(self.doc.site());
         let facts = Facts {
             element: &element,
             breakpoints: &breakpoints,
@@ -311,6 +316,7 @@ impl App {
             tag_fits: &fits.tags,
             control_ids: &control_ids,
             form_flows: &form_flows,
+            sealed_flows: &sealed_flows,
         };
         let mode = self.canvas_mode();
         let mut rating_line = self.element_rating_line(&path);
@@ -369,6 +375,7 @@ impl App {
                 }
                 Edit::ChangeVideo => self.open_third_party_for(&path, false),
                 Edit::NewFormFlow => self.new_form_flow(&path),
+                Edit::SealForm(flow) => self.seal_form(&flow),
                 edit => self.run(&path, edit),
             }
         }
@@ -455,6 +462,15 @@ impl App {
 
     /// "A new flow…" on a form: adds a flow triggered by a form, under a name nothing has, makes the form send to it and shows it in
     /// the Backend area's list. When the document refuses either step, the status line says its sentence and the flow is taken back.
+    /// "Seal what this form sends": the flow seals for the list the site's seals already use, or `tips`, in one undo step.
+    fn seal_form(&mut self, flow: &str) {
+        let to = crate::backend_inspector::fresh_list(self.doc.site());
+        self.status = match self.apply(Command::SealForm { flow: flow.to_owned(), to: to.clone() }) {
+            Ok(()) => format!("{} {to}", tr("Sealed what the form sends for the list")),
+            Err(why) => format!("{} {why}", tr("Couldn't seal what the form sends:")),
+        };
+    }
+
     fn new_form_flow(&mut self, path: &ElementPath) {
         let Some(Tag::Form { action, .. }) = self.doc.open_page().and_then(|p| element_at(&p.body, path)).map(|e| e.tag.clone()) else {
             return;
@@ -500,6 +516,7 @@ impl App {
             tag_fits: &[],
             control_ids: &[],
             form_flows: &[],
+            sealed_flows: &[],
         };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
@@ -548,7 +565,7 @@ impl App {
                 self.status = sentence;
                 return;
             }
-            Edit::Who(..) | Edit::ReplacePicture | Edit::ChangeVideo | Edit::NewFormFlow => return,
+            Edit::Who(..) | Edit::ReplacePicture | Edit::ChangeVideo | Edit::NewFormFlow | Edit::SealForm(_) => return,
         };
         match self.apply(command) {
             Ok(()) => {
@@ -625,7 +642,7 @@ pub(crate) enum SizeChange {
 /// The width and the padding the form shows for `element` at the width in `scope` (an index into `breakpoints`, smallest first;
 /// `None` for all widths). The padding is `None` where the layout has none (flow, a drawing).
 pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: Option<usize>) -> (Length, Option<[f64; 4]>) {
-    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[] };
+    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[], sealed_flows: &[] };
     let padding = match facts.layout() {
         Layout::Stack(s) => Some(s.padding),
         Layout::Grid(g) => Some(g.padding),
@@ -643,7 +660,7 @@ pub(crate) fn size_command(
     scope: Option<usize>,
     change: SizeChange,
 ) -> Option<Command> {
-    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[] };
+    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[], sealed_flows: &[] };
     match change {
         SizeChange::Width(length) => Some(width_command(&facts, path, Some(length))),
         SizeChange::Padding(side, value) => {
@@ -1022,6 +1039,7 @@ impl App {
             tag_fits: &[],
             control_ids: &[],
             form_flows: &[],
+            sealed_flows: &[],
         };
         let mut edits = Vec::new();
         let state = &mut self.props;

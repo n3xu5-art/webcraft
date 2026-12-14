@@ -198,6 +198,7 @@ pub(crate) fn library() -> Vec<(usize, &'static str, String)> {
         pick(2, tr("Data")),
         pick(3, tr("Data")),
         pick(8, tr("Data")),
+        pick(11, tr("Data")),
         pick(6, tr("Logic")),
         pick(7, tr("Logic")),
         pick(4, tr("Respond")),

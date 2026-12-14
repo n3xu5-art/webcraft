@@ -200,7 +200,7 @@ pub(crate) fn kind_phrase(kind: &FieldKind) -> String {
 }
 
 /// The shape and colour of a kind: a circle for text, a diamond for a number, a square for yes or no, a hexagon for a date, a
-/// rounded bar for a reference, a ringed dot for a list and a pentagon for a person. The row's words say the kind too, so colour is never the only sign.
+/// rounded bar for a reference, a ringed dot for a list, a pentagon for a person and a padlock for a sealed value. The row's words say the kind too, so colour is never the only sign.
 pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
     let pick = |light: [u8; 3], bright: [u8; 3]| {
         let [r, g, b] = if dark { bright } else { light };
@@ -215,8 +215,7 @@ pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
         FieldKind::Date | FieldKind::DateTime => Glyph { shape: GlyphShape::Hexagon, colour: pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]) },
         FieldKind::Ref { .. } => Glyph { shape: GlyphShape::Rounded, colour: pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]) },
         FieldKind::List { .. } => Glyph { shape: GlyphShape::Double, colour: pick([0x4A, 0x4A, 0x4A], [0xC8, 0xC8, 0xC8]) },
-        // A list's ringed dot in its own colour, until the editor's part of sealing (WC-35d).
-        FieldKind::Sealed => Glyph { shape: GlyphShape::Double, colour: pick([0x7A, 0x4A, 0x00], [0xE0, 0xB0, 0x50]) },
+        FieldKind::Sealed => Glyph { shape: GlyphShape::Lock, colour: pick([0x7A, 0x4A, 0x00], [0xE0, 0xB0, 0x50]) },
         FieldKind::Person => Glyph { shape: GlyphShape::Pentagon, colour: pick([0x00, 0x6A, 0x7A], [0x6F, 0xD3, 0xE0]) },
     }
 }
@@ -244,8 +243,8 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
     Glyph { shape: GlyphShape::Triangle, colour }
 }
 
-/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten; a `Component` and a
-/// `Seal` have no place in the editor until WC-27d and WC-35d, so no menu lists them.
+/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten and a `Seal` (WC-35d); a
+/// `Component` has no place in the editor until WC-27d, so no menu lists it.
 pub(crate) fn node_labels() -> [&'static str; 12] {
     [
         tr("Validate"),
@@ -515,6 +514,8 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
                 })
                 .unwrap_or_else(|| "message".to_owned()),
         },
+        // Seals one text, `message`, to the list `tips` until the inspector says otherwise.
+        11 => NodeKind::Seal { to: "tips".to_owned(), fields: vec![Field::new("message", FieldKind::LongText { max: 5000 }).required()] },
         _ => NodeKind::Value {
             source: webcraft_model::ValueSource::Literal { kind: FieldKind::Text { max: 100 }, value: webcraft_model::Literal::Text(String::new()) },
         },
@@ -743,7 +744,7 @@ impl App {
 
     /// Insert: asks what to add where the selection is, and what to call it.
     pub(crate) fn backend_add(&mut self, at: Option<Pick>) {
-        let nodes = |f: &String| (0..10).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
+        let nodes = |f: &String| (0..10).chain([11]).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
         let site = self.doc.site();
         // The service a new collection or flow is for, when the question is asked where one owns it.
         let service = match &at {

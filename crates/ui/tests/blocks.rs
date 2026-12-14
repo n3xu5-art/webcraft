@@ -296,6 +296,7 @@ fn a_block_is_placed_after_the_one_that_has_the_keyboard_at_the_start_and_in_an_
             "Get (Data)",
             "List (Data)",
             "Value (Data)",
+            "Seal (Data)",
             "If (Logic)",
             "For each (Logic)",
             "Respond (Respond)",

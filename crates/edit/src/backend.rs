@@ -221,6 +221,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             Ok(())
         }
         Command::SetFront { service: Some(id) } => service(site, id).map(|_| ()),
+        Command::SealForm { flow: f, to } => crate::sealing::seal_form_ok(site, f, to),
         Command::LiftNode { flow: f, node } => {
             let found = flow(site, f)?;
             let lifted = found.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
@@ -265,6 +266,7 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetGrants { .. }
             | Command::InsertNode { .. }
             | Command::LiftNode { .. }
+            | Command::SealForm { .. }
             | Command::AddProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::SetProvider { .. }
@@ -591,6 +593,9 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             }
         }
         Command::SetFront { service } => site.backend.front = service,
+        Command::SealForm { flow: f, to } => {
+            crate::sealing::seal_form(site, &f, &to)?;
+        }
         Command::LiftNode { flow: f, node } => {
             let flow = flow_mut(site, &f)?;
             let onward = flow.node(&node).and_then(|n| n.next.get(&Port::Next)).cloned();
