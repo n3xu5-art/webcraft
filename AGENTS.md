@@ -132,6 +132,9 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
   it; dependencies and assets use only licences on `standards/licences.md` in `storytold/craft-contrib`,
   recorded in `ATTRIBUTION.md` in the same change; each new or changed control, dialog or keyboard
   path gets a kittest test that drives it by keyboard and reads the accessibility tree.
+- **Merging:** only when every check on the PR's current head commit has passed (`docs/hygiene.md`).
+  `scripts/ci-wait.sh <PR>` waits for that and prints the SHA to merge; exit 2 means still running,
+  so run it again rather than stopping the task.
 - **Checks to run:** `cargo xtask ci` (or `just check`). CI also checks that the shared block at the
   top of this file is an unchanged copy of `standards/app-agents.md` (`house-rules` in
   `.github/workflows/check.yml`). Refresh it with `python3 actions/house-rules/house_rules.py
