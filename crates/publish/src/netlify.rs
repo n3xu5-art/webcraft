@@ -35,7 +35,7 @@ use webcraft_model::HostRef;
 
 use crate::api::{Api, Body, Service, text_at};
 use crate::cloudflare::Endpoints;
-use crate::store::{MAX_FILE_BYTES, MAX_SITE_FILES};
+use crate::store::{MAX_SITE_FILES, size_ok};
 use crate::web::encode_path;
 use crate::{Addresses, Approve, Asset, Can, Draft, DraftBuild, Host, NoteFile, PublishError, Version};
 
@@ -200,9 +200,7 @@ impl Netlify {
             if !crate::relative_path_ok(&file.path) || file.path.contains(['#', '?', '%']) {
                 return Err(PublishError::new(format!("A file was named {:?}, which can't be sent to Netlify.", file.path)));
             }
-            if u64::try_from(file.bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(crate::store::too_large(&file.path, file.bytes.len()));
-            }
+            size_ok(&file.path, file.bytes.len())?;
         }
         Ok(())
     }

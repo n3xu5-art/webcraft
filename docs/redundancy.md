@@ -12,28 +12,28 @@ when its PR lands. Shared code that more than WebCraft could use belongs in `sto
    303 twice in `webcraft-serve`.
 2. **Media types** (#147): the Cloudflare host had a short copy of serve's table, so it labelled
    pictures, fonts and video as downloads. One table now, in `webcraft-export`.
+3. **Git hosts** (#158): Forgejo and GitHub share one copy of reading a tree item, decoding a
+   blob and checking a repository, in `publish/src/git.rs`, each with its own wording.
+4. **The size check before a put** (this PR): seven stores and two hosts spelled out the size
+   limit; `store::file_ok` and `store::size_ok` hold it once.
+5. **The draft test server's media types** (#157): it calls `webcraft_export::media_type`.
 
 ## Next, ranked
 
-3. **The test slice fixture.** One ~120-line `tests/common/slice.rs` is copied into `mcp`, `ui`,
+6. **The test slice fixture.** One ~120-line `tests/common/slice.rs` is copied into `mcp`, `ui`,
    `export`, `webcraft-cli` and `preview` tests (about 480 lines). A dev-only shared fixture
    (a `test-support` feature of `webcraft-model`, or a small unpublished crate) would hold it.
    Waits on #90, which edits those files.
-4. **`edit`: backend and roles.** `crates/edit/src/backend.rs` and `roles.rs` share a 37-line
-   block. Waits on #133 and #90.
-5. **Git hosts.** `publish/src/forgejo.rs` and `github.rs` read a blob and check a repository with
-   the same steps and different wording; one helper with the wording as arguments.
-6. **S3 and WebDAV.** `publish/src/s3.rs` and `webdav.rs` share a 10-line block.
-7. **Hex in four more crates** (`serve` peers, `rate` driver, `parcel`, `publish` n3xu5, and
+7. **`edit`: backend and roles.** `crates/edit/src/backend.rs` and `roles.rs` share a 37-line
+   block. Waits on #90 (#133 has landed).
+8. **Hex in four more crates** (`serve` peers, `rate` driver, `parcel`, `publish` n3xu5, and
    `offline` in upper case). A craft-libs helper is the right home; `offline` must keep its own
    unless that helper has no network code, which it wouldn't.
-8. **UI and edit tests.** `ui/tests/blocks.rs` and `nodes.rs` (112 lines), `services`/`signin`,
+9. **UI and edit tests.** `ui/tests/blocks.rs` and `nodes.rs` (112 lines), `services`/`signin`,
    and `edit/tests` commands/refusals/undo set up the same way; shared helpers in each crate's
    test common module.
-9. **Import tests.** The Astro, SFC and template project tests (about 180 lines) build the same
+10. **Import tests.** The Astro, SFC and template project tests (about 180 lines) build the same
    project folders.
-10. **The test server's media types.** `export/tests/draft.rs` has a third, shorter copy of the
-    media-type table; it can call `webcraft_export::media_type`.
 
 ## Across WebCraft and n3xu5
 

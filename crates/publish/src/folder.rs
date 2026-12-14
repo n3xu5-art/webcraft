@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::PublishError;
 use crate::files::{FilesHost, Layout};
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_LISTED, Store, path_ok, prefix_ok, too_large};
+use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, path_ok, prefix_ok};
 
 pub use crate::files::{MARKER, MAX_NOTE_BYTES, MAX_NOTE_FILES};
 
@@ -195,10 +195,7 @@ impl Store for LocalDir {
     }
 
     fn put(&mut self, path: &str, bytes: &[u8]) -> Result<(), PublishError> {
-        path_ok(path)?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-            return Err(too_large(path, bytes.len()));
-        }
+        file_ok(path, bytes.len())?;
         let full = self.path(path);
         let parent = full.parent().ok_or_else(|| PublishError::new("A path had no folder."))?;
         self.make_dirs(parent)?;
