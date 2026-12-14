@@ -220,19 +220,35 @@ pub fn site_ir_fill(site: &Site) -> Result<ir::SiteIr, ExportError> {
 /// A site with mirrors (WC-34) is written as its main version, so nothing only a mirror shows can be in it; the paths in the tree are still
 /// those of `site`, which holds every version's elements.
 pub(crate) fn site_ir_for(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
+    version_ir(site, webcraft_model::MAIN, review, fill)
+}
+
+/// [`export_with_map`] for the version `version` of a site with mirrors (WC-34b): what that version writes, with the paths in the map those of
+/// `site`, which holds every version's elements, so the editor's Code area finds the selected element. `main`, or a version the site
+/// doesn't have, is the main version; a site with no mirrors is written as it is.
+pub fn export_version_with_map(site: &Site, version: &str) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
+    html::render(&version_ir(site, version, false, false)?)
+}
+
+/// [`site_ir_for`] for one version.
+fn version_ir(site: &Site, version: &str, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
     if site.mirrors.is_empty() {
         return plain_ir(site, review, fill);
     }
-    let mut ir = plain_ir(&site.published(), review, fill)?;
+    let (id, plain) = match site.version(version) {
+        Some(plain) => (version, plain),
+        None => (webcraft_model::MAIN, site.published().into_owned()),
+    };
+    let mut ir = plain_ir(&plain, review, fill)?;
     for page in &mut ir.pages {
         let mut todo: Vec<&mut ir::Node> = page.body.iter_mut().collect();
         while let Some(node) = todo.pop() {
             match node {
                 ir::Node::Element(el) => {
-                    el.path = site.path_in_all(webcraft_model::MAIN, &page.slug, &el.path);
+                    el.path = site.path_in_all(id, &page.slug, &el.path);
                     todo.extend(el.children.iter_mut());
                 }
-                ir::Node::Island { path, .. } => *path = site.path_in_all(webcraft_model::MAIN, &page.slug, path),
+                ir::Node::Island { path, .. } => *path = site.path_in_all(id, &page.slug, path),
                 ir::Node::Text(_) => {}
             }
         }

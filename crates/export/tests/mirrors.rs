@@ -2,7 +2,7 @@
 //! whatever the format; and the checks say which mirror a problem is on, with a path in the whole design.
 
 use webcraft_export::targets::{Target, export_report};
-use webcraft_export::{OutFile, Problem, ReviewOptions, Styles, check, export, export_with_map, local_refs, review};
+use webcraft_export::{OutFile, Problem, ReviewOptions, Styles, check, export, export_version_with_map, export_with_map, local_refs, review};
 use webcraft_model::file::from_json;
 use webcraft_model::{Alt, Element, MAIN, Mirror, Profile, Site, Tag};
 
@@ -79,6 +79,24 @@ fn the_map_of_the_pages_leads_to_elements_of_the_whole_design() {
     let lines = map.pages[0].html[&vec![1, 1]];
     let written: Vec<&str> = home.contents.lines().skip(lines.first - 1).take(lines.last + 1 - lines.first).collect();
     assert!(written.join("\n").contains(ONLY_MAIN), "{written:?}");
+}
+
+#[test]
+fn a_mirrors_map_leads_to_elements_of_the_whole_design_too() {
+    // WC-34b: what the editor's Code area shows for one version.
+    let site = marked();
+    let (files, map) = export_version_with_map(&site, "onion").expect("exports");
+    let home = &files[0];
+    assert!(home.contents.contains(ONLY_ONION) && !home.contents.contains(ONLY_MAIN));
+    // [1, 0] is the onion's block, written here; [1, 1] is the main version's, which isn't.
+    assert!(!map.pages[0].html.contains_key(&vec![1, 1]));
+    let lines = map.pages[0].html[&vec![1, 0]];
+    let written: Vec<&str> = home.contents.lines().skip(lines.first - 1).take(lines.last + 1 - lines.first).collect();
+    assert!(written.join("\n").contains(ONLY_ONION), "{written:?}");
+    // The main version, and a version the site doesn't have, are what `export_with_map` writes.
+    let main = export_with_map(&site).expect("exports");
+    assert_eq!(export_version_with_map(&site, MAIN).expect("exports"), main);
+    assert_eq!(export_version_with_map(&site, "nowhere").expect("exports"), main);
 }
 
 #[test]

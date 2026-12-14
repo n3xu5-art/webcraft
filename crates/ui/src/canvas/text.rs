@@ -102,7 +102,7 @@ impl App {
         if let Some(element) = site.pages.get_mut(page).and_then(|p| element_mut(&mut p.body, &editing.path)) {
             element.text = kept(&editing.text);
         }
-        let shown = lay_out(ctx, &site, page, self.canvas.width, mode);
+        let shown = lay_out(ctx, &site, page, self.canvas.width, mode, self.canvas.version.as_deref());
         self.canvas.edit_laid = Some(Laid { key, shown });
         if let Some(editing) = self.canvas.editing.as_mut() {
             editing.laid_for = editing.text.clone();

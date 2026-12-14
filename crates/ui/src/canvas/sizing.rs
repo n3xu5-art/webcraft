@@ -229,7 +229,7 @@ impl App {
             let mut copy = Document::new(self.doc.site().clone());
             copy.set_page(page).ok()?;
             copy.apply(command).ok()?;
-            Some(lay_out(ctx, copy.site(), page, self.canvas.width, mode))
+            Some(lay_out(ctx, copy.site(), page, self.canvas.width, mode, self.canvas.version.as_deref()))
         });
         self.canvas.size_laid = shown.map(|shown| Laid { key, shown });
         if let Some(sizing) = self.canvas.sizing.as_mut() {

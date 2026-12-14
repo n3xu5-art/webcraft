@@ -88,3 +88,79 @@ fn shown_on_ticks_the_site_and_each_mirror_and_all_ticked_is_no_list() {
     harness.run();
     assert!(shown_on(&harness).is_empty());
 }
+
+/// The paths the canvas last laid out.
+fn on_canvas(harness: &Harness<'_, App>) -> Vec<Vec<usize>> {
+    harness.state().canvas_colours().map(|c| c.elements.into_iter().map(|e| e.0).collect()).unwrap_or_default()
+}
+
+fn layer_rows(harness: &Harness<'_, App>) -> Vec<String> {
+    harness.root().children_recursive().filter(|n| n.accesskit_node().role() == Role::TreeItem).filter_map(|n| n.accesskit_node().label()).collect()
+}
+
+fn html(harness: &Harness<'_, App>) -> String {
+    harness.get_by_role_and_label(Role::MultilineTextInput, "HTML (index.html)").accesskit_node().value().unwrap_or_default()
+}
+
+/// Chooses `entry` in the Version box beside the canvas width.
+fn show_version(harness: &mut Harness<'_, App>, entry: &str) {
+    harness.get_by_role_and_label(Role::ComboBox, "Version").click();
+    harness.run();
+    harness.get_by_role_and_label(Role::Button, entry).click();
+    harness.run();
+    harness.run();
+}
+
+#[test]
+fn the_canvas_code_and_layers_show_the_version_chosen() {
+    // The intro is shown on the onion site only; the title on every version.
+    let mut site: Site = slice_site();
+    site.mirrors = vec![onion()];
+    site.pages[0].body[1].children[1].shown_on = vec!["onion".to_owned()];
+    let (mut harness, _log) = editor();
+    harness.set_size(egui::vec2(1400.0, 1200.0));
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.run();
+    harness.run();
+    const INTRO: &str = "Draw a page, get HTML";
+
+    // Everything, to start with: as before WC-34b.
+    let combo = harness.get_by_role_and_label(Role::ComboBox, "Version").accesskit_node().value();
+    assert_eq!(combo.as_deref(), Some("Everything"));
+    assert!(on_canvas(&harness).contains(&vec![1, 1]));
+    assert!(!layer_rows(&harness).iter().any(|r| r.contains("not shown here")));
+
+    // The site itself: no intro on the canvas or in the code; the hero keeps its own path; the intro's row says so in words.
+    show_version(&mut harness, "The site");
+    assert_eq!(harness.state().status(), "Showing the page as this version shows it: The site");
+    let paths = on_canvas(&harness);
+    assert!(!paths.contains(&vec![1, 1]), "{paths:?}");
+    assert!(paths.contains(&vec![1, 0]) && paths.contains(&vec![1, 2]), "the paths are the whole design's: {paths:?}");
+    assert!(!html(&harness).contains(INTRO));
+    let rows = layer_rows(&harness);
+    let intro = rows.iter().find(|r| r.contains("Intro")).expect("the intro's row stays");
+    assert!(intro.ends_with("(not shown here)"), "{intro:?}");
+    assert!(rows.iter().filter(|r| r.contains("not shown here")).count() == 1, "{rows:?}");
+
+    // Selecting by the canvas still selects the element in the whole design.
+    harness.state_mut().document_mut().select(Some(vec![1, 2])).unwrap();
+    harness.run();
+    assert_eq!(harness.state().document().selection().cloned(), Some(vec![1, 2]));
+
+    // The onion site: the intro is there.
+    show_version(&mut harness, "Onion (onion)");
+    assert!(on_canvas(&harness).contains(&vec![1, 1]));
+    assert!(html(&harness).contains(INTRO));
+    assert!(!layer_rows(&harness).iter().any(|r| r.contains("not shown here")));
+
+    // Back to everything.
+    show_version(&mut harness, "Everything");
+    assert_eq!(harness.state().status(), "Showing every version's elements together.");
+    assert!(on_canvas(&harness).contains(&vec![1, 1]));
+}
+
+#[test]
+fn a_site_without_mirrors_has_no_version_choice() {
+    let harness = form(Vec::new());
+    assert!(!has(&harness, Role::ComboBox, "Version"));
+}

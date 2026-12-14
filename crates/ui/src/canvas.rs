@@ -87,6 +87,9 @@ pub(crate) struct CanvasState {
     /// The size or spacing handle in use (WC-23c), and the page laid out with the value it is at.
     pub(crate) sizing: Option<Sizing>,
     size_laid: Option<Laid>,
+    /// The version of the site the canvas and the Code area show (WC-34b): `None` for every version's elements together, or `main` or a
+    /// mirror's id. Not in the file.
+    pub(crate) version: Option<String>,
 }
 
 impl Default for CanvasState {
@@ -106,6 +109,7 @@ impl Default for CanvasState {
             moving: None,
             sizing: None,
             size_laid: None,
+            version: None,
         }
     }
 }
@@ -299,7 +303,22 @@ fn colours(site: &Site, mode: Mode, list: &[Element], path: &mut Vec<usize>, fro
     }
 }
 
-pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode) -> Result<Page, String> {
+/// Lays out `site`'s page `index` as the version `version` shows it (WC-34b): the version's own plain site is laid out, and each box's path
+/// is put back as a path in `site`, which holds every version's elements, so that selecting and editing work as they do for every element.
+/// `None`, or a version the site no longer has, lays out every version's elements together.
+pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode, version: Option<&str>) -> Result<Page, String> {
+    let Some((id, plain)) = version.and_then(|id| site.version(id).map(|plain| (id, plain))) else {
+        return lay_out_all(ctx, site, index, width, mode);
+    };
+    let mut page = lay_out_all(ctx, &plain, index, width, mode)?;
+    let slug = site.pages.get(index).map(|p| p.slug.as_str()).unwrap_or_default();
+    for item in &mut page.items {
+        item.placed.path = site.path_in_all(id, slug, &item.placed.path);
+    }
+    Ok(page)
+}
+
+fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode) -> Result<Page, String> {
     let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
     let mut inherited = HashMap::new();
@@ -463,7 +482,7 @@ impl App {
         if self.canvas.laid.as_ref().is_some_and(|l| l.key == key) {
             return;
         }
-        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width, mode);
+        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width, mode, self.canvas.version.as_deref());
         self.canvas.laid = Some(Laid { key, shown });
     }
 
@@ -525,7 +544,7 @@ impl App {
     pub(crate) fn show_preview(&mut self, ctx: &Context, site: &Site, page: usize, groups: Vec<(Vec<usize>, String)>) {
         let mode = self.canvas_mode();
         let key: Key4 = (self.generation, 0, page, self.canvas.width as i64, mode == Mode::Dark);
-        let shown = lay_out(ctx, site, page, self.canvas.width, mode);
+        let shown = lay_out(ctx, site, page, self.canvas.width, mode, self.canvas.version.as_deref());
         self.canvas.preview = Some(Preview { laid: Laid { key, shown }, groups });
     }
 
@@ -593,6 +612,26 @@ impl App {
             let room = (room - HANDLE - ui.spacing().scroll.allocated_width()).max(50.0);
             let percent = ((room / width as f32).min(1.0) * 100.0).round();
             ui.label(format!("{} {}", percent, tr("%")));
+            // Which version of the site to show, only for a site with mirrors (WC-34b).
+            let versions = crate::properties::versions(self.doc.site());
+            if !versions.is_empty() {
+                let mut entries = vec![tr("Everything").to_owned()];
+                entries.extend(versions.iter().map(|(_, label)| label.clone()));
+                let before = self.canvas.version.as_ref().and_then(|v| versions.iter().position(|(id, _)| id == v)).map_or(0, |at| at + 1);
+                let mut selected = before;
+                let response = craft_ui::ComboBox::new("webcraft-version", tr("Version"))
+                    .show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str())
+                    .tip(tr("Shows every version's elements together, or the page as one version of the site shows it."));
+                if response.changed() && selected != before {
+                    self.canvas.version = selected.checked_sub(1).and_then(|at| versions.get(at)).map(|(id, _)| id.clone());
+                    self.canvas.laid = None;
+                    self.code.forget();
+                    self.status = match selected.checked_sub(1).and_then(|at| entries.get(at + 1)) {
+                        Some(label) => format!("{} {}", tr("Showing the page as this version shows it:"), label),
+                        None => tr("Showing every version's elements together.").to_owned(),
+                    };
+                }
+            }
             // Light and Dark, only for a site that has dark mode.
             if self.doc.site().has_dark_mode() {
                 let mode = self.canvas.mode;

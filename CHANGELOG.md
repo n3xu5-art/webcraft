@@ -31,8 +31,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
   - sites with no script and nothing from other origins;
   - `serve --onion` behind Tor, with limits per circuit and no address kept;
   - a signed canary and mirrors list;
-  - one design published as an ordinary site and an onion mirror, from the command line, and in the editor which versions show an
-    element (Properties, Shown on).
+  - one design published as an ordinary site and an onion mirror, from the command line; in the editor, which versions show an
+    element (Properties, Shown on) and which version the canvas and the Code area show (Version, beside the width).
 - **Sealing:** what a form sends can be encrypted to your own OpenPGP keys before anything is stored, so the server, its backups and whoever
   breaks in later can't read it. `serve` never has the key that opens it. `webcraft-cli seal check` says whether a file of keys can be used before you
   put it in place.
