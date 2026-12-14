@@ -6206,7 +6206,13 @@ refusal under it when an element is shown only there. Each change is one `editMi
 
 Tests: `crates/ui/tests/mirrors.rs`. **Left:** item 4 (the Export dialog).
 
-### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · brief (C, 2026-12-11)
+### WC-34b (third part): which version the Export dialog writes · C · **done** (2026-12-14)
+
+Item 4 of the brief below, which is then all done. The Export dialog's first step has **Write this version:**, only when the site has mirrors:
+"The site" (chosen to start with) or a mirror. The folder export, writing into a project and a review draft then write that version's own plain
+site (`Site::version`), so nothing only another version shows is in the files. A kittest exports both and looks for a mirror-only sentence.
+
+### WC-34b: mirrors in the editor · Sonnet (reviewed by the strongest model) · **done** (2026-12-14, in three parts above; brief C, 2026-12-11)
 
 `docs/design.md` §26.3, on WC-34a's commands. The canvas shows every version's elements together until this is built.
 

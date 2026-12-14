@@ -1001,8 +1001,6 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
     });
 }
 
-/// "Who may change this": the designer's own choice for the selected part, once the site is handed over. It is a command of the
-/// designer's (`SetRole`, with the designer's say-so), built by the window and by nothing else.
 /// The versions of the site, the site itself first, each as its id and the words that name it; none when the site has no mirrors.
 pub(crate) fn versions(site: &webcraft_model::Site) -> Vec<(String, String)> {
     if site.mirrors.is_empty() {
@@ -1056,6 +1054,8 @@ fn shown_on_group(ui: &mut Ui, facts: &Facts, versions: &[(String, String)], edi
     });
 }
 
+/// "Who may change this": the designer's own choice for the selected part, once the site is handed over. It is a command of the
+/// designer's (`SetRole`, with the designer's say-so), built by the window and by nothing else.
 fn who_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, handed_over: bool, edits: &mut Vec<Edit>) {
     let element = facts.element;
     group(ui, tr("Who may change this"), |ui| {

@@ -2117,8 +2117,8 @@ text on two pages. Mirrors hold those four and nothing else.
 ### 26.3 Slices
 
 - **WC-34a (done):** the above.
-- **WC-34b:** in the editor: a Mirrors group in Site settings, "Shown on" in Properties, choosing which version the canvas and the Code area show,
-  and a mirror in the Export dialog. Until then agents and `webcraft-cli apply` make mirrors.
+- **WC-34b (done, 2026-12-14):** in the editor: a Mirrors group in Site settings, "Shown on" in Properties, choosing which version the canvas and the Code area show,
+  and a mirror in the Export dialog.
 
 ## 27. Sealing: what a visitor sends, readable only with a key the server doesn't have (WC-35, designed 2026-12-11 by C)
 

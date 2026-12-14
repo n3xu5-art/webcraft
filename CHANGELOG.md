@@ -33,8 +33,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
   - `serve --onion` behind Tor, with limits per circuit and no address kept;
   - a signed canary and mirrors list;
   - one design published as an ordinary site and an onion mirror, from the command line; in the editor, the mirrors themselves (Site
-    settings, Mirrors), which versions show an element (Properties, Shown on) and which version the canvas and the Code area show (Version,
-    beside the width).
+    settings, Mirrors), which versions show an element (Properties, Shown on) which version the canvas and the Code area show (Version,
+    beside the width) and which version an export writes (Export, Write this version).
 - **Sealing:** what a form sends can be encrypted to your own OpenPGP keys before anything is stored, so the server, its backups and whoever
   breaks in later can't read it. `serve` never has the key that opens it. `webcraft-cli seal check` says whether a file of keys can be used before you
   put it in place. In the editor, **Seal what this form sends** on a form or its flow does it in one step, and a sealed value has a padlock

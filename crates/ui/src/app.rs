@@ -158,6 +158,8 @@ pub struct App {
     pub(crate) prefs_dialog: Option<PrefsDialog>,
     /// The Export dialog, while it is open.
     pub(crate) export_dialog: Option<ExportDialog>,
+    /// The version of the site the Export dialog chose to write, until the folder is answered: none is the site itself (WC-34b).
+    pub(crate) export_version: Option<String>,
     /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
     pub(crate) agents: AgentsState,
     /// The tour: its offer, its panel and the step being watched for (WC-30).
@@ -239,6 +241,7 @@ impl App {
             discard_dialog: None,
             prefs_dialog: None,
             export_dialog: None,
+            export_version: None,
             agents: AgentsState::default(),
             tour: Default::default(),
             simple: false,
@@ -819,9 +822,10 @@ impl App {
     /// Works out what writing the site into the project in `dir` would do, writing nothing, and
     /// shows it in the Export dialog.
     fn plan_export_into(&mut self, dir: &Path, target: Format, styles: Styles) {
-        match self.files.plan_into(dir, self.doc.site(), target, styles) {
+        let site = export_source(self.doc.site(), self.export_version.as_deref());
+        match self.files.plan_into(dir, &site, target, styles) {
             Ok((plan, report)) => {
-                let report = crate::export_dialog::report_sentences(self.doc.site(), &report);
+                let report = crate::export_dialog::report_sentences(&site, &report);
                 self.export_dialog = Some(ExportDialog::review(target, styles, plan, report));
                 self.status = tr("Check what will be written, then choose Write the files.").to_owned();
             }
@@ -859,7 +863,8 @@ impl App {
     }
 
     fn export_review_to(&mut self, dir: &Path, options: &ReviewOptions) {
-        match self.files.write_review(dir, self.doc.site(), options) {
+        let site = export_source(self.doc.site(), self.export_version.as_deref());
+        match self.files.write_review(dir, &site, options) {
             Ok(count) => {
                 let written = written(count);
                 let mut message = written.clone();
@@ -886,11 +891,12 @@ impl App {
     }
 
     fn export_to(&mut self, dir: &Path, target: Format, styles: Styles) {
-        match self.files.write_site(dir, self.doc.site(), target, styles) {
+        let site = export_source(self.doc.site(), self.export_version.as_deref());
+        match self.files.write_site(dir, &site, target, styles) {
             Ok((count, report)) => {
                 let written = written(count);
                 let mut message = written.clone();
-                push_stays(&mut message, &crate::export_dialog::report_sentences(self.doc.site(), &report));
+                push_stays(&mut message, &crate::export_dialog::report_sentences(&site, &report));
                 self.push_problems(&mut message);
                 self.files.tell(&message);
                 self.status = written;
@@ -1284,4 +1290,13 @@ fn push_stays(message: &mut String, stays: &[String]) {
 /// "3 files written".
 fn written(count: usize) -> String {
     if count == 1 { tr("1 file written").to_owned() } else { format!("{count} {}", tr("files written")) }
+}
+
+/// What an export writes: the version the Export dialog chose, as a plain site of its own, or the whole design, whose main version export
+/// writes. A version the site no longer has is the whole design.
+pub(crate) fn export_source<'a>(site: &'a webcraft_model::Site, version: Option<&str>) -> std::borrow::Cow<'a, webcraft_model::Site> {
+    match version.and_then(|id| site.version(id)) {
+        Some(version) => std::borrow::Cow::Owned(version),
+        None => std::borrow::Cow::Borrowed(site),
+    }
 }
