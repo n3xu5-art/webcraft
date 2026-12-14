@@ -402,6 +402,15 @@ pub enum Command {
         flow: String,
         node: String,
     },
+    /// Moves a node to another place in its flow, as one step (WC-13d1b, a block dragged in the block view): it comes out as
+    /// [`Command::LiftNode`] takes it out (whatever went to it goes where its `next` went), and goes back in at `after` as
+    /// [`Command::InsertNode`] puts a node in. Its inputs and its other exits go with it, so a C-block moves with its branches.
+    /// Refused where it already is, inside its own branches, and where `InsertNode` would refuse it.
+    MoveNode {
+        flow: String,
+        node: String,
+        after: Option<After>,
+    },
     /// "Seal what this form sends" (WC-35d, `docs/design.md` §27.6): a `Seal` of every field the form sends, to the operator's list `to`,
     /// becomes the flow's first node, and nothing in the flow is given those values unsealed any more. A `Store` or a `Send` is given the
     /// sealed value instead, in a field of the `Sealed` kind that is added to its collection or message when there is none (`sealed`), and the

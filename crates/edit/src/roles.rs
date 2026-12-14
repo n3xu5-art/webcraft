@@ -196,6 +196,7 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::MoveNode { .. }
         | Command::SealForm { .. }
         | Command::AddProvider { .. }
         | Command::RemoveProvider { .. }

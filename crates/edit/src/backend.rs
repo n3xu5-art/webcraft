@@ -70,6 +70,127 @@ fn starts_without_grants(kind: &NodeKind, kept: Option<&NodeKind>) -> Result<(),
 }
 
 /// Says why `command` can't be applied to what is there, or `Ok`. Changes nothing.
+/// The nodes inside `node`'s branches: those reached from its exits other than `next`, and onward from them.
+fn inside(flow: &Flow, node: &str) -> std::collections::HashSet<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut todo: Vec<String> =
+        flow.node(node).map(|n| n.next.iter().filter(|(port, _)| **port != Port::Next).map(|(_, to)| to.clone()).collect()).unwrap_or_default();
+    while let Some(id) = todo.pop() {
+        if id == node || !seen.insert(id.clone()) {
+            continue;
+        }
+        if let Some(n) = flow.node(&id) {
+            todo.extend(n.next.values().cloned());
+        }
+    }
+    seen
+}
+
+/// Whether a chain of exits leads from `from` to `to`.
+fn leads(flow: &Flow, from: &str, to: &str) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let mut todo: Vec<&str> = flow.node(from).map(|n| n.next.values().map(String::as_str).collect()).unwrap_or_default();
+    while let Some(id) = todo.pop() {
+        if id == to {
+            return true;
+        }
+        if seen.insert(id)
+            && let Some(n) = flow.node(id)
+        {
+            todo.extend(n.next.values().map(String::as_str));
+        }
+    }
+    false
+}
+
+/// Each node that reads data from a node of the flow that doesn't run before it, with that node: what `serve` couldn't read.
+fn read_too_soon(flow: &Flow) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for reader in &flow.nodes {
+        for input in reader.wired().values() {
+            if let Input::Wire { node: from, .. } = input
+                && *from != reader.id
+                && flow.node(from).is_some()
+                && !leads(flow, from, &reader.id)
+            {
+                out.push((reader.id.clone(), from.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// `flow` with `node` moved to `after` ([`Command::MoveNode`]), or why not.
+fn moved(flow: &Flow, node: &str, after: Option<&After>) -> Result<Flow, EditError> {
+    let f = &flow.id;
+    let place = || format!("flow {f}");
+    let found = flow.node(node).ok_or_else(|| refused(place(), format!("the flow has no node {node:?}")))?;
+    let already = match after {
+        Some(After { node: to, port }) => {
+            let before = flow.node(to).ok_or_else(|| refused(place(), format!("the flow has no node {to:?}")))?;
+            if !before.kind.ports().contains(port) {
+                return Err(refused(place(), format!("a {} node has no {} exit to put a node after", before.kind.word(), port.word())));
+            }
+            if to == node && *port == Port::Next {
+                return Err(refused(place(), format!("{node:?} is already there")));
+            }
+            if to == node || inside(flow, node).contains(to) {
+                return Err(refused(place(), format!("{node:?} can't go inside itself")));
+            }
+            before.next.get(port).map(String::as_str) == Some(node)
+        }
+        None => flow.start.as_deref() == Some(node),
+    };
+    if already {
+        return Err(refused(place(), format!("{node:?} is already there")));
+    }
+    let mut out = flow.clone();
+    // Out, as LiftNode takes it out: what went to it goes where its next went.
+    let onward = found.next.get(&Port::Next).cloned();
+    for other in out.nodes.iter_mut().filter(|n| n.id != node) {
+        match &onward {
+            Some(onward) => other.next.values_mut().filter(|to| *to == node).for_each(|to| to.clone_from(onward)),
+            None => other.next.retain(|_, to| to != node),
+        }
+    }
+    if out.start.as_deref() == Some(node) {
+        out.start.clone_from(&onward);
+    }
+    // In, as InsertNode puts it in.
+    let old = match after {
+        Some(After { node: to, port }) => out.node(to).and_then(|n| n.next.get(port)).cloned(),
+        None => out.start.clone(),
+    };
+    let ends = !found.kind.ports().contains(&Port::Next);
+    if let (Some(old), true) = (&old, ends) {
+        return Err(refused(
+            place(),
+            format!("a {} node has no next exit, so it can't go in front of {old:?}; put it at the end of a stack", found.kind.word()),
+        ));
+    }
+    let moving = node_mut(&mut out, node)?;
+    match old {
+        Some(old) => {
+            moving.next.insert(Port::Next, old);
+        }
+        None => {
+            moving.next.remove(&Port::Next);
+        }
+    }
+    match after {
+        Some(After { node: to, port }) => {
+            node_mut(&mut out, to)?.next.insert(*port, node.to_owned());
+        }
+        None => out.start = Some(node.to_owned()),
+    }
+    // A move never leaves a node reading from one that no longer runs before it.
+    let was = read_too_soon(flow);
+    if let Some((reader, from)) = read_too_soon(&out).into_iter().find(|pair| !was.contains(pair)) {
+        return Err(refused(place(), format!("{reader:?} reads data from {from:?}, which wouldn't run before it there")));
+    }
+    Ok(out)
+}
+
 pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
     let site = &doc.site;
     match command {
@@ -144,6 +265,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
                 _ => Ok(()),
             }
         }
+        Command::MoveNode { flow: f, node, after } => moved(flow(site, f)?, node, after.as_ref()).map(|_| ()),
         Command::SetComponent { flow: f, node, .. } | Command::SetGrants { flow: f, node, .. } => {
             let found = flow(site, f)?.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
             match found.kind {
@@ -266,6 +388,7 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetGrants { .. }
             | Command::InsertNode { .. }
             | Command::LiftNode { .. }
+            | Command::MoveNode { .. }
             | Command::SealForm { .. }
             | Command::AddProvider { .. }
             | Command::RemoveProvider { .. }
@@ -595,6 +718,10 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
         Command::SetFront { service } => site.backend.front = service,
         Command::SealForm { flow: f, to } => {
             crate::sealing::seal_form(site, &f, &to)?;
+        }
+        Command::MoveNode { flow: f, node, after } => {
+            let flow = flow_mut(site, &f)?;
+            *flow = moved(flow, &node, after.as_ref())?;
         }
         Command::LiftNode { flow: f, node } => {
             let flow = flow_mut(site, &f)?;

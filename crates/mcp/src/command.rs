@@ -379,6 +379,23 @@ pub fn command_schema() -> Value {
             "Removes a node and closes the gap: whatever went to it goes where its next went. Refused while a node reads data from it or an exit other than next still goes somewhere.",
         ),
         command(
+            "moveNode",
+            json!({
+                "flow": string("The flow."),
+                "node": string("The node to move."),
+                "after": nullable(obj(
+                    json!({
+                        "node": string("The node to put it after."),
+                        "port": json!({"type": "string", "enum": ["next", "then", "else", "each", "done"], "description": "The exit of that node; only the exits its kind has."}),
+                    }),
+                    &["node", "port"],
+                    "Where it goes, as for insertNode. Null or left out: it becomes the start.",
+                )),
+            }),
+            &["flow", "node"],
+            "Moves a node to another place in its flow, as one step: out as liftNode takes it out, in as insertNode puts it in. Its inputs and other exits go with it. Refused where it already is, inside its own branches, and where insertNode would refuse it.",
+        ),
+        command(
             "sealForm",
             json!({
                 "flow": string("A flow a form starts."),
