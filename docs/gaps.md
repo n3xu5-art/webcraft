@@ -6188,6 +6188,13 @@ full address, an event-handler attribute, a `javascript:` address); `island_scri
 different scripts is `Problem::TooManyIslandScripts` when the setting is on. Nothing serves the hashes yet. Tests:
 `crates/export/tests/island_scripts.rs` (the drift test), `crates/edit/tests/island_scripts.rs`. **Left:** #85b (`serve`), #85c (the editor).
 
+### #85b: island scripts under `serve`'s page policy · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, second slice, stacked on #85a. With `hashed`, a page's answer carries the site's policy with that page's script
+hashes added to `script-src`, and no other answer names them; a page past 32 is refused at start by name; start says how many scripts may run,
+or how many are blocked, and each thing that still won't run by page and island; the status document gains `site.island_scripts` (`allowed`,
+`blocked`). Onion sites are unchanged. Tests: `crates/serve/tests/island_scripts.rs`. **Left:** #85c (the editor).
+
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 
 Items 2 and 3 of the brief below.

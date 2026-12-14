@@ -40,6 +40,7 @@ mod auth;
 mod canary;
 mod files;
 mod flow;
+mod islands;
 mod local;
 mod messages;
 mod oidc;

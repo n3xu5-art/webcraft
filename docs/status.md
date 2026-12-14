@@ -22,8 +22,10 @@ better than `--status-public`.
 The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1. A test checks the live answer against it.
 
 - `webcraft`, `started` (RFC 3339, whole seconds, UTC) and `uptime_s`.
-- `site`: `pages`, and `problems`, the number of findings of the site's checks by kind (`no_h1: 1`). The site doesn't change while it is
-  served, so this is worked out once at start.
+- `site`: `pages`, and `problems`, the number of findings of the site's checks by kind (`no_h1: 1`), and `island_scripts` (#85b):
+  `allowed`, the different island scripts the page policy allows by hash, and `blocked`, those that don't run because the site's setting
+  is `blocked` plus each script address, event handler or `javascript:` address an island holds that no policy here allows. Counts only.
+  The site doesn't change while it is served, so this is worked out once at start.
 - `flows`: for each flow id, `runs` (requests, messages from other flows and scheduled times, whose first node began), `failures` (a node fault, a busy database or the time limit),
   `refused` (requests refused before any node ran: too big, the wrong kind, or failing the trigger's fields) and `last_failure` (or
   null). A visitor's request judged wrong by a `Validate` node, or a `Get` for a row that isn't there, is a run but not a failure.

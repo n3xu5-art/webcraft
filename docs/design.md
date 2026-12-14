@@ -2479,6 +2479,14 @@ it renders the site; `island_script_hashes(site, page)` is one page's. A `<scrip
 another origin; one by a path runs already. The editor's problem for a page past 32 is computed only when the setting is on and an HTML island
 holds `<script`, so a site without one costs nothing.
 
+**As built for #85b (2026-12-14):** `crates/serve/src/islands.rs`. At start, unless the site is onion or has no HTML island, `serve` reads
+`island_scripts(site)` once; with `hashed` it builds a map from page file to header value (the site's policy with the page's hashes added to
+`script-src`, video origins kept), and with `blocked` it only counts. Each page answer carries a mark of its file name (the static page, or
+the page drawn per request), and the handler picks that page's policy or the site's one. "Reload" is a fresh start: `serve` reads the site
+once, so a saved change is served when it starts again. The status key is `island_scripts`, not `islandScripts`, because every key of the
+status document is snake case; `blocked` counts the different scripts held back by the setting plus each thing an island holds that no policy
+here allows, so it can be non-zero under `hashed`.
+
 ## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
 
 §16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later
