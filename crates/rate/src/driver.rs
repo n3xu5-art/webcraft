@@ -4,6 +4,9 @@
 //! [`crate::observe`] reads. It never reads an entry's code, because an entry has none: the steps are data
 //! (`crate::script`), and an unknown step was refused before it got here.
 //!
+//! `puppeteer-core` is pinned by `tools/package.json` and `tools/package-lock.json` and installed once per pinned set, see
+//! [`install`].
+//!
 //! The browser uses an empty profile of its own, made for the run and removed after it, and is told not to
 //! make requests of its own (background networking, component updates, sync). The pages it is sent to are
 //! on `127.0.0.1`.
@@ -14,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::observe::Run;
 use crate::script::Step;
@@ -51,7 +55,17 @@ pub struct ScenarioSpec {
     pub keep_going: bool,
 }
 
-/// The folder `puppeteer-core` is installed in: `WEBCRAFT_RATE_TOOLS`, or `target/webcraft-rate-tools`.
+/// The Node packages a run uses, pinned by version and by lockfile, so every run on every machine loads the same
+/// code. Changing either file gives the install a new folder (see [`install_name`]), so an older run that is still
+/// using the old folder is never written over.
+pub const PACKAGE_JSON: &str = include_str!("tools/package.json");
+pub const PACKAGE_LOCK: &str = include_str!("tools/package-lock.json");
+
+/// The file written last into a finished install. A folder without it was never finished and is never used.
+const READY: &str = ".ready";
+
+/// The folder installs go in: `WEBCRAFT_RATE_TOOLS`, or `target/webcraft-rate-tools`. Each pinned set of packages
+/// gets a folder of its own inside it ([`install_name`]).
 pub fn tools_dir() -> PathBuf {
     match std::env::var_os("WEBCRAFT_RATE_TOOLS") {
         Some(dir) => PathBuf::from(dir),
@@ -59,14 +73,125 @@ pub fn tools_dir() -> PathBuf {
     }
 }
 
+/// The name of the folder the pinned packages are installed in: the first twelve hex digits of the SHA-256 of the
+/// two package files.
+pub fn install_name() -> String {
+    let digest = Sha256::new().chain_update(PACKAGE_JSON).chain_update([0u8]).chain_update(PACKAGE_LOCK).finalize();
+    format!("puppeteer-{}", hex(&digest[..6]))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn works(program: &str) -> bool {
     Command::new(program).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
+/// Makes the names of staging folders differ between threads of one process.
+static STAGE: AtomicU64 = AtomicU64::new(0);
+
+/// Installs the pinned packages into a folder of their own inside `base`, once, and returns that folder.
+///
+/// Many tests, and more than one `cargo test` process, ask for the tools at the same moment, so this guard stays:
+/// before it, each one ran `npm install` into one shared folder, and a test could start the driver while another's
+/// install was half done (issue #35: "does not provide an export named 'Extension'", or a missing module). Now one
+/// caller at a time installs, holding a lock file across processes; it installs from the lockfile into a staging
+/// folder, checks that `puppeteer-core` loads there, marks it finished and only then renames it into place. A
+/// folder that exists under the final name is therefore complete, and nobody writes into it again.
+///
+/// `npm` runs offline, from its own cache: a rating run contacts nothing but `127.0.0.1`. When the cache lacks a
+/// package, the error says what to run once, with the network, to fill it.
+pub fn install(base: &Path) -> Result<PathBuf, String> {
+    let name = install_name();
+    let dir = base.join(&name);
+    if dir.join(READY).is_file() {
+        return Ok(dir);
+    }
+    std::fs::create_dir_all(base).map_err(|e| format!("{}: {e}", base.display()))?;
+    let lock_path = base.join(format!(".{name}.lock"));
+    let lock =
+        std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    lock.lock().map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    // Another caller may have finished while this one waited for the lock.
+    if dir.join(READY).is_file() {
+        return Ok(dir);
+    }
+    if !works("npm") {
+        return Err("`npm` is missing; install npm".to_owned());
+    }
+    // A folder under the final name without the mark can only be left from before this guard; clear it.
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let stage = base.join(format!(".{name}.{}-{}", std::process::id(), STAGE.fetch_add(1, Ordering::Relaxed)));
+    let result = stage_install(&stage).and_then(|()| std::fs::rename(&stage, &dir).map_err(|e| format!("{}: {e}", dir.display())));
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&stage);
+    }
+    result.map(|()| dir)
+}
+
+fn write_package_files(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for (file, text) in [("package.json", PACKAGE_JSON), ("package-lock.json", PACKAGE_LOCK)] {
+        std::fs::write(dir.join(file), text).map_err(|e| format!("{}: {e}", dir.join(file).display()))?;
+    }
+    Ok(())
+}
+
+fn stage_install(stage: &Path) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(stage);
+    write_package_files(stage)?;
+    let npm = Command::new("npm")
+        .args(["ci", "--offline", "--no-audit", "--no-fund", "--ignore-scripts"])
+        .current_dir(stage)
+        .env("PUPPETEER_SKIP_DOWNLOAD", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| format!("npm: {e}"))?;
+    if !npm.success() {
+        // Leave the two files where someone can fill the cache from them.
+        let fill = stage.parent().unwrap_or(stage).join("fill-npm-cache");
+        let _ = write_package_files(&fill);
+        return Err(format!(
+            "npm's cache doesn't have the pinned puppeteer-core and its dependencies; run `npm ci --prefix {}` once with the network on; it fills the cache",
+            fill.display()
+        ));
+    }
+    // What the driver does first: load puppeteer-core as an ES module. A broken install stops here, in words.
+    let check = Command::new("node")
+        .args([
+            "--input-type=module",
+            "-e",
+            "const m = await import('puppeteer-core'); if (typeof m.default?.launch !== 'function') process.exit(3);",
+        ])
+        .current_dir(stage)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("node: {e}"))?;
+    if !check.status.success() {
+        let why = String::from_utf8_lossy(&check.stderr);
+        let line = why.lines().find(|l| l.contains("Error")).unwrap_or("it exited with an error");
+        return Err(format!("puppeteer-core was installed but doesn't load: {line}"));
+    }
+    std::fs::write(stage.join(READY), install_name()).map_err(|e| format!("{}: {e}", stage.join(READY).display()))
+}
+
+/// Writes `text` to `path` so that a reader sees either no file or all of it: a temporary file, then a rename.
+fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    let temp = path.with_extension(format!("{}-{}.tmp", std::process::id(), STAGE.fetch_add(1, Ordering::Relaxed)));
+    std::fs::write(&temp, text).map_err(|e| format!("{}: {e}", temp.display()))?;
+    std::fs::rename(&temp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        format!("{}: {e}", path.display())
+    })
+}
+
 impl Tools {
-    /// Finds what a run needs, or says what is missing. `puppeteer-core` is installed from npm's own cache
-    /// (`--offline`): a rating run contacts nothing but `127.0.0.1`, so it never fetches it. When the cache
-    /// has no copy, the sentence says what to run once.
+    /// Finds what a run needs, or says what is missing, installing the pinned `puppeteer-core` once ([`install`]).
     pub fn find() -> Result<Tools, String> {
         if !Path::new(CHROMIUM).is_file() {
             return Err(format!("{CHROMIUM} is missing; install Chromium"));
@@ -74,34 +199,12 @@ impl Tools {
         if !works("node") {
             return Err("`node` is missing; install Node.js".to_owned());
         }
-        let dir = tools_dir();
-        if !dir.join("node_modules/puppeteer-core/package.json").is_file() {
-            if !works("npm") {
-                return Err("`npm` is missing; install npm".to_owned());
-            }
-            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            std::fs::write(
-                dir.join("package.json"),
-                "{\n  \"private\": true,\n  \"type\": \"module\",\n  \"dependencies\": {\n    \"puppeteer-core\": \"^25.0.0\"\n  }\n}\n",
-            )
-            .map_err(|e| format!("{}: {e}", dir.display()))?;
-            let status = Command::new("npm")
-                .args(["install", "--offline", "--no-audit", "--no-fund"])
-                .current_dir(&dir)
-                .env("PUPPETEER_SKIP_DOWNLOAD", "1")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map_err(|e| format!("npm: {e}"))?;
-            if !status.success() || !dir.join("node_modules/puppeteer-core/package.json").is_file() {
-                return Err(format!(
-                    "puppeteer-core isn't in {} and npm's cache has no copy; run `npm install --prefix {} puppeteer-core@^25` once, or set WEBCRAFT_RATE_TOOLS to a folder that has it",
-                    dir.display(),
-                    dir.display()
-                ));
-            }
-        }
-        Ok(Tools { dir })
+        Ok(Tools { dir: install(&tools_dir())? })
+    }
+
+    /// The folder the packages are installed in.
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     /// Runs `scenarios` in one browser and returns what it saw. With `network` off the browser can resolve nothing but
@@ -118,9 +221,10 @@ impl Tools {
         }
         let stamp = format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let (spec_path, out_path) = (self.dir.join(format!("spec-{stamp}.json")), self.dir.join(format!("out-{stamp}.json")));
-        let driver_path = self.dir.join("driver.mjs");
-        if std::fs::read_to_string(&driver_path).ok().as_deref() != Some(DRIVER) {
-            std::fs::write(&driver_path, DRIVER).map_err(|e| format!("{}: {e}", driver_path.display()))?;
+        // Named by its text, and written whole, so a run never reads a driver another run is writing.
+        let driver_path = self.dir.join(format!("driver-{}.mjs", hex(&Sha256::digest(DRIVER)[..6])));
+        if !driver_path.is_file() {
+            write_whole(&driver_path, DRIVER)?;
         }
         let spec = json!({ "chromium": CHROMIUM, "network": network, "scenarios": scenarios.iter().map(scenario_json).collect::<Vec<_>>() });
         std::fs::write(&spec_path, spec.to_string()).map_err(|e| format!("{}: {e}", spec_path.display()))?;
