@@ -35,7 +35,7 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
 - **Sealing:** what a form sends can be encrypted to your own OpenPGP keys before anything is stored, so the server, its backups and whoever
   breaks in later can't read it. `serve` never has the key that opens it. `webcraft-cli seal check` says whether a file of keys can be used before you
   put it in place. In the editor, **Seal what this form sends** on a form or its flow does it in one step, and a sealed value has a padlock
-  beside it.
+  beside it. A page that shows a sealed message offers it as an `.asc` file.
 - **WebCraft Offline** (`webcraft-offline`), a small app for a machine kept off the network: it opens a parcel brought on a stick, makes
   your keys there (a key in use and a spare on a second stick, each with its own passphrase, or keys you exported from GnuPG), checks that
   they still open what is sealed to them, and writes back only what may go back. It has no network code, says when the machine is online,
