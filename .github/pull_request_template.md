@@ -1,5 +1,8 @@
 <!-- Name the brief or issue in the title, e.g. "WC-21: …", and link it: "Closes #4". -->
 
+Cycle: <!-- nigredo | albedo | rubedo | exit | upkeep (docs/cycle.md) -->
+Deploy review: <!-- what release day should weigh, or "nothing to weigh" -->
+
 **What changed**
 
 **Checked** (what ran: `just check`, and anything by hand: the window, a browser, a real host)

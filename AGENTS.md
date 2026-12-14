@@ -73,6 +73,19 @@ accepted; see `docs/design.md` for the plan and the open questions put to the Ar
 2. Run `cargo xtask ci` (or `just check`, the same thing) before and after a change. It runs
    `cargo fmt --check`, `cargo clippy -D warnings` and every test.
 3. Unless you're given a task, take the first brief in `docs/gaps.md`.
+4. Read `docs/cycle.md` and this week's record, `docs/cycle/weeks/<the coming Wednesday>.md`. The
+   day's focus (Thursday to Saturday build, Sunday critique and cut duplicates, Monday outside use
+   and friction, Tuesday release day) is the stage you prefer when you pick work; it never stops a
+   fix. Friction you see goes under `## Rubedo`, critique rulings under `## Albedo`.
+
+### The weekly cycle
+
+- Every pull request's description has `Cycle: nigredo | albedo | rubedo | exit | upkeep` and
+  `Deploy review: …` (what release day should weigh, or "nothing to weigh"). CI fails without them.
+- A promotion is recorded in `docs/cycle/LEDGER.md` in the pull request that earns it, with its
+  evidence: a dated human witness for Albedo, a written critique for Rubedo, recorded outside
+  friction and 8/8 for an exit. `cargo xtask ci` checks the ledger and the week records
+  (`xtask/src/cycle.rs`, a copy of n3xu5-rs's `bins/cycle/src/cycle.rs`; change both together).
 
 ### Layout
 

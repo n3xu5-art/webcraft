@@ -7,6 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+mod cycle;
+
 use webcraft_rate::catalogue::{self, Kind, catalogue_dir};
 use webcraft_rate::driver::Tools;
 use webcraft_rate::record;
@@ -24,8 +26,11 @@ fn main() -> ExitCode {
         Some("check-wasm") => check_wasm(),
         Some("rate") => rate(&args.collect::<Vec<_>>()),
         Some("version") => version(&args.collect::<Vec<_>>()),
+        Some("cycle") => cycle_cmd(args.next().as_deref()),
         _ => {
-            eprintln!("usage: cargo xtask ci | cargo xtask check-wasm | cargo xtask rate [--third-party] [id…] | cargo xtask version [set VERSION]");
+            eprintln!(
+                "usage: cargo xtask ci | cargo xtask check-wasm | cargo xtask rate [--third-party] [id…] | cargo xtask version [set VERSION] | cargo xtask cycle [pr-body]"
+            );
             ExitCode::from(2)
         }
     }
@@ -273,6 +278,55 @@ fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
+/// The weekly cycle's ledger and week records (`docs/cycle.md`); warnings are printed and don't fail.
+fn cycle_ok() -> bool {
+    eprintln!("xtask: the weekly cycle's records");
+    let report = cycle::check_repo(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."), cycle::Day::today());
+    for w in &report.warnings {
+        eprintln!("xtask: warning: {w}");
+    }
+    for e in &report.errors {
+        eprintln!("xtask: {e}");
+    }
+    report.errors.is_empty()
+}
+
+/// `cargo xtask cycle`: the cycle's records alone. `cargo xtask cycle pr-body`: a pull request's
+/// description, from `PR_BODY` or standard input, for CI.
+fn cycle_cmd(what: Option<&str>) -> ExitCode {
+    match what {
+        None => {
+            if cycle_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Some("pr-body") => {
+            let body = std::env::var("PR_BODY").unwrap_or_else(|_| {
+                let mut b = String::new();
+                let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut b);
+                b
+            });
+            let errors = cycle::check_pr_body(&body);
+            for e in &errors {
+                eprintln!("xtask: {e}");
+            }
+            if errors.is_empty() {
+                eprintln!("xtask: description PASS");
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("xtask: FAIL (the two lines are described in docs/cycle.md)");
+                ExitCode::FAILURE
+            }
+        }
+        Some(other) => {
+            eprintln!("usage: cargo xtask cycle [pr-body] (not `{other}`)");
+            ExitCode::from(2)
+        }
+    }
+}
+
 fn ci() -> ExitCode {
     let steps: [&[&str]; 3] = [
         &["fmt", "--all", "--check"],
@@ -285,7 +339,7 @@ fn ci() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if !wasm_ok() || !boundaries_ok() {
+    if !wasm_ok() || !boundaries_ok() || !cycle_ok() {
         eprintln!("xtask: FAIL");
         return ExitCode::FAILURE;
     }
