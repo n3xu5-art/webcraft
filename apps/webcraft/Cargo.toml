@@ -20,7 +20,7 @@ egui = { workspace = true }
 eframe = { workspace = true }
 craft-menu = { workspace = true }
 craft-quit = { workspace = true }
-craft-window = { workspace = true, features = ["egui"] }
+craft-window = { workspace = true, features = ["ui", "appkit"] }
 craft-dialogs = { workspace = true }
 # Saving a reader's picture beside the site, never over a file (`write_new`; WC-16c).
 craft-atomic = { workspace = true }
