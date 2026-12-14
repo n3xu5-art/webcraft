@@ -169,9 +169,12 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             if let Some(typed) = line(state, ui, "field-placeholder", tr("Placeholder"), placeholder.as_deref().unwrap_or_default()) {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, some(typed), value.clone())));
             }
-            if let Some(typed) = line(state, ui, "field-value", tr("Starting text"), value.as_deref().unwrap_or_default()) {
+            // More than one line: a text area's starting text may hold line breaks (#40).
+            let typed = super::lines_on_leave(state, ui, "field-lines", tr("Starting text"), value.as_deref().unwrap_or_default(), true, 3).commit;
+            if let Some(typed) = typed {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed))));
             }
+            note(ui, tr("Enter starts a new line. Tab leaves the field, and what you typed is kept."));
         }
         Tag::Select { name, id, required } => {
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {

@@ -284,6 +284,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("field-id", "the key of a Properties field, which picks its hover text"),
     ("field-placeholder", "the key of a Properties field, which picks its hover text"),
     ("field-value", "the key of a Properties field, which picks its hover text"),
+    ("field-lines", "the key of a Properties field, which picks its hover text"),
     ("field-min", "the key of a Properties field, which picks its hover text"),
     ("field-max", "the key of a Properties field, which picks its hover text"),
     ("option-value", "the key of a Properties field, which picks its hover text"),
