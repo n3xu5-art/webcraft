@@ -260,6 +260,11 @@ pub enum Request {
     Check {
         address: String,
     },
+    /// Reads a served site's own status at `address` (`webcraft_check::fetch_status`, issue 69): one request. It reads; it changes
+    /// nothing, and needs no keychain.
+    Status {
+        address: String,
+    },
     /// Removes the host's secrets from the keychain.
     Disconnect {
         host: HostRef,
@@ -308,6 +313,11 @@ pub enum Reply {
     /// What a check of the live site found, and when it finished (RFC 3339, UTC).
     Checked {
         report: Box<webcraft_check::Report>,
+        at: String,
+    },
+    /// What a status address answered, and when (RFC 3339, UTC).
+    Status {
+        status: webcraft_check::ServedStatus,
         at: String,
     },
     Disconnected,
@@ -457,6 +467,10 @@ fn run(request: Request, store: &dyn TokenStore, endpoints: Option<cloudflare::E
         Request::Check { address } => {
             let report = webcraft_check::check(&address, webcraft_check::Options::default()).map_err(PublishError::new)?;
             Reply::Checked { report: Box::new(report), at: crate::now_rfc3339() }
+        }
+        Request::Status { address } => {
+            let status = webcraft_check::fetch_status(&address).map_err(PublishError::new)?;
+            Reply::Status { status, at: crate::now_rfc3339() }
         }
         Request::Versions { host } => Reply::Versions(open(&host, store, endpoints)?.versions()?),
         Request::Notes { host, since } => {

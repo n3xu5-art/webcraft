@@ -38,6 +38,8 @@ pub(crate) enum Job {
     Notes,
     /// A check of the live site (the Status tab, WC-22b).
     Check,
+    /// A read of a served site's own status (the Status tab, issue 69).
+    Status,
     Promote(String),
     Restore(String),
     SetUp,
@@ -477,6 +479,7 @@ impl App {
                 self.publish.versions = versions;
             }
             (Job::Check, reply @ Reply::Checked { .. }) => self.check_answered(reply),
+            (Job::Status, Reply::Status { status, at }) => self.served_status_answered(status, at),
             (Job::Notes, Reply::Notes { files, said: told }) => {
                 let mut said = Said::default();
                 said.skipped.extend(told);
@@ -560,6 +563,7 @@ impl App {
                     Job::Versions(_) => tr("Couldn't list the versions"),
                     Job::Notes => tr("Couldn't get the notes"),
                     Job::Check => tr("Couldn't check the site"),
+                    Job::Status => tr("Couldn't read the server's status"),
                     Job::Promote(_) => tr("Couldn't make it live"),
                     Job::Restore(_) => tr("Couldn't put it back"),
                     Job::SetUp => tr("Couldn't make the Worker"),

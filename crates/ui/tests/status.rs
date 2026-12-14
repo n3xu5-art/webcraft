@@ -326,3 +326,105 @@ fn the_status_tab_checks_the_address_typed_in_the_host_details() {
     assert!(status_line(&harness).starts_with("Your site is up. 1 page, all loaded."), "{}", status_line(&harness));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---------------------------------------------------------------------------------------------
+// A served site's own status (issue 69): a fixed answer from a server on this machine.
+
+const STATUS_V1: &str = r#"{
+    "version": 1, "webcraft": "0.1.0", "started": "2026-12-14T00:00:00Z", "uptime_s": 60,
+    "site": {"pages": 1, "problems": {}},
+    "flows": {"contact": {"runs": 12, "failures": 1, "refused": 2, "last_failure": "the time limit"},
+              "signup": {"runs": 3, "failures": 0, "refused": 0, "last_failure": null}},
+    "pages": {},
+    "storage": {"db_bytes": 4096, "rows": {"messages": 40, "people": 1}, "mail": {"waiting": 3, "limit": 1000}},
+    "schedules": {},
+    "services": {"site": {"outbox": {"waiting": 2, "oldest_age_s": 5, "dead": 0}, "inbox": {"count": 1}}},
+    "rate": {"limited": 4},
+    "canary": {}, "sealing": {}
+}"#;
+
+fn json(body: &'static str) -> Resp {
+    Resp { status: 200, headers: vec![("Content-Type".into(), "application/json".into())], body: body.as_bytes().to_vec() }
+}
+
+/// Types the status address and chooses Read status, by keyboard.
+fn read_status(harness: &mut Harness<'_, App>, address: &str) {
+    tab_to(harness, Role::TextInput, "Status address:");
+    harness.get_by_role_and_label(Role::TextInput, "Status address:").type_text(address);
+    harness.run();
+    press(harness, Key::Tab);
+    assert_eq!(focused_role(harness), Some((Role::Button, "Read status".to_owned())));
+    press(harness, Key::Enter);
+    harness.run_steps(6);
+}
+
+#[test]
+fn a_served_sites_status_shows_its_counts_in_words() {
+    let server = Server::start(|_base, _m, path| match path {
+        "/.well-known/webcraft-status" => json(STATUS_V1),
+        _ => Resp::status(404),
+    });
+    let dir = scratch("served");
+    // Nothing is live on the host, and the server's status is still there to read.
+    let (mut harness, log) = open(&dir, None);
+    open_status_tab(&mut harness);
+    assert!(harness.get_by_role_and_label(Role::Button, "Read status").accesskit_node().is_disabled(), "off until an address is typed");
+    read_status(&mut harness, &server.base);
+    assert_eq!(log.borrow().published.iter().filter(|k| **k == "status").count(), 1);
+    assert_eq!(server.paths(), vec!["/.well-known/webcraft-status".to_owned()], "one request, to the status path");
+    let summary = "The server answered. 1 flow failure since it started.";
+    assert_eq!(status_line(&harness), summary, "the status line, a live region, says it");
+    assert!(has_label(&harness, summary));
+    assert!(labels(&harness).iter().any(|l| l.starts_with("Read ") && l.ends_with(" UTC.")), "says when it was read");
+    let served: Vec<String> = harness
+        .get_by_role_and_label(Role::ListBox, "Server status")
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert_eq!(
+        served,
+        vec![
+            "Flow contact: 12 runs, 1 failure, 2 refused. Last failure: the time limit.",
+            "Flow signup: 3 runs, no failures, 0 refused.",
+            "Collection messages: 40 rows",
+            "Collection people: 1 row",
+            "Mail for you: 3 waiting, of at most 1000",
+            "Outbox of site: 2 waiting, of at most 10000",
+            "Posts refused by the rate limit: 4",
+        ],
+        "a failure is said in words, never by colour alone"
+    );
+    // The rows are a list the keyboard reaches and moves through.
+    press(&mut harness, Key::Tab);
+    assert_eq!(focused_role(&harness).map(|(r, _)| r), Some(Role::ListBoxOption));
+    press(&mut harness, Key::ArrowDown);
+    assert_eq!(focused_role(&harness).map(|(_, n)| n), Some("Flow signup: 3 runs, no failures, 0 refused.".to_owned()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_status_of_another_version_is_said_not_guessed() {
+    let server = Server::start(|_base, _m, path| match path {
+        "/.well-known/webcraft-status" => json(r#"{"version": 2, "flows": {"contact": {"runs": 1}}}"#),
+        "/broken" => json(r#"{"version": 1, "error": "the database is locked"}"#),
+        _ => Resp::status(404),
+    });
+    let dir = scratch("served-other");
+    let (mut harness, _log) = open(&dir, None);
+    open_status_tab(&mut harness);
+    read_status(&mut harness, &server.base);
+    assert_eq!(status_line(&harness), "WebCraft can't read this status answer: it is version 2, and only version 1 is read.");
+    assert!(!rows(&harness).iter().any(|r| r.starts_with("Flow")), "nothing is shown from an answer that isn't read");
+    // A server that answers but couldn't read its database says so.
+    harness.get_by_role_and_label(Role::TextInput, "Status address:").focus();
+    harness.run();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    let address = format!("{}/broken", server.base);
+    harness.get_by_role_and_label(Role::TextInput, "Status address:").type_text(&address);
+    harness.run();
+    harness.get_by_role_and_label(Role::Button, "Read status").click();
+    harness.run_steps(6);
+    assert_eq!(status_line(&harness), "The server answered, but couldn't read its database: the database is locked.");
+    let _ = std::fs::remove_dir_all(&dir);
+}

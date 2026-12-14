@@ -66,6 +66,14 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 All counts are since the server started, except `schedules`, and `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `schedules` and `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
 
+## Reading it in the editor
+
+The Publish area's Status tab has a **Status address** field and a **Read status** button. Given the address of this listener (for example
+`http://127.0.0.1:8081`, through a tunnel if the server is elsewhere), it reads the answer once each time you choose Read status and shows,
+in words, each flow's runs, failures, refused requests and last failure, the rows of each collection, the mail waiting against its limit,
+each service's outbox waiting against 10,000, and the posts the rate limit refused. It reads version 1 only: any other answer is said to be
+one it doesn't read. The address is kept only while the document is open.
+
 ## What is never in it
 
 A field's value, a row, the text or data of a message, a name or an address from a key, a path a visitor asked for, an address, a header. Flow ids and collection names come from
