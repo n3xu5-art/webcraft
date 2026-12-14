@@ -180,7 +180,8 @@ fn sign_in_address(next: &str) -> String {
     format!("{PREFIX}sign-in?next={encoded}")
 }
 
-fn redirect(to: &str) -> Response {
+/// A `303 See Other` to `to`, never cached (sign-in and local accounts both answer with it).
+pub(crate) fn redirect(to: &str) -> Response {
     let mut r = respond(StatusCode::SEE_OTHER, "text/plain; charset=utf-8", Body::empty());
     if let Ok(v) = HeaderValue::try_from(to) {
         r.headers_mut().insert(header::LOCATION, v);
