@@ -21,7 +21,7 @@ including claiming before you build (rule 2) and keeping pull requests moving (r
 4. **Run the gate** before you push: `just check` (or `cargo xtask ci`). It runs formatting, clippy
    with warnings as errors, every test, the wasm32 check of the web build's crates, and the
    catalogue records. CI runs the same thing on your pull request, through ArtCraft's shared gate
-   (`storytold/craft-common-actions`); don't change CI in a feature pull request (house rule 11).
+   (`storytold/craft-common-actions`); don't change CI in a feature pull request (shared rule 17).
 5. **Open a pull request on GitHub** that names the brief (`WC-19: ...`) and says what you checked
    by hand, if anything (the desktop window, a browser).
 

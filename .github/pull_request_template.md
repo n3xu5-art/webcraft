@@ -6,9 +6,9 @@
 
 **Not checked**
 
-**Accessibility** (what the tests and the tree cover; AGENTS.md, Accessibility, rule 9)
+**Accessibility** (what the tests and the tree cover; shared rule 21 and craft-contrib's standards/accessibility.md)
 
-- [ ] I claimed the issue before starting (house rule 2), and this does only what it describes (rule 4).
-- [ ] A test fails without the change, and nothing unrelated changed (rules 4, 5).
+- [ ] I claimed the issue before starting (shared rule 6), and this does only what it describes (rule 8).
+- [ ] A test fails without the change, and nothing unrelated changed (rules 29, 8).
 - [ ] New dependencies or assets: licence on the allowlist, craft-libs checked first, reason in the commit (or none).
-- [ ] CI files are unchanged (rule 11).
+- [ ] CI files are unchanged, or this pull request is only a CI change (rule 17).
