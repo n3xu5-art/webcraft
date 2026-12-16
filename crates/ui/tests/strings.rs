@@ -13,6 +13,12 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // The web build (WC-18a1).
     ("publish", "a Cargo feature name in a cfg"),
     ("publish_off.rs", "a module's file name"),
+    // Editing text in the browser (WC-20b).
+    ("live-edit", "a Cargo feature name in a cfg"),
+    ("{} {e}", "format template of tr(…) words and an error"),
+    ("view.edit_in_browser", "command id"),
+    ("{} 127.0.0.1:{port}. {}", "format template of tr(…) words, the loopback address and its port, and a tr(…) sentence"),
+    ("{slug}.html", "format template of a page's file in the edit build, its slug and the extension"),
     ("only the Publish area asks questions", "the reason of a lint expectation"),
     // Forms (WC-13a).
     ("{base}-{n}", "format template of a field's name and a number, so two fields of a form never share a name"),
@@ -185,6 +191,9 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("details", "an HTML element name"),
     ("summary", "an HTML element name"),
     ("{title}: {} {px} {}", "format template of tr(…) words, a page's title and a width"),
+    ("{title}: {} {count} {}", "template: a count of island scripts between tr() words"),
+    ("{scripts} {what} {fate}", "template: a count of an island's scripts and two phrases through tr()"),
+    ("{} {}.", "template: two tr() phrases ended by a full stop"),
     ("{title}: {} {flow:?}{}", "template: a form-to-flow problem; the words are tr() arguments, the flow is its id"),
     ("widget", "a word in a tool's answer, read by a program"),
     ("page code", "a word in a tool's answer, read by a program"),

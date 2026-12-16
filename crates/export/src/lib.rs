@@ -26,10 +26,12 @@ pub mod backend;
 pub mod check;
 pub mod components;
 pub mod containers;
+mod edit;
 pub mod fill;
 pub mod html;
 pub mod into;
 pub mod ir;
+pub mod island_scripts;
 mod review;
 mod status;
 pub mod tailwind;
@@ -40,6 +42,8 @@ pub use check::{MarkKind, Problem, check};
 pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs, has_components, read_components, sha256_hex};
 #[cfg(not(target_arch = "wasm32"))]
 pub use components::{read_plain, write_component_files};
+pub use edit::{EDIT_CSS, EDIT_JS, edit_build};
+pub use island_scripts::{IslandNotRun, IslandScript, NotRun, PageScripts, island_script_hashes, island_scripts, island_summary};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review, review_with_status};
 pub use status::{LiveState, STATUS_PATH, StatusFacts, number_status, status_file};
 pub use tailwind::Styles;
@@ -206,43 +210,54 @@ pub fn export_with_map(site: &Site) -> Result<(Vec<OutFile>, SiteMap), ExportErr
 /// share. Every check and refusal export makes is made here, while the model is walked once; a target
 /// ([`html::render`]) only renders what this returns.
 pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
-    site_ir_for(site, false, false)
+    site_ir_for(site, Build::Live, false)
 }
 
 /// [`site_ir`] for `webcraft-cli serve` (WC-28b, `docs/design.md` §24.1): a hole, a repeat and a hole in an address stay in the tree as
 /// typed data ([`ir::Data`]) for [`fill::render_filled`] to fill, where every static target writes them as nothing. Nothing is parsed
 /// from markup to find them. The same checks are made.
 pub fn site_ir_fill(site: &Site) -> Result<ir::SiteIr, ExportError> {
-    site_ir_for(site, false, true)
+    site_ir_for(site, Build::Live, true)
 }
 
-/// [`site_ir`], for a live site (`review` false) or for a review draft (`review` true): a draft keeps
+/// What a build of the site is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Build {
+    /// The site as it is published.
+    Live,
+    /// A review draft (`docs/design.md` §14.4).
+    Review,
+    /// An edit build (WC-20a, `docs/design.md` §33): each element whose words are its own carries `data-wce-path` and `tabindex`.
+    Edit,
+}
+
+/// [`site_ir`], for a live site, a review draft or an edit build ([`Build`]): a draft keeps
 /// each question for the client where its mark holds it, and writes every mark as `data-review` attributes
 /// (`docs/design.md` §14.4). A live site writes no mark at all.
 ///
 /// A site with mirrors (WC-34) is written as its main version, so nothing only a mirror shows can be in it; the paths in the tree are still
 /// those of `site`, which holds every version's elements.
-pub(crate) fn site_ir_for(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
-    version_ir(site, webcraft_model::MAIN, review, fill)
+pub(crate) fn site_ir_for(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportError> {
+    version_ir(site, webcraft_model::MAIN, build, fill)
 }
 
 /// [`export_with_map`] for the version `version` of a site with mirrors (WC-34b): what that version writes, with the paths in the map those of
 /// `site`, which holds every version's elements, so the editor's Code area finds the selected element. `main`, or a version the site
 /// doesn't have, is the main version; a site with no mirrors is written as it is.
 pub fn export_version_with_map(site: &Site, version: &str) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
-    html::render(&version_ir(site, version, false, false)?)
+    html::render(&version_ir(site, version, Build::Live, false)?)
 }
 
 /// [`site_ir_for`] for one version.
-fn version_ir(site: &Site, version: &str, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
+fn version_ir(site: &Site, version: &str, build: Build, fill: bool) -> Result<ir::SiteIr, ExportError> {
     if site.mirrors.is_empty() {
-        return plain_ir(site, review, fill);
+        return plain_ir(site, build, fill);
     }
     let (id, plain) = match site.version(version) {
         Some(plain) => (version, plain),
         None => (webcraft_model::MAIN, site.published().into_owned()),
     };
-    let mut ir = plain_ir(&plain, review, fill)?;
+    let mut ir = plain_ir(&plain, build, fill)?;
     for page in &mut ir.pages {
         let mut todo: Vec<&mut ir::Node> = page.body.iter_mut().collect();
         while let Some(node) = todo.pop() {
@@ -260,7 +275,7 @@ fn version_ir(site: &Site, version: &str, review: bool, fill: bool) -> Result<ir
 }
 
 /// [`site_ir_for`] a site with no mirrors.
-fn plain_ir(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportError> {
+fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportError> {
     let slugs = check_pages(site)?;
     let bps = sorted_breakpoints(&site.breakpoints)?;
     check_tokens(site)?;
@@ -291,15 +306,23 @@ fn plain_ir(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportE
     if let Some(finding) = webcraft_model::profile::first(site) {
         return Err(ExportError::Profile(finding));
     }
-    // The onion profile writes no script, and a review draft's feedback layer is script.
-    if review && onion(site) {
+    // The onion profile writes no script, and a review draft's feedback layer is script, as an edit build's layer is.
+    let layer = match build {
+        Build::Live => None,
+        Build::Review => Some("a review draft, whose feedback layer is script"),
+        Build::Edit => Some("an edit build, whose editing layer is script"),
+    };
+    if let Some(what) = layer
+        && onion(site)
+    {
         return Err(ExportError::Profile(webcraft_model::Finding {
             rule: webcraft_model::RuleId::NoScript,
             page: String::new(),
             path: Vec::new(),
-            what: "a review draft, whose feedback layer is script".to_owned(),
+            what: what.to_owned(),
         }));
     }
+    let (review, edit) = (build == Build::Review, build == Build::Edit);
     let mut css = Css::default();
     // The theme first: the tokens and font it uses are written whether or not an element uses them.
     let theme = (css.paint(site, &site.theme.page)?, css.paint(site, &site.theme.text)?);
@@ -308,7 +331,7 @@ fn plain_ir(site: &Site, review: bool, fill: bool) -> Result<ir::SiteIr, ExportE
     }
     let mut pages = Vec::with_capacity(site.pages.len());
     for page in &site.pages {
-        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, review, fill };
+        let mut build = PageBuild { page, site, slugs: &slugs, bps: &bps, css: &mut css, path: Vec::new(), mains: 0, review, edit, fill };
         let mut body = Vec::with_capacity(page.body.len());
         for (index, el) in page.body.iter().enumerate() {
             body.extend(build.node(el, None, 1, index)?);
@@ -524,6 +547,8 @@ struct PageBuild<'a> {
     mains: usize,
     /// Building a review draft: questions stay and every mark is written (`docs/design.md` §14.4).
     review: bool,
+    /// Building an edit build: an element whose words are its own is marked for the editing layer ([`edit::PATH_ATTR`]).
+    edit: bool,
     /// Building for `serve` (WC-28b): holes and repeats stay as typed data, and an image's hole source is not written as a file name.
     fill: bool,
 }
@@ -624,6 +649,12 @@ impl PageBuild<'_> {
         let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(t) = &el.text {
             children.push(ir::Node::Text(t.clone()));
+            // An element whose words are its own and nothing else: the layer edits them as plain text, so one that also holds
+            // elements isn't offered.
+            if self.edit && el.children.is_empty() {
+                // Filled with the element's path once the tree is whole, when a mirror's paths are those of the whole site.
+                attrs.extend(edit::marks());
+            }
         }
         if let Tag::ModeSwitch { to_dark, to_light } = &el.tag {
             // Both labels are written; the switch's rules show the one for the mode the page is in,

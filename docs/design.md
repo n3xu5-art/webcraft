@@ -2412,7 +2412,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
   qube with no network.
 
-## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, not built)
+## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, built 2026-12-14 in #171–#173, held for review)
 
 An HTML island (#83) keeps a hand-written page's `<script>` elements as they are. `webcraft-cli serve` sends every page with
 `PAGE_CSP`, whose `script-src 'self'` lets only script files of the site run, so an island's inline script is blocked when the site
@@ -2471,7 +2471,23 @@ run under `serve` without weakening the policy for anything else.
 - **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
   will or won't run.
 
-## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
+**As built for #85a (2026-12-14):** the export re-indents an island to its place in the page, which changes the text between a script's
+tags, so a hash of the island's source as stored would not match what the browser runs. The hashes are taken from the island's lines as the
+plain export writes them, found by the line map the writer already keeps (`export_with_map`), and only from HTML islands of the model: a
+script that reached the page any other way is never read. The function is `webcraft_export::island_scripts(site)`, every page at once, since
+it renders the site; `island_script_hashes(site, page)` is one page's. A `<script src>` with a full address (a scheme or `//`) is counted as
+another origin; one by a path runs already. The editor's problem for a page past 32 is computed only when the setting is on and an HTML island
+holds `<script`, so a site without one costs nothing.
+
+**As built for #85b (2026-12-14):** `crates/serve/src/islands.rs`. At start, unless the site is onion or has no HTML island, `serve` reads
+`island_scripts(site)` once; with `hashed` it builds a map from page file to header value (the site's policy with the page's hashes added to
+`script-src`, video origins kept), and with `blocked` it only counts. Each page answer carries a mark of its file name (the static page, or
+the page drawn per request), and the handler picks that page's policy or the site's one. "Reload" is a fresh start: `serve` reads the site
+once, so a saved change is served when it starts again. The status key is `island_scripts`, not `islandScripts`, because every key of the
+status document is snake case; `blocked` counts the different scripts held back by the setting plus each thing an island holds that no policy
+here allows, so it can be non-zero under `hashed`.
+
+## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, built 2026-12-14 in #174–#176, held for review)
 
 §16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later
 slice. Status (WC-22d) is read when someone asks; an alert is the same counts, pushed when something crosses a line.
@@ -2537,6 +2553,22 @@ slice. Status (WC-22d) is read when someone asks; an alert is the same counts, p
   `--alerts-test`, the onion rule, and status's `alerts`. Tested against a local fake ntfy server on a free port, never a real service, with a
   test that no log line, error or status answer holds the token.
 - **WC-22e3, the guide:** `docs/status.md` gains "Alerts", with the file, the conditions and an ntfy example.
+
+**As built for WC-22e1 (2026-12-14):** the checker reads the status document itself (`Reading::from_status`), so an alert can only
+say what status says. Two readings of §30.1 had to be made. Status counts a peer's failed tries since the start, not in a row, so "a peer is
+unreachable" is 5 or more failed tries within 10 minutes with no delivery in that time. The cap's pause is one alert at the 11th, "more than
+10 alerts this hour, so alerts are paused until 15:00 UTC; status counts the ones held back": the number held back isn't known when the
+pause is sent, so it goes in status (`held_back` for each channel under `alerts`, WC-22e2) instead of the alert. Sealing counts are summed over every list, so no
+list's name is in an alert. Messages that died and sends that couldn't be sealed are "went up within 10 minutes", so they clear 10 minutes
+after the last one.
+
+**As built for WC-22e2 (2026-12-14):** `alerts.toml` is read by a small parser of its own (a quoted string, true or false, or a whole
+number, each key once, `#` comments), so no TOML crate is added; anything else stops the start, naming the line. serve has no owner address
+to send to: the mail folder's files carry none, as `Notify`'s don't, so the mail channel writes the alert as one more file there (`Alert:`
+names the site) for whatever already sends the operator's mail, and it counts against the folder's limit. The start is not refused for a
+missing address. A failed send is tried once more at the next look, a minute later, then dropped, logged and counted. Status has `alerts:
+{ ntfy, mail }`, each `{ on, sent, failed, held_back }`. The token file must be a plain file inside `--data`. `serve --alerts-test` reads
+`alerts.toml` and sends through each channel without starting the server, printing a line for each and exiting with 1 if any failed.
 
 ## 31. Translations: how the editor gets other languages (issue #17, designed 2026-12-14 by C, not built)
 
@@ -2693,7 +2725,7 @@ This section is what the issue asks for before code: the crate, its licence, its
   line-by-line review, as the issue asks.
 - **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
 
-## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, not built)
+## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, WC-20a, WC-20b and WC-20c built 2026-12-14, held for review)
 
 People coming from Dreamweaver change words on the rendered page (Live View), not only in the canvas or the code view
 (storytold/artcraft#2220). WebCraft's canvas lays pages out with its own engine (`crates/preview`), whose text widths are approximate,
@@ -2754,3 +2786,40 @@ browser and turns what comes back into commands, never HTML. WC-20 is an edit la
   body too large.
 - **WC-20c, in the editor:** the View menu item, opening the browser, Stop, and the status line saying where it is open. Driven by hand in
   a browser on the laptop (the cloud session has no browser).
+
+**As built for WC-20a (2026-12-14, held for review):** `webcraft_export::edit_build` (`crates/export/src/edit.rs`) builds the site
+through the same walk as the live export with a third kind of build beside live and review (`Build::Edit`), so every check and refusal is
+the export's; the onion profile refuses it as it refuses a review draft. An element is marked only when its words are its own *and* it
+holds no element, since the layer edits plain text and `innerText` would carry a child's words with it; such an element is left as it
+is, unmarked. The path is filled in after the tree is whole, so with mirrors it is the whole design's path (`path_in_all`), the one
+`SetText` needs. `<body>` carries `data-wce-page`. The pages name no address: `edit.js` finds the server from its own script's
+address (`new URL("../", script.src)`), so the token stays out of the pages. It posts `{ page, path, version, text }` to `_wce/text` and
+asks `_wce/version`, both under that base, which WC-20b serves; it never reads or writes HTML (`innerText` and `textContent` only), a
+paste is inserted as text, and a form's submit is stopped. **Not built in WC-20a:** the "Change this in WebCraft" outline on islands,
+page code and form controls' values; those elements are simply not offered yet.
+
+**As built for WC-20b (2026-12-14, held for review):** the server is its own small crate, `crates/live` (`webcraft-live`), so it has
+no egui or export dependency and its tests talk to it over a real socket: a wrong token is 404; a `Host` other than `127.0.0.1:<port>`
+is 421, token or not; a POST with a foreign or missing `Origin` is 403 and one not sent as JSON is 415, before the editor sees it; a body
+over 64 KiB is 413, a chunked one 411, a head over 8 KiB 431; a change that isn't page, path, version and words (or has a control
+character but a line break) is 400. Answers carry `Cache-Control: no-store`, `webcraft-serve`'s `PAGE_CSP` (copied; a test reads
+`crates/serve/src/app.rs` and checks the copy), `nosniff` and `no-referrer`, and no CORS headers. The editor's half is
+`crates/ui/src/live_edit.rs` behind the `live-edit` feature (on for the desktop app, off for the web build): `App::start_live_edit`,
+`stop_live_edit`, `live_edit_address` and `live_edit_step`, which `App::ui` calls each frame. A change made against another version,
+or for a page or element that isn't there, is 409; one for an element that holds others is refused (422) with words through `tr`; one
+on another page is applied there and the page and selection open in the editor stay as they were. It goes through `App::apply` as
+`SetText` in a typing group of its own (from 2^62 up), shared with the next change of the same element while nothing else changed,
+so one undo takes back a run of edits; emptied words leave the element with none, as an emptied field does. The build is remade at
+once after a change from the browser, before the answer goes, so the version the browser is told is the one served; after a change
+made in the editor it is remade at most every 300 ms. Opening another site stops the server. **Not built in WC-20b:** pictures and
+other site files are not served (the edit build is its text files only).
+
+**As built for WC-20c (2026-12-14, held for review, not yet driven by hand):** View > Edit in browser (`view.edit_in_browser`, a check
+item, desktop only through the `live-edit` feature) starts the server and opens the open page through `Files::open_link`, the same
+opener the Publish area uses for n3xu5's page; choosing it again stops it. The status line says "Editing in your browser, at
+127.0.0.1:<port>" and how to stop; it never shows the address, which holds the token. If the browser can't be opened the server stops
+at once and the status line says so. **Known, not changed here:** the address with its token passes through the system's opener
+(`open`, `explorer.exe`, `xdg-open`), so another program of the same person could see it while it runs, and it stays in the browser's
+history; both are harmless once the server stops, since a new start makes a new token and port. **Left:** driving it by hand in a
+browser on the laptop (Enter, Escape, paste, a screen reader), and Stop when the editor closes is the process ending, which drops the
+server.

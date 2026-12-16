@@ -31,6 +31,8 @@ pub const VIEW_SIMPLE: &str = "view.simple";
 pub const VIEW_PUBLISH: &str = "view.publish";
 pub const VIEW_FILES: &str = "view.files";
 pub const VIEW_BACKEND: &str = "view.backend";
+/// Editing text in the person's own browser (WC-20c, `docs/design.md` §33): on and off. Desktop only.
+pub const VIEW_EDIT_IN_BROWSER: &str = "view.edit_in_browser";
 pub const VIEW_NEXT_AREA: &str = "view.next_area";
 pub const VIEW_PREVIOUS_AREA: &str = "view.previous_area";
 pub const SITE_ADD_PAGE: &str = "site.add_page";
@@ -99,6 +101,8 @@ pub struct MenuState<'a> {
     pub show_publish: bool,
     pub show_files: bool,
     pub show_backend: bool,
+    /// The page is being edited in the person's own browser (WC-20c); always false where that can't be done.
+    pub live_edit: bool,
     /// Simple mode is on: the designer's menus and items are left out.
     pub simple: bool,
     /// The site has been handed over, so taking the design back means something.
@@ -157,6 +161,8 @@ pub fn keymap(platform: Platform) -> Keymap {
     add(VIEW_FILES, tr("Files"), tr("View"), true, &[]);
     add(VIEW_BACKEND, tr("Backend"), tr("View"), true, &[]);
     add(VIEW_SIMPLE, tr("Simple mode"), tr("View"), true, &[]);
+    #[cfg(feature = "live-edit")]
+    add(VIEW_EDIT_IN_BROWSER, tr("Edit in browser"), tr("View"), true, &[]);
     add(SITE_HAND_OVER, tr("Hand over…"), tr("Site"), false, &[]);
     add(SITE_TAKE_BACK, tr("Take back the design"), tr("Site"), false, &[]);
     add(VIEW_NEXT_AREA, tr("Next Area"), tr("View"), false, &["F6"]);
@@ -325,6 +331,10 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             item(VIEW_FILES, tr("Files")),
             item(VIEW_BACKEND, tr("Backend")),
             item(VIEW_SIMPLE, tr("Simple mode")),
+            #[cfg(feature = "live-edit")]
+            Node::Separator,
+            #[cfg(feature = "live-edit")]
+            item(VIEW_EDIT_IN_BROWSER, tr("Edit in browser")),
             Node::Separator,
             item(VIEW_NEXT_AREA, tr("Next Area")),
             item(VIEW_PREVIOUS_AREA, tr("Previous Area")),
@@ -391,6 +401,7 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
             VIEW_FILES => s.checked = Some(state.show_files),
             VIEW_BACKEND => s.checked = Some(state.show_backend),
             VIEW_SIMPLE => s.checked = Some(state.simple),
+            VIEW_EDIT_IN_BROWSER => s.checked = Some(state.live_edit),
             SITE_TAKE_BACK => s.enabled = state.handed_over,
             HELP_TOUR_SKIP => s.enabled = state.tour_active,
             _ => {}

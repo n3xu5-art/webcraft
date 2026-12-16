@@ -2624,6 +2624,14 @@
         "host": {
           "$ref": "#/$defs/host"
         },
+        "islandScripts": {
+          "description": "Whether the inline scripts of the site's HTML islands may run under `webcraft-cli serve`: hashed allows each by its exact text. Left out: blocked.",
+          "enum": [
+            "blocked",
+            "hashed"
+          ],
+          "type": "string"
+        },
         "lang": {
           "description": "A BCP 47 language tag.",
           "type": "string"

@@ -17,6 +17,8 @@ webcraft-preview = { workspace = true }
 webcraft-reflow = { workspace = true }
 # Publishing (keychain, ureq, rustls) cannot be part of the web build (WC-18a1): the desktop app keeps it on.
 webcraft-publish = { workspace = true, optional = true }
+# Editing text in the person's own browser (WC-20b): a loopback server, so never in the web build.
+webcraft-live = { workspace = true, optional = true }
 egui = { workspace = true }
 craft-menu = { workspace = true }
 craft-keymap = { workspace = true }
@@ -30,9 +32,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [features]
-default = ["publish"]
+default = ["publish", "live-edit"]
 # The Publish area and its agent tools; off for the web build.
 publish = ["dep:webcraft-publish"]
+# Editing text in the person's own browser (WC-20, docs/design.md section 33); off for the web build.
+live-edit = ["dep:webcraft-live"]
 
 [dev-dependencies]
 base64 = { workspace = true }

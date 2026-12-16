@@ -7536,6 +7536,7 @@ dependencies = [
 name = "webcraft-export"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "craft-atomic",
  "craft-html",
  "proptest",
@@ -7570,6 +7571,14 @@ dependencies = [
  "webcraft-htmlread",
  "webcraft-model",
  "webcraft-style",
+]
+
+[[package]]
+name = "webcraft-live"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde_json",
 ]
 
 [[package]]
@@ -7772,6 +7781,7 @@ dependencies = [
  "webcraft-edit",
  "webcraft-export",
  "webcraft-import",
+ "webcraft-live",
  "webcraft-model",
  "webcraft-preview",
  "webcraft-publish",

@@ -112,6 +112,11 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
                 MarkKind::Note => tr("a comment button is on something that isn't a section."),
             }
         ),
+        Problem::TooManyIslandScripts { count, .. } => format!(
+            "{title}: {} {count} {}",
+            tr("the page has"),
+            tr("different island scripts, more than the 32 one page policy may allow. webcraft-cli serve refuses the site until it has fewer.")
+        ),
         Problem::DataPage { .. } => {
             format!("{title}: {}", tr("the page shows data, which only webcraft-cli serve fills: a static export leaves its holes empty."))
         }

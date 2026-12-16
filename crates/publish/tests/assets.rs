@@ -28,6 +28,7 @@ fn site(host: Option<HostRef>, images: &[&str]) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         name: "Chair Co.".into(),

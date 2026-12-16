@@ -33,6 +33,8 @@ mod island;
 mod layers;
 mod layout_dialog;
 mod listbox;
+#[cfg(feature = "live-edit")]
+mod live_edit;
 mod measure;
 mod node_layout;
 mod nodes;

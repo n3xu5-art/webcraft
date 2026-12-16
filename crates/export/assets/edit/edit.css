@@ -1,0 +1,48 @@
+/* WebCraft editing layer: written into an edit build as edit/edit.css (docs/design.md section 33). Every class is wce-. */
+
+:root {
+  --wce-focus: #1d4ed8; /* 6.7:1 on white, past the 3:1 an outline needs */
+  --wce-ink: #111827;
+  --wce-paper: #ffffff;
+}
+
+[data-wce-path] {
+  cursor: text;
+}
+
+[data-wce-path]:hover {
+  outline: 1px dashed var(--wce-focus);
+  outline-offset: 2px;
+}
+
+[data-wce-path]:focus-visible,
+.wce-editing {
+  outline: 3px solid var(--wce-focus);
+  outline-offset: 2px;
+}
+
+.wce-editing {
+  white-space: pre-wrap;
+}
+
+.wce-say {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  max-width: 28rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--wce-ink);
+  color: var(--wce-paper);
+  font: 14px/1.4 system-ui, sans-serif;
+  z-index: 2147483647;
+}
+
+.wce-say:empty {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  [data-wce-path]:hover { outline: 1px dashed Highlight; }
+  [data-wce-path]:focus-visible, .wce-editing { outline: 3px solid Highlight; }
+  .wce-say { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+}

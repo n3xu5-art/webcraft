@@ -100,6 +100,8 @@ pub struct Status {
     pages: usize,
     /// The counts of `webcraft_export::check`, by kind of problem; the site doesn't change while it is served.
     problems: BTreeMap<String, u64>,
+    /// The island scripts allowed by hash and those that don't run (#85b), worked out at start.
+    island_scripts: (usize, usize),
     /// By flow index, beside the flow ids.
     flows: Vec<(String, FlowCounters)>,
     /// The pages that show data, by slug (from the site file).
@@ -139,11 +141,18 @@ impl Status {
             began: Instant::now(),
             pages: site.pages.len(),
             problems,
+            island_scripts: (0, 0),
             flows,
             pages_shown: data_pages.map(|slug| (slug.to_owned(), PageCounters::default())).collect(),
             counted: tokio::sync::Mutex::new(None),
             count_runs: AtomicU64::new(0),
         }
+    }
+
+    /// With the counts of island scripts allowed by hash and of those that don't run (`crate::islands`).
+    pub(crate) fn with_island_scripts(mut self, allowed: usize, blocked: usize) -> Self {
+        self.island_scripts = (allowed, blocked);
+        self
     }
 
     /// The counters of the flow at `index` in the site's list.
@@ -209,7 +218,7 @@ impl Status {
     }
 
     /// The answer, or `None` when the database couldn't be read.
-    async fn body(&self, st: &AppState) -> Option<Value> {
+    pub(crate) async fn body(&self, st: &AppState) -> Option<Value> {
         let (rows, sessions, (people, by_role), messages, scheduled) = self.rows(st).await?;
         let seconds = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Secs, true);
         let mut flows = Map::new();
@@ -270,7 +279,11 @@ impl Status {
             "webcraft": env!("CARGO_PKG_VERSION"),
             "started": seconds(self.started),
             "uptime_s": self.began.elapsed().as_secs(),
-            "site": { "pages": self.pages, "problems": self.problems },
+            "site": {
+                "pages": self.pages,
+                "problems": self.problems,
+                "island_scripts": { "allowed": self.island_scripts.0, "blocked": self.island_scripts.1 },
+            },
             "flows": flows,
             "pages": pages,
             "storage": {
@@ -284,6 +297,7 @@ impl Status {
             "rate": { "limited": st.limiter.limited() },
             "canary": st.canary.status().await,
             "sealing": st.sealing.status().await,
+            "alerts": st.alerts.json(),
         });
         // Sign-in, when the site has providers: counts per provider, by the provider's id from the site file.
         if let (Some(auth), Some(object)) = (&st.auth, body.as_object_mut()) {

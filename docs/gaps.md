@@ -6182,6 +6182,34 @@ nothing.
 joins are left in 25 files (`publish.rs`, `control.rs` and `problems.rs` have the most). **Left:** those files, one or a few to a pull
 request, and counts through `trn` with `webcraft-strings` listing their `@plural` rows.
 
+### WC-20a: editing text in the browser, the edit build · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. `webcraft_export::edit_build`: the live export plus `data-wce-path` and `tabindex="0"` on each element whose words are
+its own (and that holds no element), `data-wce-page` on `<body>`, and the layer, `edit/edit.css` and `edit/edit.js`. Tests:
+`crates/export/tests/edit.rs` (the paths are the model's, the build without its marks is the live export byte for byte, an element that
+holds elements isn't offered, hostile words stay text, the onion profile refuses it, the layer never touches HTML) and one in
+`tests/mirrors.rs` (paths are the whole design's). **Left:** WC-20b (the loopback server and `SetText`), WC-20c (the View menu item), and
+the "Change this in WebCraft" outline on islands, page code and form values.
+
+### WC-20b: editing text in the browser, the server and the commands · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. `crates/live` (`webcraft-live`): a `std::net` server on `127.0.0.1` at a free port, one request a connection, everything
+under a random 128-bit token; `Host` must be this address, a change must be a JSON POST from this `Origin`, bodies at most 64 KiB, no CORS,
+`no-store` and `webcraft-serve`'s `PAGE_CSP`. `crates/ui/src/live_edit.rs` (feature `live-edit`, desktop only): `App::start_live_edit`,
+`stop_live_edit`, `live_edit_address`, `live_edit_step`; a change is checked against the document's version and applied as `SetText` through
+`App::apply`, grouped with the next change of the same element. Tests: `crates/live/tests/server.rs` (11, over a real socket: a rebinding
+`Host`, a foreign `Origin`, a body too large, a wrong token, a stale version) and `crates/ui/tests/live_edit.rs` (6: one undo step, 409 on a
+stale version or a missing element, another page leaves the editor's page and selection, the browser follows editor changes, it stops with
+the site). **Left:** WC-20c (the View menu item, opening the browser, Stop, the status line; driven by hand on the laptop), serving pictures
+and other site files, and the "Change this in WebCraft" outline.
+
+### WC-20c: editing text in the browser, in the editor · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. View > Edit in browser: starts the server, opens the open page with `Files::open_link`, says where in the status
+line (the port, never the token), and stops when chosen again or when the browser can't be opened. Test: `crates/ui/tests/live_edit.rs`
+(the item, the address opened once, the status line, stopping). **Left:** driving it by hand on the laptop (the cloud session has no
+browser), pictures in the edit build, and the "Change this in WebCraft" outline.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for
@@ -6203,6 +6231,54 @@ them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/des
 
 **Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
 of these. **Done when:** the design is merged, with a brief here for each part of the first group.
+
+### #85a: island scripts, the setting and the hashes · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, first slice. `Site.islandScripts` (`blocked`, the default and left out of the file, or `hashed`) and
+`setIslandScripts`, open to agents and the designer's while handed over. `webcraft_export::island_scripts` reads each page's HTML islands as
+the plain export writes them and gives the `sha256-…` source of each inline script that runs, and once per island what won't (a script by a
+full address, an event-handler attribute, a `javascript:` address); `island_script_hashes(site, page)` is one page's sources. A page past 32
+different scripts is `Problem::TooManyIslandScripts` when the setting is on. Nothing serves the hashes yet. Tests:
+`crates/export/tests/island_scripts.rs` (the drift test), `crates/edit/tests/island_scripts.rs`. **Left:** #85b (`serve`), #85c (the editor).
+
+### #85b: island scripts under `serve`'s page policy · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, second slice, stacked on #85a. With `hashed`, a page's answer carries the site's policy with that page's script
+hashes added to `script-src`, and no other answer names them; a page past 32 is refused at start by name; start says how many scripts may run,
+or how many are blocked, and each thing that still won't run by page and island; the status document gains `site.island_scripts` (`allowed`,
+`blocked`). Onion sites are unchanged. Tests: `crates/serve/tests/island_scripts.rs`. **Left:** #85c (the editor).
+
+### #85c: island scripts in the editor · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, last slice, stacked on #85b. Site settings has "Let island scripts run when served", a check box with the sentence
+from §29.1, greyed out under the onion profile with the reason. An HTML island's inspector says how many of its inline scripts will run when
+served, or that the setting blocks them, and each kind of thing that won't run, never quoting the code
+(`webcraft_export::island_summary`). Tests: `crates/ui/tests/island_scripts.rs` and the unit test in `crates/ui/src/island.rs`. #85 is
+done once the three are merged.
+
+### WC-22e1: alerts' conditions and their state · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, first slice. `crates/serve/src/alerts.rs`: a `Reading` of the counts in a status document, a `Checker` that is
+called once a minute and says which of the nine lines of §30.1 started, are still crossed after 6 hours (a day for the canary) or cleared,
+in fixed sentences around ids, counts and times, and a `Cap` of 10 alerts an hour per channel. Nothing calls it yet and nothing is sent.
+Tests: the unit tests in the module, with a clock and counts set by the test. **Left:** WC-22e2 (the channels), WC-22e3 (the guide).
+
+### WC-22e2: alerts' channels · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, second slice. `crates/serve/src/channels.rs`: `--data/alerts.toml` (ntfy, ntfy_token_file, mail, db_alert_mb),
+the topic's address rules (https, or http to this machine; under `--onion` an `.onion` host or this machine), the token file's mode check
+and re-read, ntfy over `ureq` with a 10 s limit and no redirect followed, the mail channel as a file in the mail folder, the minute's check
+on a task of its own, a second try then a count of the failure, `alerts` in status, and `serve --alerts-test`. One start line names the ntfy
+host and whether mail is on; none when there is no `alerts.toml`. Tests: `crates/serve/tests/alerts.rs` against a stand-in ntfy server on
+a loopback port (the token in the header and nowhere in logs, errors or status; a 0644 token file refused; a redirect not followed and
+counted failed after its second try; a refused token; no file, nothing said), the module's unit tests, and
+`apps/webcraft-cli/tests/alerts.rs`. **Left:** WC-22e3 (the guide). Not tried against a real ntfy server.
+
+### WC-22e3: the alerts guide · C · **done** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, last slice. `docs/status.md` gains "Alerts": setting up `alerts.toml` with an ntfy example, the token file,
+`--alerts-test`, the nine lines in a table, example sentences, how often alerts come, status's `alerts`, and what an alert never says.
+`docs/guide/serving.md` points to it. WC-22e (issue #68) is built once #174, #175 and this are merged.
 
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 

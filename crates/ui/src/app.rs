@@ -193,6 +193,9 @@ pub struct App {
     pub(crate) announced: (u64, Option<ElementPath>),
     /// What fits the selection, as last worked out.
     pub(crate) fits: FitsCache,
+    /// Editing text in the person's own browser (WC-20b), while it is on.
+    #[cfg(feature = "live-edit")]
+    pub(crate) live: crate::live_edit::LiveState,
 }
 
 impl App {
@@ -260,6 +263,8 @@ impl App {
             code: CodeState::default(),
             announced: (0, None),
             fits: FitsCache::default(),
+            #[cfg(feature = "live-edit")]
+            live: crate::live_edit::LiveState::default(),
         }
     }
 
@@ -360,11 +365,20 @@ impl App {
         )
             .hash(&mut h);
         self.tour.active.hash(&mut h);
+        self.live_editing().hash(&mut h);
         self.doc.page().hash(&mut h);
         self.doc.selection().hash(&mut h);
         (self.drawing_of().is_some(), self.free_selected()).hash(&mut h);
         self.recent.hash(&mut h);
         h.finish()
+    }
+
+    /// Whether the page is being edited in the person's own browser (WC-20c). Always false in the web build.
+    pub fn live_editing(&self) -> bool {
+        #[cfg(feature = "live-edit")]
+        return self.live_edit_address().is_some();
+        #[cfg(not(feature = "live-edit"))]
+        false
     }
 
     /// The menus for `platform`, before it lays them out (`craft_menu::layout`).
@@ -384,6 +398,7 @@ impl App {
             show_publish: self.show_publish,
             show_files: self.show_files,
             show_backend: self.show_backend,
+            live_edit: self.live_editing(),
             simple: self.simple,
             handed_over: self.doc.site().handover,
             page: self.doc.page(),
@@ -454,6 +469,8 @@ impl App {
                 self.simple_choice = Some(on);
                 self.set_simple(on);
             }
+            #[cfg(feature = "live-edit")]
+            commands::VIEW_EDIT_IN_BROWSER => self.toggle_live_edit(ctx),
             commands::SITE_HAND_OVER => self.open_hand_over(),
             commands::SITE_TAKE_BACK => self.open_take_back(),
             commands::INSERT_BOX => self.open_box_dialog(),
@@ -626,6 +643,9 @@ impl App {
     /// Makes `doc` the document being edited, saved at `path` if it came from a file. Nothing is
     /// asked about the document it replaces.
     pub fn open_document(&mut self, doc: Document, path: Option<PathBuf>) {
+        // The browser was editing the site that is going: the server stops with it (`docs/design.md` §33.1).
+        #[cfg(feature = "live-edit")]
+        self.stop_live_edit();
         self.doc = doc;
         self.generation = self.generation.wrapping_add(1);
         self.path = path;
@@ -969,6 +989,10 @@ impl App {
         let ctx = ui.ctx().clone();
         let said = self.status.clone();
         self.begin_frame(&ctx);
+        #[cfg(feature = "live-edit")]
+        if let Some(wait) = self.live_edit_step() {
+            ctx.request_repaint_after(wait);
+        }
         self.sync_areas(&ctx, ui.scope_id());
         self.close_requested(&ctx);
         self.keys(&ctx);
