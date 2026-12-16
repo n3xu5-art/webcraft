@@ -6157,6 +6157,34 @@ keys the core made, and the core opens one GnuPG sealed. **Don't:** add a networ
 - The parcel's JSON Schema in `docs/schema/` still waits: the window reads `parcel.json` through `Manifest::read`, as `take` does.
 - A screen reader has not been tried on it; the tests read the tree.
 
+### WC-20a: editing text in the browser, the edit build · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. `webcraft_export::edit_build`: the live export plus `data-wce-path` and `tabindex="0"` on each element whose words are
+its own (and that holds no element), `data-wce-page` on `<body>`, and the layer, `edit/edit.css` and `edit/edit.js`. Tests:
+`crates/export/tests/edit.rs` (the paths are the model's, the build without its marks is the live export byte for byte, an element that
+holds elements isn't offered, hostile words stay text, the onion profile refuses it, the layer never touches HTML) and one in
+`tests/mirrors.rs` (paths are the whole design's). **Left:** WC-20b (the loopback server and `SetText`), WC-20c (the View menu item), and
+the "Change this in WebCraft" outline on islands, page code and form values.
+
+### WC-20b: editing text in the browser, the server and the commands · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. `crates/live` (`webcraft-live`): a `std::net` server on `127.0.0.1` at a free port, one request a connection, everything
+under a random 128-bit token; `Host` must be this address, a change must be a JSON POST from this `Origin`, bodies at most 64 KiB, no CORS,
+`no-store` and `webcraft-serve`'s `PAGE_CSP`. `crates/ui/src/live_edit.rs` (feature `live-edit`, desktop only): `App::start_live_edit`,
+`stop_live_edit`, `live_edit_address`, `live_edit_step`; a change is checked against the document's version and applied as `SetText` through
+`App::apply`, grouped with the next change of the same element. Tests: `crates/live/tests/server.rs` (11, over a real socket: a rebinding
+`Host`, a foreign `Origin`, a body too large, a wrong token, a stale version) and `crates/ui/tests/live_edit.rs` (6: one undo step, 409 on a
+stale version or a missing element, another page leaves the editor's page and selection, the browser follows editor changes, it stops with
+the site). **Left:** WC-20c (the View menu item, opening the browser, Stop, the status line; driven by hand on the laptop), serving pictures
+and other site files, and the "Change this in WebCraft" outline.
+
+### WC-20c: editing text in the browser, in the editor · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §33. View > Edit in browser: starts the server, opens the open page with `Files::open_link`, says where in the status
+line (the port, never the token), and stops when chosen again or when the browser can't be opened. Test: `crates/ui/tests/live_edit.rs`
+(the item, the address opened once, the status line, stopping). **Left:** driving it by hand on the laptop (the cloud session has no
+browser), pictures in the edit build, and the "Change this in WebCraft" outline.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

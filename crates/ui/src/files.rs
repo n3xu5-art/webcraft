@@ -219,7 +219,8 @@ pub trait Files {
     }
     /// Opens a web address in the person's browser: the page where an owner makes a version live on n3xu5 (WC-16g). `false` when
     /// that can't be done here, and the window says so. Only the window calls it, after the person's own confirmation; no agent
-    /// tool does, and the address is the host's own page, built by `webcraft_publish`.
+    /// tool does, and the address is the host's own page, built by `webcraft_publish`. View > Edit in browser (WC-20c) opens the
+    /// editor's own page on `127.0.0.1` the same way, when the person chooses it.
     fn open_link(&mut self, _url: &str) -> bool {
         false
     }
