@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui};
 use webcraft_edit::Command;
-use webcraft_model::{Breakpoint, Colour, Element, Mirror, Page, Paint, Profile, Provider, ProviderKind, Site, Tag, Theme, Token};
+use webcraft_model::{Breakpoint, Colour, Element, IslandScripts, Mirror, Page, Paint, Profile, Provider, ProviderKind, Site, Tag, Theme, Token};
 
 use crate::App;
 use crate::colours::{Picker, PickerState, paint_picker};
@@ -36,6 +36,7 @@ pub fn blank_site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -85,6 +86,8 @@ enum Field {
     Theme,
     /// The profile choice.
     Profile,
+    /// Whether island scripts may run when the site is served.
+    IslandScripts,
     /// The number of days after which the canary is called stale.
     Canary,
     /// The stylesheet code.
@@ -286,6 +289,8 @@ impl App {
 
             ui.add_space(6.0);
             self.profile_section(ui, &mut commits, &dialog.error);
+            ui.add_space(6.0);
+            self.island_scripts_section(ui, &mut commits, &dialog.error);
             ui.add_space(6.0);
             self.mirrors_section(ui, &mut dialog, &mut commits);
 
@@ -542,6 +547,10 @@ impl App {
             Commit::Profile(profile) => {
                 self.site_change(dialog, Field::Profile, None, Command::SetProfile { profile }, tr("Changed the site's profile."));
             }
+            Commit::IslandScripts(scripts) => {
+                let done = tr("Changed whether island scripts may run when served.");
+                self.site_change(dialog, Field::IslandScripts, None, Command::SetIslandScripts { scripts }, done);
+            }
             Commit::AddMirror => self.add_mirror(dialog),
             Commit::ChooseMirror(id) => {
                 self.status = format!("{} {}", tr("Showing the mirror"), id);
@@ -640,6 +649,31 @@ impl App {
             let title =
                 site.pages.iter().find(|p| p.slug == link.page).map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() });
             ui.label(format!("{}: {}", title.unwrap_or(link.page.as_str()), link.url));
+        }
+    }
+
+    /// Whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it (#85c, `docs/design.md` §29):
+    /// off by default, and greyed out under the onion profile, which lets no script run.
+    fn island_scripts_section(&mut self, ui: &mut Ui, commits: &mut Vec<Commit>, error: &Option<(Field, String)>) {
+        let site = self.doc.site();
+        let onion = site.profile == Profile::Onion;
+        let mut on = !site.island_scripts.is_blocked();
+        ui.heading(tr("Island scripts"));
+        let changed = ui
+            .add_enabled_ui(!onion, |ui| {
+                ui.checkbox(&mut on, tr("Let island scripts run when served"))
+                    .tip(tr("Lets the inline scripts of the site's HTML islands run when webcraft-cli serve serves it."))
+                    .changed()
+            })
+            .inner;
+        if changed && !onion {
+            commits.push(Commit::IslandScripts(if on { IslandScripts::Hashed } else { IslandScripts::Blocked }));
+        }
+        under(ui, error, &Field::IslandScripts);
+        if onion {
+            ui.label(tr("The onion profile lets no script run, so there is nothing to allow."));
+        } else {
+            ui.label(tr("Each script is allowed by its exact text. A changed script is blocked until the site is served again."));
         }
     }
 
@@ -940,6 +974,8 @@ enum Commit {
     Theme(Theme),
     /// The profile the site holds itself to.
     Profile(Profile),
+    /// Whether island scripts may run when the site is served (#85c).
+    IslandScripts(IslandScripts),
     /// What was typed in the Canary field.
     Canary(String),
     /// The stylesheet code field.

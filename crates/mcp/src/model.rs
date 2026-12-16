@@ -568,6 +568,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "host": def("host"),
                     "backend": def("backend"),
                     "profile": def("profile"),
+                    "islandScripts": json!({"type": "string", "enum": webcraft_model::IslandScripts::ALL.map(webcraft_model::IslandScripts::word), "description": "Whether the inline scripts of the site's HTML islands may run under `webcraft-cli serve`: hashed allows each by its exact text. Left out: blocked."}),
                     "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
                     "styleIsland": json!({"type": "string", "maxLength": webcraft_model::MAX_STYLE_ISLAND_BYTES, "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched."}),
                     "mirrors": json!({"type": "array", "items": def("mirror"), "maxItems": webcraft_model::MAX_MIRRORS, "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main."}),

@@ -111,6 +111,10 @@ pub enum Problem {
     /// A flow seals a value that is readable anyway (WC-35a, `docs/design.md` §27): it goes to another node unsealed, or it was written down
     /// before it was sealed. Export refuses the site; while editing it is only reported, so a flow can be built in any order.
     Unsealed(webcraft_model::SealFault),
+    /// The site lets island scripts run under `serve` ([`webcraft_model::IslandScripts::Hashed`], issue #85, `docs/design.md` §29) and
+    /// this page's islands hold more different inline scripts than one page policy may allow
+    /// ([`webcraft_model::MAX_ISLAND_SCRIPT_HASHES`]). `serve` refuses the site until it has no more; while editing it is only reported.
+    TooManyIslandScripts { page: String, count: usize },
     /// A problem one mirror has and the main version doesn't (WC-34, `docs/design.md` §26). Its path is in the site, as every problem's is.
     Mirror { mirror: String, problem: Box<Problem> },
     /// A mirror that can't be exported or served, when that isn't said by a problem of its own (a rule of its profile) and the main
@@ -123,9 +127,12 @@ pub enum Problem {
 macro_rules! place_of {
     ($problem:expr) => {
         match $problem {
-            Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } | Problem::DataPage { page } => {
-                (page.as_str(), None)
-            }
+            Problem::NoMain { page }
+            | Problem::NoH1 { page }
+            | Problem::NoLang { page }
+            | Problem::NoTitle { page }
+            | Problem::DataPage { page }
+            | Problem::TooManyIslandScripts { page, .. } => (page.as_str(), None),
             Problem::SeveralH1 { page, path }
             | Problem::SkippedHeading { page, path, .. }
             | Problem::EmptyLink { page, path }
@@ -194,6 +201,7 @@ impl Problem {
             | Problem::StyleIsland
             | Problem::StyleIslandClass { .. }
             | Problem::DataPage { .. }
+            | Problem::TooManyIslandScripts { .. }
             | Problem::Component { .. }
             | Problem::MirrorRefused { .. }
             | Problem::Unsealed(_) => None,
@@ -294,6 +302,11 @@ impl std::fmt::Display for Problem {
             }
             Problem::SignOutNoProvider { page, .. } => write!(f, "page {page:?} has {}", webcraft_model::SIGN_OUT_NO_PROVIDER),
             Problem::DataPage { page } => write!(f, "{}", crate::targets::DataPage { page: page.clone() }),
+            Problem::TooManyIslandScripts { page, count } => write!(
+                f,
+                "page {page:?} has {count} different island scripts, more than the {} one page policy may allow; serve refuses the site until it has fewer",
+                webcraft_model::MAX_ISLAND_SCRIPT_HASHES
+            ),
             Problem::MessageNotTaken { flow, node, message } => write!(
                 f,
                 "the node {node:?} of the flow {flow:?} sends the message {message:?}, which no flow takes; the site can't be published until a flow is triggered by it"
@@ -415,6 +428,8 @@ fn check_plain(site: &Site) -> Vec<Problem> {
     }
     // A site that holds itself to a profile (WC-25a): what breaks one of its rules, after the page's own problems.
     out.extend(webcraft_model::profile::check(site).into_iter().map(|f| Problem::Profile { rule: f.rule, page: f.page, path: f.path, what: f.what }));
+    // Island scripts allowed by hash (issue #85): a page past the limit of one policy.
+    out.extend(crate::island_scripts::over_limit(site).into_iter().map(|(page, count)| Problem::TooManyIslandScripts { page, count }));
     let islands = out.iter().filter(|p| matches!(p, Problem::Island { .. })).count();
     let pages = site.pages.iter().filter(|p| p.code.is_some()).count();
     if islands > 0 || pages > 0 {

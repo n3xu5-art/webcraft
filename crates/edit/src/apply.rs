@@ -337,7 +337,7 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         }
         // Paints naming a colour the site doesn't have, and a font, a value or a key that breaks the
         // rule, are refused after the change, for every command.
-        Command::SetTheme { .. } | Command::SetProfile { .. } => Ok(()),
+        Command::SetTheme { .. } | Command::SetProfile { .. } | Command::SetIslandScripts { .. } => Ok(()),
         // The whole list is judged after the change, for every command.
         Command::AddMirror { .. } => Ok(()),
         Command::EditMirror { id, .. } => mirror_at(&doc.site, id).map(|_| ()),
@@ -657,6 +657,9 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetCanaryDays { days } => {
             doc.site.canary_days = days;
+        }
+        Command::SetIslandScripts { scripts } => {
+            doc.site.island_scripts = scripts;
         }
         Command::SetStyleIsland { source, .. } => {
             doc.site.style_island = if source.is_empty() { None } else { Some(source) };

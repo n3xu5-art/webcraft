@@ -22,6 +22,42 @@ pub const MAX_PAGE_CODE_BYTES: usize = 1024 * 1024;
 /// than one element of code.
 pub const MAX_STYLE_ISLAND_BYTES: usize = 256 * 1024;
 
+/// The most inline-script hashes one page's policy may carry when [`IslandScripts::Hashed`] lets island scripts run under
+/// `webcraft-cli serve` (issue #85, `docs/design.md` §29). Past it the page is a problem while editing and `serve` refuses the site.
+pub const MAX_ISLAND_SCRIPT_HASHES: usize = 32;
+
+/// Whether the inline scripts an HTML island holds may run when `webcraft-cli serve` serves the site (issue #85, `docs/design.md` §29).
+/// `serve`'s page policy lets only the site's own script files run; with [`IslandScripts::Hashed`] each page's policy also names the
+/// SHA-256 of each inline script its islands hold, so exactly that text runs and nothing else. Other hosts send no policy and are not
+/// affected either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IslandScripts {
+    /// The policy is left as it is, so island scripts don't run under `serve`. The default, and left out of the file.
+    #[default]
+    Blocked,
+    /// Each page's policy allows the inline scripts of its islands, by hash.
+    Hashed,
+}
+
+impl IslandScripts {
+    /// Both settings, in the order the editor lists them.
+    pub const ALL: [IslandScripts; 2] = [IslandScripts::Blocked, IslandScripts::Hashed];
+
+    /// Whether this is [`IslandScripts::Blocked`] (serde leaves it out of the file).
+    pub fn is_blocked(&self) -> bool {
+        matches!(self, IslandScripts::Blocked)
+    }
+
+    /// The word this setting has in a `.webcraft` file and in a command (`blocked`, `hashed`).
+    pub const fn word(self) -> &'static str {
+        match self {
+            IslandScripts::Blocked => "blocked",
+            IslandScripts::Hashed => "hashed",
+        }
+    }
+}
+
 /// The language an island's source, or a page's code, is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -215,6 +215,8 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
         json!({"command": "setProfile", "profile": "none"}),
         json!({"command": "setCanaryDays", "days": 1}),
         json!({"command": "setCanaryDays", "days": 365}),
+        json!({"command": "setIslandScripts", "scripts": "hashed"}),
+        json!({"command": "setIslandScripts", "scripts": "blocked"}),
         json!({"command": "addMirror", "mirror": {"id": "onion", "profile": "onion", "name": "Hidden", "signIn": []}}),
         json!({"command": "editMirror", "id": "onion", "mirror": {"id": "tor"}}),
         json!({"command": "removeMirror", "id": "onion"}),
@@ -231,6 +233,10 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
         assert!(validate(&cmd, &json!({"command": "setCanaryDays", "days": days})).is_err(), "{days}");
     }
     assert!(validate(&cmd, &json!({"command": "setCanaryDays"})).is_err());
+    for scripts in [json!("unsafe-inline"), json!("nonce"), json!(true), json!("Hashed")] {
+        assert!(validate(&cmd, &json!({"command": "setIslandScripts", "scripts": scripts})).is_err(), "{scripts}");
+    }
+    assert!(validate(&cmd, &json!({"command": "setIslandScripts"})).is_err());
     assert!(validate(&cmd, &json!({"command": "addMirror", "mirror": {"id": "Tor"}})).is_err());
     assert!(validate(&cmd, &json!({"command": "setShownOn", "path": [1]})).is_err());
     let edge = |id: String, label: String| json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": id, "label": label}});

@@ -2412,7 +2412,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
   qube with no network.
 
-## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, not built)
+## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, built 2026-12-14 in #171–#173, held for review)
 
 An HTML island (#83) keeps a hand-written page's `<script>` elements as they are. `webcraft-cli serve` sends every page with
 `PAGE_CSP`, whose `script-src 'self'` lets only script files of the site run, so an island's inline script is blocked when the site
@@ -2470,6 +2470,22 @@ run under `serve` without weakening the policy for anything else.
   script's hash is in its page's header and nowhere else, and that a changed script's old hash is gone after a reload.
 - **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
   will or won't run.
+
+**As built for #85a (2026-12-14):** the export re-indents an island to its place in the page, which changes the text between a script's
+tags, so a hash of the island's source as stored would not match what the browser runs. The hashes are taken from the island's lines as the
+plain export writes them, found by the line map the writer already keeps (`export_with_map`), and only from HTML islands of the model: a
+script that reached the page any other way is never read. The function is `webcraft_export::island_scripts(site)`, every page at once, since
+it renders the site; `island_script_hashes(site, page)` is one page's. A `<script src>` with a full address (a scheme or `//`) is counted as
+another origin; one by a path runs already. The editor's problem for a page past 32 is computed only when the setting is on and an HTML island
+holds `<script`, so a site without one costs nothing.
+
+**As built for #85b (2026-12-14):** `crates/serve/src/islands.rs`. At start, unless the site is onion or has no HTML island, `serve` reads
+`island_scripts(site)` once; with `hashed` it builds a map from page file to header value (the site's policy with the page's hashes added to
+`script-src`, video origins kept), and with `blocked` it only counts. Each page answer carries a mark of its file name (the static page, or
+the page drawn per request), and the handler picks that page's policy or the site's one. "Reload" is a fresh start: `serve` reads the site
+once, so a saved change is served when it starts again. The status key is `island_scripts`, not `islandScripts`, because every key of the
+status document is snake case; `blocked` counts the different scripts held back by the setting plus each thing an island holds that no policy
+here allows, so it can be non-zero under `hashed`.
 
 ## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, built 2026-12-14 in #174–#176, held for review)
 

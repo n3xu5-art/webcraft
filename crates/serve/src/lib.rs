@@ -42,6 +42,7 @@ mod canary;
 mod channels;
 mod files;
 mod flow;
+mod islands;
 mod local;
 mod messages;
 mod oidc;

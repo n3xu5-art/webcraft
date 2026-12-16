@@ -6179,6 +6179,30 @@ them. `ROADMAP.md` has the list. No code before the design; it goes in `docs/des
 **Read first:** `docs/design.md` §15 (ratings), §20 and §21.3 (sign-in), §27 (sealing); `crates/serve/src/local.rs`, whose forms are the first versions of some
 of these. **Done when:** the design is merged, with a brief here for each part of the first group.
 
+### #85a: island scripts, the setting and the hashes · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, first slice. `Site.islandScripts` (`blocked`, the default and left out of the file, or `hashed`) and
+`setIslandScripts`, open to agents and the designer's while handed over. `webcraft_export::island_scripts` reads each page's HTML islands as
+the plain export writes them and gives the `sha256-…` source of each inline script that runs, and once per island what won't (a script by a
+full address, an event-handler attribute, a `javascript:` address); `island_script_hashes(site, page)` is one page's sources. A page past 32
+different scripts is `Problem::TooManyIslandScripts` when the setting is on. Nothing serves the hashes yet. Tests:
+`crates/export/tests/island_scripts.rs` (the drift test), `crates/edit/tests/island_scripts.rs`. **Left:** #85b (`serve`), #85c (the editor).
+
+### #85b: island scripts under `serve`'s page policy · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, second slice, stacked on #85a. With `hashed`, a page's answer carries the site's policy with that page's script
+hashes added to `script-src`, and no other answer names them; a page past 32 is refused at start by name; start says how many scripts may run,
+or how many are blocked, and each thing that still won't run by page and island; the status document gains `site.island_scripts` (`allowed`,
+`blocked`). Onion sites are unchanged. Tests: `crates/serve/tests/island_scripts.rs`. **Left:** #85c (the editor).
+
+### #85c: island scripts in the editor · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §29.3, last slice, stacked on #85b. Site settings has "Let island scripts run when served", a check box with the sentence
+from §29.1, greyed out under the onion profile with the reason. An HTML island's inspector says how many of its inline scripts will run when
+served, or that the setting blocks them, and each kind of thing that won't run, never quoting the code
+(`webcraft_export::island_summary`). Tests: `crates/ui/tests/island_scripts.rs` and the unit test in `crates/ui/src/island.rs`. #85 is
+done once the three are merged.
+
 ### WC-22e1: alerts' conditions and their state · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
 
 `docs/design.md` §30.3, first slice. `crates/serve/src/alerts.rs`: a `Reading` of the counts in a status document, a `Checker` that is

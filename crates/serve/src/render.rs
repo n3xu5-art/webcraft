@@ -363,6 +363,7 @@ pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&st
     }
     // What is shown comes from the rows as they are now, and maybe for some people only: nobody in between keeps it.
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r.extensions_mut().insert(crate::islands::PageFile(format!("{slug}.html")));
     r
 }
 
