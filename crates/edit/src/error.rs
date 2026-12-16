@@ -115,6 +115,8 @@ pub enum EditError {
     NotAVideo(ElementPath),
     /// The file could not be read or written.
     File(FileError),
+    /// The stylesheet code breaks its rule; holds the sentence.
+    Style(String),
 }
 
 impl fmt::Display for EditError {
@@ -179,6 +181,7 @@ impl fmt::Display for EditError {
             EditError::Backend(err) => write!(f, "{err}"),
             EditError::NotAVideo(path) => write!(f, "the element at {path:?} is not a video, so it has no video to set"),
             EditError::File(err) => write!(f, "{err}"),
+            EditError::Style(why) => f.write_str(why),
         }
     }
 }

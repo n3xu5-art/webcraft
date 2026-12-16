@@ -10,6 +10,7 @@ fn provider() -> Provider {
 
 fn site(auth: Vec<Provider>, body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

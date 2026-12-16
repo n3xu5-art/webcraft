@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 webcraft-model = { workspace = true }
 webcraft-style = { workspace = true }
+webcraft-htmlread = { workspace = true }
 craft-html = { workspace = true }
 craft-atomic = { workspace = true }
 serde = { workspace = true }

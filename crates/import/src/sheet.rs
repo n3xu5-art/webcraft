@@ -30,6 +30,9 @@ pub(crate) struct Prepared {
     pub(crate) faces: Vec<Face>,
     /// The `min-width`s the sheet uses, smallest first.
     pub(crate) widths: Vec<f64>,
+    /// Top-level rules the reader read none of, kept as written, for a plain HTML import. Empty for a
+    /// project import, which does not keep them.
+    pub(crate) style_island: Option<String>,
 }
 
 impl Prepared {
@@ -99,22 +102,21 @@ fn take_faces(css: &str, report: &mut Report) -> (String, Vec<Face>) {
     (rest, faces)
 }
 
-pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
+pub(crate) fn prepare(css: &str, report: &mut Report, keep_style: bool) -> Prepared {
     // A Tailwind input is read as the plain stylesheet it means (`tailwind.rs`).
     let input = crate::tailwind::read_input(css, report);
     let (breakpoints, tailwind) = input.as_ref().map_or((Vec::new(), false), |i| (i.breakpoints.clone(), true));
     let (text, faces) = take_faces(input.as_ref().map_or(css, |i| i.css.as_str()), report);
+    let own = own_sheet(tailwind);
+    // Plain HTML keeps a top-level rule the reader read none of. A project import does not: its reader
+    // already decided what is code, and this stays the plain importer only.
+    let (text, style_island) = if keep_style { take_style(&text, &own, report) } else { (text, None) };
     let mut sheet = Sheet::parse(&text, CssLimits::default());
     // WebCraft's own rules are not the designer's: take out every rule that is exactly one of them,
     // and the selectors the reader skipped in them (`*::before`). A Tailwind input's base layer also
     // holds the rules that put back what preflight takes away.
     // The rule a plain player brings is WebCraft's own too.
-    let own = if tailwind {
-        format!("{}{}{}", base_rules(), webcraft_export::tailwind::restore_rules(), webcraft_export::video::VIDEO_RULES)
-    } else {
-        format!("{}{}", base_rules(), webcraft_export::video::VIDEO_RULES)
-    };
-    let base = Sheet::parse(&own, CssLimits::default());
+    let base = own;
     sheet.rules.retain(|r| !base.rules.contains(r));
     let mut own_skips = base.skipped.clone();
     sheet.skipped.retain(|s| match own_skips.iter().position(|b| b == s) {
@@ -244,7 +246,116 @@ pub(crate) fn prepare(css: &str, report: &mut Report) -> Prepared {
     widths.sort_by(f64::total_cmp);
     widths.dedup();
     fonts.reserve(&colour_ids);
-    Prepared { sheet, breakpoints, tailwind, tokens, fonts, faces, widths }
+    Prepared { sheet, breakpoints, tailwind, tokens, fonts, faces, widths, style_island }
+}
+
+/// WebCraft's own rules, parsed once: the base, a video's rule, the light/dark switch, and (for a
+/// Tailwind input) the rules that put back what preflight takes away.
+fn own_sheet(tailwind: bool) -> Sheet {
+    let switch = format!("{}{}", webcraft_export::theme_attribute_rules(), webcraft_export::mode_switch_rules());
+    let own = if tailwind {
+        format!("{}{}{}{}", base_rules(), webcraft_export::tailwind::restore_rules(), webcraft_export::video::VIDEO_RULES, switch)
+    } else {
+        format!("{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, switch)
+    };
+    Sheet::parse(&own, CssLimits::default())
+}
+
+/// What one top-level item of the sheet does.
+enum Fate {
+    /// The reader read none of it, and it can be kept.
+    Keep,
+    /// It stays in the sheet the pages are read with (and is reported as before, when unread).
+    Pass,
+    /// It was not kept, and the report already says why. It is not read either.
+    Drop,
+}
+
+/// `css` without the top-level items kept as stylesheet code, and that code. An item the reader read
+/// any of stays. `@import`, `@charset`, `@namespace` and `@font-face` stay, and are reported as before.
+fn take_style(css: &str, own: &Sheet, report: &mut Report) -> (String, Option<String>) {
+    let mut rest = String::with_capacity(css.len());
+    let mut kept = String::new();
+    let mut count = 0usize;
+    for (a, b) in items(css) {
+        let Some(item) = css.get(a..b) else { continue };
+        match fate(item, own, kept.len(), report) {
+            Fate::Keep => {
+                kept.push_str(item);
+                count = count.saturating_add(1);
+            }
+            Fate::Pass => rest.push_str(item),
+            Fate::Drop => {}
+        }
+    }
+    if count > 0 {
+        let rules = if count == 1 { "rule" } else { "rules" };
+        report.add(
+            "",
+            &[],
+            format!("{count} stylesheet {rules}"),
+            "kept as written: WebCraft can't check what they do to contrast, focus or layout".to_owned(),
+        );
+    }
+    // The slices include the line break that separated a kept rule from the rule before it. Trim that,
+    // and end with one line break, so the text written back is the rules themselves and a second export
+    // of the same site writes the same sheet.
+    let trimmed = kept.trim();
+    let style_island = (!trimmed.is_empty()).then(|| {
+        let mut text = trimmed.to_owned();
+        text.push('\n');
+        text
+    });
+    (rest, style_island)
+}
+
+fn fate(item: &str, own: &Sheet, kept_len: usize, report: &mut Report) -> Fate {
+    if item.trim().is_empty() || excluded_at_rule(item) {
+        return Fate::Pass;
+    }
+    let mut parsed = Sheet::parse(item, CssLimits::default());
+    if parsed.truncated {
+        return Fate::Pass;
+    }
+    parsed.rules.retain(|rule| !own.rules.contains(rule));
+    let mut own_skips = own.skipped.clone();
+    parsed.skipped.retain(|skipped| match own_skips.iter().position(|own| own == skipped) {
+        Some(i) => {
+            own_skips.remove(i);
+            false
+        }
+        None => true,
+    });
+    // Something was read, or the item was entirely WebCraft's own (no skips left either).
+    if !parsed.rules.is_empty() || parsed.skipped.is_empty() {
+        return Fate::Pass;
+    }
+    let next = kept_len.saturating_add(item.len());
+    let why = if next > webcraft_model::MAX_STYLE_ISLAND_BYTES {
+        Some(format!("the stylesheet code would hold {next} bytes; the limit is {}", webcraft_model::MAX_STYLE_ISLAND_BYTES))
+    } else {
+        webcraft_model::style_island_error(item)
+    };
+    if let Some(why) = why {
+        report.add("", &[], format!("`{}` in the stylesheet", first_line(item)), format!("{why}; it was left out"));
+        return Fate::Drop;
+    }
+    Fate::Keep
+}
+
+/// `@import`, `@charset`, `@namespace` and `@font-face` are not kept. The reader already says so.
+fn excluded_at_rule(item: &str) -> bool {
+    let clean = without_comments(item);
+    let text = clean.trim_start();
+    let Some(rest) = text.strip_prefix('@') else { return false };
+    let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).unwrap_or(rest.len());
+    matches!(rest.get(..end).map(|n| n.to_ascii_lowercase()).as_deref(), Some("import" | "charset" | "namespace" | "font-face"))
+}
+
+fn first_line(item: &str) -> String {
+    let line = item.trim().lines().next().unwrap_or("").trim();
+    let shown: String = line.chars().take(80).collect();
+    if line.chars().count() > 80 { format!("{shown}…") } else { shown }
 }
 
 /// `widths` smallest first without repeats, and at most [`MAX_BREAKPOINTS`] of them (the rest are said
