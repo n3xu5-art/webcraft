@@ -10,7 +10,7 @@ use webcraft_model::{Element, IslandSyntax, Tag};
 use crate::App;
 use crate::tags;
 use crate::tips::Tip;
-use crate::tr;
+use crate::{tf, tr};
 
 /// The question Insert → Code island… asks: which language the code is written in.
 pub(crate) struct IslandDialog {
@@ -169,7 +169,7 @@ pub(crate) fn served_lines(source: &str, setting: Option<webcraft_model::IslandS
         lines.push(format!("{scripts} {what} {fate}"));
     }
     for kind in not_run {
-        lines.push(format!("{} {}.", tr("Won't run when served:"), tr(kind.words())));
+        lines.push(tf("Won't run when served: {how}.", &[("how", tr(kind.words()))]));
     }
     lines
 }
