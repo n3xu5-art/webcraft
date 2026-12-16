@@ -87,12 +87,13 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::NoH1 { .. } => format!("{title}: {}", tr("the page has no h1 heading.")),
         Problem::SeveralH1 { .. } => format!("{title}: {}", tr("the page has more than one h1 heading.")),
         Problem::SkippedHeading { from, to, .. } => {
-            format!("{title}: {} h{from} {} h{to}, {}", tr("the page goes from an"), tr("to an"), tr("skipping a level."))
+            let (from, to) = (from.to_string(), to.to_string());
+            format!("{title}: {}", tf("the page goes from an h{from} to an h{to}, skipping a level.", &[("from", &from), ("to", &to)]))
         }
         Problem::EmptyLink { .. } => format!("{title}: {}", tr("a link has no text and no image alt text.")),
         Problem::EmptyButton { .. } => format!("{title}: {}", tr("a button has no text.")),
         Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
-        Problem::Island { syntax, .. } => format!("{title}: {} {} {}", tr("holds"), tags::syntax_label(*syntax), tr("WebCraft can't check.")),
+        Problem::Island { syntax, .. } => format!("{title}: {}", tf("holds {what} WebCraft can't check.", &[("what", tags::syntax_label(*syntax))])),
         Problem::StyleIsland => tr("This site has stylesheet code WebCraft can't check: what it does to contrast, focus or layout.").to_owned(),
         Problem::StyleIslandClass { class } => tf("Stylesheet code names the class {class}, and no element is written with it.", &[("class", class)]),
         Problem::CodeRuns { islands, pages } => {
@@ -100,18 +101,18 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             if n == 1 {
                 tr("This site holds 1 piece of code; it runs when an exported project is built.").to_owned()
             } else {
-                format!("{} {n} {}", tr("This site holds"), tr("pieces of code; they run when an exported project is built."))
+                tf("This site holds {n} pieces of code; they run when an exported project is built.", &[("n", &n.to_string())])
             }
         }
-        Problem::MarkMisplaced { mark, .. } => format!(
-            "{title}: {}",
-            match mark {
+        Problem::MarkMisplaced { mark, .. } => {
+            let what = match mark {
                 MarkKind::Fill => tr("a blank to fill is on something with no text."),
                 MarkKind::Slot => tr("a slot for a picture is on something with text."),
                 MarkKind::Ask => tr("a question for the client has things inside it."),
                 MarkKind::Note => tr("a comment button is on something that isn't a section."),
-            }
-        ),
+            };
+            format!("{title}: {what}")
+        }
         Problem::TooManyIslandScripts { count, .. } => format!(
             "{title}: {}",
             tf(
@@ -136,34 +137,39 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         }
         Problem::FormNoSubmit { .. } => format!("{title}: {}", tr("a form has no send button, so it can't be sent without script.")),
         Problem::FormFlow { flow, fault: webcraft_model::FormFlowFault::Missing, .. } => format!(
-            "{title}: {} {flow:?}{}",
-            tr("a form sends to the flow"),
-            tr(", which doesn't exist yet. Make the flow in Backend, or choose another, before publishing.")
+            "{title}: {}",
+            tf(
+                "a form sends to the flow {flow}, which doesn't exist yet. Make the flow in Backend, or choose another, before publishing.",
+                &[("flow", &format!("{flow:?}"))]
+            )
         ),
         Problem::FormFlow { flow, fault: webcraft_model::FormFlowFault::NotForm, .. } => format!(
-            "{title}: {} {flow:?}{}",
-            tr("a form sends to the flow"),
-            tr(", which a form doesn't start. Set its trigger to a form in Backend, or choose another flow, before publishing.")
+            "{title}: {}",
+            tf(
+                "a form sends to the flow {flow}, which a form doesn't start. Set its trigger to a form in Backend, or choose another flow, before publishing.",
+                &[("flow", &format!("{flow:?}"))]
+            )
         ),
         Problem::SignOutNoProvider { .. } => {
             format!("{title}: {}", tr("a Sign out button, and the site has no way to sign in: add one in Backend \u{203a} Sign-in before publishing"))
         }
-        Problem::MessageNotTaken { flow, node, message } => format!(
-            "{} {node:?} {} {flow:?} {} {message:?}{}",
-            tr("The node"),
-            tr("of the flow"),
-            tr("sends the message"),
-            tr(", which no flow takes. Make a flow triggered by that message in Backend before publishing.")
+        Problem::MessageNotTaken { flow, node, message } => tf(
+            "The node {node} of the flow {flow} sends the message {message}, which no flow takes. Make a flow triggered by that message in Backend before publishing.",
+            &[("node", &format!("{node:?}")), ("flow", &format!("{flow:?}")), ("message", &format!("{message:?}"))],
         ),
         // The sentence is the export's own, so the editor, the command line and the agents' tools say the same thing; it lists the grants.
         Problem::Component { .. } | Problem::Unsealed(_) => problem.to_string(),
         Problem::Mirror { mirror, problem } => format!("{} {}: {}", tr("On the mirror"), mirror, sentence(title, problem)),
-        Problem::MirrorRefused { mirror, why } => format!("{} {} {} {}", tr("The mirror"), mirror, tr("can't be published:"), why),
+        Problem::MirrorRefused { mirror, why } => {
+            tf("The mirror {mirror} can't be published: {why}", &[("mirror", mirror.as_str()), ("why", why.as_str())])
+        }
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
-            "{title}: {} {px} {}",
-            tr("an element is fixed at"),
-            tr("px wide, more than the 320 px of the smallest screen; it can't reflow. Use Fill or a maximum width.")
+            "{title}: {}",
+            tf(
+                "an element is fixed at {n} px wide, more than the 320 px of the smallest screen; it can't reflow. Use Fill or a maximum width.",
+                &[("n", &px.to_string())]
+            )
         ),
         Problem::FileUnusable { file, fault, .. } => {
             let why = match fault {
@@ -191,7 +197,11 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             };
             // Under 3:1 is short whatever the size; the sentence then names both limits.
             let needs = if *ratio < 300 { tr("4.5:1, or 3:1 for text of 24 px and up, or 18.66 px and up in bold") } else { tr("4.5:1") };
-            format!("{title}: {} {}.{}:1 {} {mode}; {} {needs}.", tr("text has"), ratio / 100, ratio % 100 / 10, tr("contrast in"), tr("it needs"))
+            let ratio = format!("{}.{}", ratio / 100, ratio % 100 / 10);
+            format!(
+                "{title}: {}",
+                tf("text has {ratio}:1 contrast in {mode}; it needs {needs}.", &[("ratio", &ratio), ("mode", mode), ("needs", needs)])
+            )
         }
     }
 }
@@ -215,9 +225,9 @@ fn third_party_rows(site: &Site) -> Vec<ProblemRow> {
             let page = site.pages.get(at);
             let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or_default();
             let sentence = if t.entry == webcraft_export::video::PLAYER_ENTRY {
-                format!("{} {title} {}", tr("This site loads YouTube on"), tr("(a video)."))
+                tf("This site loads YouTube on {page} (a video).", &[("page", title)])
             } else {
-                format!("{} {title} {}", tr("This site can load YouTube, only when the reader chooses to play it, on"), tr("(a video)."))
+                tf("This site can load YouTube, only when the reader chooses to play it, on {page} (a video).", &[("page", title)])
             };
             ProblemRow { sentence, page: at, path: Some(t.path), send: None }
         })
@@ -381,7 +391,7 @@ impl App {
         self.backend.focus = true;
         self.pending_focus = Some(crate::regions::Region::Backend);
         self.focus = Some(crate::regions::Region::Backend);
-        self.status = format!("{} {node} {} {flow}", tr("Picked"), tr("of the flow"));
+        self.status = tf("Picked {node} of the flow {flow}", &[("node", node.as_str()), ("flow", flow.as_str())]);
     }
 
     /// Opens the page of problem `index` and selects its element, or the page's first element.
@@ -407,7 +417,7 @@ impl App {
         let title = page.map(|p| p.title.clone()).unwrap_or_default();
         let element = path.as_ref().and_then(|p| page.and_then(|page| element_at(&page.body, p)));
         self.status = match element {
-            Some(element) => format!("{}: {title}. {}: {}", tr("Opened page"), tr("Selected"), canvas::describe(element)),
+            Some(element) => tf("Opened page: {page}. Selected: {what}", &[("page", &title), ("what", &canvas::describe(element))]),
             None => format!("{}: {title}", tr("Opened page")),
         };
     }
