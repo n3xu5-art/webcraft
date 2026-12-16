@@ -383,7 +383,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{place}: {}: {} {} ({how})", "template: where, a declaration and what became of it; the words are tr() arguments"),
     ("{title}: {} {} {}", "template: a problem's sentence after the page's title; the words are tr() arguments"),
     ("{} {n} {}", "template; the words are tr() arguments"),
-    ("{} {class}, {}", "template; the words are tr() arguments"),
+    ("class", "the name of a tf(…) placeholder for a class name"),
     ("edit.preferences", "command id"),
     // The tools an agent calls (control.rs): the names of the MCP tools, not words anyone reads here.
     ("outline", "tool name"),
