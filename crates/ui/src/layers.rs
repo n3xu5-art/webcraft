@@ -351,7 +351,7 @@ impl App {
     /// a few passes after, since a menu's state settles a pass or two after the key that closed it.
     pub(crate) fn lists_listening(&mut self, ctx: &Context) -> bool {
         let pass = ctx.cumulative_pass_nr();
-        let busy = self.dialog_open() || craft_menu::bar::is_open(ctx) || craft_menu::bar::is_focused(ctx);
+        let busy = self.dialog_open() || craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx);
         if busy {
             self.layers.busy = pass;
         }

@@ -5,11 +5,17 @@ use std::fmt::Display;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use craft_keymap::egui::Dispatcher;
-use craft_keymap::{Active, CommandRef, Keymap, Platform};
-use craft_menu::{BarStyle, Gate, LayoutOptions, MenuBar, MenuBarUi, Target};
+use craft_keymap::{Active, CommandRef, KeyInput, Keymap, Layout, Matcher, Platform};
+use craft_menu::{LayoutOptions, MenuBar, MenuBarUi, Target};
+use craft_ui::contract::Tracked;
+use craft_ui::runtime::commands::{AppCatalog, CommandInput, CommandStates, FirePhase, FireSource};
+use craft_ui::runtime::env::RootEnv;
+use craft_ui::runtime::frame::FrameInput;
+use craft_ui::runtime::keys::{self as window_keys, Intent};
+use craft_ui::shell::embed::{self, CloseDecision};
+use craft_ui::{InstallError, InstallSpec};
 use egui::accesskit::{Live, Role};
-use egui::{Context, Key, Modifiers, RichText, Sense, StrokeKind, Ui, ViewportCommand};
+use egui::{Context, Event, Key, Modifiers, RichText, Sense, StrokeKind, Ui, ViewportCommand};
 use webcraft_edit::notes::OpenNotes;
 use webcraft_edit::{Document, ElementPath};
 
@@ -76,15 +82,6 @@ pub(crate) enum Pending {
     Picture,
 }
 
-/// Whether undo and redo have anything to do, as of one revision of one document.
-#[derive(Clone, Copy)]
-struct History {
-    generation: u64,
-    revision: u64,
-    can_undo: bool,
-    can_redo: bool,
-}
-
 /// The WebCraft editor. Draw it with [`App::ui`] once per frame.
 ///
 /// Changes to the site go through `document_mut().apply(..)`. To start on another document use
@@ -112,7 +109,6 @@ pub struct App {
     pub(crate) show_backend: bool,
     pub(crate) status: String,
     recent: Vec<String>,
-    history: Option<History>,
     /// The Problems area's own state: the list as last built, and its active row.
     pub(crate) problem_state: ProblemsState,
     /// The rating lines as last worked out (WC-17b).
@@ -125,7 +121,31 @@ pub struct App {
     #[cfg(feature = "publish")]
     pub(crate) publish: crate::publish::PublishState,
     keymap: Option<Keymap>,
-    dispatcher: Dispatcher,
+    /// What the Craft runtime is given each frame: the catalog for the keymap's platform, and the command states
+    /// with the menu state hash they were made for.
+    runtime: RuntimeInput,
+    /// The commands the runtime fired since the last frame (menu choices, and shortcuts a pass did not take), run once
+    /// the bar has closed its menus; a shortcut pressed in a frame runs in it (`take_key_fired`).
+    fired: Vec<CommandRef>,
+    /// The widget that had the keyboard before the menu bar took it (F10, Alt): the editor's areas are its own egui
+    /// widgets, which the runtime's bar does not know to give the keyboard back to, so an Escape on the bar does it.
+    before_bar: Option<egui::Id>,
+    /// An Escape reached the focused menu bar with its menus closed, in this frame's input.
+    escape_on_bar: bool,
+    /// The frame's input has an unmodified Escape press, read before the runtime takes it.
+    escape_pressed: bool,
+    /// A bare Tab (`Some(true)`) or Shift+Tab (`Some(false)`) pressed while a dialog was open, until the keyboard is seen
+    /// inside the dialog again (`keep_tab_in_dialog`), with the frames waited for it.
+    dialog_tab: Option<bool>,
+    dialog_tab_waits: u8,
+    /// A menu choice is among the commands to run: the bar keeps the keyboard after one unless it goes back.
+    picked: bool,
+    /// The passes the menu choices in `fired` have waited for the bar to close.
+    fired_waits: u8,
+    /// The bar had the keyboard or an open menu in the frame before.
+    bar_active: bool,
+    /// The bar has the keyboard or an open menu as this frame's input arrives: the app's shortcuts wait.
+    menu_holds_keys: bool,
     title: String,
     native_menu: bool,
     closing: bool,
@@ -219,14 +239,23 @@ impl App {
             show_backend: false,
             status: tr("Ready.").to_owned(),
             recent: Vec::new(),
-            history: None,
             problem_state: ProblemsState::default(),
             notes: OpenNotes::new(),
             notes_state: NotesState::default(),
             #[cfg(feature = "publish")]
             publish: crate::publish::PublishState::default(),
             keymap: None,
-            dispatcher: Dispatcher::new(),
+            runtime: RuntimeInput::default(),
+            fired: Vec::new(),
+            before_bar: None,
+            escape_on_bar: false,
+            escape_pressed: false,
+            dialog_tab: None,
+            dialog_tab_waits: 0,
+            picked: false,
+            fired_waits: 0,
+            bar_active: false,
+            menu_holds_keys: false,
             title: String::new(),
             native_menu: false,
             closing: false,
@@ -382,8 +411,13 @@ impl App {
     }
 
     /// The menus for `platform`, before it lays them out (`craft_menu::layout`).
-    pub fn menu_bar(&self, platform: Platform) -> MenuBar {
-        let (can_undo, can_redo) = self.history.map_or((false, false), |h| (h.can_undo, h.can_redo));
+    pub fn menu_bar(&self, platform: Platform) -> Tracked<MenuBar> {
+        self.with_menu_state(|state| commands::menu_bar(&commands::keymap(platform), state))
+    }
+
+    /// Runs `f` with what the menus and the commands' states are made from.
+    fn with_menu_state<R>(&self, f: impl FnOnce(&MenuState<'_>) -> R) -> R {
+        let (can_undo, can_redo) = (self.doc.can_undo(), self.doc.can_redo());
         let fits = self.fits();
         let state = MenuState {
             fits: &fits,
@@ -406,7 +440,7 @@ impl App {
             tour_active: self.tour.active,
             recent: &self.recent,
         };
-        commands::menu_bar(&commands::keymap(platform), &state)
+        f(&state)
     }
 
     /// Where `region` was drawn in the last frame, in points (nothing for one that is not shown).
@@ -650,7 +684,6 @@ impl App {
         self.generation = self.generation.wrapping_add(1);
         self.path = path;
         self.folder = None;
-        self.history = None;
         self.layers = LayersState::default();
         self.backend = crate::backend_area::BackendState::default();
         self.image = None;
@@ -970,14 +1003,98 @@ impl App {
 
     /// Asks about unsaved changes when the window's close button is pressed. Also called from the
     /// frame; asking twice in one frame is harmless.
-    pub fn close_requested(&mut self, ctx: &Context) {
-        if self.closing || !ctx.input(|i| i.viewport().close_requested()) || !self.is_edited() {
-            return;
+    pub fn close_requested(&mut self, ctx: &Context) -> CloseDecision {
+        if self.closing || !self.is_edited() {
+            return CloseDecision::Close;
         }
-        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
         if !self.pending.iter().any(|(_, p)| *p == Pending::Discard(After::Quit)) {
             self.guard(ctx, After::Quit);
         }
+        CloseDecision::Hold
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // The Craft runtime: the menu bar, the shortcuts and the window's close are the runtime's, and the app hosts it
+    // (craft-libs docs/craft-framework.md, section 2.2).
+
+    /// Puts the Craft runtime on `ctx`: once, before the first frame.
+    pub fn install(ctx: &Context, spec: InstallSpec) -> Result<(), InstallError> {
+        craft_ui::install(ctx, spec)
+    }
+
+    /// What the window installs the runtime with, on the desktop and in the browser: the platform it runs on and its
+    /// OS services, as ArtCraft's own app driver sets them.
+    pub fn window_spec() -> InstallSpec {
+        let shell = craft_host::target::ShellInfo::default()
+            .backend(craft_host::target::Backend::from_env())
+            .double_click(craft_window::desktop::double_click());
+        InstallSpec::new(shell, std::sync::Arc::new(craft_window::system::SystemWindows))
+    }
+
+    /// Before each frame, from eframe's `raw_input_hook`: takes the commands the runtime fired in the frame before
+    /// (shortcuts and menu choices), to run at the start of this one, and gives the runtime the catalog and the
+    /// commands' states. `raw` is the frame's input, before the runtime reads it.
+    pub fn before_input(&mut self, ctx: &Context, raw: &egui::RawInput) {
+        self.escape_pressed = raw
+            .events
+            .iter()
+            .any(|event| matches!(event, Event::Key { key: Key::Escape, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none()));
+        let tab = raw.events.iter().find_map(|event| match event {
+            Event::Key { key: Key::Tab, pressed: true, modifiers, .. } if !modifiers.ctrl && !modifiers.command && !modifiers.alt => {
+                Some(!modifiers.shift)
+            }
+            _ => None,
+        });
+        if tab.is_some() && self.dialog_open() {
+            self.dialog_tab = tab;
+            self.dialog_tab_waits = 0;
+        }
+        self.escape_on_bar = craft_ui::menu::bar::is_focused(ctx)
+            && !craft_ui::menu::bar::is_open(ctx)
+            && raw
+                .events
+                .iter()
+                .any(|event| matches!(event, Event::Key { key: Key::Escape | Key::F10, pressed: true, modifiers, .. } if modifiers.is_none()));
+        let platform = craft_keymap::egui::platform(ctx);
+        let catalog = self.runtime.catalog(platform);
+        if self.runtime.states_for != Some(self.menu_state_hash()) {
+            let keymap = commands::keymap(platform);
+            let states = self.with_menu_state(|state| commands::command_states(&keymap, state));
+            // Written in place, so the runtime's readers see one value whose revision moves.
+            *self.runtime.states = states;
+            self.runtime.states_for = Some(self.menu_state_hash());
+        }
+        let mut commands = CommandInput::new().states(&self.runtime.states);
+        if let Some(catalog) = catalog {
+            commands = commands.catalog(catalog);
+        }
+        let held = std::mem::replace(&mut self.menu_holds_keys, craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx));
+        let fired = &mut self.fired;
+        let picked = &mut self.picked;
+        embed::before_input(ctx, |output| {
+            *picked |= output.fired.iter().any(|f| f.source != FireSource::Key && f.phase == FirePhase::Press);
+            // A shortcut whose command the app's own state disables still runs, as before the runtime: the command
+            // says why it does nothing ("Nothing to undo.").
+            let declined = output.declined.into_iter().filter(|f| f.source == FireSource::Key);
+            // While the menu bar has the keyboard the app's shortcuts wait, as they did before the runtime.
+            let fired_now = output.fired.into_iter().chain(declined).filter(|f| !(held && f.source == FireSource::Key));
+            fired.extend(fired_now.filter(|f| f.phase == FirePhase::Press).map(|f| f.command));
+            FrameInput::new(RootEnv::default()).commands(commands)
+        });
+    }
+
+    /// Each frame, from eframe's `logic`: the window's close path, which asks about unsaved changes.
+    pub fn logic(&mut self, ctx: &Context) {
+        embed::logic(ctx, || self.close_requested(ctx));
+    }
+
+    /// Each pass, from eframe's `ui` before [`App::ui`]: hands the runtime the native window where it drives it, and
+    /// fits a window larger than its monitor once. Nothing in the browser, where the page owns the canvas.
+    pub fn before_ui(&mut self, ctx: &Context, frame: &eframe::Frame) {
+        #[cfg(not(target_arch = "wasm32"))]
+        embed::before_ui(ctx, frame);
+        #[cfg(target_arch = "wasm32")]
+        let _ = (ctx, frame);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -994,11 +1111,71 @@ impl App {
             ctx.request_repaint_after(wait);
         }
         self.sync_areas(&ctx, ui.scope_id());
-        self.close_requested(&ctx);
+        // An Escape over a pointer drag is the runtime's cancel of the press: it reaches no widget and ends egui's drag
+        // as the pass begins. A drag of an element or a handle on the page is the editor's own, so the Escape the
+        // frame's input had puts it back here, before the page sees its drag end and keeps it.
+        let escape = std::mem::take(&mut self.escape_pressed);
+        if escape && (self.canvas.moving.is_some() || self.canvas.sizing.is_some()) {
+            ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+            window_keys::with_window_intents(&ctx, false, |intents| intents.take(Intent::Cancel));
+            self.escape(&ctx);
+        } else if escape && self.dialog_open() && !ctx.input(|i| i.key_pressed(Key::Escape)) {
+            // With nothing focused the runtime makes Escape the window's cancel and takes it from egui's input; with a
+            // dialog open, it is the dialog's to close, as when a control of the dialog has the keyboard.
+            let mut took = false;
+            window_keys::with_window_intents(&ctx, false, |intents| {
+                took = intents.take(Intent::Cancel);
+                took
+            });
+            if took {
+                ctx.input_mut(|i| {
+                    i.events.push(Event::Key {
+                        key: Key::Escape,
+                        physical_key: Some(Key::Escape),
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    });
+                });
+            }
+        }
+        // The shortcuts pressed in this frame, which the runtime matched as the pass began.
+        let held = self.menu_holds_keys;
+        // A field of Properties that is being typed in takes Undo and Redo as the document's own (`field_undo_keys`), from
+        // egui's input: the runtime's firing of the same keys is dropped, or the step would be undone twice.
+        let field_undo = self.field_takes_undo() && ctx.text_edit_focused() && self.focus != Some(Region::Code);
+        let pressed: Vec<CommandRef> = craft_ui::runtime::commands::take_key_fired(&ctx)
+            .into_iter()
+            .filter(|f| !held && f.phase == FirePhase::Press)
+            .map(|f| f.command)
+            .filter(|command| !(field_undo && matches!(command.id.as_str(), commands::EDIT_UNDO | commands::EDIT_REDO)))
+            .collect();
+        for command in pressed {
+            self.run_command(&ctx, &command);
+        }
         self.keys(&ctx);
 
         if !self.native_menu {
             egui::Panel::top("webcraft-menu").show(ui, |ui| self.menu(ui));
+        }
+        // The menu choices, run once the bar has closed its menus (a pass after the pick): the keyboard goes back from
+        // the bar first, so a dialog a choice opens, or a command that moves the keyboard, takes it from there. A bar
+        // that stays open past that runs them anyway.
+        let open = craft_ui::menu::bar::is_open(&ctx);
+        if !self.fired.is_empty() && open && self.fired_waits < 2 {
+            self.fired_waits += 1;
+            ctx.request_repaint();
+        } else {
+            self.fired_waits = 0;
+            if self.picked && !open {
+                self.picked = false;
+                if craft_ui::menu::bar::is_focused(&ctx) {
+                    self.leave_bar(&ctx);
+                }
+            }
+            for command in std::mem::take(&mut self.fired) {
+                self.run_command(&ctx, &command);
+            }
         }
         if self.simple {
             egui::Panel::top("webcraft-simple").show(ui, |ui| self.simple_line(ui));
@@ -1062,6 +1239,38 @@ impl App {
         self.publish_poll(&ctx);
         self.tour_watch(&ctx);
         self.announce_selection(&said);
+        self.keep_tab_in_dialog(&ctx);
+        self.window_escape(&ctx);
+    }
+
+    /// Keeps Tab inside an open dialog. The runtime moves the keyboard over the app's widgets in order and an egui modal
+    /// is no trap of its own, so Tab past a dialog's last control (or Shift+Tab before its first) lands on a widget under
+    /// it, which egui refuses, and the keyboard is lost. It wraps round instead, to the dialog's first control (or last).
+    fn keep_tab_in_dialog(&mut self, ctx: &Context) {
+        let Some(forward) = self.dialog_tab else { return };
+        let Some(modal) = ctx.memory(egui::Memory::top_modal_layer) else {
+            self.dialog_tab = None;
+            return;
+        };
+        let inside: Vec<egui::Id> = ctx
+            .memory(|memory| memory.focus_candidates().iter().filter(|candidate| candidate.layer == modal).map(|candidate| candidate.id).collect());
+        let focused = ctx.memory(egui::Memory::focused);
+        if focused.is_some_and(|id| inside.contains(&id)) {
+            // The move may land a pass after the press: wait a couple of frames before calling it kept.
+            self.dialog_tab_waits += 1;
+            if self.dialog_tab_waits > 2 {
+                self.dialog_tab = None;
+            } else {
+                ctx.request_repaint();
+            }
+            return;
+        }
+        self.dialog_tab = None;
+        let wrap = if forward { inside.first() } else { inside.last() };
+        if let Some(&id) = wrap {
+            ctx.memory_mut(|memory| memory.request_focus(id));
+            ctx.request_repaint();
+        }
     }
 
     /// Says a new selection in the status line, by role and name, whichever area made it, unless
@@ -1107,14 +1316,17 @@ impl App {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
             self.title = title;
         }
-        self.refresh_history();
     }
 
     /// Notes which area the focused widget is in.
     fn sync_focus(&mut self, ctx: &Context) {
-        if craft_menu::bar::is_open(ctx) || craft_menu::bar::is_focused(ctx) {
+        let bar = craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx);
+        if std::mem::replace(&mut self.bar_active, bar) || bar {
             return;
         }
+        // The widget the bar takes the keyboard from: noted only after a frame without the bar, because the runtime
+        // moves egui's focus while the bar lets go.
+        self.before_bar = ctx.memory(|memory| memory.focused());
         let Some(id) = ctx.memory(|m| m.focused()) else { return };
         let Some(response) = ctx.read_response(id) else { return };
         // The part of the widget that shows: a tall tree's middle may be off the screen.
@@ -1125,24 +1337,12 @@ impl App {
         }
     }
 
-    /// Whether undo and redo would do anything, kept per revision for the menu.
-    fn refresh_history(&mut self) {
-        let key = (self.generation, self.doc.revision());
-        if self.history.is_some_and(|h| (h.generation, h.revision) == key) {
-            return;
-        }
-        let can_undo = self.doc.can_undo();
-        let can_redo = self.doc.can_redo();
-        self.history = Some(History { generation: key.0, revision: key.1, can_undo, can_redo });
-    }
-
     /// Shortcuts, then Esc in the canvas.
     fn keys(&mut self, ctx: &Context) {
         if self.dialog_open() {
             return;
         }
-        craft_menu::bar::leave_for_shortcut(ctx);
-        if craft_menu::bar::is_open(ctx) || craft_menu::bar::is_focused(ctx) {
+        if craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx) {
             return;
         }
         // The code panes are text fields to the keyboard but take no typing: shortcuts still work in them.
@@ -1150,32 +1350,37 @@ impl App {
         if typing {
             self.field_undo_keys(ctx);
         }
-        let hits = match self.keymap.as_ref() {
-            Some(keymap) => {
-                let panel = (self.focus == Some(Region::Layers)).then(|| Region::Layers.name());
-                let active = Active { panel, typing, ..Active::NONE };
-                let dispatcher = &mut self.dispatcher;
-                ctx.input_mut(|input| dispatcher.dispatch(input, keymap, &active))
-            }
-            None => Vec::new(),
-        };
-        for hit in hits {
-            self.run_command(ctx, &hit.command);
-        }
-        // Escape while an element is being dragged on the page puts it back: nothing else takes that key.
-        if self.canvas.moving.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            self.cancel_move();
-        }
-        // Escape while a size or spacing handle is in use puts its value back.
-        if self.canvas.sizing.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            self.cancel_sizing();
-        }
-        // Escape in the text editor on the page cancels that edit (the canvas takes it), not the selection.
-        if self.focus == Some(Region::Canvas)
-            && !typing
-            && self.canvas.editing.is_none()
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        // The runtime runs the app's shortcuts; the layer tree's own run here, while it has the keyboard.
+        if self.focus == Some(Region::Layers)
+            && let Some(keymap) = self.keymap.as_ref()
         {
+            for command in layer_keys(ctx, keymap, typing) {
+                self.run_command(ctx, &command);
+            }
+        }
+        // An Escape that reaches egui: one of the app's own widgets has the focus. With none, the runtime hands it to
+        // the window, last in the frame (`window_escape`).
+        if self.wants_escape(typing) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.escape(ctx);
+        }
+    }
+
+    /// Whether an Escape now means something: putting back a dragged element or a size, or leaving the page.
+    fn wants_escape(&self, typing: bool) -> bool {
+        self.canvas.moving.is_some()
+            || self.canvas.sizing.is_some()
+            || (self.focus == Some(Region::Canvas) && !typing && self.canvas.editing.is_none())
+    }
+
+    fn escape(&mut self, ctx: &Context) {
+        // Escape while an element is being dragged on the page puts it back: nothing else takes that key.
+        if self.canvas.moving.is_some() {
+            self.cancel_move();
+        } else if self.canvas.sizing.is_some() {
+            // Escape while a size or spacing handle is in use puts its value back.
+            self.cancel_sizing();
+        } else {
+            // Escape on the page clears the selection (the text editor on the page cancels its own edit).
             // Clearing a selection that exists can't fail; there is nothing to say if it does.
             let _ = self.doc.select(None);
             self.pending_focus = Some(Region::Layers);
@@ -1184,18 +1389,64 @@ impl App {
         }
     }
 
+    /// Gives the keyboard back from the menu bar to the widget the bar took it from (`before_bar`), or lets it go when
+    /// nothing had it: the runtime's bar gives it back only to the runtime's own components.
+    fn leave_bar(&self, ctx: &Context) {
+        ctx.memory_mut(|memory| match self.before_bar {
+            Some(id) => memory.request_focus(id),
+            None => {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+            }
+        });
+    }
+
+    /// Last in the frame: the Escape no widget took, which the runtime gives the window.
+    fn window_escape(&mut self, ctx: &Context) {
+        if self.dialog_open() {
+            return;
+        }
+        // An Escape or F10 on the bar with its menus closed: the bar gives the keyboard back only to the runtime's own
+        // components, so the widget it took it from (`before_bar`) gets it back here.
+        if std::mem::take(&mut self.escape_on_bar) && craft_ui::menu::bar::is_focused(ctx) {
+            self.leave_bar(ctx);
+            return;
+        }
+        let typing = ctx.text_edit_focused() && self.focus != Some(Region::Code);
+        if !self.wants_escape(typing) {
+            return;
+        }
+        let mut took = false;
+        window_keys::with_window_intents(ctx, false, |intents| {
+            took = intents.take(Intent::Cancel);
+            took
+        });
+        if took {
+            self.escape(ctx);
+        }
+    }
+
     fn menu(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        // The default fonts have no "⋯", "✓" or "●": say them with glyphs they do have.
-        let translate = |english: &'static str| if english == "⋯" { "…".to_owned() } else { tr(english).to_owned() };
-        let style = BarStyle { check_mark: "√".to_owned(), radio_mark: "•".to_owned(), ..BarStyle::from_style(ui.style()) };
-        let options = LayoutOptions { label: &translate, ..LayoutOptions::new(tr("WebCraft")) };
-        let bar =
-            craft_menu::layout(&self.menu_bar(self.keymap.as_ref().map_or(Platform::current(), Keymap::platform)), Target::current(), &options).bar;
-        let gate =
-            Gate { modal: self.dialog_open(), recording_shortcut: false, text_editing: ctx.text_edit_focused() && self.focus != Some(Region::Code) };
-        for command in MenuBarUi::new(&bar).gate(gate).style(style).label(&translate).show(ui) {
-            self.run_command(&ctx, &command);
+        let translate = |english: &'static str| tr(english).to_owned();
+        let options = LayoutOptions::new(tr("WebCraft")).label(&translate);
+        let platform = self.keymap.as_ref().map_or(Platform::current(), Keymap::platform);
+        let hash = self.menu_state_hash();
+        if self.runtime.menus.as_ref().is_none_or(|(made_for, made_on, _)| *made_for != hash || *made_on != platform) {
+            let laid = craft_menu::layout(&self.menu_bar(platform), Target::current(), &options).bar;
+            match &mut self.runtime.menus {
+                Some((made_for, made_on, bar)) => {
+                    *made_for = hash;
+                    *made_on = platform;
+                    **bar = laid;
+                }
+                None => self.runtime.menus = Some((hash, platform, Tracked::new(laid))),
+            }
+        }
+        let keyboard = !self.dialog_open();
+        if let Some((_, _, bar)) = &self.runtime.menus {
+            // A choice comes back as a fired command (`before_input`); the bar takes no keys while a dialog is open.
+            let _ = MenuBarUi::new(bar).target(Target::current()).keyboard(keyboard).show(ui);
         }
     }
 
@@ -1325,5 +1576,76 @@ pub(crate) fn export_source<'a>(site: &'a webcraft_model::Site, version: Option<
     match version.and_then(|id| site.version(id)) {
         Some(version) => std::borrow::Cow::Owned(version),
         None => std::borrow::Cow::Borrowed(site),
+    }
+}
+
+/// What the app gives the Craft runtime each frame, kept between frames so the runtime reads it again only when it
+/// changed.
+#[derive(Default)]
+struct RuntimeInput {
+    /// The catalog of the platform it was made for, and how many catalogs there have been.
+    catalog: Option<(Platform, AppCatalog)>,
+    generation: u64,
+    /// The commands' states, and the menu state hash they were made for.
+    states: Tracked<CommandStates>,
+    states_for: Option<u64>,
+    /// The laid-out menu bar, and the menu state hash and platform it was laid out for. Kept from frame to frame, so
+    /// the bar's views replay while nothing in the menus changed.
+    menus: Option<(u64, Platform, Tracked<MenuBar>)>,
+}
+
+impl RuntimeInput {
+    /// The catalog for `platform`, made again when the platform changed.
+    fn catalog(&mut self, platform: Platform) -> Option<AppCatalog> {
+        if self.catalog.as_ref().is_none_or(|(made_for, _)| *made_for != platform) {
+            self.generation = self.generation.wrapping_add(1);
+            self.catalog = commands::runtime_catalog(platform, self.generation).map(|catalog| (platform, catalog));
+        }
+        self.catalog.as_ref().map(|(_, catalog)| catalog.clone())
+    }
+}
+
+/// The layer tree's shortcuts (Delete, Duplicate, the moves) in this frame's key presses, taken from egui's input.
+/// The runtime runs every other shortcut; these are the app's to run (`Dispatch::App`), because the layer tree is
+/// the app's own egui code and no runtime panel scope holds it.
+fn layer_keys(ctx: &Context, keymap: &Keymap, typing: bool) -> Vec<CommandRef> {
+    let platform = keymap.platform();
+    let layers = Region::Layers.name();
+    let active = Active { panel: Some(layers), typing, ..Active::NONE };
+    let layout = Layout::new();
+    ctx.input_mut(|input| {
+        let mut hits = Vec::new();
+        input.events.retain(|event| {
+            if !matches!(event, Event::Key { pressed: true, repeat: false, .. }) {
+                return true;
+            }
+            let Some(key) = KeyInput::from_egui(event, platform) else { return true };
+            match Matcher::single(&layout, keymap, &key, &active, &[]) {
+                Some(hit) if keymap.bindable(&hit.command).is_some_and(|def| def.scope.as_str() == layers) => {
+                    hits.push(hit.command);
+                    false
+                }
+                _ => true,
+            }
+        });
+        hits
+    })
+}
+
+/// The editor as an eframe app of its own, hosting the Craft runtime: the tests drive it this way, and an app that
+/// wraps it calls the same three methods.
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut egui::RawInput) {
+        self.before_input(ctx, raw_input);
+    }
+
+    fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        App::logic(self, ctx);
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.before_ui(&ctx, frame);
+        App::ui(self, ui);
     }
 }

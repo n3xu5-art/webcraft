@@ -121,12 +121,12 @@ impl Form<'_> {
 
     /// A box that opens a list: the index chosen now, when it is not the one already chosen.
     fn pick(&mut self, ui: &mut Ui, key: &str, label: &str, entries: &[String], current: usize) -> Option<usize> {
-        let mut chosen = current.min(entries.len().saturating_sub(1));
-        let reply = craft_ui::ComboBox::new(("webcraft-backend-pick", key), label)
-            .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str).to_owned())
-            .tip(inspector_tip(key));
+        let chosen = current.min(entries.len().saturating_sub(1));
+        let list = crate::pick::entries(entries);
+        let (reply, picked) = crate::pick::Pick::new(("webcraft-backend-pick", key), label.to_owned(), &list, chosen).show(ui);
+        let reply = reply.tip(inspector_tip(key));
         self.first(&reply);
-        (reply.changed() && chosen != current).then_some(chosen)
+        picked.filter(|at| *at != current)
     }
 
     fn tick(&mut self, ui: &mut Ui, label: &str, tip: &'static str, current: bool) -> Option<bool> {

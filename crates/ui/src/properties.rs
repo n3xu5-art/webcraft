@@ -451,6 +451,11 @@ impl App {
 
     /// Ctrl+Z (Cmd+Z), Ctrl+Shift+Z and Ctrl+Y while the keyboard is in the Name or Text field:
     /// those edit the page as you type, so undo and redo are the document's, not the field's own.
+    /// Whether a field of Properties is live, so that `field_undo_keys` takes Undo and Redo while it is typed in.
+    pub(crate) fn field_takes_undo(&self) -> bool {
+        self.props.live_focus
+    }
+
     pub(crate) fn field_undo_keys(&mut self, ctx: &egui::Context) {
         if !self.props.live_focus {
             return;
@@ -910,11 +915,10 @@ fn scope_picker(ui: &mut Ui, facts: &Facts) -> Option<f64> {
     let mut entries = vec![tr("All widths").to_owned()];
     entries.extend(facts.breakpoints.iter().map(breakpoint_text));
     let before = facts.scope.map_or(0, |at| at + 1);
-    let mut selected = before;
-    let response = craft_ui::ComboBox::new("webcraft-scope", tr("Changes apply to"))
-        .show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str())
-        .tip(tr("Chooses whether the changes below are for every width or only from one breakpoint up."));
-    if response.changed() && selected != before {
+    let list = crate::pick::entries(&entries);
+    let (response, picked) = crate::pick::Pick::new("webcraft-scope", tr("Changes apply to"), &list, before).show(ui);
+    let _ = response.tip(tr("Chooses whether the changes below are for every width or only from one breakpoint up."));
+    if let Some(selected) = picked {
         return Some(selected.checked_sub(1).and_then(|at| facts.breakpoints.get(at)).map_or(canvas::MIN_WIDTH, |b| b.min_width));
     }
     None
@@ -936,34 +940,22 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
             tags::all(facts.open_slug)
         };
         let before = entries.iter().position(|(_, tag)| tags::same_kind(tag, &element.tag)).unwrap_or(0);
-        let mut selected = before;
-        let shown =
-            craft_ui::ComboBox::new("webcraft-tag", tr("Tag")).selected_text(entries.get(before).map_or("", |entry| entry.0)).show_ui(ui, |ui| {
-                let mut chosen = false;
-                for (i, (label, _)) in entries.iter().enumerate() {
-                    // A tag the element can't become stays in the list, said as well as greyed.
-                    let refusal = facts.tag_fits.get(i).filter(|_| !island && !video).and_then(|answer| answer.as_ref().err());
-                    let option = ui.add_enabled(refusal.is_none(), Button::selectable(i == selected, *label));
-                    if let Some(why) = refusal {
-                        ui.ctx().accesskit_node_builder(option.id, |node| node.set_description(why.as_str()));
-                        option.on_disabled_hover_text(why.as_str());
-                    } else if option.clicked() {
-                        selected = i;
-                        chosen = true;
-                    }
+        // A tag the element can't become stays in the list, said as well as greyed.
+        let list: Vec<craft_ui::contract::Entry<usize>> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, (label, _))| {
+                let entry = craft_ui::contract::Entry::new(i, (*label).to_owned());
+                match facts.tag_fits.get(i).filter(|_| !island && !video).and_then(|answer| answer.as_ref().err()) {
+                    Some(why) => entry.enabled(false).disabled_reason(why.clone()),
+                    None => entry,
                 }
-                chosen
-            });
-        let picked = shown.inner == Some(true);
-        let mut response = shown.response.tip(tr("Changes what kind of part this is, such as a paragraph or a heading."));
-        if picked {
-            response.mark_changed();
-        }
-        if std::mem::take(&mut state.focus_tag) {
-            response.request_focus();
-        }
-        if response.changed()
-            && selected != before
+            })
+            .collect();
+        let focus = std::mem::take(&mut state.focus_tag);
+        let (response, picked) = crate::pick::Pick::new("webcraft-tag", tr("Tag"), &list, before).focus(focus).show(ui);
+        let _ = response.tip(tr("Changes what kind of part this is, such as a paragraph or a heading."));
+        if let Some(selected) = picked
             && let Some((_, tag)) = entries.get(selected)
         {
             match tag {
@@ -1208,18 +1200,18 @@ impl App {
 /// is there but greyed out, and the words say what to do first.
 fn page_access_group(ui: &mut Ui, page: &PageFacts, edits: &mut Vec<PageEdit>) {
     group(ui, tr("Who may see this page"), |ui| {
-        let mut selected = page.who_at;
-        let response = ui
+        let list = crate::pick::entries(&page.who);
+        let picked = ui
             .add_enabled_ui(page.signing_in, |ui| {
-                craft_ui::ComboBox::new("webcraft-page-access", tr("Who may see this page"))
-                    .show_index(ui, &mut selected, page.who.len(), |i| page.who.get(i).map_or("", String::as_str).to_owned())
-                    .tip(tr("Chooses who may open this page: everyone, or only people who sign in."))
+                let (response, picked) = crate::pick::Pick::new("webcraft-page-access", tr("Who may see this page"), &list, page.who_at).show(ui);
+                let _ = response.tip(tr("Chooses who may open this page: everyone, or only people who sign in."));
+                picked
             })
             .inner;
         if !page.signing_in {
             note(ui, tr("Add a way to sign in first"));
         }
-        if response.changed() && selected != page.who_at {
+        if let Some(selected) = picked {
             edits.push(PageEdit::Access(selected));
         }
     });
@@ -1240,14 +1232,11 @@ fn page_code_group(ui: &mut Ui, state: &mut PropertiesState, page: &PageFacts, e
         let mut entries = vec![tr("None")];
         entries.extend(syntaxes.iter().map(|syntax| tags::syntax_name(*syntax)));
         let before = page.code.as_ref().and_then(|c| syntaxes.iter().position(|s| *s == c.syntax)).map_or(0, |at| at.saturating_add(1));
-        let mut selected = before;
-        let response = craft_ui::ComboBox::new("webcraft-page-code-syntax", tr("Page code syntax"))
-            .show_index(ui, &mut selected, entries.len(), |i| entries.get(i).copied().unwrap_or_default())
-            .tip(tr("Chooses the framework syntax the code around this page is written in."));
-        if std::mem::take(&mut state.focus_page_syntax) {
-            response.request_focus();
-        }
-        if response.changed() && selected != before {
+        let list = crate::pick::entries(&entries);
+        let focus = std::mem::take(&mut state.focus_page_syntax);
+        let (response, picked) = crate::pick::Pick::new("webcraft-page-code-syntax", tr("Page code syntax"), &list, before).focus(focus).show(ui);
+        let _ = response.tip(tr("Chooses the framework syntax the code around this page is written in."));
+        if let Some(selected) = picked {
             edits.push(PageEdit::Syntax(selected.checked_sub(1).and_then(|at| syntaxes.get(at)).copied()));
         }
         if let Some(code) = &page.code {
@@ -1312,12 +1301,11 @@ fn link_fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, href: &H
                 pages.push((slug, slug));
             }
             let before = pages.iter().position(|(page, _)| page == slug).unwrap_or(0);
-            let mut chosen = before;
-            let response = craft_ui::ComboBox::new("webcraft-page", tr("Page"))
-                .show_index(ui, &mut chosen, pages.len(), |i| pages[i].1)
-                .tip(tr("Chooses the page of this site that the link goes to."));
-            if response.changed()
-                && chosen != before
+            let labels: Vec<&str> = pages.iter().map(|(_, label)| *label).collect();
+            let list = crate::pick::entries(&labels);
+            let (response, picked) = crate::pick::Pick::new("webcraft-page", tr("Page"), &list, before).show(ui);
+            let _ = response.tip(tr("Chooses the page of this site that the link goes to."));
+            if let Some(chosen) = picked
                 && let Some((page, _)) = pages.get(chosen)
             {
                 edits.push(Edit::Href(Href::Page((*page).to_owned())));
@@ -1602,11 +1590,11 @@ fn length_fields(
         Length::Px(n) => (2, Some(n)),
         Length::Max(n) => (3, Some(n)),
     };
-    let mut selected = kind;
-    let response =
-        craft_ui::ComboBox::new(("webcraft-length", key), label).show_index(ui, &mut selected, kinds.len(), |i| kinds[i]).tip(length_tip(key));
+    let list = crate::pick::entries(&kinds);
+    let (response, picked) = crate::pick::Pick::new(("webcraft-length", key), label, &list, kind).show(ui);
+    let _ = response.tip(length_tip(key));
     let mut result = None;
-    if response.changed() && selected != kind {
+    if let Some(selected) = picked {
         let n = px.unwrap_or(SIZE_START);
         result = Some(match selected {
             0 => Length::Auto,

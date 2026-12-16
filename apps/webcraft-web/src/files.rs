@@ -427,12 +427,22 @@ mod tests {
         assert!(files.answers().is_empty(), "a question is answered once");
     }
 
+    /// The editor as the eframe app it is, hosting the Craft runtime headless, which fires its shortcuts.
+    fn editor(app: App) -> egui_kittest::Harness<'static, App> {
+        egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).with_max_steps(8).build_eframe(|cc| {
+            if let Err(e) = App::install(&cc.egui_ctx, craft_ui::testing::install_spec()) {
+                panic!("the UI runtime should install: {e}");
+            }
+            app
+        })
+    }
+
     /// The editor, with unsaved changes, asked for New: the question is up, and what the page has seen so far.
     fn asked(hosted: bool) -> (egui_kittest::Harness<'static, App>, Shared, Rc<Page>) {
         let (files, state, page) = files(hosted);
         let mut app = App::new(Box::new(files));
         app.document_mut().apply(webcraft_edit::Command::SetName { path: vec![0], name: "Content".into(), group: None }).unwrap_or_default();
-        let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        let mut harness = editor(app);
         harness.run();
         harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::N);
         harness.run_steps(3);
@@ -491,7 +501,7 @@ mod tests {
         let (files, _, page) = files(false);
         let mut app = App::new(Box::new(files));
         app.document_mut().apply(webcraft_edit::Command::SetName { path: vec![0], name: "Content".into(), group: None }).unwrap_or_default();
-        let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        let mut harness = editor(app);
         harness.run();
         harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::O);
         harness.run_steps(3);

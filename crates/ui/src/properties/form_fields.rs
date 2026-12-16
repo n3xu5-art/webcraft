@@ -79,12 +79,10 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
         Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
             let kinds: Vec<&'static str> = InputKind::ALL.iter().map(|k| kind_name(*k)).collect();
             let before = InputKind::ALL.iter().position(|k| k == kind).unwrap_or(0);
-            let mut chosen = before;
-            let response = craft_ui::ComboBox::new("webcraft-field-type", tr("Type of field"))
-                .show_index(ui, &mut chosen, kinds.len(), |i| kinds.get(i).copied().unwrap_or_default())
-                .tip(tr("Chooses what kind of value people can give: text, number, date, a tick box and so on."));
-            if response.changed()
-                && chosen != before
+            let list = crate::pick::entries(&kinds);
+            let (response, picked) = crate::pick::Pick::new("webcraft-field-type", tr("Type of field"), &list, before).show(ui);
+            let _ = response.tip(tr("Chooses what kind of value people can give: text, number, date, a tick box and so on."));
+            if let Some(chosen) = picked
                 && let Some(to) = InputKind::ALL.get(chosen)
             {
                 edits.push(Edit::Tag(with_kind(&facts.element.tag, *to)));
@@ -227,11 +225,10 @@ fn flow_choice(ui: &mut Ui, facts: &Facts<'_>, action: &str, flow: Option<&str>,
     let new = entries.len();
     entries.push(tr("A new flow…").to_owned());
     let before = flow.and_then(|f| entries.iter().position(|e| e == f)).unwrap_or(0);
-    let mut chosen = before;
-    let response = craft_ui::ComboBox::new("webcraft-form-flow", tr("Sends to flow"))
-        .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str))
-        .tip(tr("Chooses the flow that runs when someone sends this form."));
-    if response.changed() && chosen != before {
+    let list = crate::pick::entries(&entries);
+    let (response, picked) = crate::pick::Pick::new("webcraft-form-flow", tr("Sends to flow"), &list, before).show(ui);
+    let _ = response.tip(tr("Chooses the flow that runs when someone sends this form."));
+    if let Some(chosen) = picked {
         if chosen == new {
             edits.push(Edit::NewFormFlow);
         } else {
@@ -268,11 +265,10 @@ fn label_fields(ui: &mut Ui, facts: &Facts<'_>, control: Option<&str>, edits: &m
         entries.push(c.to_owned());
     }
     let before = control.and_then(|c| entries.iter().position(|e| e == c)).unwrap_or(0);
-    let mut chosen = before;
-    let response = craft_ui::ComboBox::new("webcraft-label-for", tr("Points at the control with id"))
-        .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str))
-        .tip(tr("Chooses the field this label describes."));
-    if response.changed() && chosen != before {
+    let list = crate::pick::entries(&entries);
+    let (response, picked) = crate::pick::Pick::new("webcraft-label-for", tr("Points at the control with id"), &list, before).show(ui);
+    let _ = response.tip(tr("Chooses the field this label describes."));
+    if let Some(chosen) = picked {
         let to = if chosen == 0 { None } else { entries.get(chosen).cloned() };
         edits.push(Edit::Tag(Tag::Label { control: to }));
     }

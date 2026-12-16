@@ -550,7 +550,7 @@ impl App {
         let edit_laid = self.canvas.edit_laid.take();
         let size_laid = self.canvas.size_laid.take();
         let selection = self.doc.selection().cloned();
-        let busy = self.dialog_open() || craft_menu::bar::is_open(&ctx) || craft_menu::bar::is_focused(&ctx);
+        let busy = self.dialog_open() || craft_ui::menu::bar::is_open(&ctx) || craft_ui::menu::bar::is_focused(&ctx);
         self.canvas.locks = if self.simple && self.doc.site().handover {
             self.doc.open_page().map(|p| locked_paths(&p.body)).unwrap_or_default()
         } else {
@@ -656,11 +656,10 @@ impl App {
                 let mut entries = vec![tr("Everything").to_owned()];
                 entries.extend(versions.iter().map(|(_, label)| label.clone()));
                 let before = self.canvas.version.as_ref().and_then(|v| versions.iter().position(|(id, _)| id == v)).map_or(0, |at| at + 1);
-                let mut selected = before;
-                let response = craft_ui::ComboBox::new("webcraft-version", tr("Version"))
-                    .show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str())
-                    .tip(tr("Shows every version's elements together, or the page as one version of the site shows it."));
-                if response.changed() && selected != before {
+                let list = crate::pick::entries(&entries);
+                let (response, picked) = crate::pick::Pick::new("webcraft-version", tr("Version"), &list, before).show(ui);
+                let _ = response.tip(tr("Shows every version's elements together, or the page as one version of the site shows it."));
+                if let Some(selected) = picked {
                     self.canvas.version = selected.checked_sub(1).and_then(|at| versions.get(at)).map(|(id, _)| id.clone());
                     self.canvas.laid = None;
                     self.code.forget();

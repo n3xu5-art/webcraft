@@ -54,21 +54,10 @@ fn walk_to(harness: &mut Harness<'_, App>, label: &str) {
     walk_to_nth(harness, label, 0);
 }
 
+/// Tabs to the picker `combo` and chooses `item` in it by keys; the keyboard stays on the picker.
 fn choose(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
     tab_to(harness, Role::ComboBox, combo);
-    press(harness, Key::Enter);
-    for _ in 0..24 {
-        if focused_role(harness) == Some((Role::Button, item.to_owned())) {
-            press(harness, Key::Enter);
-            // The list it opened stays on screen until it is dismissed: the keyboard goes back to the combo box.
-            press(harness, Key::Escape);
-            harness.get_by_role_and_label(Role::ComboBox, combo).focus();
-            harness.run();
-            return;
-        }
-        press(harness, Key::ArrowDown);
-    }
-    panic!("the keyboard never reached {item:?} in {combo:?}: {:?}", focused_role(harness));
+    common::choose_by_keys(harness, combo, item, Key::ArrowDown);
 }
 
 fn into_inspector(harness: &mut Harness<'_, App>) {

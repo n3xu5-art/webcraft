@@ -104,10 +104,7 @@ fn html(harness: &Harness<'_, App>) -> String {
 
 /// Chooses `entry` in the Version box beside the canvas width.
 fn show_version(harness: &mut Harness<'_, App>, entry: &str) {
-    harness.get_by_role_and_label(Role::ComboBox, "Version").click();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, entry).click();
-    harness.run();
+    common::pick_by_pointer(harness, "Version", entry);
     harness.run();
 }
 
