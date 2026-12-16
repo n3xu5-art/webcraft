@@ -30,6 +30,7 @@ fn site() -> Site {
         item: None,
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -37,6 +38,7 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -163,6 +165,7 @@ fn the_last_page_cannot_be_removed() {
     let only =
         Page { slug: "only".into(), title: String::new(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None };
     let mut doc = Document::new(Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -170,6 +173,7 @@ fn the_last_page_cannot_be_removed() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

@@ -331,6 +331,10 @@ fn mirror() -> impl Strategy<Value = webcraft_model::Mirror> {
         .prop_map(|(id, name, profile, sign_in)| webcraft_model::Mirror { id, name, profile, sign_in })
 }
 
+fn island_scripts() -> impl Strategy<Value = webcraft_model::IslandScripts> {
+    prop_oneof![Just(webcraft_model::IslandScripts::Blocked), Just(webcraft_model::IslandScripts::Hashed)]
+}
+
 pub fn site() -> impl Strategy<Value = Site> {
     (
         text(),
@@ -342,9 +346,10 @@ pub fn site() -> impl Strategy<Value = Site> {
         any::<bool>(),
         prop::option::of(host()),
         prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
-        (prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365], prop::collection::vec(mirror(), 0..3)),
+        (prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365], prop::collection::vec(mirror(), 0..3), island_scripts()),
     )
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors))| Site {
+        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors, island_scripts))| Site {
+            style_island: None,
             fonts: Vec::new(),
             handover,
             designer: None,
@@ -352,6 +357,7 @@ pub fn site() -> impl Strategy<Value = Site> {
             backend: Default::default(),
             profile,
             canary_days,
+            island_scripts,
             mirrors,
             mirror: None,
             host,
@@ -424,6 +430,7 @@ pub fn command() -> impl Strategy<Value = Command> {
             .boxed(),
     );
     all.push((1u16..=365).prop_map(|days| Command::SetCanaryDays { days }).boxed());
+    all.push(island_scripts().prop_map(|scripts| Command::SetIslandScripts { scripts }).boxed());
     all.push(mirror().prop_map(|mirror| Command::AddMirror { mirror }).boxed());
     all.push(("[a-z0-9-]{1,32}", mirror()).prop_map(|(id, mirror)| Command::EditMirror { id, mirror }).boxed());
     all.push("[a-z0-9-]{1,32}".prop_map(|id| Command::RemoveMirror { id }).boxed());

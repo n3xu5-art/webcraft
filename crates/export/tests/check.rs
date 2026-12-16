@@ -26,6 +26,7 @@ fn page(slug: &str, body: Vec<Element>) -> Page {
 
 fn site(pages: Vec<Page>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -33,6 +34,7 @@ fn site(pages: Vec<Page>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -413,6 +415,7 @@ fn each_island_is_one_problem_and_the_site_says_once_that_code_runs() {
 fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing() {
     use webcraft_model::{IslandSyntax, PageCode};
     let mut site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -420,6 +423,7 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

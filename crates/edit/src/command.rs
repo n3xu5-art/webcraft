@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, Layout, Length, Mirror, Node, NodeKind, Overrides, Page, PageCode,
-    Port, Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, IslandScripts, Layout, Length, Mirror, Node, NodeKind, Overrides,
+    Page, PageCode, Port, Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -174,6 +174,14 @@ pub enum Command {
         name: String,
         lang: String,
     },
+    /// Sets the site's stylesheet code, kept as text and written at the end of `style.css`, or clears
+    /// it with an empty `source`. It is never parsed. Capped at [`webcraft_model::MAX_STYLE_ISLAND_BYTES`],
+    /// with no `@import` and `url()` only to a file in the site's folder. `group` ties together the
+    /// edits of one typing session, as for [`Command::SetText`].
+    SetStyleIsland {
+        source: String,
+        group: Option<u64>,
+    },
     /// Makes the element `Free` (drawn, not laid out) and gives its children, in order, these
     /// drawn rectangles. Refused when `rects` isn't one per child, a rectangle breaks the drawing
     /// rule, or the element has layout overrides.
@@ -276,6 +284,12 @@ pub enum Command {
     /// 1 to 365 (14 is the default and is left out of the file). Open to agents; while the site is handed over it is the designer's.
     SetCanaryDays {
         days: u16,
+    },
+    /// Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it (issue #85,
+    /// `docs/design.md` §29): `blocked` (the default, left out of the file) or `hashed`, where each page's policy allows them by their
+    /// exact text. Open to agents; while the site is handed over it is the designer's.
+    SetIslandScripts {
+        scripts: IslandScripts,
     },
     /// Adds a mirror, another version of the site published from the same design (WC-34, `docs/design.md` §26). Open to agents; while the site
     /// is handed over it is the designer's, as the profile is, and so are the next three.

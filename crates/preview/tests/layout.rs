@@ -103,6 +103,7 @@ fn site() -> Site {
         item: None,
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -110,6 +111,7 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -239,6 +241,7 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
     // The canvas sits in a column stack with 20 padding, so it starts at (20, 20).
     let wrap = Element::new(Tag::Div, "Wrap").with_layout(stack(Direction::Column, 0.0, 20.0)).with_children(vec![canvas]);
     let s = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -246,6 +249,7 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -279,6 +283,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
     let mut canvas = Element::new(Tag::Section, "Canvas").with_layout(Layout::Free).with_children(vec![drawn_box("A", 0.0, 0.0, 50.0, 200.0)]);
     canvas.height = Length::Px(80.0);
     let s = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -286,6 +291,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -311,6 +317,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 fn one_page(body: Vec<Element>) -> Site {
     let page = Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -318,6 +325,7 @@ fn one_page(body: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

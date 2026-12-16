@@ -1311,6 +1311,7 @@ mod tests {
     fn paints_are_resolved_by_the_site() {
         use webcraft_model::Token;
         let mut site = Site {
+            style_island: None,
             fonts: Vec::new(),
             handover: false,
             designer: None,
@@ -1318,6 +1319,7 @@ mod tests {
             backend: Default::default(),
             profile: Default::default(),
             canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+            island_scripts: Default::default(),
             mirrors: Vec::new(),
             mirror: None,
             host: None,

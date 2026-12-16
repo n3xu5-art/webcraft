@@ -6,6 +6,7 @@ use webcraft_model::{Element, Page, Profile, Site, Tag, Theme};
 
 fn site() -> Site {
     Site {
+        style_island: None,
         name: "Hidden".into(),
         lang: "en".into(),
         pages: vec![Page {
@@ -27,6 +28,7 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

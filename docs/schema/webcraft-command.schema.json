@@ -2780,6 +2780,14 @@
         "host": {
           "$ref": "#/$defs/host"
         },
+        "islandScripts": {
+          "description": "Whether the inline scripts of the site's HTML islands may run under `webcraft-cli serve`: hashed allows each by its exact text. Left out: blocked.",
+          "enum": [
+            "blocked",
+            "hashed"
+          ],
+          "type": "string"
+        },
         "lang": {
           "description": "A BCP 47 language tag.",
           "type": "string"
@@ -2803,6 +2811,11 @@
         },
         "profile": {
           "$ref": "#/$defs/profile"
+        },
+        "styleIsland": {
+          "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched.",
+          "maxLength": 262144,
+          "type": "string"
         },
         "theme": {
           "$ref": "#/$defs/theme"
@@ -4579,6 +4592,36 @@
     },
     {
       "additionalProperties": false,
+      "description": "Sets the site's stylesheet code, kept as text and written at the end of style.css, or clears it. It is never parsed.",
+      "properties": {
+        "command": {
+          "const": "setStyleIsland"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "description": "Ties together the edits of one typing session or gesture: one undo step. Null or left out for none.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "description": "The stylesheet code, or empty to clear it. At most 262144 bytes. No @import, and url() only to a file in the site's folder.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "source"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Adds a mirror: another version of the site, published from the same design with its own profile, name and sign-in. Refused while the site is handed over.",
       "properties": {
         "command": {
@@ -4672,6 +4715,28 @@
         "command",
         "path",
         "on"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it. Each script is allowed by its exact text; a changed script is blocked until the site is served again. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setIslandScripts"
+        },
+        "scripts": {
+          "description": "blocked: island scripts don't run under `webcraft-cli serve` (the default). hashed: each page's policy allows the inline scripts its HTML islands hold, by their exact text.",
+          "enum": [
+            "blocked",
+            "hashed"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "scripts"
       ],
       "type": "object"
     },

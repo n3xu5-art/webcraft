@@ -9,6 +9,7 @@ use webcraft_model::{Element, Href, Page, Site, Tag};
 
 fn site_with(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -16,6 +17,7 @@ fn site_with(body: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

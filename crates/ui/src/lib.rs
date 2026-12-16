@@ -33,6 +33,8 @@ mod island;
 mod layers;
 mod layout_dialog;
 mod listbox;
+#[cfg(feature = "live-edit")]
+mod live_edit;
 mod measure;
 mod node_layout;
 mod nodes;
@@ -71,7 +73,7 @@ pub use craft_keymap::{CommandRef, Platform};
 pub use craft_ui::{InstallError, InstallSpec};
 pub use export_dialog::ExportDialog;
 pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
-pub use i18n::{stop, tr};
+pub use i18n::{AUTO as LANGUAGE_AUTO, languages, ltr, set_language, stop, tf, tr};
 pub use preferences::PrefsDialog;
 pub use prefs::Prefs;
 pub use regions::Region;

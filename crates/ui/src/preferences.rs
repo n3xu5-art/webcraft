@@ -1,5 +1,5 @@
-//! Edit → Preferences…: what the person decides about the app itself. For now that is Agents
-//! (`docs/design.md` §11.2): whether agents may use this window, and what an agent's call does
+//! Edit → Preferences…: what the person decides about the app itself: the editor's Language (issue #17, `docs/design.md`
+//! §31) and Agents (`docs/design.md` §11.2): whether agents may use this window, and what an agent's call does
 //! while WebCraft is closed. The folders agents may read and write are not offered until WC-11c.
 //!
 //! The dialog changes the settings at once, as the Site settings dialog changes the site. The
@@ -38,6 +38,19 @@ pub(crate) struct AgentsQuestion {
     fresh: bool,
 }
 
+/// The language as chosen: [`crate::LANGUAGE_AUTO`] or a language's code.
+pub(crate) struct LanguageState {
+    choice: String,
+    /// Chosen here since the app last took it.
+    changed: bool,
+}
+
+impl Default for LanguageState {
+    fn default() -> Self {
+        Self { choice: crate::i18n::AUTO.to_owned(), changed: false }
+    }
+}
+
 /// The Preferences dialog, while it is open.
 pub struct PrefsDialog {
     /// The first control has not had the keyboard yet.
@@ -48,6 +61,24 @@ impl App {
     /// The agent settings as shown in Preferences.
     pub fn agent_settings(&self) -> &AgentSettings {
         &self.agents.settings
+    }
+
+    /// The language as chosen in Preferences: [`crate::LANGUAGE_AUTO`] or a language's code.
+    pub fn language(&self) -> &str {
+        &self.language.choice
+    }
+
+    /// Sets the language, for restoring it at start-up, and shows the editor in it. This is not a change by the person:
+    /// [`App::take_language_change`] stays empty.
+    pub fn set_language(&mut self, choice: &str) {
+        self.language.choice = choice.to_owned();
+        self.language.changed = false;
+        crate::i18n::set_language(choice);
+    }
+
+    /// The language, once the person has chosen another in Preferences, for the app to save.
+    pub fn take_language_change(&mut self) -> Option<String> {
+        std::mem::take(&mut self.language.changed).then(|| self.language.choice.clone())
     }
 
     /// Sets the agent settings, for restoring them at start-up. This is not a change by the person:
@@ -171,6 +202,12 @@ impl App {
             }
             ui.heading(name);
             ui.add_space(4.0);
+            if let Some(choice) = language_choice(ui, &self.language.choice) {
+                self.language.choice = choice;
+                self.language.changed = true;
+                crate::i18n::set_language(&self.language.choice);
+            }
+            ui.add_space(6.0);
             ui.strong(tr("Agents"));
             let allow = ui
                 .checkbox(&mut settings.allow_agent_control, tr("Let agents use this window"))
@@ -223,4 +260,39 @@ fn when_closed_tip(choice: WhenAppClosed) -> &'static str {
         WhenAppClosed::Launch => tr("Opens WebCraft by itself when an agent asks for something."),
         _ => tr("Tells the agent that WebCraft is closed, and opens nothing."),
     }
+}
+
+/// The Language box: "Same as the system" first, then each language by its own name, English always. The new choice when one was
+/// made.
+fn language_choice(ui: &mut egui::Ui, chosen: &str) -> Option<String> {
+    let languages = crate::i18n::languages();
+    let auto = tr("Same as the system");
+    let shown = if chosen == crate::i18n::AUTO {
+        auto.to_owned()
+    } else {
+        languages.iter().find(|(code, _)| code == chosen).map_or_else(|| chosen.to_owned(), |(_, name)| name.clone())
+    };
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        let label = ui.label(tr("Language"));
+        egui::ComboBox::from_id_salt("webcraft-preferences-language")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                let follow = ui
+                    .selectable_label(chosen == crate::i18n::AUTO, auto)
+                    .tip(tr("Shows WebCraft in your system's language, or in English when WebCraft doesn't have that one yet."));
+                if follow.clicked() && chosen != crate::i18n::AUTO {
+                    picked = Some(crate::i18n::AUTO.to_owned());
+                }
+                for (code, name) in &languages {
+                    if ui.selectable_label(chosen == code, name.as_str()).tip(tr("Shows WebCraft in this language.")).clicked() && chosen != code {
+                        picked = Some(code.clone());
+                    }
+                }
+            })
+            .response
+            .labelled_by(label.id)
+            .tip(tr("The language WebCraft's menus and panels are shown in. Words with no translation yet are shown in English."));
+    });
+    picked
 }

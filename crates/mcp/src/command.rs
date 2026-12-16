@@ -148,6 +148,15 @@ pub fn command_schema() -> Value {
             "Sets after how many days the signed canary is called stale (14 unless set). Refused while the site is handed over.",
         ),
         command(
+            "setStyleIsland",
+            json!({
+                "source": string("The stylesheet code, or empty to clear it. At most 262144 bytes. No @import, and url() only to a file in the site's folder."),
+                "group": group()
+            }),
+            &["source"],
+            "Sets the site's stylesheet code, kept as text and written at the end of style.css, or clears it. It is never parsed.",
+        ),
+        command(
             "addMirror",
             json!({"mirror": def("mirror")}),
             &["mirror"],
@@ -170,6 +179,12 @@ pub fn command_schema() -> Value {
             json!({"path": p(), "on": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "main and mirrors' ids; empty for every version."})}),
             &["path", "on"],
             "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
+        ),
+        command(
+            "setIslandScripts",
+            json!({"scripts": json!({"type": "string", "enum": webcraft_model::IslandScripts::ALL.map(webcraft_model::IslandScripts::word), "description": "blocked: island scripts don't run under `webcraft-cli serve` (the default). hashed: each page's policy allows the inline scripts its HTML islands hold, by their exact text."})}),
+            &["scripts"],
+            "Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it. Each script is allowed by its exact text; a changed script is blocked until the site is served again. Refused while the site is handed over.",
         ),
         command(
             "editSite",

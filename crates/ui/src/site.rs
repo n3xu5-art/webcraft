@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui};
 use webcraft_edit::Command;
-use webcraft_model::{Breakpoint, Colour, Element, Mirror, Page, Paint, Profile, Provider, ProviderKind, Site, Tag, Theme, Token};
+use webcraft_model::{Breakpoint, Colour, Element, IslandScripts, Mirror, Page, Paint, Profile, Provider, ProviderKind, Site, Tag, Theme, Token};
 
 use crate::App;
 use crate::colours::{Picker, PickerState, paint_picker};
@@ -28,6 +28,7 @@ pub fn blank_site() -> Site {
         item: None,
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -35,6 +36,7 @@ pub fn blank_site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
@@ -84,8 +86,12 @@ enum Field {
     Theme,
     /// The profile choice.
     Profile,
+    /// Whether island scripts may run when the site is served.
+    IslandScripts,
     /// The number of days after which the canary is called stale.
     Canary,
+    /// The stylesheet code.
+    Style,
     /// Add a mirror.
     AddMirror,
     /// The chosen mirror's id, name, profile, sign-in or Remove.
@@ -161,6 +167,10 @@ pub struct SiteDialog {
     fresh: bool,
     /// The last refusal and the field it is about.
     error: Option<(Field, String)>,
+    /// The stylesheet code field, including text the document refused.
+    style: String,
+    /// The typing group of the current stay in that field.
+    style_group: u64,
     /// The mirror chosen in the Mirrors group; none is the first.
     mirror: Option<String>,
     /// The mirror whose id and name the two fields below hold, so a newly chosen one starts from its own.
@@ -187,6 +197,8 @@ impl App {
             pickers: PickerState::default(),
             fresh: true,
             error: None,
+            style: site.style_island.clone().unwrap_or_default(),
+            style_group: 0,
             mirror: None,
             typed_for: None,
             mirror_id: String::new(),
@@ -277,6 +289,8 @@ impl App {
 
             ui.add_space(6.0);
             self.profile_section(ui, &mut commits, &dialog.error);
+            ui.add_space(6.0);
+            self.island_scripts_section(ui, &mut commits, &dialog.error);
             ui.add_space(6.0);
             self.mirrors_section(ui, &mut dialog, &mut commits);
 
@@ -430,6 +444,38 @@ impl App {
             under(ui, &dialog.error, &Field::Theme);
 
             ui.add_space(6.0);
+            ui.heading(tr("Stylesheet"));
+            let label = ui.label(tr("Stylesheet code"));
+            let mut text = dialog.style.clone();
+            let font = egui::TextStyle::Monospace.resolve(ui.style());
+            let ink = ui.visuals().text_color();
+            let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+                let job = egui::text::LayoutJob::simple(buf.as_str().to_owned(), font.clone(), ink, f32::INFINITY);
+                ui.fonts_mut(|f| f.layout_job(job))
+            };
+            let response = ui
+                .add(
+                    TextEdit::multiline(&mut text)
+                        .font(egui::TextStyle::Monospace)
+                        .layouter(&mut layouter)
+                        .desired_rows(6)
+                        .desired_width(f32::INFINITY),
+                )
+                .labelled_by(label.id)
+                .tip(tr("Stylesheet rules WebCraft keeps as written and adds to the end of style.css."));
+            if response.gained_focus() {
+                dialog.style_group = dialog.style_group.saturating_add(1);
+            }
+            if response.changed() {
+                if dialog.style_group == 0 {
+                    dialog.style_group = 1;
+                }
+                dialog.style = text.clone();
+                commits.push(Commit::Style(text));
+            }
+            under(ui, &dialog.error, &Field::Style);
+
+            ui.add_space(6.0);
             if ui.button(tr("Close")).tip(tr("Closes site settings.")).clicked() {
                 close = true;
             }
@@ -501,6 +547,10 @@ impl App {
             Commit::Profile(profile) => {
                 self.site_change(dialog, Field::Profile, None, Command::SetProfile { profile }, tr("Changed the site's profile."));
             }
+            Commit::IslandScripts(scripts) => {
+                let done = tr("Changed whether island scripts may run when served.");
+                self.site_change(dialog, Field::IslandScripts, None, Command::SetIslandScripts { scripts }, done);
+            }
             Commit::AddMirror => self.add_mirror(dialog),
             Commit::ChooseMirror(id) => {
                 self.status = format!("{} {}", tr("Showing the mirror"), id);
@@ -530,6 +580,10 @@ impl App {
                 }
                 Err(_) => dialog.error = Some((Field::Canary, tr("A number of days, from 1 to 365.").to_owned())),
             },
+            Commit::Style(source) => {
+                let command = Command::SetStyleIsland { source, group: Some(dialog.style_group) };
+                self.site_change(dialog, Field::Style, None, command, tr("Changed the stylesheet code."));
+            }
             Commit::Add => {
                 let id = dialog.new_id.trim().to_owned();
                 let Ok(min_width) = dialog.new_width.trim().parse::<f64>() else {
@@ -595,6 +649,31 @@ impl App {
             let title =
                 site.pages.iter().find(|p| p.slug == link.page).map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() });
             ui.label(format!("{}: {}", title.unwrap_or(link.page.as_str()), link.url));
+        }
+    }
+
+    /// Whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it (#85c, `docs/design.md` §29):
+    /// off by default, and greyed out under the onion profile, which lets no script run.
+    fn island_scripts_section(&mut self, ui: &mut Ui, commits: &mut Vec<Commit>, error: &Option<(Field, String)>) {
+        let site = self.doc.site();
+        let onion = site.profile == Profile::Onion;
+        let mut on = !site.island_scripts.is_blocked();
+        ui.heading(tr("Island scripts"));
+        let changed = ui
+            .add_enabled_ui(!onion, |ui| {
+                ui.checkbox(&mut on, tr("Let island scripts run when served"))
+                    .tip(tr("Lets the inline scripts of the site's HTML islands run when webcraft-cli serve serves it."))
+                    .changed()
+            })
+            .inner;
+        if changed && !onion {
+            commits.push(Commit::IslandScripts(if on { IslandScripts::Hashed } else { IslandScripts::Blocked }));
+        }
+        under(ui, error, &Field::IslandScripts);
+        if onion {
+            ui.label(tr("The onion profile lets no script run, so there is nothing to allow."));
+        } else {
+            ui.label(tr("Each script is allowed by its exact text. A changed script is blocked until the site is served again."));
         }
     }
 
@@ -897,8 +976,12 @@ enum Commit {
     Theme(Theme),
     /// The profile the site holds itself to.
     Profile(Profile),
+    /// Whether island scripts may run when the site is served (#85c).
+    IslandScripts(IslandScripts),
     /// What was typed in the Canary field.
     Canary(String),
+    /// The stylesheet code field.
+    Style(String),
     /// Add a mirror with an id no other version has.
     AddMirror,
     /// Choose the mirror the group shows.

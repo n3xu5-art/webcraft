@@ -92,6 +92,7 @@ fn a_poster_is_a_picture_inside_the_sites_folder() {
 
 fn site(tag: Tag) -> Site {
     Site {
+        style_island: None,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![Page {
@@ -113,6 +114,7 @@ fn site(tag: Tag) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

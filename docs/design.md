@@ -2412,7 +2412,7 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
   qube with no network.
 
-## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, not built)
+## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, built 2026-12-14 in #171–#173, held for review)
 
 An HTML island (#83) keeps a hand-written page's `<script>` elements as they are. `webcraft-cli serve` sends every page with
 `PAGE_CSP`, whose `script-src 'self'` lets only script files of the site run, so an island's inline script is blocked when the site
@@ -2471,7 +2471,23 @@ run under `serve` without weakening the policy for anything else.
 - **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
   will or won't run.
 
-## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
+**As built for #85a (2026-12-14):** the export re-indents an island to its place in the page, which changes the text between a script's
+tags, so a hash of the island's source as stored would not match what the browser runs. The hashes are taken from the island's lines as the
+plain export writes them, found by the line map the writer already keeps (`export_with_map`), and only from HTML islands of the model: a
+script that reached the page any other way is never read. The function is `webcraft_export::island_scripts(site)`, every page at once, since
+it renders the site; `island_script_hashes(site, page)` is one page's. A `<script src>` with a full address (a scheme or `//`) is counted as
+another origin; one by a path runs already. The editor's problem for a page past 32 is computed only when the setting is on and an HTML island
+holds `<script`, so a site without one costs nothing.
+
+**As built for #85b (2026-12-14):** `crates/serve/src/islands.rs`. At start, unless the site is onion or has no HTML island, `serve` reads
+`island_scripts(site)` once; with `hashed` it builds a map from page file to header value (the site's policy with the page's hashes added to
+`script-src`, video origins kept), and with `blocked` it only counts. Each page answer carries a mark of its file name (the static page, or
+the page drawn per request), and the handler picks that page's policy or the site's one. "Reload" is a fresh start: `serve` reads the site
+once, so a saved change is served when it starts again. The status key is `island_scripts`, not `islandScripts`, because every key of the
+status document is snake case; `blocked` counts the different scripts held back by the setting plus each thing an island holds that no policy
+here allows, so it can be non-zero under `hashed`.
+
+## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, built 2026-12-14 in #174–#176, held for review)
 
 §16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later
 slice. Status (WC-22d) is read when someone asks; an alert is the same counts, pushed when something crosses a line.
@@ -2537,6 +2553,22 @@ slice. Status (WC-22d) is read when someone asks; an alert is the same counts, p
   `--alerts-test`, the onion rule, and status's `alerts`. Tested against a local fake ntfy server on a free port, never a real service, with a
   test that no log line, error or status answer holds the token.
 - **WC-22e3, the guide:** `docs/status.md` gains "Alerts", with the file, the conditions and an ntfy example.
+
+**As built for WC-22e1 (2026-12-14):** the checker reads the status document itself (`Reading::from_status`), so an alert can only
+say what status says. Two readings of §30.1 had to be made. Status counts a peer's failed tries since the start, not in a row, so "a peer is
+unreachable" is 5 or more failed tries within 10 minutes with no delivery in that time. The cap's pause is one alert at the 11th, "more than
+10 alerts this hour, so alerts are paused until 15:00 UTC; status counts the ones held back": the number held back isn't known when the
+pause is sent, so it goes in status (`held_back` for each channel under `alerts`, WC-22e2) instead of the alert. Sealing counts are summed over every list, so no
+list's name is in an alert. Messages that died and sends that couldn't be sealed are "went up within 10 minutes", so they clear 10 minutes
+after the last one.
+
+**As built for WC-22e2 (2026-12-14):** `alerts.toml` is read by a small parser of its own (a quoted string, true or false, or a whole
+number, each key once, `#` comments), so no TOML crate is added; anything else stops the start, naming the line. serve has no owner address
+to send to: the mail folder's files carry none, as `Notify`'s don't, so the mail channel writes the alert as one more file there (`Alert:`
+names the site) for whatever already sends the operator's mail, and it counts against the folder's limit. The start is not refused for a
+missing address. A failed send is tried once more at the next look, a minute later, then dropped, logged and counted. Status has `alerts:
+{ ntfy, mail }`, each `{ on, sent, failed, held_back }`. The token file must be a plain file inside `--data`. `serve --alerts-test` reads
+`alerts.toml` and sends through each channel without starting the server, printing a line for each and exiting with 1 if any failed.
 
 ## 31. Translations: how the editor gets other languages (issue #17, designed 2026-12-14 by C, not built)
 
@@ -2607,6 +2639,31 @@ So WebCraft writes no format or lookup of its own. It is one more app on the cra
 - **Then languages,** each a contribution in craft-i18n plus one line in WebCraft's offered list; right-to-left and CJK after their own
   checks.
 
+**As built for #17a (2026-12-14):** craft-libs at the pinned revision has `craft-i18n` but no `craft-i18n-build` crate; its README
+leaves the embedding to each app's `build.rs`, following craft-i18n's `docs/integration.md`. So `crates/ui/build.rs` does it with the
+standard library alone: each folder of `$CRAFT_I18N_DIR/locales/` with a `common.tsv` or a `webcraft.tsv`, as `include_str!`, and
+`CRAFT_I18N_REQUIRED=1` stops a build that has none to embed (the rule craft-libs' `craft-proof` build script follows). The craft-i18n
+README names the catalog repository `benandez/craft-i18n`; which one `craft-i18n.rev` pins is settled in that pull request. The current
+language is held in a `RwLock`, not an atomic, since craft-i18n's `Lang` can't be made from a number; `tr()` takes its read lock once a
+call. "Same as the system" is the browser's language in the web build (`sys-locale`'s `js` feature, which craft-i18n turns on there).
+
+**As built for #17b (2026-12-14), the first half:** a small crate, `webcraft-strings`, lists in its `build.rs` every literal written
+straight inside `tr(…)` in `crates/ui/src/` (folders too, leaving out unit tests after `#[cfg(test)]` and `tests.rs` files), escapes read, sorted, each once, as
+`webcraft_strings::strings()`, so the CLI has the list without linking the editor. `webcraft-cli strings` prints them as a `webcraft.tsv` with the translations empty, after three `#`
+lines for the translator; `webcraft-cli strings --compare FILE [--json]` names each row whose English the editor no longer shows (by
+line), each string the file has no row for, and each line that isn't three columns with craft-i18n's escapes, and exits 1 when a row is
+gone or a line unreadable (a missing row is normal: it shows in English). Rows in a reserved context (`@plural`, `@id`, `@msg`) are left
+out, since the editor has none yet. The strings test checks that the list holds every string its own scan finds. **Not built yet:**
+Try a translation file in Preferences, left for a slice of its own (#17b2) since it needs a catalog read at run time behind `tr()`.
+
+**As built for #17c (2026-12-14), the first file:** `tf(english, args)` in `webcraft-ui` is `tr()` and craft-i18n's `fmt` together: one
+sentence with `{name}` placeholders, looked up whole, so a translator can put the words in any order. Paths and numbers go in through
+`ltr`, whose marks `fmt` takes off again in English. The scanners in `tests/strings.rs` and `webcraft-strings` read `tf(…)`'s text as
+they read `tr(…)`'s. A new test counts, per file under `src/`, the `format!` calls that join two or more `tr()` pieces, against a list
+(`PIECED`) that may only shrink: 134 such lines when it was written, 124 after `files_area.rs`, the first file moved, went to none. The
+English each line shows is unchanged. Counts still say "1 files" in some places; those move to `trn` with the `@plural` rows, which
+`webcraft-strings` doesn't list yet.
+
 ## 32. Publishing over FTPS (issue #15, designed 2026-12-14 by C, not built)
 
 People coming from Dreamweaver publish over FTP (storytold/artcraft#2220). WebCraft publishes over SFTP, WebDAV, S3 and git. The issue
@@ -2667,3 +2724,102 @@ This section is what the issue asks for before code: the crate, its licence, its
   followed, rename and the `DELE` fallback, and that no password appears in any error or log line. The credential and TLS code gets a
   line-by-line review, as the issue asks.
 - **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
+
+## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, WC-20a, WC-20b and WC-20c built 2026-12-14, held for review)
+
+People coming from Dreamweaver change words on the rendered page (Live View), not only in the canvas or the code view
+(storytold/artcraft#2220). WebCraft's canvas lays pages out with its own engine (`crates/preview`), whose text widths are approximate,
+so the place to see the real page is a real browser. The review layer (WC-16b, §14.4) already runs a script of WebCraft's own in a
+browser and turns what comes back into commands, never HTML. WC-20 is an edit layer on the same path.
+
+### 33.1 Decided
+
+- **"Edit in browser" (desktop, View menu).** The editor starts a small server on `127.0.0.1` at a free port, exports the current site
+  as an **edit build** into memory, and opens the current page in the person's own browser (craft-platform's `open_external`). The
+  server stops when the person chooses Stop editing in browser, closes the site, or closes the editor.
+- **The edit build is the plain export plus two files**, `edit/edit.js` and `edit/edit.css` from `crates/export/assets/edit/`, written as
+  the review layer's are (vanilla, every class `wce-`). Each element whose words are its own (`Element.text`) carries
+  `data-wce-path="0/2/1"`, its path in the page, and `tabindex="0"`. Nothing else differs from the live export, so what the person sees
+  is what publishes. Live export and the review build are unchanged.
+- **Text only, in this slice.** The model has no inline content (§7), so an element's text is one plain string: the layer edits it as
+  plain text (`contenteditable="plaintext-only"`, with a fallback that strips anything pasted down to text). Enter ends the edit in a
+  one-line element (a heading, a button, a link) and adds a line break in a paragraph; Escape puts the words back; leaving the element
+  saves. Islands, page code, data holes (WC-28) and form controls' values are outlined and say "Change this in WebCraft" instead. A
+  breakpoint never holds text (`Overrides` has none), so the words are the same at every width.
+- **Edits come back as commands.** Saving POSTs `{ page, path, version, text }`; the editor checks it and applies `SetText` as an ordinary
+  command: one undo step, grouped with the next edit of the same element as typing is, seen by agents and the Problems list like any
+  other change. The text passes the same checks as typing in the canvas (no control character but a line break, the same length limit).
+  Nothing the browser sends is ever applied as HTML.
+- **One version, no surprises.** Each answer carries the document's change counter. A POST made against an older version, or for a path
+  that no longer has that element, is refused with 409, and the layer says "This page changed in WebCraft. Reload to edit it."
+  The layer asks for the version once a second while its tab is visible, and reloads the page itself when the editor changed something
+  (keeping the scroll position and, if it can, the element in focus), so the browser follows edits made in the canvas.
+- **Locked to this computer and this session.**
+  - It listens on loopback only, never another address, and has no setting to change that.
+  - Every address is under a random 128-bit token (`/e/<token>/…`), made when the server starts and never written to disk or a log.
+  - The `Host` header must be `127.0.0.1:<port>` (so a page on another site can't reach it by DNS rebinding), a POST must carry
+    `Content-Type: application/json` and an `Origin` of the same address, and there are no CORS headers.
+  - A body over 64 KiB is refused. Answers carry `Cache-Control: no-store` and `serve`'s page policy (`PAGE_CSP`), so the edit build runs only its
+    own files.
+- **The server is small and blocking.** The editor has no async runtime and this needs three files and two routes, so it is
+  `std::net` in a thread of its own, one request per connection (`Connection: close`), with `Content-Length` required and a time limit on
+  each read. The brief may choose a crate already in the lockfile instead, if one serves HTTP without an async runtime; it adds none.
+- **Keyboard and screen readers.** Every editable element is reachable with Tab; Enter (or F2) starts editing; a polite live region says
+  "Saved" or why not. The outline has a 3:1 contrast and follows forced colours, as the review layer's does.
+- **Agents change nothing here.** They already edit text through commands; the browser is one more source of the same commands.
+
+### 33.2 Not decided here
+
+- Editing styles, moving elements, or choosing an element in the browser to select it in the editor's Layers (a likely next slice:
+  Alt-click selects).
+- The web build: it runs in a browser already, so its version is the edit build in a frame of the editor, talking by `postMessage`.
+  Designed when the web build's canvas is settled.
+- Servo or another engine inside the editor, noted in `docs/gaps.md`: this design doesn't need one.
+- Inline content (bold words inside a paragraph): waits for §7.
+
+### 33.3 Slices, in order
+
+- **WC-20a, the edit build:** `webcraft_export::edit_build`, the `data-wce-path` and `tabindex` attributes, the two asset files and their
+  tests (paths match the model's; live export and the review build stay byte for byte as they were).
+- **WC-20b, the server and the commands:** the loopback server, token, `Host`/`Origin` checks, the version and 409, `SetText` through the
+  editor's command path; tests over a real socket in process, including a rebinding `Host`, a foreign `Origin`, a stale version and a
+  body too large.
+- **WC-20c, in the editor:** the View menu item, opening the browser, Stop, and the status line saying where it is open. Driven by hand in
+  a browser on the laptop (the cloud session has no browser).
+
+**As built for WC-20a (2026-12-14, held for review):** `webcraft_export::edit_build` (`crates/export/src/edit.rs`) builds the site
+through the same walk as the live export with a third kind of build beside live and review (`Build::Edit`), so every check and refusal is
+the export's; the onion profile refuses it as it refuses a review draft. An element is marked only when its words are its own *and* it
+holds no element, since the layer edits plain text and `innerText` would carry a child's words with it; such an element is left as it
+is, unmarked. The path is filled in after the tree is whole, so with mirrors it is the whole design's path (`path_in_all`), the one
+`SetText` needs. `<body>` carries `data-wce-page`. The pages name no address: `edit.js` finds the server from its own script's
+address (`new URL("../", script.src)`), so the token stays out of the pages. It posts `{ page, path, version, text }` to `_wce/text` and
+asks `_wce/version`, both under that base, which WC-20b serves; it never reads or writes HTML (`innerText` and `textContent` only), a
+paste is inserted as text, and a form's submit is stopped. **Not built in WC-20a:** the "Change this in WebCraft" outline on islands,
+page code and form controls' values; those elements are simply not offered yet.
+
+**As built for WC-20b (2026-12-14, held for review):** the server is its own small crate, `crates/live` (`webcraft-live`), so it has
+no egui or export dependency and its tests talk to it over a real socket: a wrong token is 404; a `Host` other than `127.0.0.1:<port>`
+is 421, token or not; a POST with a foreign or missing `Origin` is 403 and one not sent as JSON is 415, before the editor sees it; a body
+over 64 KiB is 413, a chunked one 411, a head over 8 KiB 431; a change that isn't page, path, version and words (or has a control
+character but a line break) is 400. Answers carry `Cache-Control: no-store`, `webcraft-serve`'s `PAGE_CSP` (copied; a test reads
+`crates/serve/src/app.rs` and checks the copy), `nosniff` and `no-referrer`, and no CORS headers. The editor's half is
+`crates/ui/src/live_edit.rs` behind the `live-edit` feature (on for the desktop app, off for the web build): `App::start_live_edit`,
+`stop_live_edit`, `live_edit_address` and `live_edit_step`, which `App::ui` calls each frame. A change made against another version,
+or for a page or element that isn't there, is 409; one for an element that holds others is refused (422) with words through `tr`; one
+on another page is applied there and the page and selection open in the editor stay as they were. It goes through `App::apply` as
+`SetText` in a typing group of its own (from 2^62 up), shared with the next change of the same element while nothing else changed,
+so one undo takes back a run of edits; emptied words leave the element with none, as an emptied field does. The build is remade at
+once after a change from the browser, before the answer goes, so the version the browser is told is the one served; after a change
+made in the editor it is remade at most every 300 ms. Opening another site stops the server. **Not built in WC-20b:** pictures and
+other site files are not served (the edit build is its text files only).
+
+**As built for WC-20c (2026-12-14, held for review, not yet driven by hand):** View > Edit in browser (`view.edit_in_browser`, a check
+item, desktop only through the `live-edit` feature) starts the server and opens the open page through `Files::open_link`, the same
+opener the Publish area uses for n3xu5's page; choosing it again stops it. The status line says "Editing in your browser, at
+127.0.0.1:<port>" and how to stop; it never shows the address, which holds the token. If the browser can't be opened the server stops
+at once and the status line says so. **Known, not changed here:** the address with its token passes through the system's opener
+(`open`, `explorer.exe`, `xdg-open`), so another program of the same person could see it while it runs, and it stays in the browser's
+history; both are harmless once the server stops, since a new start makes a new token and port. **Left:** driving it by hand in a
+browser on the laptop (Enter, Escape, paste, a screen reader), and Stop when the editor closes is the process ending, which drops the
+server.

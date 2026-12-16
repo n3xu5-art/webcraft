@@ -44,6 +44,7 @@ fn site() -> Site {
         ..Default::default()
     };
     Site {
+        style_island: None,
         name: "Ledger".into(),
         lang: "en".into(),
         pages: vec![page, thanks],
@@ -58,6 +59,7 @@ fn site() -> Site {
         backend,
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
     }

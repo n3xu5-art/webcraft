@@ -459,6 +459,7 @@ pub fn site() -> impl Strategy<Value = Site> {
                     .map(|(id, (light, dark))| Token { id: id.clone(), name: format!("Name of {id}"), light, dark, role: Default::default() })
                     .collect();
                 let mut site = Site {
+                    style_island: None,
                     fonts: vec![fonts.0, fonts.1, fonts.2, fonts.3, fonts.4],
                     handover: false,
                     designer: None,
@@ -466,6 +467,7 @@ pub fn site() -> impl Strategy<Value = Site> {
                     backend: Default::default(),
                     profile: Default::default(),
                     canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+                    island_scripts: Default::default(),
                     mirrors: Vec::new(),
                     mirror: None,
                     host: None,
@@ -508,6 +510,7 @@ pub fn site_with_colours() -> Site {
     a.style.color = Some(Paint::Token("lg".into()));
     a.text = Some("Hello".into());
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -515,6 +518,7 @@ pub fn site_with_colours() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

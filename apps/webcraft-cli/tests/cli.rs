@@ -47,6 +47,7 @@ fn a_page_without_main_exports_with_a_warning() {
     let folder = fresh_folder("warning");
     let input = folder.join("lonely.webcraft");
     let lonely = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -54,6 +55,7 @@ fn a_page_without_main_exports_with_a_warning() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

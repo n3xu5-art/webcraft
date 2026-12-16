@@ -28,7 +28,9 @@ webcraft-check = { path = "crates/check" }
 webcraft-serve = { path = "crates/serve" }
 webcraft-seal = { path = "crates/seal" }
 webcraft-parcel = { path = "crates/parcel" }
+webcraft-strings = { path = "crates/strings" }
 webcraft-offline = { path = "crates/offline" }
+webcraft-live = { path = "crates/live" }
 # Layout of a page at one width (block, flexbox and grid), for the preview. Default features minus
 # `parse` (an MPL-2.0 CSS parser we don't need: styles are typed values, never CSS text).
 taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
@@ -174,6 +176,9 @@ craft-window = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8
 # What the window's runtime is told about the platform it runs on (`ShellInfo`), in `webcraft-ui`'s `window_spec`.
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 craft-quit = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4", features = ["ui"] }
+# The editor in other languages (issue #17, `docs/design.md` §31): lookup with fallback, plurals and language names over the
+# craft-i18n catalogs, which `crates/ui/build.rs` embeds when `CRAFT_I18N_DIR` is set. Already in the lock through craft-ui.
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 # egui 0.37 comes from ArtCraft's fork through [patch.crates-io] below, as craft-libs requires.
 egui = "0.37"
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11"] }

@@ -5,7 +5,7 @@
 //! stand-ins and format templates with no words in them. A new literal fails this test until it
 //! is wrapped in `tr` or added here with the reason.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// Literals that are not user-visible text, each with why.
@@ -13,6 +13,11 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // The web build (WC-18a1).
     ("publish", "a Cargo feature name in a cfg"),
     ("publish_off.rs", "a module's file name"),
+    // Editing text in the browser (WC-20b).
+    ("live-edit", "a Cargo feature name in a cfg"),
+    ("{} {e}", "format template of tr(…) words and an error"),
+    ("view.edit_in_browser", "command id"),
+    ("{slug}.html", "format template of a page's file in the edit build, its slug and the extension"),
     ("only the Publish area asks questions", "the reason of a lint expectation"),
     // Forms (WC-13a).
     ("{base}-{n}", "format template of a field's name and a number, so two fields of a form never share a name"),
@@ -69,22 +74,14 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{said} ({})", "format template of a sentence and the word locked, through tr"),
     ("{}. {d}", "format template of tr(…) words and a description"),
     ("view.files", "command id"),
-    ("{:.1} {}", "format template of a number and a tr(…) unit"),
     ("%Y-%m-%d %H:%M UTC", "chrono's date format, a pattern with no words"),
-    ("{} {when}", "format template of a tr(…) word and a time"),
     (", {}", "format template: a comma and a phrase through tr"),
-    ("{} {path} {}", "format template of tr(…) words and a file's path"),
-    ("{} {path}: {how}.", "format template of a tr(…) word, a file's path and a phrase through tr"),
     ("{what} {file} {why}", "format template of tr(…) sentences and a file's path"),
-    ("{} {path} {}{}. {}", "format template of tr(…) words, a file's path and what is known of the file"),
-    ("{path} {}", "format template of a file's path and a tr(…) sentence"),
-    ("{} {path} {}{}.", "format template of tr(…) words, a file's path and what is known of the file"),
     ("webcraft-files-scroll", "egui id"),
     ("webcraft-files-site", "egui id"),
     ("webcraft-files-host", "egui id"),
     ("webcraft-files-confirm", "egui id"),
     ("{}, {}{state}", "format template of a file's path, a size and a phrase through tr"),
-    (", {} {when}", "format template: a comma, a tr(…) word and a time"),
     ("{}{size}{when}", "format template of a file's path, a size and a time"),
     ("view.simple", "command id"),
     ("site.hand_over", "command id"),
@@ -195,9 +192,11 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("details", "an HTML element name"),
     ("summary", "an HTML element name"),
     ("{title}: {} {px} {}", "format template of tr(…) words, a page's title and a width"),
+    ("{scripts} {what} {fate}", "template: a count of an island's scripts and two phrases through tr()"),
     ("{title}: {} {flow:?}{}", "template: a form-to-flow problem; the words are tr() arguments, the flow is its id"),
     ("widget", "a word in a tool's answer, read by a program"),
     ("page code", "a word in a tool's answer, read by a program"),
+    ("stylesheet code", "a word in a tool's answer, read by a program"),
     ("accessibility", "a word in a tool's answer, read by a program"),
     ("security", "a word in a tool's answer, read by a program"),
     ("{} {text:?}: {}", "format template of tr(…) words, what an agent sent and tr(…) words"),
@@ -392,6 +391,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{place}: {}: {} {} ({how})", "template: where, a declaration and what became of it; the words are tr() arguments"),
     ("{title}: {} {} {}", "template: a problem's sentence after the page's title; the words are tr() arguments"),
     ("{} {n} {}", "template; the words are tr() arguments"),
+    ("class", "the name of a tf(…) placeholder for a class name"),
     ("edit.preferences", "command id"),
     // The tools an agent calls (control.rs): the names of the MCP tools, not words anyone reads here.
     ("outline", "tool name"),
@@ -649,6 +649,20 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("webcraft-tree", "egui id"),
     ("held-for-others", "egui id"),
     ("webcraft-tree-rows", "egui id"),
+    // Translations (issue #17).
+    ("OUT_DIR", "the environment variable Cargo names the build script's output folder by"),
+    ("/craft_i18n.rs", "the file build.rs writes the embedded catalogs to"),
+    ("translation catalog: {problem}", "a line on standard error about a catalog that can't be used, for whoever built the editor"),
+    ("webcraft-preferences-language", "egui id"),
+    // Whole sentences (#17c): the names of a `tf` sentence's placeholders, and a number written for one.
+    ("n", "the name of a tf(…) placeholder for a number"),
+    ("path", "the name of a tf(…) placeholder for a file's path"),
+    ("when", "the name of a tf(…) placeholder for a time"),
+    ("why", "the name of a tf(…) placeholder for a reason someone else wrote"),
+    ("how", "the name of a tf(…) placeholder for a phrase through tr"),
+    ("host", "the name of a tf(…) placeholder for a host's description"),
+    ("file", "the name of a tf(…) placeholder for what is known of a file"),
+    ("{:.1}", "a number with one decimal, for a tf(…) placeholder"),
 ];
 
 /// One string literal found in a source file.
@@ -704,7 +718,9 @@ fn scan(file: &str, src: &str) -> Vec<Literal> {
             ('"', _) => {
                 let before: String = chars[..i].iter().collect();
                 let before = before.trim_end();
-                let in_tr = before.ends_with("tr(") && !before[..before.len() - 3].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                // `tf(` is a whole sentence with placeholders (#17c), as shown as `tr(`'s text.
+                let in_tr = (before.ends_with("tr(") || before.ends_with("tf("))
+                    && !before[..before.len() - 3].ends_with(|c: char| c.is_alphanumeric() || c == '_');
                 let start_line = line;
                 let mut text = String::new();
                 i += 1;
@@ -775,4 +791,193 @@ fn the_scanner_reads_comments_chars_and_escapes() {
     let found = scan("x.rs", src);
     let seen: Vec<(&str, bool)> = found.iter().map(|l| (l.text.as_str(), l.in_tr)).collect();
     assert_eq!(seen, [("One", true), ("a \\\" quote", false), ("Two", true), ("Three", false)]);
+}
+
+/// The scanner's escapes read, for comparing with the list `build.rs` makes; `None` for one it doesn't read (`\u{…}`, a line
+/// continuation).
+fn unescape(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        out.push(match chars.next()? {
+            'n' => '\n',
+            't' => '\t',
+            'r' => '\r',
+            '0' => '\0',
+            c @ ('\\' | '"' | '\'') => c,
+            _ => return None,
+        });
+    }
+    Some(out)
+}
+
+#[test]
+fn the_list_for_translators_has_every_string_the_scan_finds() {
+    let listed: BTreeSet<&str> = webcraft_strings::strings().iter().copied().collect();
+    let missing: Vec<String> = literals()
+        .iter()
+        .filter(|l| l.in_tr)
+        .filter_map(|l| unescape(&l.text).map(|text| (l, text)))
+        .filter(|(_, text)| !listed.contains(text.as_str()))
+        .map(|(l, text)| format!("{}:{}: {text:?}", l.file, l.line))
+        .collect();
+    assert!(missing.is_empty(), "strings in tr(…) that `webcraft-cli strings` leaves out:\n{}", missing.join("\n"));
+}
+
+/// How many `format!` calls in each file join two or more `tr()` pieces (#17c, `docs/design.md` §31.2), which fixes the English word
+/// order. Each such line becomes one sentence through `tf`, file by file, and this list only shrinks: a new one fails the test, and a
+/// count left higher than the file's fails it too, so whoever moves a file lowers its line here.
+const PIECED: &[(&str, usize)] = &[
+    ("app.rs", 4),
+    ("backend_area.rs", 3),
+    ("backend_inspector.rs", 5),
+    ("canvas.rs", 2),
+    ("canvas/sizing.rs", 1),
+    ("control.rs", 18),
+    ("discard.rs", 1),
+    ("drawing.rs", 1),
+    ("export_dialog.rs", 2),
+    ("flow_edit.rs", 3),
+    ("handover.rs", 3),
+    ("island.rs", 1),
+    ("layers.rs", 1),
+    ("nodes.rs", 1),
+    ("notes.rs", 10),
+    ("picture.rs", 1),
+    ("problems.rs", 14),
+    ("properties.rs", 3),
+    ("publish.rs", 23),
+    ("publish/status.rs", 12),
+    ("services.rs", 6),
+    ("signin.rs", 4),
+    ("third_party.rs", 1),
+    ("tour.rs", 2),
+    ("widget_tools.rs", 2),
+];
+
+/// `src` with comments taken out and every string literal's text blanked, so a `tr(` or a bracket inside one isn't counted.
+fn code_only(src: &str) -> String {
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let next = chars.get(i + 1).copied();
+        match (chars[i], next) {
+            ('/', Some('/')) => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+            }
+            ('/', Some('*')) => {
+                i += 2;
+                while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            ('\'', _) if next == Some('\\') || chars.get(i + 2) == Some(&'\'') => {
+                i += 1;
+                while i < chars.len() && chars[i] != '\'' {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+                out.push_str("' '");
+            }
+            ('"', _) => {
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+                out.push_str("\"\"");
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// The `format!` calls that hold two or more `tr(` calls, counted per file under `src/` (folders too; unit tests left out).
+fn pieced() -> BTreeMap<String, usize> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut counts = BTreeMap::new();
+    let mut folders = vec![src.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|e| e != "rs") || path.file_name().is_some_and(|n| n == "tests.rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let code = code_only(source.split("\n#[cfg(test)]").next().unwrap_or(&source));
+            let bytes = code.as_bytes();
+            let mut found = 0;
+            for (start, _) in code.match_indices("format!(") {
+                let (mut depth, mut end) = (0usize, start + "format!".len());
+                for (i, b) in bytes.iter().enumerate().skip(end) {
+                    match b {
+                        b'(' | b'[' | b'{' => depth += 1,
+                        b')' | b']' | b'}' => depth -= 1,
+                        _ => {}
+                    }
+                    if depth == 0 {
+                        end = i;
+                        break;
+                    }
+                }
+                let body = &code[start + "format!(".len()..end];
+                let calls = body.match_indices("tr(").filter(|(at, _)| !body[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_')).count();
+                if calls >= 2 {
+                    found += 1;
+                }
+            }
+            if found > 0 {
+                let name = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+                counts.insert(name, found);
+            }
+        }
+    }
+    counts
+}
+
+#[test]
+fn sentences_pieced_from_tr_with_format_only_get_fewer() {
+    let now = pieced();
+    let listed: BTreeMap<String, usize> = PIECED.iter().map(|(file, n)| ((*file).to_owned(), *n)).collect();
+    let mut wrong = Vec::new();
+    for (file, n) in &now {
+        match listed.get(file) {
+            None => wrong.push(format!("{file}: {n} new `format!` joining `tr()` pieces; write each as one sentence with `tf`")),
+            Some(&was) if *n > was => wrong.push(format!("{file}: {n} `format!` joining `tr()` pieces, more than the {was} listed; use `tf`")),
+            Some(&was) if *n < was => wrong.push(format!("{file}: {n} now, fewer than the {was} listed: lower its line in PIECED")),
+            Some(_) => {}
+        }
+    }
+    for file in listed.keys().filter(|f| !now.contains_key(*f)) {
+        wrong.push(format!("{file}: none left: take its line out of PIECED"));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_pieced_check_counts_only_code() {
+    let code = code_only("let a = format!(\"{} {}\", tr(\"x\"), tr(\"y\")); // format!(tr(tr(\n let b = \"tr(\";");
+    assert_eq!(code.matches("tr(").count(), 2);
 }

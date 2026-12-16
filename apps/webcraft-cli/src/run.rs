@@ -63,6 +63,12 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     for kept in &report.kept_code {
         let _ = writeln!(stderr, "warning: {kept}");
     }
+    if report.tailwind_style {
+        let _ = writeln!(
+            stderr,
+            "warning: stylesheet code is written at the end of the Tailwind input; its class names are the source's, so they won't match the utility classes"
+        );
+    }
     for question in &report.left_out {
         let _ = writeln!(stderr, "warning: {question}");
     }
@@ -153,6 +159,20 @@ pub fn serve(
     options.peers = peers.iter().map(|p| webcraft_serve::parse_peer(p)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// `serve --alerts-test`: one test alert through each channel in `data`'s `alerts.toml`, a line for each, and exit 1 if any failed.
+/// Starts no server.
+pub fn alerts_test(site_file: &Path, data: &Path, onion: bool, mirror: Option<&str>) -> Outcome {
+    let text = read_limited(site_file)?;
+    let site = version(&from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
+    let lines = webcraft_serve::alerts_test(&site, data, onion).map_err(|e| e.to_string())?;
+    let mut all_sent = true;
+    for (line, sent) in lines {
+        println!("{}", plain(&line));
+        all_sent &= sent;
+    }
+    Ok(if all_sent { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
 /// `serve --onion --print-torrc DIR`: the lines to add to Tor's `torrc`, on standard output. Starts nothing and reads no site.
@@ -401,6 +421,7 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
                 PartKind::Element { .. } => "element",
                 PartKind::Island => "code",
                 PartKind::PageCode => "page code",
+                PartKind::StyleIsland => "stylesheet code",
                 PartKind::Component { .. } => "component",
             };
             json!({"sets": sets, "page": by.page, "path": by.path, "kind": kind, "name": by.name})
@@ -502,6 +523,45 @@ pub fn schema(which: Which) -> Outcome {
     };
     say(&serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?)?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The largest translation file `strings --compare` reads.
+const MAX_CATALOG: u64 = 4 * 1024 * 1024;
+
+/// `strings [--compare FILE]`: the editor's English as a webcraft.tsv, or how a translation file compares with it.
+pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
+    let Some(file) = compare else {
+        let template = webcraft_strings::template(env!("CARGO_PKG_VERSION"));
+        // The last row ends in a tab, its empty translation: only the line break `say` adds again comes off.
+        say(template.strip_suffix('\n').unwrap_or(&template))?;
+        return Ok(ExitCode::SUCCESS);
+    };
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    let opened = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    opened.take(MAX_CATALOG.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_CATALOG) {
+        return Err(format!("{}: the file is too big to be a translation file", file.display()));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| format!("{}: the file isn't UTF-8 text", file.display()))?;
+    let c = webcraft_strings::compare(&text);
+    if json {
+        let gone: Vec<Value> = c.gone.iter().map(|(line, english)| json!({"line": line, "english": english})).collect();
+        let out = json!({"gone": gone, "missing": c.missing, "unreadable": c.unreadable});
+        say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
+    } else {
+        for line in &c.unreadable {
+            say(&format!("line {line}: not a row of three columns that craft-i18n can read"))?;
+        }
+        for (line, english) in &c.gone {
+            say(&format!("line {line}: the editor no longer shows {english:?}"))?;
+        }
+        for english in &c.missing {
+            say(&format!("missing: {english:?}"))?;
+        }
+        say(&format!("{} gone, {} missing, {} unreadable", c.gone.len(), c.missing.len(), c.unreadable.len()))?;
+    }
+    Ok(if c.gone.is_empty() && c.unreadable.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
 /// `publish draft|versions|notes`: what anyone may do with the host the site names. The host is opened through

@@ -10,7 +10,7 @@ use webcraft_model::{Element, IslandSyntax, Tag};
 use crate::App;
 use crate::tags;
 use crate::tips::Tip;
-use crate::tr;
+use crate::{tf, tr};
 
 /// The question Insert → Code island… asks: which language the code is written in.
 pub(crate) struct IslandDialog {
@@ -149,5 +149,54 @@ impl App {
                 }
             }
         }
+    }
+}
+
+/// What the inspector says about an HTML island's scripts under `webcraft-cli serve` (#85c, `docs/design.md` §29): how many will run, or
+/// that the site setting blocks them, and each kind of thing that won't run whatever the setting, never quoting the code. `setting` is
+/// `None` under the onion profile, whose own rule already refuses a script, so nothing is said here.
+pub(crate) fn served_lines(source: &str, setting: Option<webcraft_model::IslandScripts>) -> Vec<String> {
+    let Some(setting) = setting else { return Vec::new() };
+    let (scripts, not_run) = webcraft_export::island_summary(source);
+    let mut lines = Vec::new();
+    if scripts > 0 {
+        let what = if scripts == 1 { tr("inline script here") } else { tr("inline scripts here") };
+        let fate = if setting.is_blocked() {
+            tr("won't run when the site is served: the site setting blocks island scripts.")
+        } else {
+            tr("will run when the site is served, allowed by its exact text.")
+        };
+        lines.push(format!("{scripts} {what} {fate}"));
+    }
+    for kind in not_run {
+        lines.push(tf("Won't run when served: {how}.", &[("how", tr(kind.words()))]));
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use webcraft_model::IslandScripts;
+
+    use super::served_lines;
+
+    #[test]
+    fn the_inspector_says_what_runs_and_what_does_not() {
+        let source =
+            "<script>a()</script>\n<script>b()</script>\n<script type=\"application/ld+json\">{}</script>\n<button onclick=\"go()\">Go</button>";
+        assert_eq!(
+            served_lines(source, Some(IslandScripts::Hashed)),
+            [
+                "2 inline scripts here will run when the site is served, allowed by its exact text.",
+                "Won't run when served: an event-handler attribute (like onclick), which the page policy doesn't let run.",
+            ]
+        );
+        assert_eq!(
+            served_lines("<script>a()</script>", Some(IslandScripts::Blocked)),
+            ["1 inline script here won't run when the site is served: the site setting blocks island scripts."]
+        );
+        assert!(served_lines(source, None).is_empty(), "nothing under the onion profile");
+        assert!(served_lines("<p>No code</p>", Some(IslandScripts::Hashed)).is_empty());
+        assert!(!served_lines(source, Some(IslandScripts::Hashed)).iter().any(|l| l.contains("go()")), "never quoted");
     }
 }

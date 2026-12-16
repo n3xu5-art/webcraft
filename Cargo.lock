@@ -8907,6 +8907,7 @@ dependencies = [
  "webcraft-parcel",
  "webcraft-publish",
  "webcraft-serve",
+ "webcraft-strings",
  "webcraft-ui",
 ]
 
@@ -8929,12 +8930,14 @@ dependencies = [
 name = "webcraft-export"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "craft-atomic",
  "craft-html",
  "proptest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "webcraft-htmlread",
  "webcraft-model",
  "webcraft-style",
 ]
@@ -8962,6 +8965,14 @@ dependencies = [
  "webcraft-htmlread",
  "webcraft-model",
  "webcraft-style",
+]
+
+[[package]]
+name = "webcraft-live"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde_json",
 ]
 
 [[package]]
@@ -9132,6 +9143,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-strings"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "webcraft-style"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -9146,6 +9161,7 @@ dependencies = [
  "chrono",
  "craft-control",
  "craft-host",
+ "craft-i18n",
  "craft-keymap",
  "craft-menu",
  "craft-settings",
@@ -9162,10 +9178,12 @@ dependencies = [
  "webcraft-edit",
  "webcraft-export",
  "webcraft-import",
+ "webcraft-live",
  "webcraft-model",
  "webcraft-preview",
  "webcraft-publish",
  "webcraft-reflow",
+ "webcraft-strings",
  "webcraft-style",
 ]
 

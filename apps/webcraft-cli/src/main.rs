@@ -316,6 +316,9 @@ enum Command {
         /// Serve this mirror of the site instead of the site itself: the id of one of its mirrors. Each version is a server of its own; give two the same --data to share their rows (and their risks), or a folder each to keep them apart
         #[arg(long, value_name = "ID")]
         mirror: Option<String>,
+        /// Send one "test alert from <site name>" through each channel set up in --data/alerts.toml (an ntfy topic, the mail folder), say what came of each, and start nothing. Exits with 1 if any failed
+        #[arg(long)]
+        alerts_test: bool,
     },
     /// List, grant roles to, revoke roles from and forget the people who signed in to a served site, working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
     People {
@@ -349,6 +352,16 @@ enum Command {
     Seal {
         #[command(subcommand)]
         action: SealAction,
+    },
+    /// Print every English string the editor shows as a webcraft.tsv for a translator to fill in (docs/design.md section 31), or,
+    /// with --compare, what a translation file has that the editor no longer shows and what it is missing
+    Strings {
+        /// A webcraft.tsv to compare with the strings the editor has now; exits 1 when a row is gone or a line can't be read
+        #[arg(long, value_name = "FILE")]
+        compare: Option<PathBuf>,
+        /// Print the comparison as JSON
+        #[arg(long, requires = "compare")]
+        json: bool,
     },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
@@ -395,8 +408,10 @@ fn main() -> ExitCode {
             peer,
             private_network,
             mirror,
+            alerts_test,
         } => match print_torrc {
             Some(dir) => run::print_torrc(&dir, listen),
+            None if alerts_test => run::alerts_test(&site, &data, onion, mirror.as_deref()),
             None => {
                 run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion, service, &peer, private_network, mirror.as_deref())
             }
@@ -405,6 +420,7 @@ fn main() -> ExitCode {
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Parcel { action } => run::parcel(action),
         Command::Seal { action: SealAction::Check { file, json } } => run::seal_check(&file, json),
+        Command::Strings { compare, json } => run::strings(compare.as_deref(), json),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {

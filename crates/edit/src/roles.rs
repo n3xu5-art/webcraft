@@ -103,9 +103,15 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         Command::SetTheme { .. } | Command::AddFont { .. } | Command::RemoveFont { .. } => {
             Err(protected("The site's colours and type are part of the design; ask the designer to change them.".to_owned()))
         }
+        Command::SetStyleIsland { .. } => {
+            Err(protected("The site's stylesheet code is part of the design; ask the designer to change it.".to_owned()))
+        }
         Command::SetProfile { .. } => Err(protected("The site's profile is part of the design; ask the designer to change it.".to_owned())),
         Command::AddMirror { .. } | Command::EditMirror { .. } | Command::RemoveMirror { .. } | Command::SetShownOn { .. } => {
             Err(protected("The site's mirrors, and what each one shows, are part of the design; ask the designer to change them.".to_owned()))
+        }
+        Command::SetIslandScripts { .. } => {
+            Err(protected("Whether island scripts may run when the site is served is part of the design; ask the designer to change it.".to_owned()))
         }
         Command::SetCanaryDays { .. } => {
             Err(protected("How long the canary may age before it is called stale is part of the design; ask the designer to change it.".to_owned()))

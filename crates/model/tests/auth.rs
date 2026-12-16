@@ -32,12 +32,14 @@ fn page(slug: &str, access: Access) -> Page {
 
 fn base(backend: Backend, pages: Vec<Page>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
         handover_note: None,
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         backend,

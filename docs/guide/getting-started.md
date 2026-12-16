@@ -75,7 +75,8 @@ Everything in WebCraft works without a mouse.
 | Enter | On the canvas: edit the picked element's text, or go to Properties |
 
 View › Left Area Larger, Smaller and the matching items for the right and bottom areas resize the areas without dragging. Edit ›
-Preferences… holds the switch that lets an AI agent use the window ([Working with an agent](agents.md)).
+Preferences… holds the editor's Language (the system's unless you choose another; only English so far) and the switch that lets an AI
+agent use the window ([Working with an agent](agents.md)).
 
 ## Not yet
 

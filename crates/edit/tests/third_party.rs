@@ -19,6 +19,7 @@ fn video(load: VideoLoad) -> Element {
 
 fn site(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         name: "S".into(),
         lang: "en".into(),
         pages: vec![Page {
@@ -40,6 +41,7 @@ fn site(body: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,

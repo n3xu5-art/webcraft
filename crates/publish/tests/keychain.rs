@@ -13,6 +13,7 @@ const TOKEN: &str = "cf-api-token-0123456789-SECRET";
 
 fn site(host: Option<HostRef>) -> Site {
     Site {
+        style_island: None,
         name: "Chair Co.".into(),
         lang: "en".into(),
         pages: vec![Page {
@@ -34,6 +35,7 @@ fn site(host: Option<HostRef>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host,
