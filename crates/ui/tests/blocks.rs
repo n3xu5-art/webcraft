@@ -488,14 +488,17 @@ fn line_rect(harness: &Harness<'_, App>, prefix: &str) -> egui::Rect {
 }
 
 /// The rectangle of the line whose name starts with `prefix`, with the view scrolled until the whole line is well inside the
-/// window, so a press on it lands on the view.
+/// window, or as far as the view scrolls with the whole line inside it, so a press on it lands on the view.
 fn shown(harness: &mut Harness<'_, App>, prefix: &str) -> egui::Rect {
+    let mut last = None;
     for _ in 0..20 {
         let rect = line_rect(harness, prefix);
         let bottom = harness.ctx.content_rect().bottom() - 24.0;
-        if rect.bottom() <= bottom {
+        let at_end = last == Some(rect) && rect.bottom() <= view(harness).rect().bottom();
+        if rect.bottom() <= bottom || at_end {
             return rect;
         }
+        last = Some(rect);
         harness.hover_at(view(harness).rect().center());
         harness.event(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,

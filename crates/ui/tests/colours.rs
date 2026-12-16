@@ -40,12 +40,7 @@ fn style_of(harness: &Harness<'_, App>) -> (Option<Paint>, Option<Paint>) {
 }
 
 fn pick(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
-    harness.get_by_role_and_label(Role::ComboBox, combo).click();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, item).scroll_to_me();
-    harness.run();
-    harness.get_by_role_and_label(Role::Button, item).click();
-    harness.run();
+    common::pick_by_pointer(harness, combo, item);
 }
 
 fn says(harness: &Harness<'_, App>, text: &str) -> bool {

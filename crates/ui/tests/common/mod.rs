@@ -349,7 +349,16 @@ pub fn harness(app: App) -> Harness<'static, App> {
         .with_size(egui::vec2(1100.0, 720.0))
         .with_os(OperatingSystem::Nix)
         .with_accessibility_check(true)
-        .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        // A menu choice runs once the runtime's bar has closed its menus, a pass after the pick, and its dialog or
+        // focus move settles in the passes after that: more than egui_kittest's default of four.
+        .with_max_steps(8)
+        .build_eframe(|cc| {
+            // The Craft runtime the window hosts, headless: no native windows, jobs run inline.
+            if let Err(e) = App::install(&cc.egui_ctx, craft_ui::testing::install_spec()) {
+                panic!("the UI runtime should install: {e}");
+            }
+            app
+        });
     harness.run();
     harness
 }
@@ -412,6 +421,17 @@ pub fn menu_items(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// The labels of the open menus' items now, each with whether it is disabled: the menu items that are not the bar's
+/// titles.
+pub fn menu_rows(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
+    harness
+        .root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::MenuItem && n.accesskit_node().parent().is_none_or(|p| p.role() != Role::MenuBar))
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
+        .collect()
+}
+
 /// Opens the Insert menu from the keyboard (F10, Right, Right, Down).
 pub fn open_insert_menu(harness: &mut Harness<'_, App>) {
     press(harness, egui::Key::F10);
@@ -423,10 +443,8 @@ pub fn open_insert_menu(harness: &mut Harness<'_, App>) {
 
 /// With the Insert menu open, goes Down to the submenu `group` and opens it with Right. The keyboard is then on its first item.
 pub fn open_insert_group(harness: &mut Harness<'_, App>, group: &str) -> Vec<(String, bool)> {
-    let labels = menu_items(harness);
-    let before = labels.clone();
-    let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
-    let rows = &labels[start..];
+    let before = menu_items(harness);
+    let rows = &menu_rows(harness);
     let at = rows.iter().position(|(label, _)| label == group).unwrap_or_else(|| panic!("no submenu {group}: {rows:?}"));
     for _ in 0..rows[..at].iter().filter(|(_, disabled)| !disabled).count() {
         press(harness, egui::Key::ArrowDown);
@@ -502,9 +520,11 @@ pub fn insert_item_enabled(harness: &mut Harness<'_, App>, item: &str) -> bool {
     let selection = harness.state().document().selection().cloned();
     open_insert_item_menu(harness, item);
     let enabled = !harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled();
-    // Escape closes the submenu, the menu, and then the bar; the last may reach the page, so the selection is put back.
+    // Escape closes the submenu, the menu, and then leaves the bar; the last may reach the page, so the selection is
+    // put back.
     for _ in 0..4 {
-        if !menu_items(harness).iter().any(|(label, _)| label == "Parts") {
+        let on_bar = focused_role(harness).is_some_and(|(role, _)| role == Role::MenuItem);
+        if !on_bar && !menu_items(harness).iter().any(|(label, _)| label == "Parts") {
             break;
         }
         press(harness, egui::Key::Escape);
@@ -514,4 +534,101 @@ pub fn insert_item_enabled(harness: &mut Harness<'_, App>, item: &str) -> bool {
         harness.run();
     }
     enabled
+}
+
+/// The entry the open list of the picker `combo` has highlighted: the keyboard stays on the picker while its list is
+/// open, and the arrows move the highlight.
+pub fn picker_highlight(harness: &Harness<'_, App>, combo: &str) -> Option<String> {
+    let list = harness
+        .root()
+        .children_recursive()
+        .find(|n| n.accesskit_node().role() == Role::ListBox && n.accesskit_node().label().as_deref() == Some(combo))?;
+    list.children_recursive()
+        .find(|n| n.accesskit_node().role() == Role::ListBoxOption && n.accesskit_node().is_selected() == Some(true))
+        .and_then(|n| n.accesskit_node().label())
+}
+
+/// Whether the picker `combo` has its list open.
+pub fn picker_open(harness: &Harness<'_, App>, combo: &str) -> bool {
+    harness.query_by_role_and_label(Role::ComboBox, combo).is_some_and(|n| n.accesskit_node().data().is_expanded() == Some(true))
+}
+
+/// Chooses `item` in the picker `combo`, which has the keyboard, by keys: Enter opens its list, the arrow `key` moves
+/// the highlight (the other way once it stops at an end of the list), and Enter takes the highlighted entry. The
+/// keyboard stays on the picker.
+pub fn choose_by_keys(harness: &mut Harness<'_, App>, combo: &str, item: &str, key: egui::Key) {
+    assert_eq!(focused_role(harness), Some((Role::ComboBox, combo.to_owned())), "the picker has the keyboard");
+    if !picker_open(harness, combo) {
+        press(harness, egui::Key::Enter);
+    }
+    let mut key = key;
+    let mut turned = false;
+    for _ in 0..64 {
+        let at = picker_highlight(harness, combo);
+        if at.as_deref() == Some(item) {
+            press(harness, egui::Key::Enter);
+            return;
+        }
+        press(harness, key);
+        if picker_highlight(harness, combo) == at {
+            if turned {
+                break;
+            }
+            turned = true;
+            key = if key == egui::Key::ArrowDown { egui::Key::ArrowUp } else { egui::Key::ArrowDown };
+        }
+    }
+    let entries: Vec<_> = harness
+        .root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
+        .map(|n| (n.accesskit_node().label(), n.accesskit_node().is_disabled()))
+        .collect();
+    panic!("the keyboard never reached {item:?} in {combo:?}: highlight {:?} of {entries:?}", picker_highlight(harness, combo));
+}
+
+/// Chooses `item` in the picker `combo` with the pointer: a click opens its list and a click on the entry takes it.
+pub fn pick_by_pointer(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
+    harness.get_by_role_and_label(Role::ComboBox, combo).click();
+    harness.run();
+    // A long list draws only the rows in view: bring the entry into it before pointing at it.
+    reveal_entry(harness, combo, item);
+    harness.get_by_role_and_label(Role::ListBox, combo).get_by_role_and_label(Role::ListBoxOption, item).click();
+    harness.run();
+}
+
+/// The entries of the open list of the picker `combo`, in order.
+pub fn picker_entries(harness: &Harness<'_, App>, combo: &str) -> Vec<String> {
+    harness
+        .root()
+        .children_recursive()
+        .find(|n| n.accesskit_node().role() == Role::ListBox && n.accesskit_node().label().as_deref() == Some(combo))
+        .map(|list| {
+            list.children_recursive()
+                .filter(|n| n.accesskit_node().role() == Role::ListBoxOption)
+                .filter_map(|n| n.accesskit_node().label())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Scrolls the open list of the picker `combo` with the wheel until its entry `item` is shown: the list draws only the
+/// rows in view. Panics when the wheel runs out of list first.
+pub fn reveal_entry(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
+    for _ in 0..40 {
+        if picker_entries(harness, combo).iter().any(|e| e == item) {
+            return;
+        }
+        let list = harness.get_by_role_and_label(Role::ListBox, combo).rect();
+        harness.hover_at(list.center());
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            delta: egui::vec2(0.0, -60.0),
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run();
+    }
+    panic!("the list of {combo:?} never showed {item:?}: {:?}", picker_entries(harness, combo));
 }

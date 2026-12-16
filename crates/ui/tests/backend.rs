@@ -126,18 +126,10 @@ fn into_list(harness: &mut Harness<'_, App>) {
     panic!("never reached the list: {:?}", focused_role(harness));
 }
 
-/// Opens the combo box that has the keyboard and chooses `item` in it.
+/// Tabs to the picker `combo` and chooses `item` in it by keys.
 fn choose(harness: &mut Harness<'_, App>, combo: &str, item: &str) {
     tab_to(harness, Role::ComboBox, combo);
-    press(harness, Key::Enter);
-    for _ in 0..16 {
-        if focused_role(harness) == Some((Role::Button, item.to_owned())) {
-            press(harness, Key::Enter);
-            return;
-        }
-        press(harness, Key::ArrowDown);
-    }
-    panic!("the keyboard never reached {item:?} in {combo:?}: {:?}", focused_role(harness));
+    common::choose_by_keys(harness, combo, item, Key::ArrowDown);
 }
 
 /// Ticks the check box that has the keyboard with Space.
@@ -558,8 +550,7 @@ fn the_inspector_offers_only_the_outputs_that_fit_each_input() {
     into_inspector(&mut harness);
     tab_to(&mut harness, Role::ComboBox, "Input name");
     press(&mut harness, Key::Enter);
-    let fits: Vec<String> =
-        harness.query_all_by_role(Role::Button).filter_map(|n| n.accesskit_node().label()).filter(|l| l.starts_with("from ")).collect();
+    let fits: Vec<String> = common::picker_entries(&harness, "Input name").into_iter().filter(|l| l.starts_with("from ")).collect();
     // The name is a text of at most 100: the validated name fits, the request's own (a text up to 1000) does not.
     assert_eq!(fits, ["from validate.name"]);
     press(&mut harness, Key::Escape);

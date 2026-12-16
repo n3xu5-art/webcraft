@@ -51,26 +51,6 @@ const TIPS: &[&str] = &[".tip(", ".tip_command(", ".on_hover_text("];
 /// entry that matches nothing fails the test, so the list cannot go stale.
 const NEEDS_NONE: &[(&str, &str, &str)] = &[
     (
-        "colours.rs",
-        "ui.selectable_label(selected == 0",
-        "an entry in the colour list, which is named by the colour it is; the list itself has a hover text",
-    ),
-    (
-        "colours.rs",
-        "ui.selectable_label(selected == at + offset",
-        "an entry in the colour list, which is named by the colour it is; the list itself has a hover text",
-    ),
-    (
-        "colours.rs",
-        "ui.selectable_label(selected == custom_at",
-        "an entry in the colour list, which is named by the colour it is; the list itself has a hover text",
-    ),
-    (
-        "properties.rs",
-        "Button::selectable(i == selected",
-        "an entry in the tag list; the list has a hover text, and a tag the part cannot become says why it is greyed out",
-    ),
-    (
         "properties.rs",
         "TextEdit::multiline(&mut text).desired_rows(rows)",
         "a field built here and added by the `ui.add` below it, whose response has the hover text",

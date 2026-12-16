@@ -40,6 +40,7 @@ mod node_layout;
 mod nodes;
 mod notes;
 mod pages;
+mod pick;
 mod picture;
 mod preferences;
 mod prefs;
@@ -68,6 +69,8 @@ pub use areas::{Area, AreaSizes};
 pub use canvas::CanvasColours;
 pub use control::{MAX_COMMANDS, TOOLS};
 pub use craft_keymap::{CommandRef, Platform};
+/// What the window's runtime is installed with ([`App::install`]).
+pub use craft_ui::{InstallError, InstallSpec};
 pub use export_dialog::ExportDialog;
 pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
 pub use i18n::{AUTO as LANGUAGE_AUTO, languages, ltr, set_language, stop, tf, tr};

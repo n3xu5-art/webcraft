@@ -2,8 +2,10 @@
 //! command is one function in [`crate::App`] whether a menu, a shortcut or the platform's own menu
 //! bar runs it.
 
-use craft_keymap::{Bindable, Binding, CommandRef, Keymap, Platform, Scope, Scopes};
+use craft_keymap::{Binding, CommandDef, CommandRef, Keymap, Platform, Scope, Scopes};
 use craft_menu::{Item, ItemRole, Menu, MenuBar, MenuRole, Node};
+use craft_ui::contract::Tracked;
+use craft_ui::runtime::commands::{AppCatalog, CommandState, CommandStates, Dispatch};
 
 use webcraft_model::Tag;
 
@@ -117,11 +119,11 @@ pub struct MenuState<'a> {
 }
 
 /// Every command with its default shortcuts. Cmd is Ctrl off macOS.
-pub fn keymap(platform: Platform) -> Keymap {
+pub fn catalog(platform: Platform) -> Vec<CommandDef> {
     let key = |text: &str| Binding::parse(text);
     let mut catalog = Vec::new();
     let mut add = |id: &str, label: &'static str, menu: &'static str, toggle: bool, chords: &[&str]| {
-        let mut bindable = Bindable::new(id, label, Scope::app()).with_path(vec![menu.to_owned(), label.to_owned()]);
+        let mut bindable = CommandDef::new(id, label, Scope::app()).with_path(vec![menu.to_owned(), label.to_owned()]);
         if toggle {
             bindable = bindable.toggle();
         }
@@ -173,7 +175,7 @@ pub fn keymap(platform: Platform) -> Keymap {
     // The element commands work while the layer tree has the keyboard, so that Delete in another
     // area (the pages, a text field) never removes an element.
     let mut element = |id: &str, label: &'static str, chords: &[&str]| {
-        let mut bindable = Bindable::new(id, label, Scope::new(Region::Layers.name()).unwrap_or_else(Scope::app))
+        let mut bindable = CommandDef::new(id, label, Scope::new(Region::Layers.name()).unwrap_or_else(Scope::app))
             .with_path(vec![tr("Edit").to_owned(), label.to_owned()]);
         for chord in chords {
             if let Ok(binding) = Binding::parse(chord) {
@@ -194,22 +196,61 @@ pub fn keymap(platform: Platform) -> Keymap {
     element(ELEMENT_MOVE_IN, tr("Move In"), &["Alt+Right"]);
     // The Backend list takes Insert itself (`tree.rs`); this entry records the key, and its scope is never the active panel, so
     // the dispatcher never runs it a second time.
-    let mut backend = Bindable::new(BACKEND_ADD, tr("Add to the backend…"), Scope::new(Region::Backend.name()).unwrap_or_else(Scope::app))
+    let mut backend = CommandDef::new(BACKEND_ADD, tr("Add to the backend…"), Scope::new(Region::Backend.name()).unwrap_or_else(Scope::app))
         .with_path(vec![tr("Backend").to_owned(), tr("Add to the backend…").to_owned()]);
     if let Ok(binding) = Binding::parse("Insert") {
         backend = backend.with_default(binding);
     }
     catalog.push(backend);
     for (id, label, chord) in [(BACKEND_BLOCKS, tr("Show the flow as blocks"), "Cmd+1"), (BACKEND_NODES, tr("Show the flow as nodes"), "Cmd+2")] {
-        let mut view = Bindable::new(id, label, Scope::new(Region::Backend.name()).unwrap_or_else(Scope::app))
+        let mut view = CommandDef::new(id, label, Scope::new(Region::Backend.name()).unwrap_or_else(Scope::app))
             .with_path(vec![tr("Backend").to_owned(), label.to_owned()]);
         if let Ok(binding) = Binding::parse(chord) {
             view = view.with_default(binding);
         }
         catalog.push(view);
     }
-    // A panel's shortcuts work only while that panel has the keyboard.
-    Keymap::new(catalog, Scopes::new().with_panel_fallthrough(false), platform)
+    catalog
+}
+
+/// The keymap of [`catalog`]. A panel's shortcuts work only while that panel has the keyboard.
+pub fn keymap(platform: Platform) -> Keymap {
+    Keymap::new(catalog(platform), Scopes::new().with_panel_fallthrough(false), platform)
+}
+
+/// The catalog as the Craft runtime takes it, at `generation`: it runs the app's own shortcuts and the menu bar's
+/// choices and hands them back as fired commands. The Layers and Backend shortcuts are the app's to run
+/// (`Dispatch::App`), because those areas are the app's own egui code and no runtime panel scope holds them: the
+/// runtime only shows their keys. For the runtime they are app commands, so the menu bar offers them wherever the
+/// keyboard is; whether one can run now is its state (`command_states`). `None` when the runtime refuses the catalog.
+pub fn runtime_catalog(platform: Platform, generation: u64) -> Option<AppCatalog> {
+    let defs = catalog(platform)
+        .into_iter()
+        .map(|def| {
+            if def.scope == Scope::app() {
+                def
+            } else {
+                let mut def = def.with_dispatch(Dispatch::App);
+                def.scope = Scope::app();
+                def
+            }
+        })
+        .collect();
+    AppCatalog::new(defs, generation).ok()
+}
+
+/// The state of every command in `keymap` for the runtime, the same states the menus show.
+pub fn command_states(keymap: &Keymap, state: &MenuState) -> CommandStates {
+    let mut states = CommandStates::new();
+    for def in keymap.catalog() {
+        let item = item_state(state, def.command.id.as_str());
+        let mut command = CommandState::new().enabled(item.enabled);
+        if let Some(checked) = item.checked {
+            command = command.checked(checked);
+        }
+        states.set(def.command.clone(), command);
+    }
+    states
 }
 
 /// Whether choosing this Insert item asks for something first (an image's alt text).
@@ -223,7 +264,7 @@ fn item(id: &str, label: &'static str) -> Node {
 
 /// The menus, before the platform lays them out: File, Edit, Insert, Site, View and Help, with the states in
 /// `state` applied and the shortcuts of `keymap`.
-pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
+pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> Tracked<MenuBar> {
     let recent: Vec<Node> = state
         .recent
         .iter()
@@ -350,14 +391,9 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
     .role(MenuRole::View);
     let view = if state.simple {
         // Code and Problems are not in simple mode, so the items that show them are not either.
-        Menu {
-            children: view
-                .children
-                .into_iter()
-                .filter(|n| !matches!(n, Node::Item(i) if matches!(i.command.id.as_str(), VIEW_CODE | VIEW_PROBLEMS)))
-                .collect(),
-            ..view
-        }
+        let mut view = view;
+        view.children.retain(|n| !matches!(n, Node::Item(i) if matches!(i.command.id.as_str(), VIEW_CODE | VIEW_PROBLEMS)));
+        view
     } else {
         view
     };
@@ -373,40 +409,42 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> MenuBar {
     .role(MenuRole::Help);
     // The designer's menus are left out of simple mode.
     let menus = if state.simple { vec![file, edit, view, help] } else { vec![file, edit, insert, site, view, help] };
-    let mut bar = MenuBar { menus, documents: Vec::new() };
+    let mut bar = Tracked::new(MenuBar::new(menus));
     craft_menu::apply_keymap(&mut bar, keymap);
-    craft_menu::apply_state(&mut bar, |command| {
-        let mut s = craft_menu::ItemState::default();
-        let id = command.id.as_str();
-        match id {
-            EDIT_UNDO => s.enabled = state.can_undo,
-            EDIT_REDO => s.enabled = state.can_redo,
-            ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN => {
-                s.enabled = state.has_selection && state.fits.element_ok(id);
-            }
-            INSERT_BOX => s.enabled = state.can_draw,
-            INSERT_ISLAND => s.enabled = state.fits.island_ok(),
-            INSERT_WIDGET | INSERT_SEARCH => s.enabled = true,
-            _ if id.starts_with(INSERT) => {
-                s.enabled = id.strip_prefix(INSERT).and_then(|n| n.parse::<usize>().ok()).is_some_and(|index| state.fits.insert_ok(index));
-            }
-            EDIT_LAY_OUT => s.enabled = state.free_selected,
-            SITE_REMOVE_PAGE => s.enabled = state.pages > 1,
-            SITE_MOVE_PAGE_UP => s.enabled = state.page > 0,
-            SITE_MOVE_PAGE_DOWN => s.enabled = state.page.saturating_add(1) < state.pages,
-            VIEW_CODE => s.checked = Some(state.show_code),
-            VIEW_PROBLEMS => s.checked = Some(state.show_problems),
-            VIEW_NOTES => s.checked = Some(state.show_notes),
-            VIEW_PUBLISH => s.checked = Some(state.show_publish),
-            VIEW_FILES => s.checked = Some(state.show_files),
-            VIEW_BACKEND => s.checked = Some(state.show_backend),
-            VIEW_SIMPLE => s.checked = Some(state.simple),
-            VIEW_EDIT_IN_BROWSER => s.checked = Some(state.live_edit),
-            SITE_TAKE_BACK => s.enabled = state.handed_over,
-            HELP_TOUR_SKIP => s.enabled = state.tour_active,
-            _ => {}
-        }
-        s
-    });
+    craft_menu::apply_state(&mut bar, |command| item_state(state, command.id.as_str()));
     bar
+}
+
+/// What the menus and the runtime show for the command `id`: whether it can run and whether it is checked.
+fn item_state(state: &MenuState, id: &str) -> craft_menu::ItemState {
+    let mut s = craft_menu::ItemState::default();
+    match id {
+        EDIT_UNDO => s.enabled = state.can_undo,
+        EDIT_REDO => s.enabled = state.can_redo,
+        ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN => {
+            s.enabled = state.has_selection && state.fits.element_ok(id);
+        }
+        INSERT_BOX => s.enabled = state.can_draw,
+        INSERT_ISLAND => s.enabled = state.fits.island_ok(),
+        INSERT_WIDGET | INSERT_SEARCH => s.enabled = true,
+        _ if id.starts_with(INSERT) => {
+            s.enabled = id.strip_prefix(INSERT).and_then(|n| n.parse::<usize>().ok()).is_some_and(|index| state.fits.insert_ok(index));
+        }
+        EDIT_LAY_OUT => s.enabled = state.free_selected,
+        SITE_REMOVE_PAGE => s.enabled = state.pages > 1,
+        SITE_MOVE_PAGE_UP => s.enabled = state.page > 0,
+        SITE_MOVE_PAGE_DOWN => s.enabled = state.page.saturating_add(1) < state.pages,
+        VIEW_CODE => s.checked = Some(state.show_code),
+        VIEW_PROBLEMS => s.checked = Some(state.show_problems),
+        VIEW_NOTES => s.checked = Some(state.show_notes),
+        VIEW_PUBLISH => s.checked = Some(state.show_publish),
+        VIEW_FILES => s.checked = Some(state.show_files),
+        VIEW_BACKEND => s.checked = Some(state.show_backend),
+        VIEW_SIMPLE => s.checked = Some(state.simple),
+        VIEW_EDIT_IN_BROWSER => s.checked = Some(state.live_edit),
+        SITE_TAKE_BACK => s.enabled = state.handed_over,
+        HELP_TOUR_SKIP => s.enabled = state.tour_active,
+        _ => {}
+    }
+    s
 }

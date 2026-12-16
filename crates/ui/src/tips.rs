@@ -23,7 +23,7 @@ pub fn publish_shortcuts(ctx: &Context, keymap: &Keymap) {
         .catalog()
         .iter()
         .filter_map(|bindable| {
-            let binding = keymap.bindings(&bindable.command).into_iter().find(|b| !b.trigger.double)?;
+            let binding = keymap.bindings(&bindable.command).into_iter().find(|b| !b.trigger.is_double())?;
             Some((bindable.command.id.clone(), binding.trigger.chord.display(platform)))
         })
         .collect();
