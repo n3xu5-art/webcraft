@@ -4,7 +4,7 @@
 
 include!(concat!(env!("OUT_DIR"), "/strings.rs"));
 
-/// Every English string the editor shows, sorted, each once: the literals inside `tr(…)` in this crate (`build.rs` lists them).
+/// Every English string the editor shows, sorted, each once: the literals inside `tr(…)` and `tf(…)` in `crates/ui/src` (`build.rs` lists them).
 pub fn strings() -> &'static [&'static str] {
     STRINGS
 }

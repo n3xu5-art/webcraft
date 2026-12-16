@@ -6175,6 +6175,13 @@ default), the unit test in `i18n.rs`, and the strings test as before. **Left:** 
 a translation file in Preferences, which reads a `.tsv` while the editor runs and shows it, with craft-i18n's problems by line, saving
 nothing.
 
+### #17c: translations, whole sentences · C · **started** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §31.2. `tf()` writes one sentence with placeholders where `format!` joined `tr()` pieces, and
+`crates/ui/tests/strings.rs` holds a per-file count of the joins left (`PIECED`), which may only go down. `files_area.rs` is moved; 124
+joins are left in 25 files (`publish.rs`, `control.rs` and `problems.rs` have the most). **Left:** those files, one or a few to a pull
+request, and counts through `trn` with `webcraft-strings` listing their `@plural` rows.
+
 ### WC-36: catalogue parts for cryptography and identity · design (the strongest model), then Sonnet builds each part
 
 From Nova, 2026-12-11: sealing and identity are for general users and developers as much as for journalists, so the catalogue needs rated parts for

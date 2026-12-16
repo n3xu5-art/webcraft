@@ -1,5 +1,5 @@
 //! Lists every English string the editor shows (#17b, `docs/design.md` §31.3) in `$OUT_DIR/strings.rs`: each string literal
-//! written straight inside `tr(…)` in `crates/ui/src/`, before a file's `#[cfg(test)]` and leaving out `tests.rs` files, the rule
+//! written straight inside `tr(…)` or `tf(…)` in `crates/ui/src/`, before a file's `#[cfg(test)]` and leaving out `tests.rs` files, the rule
 //! `crates/ui/tests/strings.rs` holds those sources to. A crate of its own so `webcraft-cli strings` needn't link the editor.
 
 use std::fmt::Write as _;
@@ -9,7 +9,7 @@ fn main() {
     strings();
 }
 
-/// Writes `$OUT_DIR/strings.rs`: the English strings inside `tr(…)` in `crates/ui/src/`, sorted, each once.
+/// Writes `$OUT_DIR/strings.rs`: the English strings inside `tr(…)` or `tf(…)` in `crates/ui/src/`, sorted, each once.
 fn strings() {
     let src = Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR")).join("../ui/src");
     println!("cargo::rerun-if-changed={}", src.display());
@@ -41,7 +41,7 @@ fn strings() {
     }
 }
 
-/// The string literals written straight inside `tr(…)` in `src`, with their escapes read. Comments, character literals and other
+/// The string literals written straight inside `tr(…)` or `tf(…)` in `src`, with their escapes read. Comments, character literals and other
 /// literals are stepped over, as `tests/strings.rs`'s scanner does.
 fn tr_literals(src: &str) -> Vec<String> {
     let chars: Vec<char> = src.chars().collect();
@@ -78,7 +78,8 @@ fn tr_literals(src: &str) -> Vec<String> {
             ('"', _) => {
                 let before: String = chars[..i].iter().collect();
                 let before = before.trim_end();
-                let in_tr = before.ends_with("tr(") && !before[..before.len() - 3].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                let in_tr = (before.ends_with("tr(") || before.ends_with("tf("))
+                    && !before[..before.len() - 3].ends_with(|c: char| c.is_alphanumeric() || c == '_');
                 let mut text = String::new();
                 i += 1;
                 while i < chars.len() && chars[i] != '"' {
