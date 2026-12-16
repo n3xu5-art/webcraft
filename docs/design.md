@@ -2668,7 +2668,7 @@ This section is what the issue asks for before code: the crate, its licence, its
   line-by-line review, as the issue asks.
 - **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
 
-## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, WC-20a built 2026-12-14, held for review)
+## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, WC-20a, WC-20b and WC-20c built 2026-12-14, held for review)
 
 People coming from Dreamweaver change words on the rendered page (Live View), not only in the canvas or the code view
 (storytold/artcraft#2220). WebCraft's canvas lays pages out with its own engine (`crates/preview`), whose text widths are approximate,
@@ -2740,3 +2740,29 @@ address (`new URL("../", script.src)`), so the token stays out of the pages. It 
 asks `_wce/version`, both under that base, which WC-20b serves; it never reads or writes HTML (`innerText` and `textContent` only), a
 paste is inserted as text, and a form's submit is stopped. **Not built in WC-20a:** the "Change this in WebCraft" outline on islands,
 page code and form controls' values; those elements are simply not offered yet.
+
+**As built for WC-20b (2026-12-14, held for review):** the server is its own small crate, `crates/live` (`webcraft-live`), so it has
+no egui or export dependency and its tests talk to it over a real socket: a wrong token is 404; a `Host` other than `127.0.0.1:<port>`
+is 421, token or not; a POST with a foreign or missing `Origin` is 403 and one not sent as JSON is 415, before the editor sees it; a body
+over 64 KiB is 413, a chunked one 411, a head over 8 KiB 431; a change that isn't page, path, version and words (or has a control
+character but a line break) is 400. Answers carry `Cache-Control: no-store`, `webcraft-serve`'s `PAGE_CSP` (copied; a test reads
+`crates/serve/src/app.rs` and checks the copy), `nosniff` and `no-referrer`, and no CORS headers. The editor's half is
+`crates/ui/src/live_edit.rs` behind the `live-edit` feature (on for the desktop app, off for the web build): `App::start_live_edit`,
+`stop_live_edit`, `live_edit_address` and `live_edit_step`, which `App::ui` calls each frame. A change made against another version,
+or for a page or element that isn't there, is 409; one for an element that holds others is refused (422) with words through `tr`; one
+on another page is applied there and the page and selection open in the editor stay as they were. It goes through `App::apply` as
+`SetText` in a typing group of its own (from 2^62 up), shared with the next change of the same element while nothing else changed,
+so one undo takes back a run of edits; emptied words leave the element with none, as an emptied field does. The build is remade at
+once after a change from the browser, before the answer goes, so the version the browser is told is the one served; after a change
+made in the editor it is remade at most every 300 ms. Opening another site stops the server. **Not built in WC-20b:** pictures and
+other site files are not served (the edit build is its text files only).
+
+**As built for WC-20c (2026-12-14, held for review, not yet driven by hand):** View > Edit in browser (`view.edit_in_browser`, a check
+item, desktop only through the `live-edit` feature) starts the server and opens the open page through `Files::open_link`, the same
+opener the Publish area uses for n3xu5's page; choosing it again stops it. The status line says "Editing in your browser, at
+127.0.0.1:<port>" and how to stop; it never shows the address, which holds the token. If the browser can't be opened the server stops
+at once and the status line says so. **Known, not changed here:** the address with its token passes through the system's opener
+(`open`, `explorer.exe`, `xdg-open`), so another program of the same person could see it while it runs, and it stays in the browser's
+history; both are harmless once the server stops, since a new start makes a new token and port. **Left:** driving it by hand in a
+browser on the laptop (Enter, Escape, paste, a screen reader), and Stop when the editor closes is the process ending, which drops the
+server.
