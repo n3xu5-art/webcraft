@@ -32,6 +32,7 @@ fn page(slug: &str, access: Access) -> Page {
 
 fn base(backend: Backend, pages: Vec<Page>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

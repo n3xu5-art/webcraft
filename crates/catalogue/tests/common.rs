@@ -6,6 +6,7 @@ use webcraft_model::{Alt, Element, Href, Page, Site, Tag, Theme};
 
 pub fn site_of(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

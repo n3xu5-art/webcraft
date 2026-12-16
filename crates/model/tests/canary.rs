@@ -6,6 +6,7 @@ use webcraft_model::{DEFAULT_CANARY_DAYS, Element, MAX_CANARY_DAYS, MIN_CANARY_D
 
 fn site(days: u16) -> Site {
     Site {
+        style_island: None,
         name: "Hidden".into(),
         lang: "en".into(),
         pages: vec![Page {

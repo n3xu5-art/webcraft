@@ -36,6 +36,8 @@ pub enum PartKind {
     Island,
     /// A page's own code (`Page::code`).
     PageCode,
+    /// Stylesheet code kept for the whole site. It sets the site's accessibility digit to X.
+    StyleIsland,
     /// A component node of the backend (WC-27a): WebAssembly WebCraft can't look inside, `X` on both axes like any code it can't see. It
     /// belongs to no page: `Part::page` is empty and `Part::name` is the node's id.
     Component { flow: String, node: String },
@@ -162,7 +164,11 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::DataPage { .. }
         | Problem::TooManyIslandScripts { .. }
         | Problem::Profile { .. }
-        | Problem::FileUnusable { .. } => (Caps::default(), None),
+        | Problem::FileUnusable { .. }
+        // Stylesheet code is rated X for the site, by what it is, the way an island is. A class it
+        // names is a problem for the designer and does not lower a digit on its own.
+        | Problem::StyleIsland
+        | Problem::StyleIslandClass { .. } => (Caps::default(), None),
         // A component is code, rated `X` by what it is (`rate_site` counts each), and is on no page.
         Problem::Component { .. } => (Caps::default(), None),
         // A rating is of the whole design, so what is wrong on one mirror counts (WC-34).
@@ -381,6 +387,14 @@ pub fn rate_site(site: &Site) -> SiteRating {
         }
         acc.a = weaker(acc.a, p.rated.rating.a);
         acc.s = weaker(acc.s, p.rated.rating.s);
+    }
+    // Stylesheet code can change contrast, hide things or take away a focus ring, and check can't see
+    // it. The accessibility digit is X while it is set. The security digit is left as the pages set it:
+    // a url() in the code can only name a file of the site, so it can't make a request.
+    if site.style_island.as_ref().is_some_and(|text| !text.is_empty()) {
+        acc.parts = acc.parts.saturating_add(1);
+        acc.a = None;
+        acc.a_by = Some(Part { page: String::new(), path: Vec::new(), kind: PartKind::StyleIsland, name: String::new(), tag: None });
     }
     // A component node is code WebCraft can't see inside: `X` on both axes, for the site (it is on no page).
     for flow in &site.backend.flows {

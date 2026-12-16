@@ -12,6 +12,7 @@ use webcraft_ui::App;
 /// "Chair Co.", in English, with one page, Home (`index`), holding one heading, "Chairs".
 pub fn chair_site(host: Option<HostRef>) -> Site {
     Site {
+        style_island: None,
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,

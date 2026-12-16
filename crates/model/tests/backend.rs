@@ -30,6 +30,7 @@ fn collection(name: &str, fields: Vec<Field>) -> Collection {
 
 fn site_with(backend: Backend, body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

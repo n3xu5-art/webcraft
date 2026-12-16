@@ -37,6 +37,7 @@ fn main_of(children: Vec<Element>) -> Vec<Element> {
 
 fn base(backend: Backend, pages: Vec<Page>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

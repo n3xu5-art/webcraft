@@ -30,6 +30,7 @@ fn cafe() -> Site {
     let notices = Element::new(Tag::Section, "Notices").with_children(vec![Element::new(Tag::P, "Notice").with_text("Closed on Monday")]);
     let menu = Element::new(Tag::Main, "Menu page").with_children(vec![Element::new(Tag::Heading(1), "Menu title").with_text("Menu")]);
     Site {
+        style_island: None,
         name: "The Daily Bean".into(),
         lang: "en".into(),
         pages: vec![

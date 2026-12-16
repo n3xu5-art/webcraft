@@ -15,6 +15,7 @@ fn css_of(parent: Element) -> String {
         item: None,
     };
     let site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

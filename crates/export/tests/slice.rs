@@ -107,6 +107,7 @@ fn site() -> Site {
         item: None,
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -272,6 +273,7 @@ fn figures_and_tables_export_as_written() {
         item: None,
     };
     let site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

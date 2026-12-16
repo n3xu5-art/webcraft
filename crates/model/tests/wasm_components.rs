@@ -15,6 +15,7 @@ fn text(max: u32) -> FieldKind {
 
 fn site_with(backend: Backend) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
