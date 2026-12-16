@@ -6186,6 +6186,23 @@ called once a minute and says which of the nine lines of §30.1 started, are sti
 in fixed sentences around ids, counts and times, and a `Cap` of 10 alerts an hour per channel. Nothing calls it yet and nothing is sent.
 Tests: the unit tests in the module, with a clock and counts set by the test. **Left:** WC-22e2 (the channels), WC-22e3 (the guide).
 
+### WC-22e2: alerts' channels · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, second slice. `crates/serve/src/channels.rs`: `--data/alerts.toml` (ntfy, ntfy_token_file, mail, db_alert_mb),
+the topic's address rules (https, or http to this machine; under `--onion` an `.onion` host or this machine), the token file's mode check
+and re-read, ntfy over `ureq` with a 10 s limit and no redirect followed, the mail channel as a file in the mail folder, the minute's check
+on a task of its own, a second try then a count of the failure, `alerts` in status, and `serve --alerts-test`. One start line names the ntfy
+host and whether mail is on; none when there is no `alerts.toml`. Tests: `crates/serve/tests/alerts.rs` against a stand-in ntfy server on
+a loopback port (the token in the header and nowhere in logs, errors or status; a 0644 token file refused; a redirect not followed and
+counted failed after its second try; a refused token; no file, nothing said), the module's unit tests, and
+`apps/webcraft-cli/tests/alerts.rs`. **Left:** WC-22e3 (the guide). Not tried against a real ntfy server.
+
+### WC-22e3: the alerts guide · C · **done** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, last slice. `docs/status.md` gains "Alerts": setting up `alerts.toml` with an ntfy example, the token file,
+`--alerts-test`, the nine lines in a table, example sentences, how often alerts come, status's `alerts`, and what an alert never says.
+`docs/guide/serving.md` points to it. WC-22e (issue #68) is built once #174, #175 and this are merged.
+
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 
 Items 2 and 3 of the brief below.

@@ -2471,7 +2471,7 @@ run under `serve` without weakening the policy for anything else.
 - **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
   will or won't run.
 
-## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
+## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, built 2026-12-14 in #174–#176, held for review)
 
 §16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later
 slice. Status (WC-22d) is read when someone asks; an alert is the same counts, pushed when something crosses a line.
@@ -2542,9 +2542,17 @@ slice. Status (WC-22d) is read when someone asks; an alert is the same counts, p
 say what status says. Two readings of §30.1 had to be made. Status counts a peer's failed tries since the start, not in a row, so "a peer is
 unreachable" is 5 or more failed tries within 10 minutes with no delivery in that time. The cap's pause is one alert at the 11th, "more than
 10 alerts this hour, so alerts are paused until 15:00 UTC; status counts the ones held back": the number held back isn't known when the
-pause is sent, so it goes in status (`alerts.held_back`, WC-22e2) instead of the alert. Sealing counts are summed over every list, so no
+pause is sent, so it goes in status (`held_back` for each channel under `alerts`, WC-22e2) instead of the alert. Sealing counts are summed over every list, so no
 list's name is in an alert. Messages that died and sends that couldn't be sealed are "went up within 10 minutes", so they clear 10 minutes
 after the last one.
+
+**As built for WC-22e2 (2026-12-14):** `alerts.toml` is read by a small parser of its own (a quoted string, true or false, or a whole
+number, each key once, `#` comments), so no TOML crate is added; anything else stops the start, naming the line. serve has no owner address
+to send to: the mail folder's files carry none, as `Notify`'s don't, so the mail channel writes the alert as one more file there (`Alert:`
+names the site) for whatever already sends the operator's mail, and it counts against the folder's limit. The start is not refused for a
+missing address. A failed send is tried once more at the next look, a minute later, then dropped, logged and counted. Status has `alerts:
+{ ntfy, mail }`, each `{ on, sent, failed, held_back }`. The token file must be a plain file inside `--data`. `serve --alerts-test` reads
+`alerts.toml` and sends through each channel without starting the server, printing a line for each and exiting with 1 if any failed.
 
 ## 31. Translations: how the editor gets other languages (issue #17, designed 2026-12-14 by C, not built)
 
