@@ -83,6 +83,8 @@ pub fn slice_site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -96,6 +98,8 @@ pub fn slice_site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         style_island: None,
@@ -106,6 +110,8 @@ pub fn slice_site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Slice".into(),
         lang: "en".into(),

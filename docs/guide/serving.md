@@ -1,0 +1,180 @@
+# Running a site with `serve`
+
+`webcraft-cli serve <site.webcraft> [--listen ADDR] [--data DIR]` serves a site's pages and runs its backend flows. Add
+`--status 127.0.0.1:8081` to open a second listener that answers `GET /.well-known/webcraft-status` with counts as JSON (flow runs
+and failures, rows per collection, the files Notify wrote (`storage.mail`), posts refused by the rate limit) and nothing else. It is off unless given, has no
+password, and an address beyond this machine needs `--status-public`. The shape is `docs/status.schema.json`; `docs/status.md`
+says what is in it and what never is.
+
+**As a Tor onion service.** A site with the onion profile (Site settings, Profile) is served only with `--onion`, and `--onion` is
+refused for any other site, so the two always go together. `--listen` and `--status` must be loopback, and `--status-public` and
+`--public-url` are refused. Tor must be told `HiddenServiceExportCircuitID haproxy`: it then starts every connection with a PROXY
+protocol version 1 line (one text line) whose source address carries the circuit's id, and `serve` closes, sending nothing, a
+connection that doesn't begin with exactly that line (at most 107 bytes, read within 5 seconds). Posts are limited per circuit, since
+every visitor reaches the server from Tor's own address; the circuit id lives only in the limiter's memory, only while its bucket isn't
+full, and is never logged, and no address is kept. Answers carry the onion page policy, `Referrer-Policy: no-referrer`,
+`X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`, and no `Server` header. `webcraft-cli serve site.webcraft --onion
+--print-torrc /var/lib/tor/my-site` prints the `torrc` lines to add (each with a comment; proof of work needs Tor 0.4.8) and starts
+nothing. The signed canary and mirrors list (WC-25c) and local accounts (WC-25d) come later.
+
+A site with sign-in providers needs one more thing: `--public-url https://example.org`, the address people reach it at, where providers
+send them back (it can be left out on a loopback `--listen` address, which then stands for itself, and it is `https` unless it is
+loopback). Each provider's client id and secret are read from the environment as `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and
+`WEBCRAFT_AUTH_<ID>_SECRET`, with the provider's id in capitals, and the site file never holds them.
+
+Who has which role is kept with the people, in the data folder's `site.db`, and is read at every request, so a change is seen by the
+next one. `webcraft-cli people <site.webcraft> --data DIR list` prints each person as an opaque id, a name, the provider's id and
+their roles (never the `sub` or the issuer's address; `--json` gives the same as JSON). `grant <ID> <ROLE>` and `revoke <ID> <ROLE>` take
+one of the site's roles and an id as `list` printed it, or its first 8 or more characters when they name one person. `forget <ID>`
+deletes the person and their sessions; rows they wrote keep the id, which then names no one. These work with no server running; if one
+is, a command waits up to 5 seconds for the file. To start a new site with someone able to moderate, add `--owner <provider-id>:<sub>`
+to `serve`: that person is given every role of the site at start, or at their first sign-in if they haven't signed in yet. A `Store`
+node can wire `person.id` into a `person` field to keep who wrote a row.
+
+**Accounts on the site itself.** A site whose sign-in provider is the `local` kind keeps names and passwords in `site.db`, with no email
+(a person who loses both their password and their recovery code loses the account), under `/_webcraft/auth/local/`. Who may make one is
+the provider's `signUp` setting. `webcraft-cli people <site.webcraft> --data DIR add <NAME> [--role ROLE]...` prints a code that lets that one name make
+an account (with `--role`, repeated, one of the site's roles it is given at sign-up): it works once, for 7 days, and is the only way in on a `closed` site. `people ... invite` prints a code that works once for
+any name, on a site whose sign-up is `invite`; it is refused on a closed site (use `add`) and on an open one (needs none). The codes are
+shown once and only their SHA-256 is kept. A site has at most one local provider; the onion profile allows it.
+
+**Messages between services.** A site that lists services (WC-26a) runs them all in the one `serve` process, each with its own database:
+`--data DIR/services/<id>/site.db`, made from that service's own migration, instead of one `site.db` (a site with no services is one
+service, `site`, with its `site.db` as before; the people and sessions of sign-in are in the front service's database, and
+`webcraft-cli people` looks there). A `Send` node writes the message into its service's outbox in the same transaction as the flow that
+sends it, so a flow that fails sends nothing. Then a dispatcher hands it to the flow that takes it, in that flow's transaction, which also
+records the message's id in the receiving service's inbox: an id already there has run, so it is only cleared from the outbox. That is
+delivery that is exactly once in effect, and is **not ordered**. A fault (a node fault, a busy database) is tried again after 1 s, 2 s,
+4 s and so on up to 5 minutes, and after 7 days the message is dead; data that doesn't fit the receiving trigger's fields, or a message no
+flow takes, is dead at once. At most 10,000 messages wait per service; past that the flow that sends fails ("the outbox of service X is
+full") and nothing is dropped. `GET /.well-known/webcraft-status` (the status listener) has a `services` entry with each outbox's waiting,
+oldest age and dead messages and each inbox's count. The dead stay in the table for you: `webcraft-cli messages <site.webcraft> --data DIR
+list` prints each one's id, service, name, tries and reason (never its data, which may hold what a visitor sent), `retry <ID>` puts one
+back with a fresh 7 days, and `drop <ID>` deletes it. They work with no server running, like `people`.
+
+**Services apart.** `webcraft-cli serve site.webcraft --service orders --peer mail=https://mail.example.org` runs one service of the site on
+its own, possibly on another machine: its request triggers, its message triggers, its database (`--data DIR/services/orders/site.db`),
+its outbox and its dispatcher. Pages and files are served only by the front service, and a site with sign-in providers can only run its
+front service apart (the people live there). `--peer <service-id>=<address>`, repeated, says where each other service is, and every
+service this one sends a message to needs one (start is refused naming it, "mail has no --peer"). An address is `https://…`, or
+`http://` on this machine (loopback; the only kind the onion profile allows, since an `.onion` peer needs Tor's SOCKS proxy, which serve can't use yet); any other is refused, and
+a refusal never repeats the address. `WEBCRAFT_CLUSTER_KEY` must be set in the environment of every `--service` process, the same in
+all of them: at least 32 random bytes in base64 (`openssl rand -base64 32`). It is read from the environment only, is never printed or
+logged, and a start without it, or with a short one, is refused. Without `--service`, `serve` runs every service in the one process, as
+before, with no key and no peers. A message for a service run elsewhere is POSTed to `<peer>/_webcraft/events` as a
+[CloudEvent](https://cloudevents.io) (structured mode, `application/cloudevents+json`, `specversion` 1.0, `type`
+`webcraft.message.<name>`, `source` `/services/<sender>`, `id` the outbox id, `data` the fields), with `X-WebCraft-Timestamp` (unix seconds)
+and `X-WebCraft-Signature` (`v1=` and the hex of HMAC-SHA256 over `timestamp + "." + body`). A 2xx, or a 409 `{"seen": true}` (the peer ran
+it before), is delivered; a 4xx other than 408, 409 or 429 is dead at once; anything else, or no answer, is tried again with the backoff
+above. The receiver checks, in this order and refusing in a few words: the body (at most 132 KiB) and its content type (413, 415), the
+timestamp (within 300 s of its own clock), the signature (in constant time), and only then reads the JSON: a CloudEvent 1.0 whose `type`
+begins `webcraft.message.` and whose message this service takes (400 for a bad event or data, 404 for a message it doesn't take). A bad
+signature and a bad timestamp get the same 401, and each counts against the sender's address in the rate limit; a good event doesn't.
+Then it runs the flow exactly as in one process: 202, or 409 `{"seen": true}` for an id it has run, or 503 if it is busy and the sender
+should try again. Any other system that speaks CloudEvents and holds the key can send to a service. The status gains, for each service,
+`peers` (when each peer was last delivered to, how many tries failed and the last reason) and `refused` (events refused, by kind), and
+the log gets one line when a peer starts failing and one when it answers again. Neither the key, a signature, a body nor a message's data
+is in any log, status or answer. Mutual TLS and the editor come later (WC-26e).
+
+**Inside a private network** (`--private-network`, WC-26d). Services in containers reach each other by name over plain http
+(`--peer mail=http://mail:8080`), which the rule above refuses. `--private-network` (with `--service`) also allows `http://` to a host that
+is a single DNS label with no dot (a container's or a Compose service's name), or to a private address: RFC 1918 (`10/8`, `172.16/12`,
+`192.168/16`), RFC 4193 (`fc00::/7`) or loopback. A public name, a name with a dot and any other address are still refused, `https://` peers
+are allowed with or without it, and every message stays signed and timestamped. It is a relaxation: without TLS, anyone who can read that
+network can read the messages, so the flag says the operator keeps it private, and one line in the log says so at every start. It is
+refused for a site with the onion profile. A site that lists services is exported with a `deploy/` folder for this: a `Containerfile`, a
+`compose.yaml` (one service for each service, each with its own volume, `--peer` and `--private-network`; only the front service publishes a
+port, on `127.0.0.1:8080`), an `.env.example` with every variable empty, and a `README.md` that says what to do and what is not done (no
+TLS, no orchestrator files). A site with the onion profile gets none, and the export says why.
+
+## Sealing what visitors send
+
+A form can take things that should never be readable on the server: a tip, a health question, a job application. A flow with a Seal node
+encrypts them to your OpenPGP key before anything is stored. `serve` never has the key that opens them, and WebCraft has no way to.
+
+**What it does for you:** someone who copies the disk or a backup, or breaks in later, can't read what was sent. **What it doesn't:** someone
+who controls the server while a message arrives can read that one. And it can't hide that something was sent, or which keys open it.
+
+In the editor, select the form and choose **Seal what this form sends** in Properties, or the same button in the flow's settings. The
+flow then seals everything the form sends as soon as it arrives, stores only the sealed text, and its notice carries the sealed text too.
+The button names the list of keys `tips`; a Seal node's settings change it. The sentence beside the button says what sealing does and
+doesn't promise, and that it is not yet post-quantum.
+
+You need [GnuPG](https://gnupg.org) on a computer that is **not** the server. Best is one that is never online.
+
+1. Make a key. It asks for a passphrase; choose a long one, and don't lose it.
+
+   ```bash
+   gpg --quick-generate-key "Tips 2027" default default 2y
+   ```
+
+2. Make a spare the same way, with another name, and keep it somewhere else. **If you lose every key, everything sealed is lost.**
+
+   ```bash
+   gpg --quick-generate-key "Tips 2027 spare" default default 2y
+   ```
+
+3. Write both public keys to one file. This file is safe to copy anywhere. Never copy the secret keys to the server: `serve` refuses to
+   start if it finds one.
+
+   ```bash
+   gpg --armor --export "Tips 2027" "Tips 2027 spare" > tips.pub.asc
+   ```
+
+4. Check the file on the server, or on any computer with WebCraft, before you put it in place. It says, for each key, whether it can be used
+   and until when, by the same checks `serve` makes when it starts:
+
+   ```bash
+   webcraft-cli seal check tips.pub.asc
+   ```
+
+   It exits with 0 only when every key can be used. `--json` prints each key as the status does.
+5. Put the file in the site's data folder as `seal/tips.pub.asc`. `tips` is the name the Seal node gives.
+6. Start the site. The log says which keys can open what is sent; compare them with what `gpg --fingerprint` prints.
+7. **Before you tell anyone about the form, send yourself a message and open it.** Copy the sealed text to the computer with the key:
+
+   ```bash
+   gpg --decrypt message.asc
+   ```
+
+   A long line goes on in the next one after `  \ `. Anything a sender writes is indented, so a name at the very left, like `message:`, is always the
+   form's own. Use a window at least 80 columns wide.
+
+When a key ends, or you revoke it, put a new file in place: `serve` takes it up within a minute. The log says a month ahead that a key is
+ending. **With no key that works, the form is refused and says nothing was saved.** It never stores a message unsealed.
+
+**Getting them out.** A page that shows a sealed field, for people with a role, offers each message as a file: the link "Sealed message
+(.asc)" saves it as `<field>-<id>.asc`. Copy the files to the computer with the key and open each with `gpg --decrypt`.
+
+**Not yet post-quantum.** Keys made this way are safe against anyone today. Someone who keeps a copy of what was sealed could open it with a
+large quantum computer, if one is ever built. There is no post-quantum key yet that GnuPG and the other OpenPGP programs all open, so WebCraft
+accepts today's keys and says so: in the log when it starts, and as `post_quantum: false` in the status. When that changes, this page will say
+which key to make. Until then, a key that ends after two years (as above) limits how much one key protects.
+
+On the server, encrypt swap and turn off crash dumps, since a message is in memory for a moment. A data folder that held messages from before
+you sealed them still holds them: start a new one.
+
+## Pages that show data
+
+A page with holes, repeats or an item (WC-28, `docs/design.md` §24) is filled by `serve` for each request, on the server, as plain HTML: no
+script runs, so it works without JavaScript and under the onion profile. A static export can't fill it; `check` says so.
+
+- **Who sees it.** A page is gated like any page. The model also refuses a site whose page is less strict than the collection it shows (the
+  collection's `shown_to`, a designer's choice), and `serve` checks that again on every request: a page that fails is a 500 and one log line.
+- **A list.** A repeat draws its children once for each row, newest first unless it is ordered by a field (ties go by id). At most its `limit`
+  rows (1 to 100) are drawn; with more, the repeat ends with a "More" link, `?after=<id of the last row>`. A second repeat on a page uses
+  `?after2=…`, and so on. A new row never moves the rows after a cursor. A filter compares a field with a page input; a page asked for with
+  no value for it shows no rows.
+- **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
+  the site doesn't have. `/<slug>.html` of an item page is not found.
+- **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
+- **Values are text.** Every value is escaped; a long text keeps only its line breaks, as `<br>`. A link whose address is a hole is
+  drawn with an `href` only if the value is a path on the site (starts with `/`, not `//`, no backslash, space or control character, at most
+  2048 bytes) or an `https://` address that parses; anything else, `javascript:` and `http:` included, draws the link without an `href` and
+  logs one line (without the value). An image whose source is a hole shows only a path to a file the site serves (a file some page names, in
+  the `--assets` folder); anything else draws no `src`.
+- **Limits.** A page is cut short at 1 MiB and says so; the rows left are behind the More link. A request has 2 seconds to read its rows
+  (a 503 after). At most 16 repeats a page (the start is refused past that).
+- **Services.** With `--service`, a page that shows another service's data is refused at start until WC-28d; in one process every
+  service's data is read.
+- **Status** has a `pages` entry for each such page (`renders`, `refused`).

@@ -4,12 +4,13 @@
 //! flow that fails sends nothing. A dispatcher (one task per service) reads the rows that are due and hands each to the flow that takes
 //! its message, **in the transaction of that flow**, which also writes the row's id into the receiving service's inbox. Delivery is
 //! therefore at least once, and the inbox makes the effect exactly once: an id that is already there has run, so the row is only
-//! deleted. Nothing is ever delivered outside those two transactions.
+//! deleted. Nothing is ever delivered outside those two transactions. A message for a service that another process runs (WC-26c) is sent to
+//! that peer by `crate::peers`, which runs the same [`run_message`] on the receiving side, so the inbox works the same way.
 //!
 //! - **The outbox, `_webcraft_outbox_events`:** `id` (128 random bits, base64url), `message` (the name), `data` (the wired fields as JSON),
 //!   `created`, `attempts`, `next_try` and `dead_reason` (null while the row is waiting). At most [`MAX_WAITING`] rows wait; past that a
 //!   `Send` fails its flow, and never drops a message.
-//! - **The inbox, `_webcraft_inbox`:** the ids that have run, with when. Rows older than [`INBOX_KEPT`] are dropped: a row is dead
+//! - **The inbox, `_webcraft_inbox`:** the ids that have run, with the day. Rows older than [`INBOX_KEPT`] are dropped: a row is dead
 //!   after [`GIVE_UP`], so none can come back after that.
 //! - **A fault** (a node fault, a busy database, a flow that took too long) is tried again after `1 s × 2^attempts`, at most
 //!   [`BACKOFF_CAP`] seconds; once the row is [`GIVE_UP`] old it is dead, with the last fault in a few words. **Data that doesn't fit the
@@ -33,13 +34,14 @@ use webcraft_model::{Flow, SITE_SERVICE, Trigger};
 
 use crate::app::AppState;
 use crate::flow::{Here, Run, Stop};
+use crate::peers::Sent;
 use crate::store::{Db, DbFault, Tx, fault};
 use crate::value::{Refusal, from_json};
 
 /// The most rows waiting in one service's outbox.
 pub const MAX_WAITING: i64 = 10_000;
-/// The most bytes of one message's `data`: the same as a request's body.
-pub const MAX_DATA: usize = crate::MAX_BODY;
+/// The most bytes of one message's `data`: twice a request's body, since what a request carries is larger once it is sealed (WC-35a).
+pub const MAX_DATA: usize = 2 * crate::MAX_BODY;
 /// How long a row is tried, in seconds, before it is dead: 7 days.
 pub const GIVE_UP: i64 = 7 * 24 * 60 * 60;
 /// The longest wait between two tries of one row, in seconds.
@@ -54,10 +56,11 @@ pub const POLL: Duration = Duration::from_secs(5);
 const BATCH: i64 = 100;
 /// The longest reason kept for a dead row, in characters.
 const REASON_CHARS: usize = 200;
-/// How long a flow run from a message has to finish.
-const FLOW_TIME: Duration = Duration::from_secs(15);
+/// How long a flow run from a message or a schedule has to finish.
+pub(crate) const FLOW_TIME: Duration = Duration::from_secs(15);
 /// How often the inbox is trimmed, in seconds.
 const TRIM_EVERY: i64 = 60 * 60;
+const DAY: i64 = 24 * 60 * 60;
 
 const OUTBOX: &str = "CREATE TABLE IF NOT EXISTS _webcraft_outbox_events (
     id TEXT PRIMARY KEY NOT NULL,
@@ -86,12 +89,12 @@ pub async fn create_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct Seams {
-    /// How often a dispatcher looks for what is due when nothing woke it. [`POLL`] in the command line.
+    /// How often a dispatcher, and the runner of scheduled flows, looks for what is due when nothing woke it. [`POLL`] in the command line.
     pub poll: Duration,
     /// How many times to stop a delivery after the receiver has committed and before the outbox row is deleted, as a crash there
     /// would. Zero in the command line.
     pub crash_after_commit: Arc<AtomicU32>,
-    /// How many deliveries to fail with a node fault before the receiving flow runs. Zero in the command line.
+    /// How many deliveries, and runs of scheduled flows, to fail with a node fault before the flow runs. Zero in the command line.
     pub fault: Arc<AtomicU32>,
 }
 
@@ -102,7 +105,7 @@ impl Default for Seams {
 }
 
 /// One use of a counted seam: true when there was one to use.
-fn take(counter: &AtomicU32) -> bool {
+pub(crate) fn take(counter: &AtomicU32) -> bool {
     counter.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
 }
 
@@ -141,9 +144,11 @@ pub async fn push(tx: &mut Tx, message: &str, data: &str, now: i64) -> Result<()
 
 /// Writes `id` into the inbox in the receiving flow's transaction. False when it was there already: the message ran before.
 async fn inbox_take(tx: &mut Tx, id: &str, now: i64) -> Result<bool, DbFault> {
+    // The day is enough to trim by, and the second a tip came in is nobody's to find later (`docs/design.md` §27.3).
+    let day = now.div_euclid(DAY).saturating_mul(DAY);
     let done = sqlx::query("INSERT INTO _webcraft_inbox (id, received) VALUES (?1, ?2) ON CONFLICT (id) DO NOTHING")
         .bind(id)
-        .bind(now)
+        .bind(day)
         .execute(&mut **tx)
         .await
         .map_err(|e| fault(&e))?;
@@ -195,7 +200,7 @@ struct Due {
 }
 
 /// How one delivery ended.
-enum Outcome {
+pub(crate) enum Outcome {
     /// The receiving flow ran and committed.
     Delivered,
     /// The id was in the inbox: it ran before.
@@ -206,12 +211,17 @@ enum Outcome {
     Retry(String),
 }
 
+/// How long to wait before the next try, in seconds, after `attempts` that failed before this one.
+pub(crate) fn backoff(attempts: i64) -> i64 {
+    (1i64 << attempts.clamp(0, 20)).min(BACKOFF_CAP)
+}
+
 /// A text for a reason or a log line: no control character, at most `max` characters.
 pub fn plain(text: &str, max: usize) -> String {
     text.chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
-fn refusal(r: &Refusal) -> String {
+pub(crate) fn refusal(r: &Refusal) -> String {
     if r.field.is_empty() { r.why.clone() } else { format!("{} {}", r.field, r.why) }
 }
 
@@ -238,17 +248,15 @@ async fn due(db: &Db, now: i64) -> Result<Vec<Due>, DbFault> {
 }
 
 /// The service whose flow takes the message, and the flow.
-fn taker<'a>(st: &'a AppState, message: &str) -> Option<(&'a str, &'a Flow)> {
+pub(crate) fn taker<'a>(st: &'a AppState, message: &str) -> Option<(&'a str, &'a Flow)> {
     let flow = st.site.backend.flow_taking(message)?;
     Some((st.site.backend.service_of_flow(&flow.id).unwrap_or(SITE_SERVICE), flow))
 }
 
-/// Takes one row to the flow that takes its message.
-async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphore>>) -> Outcome {
+/// Takes one row to the flow that takes its message: in this process when the receiving service is run here, else to its peer over
+/// CloudEvents (WC-26c, `crate::peers`).
+async fn deliver(st: &AppState, sender: &str, row: &Due, slots: &BTreeMap<String, Arc<Semaphore>>) -> Outcome {
     let Some((receiver, flow)) = taker(st, &row.message) else { return Outcome::Dead("no flow takes it".to_owned()) };
-    let (Trigger::Message { fields, .. }, Some(db)) = (&flow.trigger, st.db_of(receiver)) else {
-        return Outcome::Dead("the flow that takes it can't be run".to_owned());
-    };
     if row.data.len() > MAX_DATA {
         return Outcome::Dead(format!("the data is over {} KiB", MAX_DATA / 1024));
     }
@@ -256,8 +264,37 @@ async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphor
         Ok(serde_json::Value::Object(o)) => o,
         _ => return Outcome::Dead("the data isn't a JSON object".to_owned()),
     };
+    if !st.is_local(receiver) {
+        return remote(st, sender, receiver, row, object).await;
+    }
+    run_message(st, receiver, flow, &row.id, &object, slots).await
+}
+
+/// Sends one row to the peer that runs the receiving service.
+async fn remote(st: &AppState, sender: &str, receiver: &str, row: &Due, object: serde_json::Map<String, serde_json::Value>) -> Outcome {
+    let Some(cluster) = &st.cluster else { return Outcome::Dead("the flow that takes it can't be run".to_owned()) };
+    match cluster.send(st, sender, receiver, &row.id, &row.message, object).await {
+        Sent::Delivered | Sent::Again => Outcome::Delivered,
+        Sent::Dead(reason) => Outcome::Dead(reason),
+        Sent::Retry(reason) => Outcome::Retry(reason),
+    }
+}
+
+/// Runs the flow `flow` of `receiver` for the message `id` whose data is `object`, in one transaction that also writes the id into the
+/// receiving service's inbox. The same for a message handed over in this process and for one that came in as a CloudEvent.
+pub(crate) async fn run_message(
+    st: &AppState,
+    receiver: &str,
+    flow: &Flow,
+    id: &str,
+    object: &serde_json::Map<String, serde_json::Value>,
+    slots: &BTreeMap<String, Arc<Semaphore>>,
+) -> Outcome {
+    let (Trigger::Message { fields, .. }, Some(db)) = (&flow.trigger, st.db_of(receiver)) else {
+        return Outcome::Dead("the flow that takes it can't be run".to_owned());
+    };
     // The same reading a request gets: each field judged by its kind, and nothing the trigger doesn't name.
-    let request = match from_json(fields, &object) {
+    let request = match from_json(fields, object) {
         Ok(r) => r,
         Err(r) => return Outcome::Dead(refusal(&r)),
     };
@@ -274,13 +311,17 @@ async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphor
         Ok(tx) => tx,
         Err(f) => return Outcome::Retry(f.word().to_owned()),
     };
-    match inbox_take(&mut tx, &row.id, now).await {
+    match inbox_take(&mut tx, id, now).await {
         Ok(true) => {}
         // It ran before: dropping the transaction rolls it back, and the caller only deletes the row.
         Ok(false) => return Outcome::Again,
         Err(f) => return Outcome::Retry(f.word().to_owned()),
     }
-    let run = Run::new(&st.site, flow, Some(db), request).begun(tx);
+    // A flow run from a message counts in the status like one run from a request: `runs`, and `failures` when it ends in a fault.
+    let counters = st.site.backend.flows.iter().position(|f| f.id == flow.id).and_then(|index| st.status.flow(index));
+    counters.inspect(|c| c.ran());
+    let failed = || counters.inspect(|c| c.failed());
+    let run = Run::new(&st.site, flow, Some(db), request).begun(tx).sealing(&st.sealing);
     let run = match st.wakes.get(receiver) {
         Some(wake) => run.here(Here { service: receiver, clock: &st.clock, wake }),
         None => run,
@@ -291,12 +332,16 @@ async fn deliver(st: &AppState, row: &Due, slots: &BTreeMap<String, Arc<Semaphor
             st.write_notifications(&flow.id, &done.outbox);
             Outcome::Delivered
         }
-        Ok(Err(Stop::Refused(r))) => Outcome::Dead(format!("the flow refused it: {}", refusal(&r))),
-        Ok(Err(Stop::NotFound)) => Outcome::Retry("a row the flow asked for wasn't there".to_owned()),
-        Ok(Err(Stop::Busy)) => Outcome::Retry(DbFault::Busy.word().to_owned()),
-        Ok(Err(Stop::Fault { node, what })) => Outcome::Retry(format!("node {}: {what}", plain(&node, 64))),
-        Ok(Err(Stop::OutboxFull(service))) => Outcome::Retry(format!("the outbox of service {} is full", plain(&service, 64))),
-        Err(_) => Outcome::Retry("the flow took too long".to_owned()),
+        Ok(Err(stop @ Stop::Refused(_))) => Outcome::Dead(stop.reason()),
+        Ok(Err(stop @ Stop::NotFound)) => Outcome::Retry(stop.reason()),
+        Ok(Err(stop)) => {
+            failed();
+            Outcome::Retry(stop.reason())
+        }
+        Err(_) => {
+            failed();
+            Outcome::Retry("the flow took too long".to_owned())
+        }
     }
 }
 
@@ -318,10 +363,9 @@ async fn settle(st: &AppState, sender: &str, db: &Db, row: &Due, outcome: Outcom
             if now.saturating_sub(row.created) >= GIVE_UP {
                 kill(st, sender, db, row, &reason).await;
             } else {
-                let wait = (1i64 << row.attempts.clamp(0, 20)).min(BACKOFF_CAP);
                 let _ =
                     sqlx::query("UPDATE _webcraft_outbox_events SET attempts = attempts + 1, next_try = ?1 WHERE id = ?2 AND dead_reason IS NULL")
-                        .bind(now.saturating_add(wait))
+                        .bind(now.saturating_add(backoff(row.attempts)))
                         .bind(&row.id)
                         .execute(db.pool())
                         .await;
@@ -356,7 +400,7 @@ async fn round(st: &Arc<AppState>, service: &str, slots: &Arc<BTreeMap<String, A
     for row in rows {
         let (st, slots, service) = (st.clone(), slots.clone(), service.to_owned());
         tasks.spawn(async move {
-            let outcome = deliver(&st, &row, &slots).await;
+            let outcome = deliver(&st, &service, &row, &slots).await;
             match st.db_of(&service) {
                 Some(db) => settle(&st, &service, db, &row, outcome, (st.clock)()).await,
                 None => false,

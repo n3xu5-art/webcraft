@@ -1,11 +1,14 @@
 //! `webcraft-cli serve --onion` end to end (WC-25b): real listeners on loopback, and each test writes Tor's PROXY protocol line itself.
 //! Run against the contact example with the onion profile.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{Reply, exchange, parse};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use webcraft_model::file::from_json;
@@ -64,44 +67,6 @@ async fn launch(name: &str) -> Fixture {
     launch_with(name, |_| {}).await
 }
 
-/// Sends `raw` and reads until the server closes; whatever arrived before a reset counts.
-async fn exchange(addr: SocketAddr, raw: &[u8]) -> Vec<u8> {
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let _ = stream.write_all(raw).await;
-    let mut got = Vec::new();
-    let mut buf = [0u8; 8192];
-    let reading = async {
-        loop {
-            match stream.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), reading).await.expect("the server answers or closes in time");
-    got
-}
-
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-}
-
-impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-}
-
-fn parse(got: &[u8]) -> Reply {
-    let head = String::from_utf8_lossy(got).into_owned();
-    let mut lines = head.split("\r\n");
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status line");
-    let headers =
-        lines.take_while(|l| !l.is_empty()).filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    Reply { status, headers }
-}
-
 fn request(method: &str, path: &str, body: &str) -> Vec<u8> {
     format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}", body.len())
         .into_bytes()
@@ -110,7 +75,7 @@ fn request(method: &str, path: &str, body: &str) -> Vec<u8> {
 async fn via(addr: SocketAddr, circuit: u32, method: &str, path: &str, body: &str) -> Reply {
     let mut raw = line(circuit);
     raw.extend(request(method, path, body));
-    parse(&exchange(addr, &raw).await)
+    parse(&exchange(addr, &raw).await, false)
 }
 
 #[tokio::test]
@@ -323,4 +288,47 @@ fn print_torrc_quotes_what_tor_would_misread_and_refuses_what_it_cannot_write() 
     assert!(said(torrc(std::path::Path::new("/var/lib/tor/a\nHiddenServicePort 80 10.0.0.1:1"), listen)).contains("control character"));
     assert!(said(torrc(std::path::Path::new("relative/dir"), listen)).contains("absolute"));
     assert!(said(torrc(std::path::Path::new("/var/lib/tor/x"), "0.0.0.0:8080".parse().expect("an address"))).contains("loopback"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_design_with_an_onion_mirror_is_served_as_both_from_one_data_folder() {
+    let mut site: Site = from_json(CONTACT).expect("the example opens");
+    site.mirrors = vec![webcraft_model::Mirror { id: "onion".into(), name: None, profile: Profile::Onion, sign_in: None }];
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let onion = options("two-mirrors", &log);
+    let mut clear = onion.clone();
+    clear.onion = false;
+    // The design itself is its main version: it isn't an onion site, and is refused as one.
+    let err = start(site.clone(), onion.clone()).await.err().expect("refused").to_string();
+    assert!(err.contains("onion profile"), "{err}");
+    let data = onion.data.clone();
+    let clear = start(site.clone(), clear).await.expect("the clearnet site starts");
+    let onion = start(site.version("onion").expect("the mirror"), onion).await.expect("the mirror starts beside it");
+    // The same form, sent many times to both at once: every row is kept, in the one database.
+    let post = |addr: SocketAddr, lead: Vec<u8>| async move {
+        let mut stream = TcpStream::connect(addr).await.expect("connects");
+        let head = format!(
+            "POST /contact HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{GOOD_FORM}",
+            GOOD_FORM.len()
+        );
+        stream.write_all(&[lead, head.into_bytes()].concat()).await.expect("sends");
+        let mut got = Vec::new();
+        tokio::time::timeout(Duration::from_secs(20), stream.read_to_end(&mut got)).await.expect("in time").expect("answers");
+        String::from_utf8_lossy(&got).lines().next().unwrap_or_default().to_owned()
+    };
+    let mut sent = tokio::task::JoinSet::new();
+    for i in 0..8u32 {
+        sent.spawn(post(clear.addr(), Vec::new()));
+        sent.spawn(post(onion.addr(), line(i + 1)));
+    }
+    while let Some(answer) = sent.join_next().await {
+        let answer = answer.expect("ran");
+        assert!(answer.contains(" 200") || answer.contains(" 303"), "{answer}");
+    }
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}?mode=ro", data.join("site.db").display())).await.expect("opens");
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages").fetch_one(&pool).await.expect("counts");
+    assert_eq!(rows, 16);
+    pool.close().await;
+    clear.stop().await;
+    onion.stop().await;
 }

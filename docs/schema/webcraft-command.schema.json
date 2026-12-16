@@ -189,6 +189,16 @@
           "description": "a-z first, then a-z, 0-9 and _, at most 32. ",
           "pattern": "^[a-z][a-z0-9_]{0,31}$",
           "type": "string"
+        },
+        "shownTo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/access"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -267,6 +277,18 @@
         },
         "role": {
           "$ref": "#/$defs/role"
+        },
+        "shownOn": {
+          "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version.",
+          "items": {
+            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
         },
         "style": {
           "$ref": "#/$defs/style"
@@ -527,6 +549,19 @@
           "properties": {
             "type": {
               "const": "person"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A text encrypted to the operator's OpenPGP keys. Only a seal node makes one, and nothing else fits. For a collection's or a message's field; it can't be compared, filtered or sorted by.",
+          "properties": {
+            "type": {
+              "const": "sealed"
             }
           },
           "required": [
@@ -1178,6 +1213,23 @@
             "value"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hole"
+            },
+            "value": {
+              "description": "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1635,6 +1687,46 @@
       ],
       "description": "A value written in the site: yes or no, a number, or text."
     },
+    "mirror": {
+      "additionalProperties": false,
+      "description": "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",
+      "properties": {
+        "id": {
+          "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        },
+        "name": {
+          "description": "This version's name, when it isn't the site's.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile": {
+          "$ref": "#/$defs/profile"
+        },
+        "signIn": {
+          "description": "The ways to sign in to this version, when they aren't the site's. Left out: the site's.",
+          "items": {
+            "$ref": "#/$defs/provider"
+          },
+          "maxItems": 8,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "node": {
       "additionalProperties": false,
       "description": "One step of a flow.",
@@ -1938,6 +2030,75 @@
             "message"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A WebAssembly component kept in the site's folder, run sandboxed by the server. It reaches nothing but what the designer grants it.",
+          "properties": {
+            "file": {
+              "description": "The component's file in the site's folder: components/<name>.wasm, the name as a collection's is.",
+              "pattern": "^components/[a-z][a-z0-9_]{0,31}\\.wasm$",
+              "type": "string"
+            },
+            "inputs": {
+              "description": "The inputs it declares, at most 32: each is an input of that name and kind.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "outputs": {
+              "description": "The outputs it declares, at most 32: each is an output of that name and kind.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "sha256": {
+              "description": "The SHA-256 of the file's exact bytes, in 64 lower case hexadecimal characters. A file that changes doesn't run until the designer accepts the new hash.",
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "component"
+            }
+          },
+          "required": [
+            "type",
+            "file",
+            "sha256"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Encrypts its inputs as one OpenPGP message, the output sealed. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
+          "properties": {
+            "fields": {
+              "description": "What to seal, together: one input per field. None is itself sealed.",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "to": {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. The operator's list of public keys: the file seal/<to>.pub.asc in the folder the server keeps its data in. tips, for example.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": {
+              "const": "seal"
+            }
+          },
+          "required": [
+            "type",
+            "to",
+            "fields"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2074,6 +2235,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/pageCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inputs": {
+          "description": "The values a flow's answer gives the page; a hole outside a repeat names one. Not on an item page.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "description": "a-z first, then a-z, 0-9 and _, at most 32. An item page: reached at /<slug>/<id>, showing that row of this collection.",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
             },
             {
               "type": "null"
@@ -2323,6 +2504,14 @@
             },
             "type": {
               "const": "page"
+            },
+            "values": {
+              "additionalProperties": {
+                "$ref": "#/$defs/input"
+              },
+              "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have.",
+              "maxProperties": 16,
+              "type": "object"
             }
           },
           "required": [
@@ -2594,6 +2783,14 @@
         "lang": {
           "description": "A BCP 47 language tag.",
           "type": "string"
+        },
+        "mirrors": {
+          "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main.",
+          "items": {
+            "$ref": "#/$defs/mirror"
+          },
+          "maxItems": 8,
+          "type": "array"
         },
         "name": {
           "type": "string"
@@ -3248,6 +3445,122 @@
               "required": [
                 "syntax",
                 "source"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hole"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
+              "properties": {
+                "name": {
+                  "description": "What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "repeat"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
+              "properties": {
+                "collection": {
+                  "description": "a-z first, then a-z, 0-9 and _, at most 32. The collection whose rows it draws; its shownTo is set by the designer, and the page must be at least as strict.",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string"
+                },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Keeps the rows whose field equals the page input.",
+                      "properties": {
+                        "field": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        },
+                        "value": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. An input of the page.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "limit": {
+                  "description": "The most rows it draws.",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "order": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Orders the rows by a field; newest first when left out.",
+                      "properties": {
+                        "desc": {
+                          "description": "Largest first.",
+                          "type": "boolean"
+                        },
+                        "field": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. A field of the collection.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "collection",
+                "limit"
               ],
               "type": "object"
             }
@@ -4301,6 +4614,104 @@
     },
     {
       "additionalProperties": false,
+      "description": "Adds a mirror: another version of the site, published from the same design with its own profile, name and sign-in. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "addMirror"
+        },
+        "mirror": {
+          "$ref": "#/$defs/mirror"
+        }
+      },
+      "required": [
+        "command",
+        "mirror"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Replaces a mirror; a new id is written into the elements that named the old one. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "editMirror"
+        },
+        "id": {
+          "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        },
+        "mirror": {
+          "$ref": "#/$defs/mirror"
+        }
+      },
+      "required": [
+        "command",
+        "id",
+        "mirror"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Removes a mirror; refused while an element is shown only there, and while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "removeMirror"
+        },
+        "id": {
+          "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "id"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
+      "properties": {
+        "command": {
+          "const": "setShownOn"
+        },
+        "on": {
+          "description": "main and mirrors' ids; empty for every version.",
+          "items": {
+            "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9-]+$",
+            "type": "string"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        "path": {
+          "description": "Child indices from the page body down: [1, 0] is the first child of the second element.",
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "command",
+        "path",
+        "on"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Sets the site's name and language.",
       "properties": {
         "command": {
@@ -5077,6 +5488,57 @@
     },
     {
       "additionalProperties": false,
+      "description": "Sets a component node's file, hash and declared inputs and outputs; its grants stay as they are. What a component may reach is granted by the designer alone, in WebCraft's window, and no command here can grant anything: a component you add reaches nothing.",
+      "properties": {
+        "command": {
+          "const": "setComponent"
+        },
+        "file": {
+          "description": "The component's file in the site's folder: components/<name>.wasm, the name as a collection's is.",
+          "pattern": "^components/[a-z][a-z0-9_]{0,31}\\.wasm$",
+          "type": "string"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "inputs": {
+          "description": "The inputs it declares, at most 32.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "type": "array"
+        },
+        "node": {
+          "description": "The node, which must be a component.",
+          "type": "string"
+        },
+        "outputs": {
+          "description": "The outputs it declares, at most 32.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "type": "array"
+        },
+        "sha256": {
+          "description": "The SHA-256 of the file's exact bytes, in 64 lower case hexadecimal characters. A file that changes doesn't run until the designer accepts the new hash.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "node",
+        "file",
+        "sha256",
+        "inputs",
+        "outputs"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
       "description": "Adds a node and links it in, as one step; refused when a node that ends or branches the flow would have to go in front of another.",
       "properties": {
         "after": {
@@ -5150,6 +5612,85 @@
         "command",
         "flow",
         "node"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Moves a node to another place in its flow, as one step: out as liftNode takes it out, in as insertNode puts it in. Its inputs and other exits go with it. Refused where it already is, inside its own branches, and where insertNode would refuse it.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "description": "Where it goes, as for insertNode. Null or left out: it becomes the start.",
+              "properties": {
+                "node": {
+                  "description": "The node to put it after.",
+                  "type": "string"
+                },
+                "port": {
+                  "description": "The exit of that node; only the exits its kind has.",
+                  "enum": [
+                    "next",
+                    "then",
+                    "else",
+                    "each",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "node",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "command": {
+          "const": "moveNode"
+        },
+        "flow": {
+          "description": "The flow.",
+          "type": "string"
+        },
+        "node": {
+          "description": "The node to move.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "node"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Seals what the form sends, as one step: a Seal node first, taking every value of the form; stores keep its sealed value and no plain one, a notice carries the sealed value, and nothing else gets a plain value. Refused when the flow already seals what its form sends. It seals more and never less, so it is open to agents.",
+      "properties": {
+        "command": {
+          "const": "sealForm"
+        },
+        "flow": {
+          "description": "A flow a form starts.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The list of keys to seal for: the file seal/<to>.pub.asc in the folder serve keeps its data in. a-z first, then a-z, 0-9 and _, at most 32.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "flow",
+        "to"
       ],
       "type": "object"
     },
@@ -5306,6 +5847,65 @@
         "command",
         "index",
         "access"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Sets the inputs of a page: what a hole outside a repeat may name, and what a flow's answer gives it. Refused for an item page.",
+      "properties": {
+        "command": {
+          "const": "setPageInputs"
+        },
+        "index": {
+          "description": "The page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inputs": {
+          "description": "The values a flow's answer gives the page.",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "maxItems": 16,
+          "type": "array"
+        }
+      },
+      "required": [
+        "command",
+        "index",
+        "inputs"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Makes a page an item page, reached at /<slug>/<id> and showing that row of the collection, or an ordinary page with null. Refused unless the collection is shown to people the page is for: only the designer sets that.",
+      "properties": {
+        "command": {
+          "const": "setPageItem"
+        },
+        "index": {
+          "description": "The page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "description": "The collection; null makes it an ordinary page.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "index",
+        "item"
       ],
       "type": "object"
     },

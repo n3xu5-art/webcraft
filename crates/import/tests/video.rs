@@ -26,7 +26,15 @@ fn site_with(videos: Vec<Element>) -> Site {
         style_island: None,
         name: "Videos".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Videos".into(), body, code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Videos".into(),
+            body,
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
@@ -37,6 +45,8 @@ fn site_with(videos: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
     }
 }

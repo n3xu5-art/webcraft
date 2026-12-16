@@ -91,16 +91,25 @@ impl Which {
     }
 }
 
-/// What a file looked like when it was read, to tell whether it has changed: its modification time and size. `None` for a file that
-/// isn't there.
+/// What a file looked like when it was read, to tell whether it has changed: its modification time and size and, where the system has them,
+/// which file it is and when anything about it last changed, which a copy that keeps the modification time can't keep. `None` for a file
+/// that isn't there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     modified: Option<SystemTime>,
     len: u64,
+    changed: (u64, i64, i64),
 }
 
 fn stamp_of(meta: &Metadata) -> Stamp {
-    Stamp { modified: meta.modified().ok(), len: meta.len() }
+    #[cfg(unix)]
+    let changed = {
+        use std::os::unix::fs::MetadataExt as _;
+        (meta.ino(), meta.ctime(), meta.ctime_nsec())
+    };
+    #[cfg(not(unix))]
+    let changed = (0, 0, 0);
+    Stamp { modified: meta.modified().ok(), len: meta.len(), changed }
 }
 
 /// What came of checking a file's signature.
@@ -170,9 +179,9 @@ fn locked(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
     inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Reads a plain file of at most `max` bytes, with no link on the way. `Ok(None)` when it isn't there; `Err` says why it can't be
+/// Reads a plain file of at most `max` bytes, which isn't itself a link (the folders on the way are the operator's, and may be). `Ok(None)` when it isn't there; `Err` says why it can't be
 /// used, in a few words.
-fn read_plain(path: &Path, max: u64) -> Result<Option<(Stamp, Vec<u8>)>, &'static str> {
+pub(crate) fn read_plain(path: &Path, max: u64) -> Result<Option<(Stamp, Vec<u8>)>, &'static str> {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -193,7 +202,7 @@ fn read_plain(path: &Path, max: u64) -> Result<Option<(Stamp, Vec<u8>)>, &'stati
 }
 
 /// What a file's stamp is now, without reading it: `Ok(None)` for a file that isn't there.
-fn stamp_now(path: &Path) -> Result<Option<Stamp>, ()> {
+pub(crate) fn stamp_now(path: &Path) -> Result<Option<Stamp>, ()> {
     match std::fs::symlink_metadata(path) {
         Ok(m) => Ok(Some(stamp_of(&m))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

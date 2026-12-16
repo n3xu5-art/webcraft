@@ -92,10 +92,14 @@ pub(crate) struct ConstDecl {
     pub span: Span,
 }
 
-/// `const { a, b } = Astro.props;` in Astro's front matter.
+/// `const { a, b } = Astro.props;` in Astro's front matter, where an entry may rename its prop (`title: heading`).
 #[derive(Clone, Debug)]
 pub(crate) struct PropsDecl {
+    /// The props it takes, as the tag that uses the file names them.
     pub names: Vec<String>,
+    /// What the file calls each of [`PropsDecl::names`], in the same order: the name itself, or the new name
+    /// after `:`.
+    pub locals: Vec<String>,
     pub span: Span,
 }
 
@@ -126,6 +130,8 @@ pub(crate) struct Layout {
     pub title: Title,
     /// What its `<body>` holds.
     pub body: Vec<Jx>,
+    /// The props it takes, as the tag names them.
+    pub takes: Vec<String>,
 }
 
 /// What a layout's `<title>` holds.
@@ -289,7 +295,7 @@ impl Sfc {
         if head_name != "head" || body_name != "body" || !head_attrs.is_empty() || !body_attrs.is_empty() {
             return Err(shape());
         }
-        let takes: Vec<&str> = self.scripts.iter().flat_map(|s| s.props.iter()).flat_map(|p| p.names.iter()).map(String::as_str).collect();
+        let takes = self.takes();
         let mut links = Vec::new();
         let mut title = None;
         let mut todo: Vec<&Jx> = head.iter().rev().collect();
@@ -301,7 +307,13 @@ impl Sfc {
                         if title.is_some() {
                             return Err("it has more than one <title>".to_owned());
                         }
-                        title = Some(self.title_of(kids, &takes).ok_or("its <title> holds more than the page's title")?);
+                        title = Some(self.title_of(kids, &takes).ok_or_else(|| {
+                            if self.mentions_a_prop(kids, &takes) {
+                                "a prop it takes stands somewhere other than alone in its <title>".to_owned()
+                            } else {
+                                "its <title> holds more than the page's title".to_owned()
+                            }
+                        })?);
                     }
                     "link" => {
                         let value = |wanted: &str| attrs.iter().find(|(k, _)| k == wanted).map(|(_, v)| v.as_str());
@@ -317,11 +329,41 @@ impl Sfc {
                 Jx::Island { .. } | Jx::Slot { .. } | Jx::Use { .. } => return Err(code()),
             }
         }
-        Ok(Layout { lang, links, title: title.unwrap_or(Title::None), body: body.clone() })
+        let takes = takes.iter().map(|(name, _)| (*name).to_owned()).collect();
+        Ok(Layout { lang, links, title: title.unwrap_or(Title::None), body: body.clone(), takes })
+    }
+
+    /// Whether any expression among `kids` names a prop the file takes, by the file's name for it.
+    pub(crate) fn mentions_a_prop(&self, kids: &[Jx], takes: &[(&str, &str)]) -> bool {
+        let mut todo: Vec<&Jx> = kids.iter().collect();
+        while let Some(node) = todo.pop() {
+            match node {
+                Jx::Island { span, .. } => {
+                    let code = slice(&self.text, *span);
+                    if takes.iter().any(|(_, local)| names_word(code, local)) {
+                        return true;
+                    }
+                }
+                Jx::El { kids, .. } | Jx::Frag(kids) => todo.extend(kids.iter()),
+                Jx::Use { kids, .. } => todo.extend(kids.iter()),
+                Jx::Text(_) | Jx::Slot { .. } => {}
+            }
+        }
+        false
+    }
+
+    /// The props the file takes, as (the tag's name for each, the file's name for it).
+    pub(crate) fn takes(&self) -> Vec<(&str, &str)> {
+        self.scripts
+            .iter()
+            .flat_map(|s| s.props.iter())
+            .flat_map(|p| p.names.iter().zip(&p.locals))
+            .map(|(name, local)| (name.as_str(), local.as_str()))
+            .collect()
     }
 
     /// What a `<title>` holds, when it is text or one `{name}` of a prop the file takes.
-    fn title_of(&self, kids: &[Jx], takes: &[&str]) -> Option<Title> {
+    fn title_of(&self, kids: &[Jx], takes: &[(&str, &str)]) -> Option<Title> {
         let parts: Vec<&Jx> = kids.iter().filter(|k| !is_blank(k)).collect();
         match parts.as_slice() {
             [] => Some(Title::None),
@@ -330,7 +372,7 @@ impl Sfc {
             }
             [Jx::Island { span, expr: true }] => {
                 let name = slice(&self.text, *span).strip_prefix('{')?.strip_suffix('}')?.trim();
-                takes.contains(&name).then(|| Title::Prop(name.to_owned()))
+                takes.iter().find(|(_, local)| *local == name).map(|(prop, _)| Title::Prop((*prop).to_owned()))
             }
             many if many.iter().all(|k| matches!(k, Jx::Text(_))) => {
                 Some(Title::Text(kids.iter().filter_map(|k| if let Jx::Text(t) = k { Some(t.as_str()) } else { None }).collect()))
@@ -627,13 +669,33 @@ enum Statement {
     Props(PropsDecl),
 }
 
+/// Whether `code` holds `name` as a whole word: not part of a longer name, and not a property (`a.name`).
+fn names_word(code: &str, name: &str) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    let bytes = code.as_bytes();
+    let mut from = 0usize;
+    while let Some(at) = code.get(from..).and_then(|rest| rest.find(name)).map(|i| i.saturating_add(from)) {
+        let end = at.saturating_add(name.len());
+        let before = at.checked_sub(1).and_then(|i| bytes.get(i)).copied();
+        let after = bytes.get(end).copied();
+        if !before.is_some_and(|b| is_ident(b) || b == b'.') && !after.is_some_and(is_ident) {
+            return true;
+        }
+        from = end;
+    }
+    false
+}
+
 /// Whether `name` is a plain name: letters, digits, `_` and `$`, not starting with a digit.
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(is_ident) && !name.starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// The statement of Astro's front matter that starts at `start`, if it is `const name = "text";` or
-/// `const { a, b } = Astro.props;`, written plainly (no type, default, rename or computed value).
+/// `const { a, b } = Astro.props;`, written plainly: an entry may rename its prop (`a: b`), but has no type,
+/// default or computed value.
 fn const_statement(text: &str, start: usize, end: usize) -> Option<Statement> {
     let at = |p: usize| if p < end { text.as_bytes().get(p).copied().unwrap_or(0) } else { 0 };
     let skip = |mut p: usize| {
@@ -667,11 +729,24 @@ fn const_statement(text: &str, start: usize, end: usize) -> Option<Statement> {
     if at(p) == b'{' {
         let close = text.get(p..end)?.find('}')?.saturating_add(p);
         let inner = text.get(p.saturating_add(1)..close)?;
-        let mut names: Vec<String> = inner.split(',').map(|n| n.trim().to_owned()).collect();
-        if names.last().is_some_and(String::is_empty) {
-            names.pop();
+        let mut entries: Vec<&str> = inner.split(',').map(str::trim).collect();
+        if entries.last().is_some_and(|e| e.is_empty()) {
+            entries.pop();
         }
-        if names.is_empty() || !names.iter().all(|n| is_plain_name(n)) {
+        let mut names = Vec::new();
+        let mut locals = Vec::new();
+        for entry in &entries {
+            let (name, local) = match entry.split_once(':') {
+                Some((name, local)) => (name.trim(), local.trim()),
+                None => (*entry, *entry),
+            };
+            if !is_plain_name(name) || !is_plain_name(local) {
+                return None;
+            }
+            names.push(name.to_owned());
+            locals.push(local.to_owned());
+        }
+        if names.is_empty() {
             return None;
         }
         p = skip(close.saturating_add(1));
@@ -687,7 +762,7 @@ fn const_statement(text: &str, start: usize, end: usize) -> Option<Statement> {
         if is_ident(at(p)) || at(p) == b'.' {
             return None;
         }
-        return Some(Statement::Props(PropsDecl { names, span: (start, stop(p)?) }));
+        return Some(Statement::Props(PropsDecl { names, locals, span: (start, stop(p)?) }));
     }
     let name_start = p;
     while is_ident(at(p)) {
@@ -2764,7 +2839,21 @@ pub(crate) fn read_front(text: &str, permalink: bool) -> Result<Option<Front>, S
 /// Eleventy's and Jekyll's is). `Ok(None)` when it has none, an error when it never closes. `title` and `layout` are
 /// read, and every other key is said.
 pub(crate) fn read_hugo_front(text: &str) -> Result<Option<Front>, String> {
-    let Some((whole, content)) = fenced(text, "+++")? else { return read_front(text, false) };
+    if fenced(text, "+++")?.is_none() {
+        return read_front(text, false);
+    }
+    read_toml_front(text, "layout")
+}
+
+/// The front matter of a Zola content file, TOML between two lines `+++`: `title` and `template` (kept as the
+/// layout) are read, and every other key is said. `Ok(None)` when it has none, an error when it never closes.
+pub(crate) fn read_zola_front(text: &str) -> Result<Option<Front>, String> {
+    read_toml_front(text, "template")
+}
+
+/// TOML front matter between two lines `+++`, with `title` and the key `layout_key` read into the title and layout.
+fn read_toml_front(text: &str, layout_key: &str) -> Result<Option<Front>, String> {
+    let Some((whole, content)) = fenced(text, "+++")? else { return Ok(None) };
     let mut front = Front { whole, ..Front::default() };
     let mut lines = slice(text, content).split('\n');
     let mut in_table = false;
@@ -2811,7 +2900,7 @@ pub(crate) fn read_hugo_front(text: &str) -> Result<Option<Front>, String> {
             }
             value.clear();
         }
-        if !matches!(key, "title" | "layout") {
+        if key != "title" && key != layout_key {
             note(&mut front, key, "export writes its own front matter");
             continue;
         }

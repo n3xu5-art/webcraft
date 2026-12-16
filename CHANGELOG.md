@@ -1,0 +1,55 @@
+# Changes
+
+Each release says what changed for people who use WebCraft, in plain words. Versions follow [SemVer](https://semver.org). Until 1.0,
+a minor version can change the site file or the command line, and when it does, the entry says how.
+
+## Unreleased: 0.1.0-alpha.1
+
+The first alpha, for people happy to try something early (`docs/alpha.md` says what it still needs). What's in it:
+
+- **The editor:**
+  - pages on a canvas, with text you edit in place, elements you move, and size and spacing handles;
+  - breakpoints, a light and dark theme, and fonts;
+  - a Problems panel and an accessibility rating;
+  - Files, Pages and Layers areas;
+  - simple mode;
+  - everything works by keyboard and is published to screen readers in the desktop app.
+- **Export:**
+  - plain HTML and CSS;
+  - projects for Eleventy, Hugo, Jekyll, Astro, askama, React, Solid, Vue, Svelte and Web Components, written into a new folder or
+    into a project you already have, optionally with Tailwind;
+  - opening sites and projects back in, keeping what WebCraft can't read as islands. An Astro layout that renames its title prop is
+    followed, and when a layout isn't, the report says why.
+- **The backend:** collections and flows, built as blocks or as nodes, and run by `webcraft-cli serve` with SQLite, with OpenAPI, JSON
+  Schema and SQL migrations written beside the site. Flows run when a form is sent, a request arrives, a message comes or a schedule
+  says so (every hour, day or week).
+- **Sign-in:**
+  - n3xu5, Google or any OpenID Connect provider, or accounts kept by the site itself (a name and a password, no email, with a
+    recovery code);
+  - roles, and pages and flows for signed-in people or a role;
+  - `webcraft-cli people` to manage them.
+- **The onion profile:**
+  - sites with no script and nothing from other origins;
+  - `serve --onion` behind Tor, with limits per circuit and no address kept;
+  - a signed canary and mirrors list;
+  - one design published as an ordinary site and an onion mirror, from the command line; in the editor, the mirrors themselves (Site
+    settings, Mirrors), which versions show an element (Properties, Shown on) which version the canvas and the Code area show (Version,
+    beside the width) and which version an export writes (Export, Write this version).
+- **Sealing:** what a form sends can be encrypted to your own OpenPGP keys before anything is stored, so the server, its backups and whoever
+  breaks in later can't read it. `serve` never has the key that opens it. `webcraft-cli seal check` says whether a file of keys can be used before you
+  put it in place. In the editor, **Seal what this form sends** on a form or its flow does it in one step, and a sealed value has a padlock
+  beside it. A page that shows a sealed message offers it as an `.asc` file.
+- **WebCraft Offline** (`webcraft-offline`), a small app for a machine kept off the network: it opens a parcel brought on a stick, makes
+  your keys there (a key in use and a spare on a second stick, each with its own passphrase, or keys you exported from GnuPG), checks that
+  they still open what is sealed to them, and writes back only what may go back. It has no network code, says when the machine is online,
+  and works by keyboard and with a screen reader.
+- **Services:**
+  - one site as several services that talk by signed CloudEvents and never lose a message, described in AsyncAPI;
+  - run in one process or apart;
+  - exported with a `Containerfile` and `compose.yaml`.
+- **Status:** a status listener for operators, and a Status tab and a client's page for designers.
+- **Publishing:** to a folder, SFTP, WebDAV, S3 or git, with drafts, review notes and handing a site over.
+- **Agents:** with your permission, an AI agent can edit the site you have open, and every change shows and can be undone.
+
+Known gaps are in `docs/alpha.md`. The biggest: pages can't yet show data from a collection, there are no payments, and the
+browser version isn't yet usable with a screen reader.

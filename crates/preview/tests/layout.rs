@@ -84,6 +84,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -97,6 +99,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         style_island: None,
@@ -107,6 +111,8 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Slice".into(),
         lang: "en".into(),
@@ -242,10 +248,20 @@ fn drawn_children_come_back_at_their_rectangles_and_the_parent_covers_the_lowest
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![wrap], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![wrap],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -273,10 +289,20 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Drawn".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![canvas], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![canvas],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![],
         tokens: Vec::new(),
         theme: webcraft_model::Theme::default(),
@@ -286,7 +312,7 @@ fn a_drawing_with_a_fixed_height_keeps_it() {
 }
 
 fn one_page(body: Vec<Element>) -> Site {
-    let page = Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() };
+    let page = Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
     Site {
         style_island: None,
         fonts: Vec::new(),
@@ -296,6 +322,8 @@ fn one_page(body: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Sizes".into(),
         lang: "en".into(),
@@ -402,4 +430,66 @@ fn an_island_is_a_block_whatever_layout_it_was_given() {
     let placed = layout_page(&site, 0, 400.0, &FixedMeasure).expect("lays out");
     let el = at(&placed, &[0, 0]);
     assert_eq!((el.w, el.h), (400.0, 48.0));
+}
+
+fn field(kind: webcraft_model::InputKind) -> Element {
+    let tag = Tag::Input { kind, name: "f".into(), id: None, required: false, placeholder: None, value: None, min: None, max: None };
+    Element::new(tag, "Field")
+}
+
+/// Issue #39: each form control has a box of its own, close to the size a browser gives it with no size set, at the
+/// browser's control font (13⅓ px, not the parent's 16).
+#[test]
+fn form_controls_take_the_browsers_own_sizes_in_flow() {
+    use webcraft_model::InputKind;
+    let area = Element::new(Tag::Textarea { name: "m".into(), id: None, required: false, placeholder: None, value: None }, "Area");
+    let mut short = Element::new(Tag::SelectOption { value: "a".into() }, "A");
+    short.text = Some("Red".into());
+    let mut long = Element::new(Tag::SelectOption { value: "b".into() }, "B");
+    long.text = Some("Light green".into());
+    let choice = Element::new(Tag::Select { name: "c".into(), id: None, required: false }, "Choice").with_children(vec![short, long]);
+    let mut send = Element::new(Tag::Submit, "Send button");
+    send.text = Some("Send".into());
+    let form = Element::new(Tag::Form { action: String::new(), flow: None }, "Form").with_children(vec![
+        field(InputKind::Email),
+        area,
+        choice,
+        field(InputKind::Checkbox),
+        field(InputKind::Hidden),
+        send,
+    ]);
+    let site = one_page(vec![form]);
+    let placed = layout_page(&site, 0, 800.0, &FixedMeasure).expect("lays out");
+    let size = |path: &[usize]| {
+        let p = at(&placed, path);
+        (p.w, p.h)
+    };
+    let font = webcraft_preview::CONTROL_FONT_SIZE;
+    assert_eq!(size(&[0, 0]), (153.0, 21.0), "a one-line field");
+    assert_eq!(size(&[0, 1]), (182.0, 36.0), "a text area");
+    // FixedMeasure: each character is half the font size wide; "Light green" is the longest choice.
+    let (w, h) = size(&[0, 2]);
+    assert!((w - (11.0 * font / 2.0 + 24.0)).abs() < 0.01 && h == 21.0, "a list of choices: {w}x{h}");
+    assert_eq!(size(&[0, 3]), (13.0, 13.0), "a checkbox");
+    assert_eq!(size(&[0, 4]), (0.0, 0.0), "a hidden field draws nothing");
+    let send = at(&placed, &[0, 5]);
+    assert!((send.w - (4.0 * font / 2.0 + 16.0)).abs() < 0.01, "a button is as wide as its words: {}", send.w);
+    assert!(send.h > 0.0 && send.font_size == font);
+    // The choices are inside the list and have no box of their own.
+    assert!(placed.iter().all(|p| p.path.len() < 3), "{:?}", placed.iter().map(|p| &p.path).collect::<Vec<_>>());
+    // One under another, each with the room the one above takes.
+    assert!(at(&placed, &[0, 1]).y >= at(&placed, &[0, 0]).y + 21.0);
+}
+
+/// In a column whose items stretch, a field is as wide as the column, as in a browser.
+#[test]
+fn a_field_in_a_stretching_column_is_as_wide_as_the_column() {
+    use webcraft_model::InputKind;
+    let mut column = Element::new(Tag::Section, "Column").with_children(vec![field(InputKind::Text)]);
+    column.layout =
+        Layout::Stack(Stack { direction: Direction::Column, gap: 0.0, wrap: false, padding: [0.0; 4], main: Align::Start, cross: Align::Stretch });
+    let site = one_page(vec![column]);
+    let placed = layout_page(&site, 0, 400.0, &FixedMeasure).expect("lays out");
+    let f = at(&placed, &[0, 0]);
+    assert_eq!((f.w, f.h), (400.0, 21.0));
 }

@@ -325,6 +325,18 @@ everything n3xu5 makes or promotes, be as interoperable as possible.
   themselves with their markup when they connect, so the page holds no wrapper element. Real renders (React, Solid, Vue
   and Svelte through their server renderers, Web Components through jsdom) match the plain export for the test site and
   the hostile site; the renderers' own markers are named in `tests/components.rs`.
+- **As built (issue 14, Zola):** `Target::Zola` (id `zola`, `Syntax::Tera`, delimiters made inert as askama's) writes
+  `config.toml`, `templates/base.html` with `{% block title %}` and `{% block content %}`, `templates/parts/`, a template per
+  page (`templates/index.html` for the home page, `templates/pages/<slug>.html` for the others) and a content file per page
+  that holds only front matter (`title`, `template`). Unlike every other target, its pages are folders (`about/`, not
+  `about.html`): Zola writes every page as `<path>/index.html` and has no setting for anything else (getzola/zola #840,
+  #2271). So the target rewrites the site's addresses: a page's file becomes its folder (`/about/`, the home page `/`), and
+  every other address relative to the site starts from the root, since a page sits a folder down. Islands are kept as
+  they are and their addresses are not rewritten; a Jinja island is kept as a comment, since Tera reads only most of
+  Jinja. A `config.toml` beside `templates/` and no `layouts/` is not taken for Hugo; the import reads Zola since issue 18.
+  The Export dialog lists its twelve formats in two columns, so it still fits a window of ordinary height.
+  Zola can't be installed in the cloud session, so the real build test (`tests/zola.rs`, ignored) runs on a machine with
+  `zola`.
 - **As built (WC-12d):** `--styles tailwind` (and the Export dialog's "Styles") writes any target with Tailwind 4's utility
   classes. `export::tailwind` holds the one table, both ways: `utilities(property, value)` and `declarations(class, …)`, and a
   property test over generated sites checks that every declaration export writes comes back unchanged. `Css` now also keeps what
@@ -537,6 +549,20 @@ to use other frameworks." Two journeys, both first-class:
    `languageCode` (Hugo 0.158 deprecated it; checked with Hugo 0.170.1, whose build says nothing of `locale`). The
    real checks are the Hugo fixture (opens, builds, exports, builds again, same text on every page, no warning) and the
    askama fixture (`cargo check` of a scratch crate with the README's structs, before and after).
+   **As built for Zola (issue 18):** a folder is a Zola site when a `config.toml` sits beside `templates/` and `content/`
+   with no `layouts/` (checked before Hugo, so Hugo's `config.toml` rule doesn't take it). Its name is the config's
+   `title`. The pages are the Markdown files under `content/`, read for their `+++` TOML front matter alone (`title` and
+   `template`; other keys are said), routed as Zola routes them: the top `_index.md` is the home page shown with
+   `templates/index.html`, a folder's `_index.md` is that folder's page with `section.html`, `index.md` is its folder's
+   page with `page.html`, and any other `x.md` is the page `x` with `page.html`. A file with no `+++` front matter, a
+   template that isn't a file under `templates/` (or that would leave it), the Markdown text of a page (the page is what
+   its template draws) and the files kept beside pages are said and not read. Templates are read with the Jinja dialect,
+   as askama's are (Tera is near enough for what WebCraft writes: `extends`, named `endblock`s, `include`), from
+   `templates/`, and stylesheet links resolve into `static/`. The import is the export read back: the addresses the
+   export moved to the root and to folders come back as pages' files (`/about/` is `about.html`, `/` is `index.html`,
+   query and fragment kept, `srcset` each address), and an address that is no page drops its leading `/`. A site exported
+   to Zola opens and exports to Zola again byte for byte (the test site, the hostile site, the themed site, and an
+   island site); a Zola site written by hand opens as far as it holds the same shapes, and says the rest.
 
 5. **Design files and tokens:** tokens in and out as W3C Design Tokens (WC-12e: Tokens Studio,
    Penpot, Style Dictionary); FigCraft documents when its maintainers answer (WC-09).
@@ -1922,9 +1948,784 @@ later, as nodes and profiles on this base.
   - the commands, as data.
 - **WC-26b, messages in one process (done):** `serve` runs message triggers, with the outbox, the inbox and the dispatcher, all services in
   one process. The model's at-least-once, run-once behaviour is tested here, where it can be.
-- **WC-26c, services apart:** `serve --service` and `--peer`, CloudEvents over HTTP with the signature and the skew check, retries
+- **WC-26c, services apart (done):** `serve --service` and `--peer`, CloudEvents over HTTP with the signature and the skew check, retries
   and dead messages, and status per service. The strongest model reviews the signing.
-- **WC-26d, containers:** the `Containerfile` and `compose.yaml` export, with a test that reads them back against the Compose spec's
-  schema (no Docker in tests).
-- **WC-26e, in the editor:** services in the Backend area's list, a Service choice for a flow and a collection, the `Send` block and
+- **WC-26d, containers (done):** the `Containerfile` and `compose.yaml` export, with a test that reads them back (no Docker in tests), and
+  `serve --private-network` for plain http between services by name inside a network the operator keeps private.
+- **WC-26e, in the editor (done):** services in the Backend area's list, a Service choice for a flow and a collection, the `Send` block and
   node, and message wires drawn between services in the node view.
+
+## 23. The escape hatch: nodes as WebAssembly components (WC-27, designed 2026-12-10 by C)
+
+§17.3: when the node library lacks something, a node can be a WebAssembly component with declared capabilities, run sandboxed by
+`serve`, and **no code from a site file ever runs outside such a sandbox**. This is what keeps "theoretically possible to build
+anything" (§17) true without the node library growing without end, or a site file carrying code that runs with the server's rights.
+
+### 23.1 Decided
+
+- **The standard is the WebAssembly Component Model with WASI 0.2.** A component is written in any language that builds one: Rust
+  with `cargo component`, JavaScript with `jco`, Python with `componentize-py`, Go with TinyGo, and others. WebCraft doesn't compile
+  components. It runs them, and it publishes the interface they implement as a WIT file, `wit/webcraft-node.wit`, in the repository
+  and in every export that uses one, so a component can be built without WebCraft's source.
+- **The interface** (`package webcraft:node@0.1.0`, world `node`):
+  - **Values** are a variant that mirrors §18's field kinds: text, number, yes-no, date, a reference, a list.
+  - **The component exports** `run: func(inputs: list<tuple<string, value>>) -> result<list<tuple<string, value>>, string>`. It takes
+    the inputs wired to the node and gives back its outputs, or a reason in a few words. A component keeps no state between runs.
+  - **It may import only** the host interfaces a grant opens (below), plus `wasi:clocks` and `wasi:random`. Any other import makes the
+    component refused when the site is loaded. The imports are read with craft-libs' `wasm` crate (house rule 16), which reads and
+    validates and never runs.
+- **The runtime is `wasmtime`**, the reference implementation of the component model (`Apache-2.0 WITH LLVM-exception`, on the
+  allowlist), in `webcraft-serve` only. craft-libs has no runtime, and nothing else in the stack runs WebAssembly, so this is the one way.
+  `SLIM.md` gets the line.
+- **In the site file,** a component is a file in the site's folder, `components/<name>.wasm`, named by a new node kind:
+  `Component { file, sha256, inputs: Vec<Field>, outputs: Vec<Field>, grants: Grants }`.
+  - The SHA-256 pins the exact bytes. A file that changes doesn't run until the designer accepts the new hash in the editor.
+  - The declared inputs and outputs are typed like any node's (§18), so wiring is checked as usual. At run time, an output that isn't
+    what it declared is a fault.
+- **Capabilities are granted, never assumed.** `Grants` holds three kinds:
+  - `read` and `write`: lists of the site's collections, reached through a host interface, `webcraft:node/store` (`get`, `list`,
+    `insert`, `update`), limited to those collections and bound to the flow's own transaction and service (§22: only its own service's
+    collections);
+  - `http`: a list of `https://` origins, reached through `wasi:http/outgoing-handler`, with every request checked against the list.
+    There are no redirects to elsewhere, the same limits as WC-24b's client, and nothing to private or loopback addresses;
+  - nothing else. No filesystem, no sockets, no environment, no secrets, no other component, no process.
+
+  A grant is shown to the designer in words ("can read and change Orders; can send requests to https://api.example.org"). Grants are
+  **designer-only**: an agent can add a `Component` node, but only the person can grant it anything (as with handover roles).
+- **Bounds on every run:** 64 MiB of memory, a fuel budget, and a 2 s wall clock (an epoch deadline). A run over any of these, a trap,
+  or a malformed output is a node fault, and the flow fails as any flow does: one transaction, nothing stored. A component file is at
+  most 16 MiB. Components are compiled once at start, with wasmtime's cache off, and a fresh instance runs each call, so nothing leaks
+  between runs. At most 8 component runs at once per service.
+- **Profiles.** The onion profile (§21) refuses `http` grants: a component on an onion site can't reach the clearnet. Ratings (§15)
+  treat a component as code they can't see inside, so it rates `X` for what it could do, and the grants are listed beside the rating.
+- **Standards out:** the component file is copied into the export beside the backend files, and `wit/webcraft-node.wit` with it. The
+  OpenAPI and AsyncAPI are unchanged, since a component is a node, not an interface. The container export (WC-26d) copies
+  `components/` into the image.
+
+### 23.2 Slices, in order
+
+- **WC-27a, the model and the interface:**
+  - the `Component` node kind, `Grants`, and the checks (file name, hash format, typed inputs and outputs, grants naming real
+    collections of the flow's service, `https` origins, and the onion profile);
+  - `wit/webcraft-node.wit`;
+  - the designer-only grant command;
+  - `serve` refuses a site with a component until WC-27b.
+- **WC-27b, running pure components:** wasmtime in `serve` with no grants yet (inputs in, outputs out), the import check with
+  craft-libs' `wasm`, the hash check, every bound, and a fault for each way a run can go wrong. Test components are built in the repo
+  from tiny Rust sources by the test build, or kept as small reviewed `.wasm` files with their source beside them.
+- **WC-27c, grants:** `webcraft:node/store` bound to the flow's transaction and service, and `wasi:http` limited to the granted
+  origins. The strongest model writes or reviews every line.
+- **WC-27d, in the editor:** the `Component` node in both views, its inputs and outputs, accepting a new hash, the grants in words
+  with the designer-only command, and the rating's `X` with the grants listed.
+- **WC-27e, for authors:** `docs/components.md` (build one in Rust, JavaScript and Python against the WIT, with the limits) and two
+  example components (a slug maker, and a price formatter with no grants).
+
+## 24. Pages that show data (WC-28, designed 2026-12-10 by C)
+
+The Quiet Ledger dogfood run (`docs/dogfood/quiet-ledger.md`, gaps 19 and 20) showed the biggest thing a working site lacks. A page
+can't show what's in a collection: a blog's posts, an editor's inbox, a shop's products and reviews. A flow can't answer with a page
+that carries values: an order's code, or where to pay. Both are one idea, **a page with holes, filled by `serve`**.
+
+### 24.1 Decided
+
+- **Rendered by `serve`, on the server, as plain HTML.** No script runs, so it works under the onion profile, without JavaScript, and
+  for every reader. The static and framework exports can't fill these pages: they keep the static parts, report a Problem per data
+  page ("only `webcraft-cli serve` fills this page"), and are refused under no profile. The container export (§22) carries them, since
+  it runs `serve`.
+- **Three new things in the model:**
+  - **`Hole { name }`**, an inline element that `serve` replaces with a value as text. It is always escaped with craft-html. A hole
+    is never HTML. Holes also go in a link's address and an image's source, as `Href::Hole` and `src` holes, escaped for the attribute,
+    and only paths on the site or `https://` addresses pass.
+  - **`Repeat { collection, filter, order, limit }`**, a container whose children are drawn once for each row, newest first by
+    default. Inside a repeat, a hole names a field of the row (`title`, `stars`), or `id`. `filter` is one field equal to a page
+    value, as `List` does. `limit` is 1 to 100, and a page asks for the next rows with `?after=<id>`, a link the repeat draws itself.
+  - **Page inputs.** A page may declare `inputs: Vec<Field>`. Two things fill them:
+    - **an item page:** a page with `item: { collection }` is reached at `/<slug>/<id>`, and its holes read that row's fields. A
+      missing id gets the site's not-found answer;
+    - **a flow's answer:** `Respond { page }` gains `values`, its wired inputs, one per page input. The thanks page can show the order
+      code and the payment address.
+- **Who may see the data.** Each collection gains `shown_to: Option<Access>`.
+  - `None`, the default and every collection today, means **no page may show it**.
+  - A page that shows a collection (through a repeat or as an item page) must have an `access` at least as strict as the
+    collection's `shown_to`. `anyone` is less strict than `signedIn`, which is less strict than a role. The model refuses anything
+    else, naming both.
+
+  The tips can be shown on the editors' workspace and never on a public page by mistake. Rows are never filtered per person in this
+  slice; "show each person their own orders" comes later, as a filter on `person.id`.
+- **Escaping and limits.**
+  - Every value is text-escaped, or attribute-escaped for an address, after the address rule.
+  - A long text keeps its line breaks as `<br>`, and nothing else is ever interpreted.
+  - At most 100 rows a page, and 1 MiB of rendered output (past that, the page ends with a sentence saying so).
+  - Rendering reads on the read-only connection.
+- **Services (§22).** A page that shows a collection is rendered by the service that owns it. In one process that is free. With
+  services apart (`serve --service`), the front service forwards the page request to the owning service over the signed peer channel
+  of WC-26c. That is a later slice, and until it lands such a site is refused with `--service`.
+- **The editor** draws a repeat with three sample rows made from the fields' kinds ("Title", "A few lines of text", "12 May"), marked
+  "sample" in words. A hole shows its name in a chip. In Properties, "Show rows of" picks the collection and "Fill with" picks a field,
+  so holes come from choices, never typed.
+
+### 24.2 Slices, in order
+
+- **WC-28a, the model:**
+  - `Hole`, `Repeat`, `Href::Hole`, page `inputs` and `item`, `Respond { page, values }`, and `Collection.shown_to`;
+  - every check above, including access strictness and holes naming real fields;
+  - the commands as data, with `SetShownTo` designer-only, like grants;
+  - the static exports' Problems and refusal;
+  - `serve` refuses a site with data pages until WC-28b.
+- **WC-28b, `serve` renders:** repeats, item pages and filled answers, with the escaping and the limits. The strongest model reviews
+  the renderer.
+- **WC-28c, in the editor:** the sample rows, the hole chips, and the Properties choices.
+- **WC-28d, across services:** forwarding a page to the service that owns its data.
+
+## 25. Schedules (WC-32, designed and built 2026-12-11 by C)
+
+Gap 21 of the Quiet Ledger dogfood run: the model has had a schedule as a trigger since §18.2, and `serve` didn't run it. A dead-man
+switch, an escrow that releases itself and a reminder all need a flow that runs when nobody asks.
+
+### 25.1 Decided
+
+- **Hour, day or week, at fixed times in UTC:** on the hour, at midnight, and at midnight as Monday begins. Not "every N hours since the
+  start", which would drift with each restart and tell a reader when the server was started. A time of day, a time zone and cron's syntax
+  are left out until a site needs one. A flow that wants "48 hours since" runs every hour and asks its own question (gap 22).
+- **Once for each time.** When a flow is next due is a row in its service's own database (`_webcraft_schedules`), and the run moves it on
+  in the flow's own transaction. A run that fails, or a server that stops in the middle, leaves nothing stored and the flow still due. Two
+  processes on one database can't both run a time, since the move names the time it read. (A `Notify` is written after the commit, as for
+  every flow.)
+- **What was missed runs once.** After a stop, a flow that was due runs once when the server starts, however many times went by. A check that
+  runs late is still worth running, and ten in a row are not.
+- **A new or changed schedule waits for its next time.** It never runs at the start.
+- **Faults are tried again** with the messages' backoff (1 s doubling to 5 minutes), for as long as it takes, because a dead-man switch that gives
+  up is worse than none. The log has one line when a flow starts failing and one when it works again. A flow that refuses itself (a `Validate`,
+  or a `Get` for a row that isn't there) has had its turn and waits for its next time.
+- **A clock that jumps back** doesn't put a flow to sleep: a due time more than two periods ahead is set again from now.
+- **Nobody is asking.** A scheduled flow has no request and no person (its access is `anyone`, §20), and its `Respond` is ignored.
+- **The operator sees it** in the status (`schedules`: due, last run, failed tries), and the log says at the start when each flow runs next.
+
+### 25.2 After this
+
+Comparing times and a "release" action (gap 22), then the dead-man switch itself; a mail when the canary is stale. Running a schedule
+by hand to try it (`webcraft-cli`) is wanted once someone builds with it.
+
+## 26. Mirrors: one design, published more than once (WC-34, designed and built 2026-12-11 by C)
+
+Gap 9 of the Quiet Ledger dogfood run: its clearnet site and its onion site carry the same content, and were two files written by a script,
+so an edit to one never reached the other. The two files differed in four things: the name, the profile, the ways to sign in, and a line of
+text on two pages. Mirrors hold those four and nothing else.
+
+### 26.1 Decided
+
+- **The site itself is the version `main`.** `Site.mirrors` lists the others, at most 8. A `Mirror` has an `id`, a `profile` of its own, and a
+  `name` and a list `signIn` when they differ from the site's. Everything else (pages, colours, fonts, the backend, roles) is one design.
+- **An element may say where it is shown:** `Element.shownOn`, a list of `main` and mirrors' ids. Empty is everywhere. To say something
+  differently on a mirror, write it twice and show each once. There is no second way, such as a text for each mirror.
+- **`Site::version(id)` turns the design into a plain site** (`crates/model/src/mirror.rs`): what it doesn't show is gone, and so is every word
+  about mirrors. Export, `serve`, the assets published with a site and the checks work on that plain site. They know nothing of mirrors, so a new
+  feature can't forget them.
+- **Nothing only one version shows may reach another.** Text meant for an onion mirror must not turn up in the clearnet site's HTML, its
+  OpenAPI file or its uploaded pictures. Every entry point that is handed a whole design writes its main version, and a test looks for a
+  marked word and picture in every format.
+- **A mirror's profile is its own,** never the site's, so adding an onion mirror to an ordinary site doesn't hold the site to the onion
+  rules. An onion mirror of a site that signs people in elsewhere needs its own `signIn`, and the check says so.
+- **Checks** say the main version's problems, then what each mirror adds ("on the mirror "onion", …"), and a mirror that can't be published.
+  One thing wrong with the design is said once.
+- **The file** is version 2 when a site has mirrors: an older build would ignore both fields and publish every version's elements together.
+- **Running:** `webcraft-cli export --mirror <id>`, `serve --mirror <id>` and `people --mirror <id>`. Each version is a server of its own. Given one
+  `--data` folder, two share their rows, which a test does under load; given two, they share nothing. Sharing is the operator's choice: a
+  clearnet server that is broken into then holds what came in over Tor.
+
+### 26.2 Limits, on purpose
+
+- Whole pages can't be for one mirror yet. A page can hold only what one mirror shows, but its name and title are in every version.
+- The rules for a file judge the whole design, so two versions of a form on one page can't use one control id.
+- What is in the design is in the file. Give a server only the version it serves when the file itself matters: that is a site that a host or
+  a client can read.
+
+### 26.3 Slices
+
+- **WC-34a (done):** the above.
+- **WC-34b (done, 2026-12-14):** in the editor: a Mirrors group in Site settings, "Shown on" in Properties, choosing which version the canvas and the Code area show,
+  and a mirror in the Export dialog.
+
+## 27. Sealing: what a visitor sends, readable only with a key the server doesn't have (WC-35, designed 2026-12-11 by C)
+
+Gap 17 of the Quiet Ledger dogfood run: a tip is stored as plain text. A copy of the disk, a backup or a later break-in then gives away every
+tip. Sealing encrypts a tip to the journalist's OpenPGP key before anything is written, and WebCraft never holds the key that opens it.
+
+### 27.1 What was found first (2026-12-11)
+
+- **A tip is on disk before the `tips` service has it.** With services, the form's flow sends a message, and the message is a row in the *web*
+  service's outbox. A marked value posted to the shop example was still in `services/web/site.db` after it was delivered, its row deleted and
+  the server stopped: SQLite leaves deleted rows in the file. So encrypting in the flow that stores the tip is too late. It has to happen in
+  the flow that takes the form, before its first write.
+- **craft-openpgp reads keys and checks signatures, and doesn't encrypt,** at the commit WebCraft pins and on its `main` today. rPGP 0.21, which it
+  is built on and WebCraft already has in its lockfile, does. n3xu5's mail uses the same library the same way.
+- **What rPGP seals, GnuPG 2.4 opens:** messages of 12 to 64,000 bytes, to a Curve25519 key and an RSA 3072 key together, opened with either one
+  alone. A message with one character changed was refused.
+- **craft-openpgp checks a subkey's signatures but doesn't judge an encryption subkey** by its expiry or revocation. The code that seals must.
+
+### 27.2 What it protects against, and what it doesn't
+
+| Someone who | Sealed tips |
+|---|---|
+| copies the disk, a backup or the database, now or later | can't be read |
+| breaks into the server after a tip arrived | can't be read |
+| controls the server while a tip arrives | **can be read as they arrive** |
+| stands between the visitor and the server | as safe as TLS or Tor makes it; not sealing's part |
+| takes the journalist's key and its passphrase | **every tip can be read, old ones too** |
+
+The server sees a tip for a moment, in memory, because the form posts it there. Encrypting in the visitor's browser would need script, which the onion
+profile forbids, and the script would come from the same server: whoever controls it would change the script. A visitor who needs more can
+encrypt a message to the key themselves and paste it in. It is then sealed twice, which does no harm. The editor, the guide and the status say
+this in one sentence, as the onion profile says what it can't promise.
+
+It also doesn't hide that a tip came, or roughly when: rows are in order, and a `Notify` file has the time in its name. And each sealed message names the
+keys that open it by their ids, as OpenPGP does, so a copy of the database shows *which* keys could read the tips, the spare's included.
+
+### 27.3 Decided
+
+- **OpenPGP, and only OpenPGP.** Journalists have the tools, the operator already has a key for the canary (§21.1), and the code is in the stack.
+  A second format needs a reason, and there isn't one yet.
+- **The message form every tool opens:** encrypted data with integrity protection version 1 (RFC 9580 §5.13.1), AES-256, armoured. GnuPG doesn't
+  read version 2. No compression, no file name, no date: each says something about the tip. It isn't signed, since a server's signature would
+  prove nothing about who wrote it.
+- **The code** is one module, `crates/serve/src/seal.rs`. craft-openpgp parses the key and checks its self-signatures, and rPGP, at the version
+  craft-openpgp pins, encrypts. A panic inside rPGP is caught and is a fault, as craft-openpgp does. House rule 16 says this belongs in
+  craft-libs: the module is written to move there as `craft_openpgp::seal`, and the proposal waits for Nova's go to post it.
+- **Keys are the operator's, in the data folder,** never in the site file: whoever can edit a design must not be able to change who reads the tips.
+  A `Seal` node names a list, such as `tips`, and the list is the file `seal/tips.pub.asc` in the folder given as `--data`.
+  - The file holds 1 to 8 public keys, and a tip is sealed to all of them. **Two is the advice:** the one in use, and a spare kept somewhere
+    else. With one key, losing it loses every tip.
+  - **Nothing in the file is left out quietly.** Both libraries skip a key they don't know, such as GnuPG's Ed448 ones, without a word, and a spare
+      that isn't there is worse than none. So the armour is read strictly, keys and subkeys are counted from the raw packets, and a file with one that can't be used, or with
+    anything but whole public key blocks and blank lines, is refused, and so is a key with a part meant for encrypting that rPGP can't use: it would be passed over for an older
+    part, where GnuPG would use it. (Found in the review of WC-35a.)
+  - **A file with a secret key in it stops the start,** with a sentence saying to remove it and make a new key, because that one has been on the
+    server.
+  - A key whose primary key is expired or revoked can't be used at all, however good its subkeys look. Otherwise the newest encryption subkey
+    that is valid now is used (bound to the key, flagged for encryption, not expired, not revoked), or the primary key when it may encrypt. This
+    is the rule n3xu5's mail uses, which was checked against openpgp.js. RSA under 2048 bits is refused as well.
+  - **At the start every key in the file must be usable,** or `serve` doesn't start and says which isn't and why. The operator is there to mend it.
+  - The file is looked at again when it changes, at most once a minute, as the canary's files are. One that can't be read keeps the keys
+    already in use, and says so in the log and the status.
+- **It fails closed.** While it runs, a key that expires or is revoked is left out as long as another is left. When none is, the flow fails with
+  a 503 that says nothing was saved, and nothing is written. It never stores a tip unsealed. (Nova, 2026-12-11: refuse the tip,
+  rather than go on with a key past the end its owner set.) The log says so a month ahead, once a day, and the
+  status says when each key ends.
+- **`Seal { to, fields }` is a node.** It takes the fields wired to it and gives one output, `sealed`. All the fields go into one message, so which
+  optional ones were filled in isn't visible. Inside, each field is its name and a colon on a line, then its value with every line indented four
+  spaces. A visitor can't forge a field, since all they write is indented. The text is read in a terminal, so that holds for the screen too, when it is
+  80 columns or wider: a long line is wrapped before the terminal would wrap it to its edge (it goes on after two spaces, a backslash and a
+  space), and characters that move, reorder or hide text are replaced, those that show as nothing and could carry something hidden
+  among them. The joiners and marks some scripts need are kept.
+- **Length is hidden in steps.** The text is padded with spaces to the next of 1, 2, 4, 8, 16, 32 or 64 KiB before it is sealed. In the trial, tips of 1,
+  300 and 1,000 characters gave messages of the same size. What is over 64 KiB is refused, naming no field's content.
+- **`Sealed` is a field kind,** and it is what makes this hold. Only a `Seal` node makes one.
+  - A collection whose field is `Sealed` can't store plain text in it: the wire doesn't fit. A message's field can be `Sealed` too, so a tip
+    crosses services sealed. A form's or a request's can't, because nothing could say it was sealed to the right key.
+  - It can be stored, sent, answered with, drawn on a page as its armoured text, and put in a `Notify`, which then mails a sealed message. It can't
+    be compared, filtered or sorted.
+  - Out: a string with `contentMediaType: application/pgp-encrypted` in JSON Schema, and `TEXT` with a check for the armour's first line in SQL.
+- **What is sealed goes nowhere else.** In the flow that seals it, a value wired to a `Seal` may also go through `Validate` and be compared in an
+  `If`, and that is all. Wired to a `Store`, a `Send`, a `Notify`, a `Respond` or a component as well, the site can't be exported or served, and
+  `check` names the node. It is the mistake that would undo all of this without anyone seeing.
+- **Sealing too late is caught.** A `Seal` whose value came in a message, or of nothing but rows read from a collection, seals what is already on
+  disk; so does one whose value this flow stored and read back; and one whose value came in a request's address (`GET`, `DELETE`) seals what browsers and servers on the way have kept. It is the
+  mistake of §27.1, and `check` says to seal it in the flow that takes the form.
+- **Loosening is the designer's.** An agent may add a `Seal` or make a field `Sealed`. Only the designer, at the window, may change a field from
+  `Sealed` to another kind or remove a `Seal` node, as with a component's grants (§23.1). More than that: **on a site
+  that seals anything, what a visitor relies on is the designer's and stays as it is:**
+  - every form: its controls, its words, where it sends and which versions show it, and no other form is added;
+  - code: no HTML island and no page code is added or changed, since either can hold a form or send one elsewhere;
+  - every flow that seals, or takes a message that holds something sealed, whole;
+  - every collection those flows store into or read, since one more required field would make every tip fail while the visitor is thanked;
+  - every field that takes only what is sealed.
+
+  How a form looks, the words around it, pages, colours and every other flow are still an agent's to change. It is judged over everything an agent asks
+  for at once, undo included. The rule says what is kept and not what is harmful. The first version counted and the second compared what might do harm,
+  and the review of WC-35a went round each several ways. What an agent can still do is change a *link* or the words outside a form, and no rule can
+  judge where those lead a visitor. The history shows every change it makes.
+- **WebCraft never opens a tip.** There is no code to decrypt, in the editor, the command line or `serve`, and nothing asks for a passphrase. The
+  journalist uses GnuPG, or any OpenPGP program, on a machine of their choosing.
+- **Less is left on disk in general.** Every database is opened with `secure_delete` on, and its log is checkpointed and cut to nothing at stop and
+  once an hour. That helps every site, since a person who is forgotten leaves the file too. It is no promise on a flash disk, and it is not a
+  reason to seal less. The inbox keeps the day a message came, not the second.
+- **The status** gains `sealing`: for each list, each key's fingerprint, when it ends and whether it is usable, and how many were sealed and how
+  many failed. Never a name or an address from a key.
+
+### 27.4 Limits, on purpose
+
+- A data folder that has held plain tips still holds them. A design that starts sealing starts a new data folder, which `serve` asks for anyway
+  when a collection changes, and the old one is the operator's to destroy.
+- The server's memory can be written to a swap file or a crash dump. The guide says to encrypt swap and turn dumps off.
+- **Not post-quantum, and flagged** (Nova, 2026-12-11: what isn't post-quantum is accepted, flagged in the system and in what designers
+  and operators are told, and the standards kept current). Anyone who records sealed tips today could open them with a large enough quantum
+  computer. The log says so when a list is read, the status has `post_quantum` for each key, and the guide says it where a key is made. The editor
+  says it beside a `Seal` (WC-35d).
+- An `If` may look at a value that is sealed, and where it goes next can tell one thing about it: a row stored only when a choice was "yes" says
+  who chose it. Whoever designs such a flow decides that. The checks don't see it.
+- The checks look inside one flow. A value kept by one form's flow and sealed later by another is sealed too late, and they can't know that the two are the
+  same value.
+- A revocation that another key was named to make (RFC 9580's "revocation key") isn't followed, since craft-openpgp doesn't. Put a file without that key
+  in place instead.
+- No pictures or files: a form can't send them yet. When one can, they are sealed before they are written, by this rule.
+
+### 27.5 The watch list (dated 2026-12-11; looked at every quarter, n3xu5-rs QUEUE row 69)
+
+What would change §27.3, and what to look for each time:
+- **Post-quantum encryption in OpenPGP.** The IETF draft (ML-KEM with X25519 or X448, in RFC 9580's form) and GnuPG 2.5's own Kyber keys, in an
+  older form, don't open each other's messages. rPGP 0.21 has the IETF form behind a feature WebCraft doesn't turn on. **Switch when** the draft is an RFC
+  and GnuPG, rPGP and one other program open the same key's messages. Then the guide makes such keys, and they are offered first.
+- **Deadlines.** NIST IR 8547 plans to deprecate RSA and elliptic-curve keys by 2030 and disallow them by 2035. Look for a deadline moving earlier.
+- **The integrity-protected form.** GnuPG still writes and reads version 1 only. Move to version 2 (AEAD) when it reads that too.
+- **Argon2 for passphrases.** GnuPG 2.4 doesn't read Argon2-protected secret keys, so the sidecar (§28) uses iterated and salted SHA-256 until it does.
+
+### 27.6 Slices, in order
+
+- **WC-35a, sealing (done):** the module, the keys, the node, the kind, the checks, the status and the disk changes. The strongest model writes or reviews
+  every line, and nothing in it is merged on a failed or skipped trial with real GnuPG.
+- **WC-35b, getting them out:** a page that repeats over tips offers each as an `.asc` file, to those who may read the page; and the sealed
+  tips can be put in a parcel (§28) for the offline machine, where the sidecar opens them (WC-37c) (The `.asc` part done 2026-12-14: a sealed value on a page is a
+  link to a `data:application/pgp-encrypted` address named `<field>-<id>.asc`, before its text, so the page's own gate is the only one.
+  The parcel part waits for WC-37a, which moves sealing into its own crate.)
+- **WC-35c, making the key:** done by the sidecar (§28): `makeKeys` and `checkKeys`, so **the journalist opens a test message before the form goes
+  live.** `webcraft-cli seal check <file>` says whether a public key file can be used, for those who make keys with GnuPG. (`seal check` done 2026-12-14; `makeKeys` and
+  `checkKeys` are the sidecar's core, WC-37a.)
+- **WC-35d, in the editor:** the node and the kind in both views, "Seal what this form sends" on a form, and the sentence of §27.2 beside it,
+  with "not yet post-quantum" in words (Done 2026-12-14: `sealForm` is one command, open to agents because it seals more and never
+  less; the button is on the form's properties and the flow's settings; a sealed value's glyph is a padlock.)
+- **Later:** a page that shows the key to visitors who want to encrypt a message themselves. It is off unless the operator turns it on, because a
+  key holds the name and address it was made with.
+
+## 28. The sidecar: a small app for the offline machine (WC-37, designed 2026-12-11 by C, from Nova's idea)
+
+Sealing (§27) says keys are made offline and only public material reaches the server, and the roadmap promises a guide for "anything sensitive or
+air-gapped". Nova, 2026-12-11: *a little sidecar AppImage that can carry a list of needs into the air-gapped space, walk a developer, designer,
+operator or user through the steps, and bring back whatever information is needed.* This is that, for everyone and not only journalists.
+
+### 28.1 What it is
+
+- **A separate, small app, `webcraft-offline`** ("WebCraft Offline"), from this workspace, shipped as an AppImage on Linux and a zip elsewhere
+  through the same release workflow (WC-29). It is the one thing that runs on the offline machine. The editor and `serve` never hold a secret key;
+  this app is where one lives.
+- **It has no network code at all.** Not switched off: not built in. CI checks its dependency tree for any HTTP, socket or DNS crate and fails if one
+  appears. At start, and before every step that touches a secret, it looks at the machine's network interfaces and says plainly if any but loopback
+  is up ("This machine is online. Unplug it, or turn its network off, before you go on"). It never refuses for that, since the person may know
+  better, but it asks them to say so.
+- **Accessible like every Craft app:** egui with AccessKit, every step by keyboard, read by a screen reader, large text, high contrast. The offline
+  machine may be a borrowed laptop and its user may not be technical, so every step says what it is for, in a sentence, before it asks for anything.
+- **Where it runs: Tails, in offline mode, is the recommendation** (Nova, 2026-12-11; n3xu5's own live images are shelved). Tails starts from a stick,
+  keeps nothing unless told to, and can start with every network turned off; its Persistent Storage is encrypted, so the secret keys can live there.
+  **With Qubes OS, a qube with no network** is better still, since the rest of the machine never touches it. Whonix belongs on the *online* side,
+  for an operator who reaches the server over Tor; it isn't an offline machine. Any Linux machine with its network off will do, and the guide says
+  what each choice gives up. **That the sidecar runs on the current Tails is checked before a release says so** (WC-37e): an AppImage needs FUSE, so a
+  plain archive of the one binary is shipped beside it.
+
+### 28.2 The parcel
+
+What travels is a **parcel**: a folder, usually on a USB stick, that a person can open and read.
+
+```
+quiet-ledger.parcel/
+  parcel.json        what is needed: the needs, in order, and who asked
+  in/                what the needs bring: sealed tips, public keys, a canary's text
+  out/               empty until the sidecar fills it: only what may come back
+```
+
+- **`parcel.json`** says the format and version, the site's name, when it was made, and the **needs**. A need is one of a fixed set of kinds, like a
+  node (§18): a parcel names what to do and never carries code. An unknown kind is refused with a sentence, as an unknown node kind is.
+- **Made by** `webcraft-cli parcel make <site> --data <dir> --need …` on the online side, or by hand. **Taken back by** `webcraft-cli parcel take
+  <folder>`, which reads only `out/`.
+- **What may come back is decided by the need's kind, on both sides.** The sidecar writes only those files into `out/`, and `parcel take` checks each
+  one before using it: a public key must hold no secret key, which is the check §27.3 already makes; a check's answer must be only its lines; and, once a need returns
+  one (`signCanary`), a signature must verify. Nothing else that it
+  finds is used, and it says so. **A secret key, and anything a sealed tip held, can never come back**: there is no kind that carries either.
+- **The online side believes its own record, not the parcel** (found in the review of WC-37a). `parcel make` keeps a record in the data folder:
+  the needs it asked for, and for a check the digest of each key's test. `parcel take` acts on that record: a parcel whose needs differ from it is
+  refused whole, one made elsewhere is refused, a check is judged against what only the record knows (so it can't be made up by whoever carries the
+  stick), one take runs at a time in a data folder, and once everything in a parcel is settled it can't be taken again. A list's keys are put in
+  place once: taken again, a parcel says they are in and doesn't put them in twice. A parcel made before a list's keys last changed can't put its
+  keys in: it would bring back older ones (found in the third review).
+- **Each key has a test of its own,** sealed to it alone and holding a random value. A key's line must carry its own test's value, so the main key's
+  answer can't stand in for a spare that was lost (found in the second review). The sidecar sends a value back only when what it opened is a test, word
+  for word: a sealed tip put in a test's place by a server that isn't trusted is answered "not opened", and nothing of it travels.
+- **New keys are put in place only when the operator says so,** with `--accept` and each fingerprint, after comparing them with what the sidecar showed
+  on the offline machine: a list's keys go in when every one of its fingerprints is named, and a fingerprint that came back for no list stops the
+  take. `parcel take` shows only the first and last four digits of each, enough to find it on the sidecar's screen; the whole fingerprint given
+  with `--accept` is typed from that screen, so the comparison is made by typing it. Two keys that can be
+  sealed to, at least. The file they replace is kept, named for when, and never written over; the new one takes its place in one
+  step, so a running server never finds none.
+- **A parcel is untrusted on both sides.** Whoever controls the server can write the parcel, so every value in it is judged as hostile input with caps,
+  and every text that someone will sign is shown whole, never summarised, before they sign it. Whoever finds the stick can read the parcel, so nothing
+  secret is ever written to it unencrypted: the secret keys live on the offline machine, or on a second stick that never touches the online one.
+
+### 28.3 The needs, first set
+
+| Need | On the offline machine | Comes back |
+|---|---|---|
+| `makeKeys` (list `tips`) | Makes a key in use and a spare, each with its own passphrase, as GnuPG would read them. Asks for the spare to be saved to a second medium, and checks it can be read back. | Both public keys, in one file |
+| `checkKeys` (§27, WC-35c) | Opens each key's own test, sealed to it alone, with that key | One line for each key: "opened" and its test's value, or "not opened" |
+| `openTips` (WC-35b) | Opens the sealed tips it was given, shows them one at a time, and saves any the person chooses as plain files **on the offline medium only** | Nothing. At most the ids of the tips the person marked as read, if they choose to send that back |
+| `signCanary` (§21.1) | Shows the text in full; the person edits it, dates it and signs it with the operator's key | `canary.txt.asc`, which `parcel take` verifies against `operator.pub.asc` |
+| `rotateKeys` | `makeKeys`, and a revocation for the key it replaces, kept offline until it is needed | The new public keys |
+
+Later needs follow the same shape: a wallet's watch-only key for the crypto nodes (ROADMAP), a member's n3xu5 recovery phrase (n3xu5-rs QUEUE 68),
+and any of the identity parts of WC-36 that need a secret made somewhere safe.
+
+### 28.4 Decided
+
+- **One way to do the cryptography.** The sidecar uses rPGP, at the version craft-openpgp pins, as `serve` does (§27.3), and reads keys through
+  craft-openpgp. Keys it makes are version 4 Ed25519 with a Curve25519 encryption subkey: what GnuPG 2.4 and every RFC 9580 program read today. They
+  are not post-quantum, and it says so (§27.5); when the watch list says a post-quantum kind is ready, the sidecar makes that.
+- **Every part of a secret key is protected, and must open with the passphrase:** a key read for use (one GnuPG exported, or a spare checked
+  before it is put away) is read by craft-openpgp, must be one key protected all through, and must unlock whole. A message that says more than 16 MiB
+  once opened is refused. Nothing is written into a parcel through a link.
+- **Keys the sidecar makes don't expire yet: a limitation, not the design.** rPGP's key builder (0.21, and 0.22.1 and main as of 2026-12-11) can't
+  set an expiry, though rPGP reads and writes the expiry subpacket and has an `ExpirationDuration` type. *For now:* a key is replaced with `rotateKeys`,
+  and the guide says when. *The fix* (WC-37f): add an expiry option to rPGP's `SecretKeyParamsBuilder` upstream, offered as a pull request once
+  Nova approves posting it; then move up to the release that has it and give the keys the sidecar makes a two-year expiry.
+- **Secret keys are protected with a passphrase:** AES-256 with an iterated and salted SHA-256, which GnuPG 2.4 reads. Argon2, which RFC 9580 prefers,
+  waits on the watch list (§27.5) until GnuPG reads it. The sidecar
+  shows how to write it down and where to keep it, and says that a lost passphrase loses everything sealed.
+- **It opens what GnuPG writes.** GnuPG compresses what it encrypts unless told not to, and the sidecar reads that. (rPGP and GnuPG 2.4.7 were tried
+  both ways on 2026-12-11: a passphrase-protected key the sidecar would make opens in GnuPG, a key GnuPG exports opens in the sidecar, and a wrong
+  passphrase is refused by both.)
+- **The sidecar never sends, and never asks to.** It writes `out/` and says what is in it, in words, before the person takes the stick away.
+- **It can be trusted only as far as its file.** The release workflow signs it, and the guide says how to check the signature on the online machine
+  before copying it over. A reproducible build is a later step.
+- **People bring their own keys too.** A key made by GnuPG works: `makeKeys` can import a secret key from a GnuPG export instead of making one, and
+  `openTips` can use one.
+
+### 28.5 Limits, on purpose
+
+- Moving a stick between two machines is how most offline machines are attacked. The guide says to use a new or wiped stick for the parcel, and never
+  to plug the offline stick into the online machine.
+- The offline machine is only as safe as how it is kept. The sidecar can't tell whether it has been tampered with.
+- Reading tips on a screen can be watched. The sidecar can't help with that.
+
+### 28.6 Slices, in order
+
+- **WC-37a, the parcel (done; the JSON Schema waits for WC-37b):** the format and its JSON Schema, `webcraft-cli parcel make` and `take` with the checks of §28.2, and the core of the sidecar with no
+  interface (a library and its tests), each need's rule for what may come back.
+- **WC-37b, the sidecar's window (done):** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
+- **WC-37c, `openTips`:** with WC-35b's export on the online side.
+- **WC-37d, `signCanary` and `rotateKeys`.**
+- **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
+  qube with no network.
+
+## 29. Island scripts under `serve`'s page policy (issue #85, designed 2026-12-14 by C, not built)
+
+An HTML island (#83) keeps a hand-written page's `<script>` elements as they are. `webcraft-cli serve` sends every page with
+`PAGE_CSP`, whose `script-src 'self'` lets only script files of the site run, so an island's inline script is blocked when the site
+is served and runs through hosts that send no policy. That stays the default. This section is how a site can let those scripts
+run under `serve` without weakening the policy for anything else.
+
+### 29.1 Decided
+
+- **Opt-in, per site.** One field, `Site.islandScripts`: `blocked` (the default, and every site today, not written to the file) or
+  `hashed`. It is changed by one command (one undo step, open to agents) and shown in the site settings as "Let island scripts run
+  when served", with one sentence under it: "Each script is allowed by its exact text. A changed script is blocked until the site
+  is served again." Nothing turns it on by itself, importing included.
+- **Hashes, never `'unsafe-inline'` and never nonces.** With `hashed`, a page's `script-src` gains one `'sha256-…'` source for each
+  inline script its islands hold: `script-src 'self' 'sha256-A' 'sha256-B'`. The rest of the policy is unchanged, and so is the
+  video line appended after it. A hash allows exactly one text, so an injected script still doesn't run. Nonces would need every
+  response rewritten, and `serve` sends pages as the files the export wrote.
+- **What is hashed.** A `<script>` with no `src` whose `type` is missing, empty, a JavaScript MIME type, `module` or `importmap`
+  (inline import maps are governed by `script-src` too). Its text is taken from the island's source as the browser will see it: the
+  characters between the start and end tags, with CR LF and lone CR made LF (the HTML parser does that before the script exists),
+  as UTF-8, SHA-256, base64. Data blocks (`application/ld+json` and other types) don't run and aren't hashed.
+- **What still doesn't run, and is said.** A script with a `src` on another origin (the policy names no other script origin; same
+  origin ones already run), event-handler attributes (`onclick="…"`, which would need `'unsafe-hashes'`), and `javascript:` URLs.
+  Each is listed once per island in the island's inspector and in `serve`'s start-up lines, by island and page, never by quoting
+  the script.
+- **Per page, not per site.** Each page's header carries only the hashes of the islands it serves, its shared parts included. `serve`
+  already builds per-page state at start (`page_access`), so the policy becomes a map from page file to header value, with
+  `PAGE_CSP` for every file that has no island script. At most 32 hashes on a page; more is a Problem in the editor, and `serve`
+  refuses to start, naming the page, as it does for other broken rules (#61).
+- **Computed from the model, checked against the files.** The hashes come from the islands in `Site`, which is what the designer
+  approved, not from scanning the served HTML, so a script that reached a page some other way is never allowed. A test exports the
+  test sites and checks that every hash matches a script in that page's file, so the export and the hash can't drift apart. They are
+  computed when `serve` loads the site; a site saved later is served with new hashes when `serve` loads it again.
+- **The onion profile is unchanged.** Rule 1 (§21.1) already refuses an HTML island holding a `<script>`, so under `onion` the field
+  has nothing to allow. The editor greys the setting out under that profile and says why.
+- **Ratings are unchanged.** An island is already unrated and makes the site rate `X` (§15, §12.5); allowing its script doesn't change
+  that, and the rating's own page-policy server keeps `PAGE_CSP`.
+- **What the operator sees.** At start `serve` prints one line, "3 island scripts on 2 pages may run (allowed by hash)", or nothing when
+  the field is `blocked` and no island holds a script; with `blocked` and island scripts present it prints "2 island scripts are
+  blocked by the page policy; the site setting can allow them". The status document (`/.well-known/webcraft-status`, WC-22d) gains
+  `islandScripts: { allowed: n, blocked: n }`, counts only.
+- **Other hosts.** The export writes no policy for non-onion sites, so other hosts keep running island scripts as they do today. A
+  `<meta>` policy for exports is a separate question, not part of this.
+
+### 29.2 Not decided here
+
+- Hashing scripts that a page's own code (not an island) writes: page code is a framework target's business, and `serve` serves the
+  plain export.
+- `'strict-dynamic'`, which would let an allowed script load others. It widens what runs, so it waits for someone to need it.
+
+### 29.3 Slices, in order
+
+- **#85a, the field and the hashes:** `Site.islandScripts`, its command and schema, `webcraft_export::island_script_hashes(site,
+  page)` with the rules above, the drift test against exported pages, and the Problem past 32.
+- **#85b, `serve`:** the per-page header map, the start-up lines, the status counts, refusal past the limit; tests that an allowed
+  script's hash is in its page's header and nowhere else, and that a changed script's old hash is gone after a reload.
+- **#85c, the editor:** the setting, its sentence, the greyed state under `onion`, and the island inspector's line for each script that
+  will or won't run.
+
+## 30. Alerts through the operator's own channel (WC-22e, issue #68, designed 2026-12-14 by C, not built)
+
+§16.3 asks for alerts sent where the operator already looks, never to a third-party tracker, and `docs/status.md` lists them as a later
+slice. Status (WC-22d) is read when someone asks; an alert is the same counts, pushed when something crosses a line.
+
+### 30.1 Decided
+
+- **Off unless set up.** No channel, no alerts, and `serve` says nothing about it. Alerts never change how the site answers.
+- **Two channels, both the operator's own:**
+  - **ntfy:** an HTTP POST of a short text to a topic URL the operator gives, on their own ntfy server or ntfy.sh. HTTPS only, except
+    `http://` to a loopback address (a server on the same machine). Sent with the workspace's `ureq` 3 and rustls, which `serve`
+    already uses for sign-in, so no new dependency.
+  - **mail:** a file in the same mail folder `Notify` writes for the operator's mail program (`storage.mail` in status), addressed to the
+    owner address `serve` already has. WebCraft speaks no SMTP and keeps no SMTP settings: whatever sends the operator's `Notify` mail
+    sends alerts too. An alert file counts against the folder's limit like any other, and when the folder is full the alert is dropped
+    and logged, never the site's own mail.
+  Either, both, or neither. A site with no `Notify` owner address can't use mail and is told so at start.
+- **Where the settings live: one file in `--data`,** `alerts.toml`, never the site file (the site file is shared and published; the channel
+  is the operator's).
+  ```toml
+  ntfy = "https://ntfy.example.org/my-site-alerts"
+  ntfy_token_file = "ntfy.token"   # optional, relative to --data
+  mail = true
+  ```
+  The token is in its own file, read at start and when its modification time changes (the canary's rule, §21.1). `serve` refuses to
+  start if the token file can be read by anyone but its owner (mode wider than `0600` on Unix), naming the file and the mode. The token is
+  sent only as `Authorization: Bearer …` to the topic's own host, never in a URL, and is never printed, logged, put in status or in an error
+  (errors say "the ntfy server refused the token", not the token). A redirect to another host is not followed. `serve --alerts-test` sends one
+  "test alert from <site name>" through each channel and exits, so the operator can check the setup.
+- **What raises an alert.** Each is a line crossed, read from the counts status already keeps, checked once a minute:
+  1. **A flow is failing:** `failures` for one flow up by 5 or more within 10 minutes.
+  2. **A schedule is behind:** a scheduled flow with `failed_tries` of 3 or more.
+  3. **The mail folder or an outbox is filling:** past 80% of its limit (8,000 of 10,000), and again at 95%.
+  4. **Messages died:** a service's `dead` went up.
+  5. **A peer is unreachable:** `serve --service` with a peer whose last 5 tries failed.
+  6. **The rate limit is refusing a lot:** `rate.limited` up by 100 or more within 10 minutes (a flood, or a limit set too low).
+  7. **The database is large:** `db_bytes` past a size the file sets (`db_alert_mb`, off unless set).
+  8. **The canary is stale or doesn't verify** (§21.1), once a day while it stays so, the same rule as its log line.
+  9. **A sealing key ends within 14 days, or sealing `failed` went up** (§27).
+  The lines are fixed in this slice, except the database size; making the others settable waits until someone needs it.
+- **No flood.** An alert is sent when a condition starts, not while it lasts. The same condition is sent again only after it has cleared
+  and come back, or after 6 hours if it never cleared ("still: …"). Across all conditions at most 10 alerts an hour per channel; past that,
+  one "alerts paused for an hour, N held back" and then nothing until the hour ends. A condition that clears sends "cleared: …" once, so
+  the operator knows they can stop looking.
+- **What an alert may say: what status may say, and less.** The site's name, the condition in words, flow ids, service ids, collection
+  names, counts, ages and the time. Never a field value, a row, a message's data, an address, a path a visitor asked for, a header, a
+  person, or a key's name: the same list as status's "What is never in it". The text is made only from those values, from fixed sentences,
+  so nothing a visitor sends can reach it. Example: "contact-site: flow `contact` failed 7 times in the last 10 minutes (last at 14:02 UTC)."
+- **Under the onion profile,** ntfy is allowed only to an `.onion` topic or loopback (`serve --onion` keeps no clearnet connection of its own),
+  and mail as usual. The alert text never says the site is an onion site or gives its address.
+- **Sending never holds up the site.** Alerts go through a small queue on their own task with a 10 s timeout per send; a failed send is
+  retried once after a minute, then dropped and counted. Status gains `alerts: { sent, failed, held_back }` per channel, counts only.
+
+### 30.2 Not decided here
+
+- A history of alerts, other channels (Matrix, Signal, webhooks), and settable thresholds: each when someone asks.
+- Alerts in the editor's Status tab: it reads status on demand (§16.3) and stays that way.
+
+### 30.3 Slices, in order
+
+- **WC-22e1, conditions and their state:** the checker over status's counts, start/still/cleared, the hourly cap, and the fixed sentences,
+  tested with a clock and counts set by the test. No channel yet.
+- **WC-22e2, the channels:** `alerts.toml`, the token file and its mode check, ntfy over `ureq` and mail into the mail folder,
+  `--alerts-test`, the onion rule, and status's `alerts`. Tested against a local fake ntfy server on a free port, never a real service, with a
+  test that no log line, error or status answer holds the token.
+- **WC-22e3, the guide:** `docs/status.md` gains "Alerts", with the file, the conditions and an ntfy example.
+
+## 31. Translations: how the editor gets other languages (issue #17, designed 2026-12-14 by C, not built)
+
+Every string the editor shows already goes through `tr()` (`crates/ui/src/i18n.rs`) with the English text as the key, and
+`crates/ui/tests/strings.rs` checks that nothing goes around it. This section is where the other languages come from and how one is
+chosen.
+
+### 31.1 What craft-libs already has (house rule 16)
+
+`storytold/craft-libs` has the whole of it, at the revision WebCraft already pins (`62f7a7e`):
+- **`craft-i18n`:** lookup with fallback (`pt-br` → `pt` → English), plurals on CLDR rules, `{name}` placeholders with right-to-left
+  isolation, language names, the system's language, a pseudo locale, and a checker (`check_all`) for tests.
+- **`craft-i18n-build`:** embeds the catalogs from a `build.rs`, from a checkout named by `CRAFT_I18N_DIR`, and embeds nothing when it is
+  unset (English only, so a developer's build needs nothing).
+- **The catalogs live in `storytold/craft-i18n`,** one folder per language, `locales/<locale>/<app>.tsv` beside a shared `common.tsv`.
+  craft-libs' AGENTS.md rule 16: feature work adds English only, translations are added in craft-i18n, and a missing translation shows
+  in English and never blocks a pull request or a release.
+
+So WebCraft writes no format or lookup of its own. It is one more app on the craft-i18n catalogs, with the catalog name `webcraft`.
+
+### 31.2 Decided
+
+- **The file format is craft-i18n's,** one file per language, reviewable as text: `locales/fr/webcraft.tsv`, each row
+  `context⇥English⇥translation`, `#` comment lines, `@plural` rows for counts ("{n} page|{n} pages"). A translator never touches
+  WebCraft's repository.
+- **`tr()` keeps its signature.** It becomes `I18N.t(current(), english)`. `I18N` is a `static` and the English text is `&'static`,
+  so the answer is `&'static str` and none of the 2,270 calls change. `current()` reads one atomic set from the preference. The strings
+  test stays as it is.
+- **How a language is picked.** `Prefs.language`, `"auto"` by default: the system's language (`I18N.system_lang()`), else English.
+  Preferences gains **Language** with "Same as the system" first, then each offered language by its own name (`I18N.name`), English
+  always. A change shows at once: egui draws every string again each frame. Text already made into a sentence and kept (a status
+  line) changes when it is next made. The web build uses the browser's language and keeps the choice in its stored settings, as it keeps
+  the rest.
+- **A missing string is English,** row by row, as craft-i18n does. Nothing warns the person using the editor.
+- **Which languages are offered.** Only those whose catalog is embedded and whose script the editor can show: WebCraft passes its own
+  list to `I18n::new`, so a catalog in craft-i18n doesn't by itself put a language in the menu. Left-to-right languages in Latin, Cyrillic
+  and Greek come first. A right-to-left language (Arabic, Hebrew) is offered after the editor's panels are checked mirrored, and a CJK one
+  after its interface font is embedded (craft-fonts-build's subset to the catalogs, as craft-i18n-build's README shows). Each is a slice
+  of its own.
+- **Release builds embed the catalogs.** A file `craft-i18n.rev` pins the craft-i18n commit (craft-libs does the same). The release
+  workflow checks it out and builds with `CRAFT_I18N_DIR` set and `CRAFT_I18N_REQUIRED=1`, so a release can't ship English-only by
+  mistake. Day-to-day builds and CI tests embed nothing unless asked.
+- **What isn't translated.** The sites people make (their text is the designer's), exported files, log lines, and product and format
+  names (WebCraft, Zola, Tailwind, SFTP). The CLI's messages are a later question.
+- **Sentences built from pieces are fixed over time.** Today some lines join `tr()` pieces with `format!`, like
+  `format!("{} {}: {}", tr("Couldn't select"), path, tr(…))`, which fixes the English word order. Each becomes one string with
+  placeholders through `I18N.fmt` (and counts through `trn`), file by file. The strings test gains a check that lists `format!` templates
+  holding more than one `tr()` call, so the list only shrinks.
+
+### 31.3 How a translator checks their work without building Rust
+
+1. **The rows:** craft-i18n's own CI checks every row on their pull request (columns, placeholders that match the English, plural form
+   counts), with the same rules the app reads by.
+2. **What to translate:** `webcraft-cli strings` (in the released CLI) prints every English string of the editor as a `webcraft.tsv` with
+   empty translations, and `webcraft-cli strings --compare <file.tsv>` lists the rows the editor no longer has and the strings the file
+   is missing. Both come from the same list `tests/strings.rs` builds.
+3. **Seeing it in the editor:** the desktop editor's Preferences has **Try a translation file…**: it reads one `.tsv`, checks it with
+   `check_all` and shows the problems with their line numbers, then shows the editor in it until the editor closes. Nothing is saved,
+   the file is never sent anywhere, and the pseudo locale is offered there too, to spot strings that don't go through `tr()`.
+
+### 31.4 Slices, in order
+
+- **#17a, the wiring:** craft-i18n and craft-i18n-build from the pinned craft-libs, `build.rs` in `webcraft-ui`, `tr()` on `I18N`,
+  `Prefs.language` and the Language choice, offering English only until a catalog exists, and `craft-i18n.rev` with the release workflow
+  change (a CI file, so its own pull request, rule 17).
+- **#17b, the translator's tools:** `webcraft-cli strings` and `--compare`, and Try a translation file.
+- **#17c, whole sentences:** the strings test's `format!` check and the first files moved to `fmt` and `trn`.
+- **Then languages,** each a contribution in craft-i18n plus one line in WebCraft's offered list; right-to-left and CJK after their own
+  checks.
+
+## 32. Publishing over FTPS (issue #15, designed 2026-12-14 by C, not built)
+
+People coming from Dreamweaver publish over FTP (storytold/artcraft#2220). WebCraft publishes over SFTP, WebDAV, S3 and git. The issue
+already decided the limits: **FTPS only** (explicit TLS, certificate checked), never plain FTP; the password only in the keychain; and
+it is a `Store` (`crates/publish/src/store.rs`), so drafts, versions and approval come from `FilesHost` (WC-16f1) as for the others.
+This section is what the issue asks for before code: the crate, its licence, its TLS, and craft-libs.
+
+### 32.1 What already exists
+
+- **craft-libs (house rule 16):** nothing. No crate or design names FTP (checked at the current `main`, `d180bd3`).
+- **The crate: `suppaftp` 13.1.** MIT OR Apache-2.0 (to confirm on craft-contrib's `standards/licences.md`, rule 26, before the brief).
+  It has a blocking client, which fits `crates/publish` (no async runtime there), and the feature `rustls-ring`: rustls 0.23 with the
+  `ring` provider, which is what the workspace already builds for ureq (`rustls-no-provider` + `_ring`). Of its own dependencies, `jiff`,
+  `thiserror`, `log` and `regex` are already in the lockfile; `lazy-regex` (MIT) and its macro crate are new. No OpenSSL, no native-tls.
+  It speaks explicit FTPS (`AUTH TLS`, then `PBSZ 0` and `PROT P`), `MLSD`, `EPSV`/`PASV`, `RNFR`/`RNTO` and `DELE`.
+
+### 32.2 Decided
+
+- **A host kind `ftps`,** `HostRef::Ftps { host, port, user, folder }` in the site file, port 21 by default. The password is in the
+  keychain under the host, as WebDAV's is. Nothing secret is in the site file, in `describe()`, in errors or in logs.
+- **Explicit TLS before anything else.** Connect, `AUTH TLS` at once, and refuse the host if the server doesn't accept it. The user
+  name and password are sent only after the handshake. The data connections are protected too (`PROT P`); a server that won't do
+  `PROT P` is refused, because the site's files would otherwise cross in the clear. Implicit FTPS (port 990) isn't offered: it is
+  the older form, and the issue chose explicit.
+- **The certificate is checked by the operating system,** with `rustls-platform-verifier` (already in the lockfile for ureq), for the
+  host name the person typed. A self-signed or expired certificate is refused with a sentence that says which. There is no "accept
+  anyway"; a later slice can add pinning a certificate the person checked, if someone needs it.
+- **Data connections are passive only:** `EPSV`, else `PASV`. The address in a `PASV` answer is ignored and the control connection's
+  host is used (suppaftp's NAT workaround), so a server can't send WebCraft's data connection elsewhere. Active mode isn't offered.
+- **Many FTPS servers require the data connection's TLS session to resume the control connection's** (vsftpd's
+  `require_ssl_reuse`, FileZilla Server). The client config keeps rustls' session cache and uses it for both. The first brief's tests
+  must show this works against such a server; if suppaftp can't do it, that stops the slice and comes back here.
+- **Listing reads `MLSD`** (RFC 3659), whose lines are facts with a defined form, never `LIST`, whose output differs by server. A server
+  without `MLSD` is refused with that reason. Types `file` and `dir` are read; `OS.unix=symlink` and anything else is reported as a
+  link and never followed. `size` and `modify` fill `Listed`.
+- **Writing is a temporary name, then a rename,** as for SFTP: `STOR` to `.webcraft-tmp-<n>`, then `RNFR`/`RNTO` over the final name. A
+  server that refuses to rename over an existing file gets `DELE` then the rename, and the host is described as "replaces files
+  with a short gap", since the live site is only ever moved by `FilesHost` and a visitor may see the gap. Folders are made with `MKD`
+  as needed. Every path passes `path_ok` first, and a path with a character FTP can't carry in a command (a line break, a leading
+  space) is refused.
+- **One connection per batch.** `put_many`, `delete_many` and `get_many` sign in once, as the SFTP store does, with a 20 s connect timeout
+  and a 60 s timeout on each command, and `QUIT` at the end.
+- **The limits are `Store`'s:** 25 MB a file, 2,000 files, `MAX_LISTED`, so FTPS needs no rule of its own.
+- **In the editor,** Publish › Add a host lists "FTPS (FTP over TLS)" with one sentence: "For hosts that only offer FTP. Your password
+  and files are sent encrypted, and the server's certificate must be valid." A host that offers only plain FTP can't be used, and
+  the sentence after a refused connection says so plainly, with SFTP as the suggestion.
+
+### 32.3 Not decided here
+
+- Pinning a certificate, implicit FTPS, active mode: each if someone needs it.
+- Resuming a large upload that was cut off: `Store`'s 25 MB limit makes it unneeded today.
+
+### 32.4 Slices
+
+- **#15a, the store:** `ftps.rs` behind the `publish` feature (the web build has none of it), `HostRef::Ftps` and the keychain entry.
+  Tested against a small FTPS server written for the test, in process, with a certificate made for the test: the order of `AUTH TLS`
+  before `USER`, refusal without `PROT P`, a `PASV` address that is ignored, session reuse required, `MLSD` read, a symlink not
+  followed, rename and the `DELE` fallback, and that no password appears in any error or log line. The credential and TLS code gets a
+  line-by-line review, as the issue asks.
+- **#15b, the editor:** the host in Add a host, its fields and sentence, and the refusals in words.
+
+## 33. Editing text in the live preview (WC-20, issue #3, designed 2026-12-14 by C, not built)
+
+People coming from Dreamweaver change words on the rendered page (Live View), not only in the canvas or the code view
+(storytold/artcraft#2220). WebCraft's canvas lays pages out with its own engine (`crates/preview`), whose text widths are approximate,
+so the place to see the real page is a real browser. The review layer (WC-16b, §14.4) already runs a script of WebCraft's own in a
+browser and turns what comes back into commands, never HTML. WC-20 is an edit layer on the same path.
+
+### 33.1 Decided
+
+- **"Edit in browser" (desktop, View menu).** The editor starts a small server on `127.0.0.1` at a free port, exports the current site
+  as an **edit build** into memory, and opens the current page in the person's own browser (craft-platform's `open_external`). The
+  server stops when the person chooses Stop editing in browser, closes the site, or closes the editor.
+- **The edit build is the plain export plus two files**, `edit/edit.js` and `edit/edit.css` from `crates/export/assets/edit/`, written as
+  the review layer's are (vanilla, every class `wce-`). Each element whose words are its own (`Element.text`) carries
+  `data-wce-path="0/2/1"`, its path in the page, and `tabindex="0"`. Nothing else differs from the live export, so what the person sees
+  is what publishes. Live export and the review build are unchanged.
+- **Text only, in this slice.** The model has no inline content (§7), so an element's text is one plain string: the layer edits it as
+  plain text (`contenteditable="plaintext-only"`, with a fallback that strips anything pasted down to text). Enter ends the edit in a
+  one-line element (a heading, a button, a link) and adds a line break in a paragraph; Escape puts the words back; leaving the element
+  saves. Islands, page code, data holes (WC-28) and form controls' values are outlined and say "Change this in WebCraft" instead. A
+  breakpoint never holds text (`Overrides` has none), so the words are the same at every width.
+- **Edits come back as commands.** Saving POSTs `{ page, path, version, text }`; the editor checks it and applies `SetText` as an ordinary
+  command: one undo step, grouped with the next edit of the same element as typing is, seen by agents and the Problems list like any
+  other change. The text passes the same checks as typing in the canvas (no control character but a line break, the same length limit).
+  Nothing the browser sends is ever applied as HTML.
+- **One version, no surprises.** Each answer carries the document's change counter. A POST made against an older version, or for a path
+  that no longer has that element, is refused with 409, and the layer says "This page changed in WebCraft. Reload to edit it."
+  The layer asks for the version once a second while its tab is visible, and reloads the page itself when the editor changed something
+  (keeping the scroll position and, if it can, the element in focus), so the browser follows edits made in the canvas.
+- **Locked to this computer and this session.**
+  - It listens on loopback only, never another address, and has no setting to change that.
+  - Every address is under a random 128-bit token (`/e/<token>/…`), made when the server starts and never written to disk or a log.
+  - The `Host` header must be `127.0.0.1:<port>` (so a page on another site can't reach it by DNS rebinding), a POST must carry
+    `Content-Type: application/json` and an `Origin` of the same address, and there are no CORS headers.
+  - A body over 64 KiB is refused. Answers carry `Cache-Control: no-store` and `serve`'s page policy (`PAGE_CSP`), so the edit build runs only its
+    own files.
+- **The server is small and blocking.** The editor has no async runtime and this needs three files and two routes, so it is
+  `std::net` in a thread of its own, one request per connection (`Connection: close`), with `Content-Length` required and a time limit on
+  each read. The brief may choose a crate already in the lockfile instead, if one serves HTTP without an async runtime; it adds none.
+- **Keyboard and screen readers.** Every editable element is reachable with Tab; Enter (or F2) starts editing; a polite live region says
+  "Saved" or why not. The outline has a 3:1 contrast and follows forced colours, as the review layer's does.
+- **Agents change nothing here.** They already edit text through commands; the browser is one more source of the same commands.
+
+### 33.2 Not decided here
+
+- Editing styles, moving elements, or choosing an element in the browser to select it in the editor's Layers (a likely next slice:
+  Alt-click selects).
+- The web build: it runs in a browser already, so its version is the edit build in a frame of the editor, talking by `postMessage`.
+  Designed when the web build's canvas is settled.
+- Servo or another engine inside the editor, noted in `docs/gaps.md`: this design doesn't need one.
+- Inline content (bold words inside a paragraph): waits for §7.
+
+### 33.3 Slices, in order
+
+- **WC-20a, the edit build:** `webcraft_export::edit_build`, the `data-wce-path` and `tabindex` attributes, the two asset files and their
+  tests (paths match the model's; live export and the review build stay byte for byte as they were).
+- **WC-20b, the server and the commands:** the loopback server, token, `Host`/`Origin` checks, the version and 409, `SetText` through the
+  editor's command path; tests over a real socket in process, including a rebinding `Host`, a foreign `Origin`, a stale version and a
+  body too large.
+- **WC-20c, in the editor:** the View menu item, opening the browser, Stop, and the status line saying where it is open. Driven by hand in
+  a browser on the laptop (the cloud session has no browser).

@@ -1,0 +1,78 @@
+// The interface a WebCraft node written as a WebAssembly component implements (docs/design.md section 23).
+//
+// Build a component against this file with any toolchain that makes one for WASI 0.2: `cargo component` (Rust), `jco` (JavaScript),
+// `componentize-py` (Python), TinyGo (Go) and others. WebCraft doesn't compile components; it runs them, sandboxed, and no code from a
+// site file ever runs outside that sandbox. A component keeps no state between runs.
+//
+// What a component may import is only `wasi:clocks` and `wasi:random`, plus the host interfaces a grant opens: `store` for the
+// collections the designer granted (the `node-with-store` world; WebCraft runs it from a later release), and `wasi:http` for the origins
+// the designer granted. Any other import makes the component refused when the site is loaded. The `wasi:` packages come from the
+// WASI 0.2 release, which your toolchain provides.
+
+package webcraft:node@0.1.0;
+
+interface types {
+    /// One value that is not a list.
+    variant scalar {
+        text(string),
+        number(f64),
+        yes-no(bool),
+        /// A day or a moment, written as RFC 3339.
+        date(string),
+        /// The id of a row of a collection.
+        reference(string),
+    }
+
+    /// A value, of one of the kinds a field of a collection or a node has (docs/design.md section 18). WIT has no recursive types, so a
+    /// list holds scalars, which is all a field's list may hold: a list is never of lists.
+    variant value {
+        text(string),
+        number(f64),
+        yes-no(bool),
+        /// A day or a moment, written as RFC 3339.
+        date(string),
+        /// The id of a row of a collection.
+        reference(string),
+        list(list<scalar>),
+    }
+}
+
+/// The collections a component was granted, reached only inside the flow's own service and transaction. WebCraft implements it from a
+/// later release; the interface is declared now so a component can be built against it.
+interface store {
+    use types.{value};
+
+    /// One stored row: its id and its fields.
+    record row {
+        id: string,
+        fields: list<tuple<string, value>>,
+    }
+
+    /// The row of `collection` with this id, or none.
+    get: func(collection: string, id: string) -> result<option<row>, string>;
+    /// Up to `limit` rows of `collection`.
+    list: func(collection: string, limit: u32) -> result<list<row>, string>;
+    /// Stores a row and gives back its id. Needs a write grant.
+    insert: func(collection: string, values: list<tuple<string, value>>) -> result<string, string>;
+    /// Changes the fields given of the row with this id. Needs a write grant.
+    update: func(collection: string, id: string, values: list<tuple<string, value>>) -> result<_, string>;
+}
+
+/// A node with no grants: inputs in, outputs out.
+world node {
+    import wasi:clocks/wall-clock@0.2.0;
+    import wasi:clocks/monotonic-clock@0.2.0;
+    import wasi:random/random@0.2.0;
+
+    use types.{value};
+
+    /// Takes the inputs wired to the node, by name, and gives back its outputs by name, or a reason in a few words. A run over its
+    /// memory, fuel or time bound, a trap, or an output that isn't what the node declared is a fault of the node.
+    export run: func(inputs: list<tuple<string, value>>) -> result<list<tuple<string, value>>, string>;
+}
+
+/// A node that may also reach the collections it was granted.
+world node-with-store {
+    include node;
+    import store;
+}

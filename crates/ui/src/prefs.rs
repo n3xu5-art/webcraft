@@ -30,6 +30,10 @@ pub struct Prefs {
     /// The person has answered the first-run question about agents (WC-21). Missing, or false, the
     /// desktop asks again. The web build keeps the key and never asks: it has no agents.
     pub agents_asked: bool,
+    /// The person has been offered the tour (WC-30), whatever they answered. The web build keeps the key and never offers.
+    pub tour_offered: bool,
+    /// The step of the tour to pick up at, 0 to 6; 0 for a tour not started or finished.
+    pub tour_step: u8,
 }
 
 /// WebCraft's agent settings before the person chooses: agents off (craft-control's own default lets them in; WebCraft asks
@@ -50,6 +54,8 @@ impl Default for Prefs {
             simple: false,
             agents: agent_defaults(),
             agents_asked: false,
+            tour_offered: false,
+            tour_step: 0,
         }
     }
 }

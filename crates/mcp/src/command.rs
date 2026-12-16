@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::model::model_defs;
+use crate::model::{agent_model_defs, component_file, component_sha256, version_id};
 use crate::parts::{DIALECT, array, constant, def, defs, integer, nullable, number, obj, one_of, path, string, without_empty_descriptions};
 
 /// One command: `{"command": name, ...}`, the fields of `webcraft_edit::Command`'s variant in camelCase.
@@ -155,6 +155,30 @@ pub fn command_schema() -> Value {
             }),
             &["source"],
             "Sets the site's stylesheet code, kept as text and written at the end of style.css, or clears it. It is never parsed.",
+        ),
+        command(
+            "addMirror",
+            json!({"mirror": def("mirror")}),
+            &["mirror"],
+            "Adds a mirror: another version of the site, published from the same design with its own profile, name and sign-in. Refused while the site is handed over.",
+        ),
+        command(
+            "editMirror",
+            json!({"id": version_id(), "mirror": def("mirror")}),
+            &["id", "mirror"],
+            "Replaces a mirror; a new id is written into the elements that named the old one. Refused while the site is handed over.",
+        ),
+        command(
+            "removeMirror",
+            json!({"id": version_id()}),
+            &["id"],
+            "Removes a mirror; refused while an element is shown only there, and while the site is handed over.",
+        ),
+        command(
+            "setShownOn",
+            json!({"path": p(), "on": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "main and mirrors' ids; empty for every version."})}),
+            &["path", "on"],
+            "Says which versions of the site show an element and what is in it. Refused while the site is handed over.",
         ),
         command(
             "editSite",
@@ -328,6 +352,19 @@ pub fn command_schema() -> Value {
             "Replaces a node's settings with others of the same kind (a store goes to another collection); inputs the new settings no longer have are dropped.",
         ),
         command(
+            "setComponent",
+            json!({
+                "flow": string("The flow."),
+                "node": string("The node, which must be a component."),
+                "file": component_file(),
+                "sha256": component_sha256(),
+                "inputs": array(def("field"), "The inputs it declares, at most 32."),
+                "outputs": array(def("field"), "The outputs it declares, at most 32."),
+            }),
+            &["flow", "node", "file", "sha256", "inputs", "outputs"],
+            "Sets a component node's file, hash and declared inputs and outputs; its grants stay as they are. What a component may reach is granted by the designer alone, in WebCraft's window, and no command here can grant anything: a component you add reaches nothing.",
+        ),
+        command(
             "insertNode",
             json!({
                 "flow": string("The flow."),
@@ -349,6 +386,32 @@ pub fn command_schema() -> Value {
             json!({"flow": string("The flow."), "node": string("The node.")}),
             &["flow", "node"],
             "Removes a node and closes the gap: whatever went to it goes where its next went. Refused while a node reads data from it or an exit other than next still goes somewhere.",
+        ),
+        command(
+            "moveNode",
+            json!({
+                "flow": string("The flow."),
+                "node": string("The node to move."),
+                "after": nullable(obj(
+                    json!({
+                        "node": string("The node to put it after."),
+                        "port": json!({"type": "string", "enum": ["next", "then", "else", "each", "done"], "description": "The exit of that node; only the exits its kind has."}),
+                    }),
+                    &["node", "port"],
+                    "Where it goes, as for insertNode. Null or left out: it becomes the start.",
+                )),
+            }),
+            &["flow", "node"],
+            "Moves a node to another place in its flow, as one step: out as liftNode takes it out, in as insertNode puts it in. Its inputs and other exits go with it. Refused where it already is, inside its own branches, and where insertNode would refuse it.",
+        ),
+        command(
+            "sealForm",
+            json!({
+                "flow": string("A flow a form starts."),
+                "to": string("The list of keys to seal for: the file seal/<to>.pub.asc in the folder serve keeps its data in. a-z first, then a-z, 0-9 and _, at most 32."),
+            }),
+            &["flow", "to"],
+            "Seals what the form sends, as one step: a Seal node first, taking every value of the form; stores keep its sealed value and no plain one, a notice carries the sealed value, and nothing else gets a plain value. Refused when the flow already seals what its form sends. It seals more and never less, so it is open to agents.",
         ),
         command(
             "addProvider",
@@ -399,6 +462,18 @@ pub fn command_schema() -> Value {
             "Sets who may see a page, as setFlowAccess does for a flow. A static export can't keep it private: only webcraft-cli serve does.",
         ),
         command(
+            "setPageInputs",
+            json!({"index": index("The page."), "inputs": json!({"type": "array", "items": def("field"), "maxItems": webcraft_model::MAX_PAGE_INPUTS, "description": "The values a flow's answer gives the page."})}),
+            &["index", "inputs"],
+            "Sets the inputs of a page: what a hole outside a repeat may name, and what a flow's answer gives it. Refused for an item page.",
+        ),
+        command(
+            "setPageItem",
+            json!({"index": index("The page."), "item": nullable(string("The collection; null makes it an ordinary page."))}),
+            &["index", "item"],
+            "Makes a page an item page, reached at /<slug>/<id> and showing that row of the collection, or an ordinary page with null. Refused unless the collection is shown to people the page is for: only the designer sets that.",
+        ),
+        command(
             "addService",
             json!({"id": string("The service's name: a-z first, then a-z, 0-9 and _, at most 32.")}),
             &["id"],
@@ -428,7 +503,7 @@ pub fn command_schema() -> Value {
             "Sets the service that serves the pages, or clears it with null.",
         ),
     ];
-    let mut defs_list = model_defs();
+    let mut defs_list = agent_model_defs();
     defs_list.extend(proposal_defs());
     let mut schema = json!({"oneOf": commands});
     schema["$schema"] = json!(DIALECT);

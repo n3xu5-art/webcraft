@@ -157,6 +157,17 @@ pub fn too_large(path: &str, len: usize) -> PublishError {
     PublishError::new(format!("{path} is {} MB; WebCraft puts files of at most {} MB on a host.", len / 1_000_000 + 1, MAX_FILE_BYTES / 1_000_000))
 }
 
+/// A file of `len` bytes is small enough for a host, or the sentence that says it isn't.
+pub fn size_ok(path: &str, len: usize) -> Result<(), PublishError> {
+    if u64::try_from(len).unwrap_or(u64::MAX) > MAX_FILE_BYTES { Err(too_large(path, len)) } else { Ok(()) }
+}
+
+/// [`path_ok`] and [`size_ok`]: a file a store may put.
+pub fn file_ok(path: &str, len: usize) -> Result<(), PublishError> {
+    path_ok(path)?;
+    size_ok(path, len)
+}
+
 /// The parent folders of a file path, shortest first: `a/b/c.html` gives `a` and `a/b`.
 pub fn parents(path: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -244,10 +255,7 @@ impl Store for MemoryStore {
     }
 
     fn put(&mut self, path: &str, bytes: &[u8]) -> Result<(), PublishError> {
-        path_ok(path)?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-            return Err(too_large(path, bytes.len()));
-        }
+        file_ok(path, bytes.len())?;
         let mut clock = self.clock.lock().map_err(|_| PublishError::new("The in-memory store was left broken by another thread."))?;
         *clock += 1;
         let at = *clock;

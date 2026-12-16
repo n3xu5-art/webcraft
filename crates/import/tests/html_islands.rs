@@ -86,7 +86,15 @@ fn a_site_this_program_exported_reads_back_with_no_html_island() {
         style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Notes".into(),
+            body: vec![main],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
@@ -97,6 +105,8 @@ fn a_site_this_program_exported_reads_back_with_no_html_island() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
     };
     let out = export(&site).expect("exports");
@@ -116,7 +126,15 @@ fn a_mode_switch_and_its_script_are_not_html_islands() {
         style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Notes".into(),
+            body: vec![main],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
@@ -127,6 +145,8 @@ fn a_mode_switch_and_its_script_are_not_html_islands() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
     };
     site.theme.remember = Some("theme".into());

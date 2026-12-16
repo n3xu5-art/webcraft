@@ -88,6 +88,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let about = Page {
         slug: "about".into(),
@@ -101,6 +103,8 @@ fn site() -> Site {
         ],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     Site {
         style_island: None,
@@ -111,6 +115,8 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Slice".into(),
         lang: "en".into(),
@@ -256,7 +262,15 @@ fn figures_and_tables_export_as_written() {
             Element::new(Tag::Tr, "").with_children(vec![row_head("Coffee"), cell(Tag::Td, "3.00")]),
         ]),
     ]);
-    let page = Page { slug: "index".into(), title: "Menu".into(), body: vec![figure, table], code: None, access: Default::default() };
+    let page = Page {
+        slug: "index".into(),
+        title: "Menu".into(),
+        body: vec![figure, table],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    };
     let site = Site {
         style_island: None,
         fonts: Vec::new(),
@@ -266,6 +280,8 @@ fn figures_and_tables_export_as_written() {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Menu".into(),
         lang: "en".into(),

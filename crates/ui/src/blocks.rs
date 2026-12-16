@@ -7,7 +7,14 @@
 //! goes into a block's slots and Left comes back, Enter on a block picks it (for the list and the inspector), and Enter on a
 //! slot lists what fits there. Insert (or `/`) places a block after the one that has the keyboard, Delete lifts it. Every
 //! change is a backend command (`InsertNode`, `LiftNode`, `WireInput`), so each is one undo step and each refusal is a
-//! sentence in the status line, which is a live region. Nothing here is drag-only; a drag comes with WC-13d1b.
+//! sentence in the status line, which is a live region.
+//!
+//! The pointer can also drag a block to another place (WC-13d1b): while it drags, a line shows where the block would land, a
+//! place that would be refused shows no line and the status line says why, Escape cancels, and the drop is one `MoveNode`, so
+//! one undo step. The palette on the view's left holds the node library in its groups (Data, Logic, Respond, Notify,
+//! Services): dragging an entry into the stack places a new block there with one `InsertNode`, with the same line, sentence
+//! and Escape, and pressing an entry places it after the block that has the keyboard. Nothing here is drag-only: Delete and
+//! Insert do the same by keyboard, and the palette's entries are buttons.
 //!
 //! Which nodes the view shows: the ones a walk from the flow's start reaches, in run order, with an `If`'s `then` and `else`
 //! and a `ForEach`'s `each` inside their block and a `ForEach`'s `done` going on below it. The nodes nothing goes to come
@@ -19,14 +26,18 @@ use std::hash::{Hash, Hasher};
 
 use egui::accesskit::{self, NodeId, Role};
 use egui::{Color32, EventFilter, FontId, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui, UiBuilder, vec2};
-use webcraft_edit::{After, Command};
+use webcraft_edit::{After, Command, Document};
 use webcraft_model::{Flow, Node, NodeKind, Port, Site};
 
 use crate::App;
-use crate::backend_area::{Pick, node_glyph, port_word, run_order};
-use crate::flow_edit::{Asker, Fill, describe, hat_text, wire_sources};
+use crate::backend_area::{Making, Pick, node_glyph, node_of, port_word, run_order, suggest};
+use crate::flow_edit::{Asker, Fill, describe, hat_text, library, wire_sources};
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::{Glyph, paint_glyph};
+
+/// The palette's width, in points.
+const PALETTE_WIDTH: f32 = 120.0;
 
 /// How far each level of C-block is indented, in points.
 const INDENT: f32 = 16.0;
@@ -76,6 +87,24 @@ pub(crate) struct BlocksState {
     focus: bool,
     /// Scroll the cursor into view this frame.
     reveal: bool,
+    /// The block, or the palette entry, the pointer is dragging, while it does.
+    drag: Option<Drag>,
+}
+
+/// What is being dragged.
+#[derive(Clone)]
+enum Dragged {
+    /// A block in the stack, by its node.
+    Block(String),
+    /// A palette entry: the n-th kind of node.
+    Kind(usize),
+}
+
+/// A block or palette entry being dragged.
+struct Drag {
+    what: Dragged,
+    /// The place under the pointer last frame, and what a drop there would do: the place to put it after, or why not.
+    over: Option<(Stop, Result<Option<After>, String>)>,
 }
 
 impl BlocksState {
@@ -254,6 +283,10 @@ enum Act {
     Place(Stop),
     /// Lift this node, and put the cursor on this stop afterwards.
     Lift(String, Stop),
+    /// Move this node to this place (a drop).
+    Move(String, Option<After>),
+    /// Place a new node of the n-th kind at this place (a palette entry dropped or pressed).
+    Insert(usize, Option<After>),
     Say(String),
 }
 
@@ -302,6 +335,84 @@ fn keys(ui: &mut Ui, lines: &[Line], at: &Stop) -> Vec<Act> {
 }
 
 // -------------------------------------------------------------------------------------------
+// Dragging
+
+/// Where a block dropped on `stop` goes: after the hat (the start), at a branch's top, or after a block (its slots count as
+/// the block, and a `ForEach` goes on at its `done`).
+fn place_after(flow: &Flow, stop: &Stop) -> Option<After> {
+    match stop {
+        Stop::Hat => None,
+        Stop::Branch(node, port) => Some(After { node: node.clone(), port: *port }),
+        Stop::Block(node) | Stop::Slot(node, _) => {
+            let port = match flow.node(node).map(|n| &n.kind) {
+                Some(NodeKind::ForEach) => Port::Done,
+                _ => Port::Next,
+            };
+            Some(After { node: node.clone(), port })
+        }
+    }
+}
+
+/// The line under which the drop line for `stop` is drawn: the hat, a branch's head, or a block's last line (its slots, and for
+/// a `ForEach` its `each` branch, since what follows it shows below that).
+fn drop_line(lines: &[Line], stop: &Stop) -> Option<(usize, usize)> {
+    let anchor = match stop {
+        Stop::Slot(node, _) => Stop::Block(node.clone()),
+        other => other.clone(),
+    };
+    let at = lines.iter().position(|l| l.stop.as_ref() == Some(&anchor))?;
+    let depth = lines.get(at)?.depth;
+    if !matches!(anchor, Stop::Block(_)) {
+        let indent = if matches!(anchor, Stop::Branch(..)) { depth } else { 0 };
+        return Some((at, indent));
+    }
+    let mut last = at;
+    for (i, line) in lines.iter().enumerate().skip(at + 1) {
+        if line.parent == Some(at) || line.depth > depth {
+            last = i;
+        } else {
+            break;
+        }
+    }
+    Some((last, depth))
+}
+
+/// Whether a drop of `node` on `stop` would leave it where it is: no line, and nothing said.
+fn where_it_is(flow: &Flow, node: &str, stop: &Stop) -> bool {
+    if stop.node() == Some(node) {
+        return true;
+    }
+    match place_after(flow, stop) {
+        None => flow.start.as_deref() == Some(node),
+        Some(After { node: from, port }) => flow.node(&from).and_then(|n| n.next.get(&port)).map(String::as_str) == Some(node),
+    }
+}
+
+/// What a drop of `node` on `stop` would do, tried on a copy of the site: the place, or the sentence that refuses it.
+fn try_drop(site: &Site, flow_id: &str, node: &str, stop: &Stop) -> Result<Option<After>, String> {
+    let after = site.backend.flow(flow_id).and_then(|flow| place_after(flow, stop));
+    let mut copy = Document::new(site.clone());
+    match copy.apply(Command::MoveNode { flow: flow_id.to_owned(), node: node.to_owned(), after: after.clone() }) {
+        Ok(()) => Ok(after),
+        Err(why) => Err(format!("{} {why}", tr("Can't move it there:"))),
+    }
+}
+
+/// What a drop of a new node of the `kind`-th kind on `stop` would do, tried on a copy of the site: the place, or the sentence
+/// that refuses it.
+fn try_place(site: &Site, flow_id: &str, kind: usize, stop: &Stop) -> Result<Option<After>, String> {
+    let refused = |why: String| format!("{} {why}", tr("Can't place it there:"));
+    let after = site.backend.flow(flow_id).and_then(|flow| place_after(flow, stop));
+    let id = suggest(site, &Making::Node(flow_id.to_owned(), kind));
+    let node = node_of(site, kind, &id).map_err(refused)?;
+    let mut copy = Document::new(site.clone());
+    match copy.apply(Command::InsertNode { flow: flow_id.to_owned(), node, after: after.clone() }) {
+        Ok(()) => Ok(after),
+        Err(why) => Err(refused(why.to_string())),
+    }
+}
+
+// -------------------------------------------------------------------------------------------
 // Drawing
 
 fn row_rect(rect: Rect, row_h: f32, index: usize) -> Rect {
@@ -317,7 +428,7 @@ fn put(painter: &egui::Painter, font: &FontId, band: Rect, x: f32, text: &str, c
     x + width
 }
 
-fn paint(ui: &Ui, rect: Rect, row_h: f32, lines: &[Line], cursor: Option<&Stop>, focused: bool) {
+fn paint(ui: &Ui, rect: Rect, row_h: f32, lines: &[Line], cursor: Option<&Stop>, focused: bool, drop: Option<(usize, usize)>) {
     let visuals = ui.visuals();
     let font = FontId::proportional(ui.text_style_height(&TextStyle::Body));
     let clip = ui.clip_rect();
@@ -384,6 +495,15 @@ fn paint(ui: &Ui, rect: Rect, row_h: f32, lines: &[Line], cursor: Option<&Stop>,
             let stroke = if focused { Stroke::new(2.0, visuals.selection.stroke.color) } else { Stroke::new(1.0, weak) };
             painter.rect_stroke(body, 3.0, stroke, StrokeKind::Inside);
         }
+    }
+    // Where a dragged block would land: a thick line with a notch at its start, so it doesn't rest on colour.
+    if let Some((under, depth)) = drop {
+        let band = row_rect(rect, row_h, under);
+        let x = band.left() + depth as f32 * INDENT + 2.0;
+        let y = band.bottom();
+        let colour = visuals.selection.stroke.color;
+        painter.line_segment([Pos2::new(x, y), Pos2::new(band.right() - 2.0, y)], Stroke::new(3.0, colour));
+        painter.line_segment([Pos2::new(x, y - 5.0), Pos2::new(x, y + 5.0)], Stroke::new(3.0, colour));
     }
 }
 
@@ -471,73 +591,195 @@ impl App {
         let listening = self.lists_listening(&ctx);
         let label = format!("{} {}", tr("Blocks of"), flow_id);
 
-        let acts = egui::ScrollArea::vertical()
-            .id_salt("webcraft-blocks-scroll")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let row_h = ui.text_style_height(&TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
-                let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_h * lines.len() as f32));
-                let view_id = ui.scope_id().with("webcraft-blocks");
-                let response = ui.interact(rect, view_id, Sense::click());
-                if focus {
-                    response.request_focus();
-                }
-                // While a menu or dialog uses the keys, the keyboard is on that: the view lets go of egui's focus and takes it
-                // back afterwards, as the list does.
-                let held = view_id.with("held-for-others");
-                let mut focused = response.has_focus();
-                if !listening {
-                    if focused {
-                        ui.memory_mut(|m| m.surrender_focus(view_id));
-                        ui.ctx().data_mut(|d| d.insert_temp(held, true));
-                    }
-                } else if ui.ctx().data_mut(|d| d.remove_temp::<bool>(held)).unwrap_or(false) {
-                    response.request_focus();
-                }
-                focused = focused && listening;
-                if focused {
-                    let filter = EventFilter { horizontal_arrows: true, vertical_arrows: true, ..EventFilter::default() };
-                    ui.memory_mut(|m| m.set_focus_lock_filter(view_id, filter));
-                }
-                let mut acts = Vec::new();
-                if focused {
-                    acts = keys(ui, &lines, &cursor);
-                }
-                // A click puts the cursor where it landed, the same as the keys would.
-                if response.clicked()
-                    && let Some(pos) = response.interact_pointer_pos()
-                {
-                    let slot = ((pos.y - rect.top()) / row_h).floor();
-                    if slot >= 0.0
-                        && let Some(stop) = lines.get(slot as usize).and_then(|l| l.stop.clone())
-                    {
-                        acts.push(Act::Go(stop));
+        let after_cursor = self.doc.site().backend.flow(&flow_id).and_then(|flow| place_after(flow, &cursor));
+        // The palette is drawn on the left but made after the stack, so Tab reaches the stack first.
+        let full = ui.available_rect_before_wrap();
+        let split = (full.left() + PALETTE_WIDTH).min(full.right());
+        let palette_rect = Rect::from_min_max(full.min, Pos2::new(split, full.bottom()));
+        let stack_rect = Rect::from_min_max(Pos2::new((split + ui.spacing().item_spacing.x).min(full.right()), full.top()), full.max);
+        let stack = ui.scope_builder(UiBuilder::new().max_rect(stack_rect), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("webcraft-blocks-scroll")
+                .auto_shrink([false, false])
+                // A drag in the view moves a block; the wheel and the bar scroll it.
+                .scroll_source(egui::scroll_area::ScrollSource::MOUSE_WHEEL | egui::scroll_area::ScrollSource::SCROLL_BAR)
+                .show(ui, |ui| {
+                    let row_h = ui.text_style_height(&TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
+                    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_h * lines.len() as f32));
+                    let view_id = ui.scope_id().with("webcraft-blocks");
+                    let response = ui.interact(rect, view_id, Sense::click_and_drag());
+                    if focus {
                         response.request_focus();
                     }
-                }
-                // So does an assistive technology's Click on a block or slot.
-                for line in &lines {
-                    if let Some(stop) = &line.stop {
-                        let id = view_id.with(stop);
-                        if ui.input(|i| i.has_accesskit_action_request(id, accesskit::Action::Click)) {
-                            acts.push(Act::Go(stop.clone()));
-                            ui.memory_mut(|m| m.request_focus(view_id));
+                    // While a menu or dialog uses the keys, the keyboard is on that: the view lets go of egui's focus and takes it
+                    // back afterwards, as the list does.
+                    let held = view_id.with("held-for-others");
+                    let mut focused = response.has_focus();
+                    if !listening {
+                        if focused {
+                            ui.memory_mut(|m| m.surrender_focus(view_id));
+                            ui.ctx().data_mut(|d| d.insert_temp(held, true));
+                        }
+                    } else if ui.ctx().data_mut(|d| d.remove_temp::<bool>(held)).unwrap_or(false) {
+                        response.request_focus();
+                    }
+                    focused = focused && listening;
+                    if focused {
+                        let filter = EventFilter { horizontal_arrows: true, vertical_arrows: true, ..EventFilter::default() };
+                        ui.memory_mut(|m| m.set_focus_lock_filter(view_id, filter));
+                    }
+                    let mut acts = Vec::new();
+                    if focused {
+                        acts = keys(ui, &lines, &cursor);
+                    }
+                    // A click puts the cursor where it landed, the same as the keys would.
+                    if response.clicked()
+                        && let Some(pos) = response.interact_pointer_pos()
+                    {
+                        let slot = ((pos.y - rect.top()) / row_h).floor();
+                        if slot >= 0.0
+                            && let Some(stop) = lines.get(slot as usize).and_then(|l| l.stop.clone())
+                        {
+                            acts.push(Act::Go(stop));
+                            response.request_focus();
                         }
                     }
-                }
-                let shown = acts.iter().rev().find_map(|a| if let Act::Go(s) = a { Some(s.clone()) } else { None }).unwrap_or_else(|| cursor.clone());
-                paint(ui, rect, row_h, &lines, Some(&shown), focused);
-                publish(ui, view_id, &label, rect, row_h, &lines, Some(&shown));
-                let moved = reveal || acts.iter().any(|a| matches!(a, Act::Go(_)));
-                if moved && let Some(at) = lines.iter().position(|l| l.stop.as_ref() == Some(&shown)) {
-                    ui.scroll_to_rect(row_rect(rect, row_h, at), None);
-                }
-                acts
-            })
-            .inner;
+                    // So does an assistive technology's Click on a block or slot.
+                    for line in &lines {
+                        if let Some(stop) = &line.stop {
+                            let id = view_id.with(stop);
+                            if ui.input(|i| i.has_accesskit_action_request(id, accesskit::Action::Click)) {
+                                acts.push(Act::Go(stop.clone()));
+                                ui.memory_mut(|m| m.request_focus(view_id));
+                            }
+                        }
+                    }
+                    // A drag of a block: where it would land, a drop, or Escape.
+                    let row_at = |pos: Pos2| -> Option<Stop> {
+                        let slot = ((pos.y - rect.top()) / row_h).floor();
+                        if slot < 0.0 { None } else { lines.get(slot as usize).and_then(|l| l.stop.clone()) }
+                    };
+                    if response.drag_started()
+                        && let Some(Stop::Block(node)) = ui.input(|i| i.pointer.press_origin()).and_then(row_at)
+                    {
+                        self.backend.blocks.drag = Some(Drag { what: Dragged::Block(node.clone()), over: None });
+                        acts.push(Act::Go(Stop::Block(node)));
+                        response.request_focus();
+                    }
+                    let mut drop_at = None;
+                    if self.backend.blocks.drag.is_some() {
+                        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                            let said = match self.backend.blocks.drag.take().map(|d| d.what) {
+                                Some(Dragged::Kind(_)) => tr("Nothing placed."),
+                                _ => tr("Move cancelled."),
+                            };
+                            acts.push(Act::Say(said.to_owned()));
+                        } else if let Some(drag) = self.backend.blocks.drag.as_mut() {
+                            // The place under the pointer, if the pointer is on the part of the stack that shows: a palette entry
+                            // is dragged from beside it.
+                            let clip = ui.clip_rect();
+                            let over = response
+                                .interact_pointer_pos()
+                                .or_else(|| ui.input(|i| i.pointer.hover_pos()))
+                                .filter(|pos| rect.contains(*pos) && clip.contains(*pos))
+                                .and_then(row_at);
+                            // A block over itself, or over the place it is in, stays where it is: no line, and nothing said.
+                            let own = match &drag.what {
+                                Dragged::Block(node) => over
+                                    .as_ref()
+                                    .is_some_and(|stop| self.doc.site().backend.flow(&flow_id).is_none_or(|flow| where_it_is(flow, node, stop))),
+                                Dragged::Kind(_) => false,
+                            };
+                            // Near the top or bottom of the part that shows, the view scrolls, so any place can be reached.
+                            if let Some(pos) = ui.input(|i| i.pointer.hover_pos()).filter(|pos| clip.x_range().contains(pos.x)) {
+                                let edge = row_h * 0.4;
+                                let step = if pos.y < clip.top() + edge && rect.top() < clip.top() - 0.5 {
+                                    row_h / 2.0
+                                } else if pos.y > clip.bottom() - edge && rect.bottom() > clip.bottom() + 0.5 {
+                                    -row_h / 2.0
+                                } else {
+                                    0.0
+                                };
+                                if step != 0.0 {
+                                    ui.scroll_with_delta(vec2(0.0, step));
+                                    ui.ctx().request_repaint();
+                                }
+                            }
+                            let fresh = drag.over.as_ref().map(|(s, _)| s) != over.as_ref();
+                            if fresh {
+                                drag.over = match &over {
+                                    Some(stop) if !own => {
+                                        let verdict = match &drag.what {
+                                            Dragged::Block(node) => try_drop(self.doc.site(), &flow_id, node, stop),
+                                            Dragged::Kind(kind) => try_place(self.doc.site(), &flow_id, *kind, stop),
+                                        };
+                                        if let Err(why) = &verdict {
+                                            acts.push(Act::Say(why.clone()));
+                                        }
+                                        Some((stop.clone(), verdict))
+                                    }
+                                    _ => None,
+                                };
+                            }
+                            if let Some((stop, Ok(_))) = &drag.over {
+                                drop_at = drop_line(&lines, stop);
+                            }
+                            // A drag from the palette ends on the palette entry's widget, not the view's, so any release ends it.
+                            if response.drag_stopped() || ui.input(|i| i.pointer.any_released()) {
+                                if let Some((_, Ok(after))) = drag.over.take() {
+                                    acts.push(match &drag.what {
+                                        Dragged::Block(node) => Act::Move(node.clone(), after),
+                                        Dragged::Kind(kind) => Act::Insert(*kind, after),
+                                    });
+                                }
+                                self.backend.blocks.drag = None;
+                            }
+                        }
+                    }
+                    let shown =
+                        acts.iter().rev().find_map(|a| if let Act::Go(s) = a { Some(s.clone()) } else { None }).unwrap_or_else(|| cursor.clone());
+                    paint(ui, rect, row_h, &lines, Some(&shown), focused, drop_at);
+                    publish(ui, view_id, &label, rect, row_h, &lines, Some(&shown));
+                    let moved = reveal || acts.iter().any(|a| matches!(a, Act::Go(_)));
+                    if moved && let Some(at) = lines.iter().position(|l| l.stop.as_ref() == Some(&shown)) {
+                        ui.scroll_to_rect(row_rect(rect, row_h, at), None);
+                    }
+                    acts
+                })
+                .inner
+        });
+        let mut acts = stack.inner;
+        acts.extend(ui.scope_builder(UiBuilder::new().max_rect(palette_rect), |ui| self.blocks_palette(ui, after_cursor)).inner);
+        ui.advance_cursor_after_rect(full);
         for act in acts {
             self.blocks_act(&flow_id, act);
         }
+    }
+
+    /// The palette: the node library in its groups, one button per kind. A press places the kind at `after_cursor`, after the
+    /// block that has the keyboard; a drag carries it to the stack, where the view shows and decides the drop.
+    fn blocks_palette(&mut self, ui: &mut Ui, after_cursor: Option<After>) -> Vec<Act> {
+        let mut acts = Vec::new();
+        ui.label(egui::RichText::new(tr("Palette")).strong());
+        let mut group = "";
+        egui::ScrollArea::vertical().id_salt("webcraft-blocks-palette-scroll").show(ui, |ui| {
+            for (kind, in_group, name) in library() {
+                if in_group != group {
+                    group = in_group;
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new(in_group).small());
+                }
+                let entry = ui
+                    .add(egui::Button::new(name.as_str()).sense(Sense::click_and_drag()))
+                    .tip(tr("Drag it into the stack, or press it to place it after the block that has the keyboard."));
+                if entry.drag_started() {
+                    self.backend.blocks.drag = Some(Drag { what: Dragged::Kind(kind), over: None });
+                } else if entry.clicked() {
+                    acts.push(Act::Insert(kind, after_cursor.clone()));
+                }
+            }
+        });
+        acts
     }
 
     /// Does what a key or a click asked for.
@@ -582,6 +824,27 @@ impl App {
                     }
                 };
                 self.open_place(Asker::Blocks, flow, after);
+            }
+            Act::Move(node, after) => {
+                let done = format!("{} {node}", tr("Moved"));
+                if self.backend_apply(Command::MoveNode { flow: flow.to_owned(), node: node.clone(), after }, done) {
+                    self.backend.blocks.cursor = Some(Stop::Block(node));
+                    self.backend.blocks.reveal = true;
+                }
+            }
+            Act::Insert(kind, after) => {
+                let site = self.doc.site().clone();
+                let id = suggest(&site, &Making::Node(flow.to_owned(), kind));
+                match node_of(&site, kind, &id) {
+                    Ok(node) => {
+                        let done = format!("{} {id}", tr("Placed"));
+                        if self.backend_apply(Command::InsertNode { flow: flow.to_owned(), node, after }, done) {
+                            self.backend.blocks.go_to(Stop::Block(id));
+                            self.backend.blocks.give_focus();
+                        }
+                    }
+                    Err(why) => self.status = format!("{} {why}", tr("Couldn't place it:")),
+                }
             }
             Act::Lift(node, above) => {
                 let done = format!("{} {node}", tr("Lifted"));

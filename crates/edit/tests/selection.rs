@@ -15,9 +15,18 @@ fn site() -> Site {
         ])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
-    let about =
-        Page { slug: "about".into(), title: "About".into(), body: vec![Element::new(Tag::Main, "Main")], code: None, access: Default::default() };
+    let about = Page {
+        slug: "about".into(),
+        title: "About".into(),
+        body: vec![Element::new(Tag::Main, "Main")],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    };
     Site {
         style_island: None,
         fonts: Vec::new(),
@@ -27,6 +36,8 @@ fn site() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Test".into(),
         lang: "en".into(),
@@ -38,7 +49,7 @@ fn site() -> Site {
 }
 
 fn page(slug: &str) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body: vec![], code: None, access: Default::default() }
+    Page { slug: slug.into(), title: slug.into(), body: vec![], code: None, access: Default::default(), inputs: Vec::new(), item: None }
 }
 
 #[test]
@@ -84,7 +95,15 @@ fn a_setter_leaves_the_selection_alone() {
 #[test]
 fn remove_page_of_the_open_page_opens_the_one_before_it() {
     let mut doc = Document::new(site());
-    let story = Page { slug: "news".into(), title: "News".into(), body: vec![Element::new(Tag::P, "Story")], code: None, access: Default::default() };
+    let story = Page {
+        slug: "news".into(),
+        title: "News".into(),
+        body: vec![Element::new(Tag::P, "Story")],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    };
     doc.apply(Command::AddPage { index: 2, page: story }).unwrap();
     doc.set_page(2).unwrap();
     doc.select(Some(vec![0])).unwrap();

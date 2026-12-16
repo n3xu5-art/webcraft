@@ -51,6 +51,8 @@ pub(crate) enum After {
     /// Ask for a folder of HTML files and a stylesheet, and open it as a new site.
     OpenFolder,
     Quit,
+    /// Open the tour's sample site (WC-30).
+    Tour,
 }
 
 /// A question that has been asked through [`Files`] and not yet answered.
@@ -145,6 +147,8 @@ pub struct App {
     pub(crate) island_dialog: Option<IslandDialog>,
     /// Insert → Widget… (WC-17b).
     pub(crate) widget_dialog: Option<WidgetDialog>,
+    /// The search list of Insert → Insert….
+    pub(crate) insert_dialog: Option<crate::insert_search::InsertDialog>,
     /// The confirmation before a video from another party is added or changed (WC-17c).
     pub(crate) third_party_dialog: Option<crate::third_party::ThirdPartyDialog>,
     pub(crate) remove_code_dialog: Option<RemoveCodeDialog>,
@@ -154,8 +158,12 @@ pub struct App {
     pub(crate) prefs_dialog: Option<PrefsDialog>,
     /// The Export dialog, while it is open.
     pub(crate) export_dialog: Option<ExportDialog>,
+    /// The version of the site the Export dialog chose to write, until the folder is answered: none is the site itself (WC-34b).
+    pub(crate) export_version: Option<String>,
     /// What the editor knows about agents: the saved settings and the switch (see `preferences`).
     pub(crate) agents: AgentsState,
+    /// The tour: its offer, its panel and the step being watched for (WC-30).
+    pub(crate) tour: crate::tour::TourState,
     /// Simple mode (`docs/design.md` §14.6): a View setting for a person who keeps a handed-over site. Kept per
     /// computer by the desktop app, and on by itself when a handed-over site opens.
     pub(crate) simple: bool,
@@ -227,12 +235,15 @@ impl App {
             rating: crate::rating::RatingState::default(),
             island_dialog: None,
             widget_dialog: None,
+            insert_dialog: None,
             third_party_dialog: None,
             remove_code_dialog: None,
             discard_dialog: None,
             prefs_dialog: None,
             export_dialog: None,
+            export_version: None,
             agents: AgentsState::default(),
+            tour: Default::default(),
             simple: false,
             simple_showed_publish: false,
             simple_choice: None,
@@ -313,11 +324,13 @@ impl App {
             || self.layout_dialog.is_some()
             || self.island_dialog.is_some()
             || self.widget_dialog.is_some()
+            || self.insert_dialog.is_some()
             || self.third_party_dialog.is_some()
             || self.remove_code_dialog.is_some()
             || self.discard_dialog.is_some()
             || self.prefs_dialog.is_some()
             || self.agents.question.is_some()
+            || self.tour.offer
             || self.export_dialog.is_some()
             || self.hand_over.is_some()
             || self.take_back.is_some()
@@ -343,6 +356,7 @@ impl App {
             self.dialog_open(),
         )
             .hash(&mut h);
+        self.tour.active.hash(&mut h);
         self.doc.page().hash(&mut h);
         self.doc.selection().hash(&mut h);
         (self.drawing_of().is_some(), self.free_selected()).hash(&mut h);
@@ -371,9 +385,15 @@ impl App {
             handed_over: self.doc.site().handover,
             page: self.doc.page(),
             pages: self.doc.site().pages.len(),
+            tour_active: self.tour.active,
             recent: &self.recent,
         };
         commands::menu_bar(&commands::keymap(platform), &state)
+    }
+
+    /// Where `region` was drawn in the last frame, in points (nothing for one that is not shown).
+    pub fn region_rect(&self, region: Region) -> egui::Rect {
+        self.rects[region.index()]
     }
 
     fn visible(&self, region: Region) -> bool {
@@ -436,6 +456,7 @@ impl App {
             commands::INSERT_BOX => self.open_box_dialog(),
             commands::INSERT_ISLAND => self.open_island_dialog(),
             commands::INSERT_WIDGET => self.open_widget_dialog(),
+            commands::INSERT_SEARCH => self.open_insert_search(),
             commands::EDIT_LAY_OUT => self.open_layout_dialog(ctx, Back::Layers),
             commands::EDIT_PREFERENCES => self.open_preferences(),
             commands::SITE_ADD_PAGE
@@ -460,6 +481,9 @@ impl App {
             | commands::ELEMENT_MOVE_IN => {
                 self.element_command(command.id.as_str());
             }
+            commands::BACKEND_ADD => self.backend_add(self.backend.pick.clone()),
+            commands::HELP_TOUR => self.take_the_tour(ctx),
+            commands::HELP_TOUR_SKIP => self.skip_the_tour(),
             commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
             commands::APP_QUIT => self.guard(ctx, After::Quit),
             id if id.starts_with(commands::INSERT) => {
@@ -559,7 +583,7 @@ impl App {
     // Files
 
     /// Does `after`, once any unsaved changes have been saved or let go.
-    fn guard(&mut self, ctx: &Context, after: After) {
+    pub(crate) fn guard(&mut self, ctx: &Context, after: After) {
         if self.is_edited() {
             let name = self.doc.site().name.clone();
             let ask = self.files.confirm_discard(&name);
@@ -588,6 +612,7 @@ impl App {
                 let ask = self.files.open_site_folder();
                 self.pending.push((ask, Pending::OpenFolder));
             }
+            After::Tour => self.begin_tour(ctx),
             After::Quit => {
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -612,6 +637,7 @@ impl App {
         self.layout_dialog = None;
         self.island_dialog = None;
         self.widget_dialog = None;
+        self.insert_dialog = None;
         self.third_party_dialog = None;
         self.remove_code_dialog = None;
         self.export_dialog = None;
@@ -796,9 +822,10 @@ impl App {
     /// Works out what writing the site into the project in `dir` would do, writing nothing, and
     /// shows it in the Export dialog.
     fn plan_export_into(&mut self, dir: &Path, target: Format, styles: Styles) {
-        match self.files.plan_into(dir, self.doc.site(), target, styles) {
+        let site = export_source(self.doc.site(), self.export_version.as_deref());
+        match self.files.plan_into(dir, &site, target, styles) {
             Ok((plan, report)) => {
-                let report = crate::export_dialog::report_sentences(self.doc.site(), &report);
+                let report = crate::export_dialog::report_sentences(&site, &report);
                 self.export_dialog = Some(ExportDialog::review(target, styles, plan, report));
                 self.status = tr("Check what will be written, then choose Write the files.").to_owned();
             }
@@ -829,19 +856,22 @@ impl App {
                 }
                 self.files.tell(&message);
                 self.status = written;
+                self.tour.exported = true;
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
         }
     }
 
     fn export_review_to(&mut self, dir: &Path, options: &ReviewOptions) {
-        match self.files.write_review(dir, self.doc.site(), options) {
+        let site = export_source(self.doc.site(), self.export_version.as_deref());
+        match self.files.write_review(dir, &site, options) {
             Ok(count) => {
                 let written = written(count);
                 let mut message = written.clone();
                 self.push_problems(&mut message);
                 self.files.tell(&message);
                 self.status = written;
+                self.tour.exported = true;
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
         }
@@ -861,14 +891,16 @@ impl App {
     }
 
     fn export_to(&mut self, dir: &Path, target: Format, styles: Styles) {
-        match self.files.write_site(dir, self.doc.site(), target, styles) {
+        let site = export_source(self.doc.site(), self.export_version.as_deref());
+        match self.files.write_site(dir, &site, target, styles) {
             Ok((count, report)) => {
                 let written = written(count);
                 let mut message = written.clone();
-                push_stays(&mut message, &crate::export_dialog::report_sentences(self.doc.site(), &report));
+                push_stays(&mut message, &crate::export_dialog::report_sentences(&site, &report));
                 self.push_problems(&mut message);
                 self.files.tell(&message);
                 self.status = written;
+                self.tour.exported = true;
             }
             Err(why) => self.fail(tr("Couldn't export the site"), why),
         }
@@ -970,6 +1002,9 @@ impl App {
                     egui::CentralPanel::default().show(ui, |ui| self.region(ui, Region::Layers));
                 }
             });
+        if self.tour.active {
+            egui::Panel::right("webcraft-tour").default_size(260.0).show(ui, |ui| self.tour_panel(ui));
+        }
         egui::Panel::right("webcraft-properties")
             .resizable(true)
             .default_size(self.areas.right)
@@ -985,17 +1020,20 @@ impl App {
         self.layout_modal(&ctx);
         self.island_modal(&ctx);
         self.widget_modal(&ctx);
+        self.insert_modal(&ctx);
         self.third_party_modal(&ctx);
         self.remove_code_modal(&ctx);
         self.discard_modal(&ctx);
         self.preferences_modal(&ctx);
         self.agents_question_modal(&ctx);
+        self.tour_offer_modal(&ctx);
         self.export_modal(&ctx);
         self.hand_over_modal(&ctx);
         self.take_back_modal(&ctx);
         self.picture_modal(&ctx);
         self.publish_modals(&ctx);
         self.publish_poll(&ctx);
+        self.tour_watch(&ctx);
         self.announce_selection(&said);
     }
 
@@ -1026,7 +1064,9 @@ impl App {
     fn begin_frame(&mut self, ctx: &Context) {
         let platform = craft_keymap::egui::platform(ctx);
         if self.keymap.as_ref().is_none_or(|k| k.platform() != platform) {
-            self.keymap = Some(commands::keymap(platform));
+            let keymap = commands::keymap(platform);
+            crate::tips::publish_shortcuts(ctx, &keymap);
+            self.keymap = Some(keymap);
         }
         for (ask, answer) in self.files.answers() {
             if let Some(at) = self.pending.iter().position(|(a, _)| *a == ask) {
@@ -1159,11 +1199,14 @@ impl App {
             [] => {}
             [only] => self.region(ui, *only),
             _ => {
-                ui.columns(shown.len(), |columns| {
-                    for (column, region) in columns.iter_mut().zip(&shown) {
-                        self.region(column, *region);
-                    }
-                });
+                let area = ui.available_rect_before_wrap();
+                let widths = column_widths(&shown, area.width(), ui.spacing().item_spacing.x);
+                let mut left = area.min.x;
+                for (region, width) in shown.iter().zip(widths) {
+                    let rect = egui::Rect::from_min_size(egui::pos2(left, area.min.y), egui::vec2(width, area.height()));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| self.region(ui, *region));
+                    left += width + ui.spacing().item_spacing.x;
+                }
             }
         }
     }
@@ -1209,6 +1252,28 @@ impl App {
     }
 }
 
+/// The width of the Backend area when it shares the bottom with others, if its share would be narrower: its three columns (the
+/// list, the flow, the inspector) need about this much.
+const BACKEND_WIDE: f32 = 600.0;
+/// The least the other areas of the bottom keep when the Backend area takes more than its share.
+const BOTTOM_LEAST: f32 = 160.0;
+
+/// The widths of the areas side by side in the bottom panel, `total` wide with `gap` between them: equal shares, except that the
+/// Backend area takes up to [`BACKEND_WIDE`] when its share would be narrower, so it opens wide enough to use.
+fn column_widths(shown: &[Region], total: f32, gap: f32) -> Vec<f32> {
+    let count = shown.len();
+    let room = (total - gap * count.saturating_sub(1) as f32).max(0.0);
+    let share = room / count.max(1) as f32;
+    let others = count.saturating_sub(1) as f32;
+    let backend = if shown.contains(&Region::Backend) && count > 1 && share < BACKEND_WIDE {
+        BACKEND_WIDE.min(room - BOTTOM_LEAST * others).max(share)
+    } else {
+        share
+    };
+    let rest = if count > 1 { (room - backend) / others } else { share };
+    shown.iter().map(|r| if *r == Region::Backend && count > 1 { backend } else { rest.max(0.0) }).collect()
+}
+
 /// Adds what the export kept back to the message told after writing: a line each.
 fn push_stays(message: &mut String, stays: &[String]) {
     if stays.is_empty() {
@@ -1225,4 +1290,13 @@ fn push_stays(message: &mut String, stays: &[String]) {
 /// "3 files written".
 fn written(count: usize) -> String {
     if count == 1 { tr("1 file written").to_owned() } else { format!("{count} {}", tr("files written")) }
+}
+
+/// What an export writes: the version the Export dialog chose, as a plain site of its own, or the whole design, whose main version export
+/// writes. A version the site no longer has is the whole design.
+pub(crate) fn export_source<'a>(site: &'a webcraft_model::Site, version: Option<&str>) -> std::borrow::Cow<'a, webcraft_model::Site> {
+    match version.and_then(|id| site.version(id)) {
+        Some(version) => std::borrow::Cow::Owned(version),
+        None => std::borrow::Cow::Borrowed(site),
+    }
 }

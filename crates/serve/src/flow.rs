@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDate};
 use webcraft_model::{
@@ -21,8 +22,10 @@ use webcraft_model::{
 
 use crate::canary::Clock;
 use crate::messages::{self, MAX_DATA, Push};
+use crate::sealing::Sealing;
 use crate::store::{Db, DbFault, Tx};
 use crate::value::{Refusal, Value, expect, fits, to_json};
+use webcraft_seal::{self as seal, SealFault};
 
 /// The most times a node runs in one request, all loops together.
 pub const MAX_STEPS: usize = 10_000;
@@ -30,12 +33,14 @@ pub const MAX_STEPS: usize = 10_000;
 pub const MAX_EACH: usize = 1000;
 /// The deepest `ForEach` inside `ForEach`.
 pub const MAX_DEPTH: usize = 16;
+/// The most times a run seals: each is work a visitor's one request asks for, and a `ForEach` could ask for a thousand.
+pub const MAX_SEALS: usize = 32;
 
 /// What a flow answers with.
 #[derive(Debug, PartialEq)]
 pub enum Answer {
-    /// The page of this slug.
-    Page(String),
+    /// The page of this slug, with the values wired to it, by the name of the page's input (WC-28b).
+    Page { page: String, values: BTreeMap<String, Value> },
     /// A redirect to this path.
     Redirect(String),
     /// A JSON object.
@@ -71,6 +76,33 @@ pub enum Stop {
     OutboxFull(String),
     /// The database was busy: a 503.
     Busy,
+    /// A `Seal` found no key of this list that can be used (WC-35a): the flow fails, and nothing is kept.
+    NoKey(String),
+}
+
+impl Stop {
+    /// Why, in a few words, for the log or the operator of a flow no one is waiting for (one run from a message or a schedule). It names
+    /// a field or a node, never a value.
+    pub fn reason(&self) -> String {
+        match self {
+            Stop::Refused(r) => format!("the flow refused it: {}", messages::refusal(r)),
+            Stop::NotFound => "a row the flow asked for wasn't there".to_owned(),
+            Stop::Busy => DbFault::Busy.word().to_owned(),
+            Stop::NoKey(list) => format!("no key for {} can be used", messages::plain(list, 64)),
+            Stop::Fault { node, what } => format!("node {}: {what}", messages::plain(node, 64)),
+            Stop::OutboxFull(service) => format!("the outbox of service {} is full", messages::plain(service, 64)),
+        }
+    }
+}
+
+/// A value as a person reads it: a yes or no in words, a list one item a line.
+fn in_words(value: &Value) -> String {
+    match value {
+        Value::Text(t) => t.clone(),
+        Value::Number(n) => webcraft_export::fill::show_number(*n),
+        Value::Bool(b) => (if *b { "yes" } else { "no" }).to_owned(),
+        Value::List(items) => items.iter().map(in_words).collect::<Vec<_>>().join("\n"),
+    }
 }
 
 fn fault(node: &str, what: &'static str) -> Stop {
@@ -112,8 +144,11 @@ pub struct Run<'a> {
     request: BTreeMap<String, Value>,
     outputs: HashMap<(String, String), Value>,
     steps: usize,
+    seals: usize,
     outbox: Vec<Message>,
     here: Option<Here<'a>>,
+    /// The operator's keys, for a `Seal`.
+    sealing: Option<&'a Arc<Sealing>>,
     /// Whether a `Send` wrote a row.
     sent: bool,
 }
@@ -129,12 +164,31 @@ fn literal(l: &Literal) -> Value {
 impl<'a> Run<'a> {
     /// A run of `flow` for a request whose fields, already checked against the trigger's, are `request`.
     pub fn new(site: &'a Site, flow: &'a Flow, db: Option<&'a Db>, request: BTreeMap<String, Value>) -> Self {
-        Run { site, flow, db, tx: None, request, outputs: HashMap::new(), steps: 0, outbox: Vec::new(), here: None, sent: false }
+        Run {
+            site,
+            flow,
+            db,
+            tx: None,
+            request,
+            outputs: HashMap::new(),
+            steps: 0,
+            seals: 0,
+            outbox: Vec::new(),
+            here: None,
+            sealing: None,
+            sent: false,
+        }
     }
 
     /// Says which service the run is in and how to wake its dispatcher, which a `Send` needs.
     pub fn here(mut self, here: Here<'a>) -> Self {
         self.here = Some(here);
+        self
+    }
+
+    /// Gives the run the operator's keys, which a `Seal` needs.
+    pub fn sealing(mut self, sealing: &'a Arc<Sealing>) -> Self {
+        self.sealing = Some(sealing);
         self
     }
 
@@ -169,7 +223,7 @@ impl<'a> Run<'a> {
 
     /// The value wired to `node`'s input `name`, or `None` when it is unwired or what it comes from has no value.
     fn input(&self, node: &Node, name: &str) -> Option<Value> {
-        match node.inputs.get(name)? {
+        match node.wired().get(name)? {
             Input::Literal(l) => Some(literal(l)),
             Input::Wire { node: from, output } => {
                 if from == TRIGGER {
@@ -343,7 +397,8 @@ impl<'a> Run<'a> {
                 }
                 let data = serde_json::Value::Object(data).to_string();
                 if data.len() > MAX_DATA {
-                    return Err(fault(id, "the message's data is over 64 KiB"));
+                    // It is made of what was sent, so trying again can't help: the sender is told, and a message is given up.
+                    return Err(Stop::Refused(Refusal::new("", "What you sent is too long.")));
                 }
                 let (_, tx) = self.tx(id).await?;
                 let now = (here.clock)();
@@ -353,6 +408,33 @@ impl<'a> Run<'a> {
                 })?;
                 self.sent = true;
             }
+            NodeKind::Seal { to, fields } => {
+                self.seals += 1;
+                if self.seals > MAX_SEALS {
+                    // It will ask for as many again, so it isn't tried again.
+                    return Err(Stop::Refused(Refusal::new("", "What you sent is too much at once.")));
+                }
+                // Every value is judged by its kind, as a `Store` judges its own, then written as text.
+                let mut texts: Vec<(&str, Option<String>)> = Vec::with_capacity(fields.len());
+                for f in fields {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => texts.push((&f.name, Some(in_words(&v)))),
+                        Some(_) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(fault(id, "a field to seal has nothing wired to it")),
+                        None => texts.push((&f.name, None)),
+                    }
+                }
+                let text = seal::layout(texts.iter().map(|(name, text)| (*name, text.as_deref())))
+                    .ok_or_else(|| Stop::Refused(Refusal::new("", "What you sent is too long.")))?;
+                let sealing = self.sealing.ok_or_else(|| fault(id, "there are no keys to seal to"))?;
+                let sealed = sealing.seal(to, &text).await.map_err(|why| match why {
+                    SealFault::NoUsableKey => Stop::NoKey(to.clone()),
+                    SealFault::Failed => fault(id, "it couldn't be sealed"),
+                })?;
+                self.put(id, "sealed", Value::Text(sealed));
+            }
+            // `start` refuses a site that has one (WC-27a); components run from WC-27b.
+            NodeKind::Component { .. } => return Err(fault(id, "components don't run yet")),
             // Handled by `chain`.
             NodeKind::Respond { .. } | NodeKind::If { .. } | NodeKind::ForEach => return Err(fault(id, "a node ran as the wrong kind")),
         }
@@ -385,7 +467,22 @@ impl<'a> Run<'a> {
     fn respond(&self, node: &Node, response: &Response) -> Result<Answer, Stop> {
         let id = node.id.as_str();
         match response {
-            Response::Page { page } => Ok(Answer::Page(page.clone())),
+            Response::Page { page, .. } => {
+                // What the page's inputs are given, each judged by its kind, as every other answer's values are.
+                let target = self.site.pages.iter().find(|p| p.slug == *page).ok_or_else(|| fault(id, "the answer's page isn't in the site"))?;
+                let mut values = BTreeMap::new();
+                for f in &target.inputs {
+                    match self.input(node, &f.name) {
+                        Some(v) if fits(&f.kind, &v) => {
+                            values.insert(f.name.clone(), v);
+                        }
+                        Some(_) => return Err(fault(id, "a value doesn't fit its field")),
+                        None if f.required => return Err(fault(id, "an input of the page has nothing wired to it")),
+                        None => {}
+                    }
+                }
+                Ok(Answer::Page { page: page.clone(), values })
+            }
             Response::Redirect { to } => {
                 action_ok(to).map_err(|_| fault(id, "the redirect isn't a path on this site"))?;
                 Ok(Answer::Redirect(to.clone()))

@@ -39,6 +39,12 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
     {
         return Err(designers_own());
     }
+    // Who may see a collection's rows on a page is the designer's too, handed over or not (WC-28a).
+    if let Command::SetShownTo { designer: false, .. } = command {
+        return Err(protected(
+            "Who may see a collection's rows on a page is the designer's own to set, in WebCraft's window; ask the designer.".to_owned(),
+        ));
+    }
     if !doc.site.handover {
         return Ok(());
     }
@@ -101,6 +107,9 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
             Err(protected("The site's stylesheet code is part of the design; ask the designer to change it.".to_owned()))
         }
         Command::SetProfile { .. } => Err(protected("The site's profile is part of the design; ask the designer to change it.".to_owned())),
+        Command::AddMirror { .. } | Command::EditMirror { .. } | Command::RemoveMirror { .. } | Command::SetShownOn { .. } => {
+            Err(protected("The site's mirrors, and what each one shows, are part of the design; ask the designer to change them.".to_owned()))
+        }
         Command::SetCanaryDays { .. } => {
             Err(protected("How long the canary may age before it is called stale is part of the design; ask the designer to change it.".to_owned()))
         }
@@ -186,8 +195,12 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
+        | Command::SetComponent { .. }
+        | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::MoveNode { .. }
+        | Command::SealForm { .. }
         | Command::AddProvider { .. }
         | Command::RemoveProvider { .. }
         | Command::SetProvider { .. }
@@ -196,6 +209,9 @@ pub(crate) fn allowed(doc: &Document, command: &Command) -> Result<(), EditError
         | Command::RenameRole { .. }
         | Command::SetFlowAccess { .. }
         | Command::SetPageAccess { .. }
+        | Command::SetPageInputs { .. }
+        | Command::SetPageItem { .. }
+        | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
         | Command::RenameService { .. }

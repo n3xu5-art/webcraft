@@ -15,10 +15,20 @@ fn site_with(body: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Review".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body,
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         theme: Theme::default(),
@@ -147,6 +157,8 @@ fn an_id_is_unique_within_its_page_but_may_repeat_on_another() {
         body: vec![marked(Tag::P, fill("same")).with_text("b")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     });
     assert!(review_ok(&site).is_ok());
 }

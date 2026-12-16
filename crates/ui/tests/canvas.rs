@@ -62,7 +62,15 @@ fn narrow_paragraph() -> Document {
     let mut site = slice_site();
     let mut p = Element::new(Tag::P, "Short").with_text("Hello");
     p.width = Length::Px(100.0);
-    site.pages = vec![Page { slug: "index".into(), title: "Home".into(), body: vec![p], code: None, access: Default::default() }];
+    site.pages = vec![Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![p],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    }];
     Document::new(site)
 }
 
@@ -1202,4 +1210,127 @@ fn a_handle_is_a_slider_node_with_a_value_a_range_and_a_step() {
     harness.get_by_role_and_label(Role::Slider, "Width handle").click_accesskit();
     harness.run();
     assert_eq!(harness.state().document().revision(), revision, "a click is no change");
+}
+
+/// A page holding a form with one of each control the canvas draws (issue #39).
+fn form_controls() -> Document {
+    use webcraft_model::InputKind;
+    let input = |kind, name: &str| {
+        let tag = Tag::Input { kind, name: name.to_lowercase(), id: None, required: false, placeholder: None, value: None, min: None, max: None };
+        Element::new(tag, name)
+    };
+    let mut email = input(InputKind::Email, "Email field");
+    if let Tag::Input { placeholder, .. } = &mut email.tag {
+        *placeholder = Some("you@example.org".into());
+    }
+    let area = Element::new(Tag::Textarea { name: "message".into(), id: None, required: false, placeholder: None, value: None }, "Message area");
+    let choice = Element::new(Tag::Select { name: "colour".into(), id: None, required: false }, "Colour choice")
+        .with_children(vec![Element::new(Tag::SelectOption { value: "red".into() }, "Red").with_text("Red")]);
+    let form = Element::new(Tag::Form { action: String::new(), flow: None }, "Form").with_children(vec![
+        email,
+        area,
+        choice,
+        input(InputKind::Checkbox, "Agree box"),
+        input(InputKind::Radio, "Plan radio"),
+        Element::new(Tag::Submit, "Send button").with_text("Send"),
+    ]);
+    let mut site = slice_site();
+    site.pages = vec![Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![form],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    }];
+    Document::new(site)
+}
+
+#[test]
+fn each_form_control_has_a_box_on_the_canvas_and_is_reached_by_keyboard() {
+    let (mut harness, _log) = editor();
+    harness.state_mut().open_document(form_controls(), None);
+    harness.state_mut().set_canvas_width("1024");
+    harness.run();
+    let controls = [
+        (Role::TextInput, "Email field"),
+        (Role::MultilineTextInput, "Message area"),
+        (Role::ComboBox, "Colour choice"),
+        (Role::CheckBox, "Agree box"),
+        (Role::RadioButton, "Plan radio"),
+        (Role::Button, "Send"),
+    ];
+    for (role, label) in controls {
+        let node = harness.query_all_by_role_and_label(role, label).next().unwrap_or_else(|| panic!("no {role:?} {label:?} on the canvas"));
+        let b = node.accesskit_node().raw_bounds().unwrap();
+        assert!(b.x1 - b.x0 > 0.0 && b.y1 - b.y0 > 0.0, "{label} has an empty box: {b:?}");
+    }
+    // Tab on the page goes from the form through each control in turn.
+    select(&mut harness, &[0]);
+    harness.get_by_role_and_label(Role::Group, "Page at 1024 px").focus();
+    harness.run();
+    for i in 0..controls.len() {
+        press(&mut harness, Key::Tab);
+        assert_eq!(selection(&harness), Some(vec![0, i]), "after {} presses of Tab", i + 1);
+    }
+}
+
+/// Issue #58: assistive technology moves a size handle with the slider's own actions. Each is one command, one undo step,
+/// and is said in the status line.
+#[test]
+fn a_handles_increment_decrement_and_set_value_actions_are_one_command_each() {
+    let mut harness = on_page("1024", &INTRO);
+    let wide = |harness: &Harness<'_, App>| element(harness, &INTRO).at.get("wide").and_then(|o| o.width);
+    let before = harness.state().document().site().clone();
+    let revision = harness.state().document().revision();
+
+    harness.get_by_role_and_label(Role::Slider, "Width handle").increment_accesskit();
+    harness.run();
+    assert_eq!(harness.state().document().revision(), revision + 1, "one command");
+    assert_eq!(wide(&harness), Some(Length::Max(641.0)), "one step more");
+    assert_eq!(harness.state().status(), "width: max 641 px");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before, "one undo");
+
+    harness.get_by_role_and_label(Role::Slider, "Width handle").decrement_accesskit();
+    harness.run();
+    assert_eq!(wide(&harness), Some(Length::Max(639.0)), "one step less");
+    assert_eq!(harness.state().status(), "width: max 639 px");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before, "one undo");
+
+    harness.get_by_role_and_label(Role::Slider, "Width handle").set_value_accesskit(700.0);
+    harness.run();
+    assert_eq!(wide(&harness), Some(Length::Max(700.0)), "the value named");
+    assert_eq!(harness.state().status(), "width: max 700 px");
+    let node = harness.get_by_role_and_label(Role::Slider, "Width handle").accesskit_node();
+    assert_eq!(node.numeric_value(), Some(700.0), "the node says the new value");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before, "one undo");
+    assert_eq!(harness.state().document().revision(), revision + 6, "three commands and three undos");
+}
+
+/// The same actions on a padding handle change that side only. The padding handles are offered only while the pointer
+/// is near the element or a handle is in use, so the pointer rests on the header first.
+#[test]
+fn a_padding_handles_actions_change_its_side() {
+    let mut harness = on_page("1024", &HEADER);
+    let before = harness.state().document().site().clone();
+    let header = harness.get_by_role_and_label(Role::Slider, "Width handle").rect().left_center() + egui::vec2(-40.0, 0.0);
+    harness.hover_at(header);
+    harness.run();
+    harness.get_by_role_and_label(Role::Slider, "Padding top handle").increment_accesskit();
+    harness.run();
+    assert_eq!(header_padding_wide(&harness), [17.0, 32.0, 16.0, 32.0]);
+    assert_eq!(harness.state().status(), "padding-top: 17 px");
+    harness.get_by_role_and_label(Role::Slider, "Padding left handle").set_value_accesskit(0.0);
+    harness.run();
+    assert_eq!(header_padding_wide(&harness), [17.0, 32.0, 16.0, 0.0]);
+    harness.get_by_role_and_label(Role::Slider, "Padding left handle").decrement_accesskit();
+    harness.run();
+    assert_eq!(header_padding_wide(&harness), [17.0, 32.0, 16.0, 0.0], "not below nothing");
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    press_with(&mut harness, Modifiers::CTRL, Key::Z);
+    assert_eq!(harness.state().document().site(), &before, "two commands, two undos");
 }

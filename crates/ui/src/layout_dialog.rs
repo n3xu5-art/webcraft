@@ -18,6 +18,7 @@ use webcraft_reflow::{CantTell, Item, MAX_CHILDREN, MAX_DEPTH, Note, Proposal, p
 use crate::App;
 use crate::layers::element_at;
 use crate::properties::number_text;
+use crate::tips::Tip;
 use crate::tr;
 
 /// How deep the sentences look into groups inside groups. Reflow stops at [`MAX_DEPTH`]; this is
@@ -127,14 +128,14 @@ impl App {
                     }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let accept = ui.button(tr("Accept"));
+                        let accept = ui.button(tr("Accept")).tip(tr("Applies the proposed layout to the drawing."));
                         if fresh {
                             accept.request_focus();
                         }
                         if accept.clicked() {
                             choice = Some(Choice::Accept);
                         }
-                        if ui.button(tr("Cancel")).clicked() {
+                        if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                             choice = Some(Choice::Cancel);
                         }
                     });
@@ -144,7 +145,7 @@ impl App {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if select.is_some() {
-                            let button = ui.button(tr("Select"));
+                            let button = ui.button(tr("Select")).tip(tr("Selects the elements that block the layout."));
                             if fresh {
                                 button.request_focus();
                             }
@@ -152,7 +153,7 @@ impl App {
                                 choice = Some(Choice::Select);
                             }
                         }
-                        let close = ui.button(tr("Close"));
+                        let close = ui.button(tr("Close")).tip(tr("Closes this window and changes nothing."));
                         if fresh && select.is_none() {
                             close.request_focus();
                         }

@@ -23,6 +23,8 @@ pub(crate) struct ProblemRow {
     pub(crate) page: usize,
     /// The element it is about, if it is about one.
     pub(crate) path: Option<ElementPath>,
+    /// The `Send` node it is about, as its flow and its id, when it is about one: the row picks it in the Backend area.
+    pub(crate) send: Option<(String, String)>,
 }
 
 /// One thing the importer or the folder read left out, as the "Not kept when opening" group shows
@@ -112,6 +114,9 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
                 MarkKind::Note => tr("a comment button is on something that isn't a section."),
             }
         ),
+        Problem::DataPage { .. } => {
+            format!("{title}: {}", tr("the page shows data, which only webcraft-cli serve fills: a static export leaves its holes empty."))
+        }
         Problem::NoLang { .. } => format!("{title}: {}", tr("the page doesn't say what language it is written in.")),
         Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
         Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
@@ -145,6 +150,10 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             tr("sends the message"),
             tr(", which no flow takes. Make a flow triggered by that message in Backend before publishing.")
         ),
+        // The sentence is the export's own, so the editor, the command line and the agents' tools say the same thing; it lists the grants.
+        Problem::Component { .. } | Problem::Unsealed(_) => problem.to_string(),
+        Problem::Mirror { mirror, problem } => format!("{} {}: {}", tr("On the mirror"), mirror, sentence(title, problem)),
+        Problem::MirrorRefused { mirror, why } => format!("{} {} {} {}", tr("The mirror"), mirror, tr("can't be published:"), why),
         Problem::EmptySummary { .. } => format!("{title}: {}", tr("a disclosure's summary has no text; it needs a name.")),
         Problem::TooWide { px, .. } => format!(
             "{title}: {} {px} {}",
@@ -205,39 +214,9 @@ fn third_party_rows(site: &Site) -> Vec<ProblemRow> {
             } else {
                 format!("{} {title} {}", tr("This site can load YouTube, only when the reader chooses to play it, on"), tr("(a video)."))
             };
-            ProblemRow { sentence, page: at, path: Some(t.path) }
+            ProblemRow { sentence, page: at, path: Some(t.path), send: None }
         })
         .collect()
-}
-
-/// The page and element a problem is about.
-fn place(problem: &Problem) -> (&str, Option<&ElementPath>) {
-    match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
-        Problem::SeveralH1 { page, path }
-        | Problem::SkippedHeading { page, path, .. }
-        | Problem::EmptyLink { page, path }
-        | Problem::EmptyButton { page, path }
-        | Problem::BlankAlt { page, path }
-        | Problem::VagueLink { page, path }
-        | Problem::LowContrast { page, path, .. }
-        | Problem::Island { page, path, .. }
-        | Problem::MarkMisplaced { page, path, .. }
-        | Problem::NoteLabelRepeated { page, path, .. }
-        | Problem::EmptySummary { page, path }
-        | Problem::UnlabelledControl { page, path }
-        | Problem::EmptyLabel { page, path }
-        | Problem::EmptySelect { page, path }
-        | Problem::FormNoAction { page, path }
-        | Problem::FormNoSubmit { page, path }
-        | Problem::FormFlow { page, path, .. }
-        | Problem::SignOutNoProvider { page, path }
-        | Problem::TooWide { page, path, .. }
-        | Problem::NotLaidOut { page, path } => (page, Some(path)),
-        Problem::Profile { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
-        Problem::FileUnusable { page, path, .. } => (page, Some(path).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::StyleIsland | Problem::StyleIslandClass { .. } => ("", None),
-    }
 }
 
 impl App {
@@ -251,11 +230,15 @@ impl App {
                 .problems()
                 .iter()
                 .map(|problem| {
-                    let (slug, path) = place(problem);
+                    let (slug, path) = problem.place();
                     let at = site.pages.iter().position(|p| p.slug == slug).unwrap_or(0);
                     let page = site.pages.get(at);
                     let title = page.map(|p| if p.title.trim().is_empty() { p.slug.as_str() } else { p.title.as_str() }).unwrap_or(slug);
-                    ProblemRow { sentence: sentence(title, problem), page: at, path: path.cloned() }
+                    let send = match problem {
+                        Problem::MessageNotTaken { flow, node, .. } => Some((flow.clone(), node.clone())),
+                        _ => None,
+                    };
+                    ProblemRow { sentence: sentence(title, problem), page: at, path: path.cloned(), send }
                 })
                 .chain(third_party_rows(site))
                 .collect();
@@ -281,6 +264,7 @@ impl App {
         ui.label(rating_line);
         if sentences.is_empty() && not_kept.is_empty() && report.is_empty() {
             ui.label(tr("No problems found."));
+            ui.label(crate::tips::with_shortcut(&ctx, tr("When you are ready, write the site out with Export…"), crate::commands::FILE_EXPORT));
             return;
         }
         let active = self.problem_state.active.min(sentences.len().saturating_sub(1));
@@ -325,6 +309,11 @@ impl App {
                 }
                 let events = if sentences.is_empty() {
                     ui.label(tr("No problems found."));
+                    ui.label(crate::tips::with_shortcut(
+                        &ctx,
+                        tr("When you are ready, write the site out with Export…"),
+                        crate::commands::FILE_EXPORT,
+                    ));
                     Vec::new()
                 } else {
                     ListBox::new(tr("Problems in the site"), &sentences, Some(active))
@@ -375,9 +364,28 @@ impl App {
         self.status = format!("{}: {title}", tr("Opened page"));
     }
 
+    /// Shows the Backend area with a `Send` node picked, for the problem that its message is taken by no flow (WC-26e).
+    fn pick_send(&mut self, flow: String, node: String) {
+        if self.simple {
+            self.status = tr("Switch off simple mode to open the Backend area and mend this.").to_owned();
+            return;
+        }
+        self.show_backend = true;
+        self.backend.pick = Some(crate::backend_area::Pick::Node(flow.clone(), node.clone()));
+        self.backend.reveal = true;
+        self.backend.focus = true;
+        self.pending_focus = Some(crate::regions::Region::Backend);
+        self.focus = Some(crate::regions::Region::Backend);
+        self.status = format!("{} {node} {} {flow}", tr("Picked"), tr("of the flow"));
+    }
+
     /// Opens the page of problem `index` and selects its element, or the page's first element.
     fn open_problem(&mut self, index: usize) {
         let Some(row) = self.problem_rows().get(index).cloned() else { return };
+        if let Some((flow, node)) = row.send {
+            self.pick_send(flow, node);
+            return;
+        }
         if let Err(why) = self.doc.set_page(row.page) {
             self.fail(tr("Couldn't open the page"), why);
             return;

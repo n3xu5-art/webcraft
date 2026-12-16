@@ -14,6 +14,8 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, kittest::NodeT};
 use webcraft_model::Site;
 
+pub mod backend_area;
+pub mod chairs;
 pub mod slice;
 use webcraft_ui::{Answer, App, Ask, Files, NotesFolder, Region, SiteFiles};
 
@@ -39,6 +41,8 @@ pub struct Log {
     pub exports: Vec<PathBuf>,
     /// The format each of those exports was asked for, in order.
     pub targets: Vec<webcraft_ui::Target>,
+    /// Every file of each of those exports, its text all in one, in order.
+    pub exported: Vec<String>,
     pub styles: Vec<webcraft_ui::Styles>,
     /// The folders a plan into a project was made for, and the plans' sizes (files to write), in order.
     pub plans: Vec<PathBuf>,
@@ -165,6 +169,7 @@ impl Files for Fake {
         self.0.borrow_mut().targets.push(target);
         self.0.borrow_mut().styles.push(styles);
         let (files, mut report) = webcraft_export::targets::export_report(site, target, styles).map_err(|e| e.to_string())?;
+        self.0.borrow_mut().exported.push(files.iter().map(|f| f.contents.as_str()).collect());
         report.unmapped.extend(self.0.borrow().unmapped.clone());
         Ok((files.len(), report))
     }
@@ -269,6 +274,7 @@ impl Files for Fake {
             R::Decision { .. } => "decision",
             R::SignIn { .. } => "sign_in",
             R::Check { .. } => "check",
+            R::Status { .. } => "status",
             R::HostFiles { .. } => "host_files",
             R::HostGet { .. } => "host_get",
             R::HostPut { .. } => "host_put",
@@ -303,6 +309,8 @@ impl Files for Fake {
             R::Test { host } | R::Draft { host, .. } | R::Versions { host } | R::Notes { host, .. } | R::Promote { host, .. } => real(host),
             R::Restore { host, .. } | R::SetUp { host } | R::Decision { host, .. } | R::SignIn { host } => real(host),
             R::Disconnect { .. } | R::Check { .. } => false,
+            // A status address is a server the test started on this computer, or nothing.
+            R::Status { address } => !address.trim_start().starts_with("http://127.0.0.1:"),
             R::HostFiles { host } | R::HostGet { host, .. } | R::HostPut { host, .. } => real(host),
         };
         let reply = if cloudflare && log.endpoints.is_none() {
@@ -392,4 +400,118 @@ pub fn region_names() -> Vec<&'static str> {
 /// Whether a node with this role and name is in the tree.
 pub fn has(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
     harness.query_by_role_and_label(role, label).is_some()
+}
+
+/// The labels of the menu items in the tree now, each with whether it is disabled.
+pub fn menu_items(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
+    harness
+        .root()
+        .children_recursive()
+        .filter(|n| n.accesskit_node().role() == Role::MenuItem)
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
+        .collect()
+}
+
+/// Opens the Insert menu from the keyboard (F10, Right, Right, Down).
+pub fn open_insert_menu(harness: &mut Harness<'_, App>) {
+    press(harness, egui::Key::F10);
+    for _ in 0..2 {
+        press(harness, egui::Key::ArrowRight);
+    }
+    press(harness, egui::Key::ArrowDown);
+}
+
+/// With the Insert menu open, goes Down to the submenu `group` and opens it with Right. The keyboard is then on its first item.
+pub fn open_insert_group(harness: &mut Harness<'_, App>, group: &str) -> Vec<(String, bool)> {
+    let labels = menu_items(harness);
+    let before = labels.clone();
+    let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
+    let rows = &labels[start..];
+    let at = rows.iter().position(|(label, _)| label == group).unwrap_or_else(|| panic!("no submenu {group}: {rows:?}"));
+    for _ in 0..rows[..at].iter().filter(|(_, disabled)| !disabled).count() {
+        press(harness, egui::Key::ArrowDown);
+    }
+    press(harness, egui::Key::ArrowRight);
+    harness.run();
+    // The keyboard goes into a submenu on its first item; when the submenu was left open before, the first Right
+    // only shows it, so Right again.
+    if focused_role(harness).is_some_and(|(_, name)| name == group) {
+        press(harness, egui::Key::ArrowRight);
+    }
+    // The submenu's items are the ones that were not in the tree before it opened.
+    let mut fresh = menu_items(harness);
+    for (label, _) in &before {
+        if let Some(at) = fresh.iter().position(|(l, _)| l == label) {
+            fresh.remove(at);
+        }
+    }
+    fresh
+}
+
+/// With an Insert submenu open and the keyboard on its first item, goes Down past the enabled items of `items` (what
+/// [`open_insert_group`] returned) before `item`. The accessibility tree shows where the keyboard is a frame late, so this runs one
+/// more before it returns.
+pub fn down_to_insert_item(harness: &mut Harness<'_, App>, items: &[(String, bool)], item: &str) {
+    let at = items.iter().position(|(label, _)| label == item).unwrap_or_else(|| panic!("no {item} in the submenu: {items:?}"));
+    assert!(!items[at].1, "{item} is enabled");
+    for _ in 0..items[..at].iter().filter(|(_, disabled)| !disabled).count() {
+        press(harness, egui::Key::ArrowDown);
+    }
+    harness.run();
+}
+
+/// Chooses `item` of Insert's submenu `group`: the menu and the submenu are opened by keyboard (F10, Right, Down, Right), the item is
+/// then activated as assistive technology does (the arrow keys inside a submenu are read a frame late, so a count of them is brittle). Panics when the item is not there or not enabled.
+pub fn insert_in(harness: &mut Harness<'_, App>, group: &str, item: &str) {
+    open_insert_menu(harness);
+    let items = open_insert_group(harness, group);
+    let at = items.iter().find(|(label, _)| label == item).unwrap_or_else(|| panic!("no {item} in {group}: {items:?}"));
+    assert!(!at.1, "{item} is enabled");
+    harness.get_by_role_and_label(Role::MenuItem, item).click();
+    harness.run();
+}
+
+/// The Insert submenu an item is in.
+pub fn insert_group_of(item: &str) -> &'static str {
+    match item {
+        "Header" | "Navigation" | "Main content" | "Section" | "Article" | "Aside" | "Footer" | "Box" | "Disclosure" | "Disclosure label" => {
+            "Structure"
+        }
+        "Image" | "Figure" | "Caption" => "Media",
+        "Table" | "Table caption" | "Table head" | "Table body" | "Table row" | "Header cell" | "Cell" => "Tables",
+        "Form" | "Label" | "Field" | "Text area" | "Choice list" | "Choice" | "Send button" | "Sign out button" => "Forms",
+        "Widget…" | "Drawn box…" | "Code island…" => "Parts",
+        _ => "Text",
+    }
+}
+
+/// [`insert_in`] for an item whose submenu is [`insert_group_of`].
+pub fn insert_item(harness: &mut Harness<'_, App>, item: &str) {
+    insert_in(harness, insert_group_of(item), item);
+}
+
+/// Opens the Insert menu and the submenu of `item`, leaving the keyboard on the submenu's first item, so a test can look at which
+/// items are enabled.
+pub fn open_insert_item_menu(harness: &mut Harness<'_, App>, item: &str) {
+    open_insert_menu(harness);
+    open_insert_group(harness, insert_group_of(item));
+}
+
+/// Whether Insert's `item` is enabled, found by opening its submenu from the keyboard and closing the menus again.
+pub fn insert_item_enabled(harness: &mut Harness<'_, App>, item: &str) -> bool {
+    let selection = harness.state().document().selection().cloned();
+    open_insert_item_menu(harness, item);
+    let enabled = !harness.get_by_role_and_label(Role::MenuItem, item).accesskit_node().is_disabled();
+    // Escape closes the submenu, the menu, and then the bar; the last may reach the page, so the selection is put back.
+    for _ in 0..4 {
+        if !menu_items(harness).iter().any(|(label, _)| label == "Parts") {
+            break;
+        }
+        press(harness, egui::Key::Escape);
+    }
+    if harness.state().document().selection().cloned() != selection {
+        harness.state_mut().document_mut().select(selection).unwrap();
+        harness.run();
+    }
+    enabled
 }

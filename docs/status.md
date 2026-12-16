@@ -24,17 +24,30 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `webcraft`, `started` (RFC 3339, whole seconds, UTC) and `uptime_s`.
 - `site`: `pages`, and `problems`, the number of findings of the site's checks by kind (`no_h1: 1`). The site doesn't change while it is
   served, so this is worked out once at start.
-- `flows`: for each flow id, `runs` (requests whose first node began), `failures` (a node fault, a busy database or the time limit),
+- `flows`: for each flow id, `runs` (requests, messages from other flows and scheduled times, whose first node began), `failures` (a node fault, a busy database or the time limit),
   `refused` (requests refused before any node ran: too big, the wrong kind, or failing the trigger's fields) and `last_failure` (or
   null). A visitor's request judged wrong by a `Validate` node, or a `Get` for a row that isn't there, is a run but not a failure.
+- `pages` (WC-28b): for each page that shows data (a hole, a repeat or an item page), by its slug, `renders` (times it was drawn and sent) and
+  `refused` (requests turned away at the gate, or by the run-time check of what the page shows). Empty for a site with none. Slugs and
+  counts only: never an id, a row or a path asked for.
 - `storage`: `db_bytes` (the SQLite file and its log; with services, every service's together), `rows` (a count for each collection) and
-  `outbox` (`waiting` files and the `limit`: the files `Notify` writes, not messages between services).
+  `mail` (`waiting` files and the `limit`: the files `Notify` writes for the operator's mail program; a service's `outbox` below is its
+  messages, a different thing). Before this name was `storage.outbox`; there is no alias.
+- `schedules` (WC-32): for each flow that runs on a schedule, `every` (`hour`, `day` or `week`), `due` (when it runs next, UTC), `last_run` (when
+  it last ran to its end, kept over a restart, or null) and `failed_tries`. While a run that failed is being tried again, `due` is in the past
+  and `failed_tries` is above 0: that is what to watch for. Empty for a site with none.
 - `services` (WC-26b): one entry for each service of the site, by its id (a site with none has one, `site`), each `{ outbox: { waiting,
   oldest_age_s, dead }, inbox: { count } }`. The outbox is where the service's `Send` nodes put messages until the flow that takes them has
   run: `waiting` is those not yet delivered and not given up (at most 10,000: past it a flow that sends fails), `oldest_age_s` the age of
   the oldest of them in seconds (0 when none waits) and `dead` those that gave up and are kept for the operator (`webcraft-cli messages
   list`). The inbox holds the ids of messages the service has taken, so one message runs once; `count` is how many (an id is dropped after 14
-  days). Counted with the rows. Counts and an age only: never a message's name or data.
+  days). Counted with the rows. Counts and an age only: never a message's name or data. A service run apart (`serve --service`, WC-26c) reports
+  only itself, and each entry also has `peers` and `refused`. `peers` has one entry for each `--peer`, by the service's id: `last_delivered`
+  (RFC 3339, or null when none has been delivered since the start), `failures` (tries that failed, since the start) and
+  `last_failure_reason` (a few words, like "the peer orders answered 503", or null). `refused` counts the events the service refused since
+  the start, by kind: `signature` (didn't verify, or none), `timestamp` (more than 300 s from now, missing or not a number), `format` (too
+  big, the wrong content type, or not a CloudEvent of a message with data that fits) and `unknown` (a message the service doesn't take).
+  A process that runs every service has `peers` empty and `refused` all 0.
 - `auth`, only when the site has sign-in providers: for each provider id, `sign_ins` (people signed in with it), `refused` (sign-ins that
   came back and were refused: an unknown, used or old state, a refused code, an ID token that failed a check) and `sessions` (sessions made
   through it that haven't ended; counted with the rows). Counts only: no person, name or address, and nothing a provider sent.
@@ -44,13 +57,26 @@ The shape is in `docs/status.schema.json` (JSON Schema 2020-12) and is version 1
 - `canary` (WC-25c): the operator's signed canary and mirrors list, described below. `operator_key` is the fingerprint of
   `operator.pub.asc` (public, and for readers to compare) or null; `canary` and `mirrors` are each `{ present, verified, signed,
   age_days, stale, reason }`.
+- `sealing` (WC-35a): for each list of keys the site seals to, by its name (`tips`), its `keys`, each `{ fingerprint, usable, post_quantum, ends, reason }`: whether
+  what is sent now is sealed to it, when that ends (null for never), and why not when it isn't.
+  `post_quantum` is false for every key today (see the guide). `file_fault` says what is wrong with the list's
+  file when the keys in use are those it held before, else null. `sealed` and `failed` count since the start; `failed` is how many were refused
+  because nothing could be sealed. **Watch `ends` and `failed`.** Empty for a site that seals nothing. Never a name or an address from a key.
 
-All counts are since the server started, except those of `services`, which are what the databases hold now. The count of rows (and of `services`) is asked of the database at most once a second, however often status is
+All counts are since the server started, except `schedules`, and `outbox` and `inbox` in `services`, which are what the databases hold now. The count of rows (and of `schedules` and `services`) is asked of the database at most once a second, however often status is
 read; the last answer is kept. If the database can't be read, the answer is a 503 with `{"version": 1, "error": "…"}`.
+
+## Reading it in the editor
+
+The Publish area's Status tab has a **Status address** field and a **Read status** button. Given the address of this listener (for example
+`http://127.0.0.1:8081`, through a tunnel if the server is elsewhere), it reads the answer once each time you choose Read status and shows,
+in words, each flow's runs, failures, refused requests and last failure, the rows of each collection, the mail waiting against its limit,
+each service's outbox waiting against 10,000, and the posts the rate limit refused. It reads version 1 only: any other answer is said to be
+one it doesn't read. The address is kept only while the document is open.
 
 ## What is never in it
 
-A field's value, a row, the text or data of a message, a path a visitor asked for, an address, a header. Flow ids and collection names come from
+A field's value, a row, the text or data of a message, a name or an address from a key, a path a visitor asked for, an address, a header. Flow ids and collection names come from
 the site file, not from visitors. The log lines about status say the same: the address you gave, and nothing a visitor sent.
 
 Every answer has `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and no CORS headers, so a web page on another origin

@@ -215,6 +215,11 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
         json!({"command": "setProfile", "profile": "none"}),
         json!({"command": "setCanaryDays", "days": 1}),
         json!({"command": "setCanaryDays", "days": 365}),
+        json!({"command": "addMirror", "mirror": {"id": "onion", "profile": "onion", "name": "Hidden", "signIn": []}}),
+        json!({"command": "editMirror", "id": "onion", "mirror": {"id": "tor"}}),
+        json!({"command": "removeMirror", "id": "onion"}),
+        json!({"command": "setShownOn", "path": [1], "on": ["main", "onion"]}),
+        json!({"command": "setShownOn", "path": [1], "on": []}),
     ];
     for value in good {
         validate(&cmd, &value).unwrap_or_else(|why| panic!("{value}: {why}"));
@@ -226,6 +231,8 @@ fn the_new_commands_are_accepted_with_the_limits_the_schema_states() {
         assert!(validate(&cmd, &json!({"command": "setCanaryDays", "days": days})).is_err(), "{days}");
     }
     assert!(validate(&cmd, &json!({"command": "setCanaryDays"})).is_err());
+    assert!(validate(&cmd, &json!({"command": "addMirror", "mirror": {"id": "Tor"}})).is_err());
+    assert!(validate(&cmd, &json!({"command": "setShownOn", "path": [1]})).is_err());
     let edge = |id: String, label: String| json!({"command": "setReviewMark", "path": [0], "mark": {"kind": "fill", "id": id, "label": label}});
     assert!(validate(&cmd, &edge("a".repeat(64), "x".repeat(500))).is_ok(), "the limits themselves are allowed");
     assert!(validate(&cmd, &edge("a".repeat(65), "x".into())).is_err());

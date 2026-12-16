@@ -18,6 +18,7 @@ use webcraft_edit::notes::{self, FileKind, Item, Kind, Proposal, State, read_sna
 
 use crate::layers::{element_at, excerpt};
 use crate::listbox::{Event, ListBox};
+use crate::tips::Tip;
 use crate::{App, tags, tr};
 
 /// The most notes `review_notes` lists in one answer.
@@ -273,11 +274,13 @@ impl App {
         let mut asked = None;
         if let Some(item) = items.get(active) {
             ui.horizontal(|ui| {
-                let accept = ui.add_enabled(item.proposal.is_some() && matches!(item.state, State::Open), Button::new(tr("Accept")));
+                let accept = ui
+                    .add_enabled(item.proposal.is_some() && matches!(item.state, State::Open), Button::new(tr("Accept")))
+                    .tip(tr("Makes the change this note proposes."));
                 if accept.clicked() {
                     asked = Some(true);
                 }
-                if ui.add(Button::new(tr("Dismiss"))).clicked() {
+                if ui.add(Button::new(tr("Dismiss"))).tip(tr("Closes this note and changes nothing.")).clicked() {
                     asked = Some(false);
                 }
             });
@@ -535,7 +538,17 @@ impl App {
     pub(crate) fn tool_accept_note(&mut self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
         self.refuse_while_asking()?;
         let NoteArgs { note_id } = crate::control::arguments(params)?;
-        match self.accept_note(&note_id) {
+        // What an agent does with a reader's note is judged as all it does is: on a site that seals, not in a form (WC-35a).
+        let before = self.doc.clone();
+        let accepted = self.accept_note(&note_id).and_then(|done| match webcraft_edit::agent_keeps_sealing(before.site(), self.doc.site()) {
+            Ok(()) => Ok(done),
+            Err(why) => {
+                self.doc = before;
+                self.layers.forget_rows();
+                Err(format!("{} {}", why, tr("Nothing was changed.")))
+            }
+        });
+        match accepted {
             Ok(done) => {
                 let said = format!("{}: {}", tr("An agent"), done.said);
                 self.agent_status(said.clone());

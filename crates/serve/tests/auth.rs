@@ -6,6 +6,8 @@
 //! The provider's issuer is `https://idp.test`, since the model refuses an `http://` issuer; `Options::provider_rewrite` sends the
 //! server's requests for that name to the stand-in's loopback port. The test plays the browser: it follows each redirect by hand.
 
+mod common;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -21,6 +23,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use common::{Reply, request};
 use p256::ecdsa::SigningKey as EsKey;
 use p256::ecdsa::signature::Signer as _;
 use rsa::pkcs1v15::SigningKey as RsSigner;
@@ -30,8 +33,6 @@ use rsa::traits::PublicKeyParts as _;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use webcraft_model::file::from_json;
 use webcraft_model::{Access, Provider, ProviderKind, Site};
 use webcraft_serve::{Env, Options, RateLimit, Running, start};
@@ -299,25 +300,7 @@ async fn token(State(idp): State<Arc<Idp>>, req: Request) -> Response {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The browser's side: raw HTTP to the server under test.
 
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-}
-
 impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-    fn all(&self, name: &str) -> Vec<&str> {
-        self.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).collect()
-    }
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
-    }
     fn location(&self) -> String {
         self.header("location").unwrap_or_default().to_owned()
     }
@@ -325,42 +308,6 @@ impl Reply {
     fn cookie(&self) -> Option<String> {
         self.all("set-cookie").into_iter().find(|c| !c.contains("Max-Age=0")).and_then(|c| c.split(';').next()).map(str::to_owned)
     }
-}
-
-async fn request(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
-    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    for (k, v) in headers {
-        head.push_str(&format!("{k}: {v}\r\n"));
-    }
-    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
-    let mut raw = head.into_bytes();
-    raw.extend_from_slice(body);
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let (mut read, mut write) = stream.split();
-    let writing = async {
-        let _ = write.write_all(&raw).await;
-    };
-    let mut got = Vec::new();
-    let reading = async {
-        let mut buf = [0u8; 8192];
-        loop {
-            match read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(20), async { tokio::join!(writing, reading) }).await.expect("answers in time");
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let mut lines = head.lines();
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    let mut body = got[split + 4..].to_vec();
-    if let Some(n) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse::<usize>().ok()) {
-        body.truncate(n);
-    }
-    Reply { status, headers, body }
 }
 
 /// `POST /api/posts` with a session, as the members example's `write` flow takes it.

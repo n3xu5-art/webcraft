@@ -1,0 +1,98 @@
+# Pages and the canvas
+
+This page shows how to add pages, put elements on them, change their words, and move and size them.
+
+## What you need
+
+A site open in WebCraft ([Getting started](getting-started.md)).
+
+## Pages
+
+1. Choose Site › Add page… and give the page a title. The page name (its address) is made from the title, and uses a to z, 0 to 9 and
+   dashes only. It goes after the open page.
+2. Site › Rename page… changes the title or the name. Renaming the name rewrites every link to the page, in one undo step.
+3. Site › Move page up and Move page down change the order. Site › Remove page removes it. WebCraft refuses while another page links to
+   it, and says which link.
+4. In the Pages area, the arrow keys move between pages, and each one opens as you reach it.
+
+Site › Site settings… holds the site's name, its language, its breakpoints and its colours ([Styles](styles.md)).
+
+<!-- screenshot: the Pages area with three pages and the Add page dialog -->
+
+## Layers
+
+Layers is the open page as a tree. Elements nest: a section holds a heading and a paragraph.
+
+- Up and Down move through the tree. Left and Right close and open a branch.
+- Alt+Up and Alt+Down move the picked element before or after its neighbours. Alt+Left moves it out of its parent. Alt+Right moves it
+  into the element before it.
+- Ctrl+D duplicates, and Delete removes.
+
+These are also in the Edit menu. Nothing needs dragging.
+
+## Insert
+
+The Insert menu is in five groups, plus Parts:
+
+| Group | Holds |
+|---|---|
+| Structure | Header, Navigation, Main content, Section, Article, Aside, Footer, Box, Disclosure |
+| Text | Headings 1 to 6, Paragraph, lists, Link, Button, Quote |
+| Media | Image, Figure, Caption |
+| Tables | Table, rows, cells and the rest |
+| Forms | Form, Label, Field, Text area, Choice list, Send button, Sign out button |
+| Parts | Widget… (a ready-made part from the catalogue, each with an accessibility rating), Drawn box…, Code island… (code in a syntax you choose) |
+
+A new element goes after the picked one when it fits there. Otherwise it goes last inside the picked element. With nothing picked, it
+goes at the end of the page. The status line says which. Items that don't fit where you are are greyed out.
+
+For a faster way, choose Insert › Insert… (Ctrl+I), type a few letters, pick a row with Up and Down, and press Enter. Escape closes
+the list. It lists only what fits.
+
+An image asks for its alt text first: write what it shows, or choose Decorative.
+
+## Edit text on the canvas
+
+1. Pick an element that holds text.
+2. Press Enter, or double-click it. An editor opens right where the text sits.
+3. Type. The page lays out again as you type.
+4. Press Enter to keep the change, or Escape to cancel. Shift+Enter starts a new line.
+
+One edit is one undo step.
+
+## Move, size and space
+
+- **Move.** In a drawing (a box you lay out freely), drag a box, or pick it and use the arrow keys. In normal layouts, move elements in
+  Layers.
+- **Width and spacing handles.** Pick an element. A handle on its right edge sets its width. A handle inside each edge sets its padding.
+  Drag one, or press H to go to the first handle, H again for the next (Shift+H goes back). Arrow keys change the value, Shift+Arrow
+  changes it by 8 px, Enter keeps it and Escape cancels. The status line says each handle and its value.
+- **Properties.** The Layout, Size and Style groups give the same controls as fields: direction, wrap, alignment, gap, padding, width,
+  height, background, text colour and font size.
+
+<!-- screenshot: a picked element with its width and padding handles -->
+
+## Breakpoints
+
+A breakpoint is a width at which the layout is allowed to change, such as 768 px.
+
+1. The canvas starts at 375 px, a phone's width, below every breakpoint.
+2. Change the width with the field in the canvas toolbar, with the Smallest button, or with one of the breakpoint buttons.
+3. You can also drag the handle on the page's right edge. As a slider, it takes the arrow keys (by steps), Page Up and Page Down (bigger
+   steps), Home and End.
+4. Layout and size changes apply at the breakpoint your width is in. Properties says which: "Changes apply to" the width you are at.
+   Below the first breakpoint they apply to all widths.
+5. Add, change and remove breakpoints in Site › Site settings…. WebCraft won't remove one that an element still overrides.
+
+## Drawings
+
+A Box you draw (Insert › Parts › Drawn box…) sits inside a drawing, where you place boxes freely. Edit › Lay out drawing… (Ctrl+L)
+proposes a real layout (rows, columns or a grid) for what you drew, says what it changed, and lets you accept or cancel.
+
+## Not yet
+
+- On the canvas, a link, button or image in normal flow is as wide as its parent. A browser shrinks it to its content. Layout inside
+  stacks and grids matches.
+- A part shared across pages, such as one menu that is edited once, isn't there yet: the navigation is repeated on every page
+  ([gap 26](../dogfood/quiet-ledger.md)).
+- Pages that show data from the backend are under way ([`docs/alpha.md`](../alpha.md)).

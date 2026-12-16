@@ -12,6 +12,7 @@ use egui::accesskit::Role;
 use egui::{Context, Id, Key, Modifiers};
 
 use crate::App;
+use crate::tips::Tip;
 use crate::tr;
 
 /// What the editor knows about agents: the saved settings, whether the launcher's switch lets
@@ -121,14 +122,14 @@ impl App {
             ui.label(tr("Agents connect only from this computer. You can change this later in Preferences."));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let no = ui.button(tr("No"));
+                let no = ui.button(tr("No")).tip(tr("Keeps agents out. You can change this in Preferences."));
                 if std::mem::take(&mut dialog.fresh) {
                     no.request_focus();
                 }
                 if no.clicked() {
                     choice = Some(false);
                 }
-                if ui.button(tr("Yes, on this computer only")).clicked() {
+                if ui.button(tr("Yes, on this computer only")).tip(tr("Lets agents on this computer use this window.")).clicked() {
                     choice = Some(true);
                 }
             });
@@ -171,7 +172,9 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             ui.strong(tr("Agents"));
-            let allow = ui.checkbox(&mut settings.allow_agent_control, tr("Let agents use this window"));
+            let allow = ui
+                .checkbox(&mut settings.allow_agent_control, tr("Let agents use this window"))
+                .tip(tr("Lets agents on this computer look at and change the site in this window."));
             if std::mem::take(&mut dialog.fresh) {
                 allow.request_focus();
             }
@@ -186,13 +189,13 @@ impl App {
                     node.set_label(tr("When WebCraft is closed and an agent asks for something:"));
                 });
                 for (choice, label) in [(WhenAppClosed::Launch, tr("Open WebCraft")), (WhenAppClosed::Error, tr("Say that WebCraft is closed"))] {
-                    if ui.radio(settings.when_app_closed == choice, label).clicked() {
+                    if ui.radio(settings.when_app_closed == choice, label).tip(when_closed_tip(choice)).clicked() {
                         settings.when_app_closed = choice;
                     }
                 }
             });
             ui.add_space(6.0);
-            if ui.button(tr("Close")).clicked() {
+            if ui.button(tr("Close")).tip(tr("Closes Preferences.")).clicked() {
                 close = true;
             }
         });
@@ -211,5 +214,13 @@ impl App {
         } else {
             self.prefs_dialog = Some(dialog);
         }
+    }
+}
+
+/// What each choice of "when WebCraft is closed" does.
+fn when_closed_tip(choice: WhenAppClosed) -> &'static str {
+    match choice {
+        WhenAppClosed::Launch => tr("Opens WebCraft by itself when an agent asks for something."),
+        _ => tr("Tells the agent that WebCraft is closed, and opens nothing."),
     }
 }

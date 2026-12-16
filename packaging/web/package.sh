@@ -5,17 +5,15 @@
 #
 # Needs: trunk (cargo install trunk --locked), the wasm32-unknown-unknown target, and zip. The zip holds a
 # self-contained static site in webcraft-web-<version>/ that works from any URL path and inside an <iframe>.
-# Hosting notes: packaging/web/HOSTING.md.
+# Hosting notes: packaging/web/HOSTING.md. Shaped after storytold/figcraft e01da4b (packaging/web/package.sh).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=../env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 HERE="$ROOT/packaging/web"
-# The version lives in one place: [workspace.package] version in the root Cargo.toml.
-VERSION="$(awk '/^\[/ { in_pkg = ($0 == "[workspace.package]"); next } in_pkg && $1 == "version" { gsub(/"/, "", $3); print $3; exit }' "$ROOT/Cargo.toml")"
-[[ -n "$VERSION" ]] || { echo "error: no [workspace.package] version in $ROOT/Cargo.toml" >&2; exit 1; }
-DIST="${DIST:-$ROOT/dist/release}"
+# env.sh gives ROOT, VERSION (from [workspace.package] in the root Cargo.toml) and DIST (dist/release by default), the way the
+# suite's shared release workflow expects (storytold/craft-common-actions release.yml runs this script with no arguments).
 SITE="$ROOT/dist/web"
-mkdir -p "$DIST"
 
 if [[ "${1:-}" != "--skip-build" ]]; then
   command -v trunk >/dev/null || { echo "error: trunk not found (cargo install trunk --locked)" >&2; exit 1; }

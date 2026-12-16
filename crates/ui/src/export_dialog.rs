@@ -15,7 +15,11 @@ use webcraft_export::{ReviewOptions, Styles};
 use webcraft_model::{Element, Site};
 
 use crate::layers::element_at;
+use crate::tips::Tip;
 use crate::{App, tags, tr};
+
+/// How wide each of the two columns of formats is.
+const FORMAT_COLUMN_WIDTH: f32 = 320.0;
 
 /// The Export dialog, while it is open.
 pub struct ExportDialog {
@@ -36,6 +40,8 @@ pub struct ExportDialog {
     fields: DraftFields,
     /// Why the review draft can't be written with these fields, under them.
     error: Option<String>,
+    /// The version of the site to write, for a site with mirrors (WC-34b): none is the site itself.
+    version: Option<String>,
 }
 
 /// What a person types for a review draft: where notes and files go, and a shared word. Empty means none.
@@ -182,6 +188,7 @@ fn name_of(target: Target) -> &'static str {
         Target::Jekyll => tr("Liquid templates with front matter"),
         Target::Astro => tr("Astro components (.astro)"),
         Target::Askama => tr("Jinja-style templates for Rust"),
+        Target::Zola => tr("Tera templates with content files"),
         Target::React => tr("JSX components (.jsx)"),
         Target::Solid => tr("Solid JSX components (.jsx)"),
         Target::Vue => tr("Vue single-file components (.vue)"),
@@ -199,6 +206,7 @@ fn sentence_of(target: Target) -> &'static str {
         Target::Jekyll => tr("A layout, includes and page files with front matter. Builds with Jekyll."),
         Target::Astro => tr("A layout, a component for each shared part and a page for each page, with a package.json. Builds with Astro."),
         Target::Askama => tr("A base template, parts and one template for each page, for a Rust site that renders them with the askama crate."),
+        Target::Zola => tr("Templates and content files, with pages at about/ as Zola writes them. Builds with Zola."),
         Target::React => {
             tr("A component for each shared part, a layout and a component for each page, in a project with a package.json. Builds with React.")
         }
@@ -242,6 +250,7 @@ impl ExportDialog {
             draft: false,
             fields: DraftFields::default(),
             error: None,
+            version: None,
         }
     }
 
@@ -255,13 +264,13 @@ impl ExportDialog {
     fn draft_fields(&mut self, ui: &mut Ui) {
         ui.indent("webcraft-review-draft", |ui| {
             let label = ui.label(tr("Where notes are sent (optional)"));
-            ui.add(TextEdit::singleline(&mut self.fields.notes).desired_width(360.0)).labelled_by(label.id);
+            ui.add(TextEdit::singleline(&mut self.fields.notes).desired_width(360.0)).labelled_by(label.id).tip(tr("Where the draft sends the notes people write."));
             ui.label(tr("An https address, an address on this machine (localhost or 127.0.0.1), or a path on this site starting with /. Left empty, the draft saves the notes as a file to email."));
             let label = ui.label(tr("Where files are put (optional)"));
-            ui.add(TextEdit::singleline(&mut self.fields.uploads).desired_width(360.0)).labelled_by(label.id);
+            ui.add(TextEdit::singleline(&mut self.fields.uploads).desired_width(360.0)).labelled_by(label.id).tip(tr("Where the draft sends files people attach."));
             ui.label(tr("The same kinds of address. It needs a place for notes. Left empty, a file goes inside the notes."));
             let label = ui.label(tr("Shared word (optional)"));
-            ui.add(TextEdit::singleline(&mut self.fields.gate).desired_width(200.0)).labelled_by(label.id);
+            ui.add(TextEdit::singleline(&mut self.fields.gate).desired_width(200.0)).labelled_by(label.id).tip(tr("A word people must type before the draft shows."));
             ui.label(tr("The draft asks for this word before it shows. It is a door, not a lock: the word is written in the page, so it keeps a draft out of the way and does not keep it private."));
             if let Some(why) = &self.error {
                 ui.label(RichText::new(why.as_str()).color(ui.visuals().error_fg_color));
@@ -270,8 +279,9 @@ impl ExportDialog {
     }
 
     /// The format and classes: what the first step shows.
-    fn format_step(&mut self, ui: &mut Ui) -> Move {
+    fn format_step(&mut self, ui: &mut Ui, versions: &[(String, String)]) -> Move {
         let mut mv = Move::Stay;
+        self.version_group(ui, versions);
         let group = tr("Write the site as:");
         ui.label(group);
         ui.scope(|ui| {
@@ -281,20 +291,30 @@ impl ExportDialog {
                 node.set_role(Role::RadioGroup);
                 node.set_label(group);
             });
-            for target in Target::ALL {
-                let radio = ui.radio(self.target == target && !self.draft, name_of(target));
-                if radio.clicked() {
-                    self.target = target;
-                    self.draft = false;
+            // Two columns, read down the first and then the second (the order Tab takes), so the list is half as tall.
+            ui.horizontal_top(|ui| {
+                for column in Target::ALL.chunks(Target::ALL.len().div_ceil(2)) {
+                    ui.vertical(|ui| {
+                        ui.set_width(FORMAT_COLUMN_WIDTH);
+                        for &target in column {
+                            let radio = ui
+                                .radio(self.target == target && !self.draft, name_of(target))
+                                .tip(tr("Chooses how the site is written out. The sentence under it says more."));
+                            if radio.clicked() {
+                                self.target = target;
+                                self.draft = false;
+                            }
+                            if target == self.target && !self.draft && std::mem::take(&mut self.fresh) {
+                                radio.request_focus();
+                            }
+                            ui.label(sentence_of(target));
+                            ui.add_space(2.0);
+                        }
+                    });
                 }
-                if target == self.target && !self.draft && std::mem::take(&mut self.fresh) {
-                    radio.request_focus();
-                }
-                ui.label(sentence_of(target));
-                ui.add_space(2.0);
-            }
+            });
             // The review draft is a choice among the formats; its fields are on the next step.
-            let radio = ui.radio(self.draft, draft_name());
+            let radio = ui.radio(self.draft, draft_name()).tip(tr("Writes a copy for people to review, with a way for them to send notes back."));
             if radio.clicked() {
                 self.draft = true;
             }
@@ -315,7 +335,11 @@ impl ExportDialog {
                         node.set_label(styles_group);
                     });
                     for styles in Styles::ALL {
-                        if ui.radio(self.styles == styles, styles_name(styles)).clicked() {
+                        if ui
+                            .radio(self.styles == styles, styles_name(styles))
+                            .tip(tr("Chooses how the style rules are named. The sentence under it says more."))
+                            .clicked()
+                        {
                             self.styles = styles;
                         }
                     }
@@ -325,14 +349,38 @@ impl ExportDialog {
             ui.add_space(6.0);
         }
         ui.horizontal(|ui| {
-            if ui.button(tr("Next")).clicked() {
+            if ui.button(tr("Next")).tip(tr("Goes to the next step.")).clicked() {
                 mv = Move::Next;
             }
-            if ui.button(tr("Cancel")).clicked() {
+            if ui.button(tr("Cancel")).tip(tr("Closes this window and writes nothing.")).clicked() {
                 mv = Move::Close;
             }
         });
         mv
+    }
+
+    /// Which version of the site is written, only when it has mirrors (WC-34b): the site itself, or one mirror, each a plain site of its
+    /// own that holds only what that version shows.
+    fn version_group(&mut self, ui: &mut Ui, versions: &[(String, String)]) {
+        if versions.is_empty() {
+            self.version = None;
+            return;
+        }
+        let group = tr("Write this version:");
+        ui.label(group);
+        ui.horizontal_wrapped(|ui| {
+            ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(Role::RadioGroup);
+                node.set_label(group);
+            });
+            for (id, label) in versions {
+                let on = self.version.as_deref().unwrap_or(webcraft_model::MAIN) == id;
+                if ui.radio(on, label.as_str()).tip(tr("Chooses which version of the site is written: only what that version shows.")).clicked() {
+                    self.version = (id != webcraft_model::MAIN).then(|| id.clone());
+                }
+            }
+        });
+        ui.add_space(6.0);
     }
 
     /// A new folder, or an existing project.
@@ -354,7 +402,8 @@ impl ExportDialog {
                     node.set_label(group);
                 });
                 for place in [Place::NewFolder, Place::Project] {
-                    let radio = ui.radio(self.place == place, place_name(place));
+                    let radio =
+                        ui.radio(self.place == place, place_name(place)).tip(tr("Chooses where the files go. The sentence under it says more."));
                     if radio.clicked() {
                         self.place = place;
                     }
@@ -368,17 +417,17 @@ impl ExportDialog {
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            let choose = ui.button(tr("Choose folder…"));
+            let choose = ui.button(tr("Choose folder…")).tip(tr("Opens a window to pick the folder to write into."));
             if self.draft && std::mem::take(&mut self.fresh) {
                 choose.request_focus();
             }
             if choose.clicked() {
                 mv = Move::Choose;
             }
-            if ui.button(tr("Back")).clicked() {
+            if ui.button(tr("Back")).tip(tr("Goes back to the step before.")).clicked() {
                 mv = Move::Back;
             }
-            if ui.button(tr("Cancel")).clicked() {
+            if ui.button(tr("Cancel")).tip(tr("Closes this window and writes nothing.")).clicked() {
                 mv = Move::Close;
             }
         });
@@ -469,14 +518,14 @@ fn review_step(fresh: &mut bool, plan: &Plan, stays: &[String], ui: &mut Ui) -> 
     });
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        let write = ui.button(tr("Write the files"));
+        let write = ui.button(tr("Write the files")).tip(tr("Writes the site into the folder you chose."));
         if std::mem::take(fresh) {
             write.request_focus();
         }
         if write.clicked() {
             mv = Move::Write;
         }
-        if ui.button(tr("Cancel")).clicked() {
+        if ui.button(tr("Cancel")).tip(tr("Closes this window and writes nothing.")).clicked() {
             mv = Move::Close;
         }
     });
@@ -496,6 +545,7 @@ impl App {
             draft: false,
             fields: DraftFields::default(),
             error: None,
+            version: None,
         });
     }
 
@@ -504,6 +554,7 @@ impl App {
     pub(crate) fn export_modal(&mut self, ctx: &Context) {
         let Some(mut dialog) = self.export_dialog.take() else { return };
         let mut mv = Move::Stay;
+        let versions = crate::properties::versions(self.doc.site());
         egui::Modal::new(Id::unique("webcraft-export-dialog")).show(ctx, |ui| {
             let name = tr("Export");
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
@@ -517,7 +568,7 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             let step = match dialog.step {
-                Step::Format => dialog.format_step(ui),
+                Step::Format => dialog.format_step(ui, &versions),
                 Step::Place => dialog.place_step(ui),
                 Step::Review(ref plan) => review_step(&mut dialog.fresh, plan, &dialog.report, ui),
             };
@@ -541,8 +592,9 @@ impl App {
                 self.export_dialog = Some(dialog);
             }
             (Move::Choose, Step::Place) if dialog.draft => {
+                self.export_version = dialog.version.clone();
                 // The fields are judged before a folder is asked for, so a refusal is read where it was typed.
-                match webcraft_export::review(self.doc.site(), &dialog.options()) {
+                match webcraft_export::review(&crate::app::export_source(self.doc.site(), self.export_version.as_deref()), &dialog.options()) {
                     Err(why) => {
                         self.status = why.to_string();
                         dialog.error = Some(why.to_string());
@@ -555,6 +607,7 @@ impl App {
                 }
             }
             (Move::Choose, Step::Place) => {
+                self.export_version = dialog.version.clone();
                 match dialog.place {
                     Place::NewFolder => self.ask_export_folder(dialog.target, dialog.styles),
                     Place::Project => self.ask_export_project(dialog.target, dialog.styles),

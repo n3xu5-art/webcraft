@@ -9,6 +9,7 @@ use webcraft_model::{Element, IslandSyntax, Tag};
 
 use crate::App;
 use crate::tags;
+use crate::tips::Tip;
 use crate::tr;
 
 /// The question Insert → Code island… asks: which language the code is written in.
@@ -68,7 +69,7 @@ impl App {
                     node.set_label(group);
                 });
                 for syntax in IslandSyntax::ALL {
-                    let radio = ui.radio(dialog.syntax == syntax, tags::syntax_name(syntax));
+                    let radio = ui.radio(dialog.syntax == syntax, tags::syntax_name(syntax)).tip(tr("Chooses the kind of code the island holds."));
                     if radio.clicked() {
                         dialog.syntax = syntax;
                     }
@@ -79,10 +80,10 @@ impl App {
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("Insert")).clicked() {
+                if ui.button(tr("Insert")).tip(tr("Adds an empty code island to the page.")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });
@@ -122,14 +123,14 @@ impl App {
             ui.label(format!("{} {title} {}", tr("The code around the content of the page"), tr("will be removed. Undo brings it back.")));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let remove = ui.button(tr("Remove the code"));
+                let remove = ui.button(tr("Remove the code")).tip(tr("Takes the code away from the page. Undo brings it back."));
                 if std::mem::take(&mut dialog.fresh) {
                     remove.request_focus();
                 }
                 if remove.clicked() {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

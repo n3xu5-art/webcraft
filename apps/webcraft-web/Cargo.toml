@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 # No publishing in the browser (keychain, ureq, rustls don't build for wasm32; WC-18a1).
-webcraft-ui = { workspace = true, default-features = false }
+webcraft-ui = { workspace = true }
 webcraft-edit = { workspace = true }
 webcraft-export = { workspace = true }
 webcraft-model = { workspace = true }

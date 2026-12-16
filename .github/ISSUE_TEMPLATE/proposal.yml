@@ -42,7 +42,7 @@ body:
     id: deps
     attributes:
       label: New dependencies, assets or formats
-      description: Each with its licence (must be on AGENTS.md's allowlist) and why craft-libs doesn't already cover it (house rule 16). "None" is a fine answer.
+      description: Each with its licence (must be on the allowlist in craft-contrib's standards/licences.md) and why craft-libs doesn't already cover it (shared rule 9). "None" is a fine answer.
     validations: { required: true }
   - type: textarea
     id: a11y

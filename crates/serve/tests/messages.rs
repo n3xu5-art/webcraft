@@ -2,16 +2,17 @@
 //! (`docs/examples/wc26a/shop.webcraft`: `web` takes the form and sends `order_placed`, `orders` stores it and sends `order_stored`,
 //! `mail` takes that and notifies). A real server on a free port, a test clock, and the hidden seams of `webcraft_serve::MessageSeams`.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{Reply, request};
 use serde_json::{Value, json};
 use sqlx::Row;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use webcraft_model::Site;
 use webcraft_model::file::from_json;
 use webcraft_serve::{MessageSeams, Options, Running, start};
@@ -24,52 +25,9 @@ const ORDER: &str = "item=lamp&email=ada%40example.org";
 /// A marker that only a visitor could have sent: it must be in no log line, no list and no status.
 const MARKER: &str = "SECRET-MARKER-7731";
 
-struct Reply {
-    status: u16,
-    body: Vec<u8>,
-}
-
-impl Reply {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
-    }
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
-}
-
 async fn http(addr: SocketAddr, method: &str, path: &str, body: &[u8]) -> Reply {
-    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    if method == "POST" {
-        head.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
-    }
-    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
-    let mut raw = head.into_bytes();
-    raw.extend_from_slice(body);
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let (mut read, mut write) = stream.split();
-    let writing = async {
-        let _ = write.write_all(&raw).await;
-    };
-    let mut got = Vec::new();
-    let reading = async {
-        let mut buf = [0u8; 8192];
-        loop {
-            match read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), async {
-        tokio::join!(writing, reading);
-    })
-    .await
-    .expect("answers in time");
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let status = head.lines().next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    Reply { status, body: got[split + 4..].to_vec() }
+    let form = [("Content-Type", "application/x-www-form-urlencoded")];
+    request(addr, method, path, if method == "POST" { &form } else { &[] }, body).await
 }
 
 struct Fx {
@@ -394,7 +352,10 @@ async fn status_has_an_entry_for_each_service() {
     let names: Vec<&String> = status["services"].as_object().expect("services").keys().collect();
     assert_eq!(names, ["mail", "orders", "web"]);
     for id in ["web", "orders", "mail"] {
-        assert_eq!(status["services"][id], json!({"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}}));
+        assert_eq!(
+            status["services"][id],
+            json!({"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}, "peers": {}, "refused": {"signature": 0, "timestamp": 0, "format": 0, "unknown": 0}})
+        );
     }
     s.order(ORDER).await;
     until("mail has told someone", || async { !notified(&s.data).is_empty() }).await;
@@ -510,4 +471,21 @@ async fn the_people_of_a_site_with_services_are_in_the_front_services_folder() {
     plain.backend.services.clear();
     plain.backend.front = None;
     assert_eq!(webcraft_serve::admin::people_dir(&plain, Path::new("/data")), PathBuf::from("/data"));
+}
+
+#[tokio::test]
+async fn a_flow_run_from_a_message_counts_in_the_status() {
+    let s = launch(shop(), "counted").await;
+    assert_eq!(s.order(ORDER).await.status, 200);
+    let orders = s.pool("orders").await;
+    until("the order is stored", || async { count(&orders, "SELECT COUNT(*) FROM orders").await == 1 }).await;
+    until("mail has told someone", || async { notified(&s.data).len() == 1 }).await;
+    let status = s.status().await;
+    let flows = status["flows"].as_object().expect("flows");
+    // The flow that takes a message ran once, with no failure; the Notify files are `storage.mail`, the messages `services.<id>.outbox`.
+    let ran: Vec<(&String, u64)> = flows.iter().map(|(id, f)| (id, f["runs"].as_u64().unwrap_or(0))).collect();
+    assert!(ran.iter().all(|(_, runs)| *runs == 1), "each flow of the chain ran once: {ran:?}");
+    assert!(flows.values().all(|f| f["failures"] == 0), "{flows:?}");
+    assert!(status["storage"].get("outbox").is_none() && status["storage"]["mail"]["limit"].is_u64(), "{}", status["storage"]);
+    s.running.stop().await;
 }

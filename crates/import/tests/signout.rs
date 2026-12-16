@@ -18,6 +18,8 @@ fn site() -> Site {
         handover_note: None,
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         backend: Backend {
             auth: vec![Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in with n3xu5".into() }],
             ..Default::default()
@@ -25,7 +27,7 @@ fn site() -> Site {
         host: None,
         name: "Members".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Members".into(), body, code: None, access: Access::Anyone }],
+        pages: vec![Page { slug: "index".into(), title: "Members".into(), body, code: None, access: Access::Anyone, inputs: Vec::new(), item: None }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),

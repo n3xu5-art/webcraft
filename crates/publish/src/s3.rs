@@ -21,7 +21,7 @@ use std::time::Duration;
 use webcraft_model::HostRef;
 
 use crate::PublishError;
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_LISTED, Store, path_ok, prefix_ok, too_large};
+use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, path_ok, prefix_ok};
 use crate::web::{Call, Web, status_sentence};
 
 /// How long a presigned URL is good for.
@@ -211,10 +211,7 @@ impl Store for S3 {
     }
 
     fn put(&mut self, path: &str, bytes: &[u8]) -> Result<(), PublishError> {
-        path_ok(path)?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-            return Err(too_large(path, bytes.len()));
-        }
+        file_ok(path, bytes.len())?;
         let url = self.bucket.put_object(Some(&self.credentials), &self.key(path)).sign(EXPIRES);
         let reply = self.send("PUT", &url, Some(bytes), 256 * 1024, "putting a file")?;
         if matches!(reply.status, 200 | 201 | 204) { Ok(()) } else { Err(self.failed(&reply, "putting a file")) }

@@ -14,10 +14,20 @@ fn site(body: Vec<Element>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body, code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body,
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: vec![],
         tokens: vec![],
         theme: webcraft_model::Theme::default(),
@@ -49,7 +59,15 @@ fn each_kind_of_break_is_refused_on_any_page() {
     ];
     for bad in breaks {
         let mut s = site(vec![]);
-        s.pages.push(Page { slug: "second".into(), title: "Two".into(), body: vec![bad.clone()], code: None, access: Default::default() });
+        s.pages.push(Page {
+            slug: "second".into(),
+            title: "Two".into(),
+            body: vec![bad.clone()],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        });
         let err = export(&s).expect_err("refused");
         assert!(matches!(&err, ExportError::Content(c) if c.page == "second"), "{bad:?}: {err:?}");
     }

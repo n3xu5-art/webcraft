@@ -16,6 +16,7 @@ use webcraft_model::{Layout, MAX_DRAWN, Rect as Drawn};
 use crate::App;
 use crate::layers::element_at;
 use crate::properties::number_text;
+use crate::tips::Tip;
 use crate::tr;
 
 /// A drag shorter than this, in CSS px, is a click.
@@ -288,7 +289,10 @@ impl App {
             ];
             for (field, label, text) in fields {
                 let named = ui.label(label);
-                let response = ui.add(TextEdit::singleline(text).desired_width(120.0)).labelled_by(named.id);
+                let response = ui
+                    .add(TextEdit::singleline(text).desired_width(120.0))
+                    .labelled_by(named.id)
+                    .tip(tr("A number, in pixels, for the box's place or size in the drawing."));
                 if fresh && field == BoxField::X {
                     response.request_focus();
                 }
@@ -303,10 +307,10 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button(tr("Add box")).clicked() {
+                if ui.button(tr("Add box")).tip(tr("Adds the box to the drawing.")).clicked() {
                     add = true;
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     cancel = true;
                 }
             });

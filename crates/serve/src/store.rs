@@ -41,14 +41,7 @@ pub fn db_dir(backend: &Backend, data: &Path, service: &str) -> PathBuf {
 /// The service whose database holds the people and sessions of sign-in, and that answers it: `front` when the site names one, else the
 /// one service that owns no collections (the one that serves pages), else the first.
 pub fn front_service(backend: &Backend) -> String {
-    if let Some(front) = &backend.front {
-        return front.clone();
-    }
-    let mut bare = backend.services.iter().filter(|s| s.collections.is_empty());
-    match (bare.next(), bare.next()) {
-        (Some(only), None) => only.id.clone(),
-        _ => backend.services.first().map_or_else(|| SITE_SERVICE.to_owned(), |s| s.id.clone()),
-    }
+    backend.front_service()
 }
 
 /// The statements of one collection.
@@ -80,6 +73,27 @@ pub struct Db {
     dir: PathBuf,
     /// Whether the tables of messages between services (`crate::messages`) are in the file.
     messaging: bool,
+}
+
+/// What a repeat of a page asks of a collection (WC-28b).
+///
+/// - **Order:** newest first (the row stored last first) unless `order` names a field and a direction, then by that field and by id the
+///   same way, so two rows with one value always come in the same order. A cursor is a row's id.
+/// - **Cursor:** with `after`, only the rows that come after that row in this order, so a row stored since the page was drawn never shifts
+///   the rows after the cursor. A cursor that names no row gives none.
+/// - **Filter:** the rows whose field equals the value; the value is a bind.
+pub struct RowQuery<'a> {
+    pub collection: &'a str,
+    pub filter: Option<(&'a str, &'a Value)>,
+    pub order: Option<(&'a str, bool)>,
+    pub after: Option<&'a str>,
+    pub limit: u32,
+}
+
+/// The rows a [`RowQuery`] found: at most its limit, and whether there are more after them.
+pub struct RowSet {
+    pub rows: Vec<(String, BTreeMap<String, Value>)>,
+    pub more: bool,
 }
 
 /// A transaction of one flow: it is committed when the flow finishes and dropped (rolled back) when it fails.
@@ -215,6 +229,8 @@ impl Db {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
+            // What is deleted is overwritten, not just left in a free page (WC-35a).
+            .pragma("secure_delete", "ON")
             .busy_timeout(Duration::from_secs(5));
         // One connection: flows run one at a time, each in a transaction, so a request is all or nothing.
         let pool = SqlitePoolOptions::new()
@@ -328,6 +344,101 @@ impl Db {
         Ok(rows.iter().filter_map(|r| r.try_get_unchecked::<String, _>(0).ok()).collect())
     }
 
+    /// One row of `collection` for a page that shows it (WC-28b), read on the read-only connection: `None` when there is no row
+    /// of this id. The row has its `id` too.
+    pub async fn read_row(&self, collection: &str, id: &str) -> Result<Option<BTreeMap<String, Value>>, DbFault> {
+        let table = self.tables.get(collection).ok_or(DbFault::Other)?;
+        let Some(row) = prepared(&table.select, vec![Bind::Text(id.to_owned())]).fetch_optional(&self.reader).await.map_err(|e| fault(&e))? else {
+            return Ok(None);
+        };
+        let mut out = BTreeMap::new();
+        for (at, (name, kind)) in table.fields.iter().enumerate() {
+            if let Some(v) = read_field(&row, at, kind) {
+                out.insert(name.clone(), v);
+            }
+        }
+        out.insert("id".to_owned(), Value::Text(id.to_owned()));
+        Ok(Some(out))
+    }
+
+    /// The rows a repeat of a page draws (WC-28b), read on the read-only connection: see [`RowQuery`] for the order and the cursor.
+    pub async fn read_rows(&self, q: &RowQuery<'_>) -> Result<RowSet, DbFault> {
+        let table = self.tables.get(q.collection).ok_or(DbFault::Other)?;
+        // Every name in the statement is one of this collection's own, found in the table built at start from names the model's check
+        // passed, and quoted as every other statement here is; every value is a bind.
+        let known = |name: &str| table.fields.iter().find(|(n, _)| n == name).map(|(_, k)| k);
+        let quote = |what: &str, name: &str| quoted(what, name).map_err(|_| DbFault::Other);
+        let t = quote("collection name", q.collection)?;
+        let mut columns = String::from("\"id\"");
+        for (name, _) in &table.fields {
+            columns.push_str(", ");
+            columns.push_str(&quote("field name", name)?);
+        }
+        let mut binds: Vec<Bind> = Vec::new();
+        let at = |b: Bind, binds: &mut Vec<Bind>| {
+            binds.push(b);
+            binds.len()
+        };
+        let mut wheres: Vec<String> = Vec::new();
+        if let Some((field, value)) = q.filter {
+            let kind = known(field).ok_or(DbFault::Other)?;
+            let n = at(to_bind(kind, Some(value)), &mut binds);
+            wheres.push(format!("{} = ?{n}", quote("field name", field)?));
+        }
+        let order = match q.order {
+            None => "rowid DESC".to_owned(),
+            Some((field, desc)) => {
+                known(field).ok_or(DbFault::Other)?;
+                let f = quote("field name", field)?;
+                let dir = if desc { "DESC" } else { "ASC" };
+                format!("{f} {dir}, \"id\" {dir}")
+            }
+        };
+        if let Some(cursor) = q.after {
+            let k = at(Bind::Text(cursor.to_owned()), &mut binds);
+            let after = match q.order {
+                // Newest first: everything stored before the cursor's row. A cursor that names no row gives no rows.
+                None => format!("rowid < (SELECT rowid FROM {t} WHERE \"id\" = ?{k})"),
+                // By a field, the cursor's row's (field, id) is the place to resume from, and NULL sorts before every value.
+                Some((field, desc)) => {
+                    let f = quote("field name", field)?;
+                    let cf = format!("(SELECT {f} FROM {t} WHERE \"id\" = ?{k})");
+                    let found = format!("EXISTS (SELECT 1 FROM {t} WHERE \"id\" = ?{k})");
+                    if desc {
+                        format!(
+                            "{found} AND (({cf} IS NOT NULL AND ({f} IS NULL OR {f} < {cf} OR ({f} = {cf} AND \"id\" < ?{k}))) OR ({cf} IS NULL AND {f} IS NULL AND \"id\" < ?{k}))"
+                        )
+                    } else {
+                        format!(
+                            "{found} AND (({cf} IS NULL AND ({f} IS NOT NULL OR \"id\" > ?{k})) OR ({cf} IS NOT NULL AND {f} IS NOT NULL AND ({f} > {cf} OR ({f} = {cf} AND \"id\" > ?{k}))))"
+                        )
+                    }
+                }
+            };
+            wheres.push(after);
+        }
+        let limit = i64::from(q.limit.clamp(1, webcraft_model::MAX_REPEAT_LIMIT));
+        let n = at(Bind::Int(limit.saturating_add(1)), &mut binds);
+        let filter = if wheres.is_empty() { String::new() } else { format!(" WHERE {}", wheres.join(" AND ")) };
+        let sql = format!("SELECT {columns} FROM {t}{filter} ORDER BY {order} LIMIT ?{n}");
+        let rows = prepared(&sql, binds).fetch_all(&self.reader).await.map_err(|e| fault(&e))?;
+        let wanted = usize::try_from(limit).unwrap_or(1);
+        let more = rows.len() > wanted;
+        let mut out = Vec::with_capacity(rows.len().min(wanted));
+        for row in rows.iter().take(wanted) {
+            let Some(id) = row.try_get_unchecked::<Option<String>, _>(0).ok().flatten() else { continue };
+            let mut values = BTreeMap::new();
+            for (i, (name, kind)) in table.fields.iter().enumerate() {
+                if let Some(v) = read_field(row, i + 1, kind) {
+                    values.insert(name.clone(), v);
+                }
+            }
+            values.insert("id".to_owned(), Value::Text(id.clone()));
+            out.push((id, values));
+        }
+        Ok(RowSet { rows: out, more })
+    }
+
     /// The number of rows in each collection, on the read-only connection. Counts only: no row is read.
     pub async fn count_rows(&self) -> Result<BTreeMap<String, u64>, DbFault> {
         let mut out = BTreeMap::new();
@@ -339,7 +450,14 @@ impl Db {
     }
 
     /// Closes the connections.
+    /// Writes the log back into the database and cuts it to nothing, so what was deleted isn't kept in it. Not a fault when it can't: a
+    /// reader was in the way, and the next time does it.
+    pub async fn cut_log(&self) {
+        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&self.pool).await;
+    }
+
     pub async fn close(&self) {
+        self.cut_log().await;
         self.reader.close().await;
         self.pool.close().await;
     }

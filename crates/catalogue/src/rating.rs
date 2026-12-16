@@ -5,7 +5,8 @@
 //! - any other element rates as a **plain element**: its tag's element entry, lowered by what `webcraft_export::check` finds
 //!   on it live: `A0` for a level-1 problem, at most `A1` for low contrast, at most `A3` for a width that can't reflow
 //!   ([`Problem::TooWide`]), and at most `A2` when it is operable (a link, a button, the light/dark switch, a summary);
-//! - a code island and a page's own code are `X` on both axes;
+//! - a code island and a page's own code are `X` on both axes, and so is each component node of the backend (WC-27a), which makes the
+//!   site's rating `X`: a component is code WebCraft can't see inside, and the rating doesn't pretend it is better than that;
 //! - a page is the weakest of its parts per axis, with every part's letters joined, and a site is its weakest page. Each digit
 //!   carries the part that set it, so Problems can say why.
 //!
@@ -37,6 +38,9 @@ pub enum PartKind {
     PageCode,
     /// Stylesheet code kept for the whole site. It sets the site's accessibility digit to X.
     StyleIsland,
+    /// A component node of the backend (WC-27a): WebAssembly WebCraft can't look inside, `X` on both axes like any code it can't see. It
+    /// belongs to no page: `Part::page` is empty and `Part::name` is the node's id.
+    Component { flow: String, node: String },
 }
 
 /// The part of a page that set a digit.
@@ -157,12 +161,18 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::FormFlow { .. }
         | Problem::SignOutNoProvider { .. }
         | Problem::MessageNotTaken { .. }
+        | Problem::DataPage { .. }
         | Problem::Profile { .. }
         | Problem::FileUnusable { .. }
         // Stylesheet code is rated X for the site, by what it is, the way an island is. A class it
         // names is a problem for the designer and does not lower a digit on its own.
         | Problem::StyleIsland
         | Problem::StyleIslandClass { .. } => (Caps::default(), None),
+        // A component is code, rated `X` by what it is (`rate_site` counts each), and is on no page.
+        Problem::Component { .. } => (Caps::default(), None),
+        // A rating is of the whole design, so what is wrong on one mirror counts (WC-34).
+        Problem::Mirror { problem, .. } => caps_of(problem),
+        Problem::MirrorRefused { .. } | Problem::Unsealed(_) => (Caps::default(), None),
     }
 }
 
@@ -384,6 +394,21 @@ pub fn rate_site(site: &Site) -> SiteRating {
         acc.parts = acc.parts.saturating_add(1);
         acc.a = None;
         acc.a_by = Some(Part { page: String::new(), path: Vec::new(), kind: PartKind::StyleIsland, name: String::new(), tag: None });
+    }
+    // A component node is code WebCraft can't see inside: `X` on both axes, for the site (it is on no page).
+    for flow in &site.backend.flows {
+        for node in &flow.nodes {
+            if matches!(node.kind, webcraft_model::NodeKind::Component { .. }) {
+                let part = Part {
+                    page: String::new(),
+                    path: Vec::new(),
+                    kind: PartKind::Component { flow: flow.id.clone(), node: node.id.clone() },
+                    name: node.id.clone(),
+                    tag: None,
+                };
+                acc.add(&Rating::unrated(), part);
+            }
+        }
     }
     // As for parts: a page's part that sets one digit and is as low on the other names both.
     let page_of = |part: &Part| pages.iter().find(|p| p.page == part.page).map(|p| p.rated.rating.clone());

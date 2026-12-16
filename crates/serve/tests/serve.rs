@@ -1,88 +1,28 @@
 //! `webcraft-cli serve` end to end: a real server on a free port, talked to over a socket, against the contact example
 //! (`docs/examples/wc13b1/contact.webcraft`) and one more site whose flows use every node of the library.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
+use common::{Reply, exchange, parse, request_bytes};
 use serde_json::{Value, json};
 use sqlx::Row;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use webcraft_model::Site;
 use webcraft_model::file::from_json;
 use webcraft_serve::{Options, RateLimit, Running, start};
 
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
 
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-}
-
-impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
-    }
-}
-
-/// Sends `raw` and reads the answer to the end (every request says `Connection: close`). Whatever was received before an error
-/// counts: a server that answers early and closes may reset the rest.
 async fn http(addr: SocketAddr, raw: Vec<u8>) -> Reply {
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let (mut read, mut write) = stream.split();
-    let writing = async {
-        let _ = write.write_all(&raw).await;
-    };
-    let mut got = Vec::new();
-    let reading = async {
-        let mut buf = [0u8; 8192];
-        loop {
-            match read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    let both = async {
-        tokio::join!(writing, reading);
-    };
-    tokio::time::timeout(Duration::from_secs(10), both).await.expect("answers in time");
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let mut lines = head.lines();
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    let headers = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    let mut body = got[split + 4..].to_vec();
-    // A chunked answer is not used by this server for what is tested here; a plain length is.
-    if let Some(n) = got.get(..split).and_then(|h| {
-        String::from_utf8_lossy(h)
-            .to_ascii_lowercase()
-            .lines()
-            .find_map(|l| l.strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
-    }) {
-        body.truncate(n);
-    }
-    Reply { status, headers, body }
+    parse(&exchange(addr, &raw).await, false)
 }
 
 fn request(method: &str, path: &str, content_type: Option<&str>, body: &[u8]) -> Vec<u8> {
-    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    if let Some(t) = content_type {
-        head.push_str(&format!("Content-Type: {t}\r\n"));
-    }
-    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
-    let mut out = head.into_bytes();
-    out.extend_from_slice(body);
-    out
+    let headers: Vec<(&str, &str)> = content_type.map(|t| ("Content-Type", t)).into_iter().collect();
+    request_bytes(method, path, &headers, body)
 }
 
 async fn get(addr: SocketAddr, path: &str) -> Reply {

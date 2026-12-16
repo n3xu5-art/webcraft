@@ -409,15 +409,6 @@ mod served {
         pub files: BTreeMap<String, (String, Vec<u8>)>,
     }
 
-    pub fn content_type(path: &str) -> &'static str {
-        match path.rsplit('.').next().unwrap_or("") {
-            "html" => "text/html; charset=utf-8",
-            "css" => "text/css; charset=utf-8",
-            "js" => "text/javascript; charset=utf-8",
-            _ => "application/octet-stream",
-        }
-    }
-
     pub struct Server {
         pub url: String,
         pub seen: Arc<Mutex<Seen>>,
@@ -603,7 +594,7 @@ mod validate;
 
 fn draft_files(files: &[OutFile], prefix: &'static str) -> served::Draft {
     let files: BTreeMap<String, (String, Vec<u8>)> =
-        files.iter().map(|f| (f.path.clone(), (served::content_type(&f.path).to_owned(), f.contents.clone().into_bytes()))).collect();
+        files.iter().map(|f| (f.path.clone(), (webcraft_export::media_type(&f.path).to_owned(), f.contents.clone().into_bytes()))).collect();
     served::Draft { prefix, files }
 }
 

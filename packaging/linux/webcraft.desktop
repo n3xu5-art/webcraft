@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=WebCraft
+GenericName=Website Builder
+Comment=Build websites and their backends, and keep what you make
+Exec=webcraft %f
+TryExec=webcraft
+Icon=webcraft
+Terminal=false
+StartupNotify=true
+StartupWMClass=webcraft
+Categories=Development;WebDevelopment;
+Keywords=website;web;html;css;editor;backend;export;accessibility;

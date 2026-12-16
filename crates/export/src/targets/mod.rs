@@ -28,6 +28,7 @@ pub mod svelte;
 pub mod vite;
 pub mod vue;
 pub mod web_components;
+pub mod zola;
 
 /// What the site is written as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +45,8 @@ pub enum Target {
     Astro,
     /// Askama templates, for a Rust site.
     Askama,
+    /// A Zola site (Tera templates). Its pages are folders (`about/`), as Zola writes every page.
+    Zola,
     /// React components (JSX) in a Vite project.
     React,
     /// Solid components (JSX) in a Vite project.
@@ -58,13 +61,14 @@ pub enum Target {
 
 impl Target {
     /// Every target, the plain one first.
-    pub const ALL: [Target; 11] = [
+    pub const ALL: [Target; 12] = [
         Target::Html,
         Target::Eleventy,
         Target::Hugo,
         Target::Jekyll,
         Target::Astro,
         Target::Askama,
+        Target::Zola,
         Target::React,
         Target::Solid,
         Target::Vue,
@@ -81,6 +85,7 @@ impl Target {
             Target::Jekyll => "jekyll",
             Target::Astro => "astro",
             Target::Askama => "askama",
+            Target::Zola => "zola",
             Target::React => "react",
             Target::Solid => "solid",
             Target::Vue => "vue",
@@ -99,7 +104,7 @@ impl Target {
     pub fn built_stylesheet(self) -> Option<&'static str> {
         match self {
             Target::Html | Target::Eleventy | Target::Jekyll | Target::WebComponents => Some(crate::STYLESHEET),
-            Target::Hugo | Target::Askama => Some("static/style.css"),
+            Target::Hugo | Target::Askama | Target::Zola => Some("static/style.css"),
             Target::Astro => Some("public/style.css"),
             Target::React | Target::Solid | Target::Vue | Target::Svelte => None,
         }
@@ -114,6 +119,7 @@ impl Target {
             Target::Jekyll => Syntax::Liquid,
             Target::Astro => Syntax::Astro,
             Target::Askama => Syntax::Askama,
+            Target::Zola => Syntax::Tera,
             Target::React => Syntax::Jsx,
             Target::Solid => Syntax::SolidJsx,
             Target::Vue => Syntax::Vue,
@@ -168,6 +174,34 @@ pub struct Report {
     pub sign_out_pages: Vec<SignOutPage>,
     /// The Tailwind input includes kept stylesheet code. Its class names are the source's, so they won't match utilities.
     pub tailwind_style: bool,
+    /// The pages that show data (a hole, a repeat or an item page), in page order: a static export writes each with the holes empty and
+    /// a repeat's children once, and only `webcraft-cli serve` fills them (WC-28a).
+    pub data_pages: Vec<DataPage>,
+    /// Why no `deploy/` folder (containers for the services) was written for a site that lists services: it has the onion profile
+    /// (WC-26d). `None` otherwise.
+    pub containers_skipped: Option<String>,
+}
+
+/// A page that shows data, which a static export can't fill.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataPage {
+    /// The page's slug.
+    pub page: String,
+}
+
+impl std::fmt::Display for DataPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "page {:?} shows data, but a static export leaves its holes empty and draws a repeat's children once: only webcraft-cli serve fills this page",
+            self.page
+        )
+    }
+}
+
+/// The pages of `site` that show data, in page order.
+pub fn data_pages(site: &Site) -> Vec<DataPage> {
+    site.pages.iter().filter(|p| webcraft_model::page_has_data(p)).map(|p| DataPage { page: p.slug.clone() }).collect()
 }
 
 /// A page with a sign-out button, which a static export can't make work.
@@ -349,16 +383,39 @@ pub(crate) fn typescript(ir: &SiteIr, target: Target) -> bool {
 /// [`export_styled`], and what it kept out of the files as well.
 pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec<OutFile>, Report), ExportError> {
     let ir = site_ir(site)?;
+    // What the export says of the site is of the version it writes (WC-34).
+    let design = site;
+    let site = &*design.published();
     let kept_code = kept_code(&ir, target);
-    let left_out = left_out(site);
-    let third_party = crate::video::third_party(site);
+    let mut left_out = left_out(site);
+    let mut third_party = crate::video::third_party(site);
+    // Places are in the design, which the editor opens them in.
+    if !design.mirrors.is_empty() {
+        let places = left_out.iter_mut().map(|l| (&l.page, &mut l.path)).chain(third_party.iter_mut().map(|t| (&t.page, &mut t.path)));
+        for (page, path) in places {
+            *path = design.path_in_all(webcraft_model::MAIN, page, path);
+        }
+    }
     let csp = crate::video::csp_line(&third_party);
     let private_pages = private_pages(site);
     let sign_out_pages = sign_out_pages(site);
+    let data_pages = data_pages(site);
+    let containers_skipped = crate::containers::skipped(site).map(str::to_owned);
     match styles {
         Styles::Plain => Ok((
             render(&ir, target)?,
-            Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages, tailwind_style: false },
+            Report {
+                unmapped: Vec::new(),
+                kept_code,
+                left_out,
+                third_party,
+                csp,
+                private_pages,
+                sign_out_pages,
+                tailwind_style: false,
+                data_pages,
+                containers_skipped,
+            },
         )),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
@@ -374,7 +431,21 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                 }
             }
             let tailwind_style = !ir.style_island.is_empty();
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages, tailwind_style }))
+            Ok((
+                files,
+                Report {
+                    unmapped,
+                    kept_code,
+                    left_out,
+                    third_party,
+                    csp,
+                    private_pages,
+                    sign_out_pages,
+                    tailwind_style,
+                    data_pages,
+                    containers_skipped,
+                },
+            ))
         }
     }
 }
@@ -388,6 +459,7 @@ pub fn render(ir: &SiteIr, target: Target) -> Result<Vec<OutFile>, ExportError> 
         Target::Jekyll => jekyll::files(ir),
         Target::Astro => astro::files(ir),
         Target::Askama => askama::files(ir),
+        Target::Zola => zola::files(ir),
         Target::React => react::files(ir),
         Target::Solid => solid::files(ir),
         Target::Vue => vue::files(ir),

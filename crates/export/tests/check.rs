@@ -21,7 +21,7 @@ fn link_to(to: &str, children: Vec<Element>) -> Element {
 }
 
 fn page(slug: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body, code: None, access: Default::default() }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -34,6 +34,8 @@ fn site(pages: Vec<Page>) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Check".into(),
         lang: "en".into(),
@@ -420,6 +422,8 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Code".into(),
         lang: "en".into(),
@@ -429,6 +433,8 @@ fn page_code_alone_says_the_site_holds_code_and_a_site_without_code_says_nothing
             body: vec![main_with(vec![heading(1, "Title")])],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
@@ -508,6 +514,8 @@ fn a_page_with_no_title_and_no_site_name_has_no_title_but_the_site_name_stands_i
         body: vec![main_with(vec![heading(1, "A")])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     }]);
     assert_eq!(check(&s), vec![], "export writes the site's name as the title");
     s.name = String::new();

@@ -33,6 +33,8 @@
 //! - **Code islands** may stand wherever any element may (a loop that makes list items, rows or
 //!   cells included), except inside an image, and hold nothing: what is in one is its source, and
 //!   the check treats it as opaque.
+//! - **Holes and repeats** (WC-28a): a hole is inline text, so it stands where text does (a paragraph, heading, button, summary, label
+//!   or any flow place) and holds nothing; a repeat is a container that holds what a `div` holds and stands where a `div` does.
 //! - Every other element (`header`, `nav`, `main`, `section`, `article`, `aside`, `footer`, `div`,
 //!   `blockquote`, `li`, `td`, `th`, `figure`, `figcaption`, `caption`) holds text and any element
 //!   that isn't a list item, table part or figure caption. So does the page body.
@@ -89,6 +91,10 @@ enum K {
     /// The sign-out button: a button that is its own form.
     SignOut,
     Island,
+    /// A hole: inline text that `serve` fills.
+    Hole,
+    /// A repeat: a container drawn once for each row.
+    Repeat,
 }
 
 fn kind(tag: &Tag) -> K {
@@ -132,6 +138,8 @@ fn kind(tag: &Tag) -> K {
         Tag::Submit => K::Submit,
         Tag::SignOut => K::SignOut,
         Tag::Island { .. } => K::Island,
+        Tag::Hole { .. } => K::Hole,
+        Tag::Repeat { .. } => K::Repeat,
     }
 }
 
@@ -176,6 +184,8 @@ fn phrase(k: K) -> &'static str {
         K::Submit => "a submit button",
         K::SignOut => "a sign-out button",
         K::Island => "a piece of code",
+        K::Hole => "a hole",
+        K::Repeat => "a repeat",
     }
 }
 
@@ -219,6 +229,8 @@ fn word(k: K) -> &'static str {
         K::Option => "option",
         K::Submit | K::SignOut => "button",
         K::Island => "code",
+        K::Hole => "hole",
+        K::Repeat => "repeat",
     }
 }
 
@@ -243,7 +255,7 @@ fn is_flow(k: K) -> bool {
 }
 
 fn is_phrasing(k: K) -> bool {
-    matches!(k, K::A | K::Button | K::Img | K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit | K::SignOut)
+    matches!(k, K::A | K::Button | K::Img | K::Hole | K::Label | K::Input | K::Hidden | K::Textarea | K::Select | K::Submit | K::SignOut)
 }
 
 /// A control a label can name: a field a reader fills in.
@@ -350,9 +362,19 @@ impl Place {
     pub fn inside(&self, tag: &Tag) -> Place {
         let k = kind(tag);
         let kids = match k {
-            K::Header | K::Nav | K::Main | K::Section | K::Article | K::Aside | K::Footer | K::Div | K::Blockquote | K::Li | K::Td | K::Th => {
-                Kids::Flow
-            }
+            K::Header
+            | K::Nav
+            | K::Main
+            | K::Section
+            | K::Article
+            | K::Aside
+            | K::Footer
+            | K::Div
+            | K::Repeat
+            | K::Blockquote
+            | K::Li
+            | K::Td
+            | K::Th => Kids::Flow,
             K::Figcaption | K::Caption => Kids::Flow,
             K::Figure => Kids::Figure,
             K::Details => Kids::Disclosure,
@@ -371,7 +393,7 @@ impl Place {
                 Kids::Images | Kids::Labelled | Kids::Options | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
             K::Ul | K::Ol => Kids::Items,
-            K::Img | K::Video | K::Island => Kids::Nothing,
+            K::Img | K::Video | K::Island | K::Hole => Kids::Nothing,
             K::Table => Kids::Table,
             K::Thead | K::Tbody => Kids::Rows,
             K::Tr => Kids::Cells,
@@ -411,8 +433,8 @@ impl Place {
             Kids::Disclosure => is_flow(c) || c == K::Summary,
             // Code stands wherever an element does: what it makes is not for WebCraft to check.
             Kids::Phrasing => is_phrasing(c) || c == K::Island,
-            Kids::Images => c == K::Img || c == K::Island,
-            Kids::Labelled => c == K::Img || is_control(c) || c == K::Island,
+            Kids::Images => matches!(c, K::Img | K::Hole | K::Island),
+            Kids::Labelled => matches!(c, K::Img | K::Hole | K::Island) || is_control(c),
             Kids::Options => c == K::Option || c == K::Island,
             Kids::Items => c == K::Li || c == K::Island,
             Kids::Table => matches!(c, K::Caption | K::Thead | K::Tbody | K::Tr | K::Island),
@@ -542,6 +564,7 @@ fn holds(k: K) -> &'static str {
         K::Select => "a select holds only options",
         K::Input | K::Hidden | K::Textarea | K::Option => "it holds nothing",
         K::Island => "a piece of code holds nothing but its source",
+        K::Hole => "a hole holds nothing",
         K::Video => "a video holds nothing",
         K::Header
         | K::Nav
@@ -551,6 +574,7 @@ fn holds(k: K) -> &'static str {
         | K::Aside
         | K::Footer
         | K::Div
+        | K::Repeat
         | K::Li
         | K::A
         | K::Figure
@@ -629,6 +653,7 @@ pub fn may_have_text(tag: &Tag) -> bool {
             | K::Img
             | K::Video
             | K::Island
+            | K::Hole
             | K::Input
             | K::Hidden
             | K::Textarea

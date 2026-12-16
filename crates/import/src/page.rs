@@ -963,6 +963,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             review: k.mark.clone(),
             role: Default::default(),
             entry: None,
+            shown_on: Vec::new(),
         }));
     }
 
@@ -985,5 +986,16 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
     let mut roots = crate::content::enforce(file, roots, report);
     // And every form where its references hold (`forms.rs`).
     crate::forms::repair(file, &mut roots, report);
-    PageRead { page: Page { slug: slug.to_owned(), title: title.unwrap_or_default(), body: roots, code: None, access: Default::default() }, lang }
+    PageRead {
+        page: Page {
+            slug: slug.to_owned(),
+            title: title.unwrap_or_default(),
+            body: roots,
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        },
+        lang,
+    }
 }

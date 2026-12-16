@@ -251,17 +251,10 @@ fn fits_matches_what_the_insert_menu_offers() {
     assert!(find("List item")["why"].as_str().is_some_and(|w| !w.is_empty()), "the document says why");
 
     // The menu the person opens says the same, item by item.
-    press(&mut harness, Key::F10);
-    press(&mut harness, Key::ArrowRight);
-    press(&mut harness, Key::ArrowRight);
-    press(&mut harness, Key::ArrowDown);
     for choice in insert {
         let name = choice["name"].as_str().unwrap();
-        let item = harness.get_by_role_and_label(Role::MenuItem, name);
-        assert_eq!(!item.accesskit_node().is_disabled(), choice["fits"].as_bool().unwrap(), "Insert → {name}");
+        assert_eq!(common::insert_item_enabled(&mut harness, name), choice["fits"].as_bool().unwrap(), "Insert → {name}");
     }
-    press(&mut harness, Key::Escape);
-    press(&mut harness, Key::Escape);
 
     // The element commands and the tags.
     let element: Vec<(&str, bool)> =
@@ -415,4 +408,25 @@ fn an_agent_cannot_unlock_a_handed_over_design_through_apply() {
         assert_eq!(harness.state().document().site().pages[0].body[0].role, webcraft_model::Role::Locked, "{sent} unlocked the header");
         assert_eq!(harness.state().document().site().pages[0].body[0].style.font_size, None, "{sent} restyled it");
     }
+}
+
+#[test]
+fn an_agent_can_add_sealing_and_neither_take_it_away_nor_undo_the_designers() {
+    let mut harness = open();
+    let site = webcraft_model::file::from_json(include_str!("../../../docs/dogfood/quiet-ledger/ledger.webcraft")).expect("opens");
+    harness.state_mut().open_document(Document::new(site), None);
+    harness.run();
+    let before = harness.state().document().site().clone();
+    let remove = json!({"command": "setNodeKind", "flow": "tip_form", "node": "seal", "kind": {"type": "seal", "to": "tips", "fields": [{"name": "message", "kind": {"type": "longText", "max": 10000}, "required": true}]}});
+    let unwire = json!({"command": "wireInput", "flow": "tip_form", "node": "seal", "input": "contact", "from": null});
+    let why = call(&mut harness, "apply", json!({"commands": [unwire, remove]})).unwrap_err();
+    assert!(why.contains("only the designer can do that") && why.contains("Nothing was changed"), "{why}");
+    assert_eq!(harness.state().document().site(), &before);
+    // The designer seals something more; an agent's undo doesn't take that back.
+    let field = webcraft_model::Field::new("secret", webcraft_model::FieldKind::Sealed);
+    harness.state_mut().document_mut().apply(Command::AddField { collection: "checkins".into(), field }).expect("the designer may");
+    let sealed = harness.state().document().site().clone();
+    let why = call(&mut harness, "undo", json!({})).unwrap_err();
+    assert!(why.contains("only the designer can do that"), "{why}");
+    assert_eq!(harness.state().document().site(), &sealed);
 }

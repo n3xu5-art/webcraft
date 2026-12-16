@@ -4,9 +4,10 @@
 //! a half-typed name is never a refusal.
 
 use egui::Ui;
-use webcraft_model::{Element, InputKind, Tag};
+use webcraft_model::{Element, InputKind, Site, Tag, Trigger};
 
 use super::{Edit, Facts, PropertiesState, note, text_on_leave};
+use crate::tips::Tip;
 use crate::tr;
 
 /// What a type of field is called.
@@ -38,7 +39,7 @@ fn line(state: &mut PropertiesState, ui: &mut Ui, key: &'static str, label: &'st
 /// A box that is ticked or not; `Some` is the new state, once.
 fn tick(ui: &mut Ui, label: &'static str, on: bool) -> Option<bool> {
     let mut now = on;
-    ui.checkbox(&mut now, label).changed().then_some(now)
+    ui.checkbox(&mut now, label).tip(tr("Says that people must fill this field in before they can send the form.")).changed().then_some(now)
 }
 
 /// The field changed to another type: what the new type doesn't have is dropped, and a radio or hidden field, which must have
@@ -72,6 +73,7 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             if action.is_empty() {
                 note(ui, tr("Not set. Until it is, the form posts to the page it is on, and Problems says so."));
             }
+            flow_choice(ui, facts, action, flow.as_deref(), edits);
         }
         Tag::Label { control } => label_fields(ui, facts, control.as_deref(), edits),
         Tag::Input { kind, name, id, required, placeholder, value, min, max } => {
@@ -79,7 +81,8 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             let before = InputKind::ALL.iter().position(|k| k == kind).unwrap_or(0);
             let mut chosen = before;
             let response = craft_ui::ComboBox::new("webcraft-field-type", tr("Type of field"))
-                .show_index(ui, &mut chosen, kinds.len(), |i| kinds.get(i).copied().unwrap_or_default());
+                .show_index(ui, &mut chosen, kinds.len(), |i| kinds.get(i).copied().unwrap_or_default())
+                .tip(tr("Chooses what kind of value people can give: text, number, date, a tick box and so on."));
             if response.changed()
                 && chosen != before
                 && let Some(to) = InputKind::ALL.get(chosen)
@@ -166,9 +169,12 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
             if let Some(typed) = line(state, ui, "field-placeholder", tr("Placeholder"), placeholder.as_deref().unwrap_or_default()) {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, some(typed), value.clone())));
             }
-            if let Some(typed) = line(state, ui, "field-value", tr("Starting text"), value.as_deref().unwrap_or_default()) {
+            // More than one line: a text area's starting text may hold line breaks (#40).
+            let typed = super::lines_on_leave(state, ui, "field-lines", tr("Starting text"), value.as_deref().unwrap_or_default(), true, 3).commit;
+            if let Some(typed) = typed {
                 edits.push(Edit::Tag(rebuilt(name.clone(), id.clone(), *required, placeholder.clone(), some(typed))));
             }
+            note(ui, tr("Enter starts a new line. Tab leaves the field, and what you typed is kept."));
         }
         Tag::Select { name, id, required } => {
             if let Some(typed) = line(state, ui, "field-name", tr("Name it is sent as"), name) {
@@ -192,6 +198,65 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts<'_>
     }
 }
 
+/// The ids of the flows a form triggers, in the order the backend has them.
+pub(crate) fn form_flows(site: &Site) -> Vec<String> {
+    site.backend.flows.iter().filter(|f| matches!(f.trigger, Trigger::Form)).map(|f| f.id.clone()).collect()
+}
+
+/// The ids of the flows a form triggers that already seal what the form sends.
+pub(crate) fn sealed_flows(site: &Site) -> Vec<String> {
+    site.backend
+        .flows
+        .iter()
+        .filter(|f| matches!(f.trigger, Trigger::Form) && crate::backend_inspector::seals_form(f).is_some())
+        .map(|f| f.id.clone())
+        .collect()
+}
+
+/// Where a form sends what it is sent with: no flow, a flow a form triggers, or a new one. The model judges the choice, and when
+/// it refuses, the status line says why.
+fn flow_choice(ui: &mut Ui, facts: &Facts<'_>, action: &str, flow: Option<&str>, edits: &mut Vec<Edit>) {
+    let mut entries: Vec<String> = vec![tr("None").to_owned()];
+    entries.extend(facts.form_flows.iter().cloned());
+    // A form that names a flow that is gone or isn't triggered by a form still shows where it points.
+    if let Some(f) = flow
+        && !entries.iter().any(|e| e == f)
+    {
+        entries.push(f.to_owned());
+    }
+    let new = entries.len();
+    entries.push(tr("A new flow…").to_owned());
+    let before = flow.and_then(|f| entries.iter().position(|e| e == f)).unwrap_or(0);
+    let mut chosen = before;
+    let response = craft_ui::ComboBox::new("webcraft-form-flow", tr("Sends to flow"))
+        .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str))
+        .tip(tr("Chooses the flow that runs when someone sends this form."));
+    if response.changed() && chosen != before {
+        if chosen == new {
+            edits.push(Edit::NewFormFlow);
+        } else {
+            let to = if chosen == 0 { None } else { entries.get(chosen).cloned() };
+            edits.push(Edit::Tag(Tag::Form { action: action.to_owned(), flow: to }));
+        }
+    }
+    if facts.form_flows.is_empty() && flow.is_none() {
+        note(ui, tr("No flow is started by a form yet. Choose A new flow to make one."));
+    }
+    // Sealing is offered on the form as well as on its flow (WC-35d), with what it promises beside it.
+    if let Some(f) = flow.filter(|f| facts.form_flows.iter().any(|e| e == f)) {
+        if facts.sealed_flows.iter().any(|e| e == f) {
+            note(ui, tr("What this form sends is sealed as soon as it arrives."));
+        } else if ui
+            .button(tr("Seal what this form sends"))
+            .tip(tr("Encrypts what the form sends as soon as it arrives, and keeps only that."))
+            .clicked()
+        {
+            edits.push(Edit::SealForm(f.to_owned()));
+        }
+        note(ui, crate::backend_inspector::seal_promise());
+    }
+}
+
 /// A label points at a control of the page by its id, or at nothing because it wraps its control.
 fn label_fields(ui: &mut Ui, facts: &Facts<'_>, control: Option<&str>, edits: &mut Vec<Edit>) {
     let mut entries: Vec<String> = vec![tr("Nothing: it wraps its control").to_owned()];
@@ -204,9 +269,9 @@ fn label_fields(ui: &mut Ui, facts: &Facts<'_>, control: Option<&str>, edits: &m
     }
     let before = control.and_then(|c| entries.iter().position(|e| e == c)).unwrap_or(0);
     let mut chosen = before;
-    let response =
-        craft_ui::ComboBox::new("webcraft-label-for", tr("Points at the control with id"))
-            .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str));
+    let response = craft_ui::ComboBox::new("webcraft-label-for", tr("Points at the control with id"))
+        .show_index(ui, &mut chosen, entries.len(), |i| entries.get(i).map_or("", String::as_str))
+        .tip(tr("Chooses the field this label describes."));
     if response.changed() && chosen != before {
         let to = if chosen == 0 { None } else { entries.get(chosen).cloned() };
         edits.push(Edit::Tag(Tag::Label { control: to }));

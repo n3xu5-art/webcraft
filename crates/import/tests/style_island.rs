@@ -68,10 +68,14 @@ p:focus { color: red; }
 #[test]
 fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
     let site = Site {
+        mirror: None,
+        mirrors: Vec::new(),
         style_island: Some("a:hover { color: red; }\n".into()),
         name: "Notes".into(),
         lang: "en".into(),
         pages: vec![Page {
+            inputs: Vec::new(),
+            item: None,
             slug: "index".into(),
             title: "Notes".into(),
             body: vec![Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes")])],
@@ -104,10 +108,20 @@ fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
 fn an_exported_site_reads_back_with_no_stylesheet_island() {
     let main = Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes")]);
     let site = Site {
+        mirror: None,
+        mirrors: Vec::new(),
         style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
+        pages: vec![Page {
+            inputs: Vec::new(),
+            item: None,
+            slug: "index".into(),
+            title: "Notes".into(),
+            body: vec![main],
+            code: None,
+            access: Default::default(),
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),

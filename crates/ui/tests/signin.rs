@@ -4,8 +4,7 @@
 
 mod common;
 
-use std::path::PathBuf;
-
+use common::backend_area::{backend, example, in_list, open_backend, selected, status, type_over};
 use common::slice::slice_site;
 use common::{editor, focused_role, press};
 use egui::Key;
@@ -13,13 +12,8 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use webcraft_edit::Document;
-use webcraft_model::{Access, Backend, Element, Provider, ProviderKind, SignUp, Site, Tag, Trigger};
-use webcraft_ui::{App, CommandRef};
-
-fn example() -> Site {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/wc13b1/contact.webcraft");
-    Document::open_json(&std::fs::read_to_string(path).expect("the example")).expect("opens").site().clone()
-}
+use webcraft_model::{Access, Element, Provider, ProviderKind, SignUp, Site, Tag, Trigger};
+use webcraft_ui::App;
 
 fn n3xu5() -> Provider {
     Provider { id: "n3xu5".into(), kind: ProviderKind::N3xu5, label: "Sign in with n3xu5".into() }
@@ -27,89 +21,16 @@ fn n3xu5() -> Provider {
 
 /// The contact site, with these providers and roles; the keyboard is in the Backend list.
 fn loaded(auth: Vec<Provider>, roles: &[&str]) -> Harness<'static, App> {
-    let mut site = example();
+    let mut site = example("wc13b1/contact.webcraft");
     site.backend.auth = auth;
     site.backend.roles = roles.iter().map(|r| (*r).to_owned()).collect();
-    let (mut harness, _log) = editor();
-    harness.set_size(egui::vec2(1500.0, 1100.0));
-    harness.state_mut().open_document(Document::new(site), None);
-    harness.run();
-    let ctx = harness.ctx.clone();
-    harness.state_mut().run_command(&ctx, &CommandRef::new("view.backend"));
-    harness.run_steps(4);
-    press(&mut harness, Key::Tab);
+    let harness = open_backend(site, egui::vec2(1500.0, 1100.0));
     assert!(in_list(&harness));
     harness
 }
 
-fn status(harness: &Harness<'_, App>) -> String {
-    harness.state().status().to_owned()
-}
-
-fn backend(harness: &Harness<'_, App>) -> Backend {
-    harness.state().document().site().backend.clone()
-}
-
-fn labels(harness: &Harness<'_, App>) -> Vec<(String, bool)> {
-    harness
-        .get_by_role_and_label(Role::Tree, "Backend list")
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::TreeItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_selected().unwrap_or(false)))
-        .collect()
-}
-
-fn selected(harness: &Harness<'_, App>) -> Option<String> {
-    labels(harness).into_iter().find(|r| r.1).map(|r| r.0)
-}
-
-fn in_list(harness: &Harness<'_, App>) -> bool {
-    match focused_role(harness) {
-        Some((Role::Tree, name)) => name == "Backend list",
-        Some((Role::TreeItem, name)) => labels(harness).iter().any(|r| r.0 == name),
-        _ => false,
-    }
-}
-
-/// Moves the list's selection to the row whose words start with `name`, by arrow keys.
-fn walk_to(harness: &mut Harness<'_, App>, name: &str) {
-    assert!(in_list(harness), "the keyboard is in the list: {:?}", focused_role(harness));
-    press(harness, Key::Home);
-    for _ in 0..80 {
-        if selected(harness).is_some_and(|s| s == name || s.starts_with(&format!("{name}:")) || s.starts_with(&format!("{name},"))) {
-            return;
-        }
-        press(harness, Key::ArrowDown);
-    }
-    panic!("never reached {name:?}: {:?}", labels(harness));
-}
-
 fn has(harness: &Harness<'_, App>, role: Role, label: &str) -> bool {
     harness.query_by_role_and_label(role, label).is_some()
-}
-
-fn type_over(harness: &mut Harness<'_, App>, role: Role, label: &str, text: &str) {
-    assert_eq!(focused_role(harness), Some((role, label.to_owned())), "the keyboard is in the field");
-    press(harness, Key::End);
-    for _ in 0..harness.get_by_role_and_label(role, label).value().unwrap_or_default().chars().count() {
-        press(harness, Key::Backspace);
-    }
-    harness.get_by_role_and_label(role, label).type_text(text);
-    harness.run();
-}
-
-fn tab_to(harness: &mut Harness<'_, App>, role: Role, label: &str) {
-    for _ in 0..12 {
-        if focused_role(harness) == Some((role, label.to_owned())) {
-            return;
-        }
-        press(harness, Key::Tab);
-    }
-    // A change redraws the form, and the keyboard may be somewhere else when it does: the control is then given it, as the
-    // accessibility tree's own Focus action does, and the keys that follow are the person's.
-    harness.get_by_role_and_label(role, label).focus();
-    harness.run();
-    assert_eq!(focused_role(harness), Some((role, label.to_owned())));
 }
 
 /// Opens the combo box, chooses `item` in it with the arrow keys and Enter, and puts the keyboard back on the combo box (the list
@@ -307,6 +228,9 @@ fn without_a_provider_the_choice_is_there_but_greyed_out_and_says_what_to_do_fir
     let who = harness.get_by_role_and_label(Role::ComboBox, "Who may ask");
     assert!(who.accesskit_node().is_disabled());
     assert!(who.accesskit_node().value().is_some_and(|v| v == "Anyone (nobody is asking)"), "{:?}", who.accesskit_node().value());
+    // And it says when a day's flow runs.
+    let when = "At midnight, UTC. A time missed while the site was stopped runs once, when it starts again.";
+    assert_eq!(harness.query_all_by_label(when).count(), 1);
 }
 
 fn open_site(site: Site) -> Harness<'static, App> {
@@ -363,33 +287,9 @@ fn a_page_with_no_provider_has_the_choice_greyed_out() {
     assert!(harness.query_all_by_label("Add a way to sign in first").count() >= 1);
 }
 
-const INSERT: usize = 2;
-
-fn open_insert(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    for _ in 0..INSERT {
-        press(harness, Key::ArrowRight);
-    }
-    press(harness, Key::ArrowDown);
-}
-
-/// Chooses `item` from Insert by keyboard: Down past the enabled items before it, then Enter.
+/// Chooses `item` from Insert by keyboard, through its submenu.
 fn insert(harness: &mut Harness<'_, App>, item: &str) {
-    open_insert(harness);
-    let mut labels: Vec<(String, bool)> = harness
-        .root()
-        .children_recursive()
-        .filter(|n| n.accesskit_node().role() == Role::MenuItem)
-        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().is_disabled()))
-        .collect();
-    let start = labels.iter().position(|(label, _)| label == "Insert").expect("the menu title is in the bar") + 1;
-    let labels = labels.split_off(start);
-    let first = labels.iter().position(|(label, _)| label == item).expect("the item is in the open menu");
-    assert!(!labels[first].1, "{item} is enabled");
-    for _ in 0..labels[..first].iter().filter(|(_, disabled)| !disabled).count() {
-        press(harness, Key::ArrowDown);
-    }
-    press(harness, Key::Enter);
+    common::insert_item(harness, item);
 }
 
 fn sign_outs(harness: &Harness<'_, App>) -> Vec<Element> {
@@ -409,10 +309,11 @@ fn sign_out_is_in_the_insert_menu_and_is_not_offered_without_a_provider() {
     let mut harness = open_site(slice_site());
     harness.state_mut().document_mut().select(Some(vec![1, 1])).expect("selects");
     harness.run();
-    open_insert(&mut harness);
+    common::open_insert_item_menu(&mut harness, "Sign out button");
     assert!(harness.get_by_role_and_label(Role::MenuItem, "Sign out button").accesskit_node().is_disabled(), "no way to sign in yet");
-    press(&mut harness, Key::Escape);
-    press(&mut harness, Key::Escape);
+    for _ in 0..3 {
+        press(&mut harness, Key::Escape);
+    }
     assert!(sign_outs(&harness).is_empty());
     let mut site = slice_site();
     site.backend.auth = vec![n3xu5()];
@@ -469,4 +370,14 @@ fn a_second_provider_of_accounts_is_greyed_out_with_the_reason() {
     assert!(!has(&harness, Role::Button, "Accounts on this site (name and password)"));
     press(&mut harness, Key::Escape);
     assert_eq!(backend(&harness).auth.iter().filter(|p| p.is_local()).count(), 1);
+}
+
+/// Moves the list's selection to the row whose words start with `name`, by arrow keys.
+fn walk_to(harness: &mut Harness<'_, App>, name: &str) {
+    assert!(in_list(harness), "the keyboard is in the list: {:?}", focused_role(harness));
+    common::backend_area::walk_to_named(harness, name);
+}
+
+fn tab_to(harness: &mut Harness<'_, App>, role: Role, label: &str) {
+    common::backend_area::tab_to(harness, role, label, 12);
 }

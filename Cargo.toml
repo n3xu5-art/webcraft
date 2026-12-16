@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0-alpha.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.98"
@@ -17,18 +17,24 @@ webcraft-edit = { path = "crates/edit" }
 webcraft-reflow = { path = "crates/reflow" }
 webcraft-htmlread = { path = "crates/htmlread" }
 webcraft-import = { path = "crates/import" }
-webcraft-ui = { path = "crates/ui" }
+# Default features off here: since edition 2024 a member can't turn off a workspace dependency's defaults (Rust 1.98, the
+# `rust-version`, refuses it), so the desktop app and the command line ask for `publish` themselves and the web build doesn't.
+webcraft-ui = { path = "crates/ui", default-features = false }
 webcraft-mcp = { path = "crates/mcp" }
 webcraft-rate = { path = "crates/rate" }
 webcraft-catalogue = { path = "crates/catalogue" }
 webcraft-publish = { path = "crates/publish" }
 webcraft-check = { path = "crates/check" }
 webcraft-serve = { path = "crates/serve" }
+webcraft-seal = { path = "crates/seal" }
+webcraft-parcel = { path = "crates/parcel" }
+webcraft-offline = { path = "crates/offline" }
 # Layout of a page at one width (block, flexbox and grid), for the preview. Default features minus
 # `parse` (an MPL-2.0 CSS parser we don't need: styles are typed values, never CSS text).
 taffy = { version = "0.15", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_path_to_error = "0.1"
 clap = { version = "4", features = ["derive"] }
 proptest = "1"
 
@@ -46,6 +52,11 @@ craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7e
 # the font installer), so this is the crate they use, at the version they pin, with no default features.
 # MIT OR Apache-2.0, RustCrypto.
 sha2 = { version = "0.10", default-features = false, features = ["std"] }
+
+# Signing and checking the events services send each other (WC-26c, `webcraft-serve` only): HMAC-SHA256, whose `verify_slice` compares in
+# constant time. RustCrypto, the family `sha2` above is from, at the 0.12 that shares its `digest` 0.10 (it was already in the lockfile,
+# through other crates); no default features. MIT OR Apache-2.0.
+hmac = { version = "0.12", default-features = false }
 
 # `webcraft-cli serve` (WC-13c, `webcraft-serve` only: nothing in the web build or any other crate depends on these). craft-libs has no
 # HTTP server crate (its `craft-control` is a loopback channel for one window, `craft-http-url` only parses addresses) and no database
@@ -112,10 +123,12 @@ craft-openpgp = { git = "https://github.com/storytold/craft-libs", rev = "62f7a7
 argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "password-hash"] }
 subtle = "2.6.1"
 unicode-normalization = "0.1.26"
-# Tests only (`webcraft-serve`'s dev-dependencies): the keys and signatures the tests make are made with rPGP itself, at the version
-# craft-openpgp pins (it re-exports nothing to sign with), so no crate is added to the tree.
+# rPGP at the version craft-openpgp pins, so no crate is added to the tree: `webcraft-serve` encrypts with it (WC-35a, `seal.rs`), which
+# craft-openpgp doesn't do yet, and its tests make keys and signatures with it.
 pgp = { version = "=0.21.0", default-features = false }
 rand08 = { package = "rand", version = "0.8", default-features = false, features = ["std", "std_rng"] }
+# Wiping passphrases from memory in the sidecar's window (WC-37b). Already in the lockfile through rPGP; no new crate. MIT OR Apache-2.0.
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 
 # The control channel and agents in the open window (WC-11b): the loopback server and its token, the
 # connection file, the ArtCraft Launcher's switch and the CLI's side that finds the window
@@ -130,6 +143,8 @@ craft-suite-account = { git = "https://github.com/storytold/craft-libs", rev = "
 ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 # A random read key and draft ids (WC-16d); `craft-update` uses this crate at this version for the same job. ISC.
 getrandom = "0.3"
+# Opening a file without following a link (O_NOFOLLOW) in the parcel; already in the lock through getrandom, tokio and others.
+libc = "0.2.191"
 
 # More hosts that hold files (WC-16f1). WebDAV answers (PROPFIND multistatus) are read by craft-libs' `craft-dav` and the XML of an
 # S3 listing by its `craft-xml` (rule 16: no second XML reader). Both are bounded readers for hostile input; same revision as above.

@@ -212,6 +212,8 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::SignOut => tr("sign-out button"),
         Tag::Video { .. } => tr("video"),
         Tag::Island { .. } => tr("code island"),
+        Tag::Hole { .. } => tr("hole"),
+        Tag::Repeat { .. } => tr("repeat"),
     }
 }
 
@@ -222,6 +224,7 @@ fn kind_phrase(part: &Part) -> String {
         (PartKind::Island, _) => tr("the code").to_owned(),
         (PartKind::PageCode, _) => tr("the page's own code").to_owned(),
         (PartKind::StyleIsland, _) => tr("the stylesheet code").to_owned(),
+        (PartKind::Component { .. }, _) => tr("the component").to_owned(),
         (PartKind::Element { .. }, Some(tag)) => {
             format!("{} {}", tr("the"), kind_name(tag))
         }

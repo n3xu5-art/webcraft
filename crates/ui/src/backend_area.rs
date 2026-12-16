@@ -14,6 +14,7 @@ use webcraft_model::{Collection, Field, FieldKind, Flow, Method, Node, NodeKind,
 
 use crate::App;
 use crate::listbox::{Event as ListEvent, ListBox};
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::{Event, Glyph, GlyphShape, Row, Tree};
 
@@ -32,6 +33,13 @@ pub(crate) enum Pick {
     /// The Roles group, and a role in it by name.
     Roles,
     Role(String),
+    /// The Services group (WC-26e). With no services it holds one row, [`Pick::AddService`], that adds the first.
+    Services,
+    AddService,
+    /// A service by id, and its Collections and Flows groups, which hold what it owns.
+    Service(String),
+    ServiceCollections(String),
+    ServiceFlows(String),
 }
 
 /// What the Backend area remembers. It is dropped when another document opens.
@@ -63,6 +71,19 @@ pub(crate) struct BackendState {
 }
 
 impl BackendState {
+    /// The view the picked flow is shown in, when a flow or one of its nodes is picked.
+    pub(crate) fn shown_mode(&self) -> Option<Mode> {
+        match &self.pick {
+            Some(Pick::Flow(f) | Pick::Node(f, _)) => Some(self.modes.get(f).copied().unwrap_or(self.idle_mode)),
+            _ => None,
+        }
+    }
+
+    /// Shows `flow` in the node view from now on, for when a message wire was followed from the node view to the flow at its end.
+    pub(crate) fn show_in_nodes(&mut self, flow: &str) {
+        self.modes.insert(flow.to_owned(), Mode::Nodes);
+    }
+
     pub(crate) fn dialog_open(&self) -> bool {
         self.dialog.is_some() || self.flow_dialog.is_some()
     }
@@ -79,6 +100,17 @@ pub(crate) enum Mode {
 enum Dialog {
     Add(AddDialog),
     Rename(RenameDialog),
+    /// "A new message…" in a `Send`'s inspector (WC-26e): the message's name, and whether to make the flow that takes it.
+    Message(MessageDialog),
+}
+
+struct MessageDialog {
+    flow: String,
+    node: String,
+    name: String,
+    make_flow: bool,
+    fresh: bool,
+    error: Option<String>,
 }
 
 /// What the Insert question can add.
@@ -94,6 +126,8 @@ pub(crate) enum Making {
     Provider,
     /// A role.
     Role,
+    /// A service (WC-26e).
+    Service,
 }
 
 struct AddDialog {
@@ -104,6 +138,8 @@ struct AddDialog {
     touched: bool,
     fresh: bool,
     error: Option<String>,
+    /// The service a new collection or flow is to be in, when the question was asked in one's group.
+    service: Option<String>,
 }
 
 struct RenameDialog {
@@ -117,7 +153,7 @@ struct RenameDialog {
 // Kinds, in words, colours and shapes (`docs/design.md` §19.5)
 
 /// The field kinds a person can choose, in the order of [`kind_index`].
-pub(crate) fn kind_labels() -> [&'static str; 12] {
+pub(crate) fn kind_labels() -> [&'static str; 13] {
     [
         tr("Text"),
         tr("Long text"),
@@ -131,6 +167,7 @@ pub(crate) fn kind_labels() -> [&'static str; 12] {
         tr("Reference"),
         tr("List"),
         tr("Person"),
+        tr("Sealed"),
     ]
 }
 
@@ -148,6 +185,7 @@ pub(crate) fn kind_index(kind: &FieldKind) -> usize {
         FieldKind::Ref { .. } => 9,
         FieldKind::List { .. } => 10,
         FieldKind::Person => 11,
+        FieldKind::Sealed => 12,
     }
 }
 
@@ -162,7 +200,7 @@ pub(crate) fn kind_phrase(kind: &FieldKind) -> String {
 }
 
 /// The shape and colour of a kind: a circle for text, a diamond for a number, a square for yes or no, a hexagon for a date, a
-/// rounded bar for a reference, a ringed dot for a list and a pentagon for a person. The row's words say the kind too, so colour is never the only sign.
+/// rounded bar for a reference, a ringed dot for a list, a pentagon for a person and a padlock for a sealed value. The row's words say the kind too, so colour is never the only sign.
 pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
     let pick = |light: [u8; 3], bright: [u8; 3]| {
         let [r, g, b] = if dark { bright } else { light };
@@ -177,6 +215,7 @@ pub(crate) fn field_glyph(kind: &FieldKind, dark: bool) -> Glyph {
         FieldKind::Date | FieldKind::DateTime => Glyph { shape: GlyphShape::Hexagon, colour: pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]) },
         FieldKind::Ref { .. } => Glyph { shape: GlyphShape::Rounded, colour: pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]) },
         FieldKind::List { .. } => Glyph { shape: GlyphShape::Double, colour: pick([0x4A, 0x4A, 0x4A], [0xC8, 0xC8, 0xC8]) },
+        FieldKind::Sealed => Glyph { shape: GlyphShape::Lock, colour: pick([0x7A, 0x4A, 0x00], [0xE0, 0xB0, 0x50]) },
         FieldKind::Person => Glyph { shape: GlyphShape::Pentagon, colour: pick([0x00, 0x6A, 0x7A], [0x6F, 0xD3, 0xE0]) },
     }
 }
@@ -188,20 +227,39 @@ pub(crate) fn node_glyph(kind: &NodeKind, dark: bool) -> Glyph {
         Color32::from_rgb(r, g, b)
     };
     let colour = match kind {
-        NodeKind::Validate { .. } | NodeKind::Store { .. } | NodeKind::Get { .. } | NodeKind::List { .. } | NodeKind::Value { .. } => {
-            pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5])
-        }
+        NodeKind::Validate { .. }
+        | NodeKind::Store { .. }
+        | NodeKind::Get { .. }
+        | NodeKind::List { .. }
+        | NodeKind::Value { .. }
+        | NodeKind::Seal { .. } => pick([0x1A, 0x5F, 0xB4], [0x7F, 0xB2, 0xF5]),
         NodeKind::If { .. } | NodeKind::ForEach => pick([0x8A, 0x5A, 0x00], [0xE8, 0xC0, 0x60]),
         NodeKind::Respond { .. } => pick([0x0B, 0x6B, 0x4F], [0x5F, 0xD0, 0xA8]),
         NodeKind::Notify { .. } => pick([0xA3, 0x19, 0x5B], [0xF0, 0x8C, 0xB8]),
         NodeKind::Send { .. } => pick([0x5A, 0x3E, 0xA8], [0xB9, 0xA3, 0xF0]),
+        // Code WebCraft can't see inside: the warning colour, as the rating's `X` is.
+        NodeKind::Component { .. } => pick([0x9C, 0x2B, 0x1F], [0xF2, 0x8B, 0x7E]),
     };
     Glyph { shape: GlyphShape::Triangle, colour }
 }
 
-/// The node kinds a person can add, in the order of `webcraft_model::NODE_KINDS`.
-pub(crate) fn node_labels() -> [&'static str; 10] {
-    [tr("Validate"), tr("Store"), tr("Get"), tr("List"), tr("Respond"), tr("Notify"), tr("If"), tr("For each"), tr("Value"), tr("Send")]
+/// The node kinds' words, in the order of `webcraft_model::NODE_KINDS`. A person can add the first ten and a `Seal` (WC-35d); a
+/// `Component` has no place in the editor until WC-27d, so no menu lists it.
+pub(crate) fn node_labels() -> [&'static str; 12] {
+    [
+        tr("Validate"),
+        tr("Store"),
+        tr("Get"),
+        tr("List"),
+        tr("Respond"),
+        tr("Notify"),
+        tr("If"),
+        tr("For each"),
+        tr("Value"),
+        tr("Send"),
+        tr("Component"),
+        tr("Seal"),
+    ]
 }
 
 /// The word for a node's kind, as the list says it.
@@ -217,6 +275,8 @@ pub(crate) fn node_word(kind: &NodeKind) -> &'static str {
         NodeKind::ForEach => 7,
         NodeKind::Value { .. } => 8,
         NodeKind::Send { .. } => 9,
+        NodeKind::Component { .. } => 10,
+        NodeKind::Seal { .. } => 11,
     };
     node_labels()[at]
 }
@@ -288,42 +348,72 @@ pub(crate) fn run_order(flow: &Flow) -> (Vec<&Node>, Vec<&Node>) {
 fn rows_of(site: &Site, dark: bool) -> Vec<Row<Pick>> {
     let backend = &site.backend;
     let plain = |id: Pick, depth: usize, label: String, has_children: bool| Row { id, depth, label, has_children, glyph: None };
-    let mut rows = vec![plain(Pick::Collections, 0, tr("Collections").to_owned(), !backend.collections.is_empty())];
-    for c in &backend.collections {
-        rows.push(plain(Pick::Collection(c.name.clone()), 1, c.name.clone(), !c.fields.is_empty()));
-        for f in &c.fields {
-            let mut label = format!("{}: {}", f.name, kind_phrase(&f.kind));
-            if f.required {
-                label.push_str(", ");
-                label.push_str(tr("required"));
+    let mut rows = Vec::new();
+    // The collections, with their fields, at this depth: top level without services, under a service's Collections with them.
+    let collection_rows = |rows: &mut Vec<Row<Pick>>, names: &[&str], depth: usize| {
+        for c in names.iter().filter_map(|n| backend.collection(n)) {
+            rows.push(plain(Pick::Collection(c.name.clone()), depth, c.name.clone(), !c.fields.is_empty()));
+            for f in &c.fields {
+                let mut label = format!("{}: {}", f.name, kind_phrase(&f.kind));
+                if f.required {
+                    label.push_str(", ");
+                    label.push_str(tr("required"));
+                }
+                rows.push(Row {
+                    id: Pick::Field(c.name.clone(), f.name.clone()),
+                    depth: depth + 1,
+                    label,
+                    has_children: false,
+                    glyph: Some(field_glyph(&f.kind, dark)),
+                });
             }
-            rows.push(Row {
-                id: Pick::Field(c.name.clone(), f.name.clone()),
-                depth: 2,
-                label,
-                has_children: false,
-                glyph: Some(field_glyph(&f.kind, dark)),
-            });
         }
-    }
-    rows.push(plain(Pick::Flows, 0, tr("Flows").to_owned(), !backend.flows.is_empty()));
-    for flow in &backend.flows {
-        let label = format!("{}: {}", flow.id, trigger_labels()[trigger_index(&flow.trigger)].to_lowercase());
-        rows.push(plain(Pick::Flow(flow.id.clone()), 1, label, !flow.nodes.is_empty()));
-        let (reached, rest) = run_order(flow);
-        for (node, unreached) in reached.into_iter().map(|n| (n, false)).chain(rest.into_iter().map(|n| (n, true))) {
-            let mut label = format!("{}: {}", node.id, node_word(&node.kind).to_lowercase());
-            if unreached {
-                label.push_str(", ");
-                label.push_str(tr("not reached"));
+    };
+    let flow_rows = |rows: &mut Vec<Row<Pick>>, ids: &[&str], depth: usize| {
+        for flow in ids.iter().filter_map(|id| backend.flow(id)) {
+            let label = format!("{}: {}", flow.id, trigger_labels()[trigger_index(&flow.trigger)].to_lowercase());
+            rows.push(plain(Pick::Flow(flow.id.clone()), depth, label, !flow.nodes.is_empty()));
+            let (reached, rest) = run_order(flow);
+            for (node, unreached) in reached.into_iter().map(|n| (n, false)).chain(rest.into_iter().map(|n| (n, true))) {
+                let mut label = format!("{}: {}", node.id, node_word(&node.kind).to_lowercase());
+                if unreached {
+                    label.push_str(", ");
+                    label.push_str(tr("not reached"));
+                }
+                rows.push(Row {
+                    id: Pick::Node(flow.id.clone(), node.id.clone()),
+                    depth: depth + 1,
+                    label,
+                    has_children: false,
+                    glyph: Some(node_glyph(&node.kind, dark)),
+                });
             }
-            rows.push(Row {
-                id: Pick::Node(flow.id.clone(), node.id.clone()),
-                depth: 2,
-                label,
-                has_children: false,
-                glyph: Some(node_glyph(&node.kind, dark)),
-            });
+        }
+    };
+    if backend.services.is_empty() {
+        rows.push(plain(Pick::Collections, 0, tr("Collections").to_owned(), !backend.collections.is_empty()));
+        let names: Vec<&str> = backend.collections.iter().map(|c| c.name.as_str()).collect();
+        collection_rows(&mut rows, &names, 1);
+        rows.push(plain(Pick::Flows, 0, tr("Flows").to_owned(), !backend.flows.is_empty()));
+        let ids: Vec<&str> = backend.flows.iter().map(|f| f.id.as_str()).collect();
+        flow_rows(&mut rows, &ids, 1);
+        rows.push(plain(Pick::Services, 0, tr("Services").to_owned(), true));
+        rows.push(plain(Pick::AddService, 1, tr("Add a service").to_owned(), false));
+    } else {
+        rows.push(plain(Pick::Services, 0, tr("Services").to_owned(), true));
+        for service in &backend.services {
+            let label = if backend.front.as_deref() == Some(service.id.as_str()) {
+                format!("{}, {}", service.id, tr("serves the pages"))
+            } else {
+                service.id.clone()
+            };
+            rows.push(plain(Pick::Service(service.id.clone()), 1, label, true));
+            rows.push(plain(Pick::ServiceCollections(service.id.clone()), 2, tr("Collections").to_owned(), !service.collections.is_empty()));
+            let names: Vec<&str> = service.collections.iter().map(String::as_str).collect();
+            collection_rows(&mut rows, &names, 3);
+            rows.push(plain(Pick::ServiceFlows(service.id.clone()), 2, tr("Flows").to_owned(), !service.flows.is_empty()));
+            let ids: Vec<&str> = service.flows.iter().map(String::as_str).collect();
+            flow_rows(&mut rows, &ids, 3);
         }
     }
     rows.push(plain(Pick::Providers, 0, tr("Sign-in").to_owned(), !backend.auth.is_empty()));
@@ -341,7 +431,10 @@ fn rows_of(site: &Site, dark: bool) -> Vec<Row<Pick>> {
 fn exists(site: &Site, pick: &Pick) -> bool {
     let backend = &site.backend;
     match pick {
-        Pick::Collections | Pick::Flows => true,
+        // The top-level Collections and Flows groups are there while the site has no services; with them, each service has its own.
+        Pick::Collections | Pick::Flows | Pick::AddService => backend.services.is_empty(),
+        Pick::Services => true,
+        Pick::Service(id) | Pick::ServiceCollections(id) | Pick::ServiceFlows(id) => backend.service(id).is_some(),
         Pick::Collection(c) => backend.collection(c).is_some(),
         Pick::Field(c, f) => backend.collection(c).is_some_and(|c| c.field(f).is_some()),
         Pick::Flow(f) => backend.flow(f).is_some(),
@@ -352,21 +445,27 @@ fn exists(site: &Site, pick: &Pick) -> bool {
     }
 }
 
-/// The row that holds this one, for when it goes.
-fn parent_of(pick: &Pick) -> Option<Pick> {
+/// The row that holds this one, for when it goes. A collection or a flow that is no longer there has no service to say, so its
+/// parent is the Services group.
+fn parent_of(site: &Site, pick: &Pick) -> Option<Pick> {
+    let backend = &site.backend;
     match pick {
-        Pick::Collections | Pick::Flows | Pick::Providers | Pick::Roles => None,
+        Pick::Collections | Pick::Flows | Pick::Providers | Pick::Roles | Pick::Services => None,
         Pick::Provider(_) => Some(Pick::Providers),
         Pick::Role(_) => Some(Pick::Roles),
-        Pick::Collection(_) => Some(Pick::Collections),
+        Pick::AddService | Pick::Service(_) => Some(Pick::Services),
+        Pick::ServiceCollections(id) | Pick::ServiceFlows(id) => Some(Pick::Service(id.clone())),
+        Pick::Collection(_) if backend.services.is_empty() => Some(Pick::Collections),
+        Pick::Collection(c) => Some(backend.service_of_collection(c).map_or(Pick::Services, |s| Pick::ServiceCollections(s.to_owned()))),
         Pick::Field(c, _) => Some(Pick::Collection(c.clone())),
-        Pick::Flow(_) => Some(Pick::Flows),
+        Pick::Flow(_) if backend.services.is_empty() => Some(Pick::Flows),
+        Pick::Flow(f) => Some(backend.service_of_flow(f).map_or(Pick::Services, |s| Pick::ServiceFlows(s.to_owned()))),
         Pick::Node(f, _) => Some(Pick::Flow(f.clone())),
     }
 }
 
 /// A name that no `taken` has: `base`, else `base2`, `base3` and so on.
-fn fresh_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn fresh_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(base) {
         return base.to_owned();
     }
@@ -382,6 +481,7 @@ pub(crate) fn suggest(site: &Site, making: &Making) -> String {
         Making::Flow(_) => fresh_name("flow", |n| backend.flow(n).is_some()),
         Making::Provider => fresh_name("provider", |n| backend.auth.iter().any(|p| p.id == n)),
         Making::Role => fresh_name("role", |n| backend.roles.iter().any(|r| r == n)),
+        Making::Service => fresh_name("service", |n| backend.service(n).is_some()),
         Making::Node(f, kind) => {
             let base = ["validate", "store", "get", "list", "respond", "notify", "if", "foreach", "value"].get(*kind).copied().unwrap_or("node");
             fresh_name(base, |n| backend.flow(f).is_some_and(|f| f.node(n).is_some()))
@@ -397,7 +497,9 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
         1 => NodeKind::Store { collection: first_collection()? },
         2 => NodeKind::Get { collection: first_collection()? },
         3 => NodeKind::List { collection: first_collection()?, filter: None, limit: 20 },
-        4 => NodeKind::Respond { response: Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default() } },
+        4 => NodeKind::Respond {
+            response: Response::Page { page: site.pages.first().map(|p| p.slug.clone()).unwrap_or_default(), values: Default::default() },
+        },
         5 => NodeKind::Notify { subject: tr("A message from the site").to_owned() },
         6 => NodeKind::If { op: webcraft_model::Compare::Eq },
         7 => NodeKind::ForEach,
@@ -412,6 +514,8 @@ pub(crate) fn node_of(site: &Site, kind: usize, id: &str) -> Result<Node, String
                 })
                 .unwrap_or_else(|| "message".to_owned()),
         },
+        // Seals one text, `message`, to the list `tips` until the inspector says otherwise.
+        11 => NodeKind::Seal { to: "tips".to_owned(), fields: vec![Field::new("message", FieldKind::LongText { max: 5000 }).required()] },
         _ => NodeKind::Value {
             source: webcraft_model::ValueSource::Literal { kind: FieldKind::Text { max: 100 }, value: webcraft_model::Literal::Text(String::new()) },
         },
@@ -425,11 +529,19 @@ impl App {
         if let Some(pick) = self.backend.pick.clone()
             && !exists(self.doc.site(), &pick)
         {
-            let mut fallback = parent_of(&pick);
+            let mut fallback = parent_of(self.doc.site(), &pick);
             while let Some(p) = fallback.clone().filter(|p| !exists(self.doc.site(), p)) {
-                fallback = parent_of(&p);
+                fallback = parent_of(self.doc.site(), &p);
             }
             self.backend.pick = fallback;
+        }
+        // An empty backend says what to do first, with the key the keymap gives for it.
+        if self.doc.site().backend.is_empty() {
+            ui.label(crate::tips::with_shortcut(
+                ui.ctx(),
+                tr("The backend is empty: pick Collections or Flows in the list, then add the first one"),
+                crate::commands::BACKEND_ADD,
+            ));
         }
         ui.columns(3, |columns| {
             let [list, blocks, inspector] = columns else { return };
@@ -460,10 +572,14 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if ui.selectable_label(mode == Mode::Blocks, tr("Blocks")).clicked() {
+            if ui
+                .selectable_label(mode == Mode::Blocks, tr("Blocks"))
+                .tip(tr("Shows the flows as blocks that you stack, like a list of steps."))
+                .clicked()
+            {
                 chosen = Some(Mode::Blocks);
             }
-            if ui.selectable_label(mode == Mode::Nodes, tr("Nodes")).clicked() {
+            if ui.selectable_label(mode == Mode::Nodes, tr("Nodes")).tip(tr("Shows the flows as nodes joined by wires.")).clicked() {
                 chosen = Some(Mode::Nodes);
             }
         });
@@ -528,7 +644,11 @@ impl App {
             }
             Event::Activate(pick) => {
                 self.backend.pick = Some(pick.clone());
-                if matches!(pick, Pick::Collections | Pick::Flows) {
+                if matches!(pick, Pick::AddService) {
+                    self.backend_add(Some(Pick::Services));
+                } else if matches!(pick, Pick::Services | Pick::ServiceCollections(_) | Pick::ServiceFlows(_)) {
+                    self.status = tr("Choose a service, a collection or a flow to see its settings.").to_owned();
+                } else if matches!(pick, Pick::Collections | Pick::Flows) {
                     self.status = tr("Choose a collection or a flow to see its settings.").to_owned();
                 } else if matches!(pick, Pick::Providers | Pick::Roles) {
                     self.status = tr("Choose a provider or a role to see its settings.").to_owned();
@@ -567,6 +687,11 @@ impl App {
                 self.status = tr("Choose a provider or a role to remove.").to_owned();
                 return;
             }
+            Pick::Services | Pick::AddService | Pick::ServiceCollections(_) | Pick::ServiceFlows(_) => {
+                self.status = tr("Choose a service to remove.").to_owned();
+                return;
+            }
+            Pick::Service(id) => (Command::RemoveService { id: id.clone() }, format!("{} {id}", tr("Removed the service"))),
             Pick::Provider(id) => {
                 let command = Command::RemoveProvider { id: id.clone() };
                 let done = crate::signin::said(self.doc.site(), &command).unwrap_or_default();
@@ -582,8 +707,10 @@ impl App {
             Pick::Flow(f) => (Command::RemoveFlow { id: f.clone() }, format!("{} {f}", tr("Removed the flow"))),
             Pick::Node(f, n) => (Command::RemoveNode { flow: f.clone(), node: n.clone() }, format!("{} {n}", tr("Removed the node"))),
         };
+        // The parent is worked out before the row goes: a collection that is gone has no service to say.
+        let parent = parent_of(self.doc.site(), pick);
         if self.backend_apply(command, what) {
-            self.backend.pick = parent_of(pick);
+            self.backend.pick = parent;
             self.backend.reveal = true;
         }
     }
@@ -598,6 +725,11 @@ impl App {
             }
             Pick::Provider(id) => id.clone(),
             Pick::Role(name) => name.clone(),
+            Pick::Service(id) => id.clone(),
+            Pick::Services | Pick::AddService | Pick::ServiceCollections(_) | Pick::ServiceFlows(_) => {
+                self.status = tr("Choose a service to rename.").to_owned();
+                return;
+            }
             Pick::Collections | Pick::Flows => {
                 self.status = tr("Choose a collection or a field to rename.").to_owned();
                 return;
@@ -611,30 +743,44 @@ impl App {
     }
 
     /// Insert: asks what to add where the selection is, and what to call it.
-    fn backend_add(&mut self, at: Option<Pick>) {
-        let nodes = |f: &String| (0..10).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
+    pub(crate) fn backend_add(&mut self, at: Option<Pick>) {
+        let nodes = |f: &String| (0..10).chain([11]).map(|i| (node_labels()[i], Making::Node(f.clone(), i))).collect::<Vec<_>>();
+        let site = self.doc.site();
+        // The service a new collection or flow is for, when the question is asked where one owns it.
+        let service = match &at {
+            Some(Pick::ServiceCollections(s) | Pick::ServiceFlows(s)) => Some(s.clone()),
+            Some(Pick::Collection(c) | Pick::Field(c, _)) => {
+                site.backend.service_of_collection(c).filter(|_| !site.backend.services.is_empty()).map(str::to_owned)
+            }
+            Some(Pick::Flow(f) | Pick::Node(f, _)) => {
+                site.backend.service_of_flow(f).filter(|_| !site.backend.services.is_empty()).map(str::to_owned)
+            }
+            _ => None,
+        };
         let flows = || (0..4).map(|i| (trigger_labels()[i], Making::Flow(i))).collect::<Vec<_>>();
         let choices: Vec<(&'static str, Making)> = match &at {
             Some(Pick::Collections) => vec![(tr("A collection"), Making::Collection)],
             Some(Pick::Collection(c) | Pick::Field(c, _)) => {
                 vec![(tr("A field"), Making::Field(c.clone())), (tr("A collection"), Making::Collection)]
             }
-            Some(Pick::Flows) => flows(),
+            Some(Pick::Flows | Pick::ServiceFlows(_)) => flows(),
+            Some(Pick::ServiceCollections(_)) => vec![(tr("A collection"), Making::Collection)],
+            Some(Pick::Services | Pick::AddService | Pick::Service(_)) => vec![(tr("A service"), Making::Service)],
             Some(Pick::Flow(f) | Pick::Node(f, _)) => nodes(f).into_iter().chain(flows()).collect(),
             Some(Pick::Providers | Pick::Provider(_)) => vec![(tr("A way to sign in"), Making::Provider)],
             Some(Pick::Roles | Pick::Role(_)) => vec![(tr("A role"), Making::Role)],
             None => vec![(tr("A collection"), Making::Collection)].into_iter().chain(flows()).collect(),
         };
         let name = choices.first().map(|(_, making)| suggest(self.doc.site(), making)).unwrap_or_default();
-        self.backend.dialog = Some(Dialog::Add(AddDialog { choices, active: 0, name, touched: false, fresh: true, error: None }));
+        self.backend.dialog = Some(Dialog::Add(AddDialog { choices, active: 0, name, touched: false, fresh: true, error: None, service }));
     }
 
     /// Makes what the Add question chose. The sentence is what to say, or why not.
-    fn answer_add(&mut self, making: &Making, name: &str) -> Result<String, String> {
+    fn answer_add(&mut self, making: &Making, name: &str, service: Option<&str>) -> Result<String, String> {
         let site = self.doc.site().clone();
         let (command, pick, done) = match making {
             Making::Collection => (
-                Command::AddCollection { collection: Collection { name: name.to_owned(), fields: Vec::new() } },
+                Command::AddCollection { collection: Collection { name: name.to_owned(), fields: Vec::new(), shown_to: None } },
                 Pick::Collection(name.to_owned()),
                 format!("{} {name}", tr("Added the collection")),
             ),
@@ -666,11 +812,65 @@ impl App {
                 let done = crate::signin::said(&site, &command).unwrap_or_default();
                 (command, Pick::Role(name.to_owned()), done)
             }
+            Making::Service => {
+                // The first service takes everything the backend has (WC-26a), and the status line says so.
+                let done = if site.backend.services.is_empty() {
+                    format!("{} {name}. {}", tr("Added the service"), tr("Everything is in it now; Add a service again to split the site."))
+                } else {
+                    format!("{} {name}", tr("Added the service"))
+                };
+                (Command::AddService { id: name.to_owned() }, Pick::Service(name.to_owned()), done)
+            }
         };
         name_ok(tr("name"), name)?;
         self.doc.apply(command).map_err(|why| why.to_string())?;
+        // A collection or a flow made in one service's group goes there, not where the model puts a new one (the front, or the first).
+        if let (Some(service), Making::Collection | Making::Flow(_)) = (service, making) {
+            let backend = &self.doc.site().backend;
+            let (flow, collection) = if matches!(making, Making::Flow(_)) { (Some(name.to_owned()), None) } else { (None, Some(name.to_owned())) };
+            let owner = if flow.is_some() { backend.service_of_flow(name) } else { backend.service_of_collection(name) };
+            if owner.is_some_and(|o| o != service) {
+                self.doc.apply(Command::MoveToService { flow, collection, service: service.to_owned() }).map_err(|why| why.to_string())?;
+            }
+        }
         self.backend.pick = Some(pick);
         self.backend.reveal = true;
+        Ok(done)
+    }
+
+    /// Asks for a new message's name, for the `Send` node `node` of `flow` (WC-26e).
+    pub(crate) fn backend_new_message(&mut self, flow: String, node: String) {
+        let name = fresh_name("message", |n| self.doc.site().backend.flow_taking(n).is_some());
+        self.backend.dialog = Some(Dialog::Message(MessageDialog { flow, node, name, make_flow: true, fresh: true, error: None }));
+    }
+
+    /// Makes the `Send` send the message, and the flow that takes it when asked and none does. The sentence is what to say.
+    fn answer_message(&mut self, ask: &MessageDialog) -> Result<String, String> {
+        let name = ask.name.trim().to_owned();
+        name_ok(tr("name"), &name)?;
+        let mut made = None;
+        if ask.make_flow && self.doc.site().backend.flow_taking(&name).is_none() {
+            let id = fresh_name(&name, |n| self.doc.site().backend.flow(n).is_some());
+            let flow = Flow {
+                id: id.clone(),
+                trigger: Trigger::Message { name: name.clone(), fields: Vec::new() },
+                start: None,
+                nodes: Vec::new(),
+                access: Default::default(),
+            };
+            self.doc.apply(Command::AddFlow { flow }).map_err(|why| why.to_string())?;
+            made = Some(id);
+        }
+        self.doc
+            .apply(Command::SetNodeKind { flow: ask.flow.clone(), node: ask.node.clone(), kind: NodeKind::Send { message: name.clone() } })
+            .map_err(|why| why.to_string())?;
+        let mut done = format!("{} {} {name}", ask.node, tr("now sends the message"));
+        if let Some(id) = made {
+            done = format!("{done}. {} {id}", tr("Made the flow that takes it:"));
+            if let Some(service) = crate::services::flow_service(self.doc.site(), &id) {
+                done = format!("{done} {} {service}", tr("in the service"));
+            }
+        }
         Ok(done)
     }
 
@@ -684,6 +884,7 @@ impl App {
             let title = match &dialog {
                 Dialog::Add(_) => tr("Add to the backend"),
                 Dialog::Rename(_) => tr("Rename"),
+                Dialog::Message(_) => tr("A new message"),
             };
             ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
                 node.set_role(Role::Dialog);
@@ -725,7 +926,10 @@ impl App {
                         }
                     }
                     let prompt = ui.label(tr("Name"));
-                    let field = ui.add(TextEdit::singleline(&mut add.name).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut add.name).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("The name of the new item. It starts with a letter."));
                     if !several && std::mem::take(&mut add.fresh) {
                         field.request_focus();
                     }
@@ -741,7 +945,10 @@ impl App {
                 }
                 Dialog::Rename(rename) => {
                     let prompt = ui.label(tr("New name"));
-                    let field = ui.add(TextEdit::singleline(&mut rename.name).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut rename.name).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("The new name. It starts with a letter."));
                     if std::mem::take(&mut rename.fresh) {
                         field.request_focus();
                     }
@@ -753,6 +960,25 @@ impl App {
                     }
                     rename.error.clone()
                 }
+                Dialog::Message(message) => {
+                    let prompt = ui.label(tr("Name of the new message"));
+                    let field = ui
+                        .add(TextEdit::singleline(&mut message.name).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("The name of the new message. It starts with a letter."));
+                    if std::mem::take(&mut message.fresh) {
+                        field.request_focus();
+                    }
+                    if field.changed() {
+                        message.error = None;
+                    }
+                    if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        enter = true;
+                    }
+                    ui.checkbox(&mut message.make_flow, tr("Also make the flow that takes it"))
+                        .tip(tr("Adds a flow that starts when this message arrives."));
+                    message.error.clone()
+                }
             };
             ui.label(tr("A name starts with a letter a to z and has only a to z, 0 to 9 and _, up to 32 characters."));
             if let Some(error) = error {
@@ -760,11 +986,14 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let button = if matches!(dialog, Dialog::Add(_)) { tr("Add") } else { tr("Rename") };
-                if ui.button(button).clicked() {
+                let button = match dialog {
+                    Dialog::Add(_) | Dialog::Message(_) => tr("Add"),
+                    Dialog::Rename(_) => tr("Rename"),
+                };
+                if ui.button(button).tip(tr("Makes the change and closes this window.")).clicked() {
                     enter = true;
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });
@@ -782,8 +1011,9 @@ impl App {
                 Dialog::Add(add) => {
                     let making = add.choices.get(add.active).map(|(_, m)| m.clone());
                     let name = add.name.clone();
+                    let service = add.service.clone();
                     let result = match making {
-                        Some(making) => self.answer_add(&making, &name),
+                        Some(making) => self.answer_add(&making, &name, service.as_deref()),
                         None => Err(tr("Nothing to add.").to_owned()),
                     };
                     match result {
@@ -799,6 +1029,18 @@ impl App {
                         }
                     }
                 }
+                Dialog::Message(message) => match self.answer_message(message) {
+                    Ok(done) => {
+                        self.backend.focus = true;
+                        self.status = done;
+                    }
+                    Err(why) => {
+                        self.status = format!("{} {why}", tr("Couldn't use that message:"));
+                        message.error = Some(why);
+                        message.fresh = true;
+                        self.backend.dialog = Some(dialog);
+                    }
+                },
                 Dialog::Rename(rename) => {
                     let to = rename.name.clone();
                     let site = self.doc.site().clone();
@@ -812,6 +1054,11 @@ impl App {
                             vec![Command::RenameField { collection: c.clone(), from: f.clone(), to: to.clone() }],
                             Pick::Field(c.clone(), to.clone()),
                             format!("{} {to}", tr("Renamed to")),
+                        ),
+                        Pick::Service(from) => (
+                            vec![Command::RenameService { from: from.clone(), to: to.clone() }],
+                            Pick::Service(to.clone()),
+                            format!("{} {from} {} {to}", tr("Renamed the service"), tr("to")),
                         ),
                         Pick::Role(from) => {
                             let command = Command::RenameRole { from: from.clone(), to: to.clone() };
@@ -879,6 +1126,7 @@ mod tests {
             FieldKind::Ref { collection: String::new() },
             FieldKind::List { of: Box::new(FieldKind::Bool) },
             FieldKind::Person,
+            FieldKind::Sealed,
         ]
     }
 
@@ -900,5 +1148,40 @@ mod tests {
         // A node's mark is a triangle too, so a person is never mistaken for a step.
         assert_ne!(node_glyph(&NodeKind::ForEach, false).shape, person);
         assert_ne!(field_glyph(&FieldKind::Person, true).colour, field_glyph(&FieldKind::Person, false).colour);
+    }
+
+    /// Issue #63: every kind's mark is a graphic that tells kinds apart, so it needs 3:1 against the panel it sits on
+    /// (accessibility rule 5), in the light and the dark theme.
+    #[test]
+    fn every_kinds_mark_has_three_to_one_against_the_panel_in_both_themes() {
+        use webcraft_model::{Colour, contrast};
+        let colour = |c: Color32| Colour::rgb(c.r(), c.g(), c.b());
+        let mut site = crate::site::blank_site();
+        site.backend.collections.push(Collection { name: "messages".to_owned(), fields: Vec::new(), shown_to: None });
+        let mut nodes: Vec<NodeKind> = (0..10).chain([11]).map(|i| node_of(&site, i, "n").expect("a node of each kind").kind).collect();
+        nodes.push(NodeKind::Component {
+            file: String::new(),
+            sha256: String::new(),
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            grants: Default::default(),
+        });
+        let kinds = every_kind();
+        let mut low = Vec::new();
+        for dark in [false, true] {
+            let visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+            let panel = colour(visuals.panel_fill);
+            let marks = kinds
+                .iter()
+                .map(|k| (format!("{k:?}"), field_glyph(k, dark).colour))
+                .chain(nodes.iter().map(|n| (n.word().to_owned(), node_glyph(n, dark).colour)));
+            for (what, mark) in marks {
+                let ratio = contrast(colour(mark), panel);
+                if ratio < 3.0 {
+                    low.push(format!("{what} ({}) {ratio:.2}:1", if dark { "dark" } else { "light" }));
+                }
+            }
+        }
+        assert!(low.is_empty(), "marks under 3:1 against the panel: {low:#?}");
     }
 }

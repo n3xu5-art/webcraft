@@ -63,7 +63,7 @@ fn build(site: &Site, options: &ReviewOptions, status: Option<&StatusFacts>) -> 
     if uploads.is_some() && notes.is_none() {
         return Err(ExportError::Review("an uploads address needs a notes address too: files are kept with the notes they belong to".to_owned()));
     }
-    let mut draft = site_ir_for(site, true)?;
+    let mut draft = site_ir_for(site, true, false)?;
     draft.head.push_str(&format!("<link rel=\"stylesheet\" href=\"{LAYER_CSS_PATH}\">\n<script defer src=\"{LAYER_JS_PATH}\"></script>\n"));
     let slug = site_slug(&site.name);
     for page in &mut draft.pages {

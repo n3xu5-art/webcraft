@@ -7,7 +7,16 @@ use crate::parts::{array, bare, boolean, def, nullable, number, numbers, obj, on
 
 /// Every definition of the model, for `$defs`.
 pub(crate) fn model_defs() -> Vec<(&'static str, Value)> {
-    let mut all = backend_defs();
+    let mut all = backend_defs(true);
+    all.extend(base_defs());
+    all
+}
+
+/// The definitions an agent's commands are checked against: as [`model_defs`], except that a component node has no `grants` at all. What a
+/// component may reach is the designer's to grant (WC-27a, `docs/design.md` §23.1), so the schema an agent is shown has no word for it,
+/// and a command that carries one doesn't match.
+pub(crate) fn agent_model_defs() -> Vec<(&'static str, Value)> {
+    let mut all = backend_defs(false);
     all.extend(base_defs());
     all
 }
@@ -156,7 +165,19 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                 "What a breakpoint changes; null keeps the value from below.",
             ),
         ),
-        ("href", one_of(vec![variant("page", string("A page's slug.")), variant("url", string("Any other address."))])),
+        (
+            "href",
+            one_of(vec![
+                variant("page", string("A page's slug.")),
+                variant("url", string("Any other address.")),
+                variant(
+                    "hole",
+                    string(
+                        "The name of a hole (a field of the repeat's row or of the item page, or an input of the page) that webcraft-cli serve fills the address with: only a path on the site or an https:// address is let through there.",
+                    ),
+                ),
+            ]),
+        ),
         ("alt", one_of(vec![variant("text", string("What the image shows.")), bare("decorative")])),
         ("scope", one_of_strings(&["col", "row"], "Which cells a header cell heads.")),
         (
@@ -288,6 +309,35 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                         "Code WebCraft can't draw, kept for the framework that can.",
                     ),
                 ),
+                variant(
+                    "hole",
+                    obj(
+                        json!({"name": string("What the hole is filled with: inside a repeat a field of its collection or id, on an item page a field of the item collection or id, elsewhere an input of the page.")}),
+                        &["name"],
+                        "Inline text that webcraft-cli serve fills with a value; a static export leaves it empty. It holds no children and no text.",
+                    ),
+                ),
+                variant(
+                    "repeat",
+                    obj(
+                        json!({
+                            "collection": backend_name("The collection whose rows it draws; its shownTo is set by the designer, and the page must be at least as strict."),
+                            "filter": nullable(obj(
+                                json!({"field": backend_name("A field of the collection."), "value": backend_name("An input of the page.")}),
+                                &["field", "value"],
+                                "Keeps the rows whose field equals the page input.",
+                            )),
+                            "order": nullable(obj(
+                                json!({"field": backend_name("A field of the collection."), "desc": boolean("Largest first.")}),
+                                &["field"],
+                                "Orders the rows by a field; newest first when left out.",
+                            )),
+                            "limit": json!({"type": "integer", "minimum": 1, "maximum": webcraft_model::MAX_REPEAT_LIMIT, "description": "The most rows it draws."}),
+                        }),
+                        &["collection", "limit"],
+                        "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
+                    ),
+                ),
             ]),
         ),
         (
@@ -307,6 +357,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "review": nullable(def("reviewMark")),
                     "role": def("role"),
                     "entry": nullable(def("entryRef")),
+                    "shownOn": json!({"type": "array", "items": version_id(), "maxItems": webcraft_model::MAX_MIRRORS + 1, "description": "The versions of the site that show this element and what is in it: main and mirrors' ids. Left out or empty: every version."}),
                 }),
                 &["tag", "name", "layout", "width", "height", "style", "at", "children"],
                 "One element of a page.",
@@ -315,7 +366,15 @@ fn base_defs() -> Vec<(&'static str, Value)> {
         (
             "page",
             obj(
-                json!({"slug": string("The file name without .html."), "title": string("The document title."), "body": array(def("element"), "The children of body."), "code": nullable(def("pageCode")), "access": def("access")}),
+                json!({
+                    "slug": string("The file name without .html."),
+                    "title": string("The document title."),
+                    "body": array(def("element"), "The children of body."),
+                    "code": nullable(def("pageCode")),
+                    "access": def("access"),
+                    "inputs": json!({"type": "array", "items": def("field"), "maxItems": webcraft_model::MAX_PAGE_INPUTS, "description": "The values a flow's answer gives the page; a hole outside a repeat names one. Not on an item page."}),
+                    "item": nullable(backend_name("An item page: reached at /<slug>/<id>, showing that row of this collection.")),
+                }),
                 &["slug", "title", "body"],
                 "One HTML file.",
             ),
@@ -511,12 +570,18 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "profile": def("profile"),
                     "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
                     "styleIsland": json!({"type": "string", "maxLength": webcraft_model::MAX_STYLE_ISLAND_BYTES, "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched."}),
+                    "mirrors": json!({"type": "array", "items": def("mirror"), "maxItems": webcraft_model::MAX_MIRRORS, "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main."}),
                 }),
                 &["name", "lang", "pages", "breakpoints"],
                 "A whole site.",
             ),
         ),
     ]
+}
+
+/// The id of a version of the site: `main`, or a mirror's.
+pub(crate) fn version_id() -> Value {
+    json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_ID_CHARS, "pattern": "^[a-z0-9-]+$", "description": "A version of the site: 1 to 32 of a-z, 0-9 and -. main is the site itself, and no mirror's id."})
 }
 
 /// The id of a host: names its keychain entries.
@@ -606,6 +671,12 @@ fn field_kinds(with_list: bool) -> Value {
         ),
     ];
     if with_list {
+        kinds.push(tagged(
+            "sealed",
+            json!({}),
+            &[],
+            "A text encrypted to the operator's OpenPGP keys. Only a seal node makes one, and nothing else fits. For a collection's or a message's field; it can't be compared, filtered or sorted by.",
+        ));
         kinds.push(tagged("list", json!({"of": def("itemKind")}), &["of"], "Several of one kind that is not itself a list."));
     }
     one_of(kinds)
@@ -623,8 +694,37 @@ fn typed(name: &str, props: Value, required: &[&str], desc: &str) -> Value {
     obj(Value::Object(all), &required, desc)
 }
 
+/// A component's `file`: `components/<name>.wasm`, the name as a collection's is (`webcraft_model::component_name`).
+pub(crate) fn component_file() -> Value {
+    json!({"type": "string", "pattern": "^components/[a-z][a-z0-9_]{0,31}\\.wasm$", "description": "The component's file in the site's folder: components/<name>.wasm, the name as a collection's is."})
+}
+
+/// A component's `sha256`: 64 lower case hexadecimal characters (`webcraft_model::sha256_ok`).
+pub(crate) fn component_sha256() -> Value {
+    json!({"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the file's exact bytes, in 64 lower case hexadecimal characters. A file that changes doesn't run until the designer accepts the new hash."})
+}
+
+/// The `component` node kind (WC-27a, `docs/design.md` §23). `grants` is there only when `with_grants`: an agent is never shown it.
+fn component_kind(fields: &dyn Fn(&str) -> Value, with_grants: bool) -> Value {
+    let mut props = json!({
+        "file": component_file(),
+        "sha256": component_sha256(),
+        "inputs": fields("The inputs it declares, at most 32: each is an input of that name and kind."),
+        "outputs": fields("The outputs it declares, at most 32: each is an output of that name and kind."),
+    });
+    if with_grants && let Value::Object(map) = &mut props {
+        map.insert("grants".to_owned(), def("grants"));
+    }
+    typed(
+        "component",
+        props,
+        &["file", "sha256"],
+        "A WebAssembly component kept in the site's folder, run sandboxed by the server. It reaches nothing but what the designer grants it.",
+    )
+}
+
 /// What the backend of a site holds (`docs/design.md` §18), as `webcraft-model` writes it.
-fn backend_defs() -> Vec<(&'static str, Value)> {
+fn backend_defs(with_grants: bool) -> Vec<(&'static str, Value)> {
     use webcraft_model::{
         MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_NODES, MAX_PROVIDERS, MAX_ROLES, MAX_SERVICES, MAX_SUBJECT_CHARS,
     };
@@ -636,7 +736,7 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
             "A wire: another node's output, or a request value.",
         )
     };
-    vec![
+    let mut all = vec![
         (
             "access",
             one_of(vec![
@@ -681,6 +781,19 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
             ]),
         ),
         (
+            "mirror",
+            obj(
+                json!({
+                    "id": version_id(),
+                    "name": json!({"type": ["string", "null"], "minLength": 1, "maxLength": webcraft_model::MAX_MIRROR_NAME_CHARS, "description": "This version's name, when it isn't the site's."}),
+                    "profile": def("profile"),
+                    "signIn": json!({"type": ["array", "null"], "items": def("provider"), "maxItems": MAX_PROVIDERS, "description": "The ways to sign in to this version, when they aren't the site's. Left out: the site's."}),
+                }),
+                &["id"],
+                "Another version of the site, published from the same design with its own profile: `webcraft-cli export --mirror` and `serve --mirror` take its id.",
+            ),
+        ),
+        (
             "provider",
             obj(
                 json!({
@@ -705,7 +818,11 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
         (
             "collection",
             obj(
-                json!({"name": backend_name(""), "fields": fields("Every row also has an id the server makes.")}),
+                json!({
+                    "name": backend_name(""),
+                    "fields": fields("Every row also has an id the server makes."),
+                    "shownTo": nullable(def("access")),
+                }),
                 &["name"],
                 "A table of rows of the same fields.",
             ),
@@ -741,7 +858,15 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
         (
             "response",
             one_of(vec![
-                typed("page", json!({"page": string("A page of the site, by its slug.")}), &["page"], "A page of the site."),
+                typed(
+                    "page",
+                    json!({
+                        "page": string("A page of the site, by its slug."),
+                        "values": json!({"type": "object", "additionalProperties": def("input"), "maxProperties": webcraft_model::MAX_PAGE_INPUTS, "description": "The page's inputs by name, each wired like a node's input; every required input is given and none the page doesn't have."}),
+                    }),
+                    &["page"],
+                    "A page of the site.",
+                ),
                 typed("redirect", json!({"to": string("A path on the site's server.")}), &["to"], "A redirect."),
                 typed("json", json!({"fields": fields("One input each.")}), &["fields"], "A JSON object."),
             ]),
@@ -806,6 +931,16 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                     &["message"],
                     "Publishes a message to the flow that takes it, which may be in another service. No outputs.",
                 ),
+                component_kind(&fields, with_grants),
+                typed(
+                    "seal",
+                    json!({
+                        "to": backend_name("The operator's list of public keys: the file seal/<to>.pub.asc in the folder the server keeps its data in. tips, for example."),
+                        "fields": fields("What to seal, together: one input per field. None is itself sealed."),
+                    }),
+                    &["to", "fields"],
+                    "Encrypts its inputs as one OpenPGP message, the output sealed. Put it in the flow that takes the form, before anything is stored or sent, and wire nothing else to the values it seals. An agent can add one and can't take one away.",
+                ),
             ]),
         ),
         (
@@ -866,5 +1001,23 @@ fn backend_defs() -> Vec<(&'static str, Value)> {
                 "What the site's server holds and does. Left out when there is nothing.",
             ),
         ),
-    ]
+    ];
+    if with_grants {
+        let origins = |what: &str| json!({"type": "array", "items": {"type": "string", "pattern": "^https://[^/?#@\\s\\\\]+$"}, "maxItems": webcraft_model::MAX_HTTP_GRANTS, "description": what});
+        let names =
+            |what: &str| json!({"type": "array", "items": backend_name(""), "maxItems": MAX_COLLECTIONS, "uniqueItems": true, "description": what});
+        all.push((
+            "grants",
+            obj(
+                json!({
+                    "read": names("Collections of the flow's own service it may read."),
+                    "write": names("Collections of the flow's own service it may change."),
+                    "http": origins("https:// origins it may send requests to: a host and an optional port, no path. Never under the onion profile."),
+                }),
+                &[],
+                "What a component may reach. Each list is left out when empty. Only the designer grants anything.",
+            ),
+        ));
+    }
+    all
 }

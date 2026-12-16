@@ -1,6 +1,6 @@
 //! The `webcraft-cli` command line, for scripts, CI and agents: what the editor does, from a shell.
 //!
-//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
+//! - `export [--target html|eleventy|hugo|jekyll|astro|askama|zola|react|solid|vue|svelte|web-components] [--styles plain|tailwind] <SITE.webcraft> <OUT_DIR>` writes a site as HTML and CSS files, or as a project for a template system or a component framework, with semantic classes and a stylesheet or with utility classes (Tailwind).
 //! - `export --review [--notes <url>] [--uploads <url>] [--gate <word>] <SITE.webcraft> <OUT_DIR>` writes a review draft: plain pages that carry the site's review marks, with a feedback layer (`review/review.css` and `review/review.js`) that sends a reader's notes to `--notes` or saves them as a file, and puts their files at `--uploads`.
 //! - `export … --into <PROJECT> [--dry-run] <SITE.webcraft>` writes into an existing project instead, owning only what WebCraft wrote before (`.webcraft/manifest.json`): a file you changed is left alone with the new version beside it as `<name>.webcraft-new`, nothing is deleted, and `--dry-run` prints what would happen and writes nothing.
 //! - `check <SITE.webcraft> [--json] [--strict]` lists the problems a designer should see.
@@ -10,9 +10,10 @@
 //! - `import <FOLDER> <OUT.webcraft> [--json]` reads a folder of HTML files and a stylesheet into a site.
 //! - `schema command|file|notes|site-check` prints the JSON Schema of a command, of a site file, of a review draft's notes or of a live-site check's `--json` report.
 //! - `publish draft|versions|notes <SITE.webcraft>` uses the host the site names (`host` in the file) and the keychain: `draft` makes a private draft and prints its link, `versions` lists what the host keeps, `notes [--since TIME] [--out DIR]` reads the notes that came back. Going live and putting a version back are not here: only the editor window's confirmed button does those.
-//! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]] [--public-url URL] [--owner PROVIDER:SUB] [--onion [--print-torrc DIR]]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. A site with sign-in providers (WC-24b) signs people in with OpenID Connect: each provider's client id and secret come from `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET` (a missing one is refused at start, naming the variable), and `--public-url https://…` is where providers send people back (needed unless `--listen` is loopback; plain http only on loopback). `--onion` (WC-25b) serves a site with the onion profile as a Tor hidden service: it listens on loopback only, each connection must begin with Tor's PROXY protocol line (`HiddenServiceExportCircuitID haproxy`) or is closed, requests are limited per circuit, no address is kept or logged, and every answer carries `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin` beside the page policy and no `Server` header; `--status` must be loopback, and `--status-public` and `--public-url` are refused. `--onion --print-torrc DIR` prints the `torrc` lines for it and starts nothing. Ctrl+C stops it.
+//! - `serve <SITE.webcraft> [--listen ADDR] [--data DIR] [--status ADDR [--status-public]] [--public-url URL] [--owner PROVIDER:SUB] [--onion [--print-torrc DIR]] [--service ID [--peer ID=ADDRESS]... [--private-network]]` serves the site's pages and runs its backend flows (WC-13c): forms and requests are checked against the flow's fields before any node runs, rows go to a SQLite file in `--data`, and what `Notify` writes goes to `--data/outbox/`. `--status` opens a second listener that answers `GET /.well-known/webcraft-status` with the operator's JSON status (`docs/status.md`) and nothing else; it is off unless given, and an address that isn't this machine's needs `--status-public`. A site with sign-in providers (WC-24b) signs people in with OpenID Connect: each provider's client id and secret come from `WEBCRAFT_AUTH_<ID>_CLIENT_ID` and `WEBCRAFT_AUTH_<ID>_SECRET` (a missing one is refused at start, naming the variable), and `--public-url https://…` is where providers send people back (needed unless `--listen` is loopback; plain http only on loopback). `--onion` (WC-25b) serves a site with the onion profile as a Tor hidden service: it listens on loopback only, each connection must begin with Tor's PROXY protocol line (`HiddenServiceExportCircuitID haproxy`) or is closed, requests are limited per circuit, no address is kept or logged, and every answer carries `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin` beside the page policy and no `Server` header; `--status` must be loopback, and `--status-public` and `--public-url` are refused. `--onion --print-torrc DIR` prints the `torrc` lines for it and starts nothing. `--service ID` (WC-26c) runs one service of a site that lists services, on its own: its flows' requests and message triggers, its database in `--data/services/ID/`, its outbox and dispatcher, and the pages only when it is the front service. A message to a service run elsewhere is POSTed to that peer's `/_webcraft/events` as a signed CloudEvent: `--peer ID=ADDRESS` (https, or http on loopback, or http://….onion under the onion profile) says where, and each service this one sends to needs one. `--private-network` (WC-26d) also allows http to a name with no dot (a container's or a Compose service's, like `http://orders:8080`) or to a private address (RFC 1918, RFC 4193, loopback): a relaxation for a network the operator keeps private, since without TLS that network's readers can read the messages (they stay signed and timestamped); one line in the log says so, and it is refused with the onion profile. `WEBCRAFT_CLUSTER_KEY` (at least 32 bytes, base64) must be set in the environment, is the same in every service, and is never printed or logged. Ctrl+C stops it.
 //! - `messages <SITE.webcraft> [--data DIR] list [--json] | retry <ID> | drop <ID>` looks after the messages between services that gave up (WC-26b), in each service's outbox in `--data`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each dead message's id, service, name, tries and reason, and never its data, which may hold what a visitor sent; `retry` puts one back to be delivered with a fresh 7 days; `drop` deletes one. A message is named by the id `list` printed, or its first 8 or more characters when they name one message.
 //! - `people <SITE.webcraft> [--data DIR] list [--json] | grant <ID> <ROLE> | revoke <ID> <ROLE> | forget <ID>` works on the people who signed in to a served site (WC-24c), in `--data`'s `site.db`, with no server running (if one is, a command waits up to 5 s for the file). `list` prints each person's opaque id, name, provider id and roles, and never their `sub` or the issuer; `grant` and `revoke` take one of the site's roles and a person's id as `list` printed it (or the first 8 or more characters, when they name one person); `forget` deletes the person and their sessions, and rows they wrote keep the id, which then names no one. `serve --owner <provider-id>:<sub>` gives that person every role at start, or at their first sign-in if they haven't signed in yet.
+//! - `seal check <FILE> [--json]` says whether a file of OpenPGP public keys can be sealed to (WC-35c, `docs/design.md` §27.6), for those who make keys with GnuPG: the checks `serve` makes at the start of a site that seals, by the same code. One line for each key: its fingerprint, and that it can be used and until when, or why not; and whether what is sealed to it is post-quantum (none is yet). A file with a secret key in it is refused, saying to make a new key. It exits 0 only when every key can be used now. Nothing is printed of a key's name or address.
 //! - `mcp [--headless]` serves the MCP tools over stdio, to the open WebCraft window (see `webcraft-mcp`).
 //!
 //! Everything that comes from a file is hostile: sizes are limited, nothing is trusted because it
@@ -100,6 +101,9 @@ pub enum PeopleAction {
     Add {
         /// The name the account will have: 3 to 32 of a to z, 0 to 9, _ and -
         name: String,
+        /// A site role the account is given when it is made (one of the site's roles; repeat for more)
+        #[arg(long = "role", value_name = "ROLE")]
+        roles: Vec<String>,
     },
     /// Make a code that lets anyone make a local account, on a site whose sign-up is by invite (works once, for 7 days)
     Invite,
@@ -107,6 +111,46 @@ pub enum PeopleAction {
     Forget {
         /// A person's id as `list` printed it, or its first 8 or more characters when they name one person
         id: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ParcelAction {
+    /// Make a parcel in a new folder. Each --need is make-keys=LIST (a key and a spare for seal/LIST.pub.asc) or check-keys=LIST (a test message sealed to LIST's keys now, which the keys held offline must open)
+    Make {
+        /// The .webcraft file of the site
+        site: PathBuf,
+        /// The folder the site is served with (its seal/ holds the keys)
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        /// make-keys=LIST or check-keys=LIST; give as many as are needed, in order
+        #[arg(long = "need", value_name = "KIND=LIST", required = true)]
+        needs: Vec<String>,
+        /// The folder to make, like tips.parcel; it must not be there
+        out: PathBuf,
+    },
+    /// Take back what a parcel brought, by this data folder's record of it: checks are read, and new keys are put in seal/ (the old file kept) once --accept names each of them. Nothing else in it is used, and once all of it is settled it can't be taken again
+    Take {
+        /// The parcel's folder
+        parcel: PathBuf,
+        /// The folder the site is served with
+        #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
+        data: PathBuf,
+        /// A fingerprint of new keys that you compared with what WebCraft Offline showed, and that is the same. Give one for each new key; without all of them, new keys are shown and not put in place
+        #[arg(long = "accept", value_name = "FINGERPRINT")]
+        accept: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum SealAction {
+    /// Read a file of public keys as `serve` would read `seal/<list>.pub.asc`, and say of each key whether it can be used now and why not. Exits 1 unless every key can
+    Check {
+        /// The file of public keys (`gpg --armor --export` writes one): 1 to 8 of them, and nothing else
+        file: PathBuf,
+        /// Print a JSON array of {fingerprint, usable, post_quantum, ends, reason}, as the status's `sealing` gives each key
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -134,7 +178,7 @@ pub enum MessagesAction {
 enum Command {
     /// Write a site as HTML and CSS files, or as a project for a template system or a component framework
     Export {
-        /// What to write: html (the default), eleventy, hugo, jekyll, astro, askama, react, solid, vue, svelte or web-components
+        /// What to write: html (the default), eleventy, hugo, jekyll, astro, askama, zola, react, solid, vue, svelte or web-components
         #[arg(long, default_value = "html", value_parser = parse_target)]
         target: Target,
         /// How classes are written: plain (semantic classes and a stylesheet, the default) or tailwind (utility classes and a Tailwind build)
@@ -160,6 +204,9 @@ enum Command {
         /// With --review: a shared word the draft asks for before it shows. A door, not a lock: the word is in the page
         #[arg(long, requires = "review", value_name = "WORD")]
         gate: Option<String>,
+        /// Write this mirror of the site instead of the site itself: the id of one of its mirrors
+        #[arg(long, value_name = "ID")]
+        mirror: Option<String>,
         /// The .webcraft file to read
         site: PathBuf,
         /// The folder to write into; it is created if it does not exist
@@ -257,6 +304,18 @@ enum Command {
         /// With --onion: print the lines to add to Tor's torrc for a hidden service whose keys Tor keeps in DIR (an absolute folder), each with a comment, and start nothing
         #[arg(long, value_name = "DIR", requires = "onion")]
         print_torrc: Option<PathBuf>,
+        /// Run only this service of the site (its request triggers, its message triggers, its own database in --data/services/<id>/, its outbox and dispatcher); pages and files are served only by the front service. Needs the environment variable WEBCRAFT_CLUSTER_KEY: at least 32 random bytes in base64 (`openssl rand -base64 32`), the same in every service, never printed. Without --service every service runs in this process, with no key and no peers
+        #[arg(long, value_name = "ID")]
+        service: Option<String>,
+        /// With --service: where another service is, as <service-id>=<address>, like orders=https://orders.example.org. https, or http on this machine (loopback), or http://….onion under the onion profile. Give one for each service this one sends messages to; can be given more than once
+        #[arg(long, value_name = "ID=ADDRESS", requires = "service")]
+        peer: Vec<String>,
+        /// With --service: also allow a --peer over plain http:// to a name with no dot (a container or Compose service, like http://orders:8080) or a private address (10/8, 172.16/12, 192.168/16, fc00::/7, loopback). Messages stay signed and timestamped, but without TLS anyone who can read that network can read them: use it only inside a network you keep private. One line in the log says so at start. Refused with the onion profile
+        #[arg(long, requires = "service")]
+        private_network: bool,
+        /// Serve this mirror of the site instead of the site itself: the id of one of its mirrors. Each version is a server of its own; give two the same --data to share their rows (and their risks), or a folder each to keep them apart
+        #[arg(long, value_name = "ID")]
+        mirror: Option<String>,
     },
     /// List, grant roles to, revoke roles from and forget the people who signed in to a served site, working on the data folder with no server running (one that is running makes a command wait up to 5 seconds)
     People {
@@ -265,6 +324,9 @@ enum Command {
         /// The folder the site is served with (its site.db holds the people)
         #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
         data: PathBuf,
+        /// The mirror whose people these are, when it has its own ways to sign in
+        #[arg(long, value_name = "ID")]
+        mirror: Option<String>,
         #[command(subcommand)]
         action: PeopleAction,
     },
@@ -278,6 +340,16 @@ enum Command {
         #[command(subcommand)]
         action: MessagesAction,
     },
+    /// Make or take back a parcel for the offline machine (docs/design.md section 28): a folder of needs that the sidecar, WebCraft Offline, works through, and that brings back only public keys and answers
+    Parcel {
+        #[command(subcommand)]
+        action: ParcelAction,
+    },
+    /// Say whether a file of OpenPGP public keys can be sealed to (WC-35c), with the checks `serve` makes at the start
+    Seal {
+        #[command(subcommand)]
+        action: SealAction,
+    },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
         /// Don't look for the window: answer every call with a sentence saying it is needed
@@ -289,10 +361,10 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Export { target, styles, into, dry_run, review, notes, uploads, gate, site, out_dir } => match (into, out_dir) {
-            (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run),
-            (None, Some(out_dir)) if review => run::export_review(&site, &out_dir, ReviewOptions { gate, notes, uploads }),
-            (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles),
+        Command::Export { target, styles, into, dry_run, review, notes, uploads, gate, mirror, site, out_dir } => match (into, out_dir) {
+            (Some(project), _) => run::export_into(&site, &project, target, styles, dry_run, mirror.as_deref()),
+            (None, Some(out_dir)) if review => run::export_review(&site, &out_dir, ReviewOptions { gate, notes, uploads }, mirror.as_deref()),
+            (None, Some(out_dir)) => run::export(&site, &out_dir, target, styles, mirror.as_deref()),
             (None, None) => Err("give a folder to write into, or --into a project".to_owned()),
         },
         Command::Check { site, json, strict, external } => {
@@ -309,12 +381,30 @@ fn main() -> ExitCode {
         Command::Import { folder, out, json } => run::import(&folder, &out, json),
         Command::Schema { which } => run::schema(which),
         Command::Publish { action, site, since, out } => run::publish(action, &site, since.as_deref(), out.as_deref()),
-        Command::Serve { site, listen, data, status, status_public, public_url, owner, onion, print_torrc } => match print_torrc {
+        Command::Serve {
+            site,
+            listen,
+            data,
+            status,
+            status_public,
+            public_url,
+            owner,
+            onion,
+            print_torrc,
+            service,
+            peer,
+            private_network,
+            mirror,
+        } => match print_torrc {
             Some(dir) => run::print_torrc(&dir, listen),
-            None => run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion),
+            None => {
+                run::serve(&site, listen, &data, status, status_public, public_url, &owner, onion, service, &peer, private_network, mirror.as_deref())
+            }
         },
-        Command::People { site, data, action } => run::people(&site, &data, action),
+        Command::People { site, data, mirror, action } => run::people(&site, &data, action, mirror.as_deref()),
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
+        Command::Parcel { action } => run::parcel(action),
+        Command::Seal { action: SealAction::Check { file, json } } => run::seal_check(&file, json),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {

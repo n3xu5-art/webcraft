@@ -42,7 +42,7 @@ fn flow_node<'a>(doc: &'a Document, id: &str) -> &'a Node {
 }
 
 fn notes() -> Collection {
-    Collection { name: "notes".into(), fields: vec![Field::new("body", text(100)).required()] }
+    Collection { name: "notes".into(), fields: vec![Field::new("body", text(100)).required()], shown_to: None }
 }
 
 #[test]
@@ -50,8 +50,12 @@ fn a_collection_is_added_renamed_and_removed() {
     let mut doc = contact();
     done(&mut doc, Command::AddCollection { collection: notes() });
     refused(&mut doc, Command::AddCollection { collection: notes() }, "two collections are called");
-    refused(&mut doc, Command::AddCollection { collection: Collection { name: "Bad Name".into(), fields: vec![] } }, "collection name");
-    let refs = Collection { name: "tagged".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "ghost".into() })] };
+    refused(
+        &mut doc,
+        Command::AddCollection { collection: Collection { name: "Bad Name".into(), fields: vec![], shown_to: None } },
+        "collection name",
+    );
+    let refs = Collection { name: "tagged".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "ghost".into() })], shown_to: None };
     refused(&mut doc, Command::AddCollection { collection: refs }, "no collection \"ghost\"");
     done(&mut doc, Command::RemoveCollection { name: "notes".into() });
     refused(&mut doc, Command::RemoveCollection { name: "ghost".into() }, "there is no collection \"ghost\"");
@@ -62,7 +66,7 @@ fn removing_a_collection_a_node_or_a_ref_uses_is_refused() {
     let mut doc = contact();
     refused(&mut doc, Command::RemoveCollection { name: "messages".into() }, "no collection \"messages\"");
     doc.apply(Command::AddCollection { collection: notes() }).expect("added");
-    let by = Collection { name: "by".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "notes".into() })] };
+    let by = Collection { name: "by".into(), fields: vec![Field::new("note", FieldKind::Ref { collection: "notes".into() })], shown_to: None };
     doc.apply(Command::AddCollection { collection: by }).expect("added");
     refused(&mut doc, Command::RemoveCollection { name: "notes".into() }, "no collection \"notes\" to refer to");
 }
@@ -76,6 +80,7 @@ fn renaming_a_collection_reaches_every_ref_and_node() {
             Field::new("note", FieldKind::Ref { collection: "messages".into() }),
             Field::new("many", FieldKind::List { of: Box::new(FieldKind::Ref { collection: "messages".into() }) }),
         ],
+        shown_to: None,
     };
     doc.apply(Command::AddCollection { collection: by }).expect("added");
     done(&mut doc, Command::RenameCollection { from: "messages".into(), to: "inbox".into() });
@@ -196,10 +201,14 @@ fn an_input_is_wired_and_cleared() {
     done(&mut doc, wire("notify", "message", Some(Input::wire("trigger", "message"))));
     done(&mut doc, wire("store", "name", Some(Input::Literal(Literal::Text("Anonymous".into())))));
     refused(&mut doc, wire("store", "name", Some(Input::Literal(Literal::Number(3.0)))), "isn't the kind of value");
-    refused(&mut doc, wire("store", "email", Some(Input::wire("trigger", "name"))), "takes an email, and trigger.name is a text");
+    refused(&mut doc, wire("store", "email", Some(Input::wire("trigger", "name"))), "takes an email, and trigger.name is text of up to");
     refused(&mut doc, wire("store", "nope", Some(Input::wire("trigger", "name"))), "has no input \"nope\"");
     refused(&mut doc, wire("store", "name", Some(Input::wire("ghost", "name"))), "isn't one of the flow's nodes");
-    refused(&mut doc, wire("validate", "name", Some(Input::wire("store", "id"))), "checks a text");
+    refused(
+        &mut doc,
+        wire("validate", "name", Some(Input::wire("store", "id"))),
+        "checks text of up to 100 characters, and store.id is a reference to messages",
+    );
     refused(&mut doc, wire("ghost", "name", None), "has no node");
     // A node can't read what comes from itself.
     refused(&mut doc, wire("validate", "name", Some(Input::wire("validate", "name"))), "depends on itself");
@@ -268,8 +277,10 @@ fn a_trigger_is_replaced_unless_a_wire_or_a_form_still_needs_it() {
 #[test]
 fn a_nodes_settings_are_replaced_by_others_of_its_kind() {
     let mut doc = contact();
-    doc.apply(Command::AddCollection { collection: Collection { name: "archive".into(), fields: vec![Field::new("name", text(100))] } })
-        .expect("added");
+    doc.apply(Command::AddCollection {
+        collection: Collection { name: "archive".into(), fields: vec![Field::new("name", text(100))], shown_to: None },
+    })
+    .expect("added");
     let set = |node: &str, kind: NodeKind| Command::SetNodeKind { flow: "contact".into(), node: node.into(), kind };
     done(&mut doc, set("notify", NodeKind::Notify { subject: "Another subject".into() }));
     // The store goes to a collection with one of its three fields: the inputs it no longer has go in the same step.
@@ -411,4 +422,75 @@ fn commands_are_data() {
     // The whole site still saves and opens.
     let text = doc.to_json().expect("saves");
     assert!(Document::open_json(&text).is_ok());
+}
+
+// ---------------------------------------------------------------------------------------------
+// WC-13d1b: a block dragged to another place is one MoveNode, one undo step.
+
+fn move_to(node: &str, after: Option<After>) -> Command {
+    Command::MoveNode { flow: "contact".into(), node: node.into(), after }
+}
+
+fn check(id: &str) -> Node {
+    Node::new(id, NodeKind::If { op: webcraft_model::Compare::Eq })
+        .with_input("left", Input::Literal(Literal::Text("a".into())))
+        .with_input("right", Input::Literal(Literal::Text("a".into())))
+}
+
+#[test]
+fn a_node_moves_in_one_step_and_the_gap_closes() {
+    let mut doc = contact();
+    // validate, store, notify, respond: notify goes up to run before store.
+    done(&mut doc, move_to("notify", after("validate", Port::Next)));
+    assert_eq!((next_of(&doc, "validate"), next_of(&doc, "notify"), next_of(&doc, "store")), (Some("notify"), Some("store"), Some("respond")));
+    // And back down, after store.
+    done(&mut doc, move_to("notify", after("store", Port::Next)));
+    assert_eq!((next_of(&doc, "validate"), next_of(&doc, "store"), next_of(&doc, "notify")), (Some("store"), Some("notify"), Some("respond")));
+    // To the start: what it read from must still run first, so a node that reads nothing can go there.
+    done(
+        &mut doc,
+        Command::InsertNode {
+            flow: "contact".into(),
+            node: Node::new("seed", NodeKind::Value { source: webcraft_model::ValueSource::Request { field: "email".into() } }),
+            after: after("notify", Port::Next),
+        },
+    );
+    done(&mut doc, move_to("seed", None));
+    let flow = doc.site().backend.flow("contact").expect("flow");
+    assert_eq!((flow.start.as_deref(), next_of(&doc, "seed"), next_of(&doc, "notify")), (Some("seed"), Some("validate"), Some("respond")));
+}
+
+#[test]
+fn moving_a_node_is_refused_with_a_sentence() {
+    let mut doc = contact();
+    refused(&mut doc, move_to("store", after("validate", Port::Next)), "\"store\" is already there");
+    refused(&mut doc, move_to("store", after("store", Port::Next)), "\"store\" is already there");
+    refused(&mut doc, move_to("validate", None), "\"validate\" is already there");
+    refused(&mut doc, move_to("ghost", None), "has no node \"ghost\"");
+    refused(&mut doc, move_to("store", after("ghost", Port::Next)), "has no node \"ghost\"");
+    refused(&mut doc, move_to("store", after("notify", Port::Then)), "has no then exit");
+    refused(&mut doc, move_to("notify", after("respond", Port::Next)), "has no next exit");
+    // A node that ends the flow can't go in front of another.
+    refused(&mut doc, move_to("respond", after("validate", Port::Next)), "has no next exit, so it can't go in front of \"store\"");
+    // A node can't be moved to run before what it reads from, nor what it feeds to run after it.
+    refused(&mut doc, move_to("store", None), "\"store\" reads data from \"validate\", which wouldn't run before it there");
+    refused(&mut doc, move_to("validate", after("store", Port::Next)), "\"store\" reads data from \"validate\"");
+    refused(&mut doc, Command::MoveNode { flow: "ghost".into(), node: "x".into(), after: None }, "there is no flow");
+}
+
+#[test]
+fn a_c_block_moves_with_its_branches_and_never_into_them() {
+    let mut doc = contact();
+    let insert = |node: Node, after: Option<After>| Command::InsertNode { flow: "contact".into(), node, after };
+    done(&mut doc, Command::LiftNode { flow: "contact".into(), node: "respond".into() });
+    done(&mut doc, insert(check("outer"), after("notify", Port::Next)));
+    done(&mut doc, insert(check("middle"), after("outer", Port::Then)));
+    done(&mut doc, insert(tell("inner"), after("middle", Port::Then)));
+    refused(&mut doc, move_to("outer", after("inner", Port::Next)), "\"outer\" can't go inside itself");
+    refused(&mut doc, move_to("middle", after("middle", Port::Else)), "\"middle\" can't go inside itself");
+    // From outer's then to its else, with inner still in middle's then.
+    done(&mut doc, move_to("middle", after("outer", Port::Else)));
+    let next = |id: &str, port: Port| flow_node(&doc, id).next.get(&port).cloned();
+    assert_eq!((next("outer", Port::Then), next("outer", Port::Else)), (None, Some("middle".to_owned())));
+    assert_eq!(next("middle", Port::Then).as_deref(), Some("inner"), "its branch went with it");
 }

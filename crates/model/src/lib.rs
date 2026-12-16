@@ -19,20 +19,24 @@ mod backend;
 mod canary;
 mod code;
 mod colour;
+mod component;
 mod content;
+mod data;
 mod drawing;
 pub mod file;
 mod font;
 mod form;
 mod handover;
 mod host;
+mod mirror;
 pub mod profile;
 mod review;
+mod seal;
 mod video;
 
 pub use auth::{
     Access, GOOGLE_ISSUER, LOCAL_ISSUER, MAX_ISSUER_CHARS, MAX_LABEL_CHARS, MAX_PROVIDERS, MAX_ROLES, N3XU5_ISSUER, PROVIDER_KINDS, Provider,
-    ProviderKind, RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, SignUp, auth_ok, issuer_ok, sign_out_ok,
+    ProviderKind, RESERVED, RESERVED_FILES, SIGN_OUT_NO_PROVIDER, SignUp, auth_ok, client_id_variable, issuer_ok, secret_variable, sign_out_ok,
 };
 
 pub use backend::{
@@ -40,8 +44,13 @@ pub use backend::{
     MAX_BACKEND_NAME, MAX_COLLECTIONS, MAX_FIELDS, MAX_FLOWS, MAX_LIST_LIMIT, MAX_LITERAL_CHARS, MAX_LONG_TEXT, MAX_NODES, MAX_OPTION_CHARS,
     MAX_OPTIONS, MAX_SERVICES, MAX_SUBJECT_CHARS, MAX_TEXT, Method, NODE_KINDS, Node, NodeKind, PERSON_ID_CHARS, PERSON_NAME_CHARS, Port, Response,
     SITE_SERVICE, Service, Socket, TRIGGER, TRIGGER_KINDS, Trigger, URL_BOUND, UntakenMessage, ValueSource, Want, assignable, backend_ok, checkable,
-    form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_word, literal_ok, messages_ok, name_ok, output_kind, request_fields,
-    trigger_fields, unknown_kind, untaken_messages,
+    form_fields, form_flow_fault, form_flows_ok, forms_naming, inputs_of, kind_phrase, kind_word, literal_ok, messages_ok, name_ok, output_kind,
+    request_fields, trigger_fields, unknown_kind, untaken_messages,
+};
+
+pub use component::{
+    COMPONENT_DIR, COMPONENT_EXT, Grants, MAX_COMPONENT_BYTES, MAX_COMPONENT_FIELDS, MAX_COMPONENTS, MAX_HTTP_GRANTS, component_name, component_path,
+    origin_ok, sha256_ok,
 };
 
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
@@ -70,15 +79,22 @@ pub use host::{
     MAX_REMOTE_PATH_CHARS, MAX_WORKER_CHARS, PUBLIC_ADDRESS_SENTENCE, host_ref_ok, public_address_ok, site_host_ok,
 };
 
+pub use mirror::{MAIN, MAX_MIRROR_ID_CHARS, MAX_MIRROR_NAME_CHARS, MAX_MIRRORS, Mirror, MirrorError, mirrors_ok};
 pub use profile::{Finding, ONION_CSP, ONION_LIMIT, OutsideLink, Profile, Rule, RuleId};
 
 pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark, Role, mark_id_ok, mark_text_error, review_ok};
+pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, seal_faults, sealed_ok, sealing_ok, unsealing};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 
 pub use video::{
     MAX_POSTER_BYTES, MAX_VIDEO_TITLE_CHARS, VideoError, VideoHost, VideoLoad, YOUTUBE_ID_LEN, embed_url, page_third_party_count, poster_ok,
     third_party_count, video_error, video_id_in, video_id_ok, video_ok, video_title_ok, watch_url,
+};
+
+pub use data::{
+    HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, RepeatFilter, RepeatOrder, at_least_as_strict, data_pages_ok, hole_of_src, page_has_data,
+    site_has_data,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -136,6 +152,13 @@ pub struct Site {
     /// 2, so an older build refuses it instead of dropping the rules. WebCraft never parses or runs it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_island: Option<String>,
+    /// The other versions this design is published as (WC-34, `docs/design.md` §26): none unless set, and then left out of the file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mirrors: Vec<Mirror>,
+    /// Which mirror this site was made as by [`Site::version`]; `None` for a site as it is designed, and for its main version. Never in a
+    /// file.
+    #[serde(skip)]
+    pub mirror: Option<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -176,6 +199,14 @@ pub struct Page {
     /// export can't keep a page private: only `webcraft-cli serve` can.
     #[serde(default, skip_serializing_if = "Access::is_anyone")]
     pub access: Access,
+    /// The values the page shows that a flow's answer gives (WC-28a, `docs/design.md` §24.1): at most [`MAX_PAGE_INPUTS`], each a
+    /// field as a collection's is. A hole outside a repeat names one. Left out of the file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<Field>,
+    /// The collection of an item page, reached at `/<slug>/<id>` and showing that row; its holes name the row's fields. Left out
+    /// of the file when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
 }
 
 /// One element on a page.
@@ -210,6 +241,10 @@ pub struct Element {
     /// the element still has the entry's structure ([`EntryRef::hash`]), which is checked when a rating is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<EntryRef>,
+    /// The versions of the site that show this element, and what is in it (WC-34, `docs/design.md` §26): [`MAIN`] and mirrors' ids. Empty, the
+    /// default, is every version.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown_on: Vec<String>,
 }
 
 /// A link from a placed element to the catalogue entry it came from.
@@ -250,6 +285,7 @@ impl Element {
             review: None,
             role: Role::Free,
             entry: None,
+            shown_on: Vec::new(),
         }
     }
 
@@ -424,6 +460,22 @@ pub enum Tag {
         syntax: IslandSyntax,
         source: String,
     },
+    /// An inline element that `webcraft-cli serve` replaces with a value as text (WC-28a, `docs/design.md` §24.1). It holds
+    /// nothing and has no text. Where it names its value is judged by [`data_pages_ok`]; a static export leaves it empty.
+    Hole {
+        name: String,
+    },
+    /// A container drawn once for each row of `collection`, newest first unless `order` says otherwise (WC-28a). It holds what a
+    /// `div` holds; inside it a hole names a field of the row. `filter` keeps the rows whose field equals a page input; `limit` is
+    /// 1 to [`MAX_REPEAT_LIMIT`]. A static export draws its children once, with the holes empty.
+    Repeat {
+        collection: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        filter: Option<RepeatFilter>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<RepeatOrder>,
+        limit: u32,
+    },
 }
 
 /// Which cells a header cell (`th`) heads.
@@ -444,6 +496,9 @@ pub enum Href {
     Page(String),
     /// Any other address, written as given.
     Url(String),
+    /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an `https://`
+    /// address passes there.
+    Hole(String),
 }
 
 /// An image's text alternative.

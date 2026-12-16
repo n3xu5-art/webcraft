@@ -11,10 +11,20 @@ fn site() -> Site {
     let main = Element::new(Tag::Main, "Main")
         .with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes"), Element::new(Tag::P, "Card").with_text("Hello")]);
     Site {
+        mirror: None,
+        mirrors: Vec::new(),
         style_island: Some(ISLAND.into()),
         name: "Notes".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Notes".into(), body: vec![main], code: None, access: Default::default() }],
+        pages: vec![Page {
+            inputs: Vec::new(),
+            item: None,
+            slug: "index".into(),
+            title: "Notes".into(),
+            body: vec![main],
+            code: None,
+            access: Default::default(),
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),

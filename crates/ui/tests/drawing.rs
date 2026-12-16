@@ -33,6 +33,8 @@ fn drawing_document(rects: &[Rect]) -> Document {
         body: vec![Element::new(Tag::Main, "Content").with_children(vec![area])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     }];
     let mut doc = Document::new(site);
     doc.apply(Command::Unlayout { path: AREA.to_vec(), rects: Vec::new() }).unwrap();
@@ -136,11 +138,8 @@ fn replace_text(harness: &mut Harness<'_, App>, role: Role, label: &str, text: &
 
 /// Chooses Insert → Box… from the menu bar, opened from the keyboard.
 fn insert_box(harness: &mut Harness<'_, App>) {
-    press(harness, Key::F10);
-    for _ in 0..2 {
-        press(harness, Key::ArrowRight);
-    }
-    press(harness, Key::ArrowDown);
+    common::open_insert_menu(harness);
+    common::open_insert_group(harness, "Parts");
     harness.get_by_role_and_label(Role::MenuItem, "Drawn box…").click();
     harness.run();
 }
@@ -300,20 +299,15 @@ fn the_box_dialog_refuses_what_is_not_a_number_under_its_field_and_esc_closes_it
 fn insert_box_is_disabled_unless_a_drawing_or_a_box_in_one_is_selected() {
     let mut harness = row();
     select(&mut harness, &[0]);
-    press(&mut harness, Key::F10);
-    for _ in 0..2 {
-        press(&mut harness, Key::ArrowRight);
-    }
-    press(&mut harness, Key::ArrowDown);
+    common::open_insert_menu(&mut harness);
+    common::open_insert_group(&mut harness, "Parts");
     assert!(harness.get_by_role_and_label(Role::MenuItem, "Drawn box…").accesskit_node().is_disabled(), "main is not a drawing");
-    press(&mut harness, Key::Escape);
-    press(&mut harness, Key::Escape);
-    select(&mut harness, &[0, 0, 1]);
-    press(&mut harness, Key::F10);
-    for _ in 0..2 {
-        press(&mut harness, Key::ArrowRight);
+    for _ in 0..3 {
+        press(&mut harness, Key::Escape);
     }
-    press(&mut harness, Key::ArrowDown);
+    select(&mut harness, &[0, 0, 1]);
+    common::open_insert_menu(&mut harness);
+    common::open_insert_group(&mut harness, "Parts");
     assert!(!harness.get_by_role_and_label(Role::MenuItem, "Drawn box…").accesskit_node().is_disabled(), "a box in a drawing will do");
 }
 
@@ -572,7 +566,8 @@ fn an_image_and_three_boxes_keep_their_drawn_sizes_after_lay_out_and_accept() {
     let mut kids = vec![image];
     kids.extend(boxes);
     let area = Element::new(Tag::Div, "Area").with_children(kids);
-    let page = Page { slug: "index".into(), title: "Home".into(), body: vec![area], code: None, access: Default::default() };
+    let page =
+        Page { slug: "index".into(), title: "Home".into(), body: vec![area], code: None, access: Default::default(), inputs: Vec::new(), item: None };
     let mut site = slice_site();
     site.pages = vec![page];
     site.breakpoints = vec![];

@@ -31,6 +31,9 @@ const IDENT_PATTERN: &str = "^[A-Za-z0-9_-]{1,64}$";
 const ACTION_PATTERN: &str = "^(/[^\\s\"'<>\\\\?#`]*)?$";
 // A backend name: a collection, field, flow or node (`webcraft_model::name_ok`).
 const NAME_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
+// A component's file (`webcraft_model::component_name`) and an `http` grant's shape (`webcraft_model::origin_ok` judges the host).
+const COMPONENT_FILE_PATTERN: &str = "^components/[a-z][a-z0-9_]{0,31}\\.wasm$";
+const ORIGIN_PATTERN: &str = "^https://[^/?#@\\s\\\\]+$";
 // An `openId` provider's issuer (`webcraft_model::issuer_ok`, its shape; the model judges the host), and a person's opaque id.
 const ISSUER_PATTERN: &str = "^https://[^@?#\\s\\\\]+$";
 const PERSON_PATTERN: &str = "^[A-Za-z0-9_-]+$";
@@ -151,6 +154,32 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                 });
                 if !ok {
                     return Err(format!("{at}: not an issuer address"));
+                }
+            }
+            "pattern" if rule == COMPONENT_FILE_PATTERN => {
+                let ok = v.as_str().and_then(|s| s.strip_prefix("components/")).and_then(|s| s.strip_suffix(".wasm")).is_some_and(|n| {
+                    n.len() <= 32
+                        && n.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+                        && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                });
+                if !ok {
+                    return Err(format!("{at}: not a component file"));
+                }
+            }
+            "pattern" if rule == ORIGIN_PATTERN => {
+                let ok = v
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("https://"))
+                    .is_some_and(|rest| !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace() || "/?#@\\".contains(c)));
+                if !ok {
+                    return Err(format!("{at}: not an origin"));
+                }
+            }
+            "uniqueItems" => {
+                if let (Some(a), true) = (v.as_array(), rule == &Value::Bool(true))
+                    && a.iter().enumerate().any(|(i, x)| a.iter().take(i).any(|y| y == x))
+                {
+                    return Err(format!("{at}: items are not unique"));
                 }
             }
             "pattern" if rule == PERSON_PATTERN => {

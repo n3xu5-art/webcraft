@@ -130,19 +130,7 @@ impl SyncHttpClient for Http {
     }
 }
 
-/// The variable a provider's client id is read from: `WEBCRAFT_AUTH_<ID>_CLIENT_ID`, the id upper case and `-` as `_`.
-pub fn client_id_variable(id: &str) -> String {
-    format!("WEBCRAFT_AUTH_{}_CLIENT_ID", variable_part(id))
-}
-
-/// The variable a provider's client secret is read from.
-pub fn secret_variable(id: &str) -> String {
-    format!("WEBCRAFT_AUTH_{}_SECRET", variable_part(id))
-}
-
-fn variable_part(id: &str) -> String {
-    id.chars().map(|c| if c == '-' { '_' } else { c.to_ascii_uppercase() }).collect()
-}
+pub use webcraft_model::{client_id_variable, secret_variable};
 
 /// The key set last fetched, and when it was last *refreshed* (the fetch at start is not a refresh).
 struct Keys {

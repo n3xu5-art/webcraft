@@ -14,10 +14,18 @@
 //! A site with services (WC-26a) runs them all in this one process, each with its own database (`services/<id>/site.db`), and its
 //! services talk by messages (WC-26b, `messages`): a `Send` writes an outbox row in the sending flow's transaction, and a dispatcher
 //! runs the flow that takes it in a transaction that also records the message's id in the receiving service's inbox. A message's data is
-//! never logged, listed or put in the status.
+//! never logged, listed or put in the status. With `--service <id>` (WC-26c, `peers`) a process runs one service on its own, and a message to
+//! a service run elsewhere goes to that peer as a signed CloudEvent over HTTP, which the receiver checks (size and type, timestamp, signature
+//! in constant time, and only then the JSON) before it runs the same delivery.
 //!
 //! With `--onion` (WC-25b, `docs/design.md` §21.1) it is a Tor onion service: loopback only, each connection begins with Tor's PROXY
 //! protocol line (`proxy`), requests are limited per circuit and no address is kept, and the pages carry the onion headers.
+//!
+//! A flow with a schedule (WC-32, `schedules`) runs every hour, day or week in UTC: once for each time, in a transaction that also sets when
+//! it is next due, and once after a stop that missed it.
+//!
+//! A `Seal` node (WC-35a, `seal` and `sealing`) encrypts what a visitor sends to the operator's OpenPGP keys, before the flow writes anything.
+//! With no usable key the flow is refused. Nothing here decrypts.
 //!
 //! The operator's signed canary and mirrors list (WC-25c, `canary`) is served from the data folder as written and checked against the
 //! operator's public key by craft-libs' OpenPGP crate; WebCraft never holds a secret key.
@@ -35,9 +43,13 @@ mod flow;
 mod local;
 mod messages;
 mod oidc;
+mod peers;
 mod people;
 mod proxy;
 mod rate;
+mod render;
+mod schedules;
+mod sealing;
 mod status;
 mod store;
 mod value;
@@ -57,8 +69,13 @@ pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
 pub use canary::{Clock, KEY_FILE, MAX_FILE, RECHECK_SECONDS, system_clock};
 #[doc(hidden)]
 pub use messages::Seams as MessageSeams;
+pub use peers::{
+    CONTENT_TYPE as EVENT_CONTENT_TYPE, EVENTS_PATH, KEY_VARIABLE as CLUSTER_KEY_VARIABLE, MAX_EVENT, SIGNATURE_HEADER, SKEW as EVENT_SKEW,
+    TIMESTAMP_HEADER, parse_peer,
+};
 pub use proxy::{HEADER_WAIT, MAX_LINE};
 pub use rate::RateLimit;
+pub use sealing::check_keys as check_seal_keys;
 pub use status::STATUS_PATH;
 
 use app::{AppState, Outbox, handle};
@@ -184,6 +201,17 @@ pub struct Options {
     /// For tests: how often the dispatchers look, and two faults to cause (`messages::Seams`). Inert in the command line.
     #[doc(hidden)]
     pub message_seams: MessageSeams,
+    /// Run only this service of the site (`--service <id>`, WC-26c, `docs/design.md` §22.1): its request triggers, its message triggers,
+    /// its database, its outbox and its dispatcher, and the pages only when it is the front service. Needs `WEBCRAFT_CLUSTER_KEY` in
+    /// `env`. `None` runs every service in this process, as before, with no key and no peers.
+    pub service: Option<String>,
+    /// Where the other services are, as `(service id, address)` (`--peer <id>=<address>`, [`parse_peer`]). Only with `service`.
+    pub peers: Vec<(String, String)>,
+    /// Allow a `--peer` over plain `http://` to a host with no dot in its name (a container's or a Compose service's) or to a private address
+    /// (RFC 1918, RFC 4193, loopback) (`--private-network`, WC-26d). A relaxation: messages stay signed and timestamped, but without TLS
+    /// anyone who can read that network can read them, so the operator says it keeps it private. Only with `service`, and refused under
+    /// the onion profile.
+    pub private_network: bool,
 }
 
 impl Options {
@@ -205,6 +233,9 @@ impl Options {
             onion_header_wait: HEADER_WAIT,
             provider_rewrite: Vec::new(),
             message_seams: MessageSeams::default(),
+            service: None,
+            peers: Vec::new(),
+            private_network: false,
         }
     }
 }
@@ -218,9 +249,10 @@ pub struct Running {
     state: Arc<AppState>,
     /// Drops the onion buckets that have filled up again (only under `--onion`).
     sweeper: Option<tokio::task::JoinHandle<()>>,
-    /// Looks at the signed canary's files once a minute, so a stale canary is logged though no one asks for it.
+    /// Looks at the operator's files once a minute (the signed canary, the keys to seal to), so a stale canary or a key that ends is logged
+    /// though no one asks for it.
     canary_watch: tokio::task::JoinHandle<()>,
-    /// Hand messages between services (WC-26b).
+    /// Hand messages between services (WC-26b), and run the scheduled flows (WC-32).
     dispatchers: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -266,7 +298,8 @@ impl Running {
             sweeper.abort();
         }
         self.canary_watch.abort();
-        // A delivery that is stopped here leaves its row, and the inbox sorts out whether it ran: the next start finds out.
+        // A delivery that is stopped here leaves its row, and the inbox sorts out whether it ran: the next start finds out. A scheduled run
+        // that is stopped here is rolled back, and is still due at the next start.
         for d in &self.dispatchers {
             d.abort();
         }
@@ -280,7 +313,37 @@ impl Running {
 /// ones): anything else is refused with the sentence export gives.
 pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> {
     let log = options.log.clone();
+    // A design with mirrors (WC-34) is served as its main version; `webcraft-cli serve --mirror` hands over the one it was asked for.
+    let site = site.published().into_owned();
     check_onion_flags(&site, &options)?;
+    // A page that shows data is filled from the rows of its collections (WC-28b). Run apart, a service has only its own rows, so a page
+    // that shows another service's is refused until the page can be asked of the service that owns them (WC-28d).
+    if options.service.is_some() {
+        let front = store::front_service(&site.backend);
+        for page in site.pages.iter().filter(|p| webcraft_model::page_has_data(p)) {
+            let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
+            let mut todo: Vec<&webcraft_model::Element> = page.body.iter().collect();
+            while let Some(el) = todo.pop() {
+                if let webcraft_model::Tag::Repeat { collection, .. } = &el.tag {
+                    shown.push(collection);
+                }
+                todo.extend(el.children.iter());
+            }
+            for collection in shown {
+                let owner = site.backend.service_of_collection(collection).unwrap_or(webcraft_model::SITE_SERVICE);
+                if owner != front {
+                    return Err(ServeError::new(format!(
+                        "the page {:?} shows data from service {owner:?}; run them together until WC-28d (pages are served by {front:?})",
+                        page.slug
+                    )));
+                }
+            }
+        }
+    }
+    // A component is a WebAssembly file this release can't run, and a flow that skipped it would answer as if it had (WC-27a, §23.2).
+    if site.backend.flows.iter().any(|f| f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Component { .. }))) {
+        return Err(ServeError::new("this site has component nodes; webcraft-cli serve runs them from WC-27b"));
+    }
     if let Some(addr) = options.status
         && !addr.ip().is_loopback()
         && !options.status_public
@@ -303,6 +366,32 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
             return Err(ServeError::new("--owner names a provider this site doesn't have: use the id of one of its sign-in providers"));
         }
     }
+    // Services apart (WC-26c): this process runs one, with a key and a peer for each service it sends to. Anything missing stops the start.
+    let service_ids = store::service_ids(&site.backend);
+    let cluster = match &options.service {
+        Some(local) => {
+            if !service_ids.contains(local) {
+                return Err(ServeError::new(format!("this site has no service called {local:?}: its services are {}", service_ids.join(", "))));
+            }
+            if signing_in && *local != store::front_service(&site.backend) {
+                return Err(ServeError::new(format!(
+                    "this site has sign-in providers, which live in its front service ({}): run that one, not {local}",
+                    store::front_service(&site.backend)
+                )));
+            }
+            let cluster = peers::Cluster::setup(&site, local, &options.peers, options.private_network, &options.env, log.clone())?;
+            if options.private_network {
+                log(PRIVATE_NETWORK_LINE);
+            }
+            Some(cluster)
+        }
+        None if options.private_network => {
+            return Err(ServeError::new("--private-network needs --service: without it no message leaves this process"));
+        }
+        None if !options.peers.is_empty() => return Err(ServeError::new("--peer needs --service: without it every service runs in this process")),
+        None => None,
+    };
+    let local_ids: Vec<String> = service_ids.iter().filter(|id| options.service.as_ref().is_none_or(|s| s == *id)).cloned().collect();
     let exported = webcraft_export::export(&site).map_err(|e| ServeError::new(e.to_string()))?;
     let backend = webcraft_export::backend::files(&site);
     let (files, warnings) = Files::new(&site, exported, &backend, options.assets.as_deref());
@@ -319,15 +408,15 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
                 || f.nodes.iter().any(|n| matches!(n.kind, webcraft_model::NodeKind::Send { .. }))
         });
     let front = store::front_service(&site.backend);
-    let service_ids = store::service_ids(&site.backend);
     let mut dbs: std::collections::BTreeMap<String, Db> = std::collections::BTreeMap::new();
-    for id in &service_ids {
+    for id in &local_ids {
         let collections: Vec<webcraft_model::Collection> = match site.backend.service(id) {
             Some(service) if split => service.collections.iter().filter_map(|c| site.backend.collection(c).cloned()).collect(),
             _ => site.backend.collections.clone(),
         };
         let sign_in = signing_in && *id == front;
-        if !(split || sign_in || messaging || !collections.is_empty()) {
+        let scheduled = schedules::of_service(&site.backend, id);
+        if !(split || sign_in || messaging || !collections.is_empty() || !scheduled.is_empty()) {
             continue;
         }
         let path = if split {
@@ -338,9 +427,29 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         let migration = backend.iter().find(|f| f.path == path).map(|f| f.contents.clone()).filter(|_| !collections.is_empty());
         let dir = store::db_dir(&site.backend, &options.data, id);
         std::fs::create_dir_all(&dir).map_err(|e| ServeError::new(format!("{}: {e}", dir.display())))?;
-        dbs.insert(id.clone(), Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?);
+        let db = Db::open(&dir, migration.as_deref(), &collections, sign_in, messaging).await?;
+        let due = schedules::prepare(&db, &scheduled, (options.clock)())
+            .await
+            .map_err(|f| ServeError::new(format!("the schedules couldn't be kept in {}: {}", dir.display(), f.word())))?;
+        for (flow, at) in due {
+            log(&format!("the flow {flow} runs on a schedule: next at {}", schedules::said(at).unwrap_or_default()));
+        }
+        dbs.insert(id.clone(), db);
     }
     let db = dbs.remove(&front);
+    // The keys this process's flows seal to (WC-35a): read now, and every one must work, or the site isn't served.
+    let sealed_to: std::collections::BTreeSet<String> = site
+        .backend
+        .flows
+        .iter()
+        .filter(|f| local_ids.iter().any(|id| id == site.backend.service_of_flow(&f.id).unwrap_or(webcraft_model::SITE_SERVICE)))
+        .flat_map(|f| &f.nodes)
+        .filter_map(|n| match &n.kind {
+            webcraft_model::NodeKind::Seal { to, .. } => Some(to.clone()),
+            _ => None,
+        })
+        .collect();
+    let sealing = Arc::new(sealing::Sealing::start(options.data.clone(), sealed_to, options.clock.clone(), log.clone())?);
     let outbox = Outbox::open(options.data.join("outbox"))?;
     let listener =
         tokio::net::TcpListener::bind(options.listen).await.map_err(|e| ServeError::new(format!("can't listen on {}: {e}", options.listen)))?;
@@ -364,14 +473,25 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     }
     // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.
     let canary = Arc::new(canary::Canary::new(options.data.clone(), site.canary_days, options.clock.clone(), log.clone()));
-    let mut app = AppState::new(site, files, db, rate::Limiter::new(options.rate), outbox, log.clone(), canary.clone())?;
+    let mut app = AppState::new(
+        site,
+        files,
+        db,
+        rate::Limiter::new(options.rate),
+        outbox,
+        log.clone(),
+        canary.clone(),
+        sealing.clone(),
+        options.service.clone(),
+    )?;
+    app.cluster = cluster;
     app.auth = auth;
     app.others = dbs;
     app.clock = options.clock.clone();
     app.seams = options.message_seams.clone();
     if messaging {
-        app.wakes = service_ids.iter().map(|id| (id.clone(), Arc::new(tokio::sync::Notify::new()))).collect();
-        app.slots = Arc::new(messages::slots(&service_ids));
+        app.wakes = local_ids.iter().map(|id| (id.clone(), Arc::new(tokio::sync::Notify::new()))).collect();
+        app.slots = Arc::new(messages::slots(&local_ids));
     }
     let state = Arc::new(app);
     if !addr.ip().is_loopback() {
@@ -384,11 +504,15 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         None => None,
     };
     // One dispatcher for each service that has an outbox (WC-26b): woken by the flows that send, and by a poll.
-    let dispatchers: Vec<tokio::task::JoinHandle<()>> = state
+    let mut dispatchers: Vec<tokio::task::JoinHandle<()>> = state
         .wakes
         .iter()
         .map(|(id, wake)| tokio::spawn(messages::dispatcher(Arc::downgrade(&state), id.clone(), wake.clone(), state.seams.poll)))
         .collect();
+    // One runner for each service that has scheduled flows (WC-32).
+    for id in local_ids.iter().filter(|id| !schedules::of_service(&state.site.backend, id).is_empty()) {
+        dispatchers.push(tokio::spawn(schedules::runner(Arc::downgrade(&state), id.clone(), state.seams.poll)));
+    }
     let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let served_log = log.clone();
@@ -406,11 +530,25 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     });
     let canary_watch = {
         let weak = Arc::downgrade(&canary);
+        let (sealing, state) = (Arc::downgrade(&sealing), Arc::downgrade(&state));
+        let mut minutes = 0u32;
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(canary::RECHECK_SECONDS.unsigned_abs())).await;
                 let Some(canary) = weak.upgrade() else { return };
                 canary.refreshed().await;
+                if let Some(sealing) = sealing.upgrade() {
+                    sealing.refreshed().await;
+                }
+                // Once an hour the databases' logs are cut, so what was deleted isn't kept in them.
+                minutes = (minutes + 1) % 60;
+                if minutes == 0
+                    && let Some(st) = state.upgrade()
+                {
+                    for (_, db) in st.all_dbs() {
+                        db.cut_log().await;
+                    }
+                }
             }
         })
     };
@@ -475,8 +613,16 @@ where
 
 /// The rules `--onion` goes with (`docs/design.md` §21.1): the flag and the site's profile always go together, and nothing that
 /// would show who is visiting, or send them elsewhere, is allowed beside it.
+/// The one line logged at the start of a service run with `--private-network`.
+pub const PRIVATE_NETWORK_LINE: &str = "--private-network: peers may be reached over plain http inside a network you keep private; messages stay signed and timestamped, but without TLS anyone who can read that network can read them";
+
 fn check_onion_flags(site: &Site, options: &Options) -> Result<(), ServeError> {
     let is_onion_site = site.profile == webcraft_model::Profile::Onion;
+    if options.private_network && (is_onion_site || options.onion) {
+        return Err(ServeError::new(
+            "--private-network can't be used with the onion profile: it lets peers be reached over plain http, and an onion site's services stay on one machine or go over onion addresses",
+        ));
+    }
     if options.onion && !is_onion_site {
         return Err(ServeError::new(
             "--onion needs a site with the onion profile: choose Onion in the site's settings (or set \"profile\": \"onion\") first",

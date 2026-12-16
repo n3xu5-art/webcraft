@@ -70,10 +70,10 @@ pub fn fresh(label: &str, tag: Tag) -> Element {
     }
     match element.tag {
         Tag::Details => element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details"))),
-        // A form starts as one that can be filled in and sent: a labelled field and its button. Its action is for the designer
-        // to set, and the check says so until they do.
+        // A form starts empty but for its Send button: what to ask is the designer's, and a name field would be the wrong
+        // default for most forms (a tip line, a search). Its action is for the designer to set, and the check says so until
+        // they do.
         Tag::Form { .. } => {
-            element.children.push(labelled(tr("Your name"), tr("Your name"), field()));
             element.children.push(Element::new(Tag::Submit, tr("Send button")).with_text(tr("Send")));
         }
         // A control starts inside the label that names it, so the page it is put on is labelled by construction.
@@ -175,5 +175,61 @@ pub fn syntax_label(syntax: IslandSyntax) -> &'static str {
         IslandSyntax::GoTemplate => tr("Go template code"),
         IslandSyntax::Jinja => tr("Jinja code"),
         IslandSyntax::Html => tr("HTML code"),
+    }
+}
+
+/// Whether an element of this tag is a container: a place Insert puts a new element *inside* (last), not after. Text, links, buttons,
+/// images and the parts of a table or list that hold one thing are not.
+pub fn is_container(tag: &Tag) -> bool {
+    matches!(
+        tag,
+        Tag::Header
+            | Tag::Nav
+            | Tag::Main
+            | Tag::Section
+            | Tag::Article
+            | Tag::Aside
+            | Tag::Footer
+            | Tag::Div
+            | Tag::Ul
+            | Tag::Ol
+            | Tag::Figure
+            | Tag::Blockquote
+            | Tag::Table
+            | Tag::Thead
+            | Tag::Tbody
+            | Tag::Tr
+            | Tag::Details
+            | Tag::Form { .. }
+            | Tag::Select { .. }
+    )
+}
+
+/// The Insert submenu an entry of [`all`] sits in: 0 Structure, 1 Text, 2 Media, 3 Tables, 4 Forms ([`group_name`] says which).
+pub fn group(tag: &Tag) -> usize {
+    match tag {
+        Tag::Header | Tag::Nav | Tag::Main | Tag::Section | Tag::Article | Tag::Aside | Tag::Footer | Tag::Div | Tag::Details | Tag::Summary => 0,
+        Tag::Img { .. } | Tag::Figure | Tag::Figcaption | Tag::Video { .. } => 2,
+        Tag::Table | Tag::Caption | Tag::Thead | Tag::Tbody | Tag::Tr | Tag::Th { .. } | Tag::Td => 3,
+        Tag::Form { .. }
+        | Tag::Label { .. }
+        | Tag::Input { .. }
+        | Tag::Textarea { .. }
+        | Tag::Select { .. }
+        | Tag::SelectOption { .. }
+        | Tag::Submit
+        | Tag::SignOut => 4,
+        _ => 1,
+    }
+}
+
+/// The name of Insert submenu `index`, in words.
+pub fn group_name(index: usize) -> &'static str {
+    match index {
+        0 => tr("Structure"),
+        1 => tr("Text"),
+        2 => tr("Media"),
+        3 => tr("Tables"),
+        _ => tr("Forms"),
     }
 }

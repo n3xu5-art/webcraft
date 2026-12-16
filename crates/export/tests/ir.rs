@@ -16,7 +16,7 @@ use webcraft_model::{Alt, Direction, Element, Grid, Href, Layout, Length, Page, 
 mod slice;
 
 fn page(slug: &str, body: Vec<Element>) -> Page {
-    Page { slug: slug.into(), title: slug.into(), body, code: None, access: Default::default() }
+    Page { slug: slug.into(), title: slug.into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None }
 }
 
 fn site(pages: Vec<Page>) -> Site {
@@ -271,6 +271,8 @@ fn old_tag(el: &Element) -> (String, String) {
             let to = match href {
                 Href::Page(slug) => format!("{slug}.html"),
                 Href::Url(u) => u.clone(),
+                // The sites this test builds show no data (`tests/data_pages.rs`).
+                Href::Hole(_) => String::new(),
             };
             return ("a".to_owned(), format!(" href=\"{}\"", escape_dq(&to)));
         }
@@ -313,6 +315,8 @@ fn old_tag(el: &Element) -> (String, String) {
         | Tag::Submit
         | Tag::SignOut => "div",
         Tag::Island { .. } => "code",
+        Tag::Hole { .. } => "span",
+        Tag::Repeat { .. } => "div",
     };
     (name.to_owned(), String::new())
 }
@@ -384,7 +388,15 @@ fn generated_site() -> impl Strategy<Value = Site> {
                 body.extend(middle);
                 body.extend(pick(end));
                 let slug = slugs.next().unwrap_or("last");
-                Page { slug: slug.into(), title: name.clone().unwrap_or_default(), body, code: None, access: Default::default() }
+                Page {
+                    slug: slug.into(),
+                    title: name.clone().unwrap_or_default(),
+                    body,
+                    code: None,
+                    access: Default::default(),
+                    inputs: Vec::new(),
+                    item: None,
+                }
             })
             .collect();
         let mut site = slice::slice_site();

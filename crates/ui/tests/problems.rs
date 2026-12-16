@@ -18,6 +18,8 @@ fn a_page_without_main_is_listed_as_a_sentence() {
         body: vec![Element::new(Tag::Heading(1), "").with_text("About")],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     });
     harness.state_mut().open_document(Document::new(site), None);
     harness.run();

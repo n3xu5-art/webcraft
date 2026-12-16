@@ -52,6 +52,20 @@ pub struct Provider {
     pub label: String,
 }
 
+/// The variable a provider's client id is read from: `WEBCRAFT_AUTH_<ID>_CLIENT_ID`, the id upper case and `-` as `_`.
+pub fn client_id_variable(id: &str) -> String {
+    format!("WEBCRAFT_AUTH_{}_CLIENT_ID", variable_part(id))
+}
+
+/// The variable a provider's client secret is read from: `WEBCRAFT_AUTH_<ID>_SECRET`.
+pub fn secret_variable(id: &str) -> String {
+    format!("WEBCRAFT_AUTH_{}_SECRET", variable_part(id))
+}
+
+fn variable_part(id: &str) -> String {
+    id.chars().map(|c| if c == '-' { '_' } else { c.to_ascii_uppercase() }).collect()
+}
+
 impl Provider {
     /// The issuer whose `/.well-known/openid-configuration` describes the provider, when it has one: n3xu5's, Google's, or the
     /// `openId` provider's own. GitHub has no OpenID Connect for people.
@@ -168,7 +182,7 @@ fn fail<T>(place: impl Into<String>, why: impl Into<String>) -> Result<T, Backen
     Err(BackendError { place: place.into(), why: why.into() })
 }
 
-fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(), BackendError> {
+pub(crate) fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(), BackendError> {
     match access {
         Access::Anyone => Ok(()),
         Access::SignedIn | Access::Role { .. } if site.backend.auth.is_empty() => {
@@ -181,18 +195,17 @@ fn access_ok(site: &Site, access: &Access, place: &str) -> Result<(), BackendErr
     }
 }
 
-/// Judges providers, roles, every `access` and the reserved paths of a site; the first break is returned. Run by
-/// [`crate::backend_ok`].
-pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
-    let backend = &site.backend;
-    if backend.auth.len() > MAX_PROVIDERS {
-        return fail("sign-in", format!("a site has at most {MAX_PROVIDERS} sign-in providers, not {}", backend.auth.len()));
+/// Judges a list of providers: how many there are, their ids, labels and issuers. The first break is returned. For the site's and for a
+/// mirror's own (`crate::mirror`).
+pub(crate) fn providers_ok(providers: &[Provider]) -> Result<(), BackendError> {
+    if providers.len() > MAX_PROVIDERS {
+        return fail("sign-in", format!("a site has at most {MAX_PROVIDERS} sign-in providers, not {}", providers.len()));
     }
-    if backend.auth.iter().filter(|p| p.is_local()).count() > 1 {
+    if providers.iter().filter(|p| p.is_local()).count() > 1 {
         return fail("sign-in", "a site has at most one provider of local accounts");
     }
     let mut ids = BTreeSet::new();
-    for p in &backend.auth {
+    for p in providers {
         let place = format!("provider {}", p.id);
         name_ok("provider id", &p.id).or_else(|why| fail(place.clone(), why))?;
         if !ids.insert(p.id.as_str()) {
@@ -206,6 +219,14 @@ pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
             issuer_ok(issuer).or_else(|why| fail(place.clone(), why))?;
         }
     }
+    Ok(())
+}
+
+/// Judges providers, roles, every `access` and the reserved paths of a site; the first break is returned. Run by
+/// [`crate::backend_ok`].
+pub fn auth_ok(site: &Site) -> Result<(), BackendError> {
+    let backend = &site.backend;
+    providers_ok(&backend.auth)?;
     if backend.roles.len() > MAX_ROLES {
         return fail("roles", format!("a site has at most {MAX_ROLES} roles, not {}", backend.roles.len()));
     }

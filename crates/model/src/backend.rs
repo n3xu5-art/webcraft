@@ -24,6 +24,8 @@
 //! - **Services** (WC-26a, `docs/design.md` §22): at most [`MAX_SERVICES`], each a name; when there are any, every collection and flow
 //!   is in exactly one; a `Store`, `Get` or `List` uses only its own flow's service's collections; a `Send`'s message is a name and
 //!   its wired inputs fit the taking flow's trigger fields. A message no flow takes is [`messages_ok`]'s, like a form's flow.
+//! - **Components** (WC-27a, `docs/design.md` §23): a `Component` node's file, hash, declared fields and grants are judged by `component_ok`
+//!   for each node, and at most `MAX_COMPONENTS` a site.
 //! - **Unknown node kinds are refused on load** ([`unknown_kind`]), saying which version of the file would need them.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +34,8 @@ use std::fmt;
 use chrono::{DateTime, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use crate::{Access, Element, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok};
+use crate::component::{MAX_COMPONENTS, component_ok};
+use crate::{Access, Element, Grants, InputKind, PROVIDER_KINDS, Provider, Site, Tag, action_ok, auth_ok, data_pages_ok};
 
 /// The most collections a site has.
 pub const MAX_COLLECTIONS: usize = 64;
@@ -69,11 +72,12 @@ pub const MAX_SERVICES: usize = 32;
 /// The service a site is when it lists none: everything is in it.
 pub const SITE_SERVICE: &str = "site";
 /// The node kinds this release knows, as the file writes them.
-pub const NODE_KINDS: [&str; 10] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send"];
+pub const NODE_KINDS: [&str; 12] = ["validate", "store", "get", "list", "respond", "notify", "if", "forEach", "value", "send", "component", "seal"];
 /// The trigger kinds this release knows, as the file writes them.
 pub const TRIGGER_KINDS: [&str; 4] = ["form", "request", "schedule", "message"];
 /// The field kinds this release knows, as the file writes them.
-pub const FIELD_KINDS: [&str; 12] = ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person"];
+pub const FIELD_KINDS: [&str; 13] =
+    ["text", "longText", "email", "url", "number", "bool", "date", "dateTime", "choice", "ref", "list", "person", "sealed"];
 /// The length of a person's opaque id: base64url of a SHA-256 (`docs/design.md` §20.1), without padding.
 pub const PERSON_ID_CHARS: u32 = 43;
 /// The longest a person's display name is, in characters, as a trigger field.
@@ -131,6 +135,19 @@ impl Backend {
             && self.front.is_none()
     }
 
+    /// The service that serves the pages (and holds sign-in): the one `front` names, else the only one that owns no collections, else
+    /// the first; [`SITE_SERVICE`] when the backend lists none.
+    pub fn front_service(&self) -> String {
+        if let Some(front) = &self.front {
+            return front.clone();
+        }
+        let mut bare = self.services.iter().filter(|s| s.collections.is_empty());
+        match (bare.next(), bare.next()) {
+            (Some(only), None) => only.id.clone(),
+            _ => self.services.first().map_or_else(|| SITE_SERVICE.to_owned(), |s| s.id.clone()),
+        }
+    }
+
     /// The service called `id`.
     pub fn service(&self, id: &str) -> Option<&Service> {
         self.services.iter().find(|s| s.id == id)
@@ -179,6 +196,10 @@ pub struct Collection {
     pub name: String,
     #[serde(default)]
     pub fields: Vec<Field>,
+    /// Who a page may show this collection's rows to (WC-28a, `docs/design.md` §24.1). `None`, the default, means no page may show
+    /// it; left out of the file then. Only the designer sets it, never an agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_to: Option<Access>,
 }
 
 impl Collection {
@@ -258,6 +279,9 @@ pub enum FieldKind {
     },
     /// A person, by their opaque id (`docs/design.md` §20.1): kept as text, and never an email or a name.
     Person,
+    /// A text encrypted to the operator's OpenPGP keys by a [`NodeKind::Seal`], which is the only thing that makes one (WC-35a,
+    /// `docs/design.md` §27). Nothing else fits a field of this kind, and no one can compare, filter or sort by it.
+    Sealed,
 }
 
 /// A way in: when a flow runs.
@@ -353,6 +377,22 @@ pub struct Node {
 }
 
 impl Node {
+    /// What is wired into the node, by input name: its `inputs`, or for a page [`Response`] its `values` (WC-28a).
+    pub fn wired(&self) -> &BTreeMap<String, Input> {
+        match &self.kind {
+            NodeKind::Respond { response: Response::Page { values, .. } } => values,
+            _ => &self.inputs,
+        }
+    }
+
+    /// [`Node::wired`], to change.
+    pub fn wired_mut(&mut self) -> &mut BTreeMap<String, Input> {
+        match &mut self.kind {
+            NodeKind::Respond { response: Response::Page { values, .. } } => values,
+            _ => &mut self.inputs,
+        }
+    }
+
     /// A node with nothing wired and nothing after it.
     pub fn new(id: impl Into<String>, kind: NodeKind) -> Self {
         Self { id: id.into(), kind, inputs: BTreeMap::new(), next: BTreeMap::new() }
@@ -431,6 +471,23 @@ pub enum NodeKind {
     /// Publishes the message `message` (WC-26a, `docs/design.md` §22): the flow whose trigger is that message takes it. One input
     /// for each field of that trigger; no outputs; it goes on at `next`.
     Send { message: String },
+    /// A WebAssembly component kept in the site's folder (WC-27a, `docs/design.md` §23): `file` is `components/<name>.wasm` and
+    /// `sha256` pins its exact bytes. It has the declared `inputs`, wired like any node's, and gives the declared `outputs`. It
+    /// reaches only what `grants` names, which only the designer sets. Nothing runs it yet: `serve` refuses a site that has one.
+    Component {
+        file: String,
+        sha256: String,
+        #[serde(default)]
+        inputs: Vec<Field>,
+        #[serde(default)]
+        outputs: Vec<Field>,
+        #[serde(default, skip_serializing_if = "Grants::is_empty")]
+        grants: Grants,
+    },
+    /// Encrypts the values wired to it, one input for each of `fields`, together as one OpenPGP message (WC-35a, `docs/design.md` §27). Its
+    /// output `sealed` is a [`FieldKind::Sealed`]. `to` names the operator's list of public keys, the file `seal/<to>.pub.asc` in the folder
+    /// `serve` keeps its data in: the site never says which keys those are. Where the values may go besides is [`crate::seal_faults`]'s.
+    Seal { to: String, fields: Vec<Field> },
 }
 
 impl NodeKind {
@@ -447,6 +504,8 @@ impl NodeKind {
             NodeKind::ForEach => "forEach",
             NodeKind::Value { .. } => "value",
             NodeKind::Send { .. } => "send",
+            NodeKind::Component { .. } => "component",
+            NodeKind::Seal { .. } => "seal",
         }
     }
 
@@ -466,8 +525,13 @@ impl NodeKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Response {
-    /// A page of the site, by its slug.
-    Page { page: String },
+    /// A page of the site, by its slug, with `values`: the page's inputs ([`crate::Page::inputs`]) by name, each wired like a node's
+    /// input (WC-28a, `docs/design.md` §24.1). Left out of the file when empty. The node's own `inputs` stay empty: these are its inputs.
+    Page {
+        page: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        values: BTreeMap<String, Input>,
+    },
     /// A redirect to a path on the site's server.
     Redirect { to: String },
     /// A JSON object of these fields, one input each.
@@ -574,9 +638,13 @@ pub fn assignable(from: &FieldKind, to: &FieldKind) -> bool {
             let long_into_line = matches!(from, K::LongText { .. }) && matches!(to, K::Text { .. });
             !long_into_line && text_bound(from).is_some_and(|b| b <= *max)
         }
-        (K::Email, K::Email) | (K::Url, K::Url) | (K::Person, K::Person) | (K::Bool, K::Bool) | (K::Date, K::Date) | (K::DateTime, K::DateTime) => {
-            true
-        }
+        (K::Email, K::Email)
+        | (K::Url, K::Url)
+        | (K::Person, K::Person)
+        | (K::Sealed, K::Sealed)
+        | (K::Bool, K::Bool)
+        | (K::Date, K::Date)
+        | (K::DateTime, K::DateTime) => true,
         (K::Number { min: a, max: b, whole: w }, K::Number { min: c, max: d, whole: v }) => (!*v || *w) && lower_ok(*a, *c) && upper_ok(*b, *d),
         (K::Choice { options: a }, K::Choice { options: b }) => a.iter().all(|o| b.contains(o)),
         (K::Ref { collection: a }, K::Ref { collection: b }) => a == b,
@@ -665,6 +733,7 @@ pub fn literal_ok(kind: &FieldKind, value: &Literal) -> Result<(), String> {
             }
         }
         (K::Ref { .. } | K::List { .. }, _) => Err("a row or a list can't be written as a literal".to_owned()),
+        (K::Sealed, _) => Err("a sealed value can't be written as a literal: only a seal node makes one".to_owned()),
         (K::Person, _) => Err("a person can't be written as a literal: their id comes from signing in".to_owned()),
         _ => Err(format!("the value isn't the kind of value {} takes", kind_word(kind))),
     }
@@ -685,6 +754,33 @@ pub fn kind_word(kind: &FieldKind) -> &'static str {
         FieldKind::Ref { .. } => "a reference",
         FieldKind::List { .. } => "a list",
         FieldKind::Person => "a person",
+        FieldKind::Sealed => "a sealed value",
+    }
+}
+
+/// A kind in full, limits included, for a sentence that says why two kinds don't fit: "text of up to 200 characters", "a number
+/// from 1 to 5, whole numbers only", "a list of a reference to notes". [`kind_word`] is the same without the limits.
+pub fn kind_phrase(kind: &FieldKind) -> String {
+    match kind {
+        FieldKind::Text { max } => format!("text of up to {max} characters"),
+        FieldKind::LongText { max } => format!("long text of up to {max} characters"),
+        FieldKind::Number { min, max, whole } => {
+            let mut s = String::from("a number");
+            match (min, max) {
+                (Some(a), Some(b)) => s.push_str(&format!(" from {a} to {b}")),
+                (Some(a), None) => s.push_str(&format!(" of at least {a}")),
+                (None, Some(b)) => s.push_str(&format!(" of at most {b}")),
+                (None, None) => {}
+            }
+            if *whole {
+                s.push_str(if min.is_some() || max.is_some() { ", whole numbers only" } else { " (whole numbers only)" });
+            }
+            s
+        }
+        FieldKind::Choice { options } => format!("a choice of {}", options.iter().map(|o| format!("{o:?}")).collect::<Vec<_>>().join(", ")),
+        FieldKind::Ref { collection } => format!("a reference to {collection}"),
+        FieldKind::List { of } => format!("a list of {}", kind_phrase(of)),
+        other => kind_word(other).to_owned(),
     }
 }
 
@@ -698,6 +794,7 @@ enum Class {
     DateTime,
     Ref(String),
     List,
+    Sealed,
 }
 
 fn class_of(kind: &FieldKind) -> Class {
@@ -711,6 +808,7 @@ fn class_of(kind: &FieldKind) -> Class {
         FieldKind::DateTime => Class::DateTime,
         FieldKind::Ref { collection } => Class::Ref(collection.clone()),
         FieldKind::List { .. } => Class::List,
+        FieldKind::Sealed => Class::Sealed,
     }
 }
 
@@ -744,10 +842,11 @@ pub struct Socket {
     pub required: bool,
 }
 
-/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, `Get`'s `id`, `List`'s `value`
+/// The inputs a node has, from its kind: each `Validate`, `Store` and JSON `Respond` field, each input of a page `Respond`'s page, `Get`'s `id`, `List`'s `value`
 /// when it filters, `Notify`'s `message`, `If`'s `left` and `right`, `ForEach`'s `items`, and each field of the trigger of the
 /// flow that takes a `Send`'s message.
-pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, String> {
+pub fn inputs_of(kind: &NodeKind, site: &Site) -> Result<Vec<Socket>, String> {
+    let backend = &site.backend;
     let of_fields =
         |fields: &[Field]| fields.iter().map(|f| Socket { name: f.name.clone(), want: Want::Kind(f.kind.clone()), required: f.required }).collect();
     let collection = |name: &str| backend.collection(name).ok_or_else(|| format!("there is no collection {name:?}"));
@@ -763,6 +862,9 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
         NodeKind::List { collection: c, filter, .. } => match filter {
             Some(name) => {
                 let field = collection(c)?.field(name).ok_or_else(|| format!("collection {c:?} has no field {name:?} to filter by"))?;
+                if field.kind == FieldKind::Sealed {
+                    return Err(format!("the field {name:?} of {c:?} is sealed, so nothing can be found by it"));
+                }
                 vec![Socket { name: "value".to_owned(), want: Want::Kind(field.kind.clone()), required: true }]
             }
             None => {
@@ -771,6 +873,10 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
             }
         },
         NodeKind::Respond { response: Response::Json { fields } } => of_fields(fields),
+        // The page's declared inputs (WC-28a). A page the site doesn't have is `node_config_ok`'s to refuse.
+        NodeKind::Respond { response: Response::Page { page, .. } } => {
+            site.pages.iter().find(|p| p.slug == *page).map_or_else(Vec::new, |p| of_fields(&p.inputs))
+        }
         NodeKind::Respond { .. } | NodeKind::Value { .. } => Vec::new(),
         NodeKind::Notify { .. } => {
             vec![Socket { name: "message".to_owned(), want: Want::Kind(FieldKind::LongText { max: MAX_LITERAL_CHARS as u32 }), required: true }]
@@ -785,6 +891,8 @@ pub fn inputs_of(kind: &NodeKind, backend: &Backend) -> Result<Vec<Socket>, Stri
             Some(Trigger::Message { fields, .. }) => of_fields(fields),
             _ => Vec::new(),
         },
+        NodeKind::Component { inputs, .. } => of_fields(inputs),
+        NodeKind::Seal { fields, .. } => of_fields(fields),
     })
 }
 
@@ -978,6 +1086,8 @@ pub fn output_kind(site: &Site, flow: &Flow, node: &str, output: &str) -> Option
                 _ => None,
             }
         }
+        NodeKind::Component { outputs, .. } => from_fields(outputs),
+        NodeKind::Seal { .. } => (output == "sealed").then_some(FieldKind::Sealed),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => None,
     }
 }
@@ -1023,13 +1133,24 @@ fn kind_ok(kind: &FieldKind, backend: &Backend, in_list: bool) -> Result<(), Str
             if in_list || matches!(**of, FieldKind::List { .. }) {
                 return Err("a list is of one thing, not of lists".to_owned());
             }
+            if **of == FieldKind::Sealed {
+                return Err("a sealed value isn't kept in a list".to_owned());
+            }
             kind_ok(of, backend, true)
         }
         _ => Ok(()),
     }
 }
 
-fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
+/// No field of the list is [`FieldKind::Sealed`]; `what` begins the sentence when one is.
+pub(crate) fn none_sealed(fields: &[Field], what: &str) -> Result<(), String> {
+    match fields.iter().find(|f| f.kind == FieldKind::Sealed) {
+        Some(f) => Err(format!("{what} a sealed value ({:?}): only a seal node makes one", f.name)),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn fields_ok(fields: &[Field], backend: &Backend) -> Result<(), String> {
     if fields.len() > MAX_FIELDS {
         return Err(format!("there are at most {MAX_FIELDS} fields, not {}", fields.len()));
     }
@@ -1088,6 +1209,8 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
                     return fail(place, format!("another flow is already triggered by {} {path}", method.word()));
                 }
                 fields_ok(fields, backend).or_else(|why| fail(place.clone(), why))?;
+                // Nothing could say that what a request carries was sealed, or to whom.
+                none_sealed(fields, "a request can't carry").or_else(|why| fail(place.clone(), why))?;
             }
             Trigger::Message { name, fields } => {
                 name_ok("message name", name).or_else(|why| fail(place.clone(), why))?;
@@ -1099,7 +1222,12 @@ pub fn backend_ok(site: &Site) -> Result<(), BackendError> {
         }
         flow_ok(site, flow).or_else(|why| fail(place, why))?;
     }
-    forms_ok_for_flows(site, &mut routes)
+    let components: usize = backend.flows.iter().map(|f| f.nodes.iter().filter(|n| matches!(n.kind, NodeKind::Component { .. })).count()).sum();
+    if components > MAX_COMPONENTS {
+        return fail("flows", format!("a site has at most {MAX_COMPONENTS} component nodes, not {components}"));
+    }
+    forms_ok_for_flows(site, &mut routes)?;
+    data_pages_ok(site)
 }
 
 /// The services (WC-26a): their ids, that every collection and flow is in exactly one and none that isn't there is named, and
@@ -1347,6 +1475,7 @@ fn flow_ok(site: &Site, flow: &Flow) -> Result<(), String> {
     for n in &flow.nodes {
         let at = |why: String| format!("node {}: {why}", n.id);
         node_config_ok(site, &n.kind, &trigger).map_err(at)?;
+        component_ok(&site.backend, &flow.id, site.profile, &n.kind).map_err(at)?;
         service_data_ok(&site.backend, flow, &n.kind).map_err(at)?;
         for (port, to) in exits(n) {
             if !n.kind.ports().contains(&port) {
@@ -1389,17 +1518,20 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
     let backend = &site.backend;
     let has = |c: &str| backend.collection(c).map(|_| ()).ok_or_else(|| format!("there is no collection {c:?}"));
     match kind {
-        NodeKind::Validate { fields } => fields_ok(fields, backend),
+        NodeKind::Validate { fields } => {
+            fields_ok(fields, backend)?;
+            none_sealed(fields, "a validate can't check")
+        }
         NodeKind::Store { collection } | NodeKind::Get { collection } => has(collection),
         NodeKind::List { collection, filter, limit } => {
             has(collection)?;
             if !(1..=MAX_LIST_LIMIT).contains(limit) {
                 return Err(format!("a list reads 1 to {MAX_LIST_LIMIT} rows, not {limit}"));
             }
-            if filter.is_some() { inputs_of(kind, backend).map(|_| ()) } else { Ok(()) }
+            if filter.is_some() { inputs_of(kind, site).map(|_| ()) } else { Ok(()) }
         }
         NodeKind::Respond { response } => match response {
-            Response::Page { page } => {
+            Response::Page { page, .. } => {
                 if site.pages.iter().any(|p| p.slug == *page) {
                     Ok(())
                 } else {
@@ -1422,6 +1554,16 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
         }
         NodeKind::If { .. } | NodeKind::ForEach => Ok(()),
         NodeKind::Send { message } => name_ok("message name", message),
+        NodeKind::Seal { to, fields } => {
+            name_ok("list of keys", to)?;
+            if fields.is_empty() {
+                return Err("a seal node needs a field to seal".to_owned());
+            }
+            fields_ok(fields, backend)?;
+            none_sealed(fields, "a seal node doesn't seal again")
+        }
+        // A component is judged by `component_ok`, which needs the flow it is in.
+        NodeKind::Component { .. } => Ok(()),
         NodeKind::Value { source } => match source {
             ValueSource::Literal { kind, value } => {
                 kind_ok(kind, backend, false)?;
@@ -1438,6 +1580,14 @@ fn node_config_ok(site: &Site, kind: &NodeKind, trigger: &[Field]) -> Result<(),
     }
 }
 
+/// What is wired into a node: its `inputs`, or for a page `Respond` its `values` (and then `inputs` must be empty).
+fn wires_of(node: &Node) -> Result<&BTreeMap<String, Input>, String> {
+    if matches!(&node.kind, NodeKind::Respond { response: Response::Page { .. } }) && !node.inputs.is_empty() {
+        return Err("a respond with a page takes what it shows in its values, not in inputs".to_owned());
+    }
+    Ok(node.wired())
+}
+
 /// What an input holds, as a kind to compare: a wire's output kind, or a literal's class.
 enum Held {
     Kind(FieldKind),
@@ -1445,9 +1595,10 @@ enum Held {
 }
 
 fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
-    let sockets = inputs_of(&node.kind, &site.backend)?;
+    let sockets = inputs_of(&node.kind, site)?;
+    let wired = wires_of(node)?;
     let mut held: BTreeMap<&str, Held> = BTreeMap::new();
-    for (name, input) in &node.inputs {
+    for (name, input) in wired {
         let Some(socket) = sockets.iter().find(|s| s.name == *name) else {
             return Err(format!("a {} node has no input {name:?}", node.kind.word()));
         };
@@ -1468,14 +1619,17 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
             }
         };
         match (&socket.want, input, kind) {
+            // The owner is mailed the sealed message itself, whatever its length.
+            (_, _, Some(FieldKind::Sealed)) if matches!(node.kind, NodeKind::Notify { .. }) => {}
+            (Want::Any, _, Some(FieldKind::Sealed)) => return Err(format!("the input {name:?} is a sealed value, which can't be compared")),
             (Want::Kind(want), Input::Wire { node: from, output }, Some(got)) => {
                 if !assignable(&got, want) {
-                    return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_word(want), kind_word(&got)));
+                    return Err(format!("the input {name:?} takes {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));
                 }
             }
             (Want::Check(want), Input::Wire { node: from, output }, Some(got)) => {
                 if !checkable(&got, want) {
-                    return Err(format!("the input {name:?} checks {}, and {from}.{output} is {}", kind_word(want), kind_word(&got)));
+                    return Err(format!("the input {name:?} checks {}, and {from}.{output} is {}", kind_phrase(want), kind_phrase(&got)));
                 }
             }
             (Want::Kind(want) | Want::Check(want), Input::Literal(value), _) => {
@@ -1483,7 +1637,7 @@ fn wires_ok(site: &Site, flow: &Flow, node: &Node) -> Result<(), String> {
             }
             (Want::AnyList, Input::Wire { node: from, output }, Some(got)) => {
                 if !matches!(got, FieldKind::List { .. }) {
-                    return Err(format!("the input {name:?} takes a list, and {from}.{output} is {}", kind_word(&got)));
+                    return Err(format!("the input {name:?} takes a list, and {from}.{output} is {}", kind_phrase(&got)));
                 }
             }
             (Want::AnyList, Input::Literal(_), _) => return Err(format!("the input {name:?} takes a list, which can't be written as a literal")),
@@ -1516,7 +1670,7 @@ fn data_cycles(flow: &Flow) -> bool {
         .nodes
         .iter()
         .map(|n| {
-            n.inputs
+            n.wired()
                 .values()
                 .filter_map(|i| match i {
                     Input::Wire { node, .. } => index.get(node.as_str()).copied(),

@@ -406,6 +406,8 @@ fn says(doc: &Document, command: &Command) -> String {
         Command::EditSite { .. } => tr("Changed the site's name or language.").to_owned(),
         Command::SetStyleIsland { .. } => tr("Changed the stylesheet code.").to_owned(),
         Command::SetProfile { .. } => tr("Changed the site's profile.").to_owned(),
+        Command::AddMirror { .. } | Command::EditMirror { .. } | Command::RemoveMirror { .. } => tr("Changed the site's mirrors.").to_owned(),
+        Command::SetShownOn { path, .. } => format!("{} {}", tr("Changed which mirrors show"), of(path)),
         Command::SetCanaryDays { .. } => tr("Changed when the canary is called stale.").to_owned(),
         // Review marks and who may change what have no panel in the editor yet (WC-16); until they do,
         // an agent's change to one is only named.
@@ -429,8 +431,15 @@ fn says(doc: &Document, command: &Command) -> String {
         | Command::SetField { .. }
         | Command::SetTrigger { .. }
         | Command::SetNodeKind { .. }
+        | Command::SetComponent { .. }
+        | Command::SetGrants { .. }
         | Command::InsertNode { .. }
         | Command::LiftNode { .. }
+        | Command::MoveNode { .. }
+        | Command::SealForm { .. }
+        | Command::SetPageInputs { .. }
+        | Command::SetPageItem { .. }
+        | Command::SetShownTo { .. }
         | Command::AddService { .. }
         | Command::RemoveService { .. }
         | Command::RenameService { .. }
@@ -585,6 +594,12 @@ impl App {
             }
             told.push(said);
         }
+        if let Err(why) = webcraft_edit::agent_keeps_sealing(before.site(), self.doc.site()) {
+            self.doc = before;
+            self.layers.forget_rows();
+            self.agent_status(format!("{}: {} {why}", tr("An agent"), tr("Couldn't change the page:")));
+            return Err(format!("{} {}", why, tr("Nothing was changed.")));
+        }
         let said = agent_said(&told);
         self.agent_status(said.clone());
         Ok((told.len(), said))
@@ -594,10 +609,20 @@ impl App {
         self.refuse_while_asking()?;
         let NoArgs {} = arguments(params)?;
         let changed = if undo { self.doc.can_undo() } else { self.doc.can_redo() };
+        let before = self.doc.site().clone();
         if undo {
             self.undo();
         } else {
             self.redo();
+        }
+        // Taking back the designer's sealing is as much the designer's as removing it.
+        if let Err(why) = webcraft_edit::agent_keeps_sealing(&before, self.doc.site()) {
+            if undo {
+                self.redo();
+            } else {
+                self.undo();
+            }
+            return Err(format!("{} {}", why, tr("Nothing was changed.")));
         }
         let said = format!("{}: {}", tr("An agent"), self.status);
         self.agent_status(said.clone());

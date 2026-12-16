@@ -40,8 +40,18 @@ fn cafe() -> Site {
                 body: vec![banner, Element::new(Tag::Main, "Home main").with_children(vec![hero, hours, notices])],
                 code: None,
                 access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
             },
-            Page { slug: "menu".into(), title: "Menu".into(), body: vec![menu], code: None, access: Default::default() },
+            Page {
+                slug: "menu".into(),
+                title: "Menu".into(),
+                body: vec![menu],
+                code: None,
+                access: Default::default(),
+                inputs: Vec::new(),
+                item: None,
+            },
         ],
         breakpoints: vec![],
         tokens: vec![
@@ -68,6 +78,8 @@ fn cafe() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: Some(HostRef::Cloudflare {
             id: "cafe-1".into(),
             account: "0123456789abcdef0123456789abcdef".into(),

@@ -1,0 +1,4 @@
+# shellcheck config for the packaging scripts.
+# From storytold/figcraft e01da4b (packaging/.shellcheckrc).
+source-path=SCRIPTDIR
+external-sources=true

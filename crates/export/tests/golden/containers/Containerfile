@@ -1,0 +1,21 @@
+# Written by WebCraft for the site Shop. It builds the image that runs one service of it.
+# The file `site.webcraft` must be in the same folder as this one when the image is built.
+#
+# Images are named by a tag. For production, pin each of them to a digest (`image:tag@sha256:...`) so a build is the same later.
+
+FROM docker.io/library/rust:1.98-slim-trixie AS build
+# PIN THIS: `main` moves, so a later build installs a different WebCraft. Give a commit: --build-arg WEBCRAFT_REV=<commit>.
+ARG WEBCRAFT_REV=main
+RUN cargo install --locked --git https://github.com/n3xu5-art/webcraft --rev ${WEBCRAFT_REV} --root /out webcraft-cli
+
+FROM docker.io/library/debian:trixie-slim
+LABEL org.opencontainers.image.title="Shop"
+# The certificates are for https: sign-in providers, and peers that are not on a private network.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && mkdir /data && chown 65532:65532 /data
+COPY --from=build /out/bin/webcraft-cli /usr/local/bin/webcraft-cli
+COPY --chmod=0644 site.webcraft /site/site.webcraft
+USER 65532
+VOLUME /data
+EXPOSE 8080
+ENTRYPOINT ["webcraft-cli", "serve", "/site/site.webcraft", "--data", "/data", "--listen", "0.0.0.0:8080"]

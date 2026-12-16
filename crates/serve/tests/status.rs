@@ -1,14 +1,15 @@
 //! The operator's status end to end (WC-22d): a real server and a real status listener on free ports, against the contact example
 //! and one more site whose flows can fail.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{Reply, request};
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use webcraft_model::Site;
 use webcraft_model::file::from_json;
 use webcraft_serve::{Options, RateLimit, Running, STATUS_PATH, start};
@@ -16,61 +17,9 @@ use webcraft_serve::{Options, RateLimit, Running, STATUS_PATH, start};
 const CONTACT: &str = include_str!("../../../docs/examples/wc13b1/contact.webcraft");
 const SCHEMA: &str = include_str!("../../../docs/status.schema.json");
 
-struct Reply {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-}
-
-impl Reply {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
-    }
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
-    }
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.body).into_owned()
-    }
-}
-
 async fn http(addr: SocketAddr, method: &str, path: &str, content_type: Option<&str>, body: &[u8]) -> Reply {
-    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-    if let Some(t) = content_type {
-        head.push_str(&format!("Content-Type: {t}\r\n"));
-    }
-    head.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
-    let mut raw = head.into_bytes();
-    raw.extend_from_slice(body);
-    let mut stream = TcpStream::connect(addr).await.expect("connects");
-    let (mut read, mut write) = stream.split();
-    let writing = async {
-        let _ = write.write_all(&raw).await;
-    };
-    let mut got = Vec::new();
-    let reading = async {
-        let mut buf = [0u8; 8192];
-        loop {
-            match read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => got.extend_from_slice(&buf[..n]),
-            }
-        }
-    };
-    let both = async {
-        tokio::join!(writing, reading);
-    };
-    tokio::time::timeout(Duration::from_secs(10), both).await.expect("answers in time");
-    let split = got.windows(4).position(|w| w == b"\r\n\r\n").expect("a whole head");
-    let head = String::from_utf8_lossy(&got[..split]).into_owned();
-    let mut lines = head.lines();
-    let status = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|s| s.parse().ok()).expect("a status");
-    let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-    let mut body = got[split + 4..].to_vec();
-    if let Some(n) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse::<usize>().ok()) {
-        body.truncate(n);
-    }
-    Reply { status, headers, body }
+    let headers: Vec<(&str, &str)> = content_type.map(|t| ("Content-Type", t)).into_iter().collect();
+    request(addr, method, path, &headers, body).await
 }
 
 async fn get(addr: SocketAddr, path: &str) -> Reply {
@@ -258,13 +207,13 @@ async fn the_answer_matches_its_schema_and_carries_the_right_headers() {
     assert_eq!(body["site"]["pages"], contact().pages.len());
     assert_eq!(body["flows"]["contact"], json!({"runs": 0, "failures": 0, "refused": 0, "last_failure": null}));
     assert_eq!(body["storage"]["rows"]["messages"], 0);
-    assert_eq!(body["storage"]["outbox"], json!({"waiting": 0, "limit": 10000}));
+    assert_eq!(body["storage"]["mail"], json!({"waiting": 0, "limit": 10000}));
     // No canary files: nothing is present, and there is no key (WC-25c).
     let nothing = json!({"present": false, "verified": false, "signed": null, "age_days": null, "stale": false, "reason": null});
     assert_eq!(body["canary"], json!({"operator_key": null, "canary": nothing, "mirrors": nothing}));
     // The checker itself can fail: a body that breaks the schema is found.
     let mut broken = body.clone();
-    broken["storage"]["outbox"]["waiting"] = json!("many");
+    broken["storage"]["mail"]["waiting"] = json!("many");
     broken["extra"] = json!(1);
     assert!(matches_schema(&broken).len() >= 2);
     s.running.stop().await;
@@ -281,7 +230,7 @@ async fn counts_move_after_a_good_post_a_refused_post_a_failure_and_a_flood() {
     assert_eq!(body["flows"]["contact"]["failures"], 0);
     assert_eq!(body["flows"]["contact"]["last_failure"], Value::Null);
     assert_eq!(body["storage"]["rows"]["messages"], 1);
-    assert_eq!(body["storage"]["outbox"]["waiting"], 1);
+    assert_eq!(body["storage"]["mail"]["waiting"], 1);
     assert!(body["storage"]["db_bytes"].as_u64().unwrap_or(0) > 0);
     assert_eq!(body["rate"]["limited"], 0);
     assert!(matches_schema(&body).is_empty());
@@ -392,7 +341,7 @@ async fn a_site_with_services_answers_with_an_entry_for_each_and_matches_its_sch
     let body = status(&s).await.json();
     assert_eq!(
         body["services"],
-        json!({"site": {"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}}}),
+        json!({"site": {"outbox": {"waiting": 0, "oldest_age_s": 0, "dead": 0}, "inbox": {"count": 0}, "peers": {}, "refused": {"signature": 0, "timestamp": 0, "format": 0, "unknown": 0}}}),
         "a site without services is one service, site"
     );
     s.running.stop().await;

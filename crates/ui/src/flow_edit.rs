@@ -14,6 +14,7 @@ use webcraft_model::{
 use crate::App;
 use crate::backend_area::{Making, field_glyph, kind_phrase, method_word, node_labels, node_of, port_word, suggest};
 use crate::listbox::{Event as ListEvent, ListBox};
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::Glyph;
 
@@ -65,7 +66,7 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
         NodeKind::Get { collection: c } => format!("{} {c}", tr("Get from")),
         NodeKind::List { collection: c, .. } => format!("{} {c}", tr("List")),
         NodeKind::Respond { response } => match response {
-            Response::Page { page: to } => format!("{} {to}", tr("Respond with the page")),
+            Response::Page { page: to, .. } => format!("{} {to}", tr("Respond with the page")),
             Response::Redirect { to } => format!("{} {to}", tr("Respond with a redirect to")),
             Response::Json { .. } => tr("Respond with JSON").to_owned(),
         },
@@ -86,6 +87,8 @@ pub(crate) fn summary(kind: &NodeKind) -> String {
         }
         NodeKind::ForEach => tr("For each").to_owned(),
         NodeKind::Send { message } => format!("{} {message}", tr("Send the message")),
+        NodeKind::Seal { to, .. } => format!("{} {}", tr("Seal for"), to),
+        NodeKind::Component { file, .. } => format!("{} {file}", tr("Component")),
         NodeKind::Value { source } => match source {
             ValueSource::Literal { value, .. } => {
                 let name = literal_text(value);
@@ -125,10 +128,10 @@ pub(crate) struct Described {
 }
 
 pub(crate) fn describe(site: &Site, flow: &Flow, node: &Node, dark: bool) -> Described {
-    let sockets = inputs_of(&node.kind, &site.backend).unwrap_or_default();
+    let sockets = inputs_of(&node.kind, site).unwrap_or_default();
     let mut slots: Vec<SlotInfo> = Vec::new();
     for socket in &sockets {
-        let (fill, words) = match node.inputs.get(&socket.name) {
+        let (fill, words) = match node.wired().get(&socket.name) {
             Some(Input::Wire { node: from, output }) => {
                 let text = source_label(from, output);
                 let glyph = output_kind(site, flow, from, output).map(|k| field_glyph(&k, dark));
@@ -146,7 +149,11 @@ pub(crate) fn describe(site: &Site, flow: &Flow, node: &Node, dark: bool) -> Des
         };
         slots.push(SlotInfo { input: socket.name.clone(), fill, name: format!("{} {}", socket.name, words) });
     }
-    let what = summary(&node.kind);
+    // A `Send` says where its message goes when the site has services (WC-26e).
+    let what = match &node.kind {
+        NodeKind::Send { message } => crate::services::send_words(site, message),
+        kind => summary(kind),
+    };
     let name = if slots.is_empty() {
         what.clone()
     } else {
@@ -174,6 +181,8 @@ pub(crate) fn outputs_of(site: &Site, flow: &Flow, node: &str) -> Vec<String> {
         NodeKind::List { .. } => vec!["items".to_owned()],
         NodeKind::Value { .. } => vec!["value".to_owned()],
         NodeKind::ForEach => vec!["item".to_owned()],
+        NodeKind::Seal { .. } => vec!["sealed".to_owned()],
+        NodeKind::Component { outputs, .. } => outputs.iter().map(|f| f.name.clone()).collect(),
         NodeKind::Respond { .. } | NodeKind::Notify { .. } | NodeKind::If { .. } | NodeKind::Send { .. } => Vec::new(),
     }
 }
@@ -189,6 +198,7 @@ pub(crate) fn library() -> Vec<(usize, &'static str, String)> {
         pick(2, tr("Data")),
         pick(3, tr("Data")),
         pick(8, tr("Data")),
+        pick(11, tr("Data")),
         pick(6, tr("Logic")),
         pick(7, tr("Logic")),
         pick(4, tr("Respond")),
@@ -246,7 +256,7 @@ pub(crate) fn wire_sources(flow: &Flow, node: &str) -> Vec<String> {
 pub(crate) fn wire_entries(site: &Site, flow_id: &str, node_id: &str, input: &str, sources: &[String]) -> Option<Vec<(String, Option<Input>)>> {
     let flow = site.backend.flow(flow_id)?;
     let node = flow.node(node_id)?;
-    let socket = inputs_of(&node.kind, &site.backend).ok().and_then(|s| s.into_iter().find(|s| s.name == input))?;
+    let socket = inputs_of(&node.kind, site).ok().and_then(|s| s.into_iter().find(|s| s.name == input))?;
     let mut trial = site.clone();
     let mut entries: Vec<(String, Option<Input>)> = Vec::new();
     for source in sources {
@@ -259,7 +269,7 @@ pub(crate) fn wire_entries(site: &Site, flow_id: &str, node_id: &str, input: &st
             let wire = Input::wire(source, &output);
             let node_in_trial = trial.backend.flows.iter_mut().find(|f| f.id == flow_id).and_then(|f| f.nodes.iter_mut().find(|n| n.id == node_id));
             if let Some(n) = node_in_trial {
-                n.inputs.insert(input.to_owned(), wire.clone());
+                n.wired_mut().insert(input.to_owned(), wire.clone());
             }
             if backend_ok(&trial).is_err() {
                 continue;
@@ -441,7 +451,10 @@ impl App {
                     }
                     ui.label(tr("Type to search the blocks. Arrow keys choose, Enter places the block."));
                     let prompt = ui.label(tr("Search"));
-                    let field = ui.add(TextEdit::singleline(&mut place.text).desired_width(320.0)).labelled_by(prompt.id);
+                    let field = ui
+                        .add(TextEdit::singleline(&mut place.text).desired_width(320.0))
+                        .labelled_by(prompt.id)
+                        .tip(tr("Type a word to find a block."));
                     if std::mem::take(&mut place.fresh) {
                         field.request_focus();
                     }
@@ -478,10 +491,10 @@ impl App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let button = if matches!(dialog, FlowDialog::Fill(_)) { tr("Fill") } else { tr("Place") };
-                if ui.button(button).clicked() {
+                if ui.button(button).tip(tr("Puts the chosen block in the flow.")).clicked() {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

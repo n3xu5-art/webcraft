@@ -5,8 +5,15 @@ use webcraft_edit::{Command, Document};
 use webcraft_model::{Element, Page, Provider, ProviderKind, Site, Tag};
 
 fn plain() -> Document {
-    let page =
-        Page { slug: "index".into(), title: "Home".into(), body: vec![Element::new(Tag::Main, "Content")], code: None, access: Default::default() };
+    let page = Page {
+        slug: "index".into(),
+        title: "Home".into(),
+        body: vec![Element::new(Tag::Main, "Content")],
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    };
     Document::new(Site {
         style_island: None,
         fonts: Vec::new(),
@@ -16,6 +23,8 @@ fn plain() -> Document {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Site".into(),
         lang: "en".into(),

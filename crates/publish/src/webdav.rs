@@ -16,7 +16,7 @@ use craft_suite_account::Secret;
 use webcraft_model::HostRef;
 
 use crate::PublishError;
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_LISTED, Store, parents, path_ok, prefix_ok, too_large};
+use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, file_ok, parents, path_ok, prefix_ok};
 use crate::web::{Call, Web, decode_path, encode_path, status_sentence};
 
 /// The deepest a listing goes.
@@ -246,10 +246,7 @@ impl Store for WebDav {
     }
 
     fn put(&mut self, path: &str, bytes: &[u8]) -> Result<(), PublishError> {
-        path_ok(path)?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-            return Err(too_large(path, bytes.len()));
-        }
+        file_ok(path, bytes.len())?;
         self.make_folders(path)?;
         let reply = self.call("PUT", path, &[("Content-Type", "application/octet-stream".to_owned())], Some(bytes), 64 * 1024, "putting a file")?;
         if matches!(reply.status, 200 | 201 | 204) { Ok(()) } else { Err(status_sentence(reply.status, "putting a file")) }

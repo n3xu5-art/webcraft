@@ -17,7 +17,7 @@ use taffy::style::{
 use taffy::style_helpers::{auto, fr, length, minmax, percent, zero};
 use taffy::tree::NodeId;
 use taffy::{TaffyTree, compute_leaf_layout};
-use webcraft_model::{Align, Breakpoint, Direction, Element, Layout, Site, Tag, Track, rect_ok};
+use webcraft_model::{Align, Breakpoint, Direction, Element, InputKind, Layout, Site, Tag, Track, rect_ok};
 use webcraft_style::{
     Display, ISLAND_HEIGHT, ISLAND_LAYOUT, LINE_HEIGHT, LIST_INDENT, Resolved, Size, StyleError, default_font_size, effective_layout,
     effective_width, is_island, is_replaced, number, resolve,
@@ -29,6 +29,26 @@ pub use webcraft_style::MAX_DEPTH;
 /// The size of an image that has no width or height of its own, in CSS pixels.
 const IMAGE_WIDTH: f32 = 150.0;
 const IMAGE_HEIGHT: f32 = 100.0;
+
+/// The font size, in CSS pixels, a browser gives a form control (a field, a text area, a list of choices, a button) that
+/// has none of its own. Controls don't take their parent's size: the browser's own stylesheet sets theirs.
+pub const CONTROL_FONT_SIZE: f64 = 40.0 / 3.0;
+/// A one-line field with no size of its own, as a browser draws it at [`CONTROL_FONT_SIZE`]: about 20 characters wide
+/// and one line tall, border and padding included.
+const FIELD_WIDTH: f32 = 153.0;
+const FIELD_HEIGHT: f32 = 21.0;
+/// A text area with no size of its own: the browser's 20 columns and 2 rows, border and padding included.
+const AREA_WIDTH: f32 = 182.0;
+const AREA_HEIGHT: f32 = 36.0;
+/// A checkbox or radio button, and the browser's margin around it `[top, right, bottom, left]`.
+const MARK_SIZE: f32 = 13.0;
+const MARK_MARGIN: [f32; 4] = [3.0, 3.0, 3.0, 4.0];
+/// What a list of choices adds beside its longest choice: its padding and the arrow.
+const CHOICE_ROOM: f32 = 24.0;
+/// A button's padding `[top and bottom, left and right]` and border, from the browser's stylesheet, used when the
+/// designer gave it no padding of their own.
+const BUTTON_PADDING: [f32; 2] = [1.0, 6.0];
+const BUTTON_BORDER: f32 = 2.0;
 
 /// Measures text. The app implements this with egui's text layout; tests use [`FixedMeasure`].
 pub trait MeasureText {
@@ -110,10 +130,44 @@ impl std::fmt::Display for PreviewError {
 
 impl std::error::Error for PreviewError {}
 
-/// What a taffy leaf is: text to measure, or an image with a default size.
+/// What a taffy leaf is: text to measure, an image with a default size, or a form control.
 enum Leaf {
     Text { text: String, font_size: f64 },
     Image,
+    Control(Control),
+}
+
+/// A form control the browser draws with a size of its own.
+enum Control {
+    /// A one-line field: text, email, a web address, a phone number, a number or a day.
+    Field,
+    /// A text area.
+    Area,
+    /// A checkbox or a radio button.
+    Mark,
+    /// A list of choices, as wide as its longest choice (the text, at the control's font size) and its arrow.
+    Choice { longest: String, font_size: f64 },
+}
+
+/// The control `el` is, if the browser draws it as a box of its own. A hidden field is drawn as nothing.
+fn control_of(el: &Element, font_size: f64) -> Option<Control> {
+    match &el.tag {
+        Tag::Input { kind: InputKind::Hidden, .. } => None,
+        Tag::Input { kind: InputKind::Checkbox | InputKind::Radio, .. } => Some(Control::Mark),
+        Tag::Input { .. } => Some(Control::Field),
+        Tag::Textarea { .. } => Some(Control::Area),
+        Tag::Select { .. } => {
+            let words = el.children.iter().filter(|c| matches!(c.tag, Tag::SelectOption { .. })).filter_map(|c| c.text.as_deref());
+            let longest = words.max_by_key(|t| t.chars().count()).unwrap_or_default().to_owned();
+            Some(Control::Choice { longest, font_size })
+        }
+        _ => None,
+    }
+}
+
+/// True for a tag the browser gives [`CONTROL_FONT_SIZE`] rather than its parent's.
+pub fn is_control(tag: &Tag) -> bool {
+    matches!(tag, Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } | Tag::Submit)
 }
 
 /// One element that gets a box, in document order.
@@ -139,7 +193,7 @@ pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureTe
     bps.sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
     let upto: Vec<Breakpoint> = bps.into_iter().filter(|b| b.min_width <= width).collect();
 
-    let mut build = Build { tree: TaffyTree::new(), upto, slug: &p.slug, out: Vec::new() };
+    let mut build = Build { tree: TaffyTree::new(), measure, upto, slug: &p.slug, out: Vec::new() };
     build.tree.disable_rounding();
     let mut kids = Vec::with_capacity(p.body.len());
     for (i, el) in p.body.iter().enumerate() {
@@ -185,6 +239,7 @@ pub fn layout_page(site: &Site, page: usize, width: f64, measure: &dyn MeasureTe
 /// The tree being built for one page, and the entries for the elements that get a box.
 struct Build<'a> {
     tree: TaffyTree<Leaf>,
+    measure: &'a dyn MeasureText,
     /// The breakpoints at or below the width, sorted by width.
     upto: Vec<Breakpoint>,
     slug: &'a str,
@@ -192,6 +247,11 @@ struct Build<'a> {
 }
 
 impl<'a> Build<'a> {
+    /// A control's own width and height, before any size the designer gave it.
+    fn control_size(&self, control: &Control) -> (f32, f32) {
+        control_size(self.measure, control)
+    }
+
     /// Adds `el` and its children and returns its node. `parent_layout` is the parent's layout at
     /// this width; `parent_font` is the parent's font size, which the element inherits.
     fn element(
@@ -210,6 +270,7 @@ impl<'a> Build<'a> {
             Some(f) => number(f, "a font size").map_err(PreviewError::Style)?,
             None => match el.tag {
                 Tag::Heading(_) => default_font_size(&el.tag),
+                _ if is_control(&el.tag) => CONTROL_FONT_SIZE,
                 _ => parent_font,
             },
         };
@@ -233,6 +294,41 @@ impl<'a> Build<'a> {
             style.position = Position::Absolute;
             style.inset = TRect { left: length(r.x), top: length(r.y), right: auto(), bottom: auto() };
             style.size = TSize { width: length(r.w), height: length(r.h) };
+        }
+
+        // Outside a stack or a grid nothing stretches a control (the browser draws it inline), so its box is its own size.
+        let in_flow = !matches!(parent_layout, Some(Layout::Stack(_) | Layout::Grid(_)));
+        // As with a list's indent, any padding of the designer's replaces the browser's own for a button.
+        let browser_padding = el.tag == Tag::Submit && resolved.padding.iter().all(|v| *v <= 0.0);
+        if browser_padding {
+            let [block, inline] = BUTTON_PADDING;
+            style.padding = TRect { top: length(block), right: length(inline), bottom: length(block), left: length(inline) };
+            style.border =
+                TRect { top: length(BUTTON_BORDER), right: length(BUTTON_BORDER), bottom: length(BUTTON_BORDER), left: length(BUTTON_BORDER) };
+        }
+        if let (Tag::Submit, true, Size::Auto, true, Some(text)) = (&el.tag, in_flow, resolved.width, el.children.is_empty(), &el.text) {
+            // A button in flow is as wide as its words; taffy's block layout would stretch it across its parent.
+            let (w, _) = self.measure.measure(text, font_size, None);
+            let edges = if browser_padding { 2.0 * (BUTTON_PADDING[1] + BUTTON_BORDER) } else { (resolved.padding[1] + resolved.padding[3]) as f32 };
+            style.size.width = length(w as f32 + edges);
+        }
+        if let Tag::Input { kind: InputKind::Hidden, .. } = el.tag {
+            // The browser's stylesheet hides it (`display: none`).
+            style.display = TDisplay::None;
+        }
+        if let Some(control) = control_of(el, font_size) {
+            if let Control::Mark = control {
+                let [top, right, bottom, left] = MARK_MARGIN;
+                style.margin = TRect { top: length(top), right: length(right), bottom: length(bottom), left: length(left) };
+            }
+            if in_flow && resolved.width == Size::Auto {
+                let (w, _) = self.control_size(&control);
+                style.size.width = length(w);
+            }
+            // A list's choices are inside it and get no box of their own: the browser shows only the chosen one.
+            let node = self.tree.new_leaf_with_context(style, Leaf::Control(control)).map_err(layout_err)?;
+            self.out.push(Entry { path, node, parent, font_size, text: None });
+            return Ok(node);
         }
 
         let is_image = matches!(el.tag, Tag::Img { .. });
@@ -281,7 +377,24 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
             TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
         }
         Some(Leaf::Image) => TSize { width: known.width.unwrap_or(IMAGE_WIDTH), height: known.height.unwrap_or(IMAGE_HEIGHT) },
+        Some(Leaf::Control(control)) => {
+            let (w, h) = control_size(measure, control);
+            TSize { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
+        }
         None => TSize { width: known.width.unwrap_or(0.0), height: known.height.unwrap_or(0.0) },
+    }
+}
+
+/// A control's own width and height, as a browser draws it with no size set.
+fn control_size(measure: &dyn MeasureText, control: &Control) -> (f32, f32) {
+    match control {
+        Control::Field => (FIELD_WIDTH, FIELD_HEIGHT),
+        Control::Area => (AREA_WIDTH, AREA_HEIGHT),
+        Control::Mark => (MARK_SIZE, MARK_SIZE),
+        Control::Choice { longest, font_size } => {
+            let (w, _) = measure.measure(longest, *font_size, None);
+            (w as f32 + CHOICE_ROOM, FIELD_HEIGHT)
+        }
     }
 }
 

@@ -62,6 +62,21 @@ impl Editor {
 }
 
 impl Editor {
+    /// Remembers that the tour was offered and the step the person reached (WC-30).
+    fn keep_tour(&mut self) {
+        if let Some(progress) = self.app.take_tour_change() {
+            self.prefs.update(|p| {
+                p.tour_offered = progress.offered;
+                p.tour_step = progress.step;
+            });
+            if let Err(why) = self.prefs.flush() {
+                eprintln!("{}: {why}", tr("WebCraft couldn't remember the tour"));
+            }
+        }
+    }
+}
+
+impl Editor {
     /// Agents, once a frame: remembers a change made in Preferences, starts or stops listening to
     /// match what the person and the launcher allow, and answers the requests that came in, on this
     /// thread, through the editor's own `App::control`.
@@ -143,6 +158,7 @@ impl eframe::App for Editor {
         self.dialogs.borrow_mut().show_pending(Some(&*frame));
         self.keep_recent();
         self.keep_simple();
+        self.keep_tour();
         let ctx = ui.ctx().clone();
         self.keep_sizes(&ctx);
         #[cfg(target_os = "macos")]
@@ -208,6 +224,8 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
     app.set_agent_settings(prefs.agents.clone());
     // No saved answer yet: ask. The web build never calls this (it has no agents).
     app.consider_agents_question(prefs.agents_asked);
+    // The offer comes after that question is answered. The web build never calls this, so it makes no offer.
+    app.consider_tour(webcraft_ui::TourProgress { offered: prefs.tour_offered, step: prefs.tour_step });
     if let Some(path) = open {
         app.open_file(path);
     }
@@ -223,6 +241,11 @@ fn start(files: Box<dyn Files>, prefs: &Prefs, open: Option<&Path>, width: Optio
 fn main() -> eframe::Result {
     // `webcraft site.webcraft` opens that file; `--select 1/0` selects an element in it;
     // `--width 375` starts the canvas at that width.
+    // `webcraft --version` says which build this is, without opening a window: the release packaging runs it as its smoke test.
+    if matches!(std::env::args_os().nth(1).as_deref().and_then(|a| a.to_str()), Some("--version" | "-V")) {
+        println!("webcraft {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let Args { open, select, width } = Args::parse(std::env::args_os().skip(1));
     let (prefs, _report) = SettingsStore::<Prefs>::open(Location::Auto);
 

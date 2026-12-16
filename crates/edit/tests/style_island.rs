@@ -5,10 +5,14 @@ use webcraft_model::{Element, MAX_STYLE_ISLAND_BYTES, Page, Site, Tag};
 
 fn site() -> Site {
     Site {
+        mirror: None,
+        mirrors: Vec::new(),
         style_island: None,
         name: "Notes".into(),
         lang: "en".into(),
         pages: vec![Page {
+            inputs: Vec::new(),
+            item: None,
             slug: "index".into(),
             title: "Notes".into(),
             body: vec![Element::new(Tag::Main, "Main")],

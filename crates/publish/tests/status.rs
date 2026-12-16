@@ -12,6 +12,8 @@ fn site(name: &str) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         name: name.into(),
         lang: "en".into(),
         pages: vec![Page {
@@ -20,6 +22,8 @@ fn site(name: &str) -> Site {
             body: vec![Element::new(Tag::Main, "Main").with_text("Chairs")],
             code: None,
             access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
         }],
         breakpoints: vec![],
         tokens: vec![],

@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Access, Breakpoint, Collection, Element, Field, Flow, Font, Input, Layout, Length, Node, NodeKind, Overrides, Page, PageCode, Port, Profile,
-    Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, Layout, Length, Mirror, Node, NodeKind, Overrides, Page, PageCode,
+    Port, Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -285,6 +285,26 @@ pub enum Command {
     SetCanaryDays {
         days: u16,
     },
+    /// Adds a mirror, another version of the site published from the same design (WC-34, `docs/design.md` §26). Open to agents; while the site
+    /// is handed over it is the designer's, as the profile is, and so are the next three.
+    AddMirror {
+        mirror: Mirror,
+    },
+    /// Replaces the mirror `id`. A new id is written into every element that named the old one.
+    EditMirror {
+        id: String,
+        mirror: Mirror,
+    },
+    /// Removes a mirror, and its id from the elements that name it. Refused while an element is shown only there: it would then be shown
+    /// everywhere.
+    RemoveMirror {
+        id: String,
+    },
+    /// Says which versions of the site show an element and what is in it: `main` and mirrors' ids, or none for every version.
+    SetShownOn {
+        path: ElementPath,
+        on: Vec<String>,
+    },
     /// Adds a collection to the end of the site's backend (`docs/design.md` §18.1). Refused when it breaks the backend's rules:
     /// a name used, a field kind that isn't valid, a `Ref` to a collection that doesn't exist.
     AddCollection {
@@ -390,6 +410,50 @@ pub enum Command {
         flow: String,
         node: String,
     },
+    /// Moves a node to another place in its flow, as one step (WC-13d1b, a block dragged in the block view): it comes out as
+    /// [`Command::LiftNode`] takes it out (whatever went to it goes where its `next` went), and goes back in at `after` as
+    /// [`Command::InsertNode`] puts a node in. Its inputs and its other exits go with it, so a C-block moves with its branches.
+    /// Refused where it already is, inside its own branches, and where `InsertNode` would refuse it.
+    MoveNode {
+        flow: String,
+        node: String,
+        after: Option<After>,
+    },
+    /// "Seal what this form sends" (WC-35d, `docs/design.md` §27.6): a `Seal` of every field the form sends, to the operator's list `to`,
+    /// becomes the flow's first node, and nothing in the flow is given those values unsealed any more. A `Store` or a `Send` is given the
+    /// sealed value instead, in a field of the `Sealed` kind that is added to its collection or message when there is none (`sealed`), and the
+    /// fields it no longer fills stop being required; a `Notify` mails the sealed value; a `Validate` and an `If` keep theirs; any other node
+    /// loses those wires, and the problems list says what it needs. Refused for a flow no form starts, one a form sends nothing to, or one
+    /// that already seals what its form sends. Open to agents: it seals more and never less.
+    SealForm {
+        flow: String,
+        to: String,
+    },
+    /// Sets a component node's file, its hash and its declared inputs and outputs (WC-27a, `docs/design.md` §23.2), keeping its grants. Open
+    /// to agents: a different file or hash reaches nothing more, since what a component may reach is only what it is granted
+    /// ([`Command::SetGrants`]). Refused for a node that isn't a component, and judged as any node is (the file's name, the hash's form,
+    /// typed fields, wires that still fit).
+    SetComponent {
+        flow: String,
+        node: String,
+        file: String,
+        sha256: String,
+        inputs: Vec<Field>,
+        outputs: Vec<Field>,
+    },
+    /// Sets what a component node may reach: collections to read and change, and `https://` origins to send requests to (WC-27a,
+    /// `docs/design.md` §23.1). **The designer's alone**: refused without `designer`, which is never read from JSON and which no tool of an
+    /// agent offers, so an agent, the command line or a file can't grant anything. The editor sends it for the person at the window. No
+    /// other command sets a grant either: a component node added by [`Command::AddNode`], [`Command::InsertNode`], [`Command::AddFlow`]
+    /// or [`Command::SetNodeKind`] has none, or the command is refused. While the site is handed over it is refused, as the rest of the
+    /// backend is.
+    SetGrants {
+        flow: String,
+        node: String,
+        grants: Grants,
+        #[serde(skip)]
+        designer: bool,
+    },
     /// Adds a way to sign in (WC-24a, `docs/design.md` §20.1) to the end of the site's providers. Refused for a used id, a label
     /// that isn't plain text of 1 to 80 characters, an `openId` issuer that isn't an `https://` address, or a ninth provider.
     AddProvider {
@@ -426,6 +490,28 @@ pub enum Command {
     SetPageAccess {
         index: usize,
         access: Access,
+    },
+    /// Sets the values the page at `index` shows that a flow's answer gives (WC-28a, `docs/design.md` §24.1): at most
+    /// [`webcraft_model::MAX_PAGE_INPUTS`] fields. Refused when a hole, a repeat's filter or a flow's answer would name an input that is
+    /// no longer there (`webcraft_model::data_pages_ok` judges the result).
+    SetPageInputs {
+        index: usize,
+        inputs: Vec<Field>,
+    },
+    /// Makes the page at `index` an item page of `item`, a collection, reached at `/<slug>/<id>`, or an ordinary page with `None`
+    /// (WC-28a). The page's `access` must be at least as strict as the collection's `shown_to`.
+    SetPageItem {
+        index: usize,
+        item: Option<String>,
+    },
+    /// Sets who a page may show the rows of `collection` to, or hides them again with `None` (WC-28a, `docs/design.md` §24.1). The
+    /// designer's alone, as [`Command::SetRole`]: refused without `designer`, which is never read from JSON, so no agent, file or
+    /// script can open data to a page. It is not in the agent tool schema.
+    SetShownTo {
+        collection: String,
+        shown_to: Option<Access>,
+        #[serde(skip)]
+        designer: bool,
     },
     /// Adds a service to the backend (WC-26a, `docs/design.md` §22): a name, owning nothing. The first service takes everything the
     /// backend has (every collection and flow), so a site never sits half-split; a later one starts empty.

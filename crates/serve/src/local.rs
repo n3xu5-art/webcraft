@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
-use axum::body::{Body, to_bytes};
+use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
@@ -36,7 +36,7 @@ use unicode_normalization::UnicodeNormalization;
 use webcraft_model::{LOCAL_ISSUER, Provider, ProviderKind, SignUp};
 
 use crate::app::{AppState, respond};
-use crate::auth::{Auth, PREFIX, safe_next};
+use crate::auth::{Auth, PREFIX, redirect, safe_next};
 use crate::people;
 use crate::store::{Db, DbFault, fault};
 
@@ -288,15 +288,18 @@ async fn account_by_person(db: &Db, person: &str) -> Result<Option<Account>, DbF
     }))
 }
 
-/// Keeps an invite code made by `webcraft-cli people add` (for one `name`) or `invite` (for any). Returns the code to show once.
-pub async fn invite_add(pool: &sqlx::SqlitePool, name: Option<&str>, now: i64) -> Result<String, DbFault> {
+/// Keeps an invite code made by `webcraft-cli people add` (for one `name`) or `invite` (for any), with the `roles` the new account
+/// is given at sign-up (none for most). Returns the code to show once.
+pub async fn invite_add(pool: &sqlx::SqlitePool, name: Option<&str>, roles: &[String], now: i64) -> Result<String, DbFault> {
     let code = new_code().map_err(|_| DbFault::Other)?;
     let normal = normal_code(&code).ok_or(DbFault::Other)?;
     sqlx::query("DELETE FROM _webcraft_invites WHERE expires <= ?1").bind(now).execute(pool).await.map_err(|e| fault(&e))?;
-    sqlx::query("INSERT INTO _webcraft_invites (hash, name, expires) VALUES (?1, ?2, ?3)")
+    let kept_roles = if roles.is_empty() { None } else { Some(serde_json::to_string(roles).map_err(|_| DbFault::Other)?) };
+    sqlx::query("INSERT INTO _webcraft_invites (hash, name, expires, roles) VALUES (?1, ?2, ?3, ?4)")
         .bind(hash_code(&normal))
         .bind(name)
         .bind(now + INVITE_SECONDS)
+        .bind(kept_roles)
         .execute(pool)
         .await
         .map_err(|e| fault(&e))?;
@@ -312,7 +315,8 @@ struct NewAccount {
 }
 
 enum Made {
-    Done,
+    /// Made; holds the roles the code that was spent gave the account (none for an open sign-up).
+    Done(Vec<String>),
     Taken,
     BadCode,
 }
@@ -325,16 +329,19 @@ async fn account_make(db: &Db, name: &str, code: Option<&str>, need_named: bool,
     if taken.is_some() {
         return Ok(Made::Taken);
     }
+    let mut roles = Vec::new();
     if let Some(code) = code {
         let sql = if need_named {
-            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND name = ?3 RETURNING 1"
+            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND name = ?3 RETURNING roles"
         } else {
-            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND (name IS NULL OR name = ?3) RETURNING 1"
+            "DELETE FROM _webcraft_invites WHERE hash = ?1 AND expires > ?2 AND (name IS NULL OR name = ?3) RETURNING roles"
         };
         let took = sqlx::query(sql).bind(hash_code(code)).bind(now).bind(name).fetch_optional(&mut *tx).await.map_err(|e| fault(&e))?;
-        if took.is_none() {
+        let Some(row) = took else {
             return Ok(Made::BadCode);
-        }
+        };
+        let kept: Option<String> = row.try_get(0).map_err(|e| fault(&e))?;
+        roles = kept.and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok()).unwrap_or_default();
     }
     let recovery = normal_code(&new.recovery_code).ok_or(DbFault::Other)?;
     sqlx::query("INSERT INTO _webcraft_local (sub, person, name, password, recovery, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
@@ -348,7 +355,7 @@ async fn account_make(db: &Db, name: &str, code: Option<&str>, need_named: bool,
         .await
         .map_err(|e| fault(&e))?;
     tx.commit().await.map_err(|e| fault(&e))?;
-    Ok(Made::Done)
+    Ok(Made::Done(roles))
 }
 
 async fn set_password(db: &Db, sub: &str, password: &str, recovery_hash: Option<&str>) -> Result<(), DbFault> {
@@ -547,7 +554,7 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, local: &Local, peer: crate:
             "recover" => show(st, auth, &headers, StatusCode::OK, &recover_form(local, None, &next_q), &next_q),
             "password" => match signed_in_local(st, auth, &headers).await {
                 Some(_) => show(st, auth, &headers, StatusCode::OK, &password_form(None), "/"),
-                None => redirect_to(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password")))),
+                None => redirect(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password")))),
             },
             _ => not_found(),
         };
@@ -603,15 +610,6 @@ fn not_found() -> Response {
     crate::app::error(false, StatusCode::NOT_FOUND, "Not found", None, "There is nothing at this address.")
 }
 
-fn redirect_to(to: &str) -> Response {
-    let mut r = respond(StatusCode::SEE_OTHER, "text/plain; charset=utf-8", Body::empty());
-    if let Ok(v) = HeaderValue::try_from(to) {
-        r.headers_mut().insert(header::LOCATION, v);
-    }
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    r
-}
-
 /// The person signed in with this site's local account, when there is one.
 async fn signed_in_local(st: &AppState, auth: &Auth, headers: &HeaderMap) -> Option<(people::Person, String)> {
     let token = auth.session_token(headers)?;
@@ -633,7 +631,7 @@ async fn start_session(st: &AppState, auth: &Auth, local: &Local, db: &Db, perso
         return busy();
     }
     let mut r = match then {
-        Then::Go(to) => redirect_to(to),
+        Then::Go(to) => redirect(to),
         Then::Show(body) => answer(StatusCode::OK, body),
     };
     r.headers_mut().append(header::SET_COOKIE, auth.session_cookie_value(&session));
@@ -715,7 +713,21 @@ async fn sign_up(st: &AppState, auth: &Auth, local: &Local, db: &Db, headers: &H
     let new = NewAccount { person: people::person_id(LOCAL_ISSUER, &sub), sub, password: hash, recovery_code };
     let now = Utc::now().timestamp();
     match account_make(db, &name, code.as_deref(), local.sign_up == SignUp::Closed, &new, now).await {
-        Ok(Made::Done) => {}
+        Ok(Made::Done(roles)) => {
+            // The roles the code carried, those the site still declares: the person is made here so the roles can be put on them
+            // before their first request (the session that follows keeps them).
+            let wanted: Vec<String> = roles.into_iter().filter(|r| st.site.backend.roles.contains(r)).collect();
+            if !wanted.is_empty() {
+                let granted = async {
+                    people::person_upsert(db, &new.person, LOCAL_ISSUER, &new.sub, Some(&name), &local.id, now).await?;
+                    people::grant_all(db.pool(), &new.person, &wanted).await
+                };
+                if granted.await.is_err() {
+                    st.log("local accounts: the database couldn't keep a new account's roles");
+                    return busy();
+                }
+            }
+        }
         Ok(Made::Taken) => return refuse("That name is taken. Choose another.".to_owned()),
         Ok(Made::BadCode) => {
             return refuse("That code isn't one this site made for this name, or it was already used, or it is more than 7 days old.".to_owned());
@@ -781,7 +793,7 @@ async fn change_password(st: &AppState, auth: &Auth, local: &Local, db: &Db, hea
     let get = |k: &str| fields.get(k).map(String::as_str).unwrap_or("");
     let refuse = |status: StatusCode, note: &str| show(st, auth, headers, status, &password_form(Some(note.to_owned())), "/");
     let Some((person, token)) = signed_in_local(st, auth, headers).await else {
-        return redirect_to(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password"))));
+        return redirect(&format!("{PREFIX}local/sign-in?next={}", encoded(&format!("{PREFIX}local/password"))));
     };
     let acct = match account_by_person(db, &person.id).await {
         Ok(Some(a)) => a,

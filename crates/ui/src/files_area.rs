@@ -18,6 +18,7 @@ use crate::files::FileInfo;
 use crate::listbox::{Event, ListBox};
 use crate::publish::{Job, describe};
 use crate::regions::Region;
+use crate::tips::Tip;
 use crate::{App, tr};
 
 /// Which list a question is about.
@@ -245,13 +246,13 @@ impl App {
                 ui.add(egui::Label::new(line).wrap_mode(egui::TextWrapMode::Wrap));
             });
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(!busy, Button::new(tr("Refresh files"))).clicked() {
+                if ui.add_enabled(!busy, Button::new(tr("Refresh files"))).tip(tr("Looks again at the files on the site and on the host.")).clicked() {
                     refresh = true;
                 }
-                if ui.add_enabled(can_put, Button::new(tr("Put on the host"))).clicked() {
+                if ui.add_enabled(can_put, Button::new(tr("Put on the host"))).tip(tr("Sends the chosen files from the site to the host.")).clicked() {
                     asked = Some((Side::Site, site_active));
                 }
-                if ui.add_enabled(can_get, Button::new(tr("Get from the host"))).clicked() {
+                if ui.add_enabled(can_get, Button::new(tr("Get from the host"))).tip(tr("Brings the chosen files from the host into the site.")).clicked() {
                     asked = Some((Side::Host, host_active));
                 }
             });
@@ -444,14 +445,14 @@ impl App {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 // The keyboard starts on Cancel, so a stray Enter changes nothing.
-                let cancel = ui.add(Button::new(tr("Cancel")));
+                let cancel = ui.add(Button::new(tr("Cancel"))).tip(tr("Closes this window and moves nothing."));
                 if std::mem::take(&mut fresh) {
                     cancel.request_focus();
                 }
                 if cancel.clicked() {
                     mv = Move::Cancel;
                 }
-                if ui.add(Button::new(yes.as_str())).clicked() {
+                if ui.add(Button::new(yes.as_str())).tip(tr("Goes ahead as the question says.")).clicked() {
                     mv = Move::Yes;
                 }
             });

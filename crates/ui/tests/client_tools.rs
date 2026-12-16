@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use common::chairs::scratch as area_scratch;
 use common::slice::slice_site;
 use common::{Log, editor, focused_role, press};
 use egui::Key;
@@ -52,13 +53,6 @@ fn handed_over() -> Site {
     main.children[2].role = Who::Content;
     main.children[4].role = Who::Content;
     site
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("webcraft-ui-tools-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
 }
 
 fn folder_host(dir: &Path) -> HostRef {
@@ -345,7 +339,7 @@ fn replace_picture_refuses_what_is_not_a_picture_or_is_locked_before_anything_op
 // ---- the host: drafts, versions and asking ------------------------------------------------------------------------------
 
 fn with_folder(name: &str) -> (Harness<'static, App>, Rc<RefCell<Log>>, PathBuf) {
-    let dir = scratch(name);
+    let dir = area_scratch("tools", name);
     let mut site = handed_over();
     site.host = Some(folder_host(&dir));
     let files = webcraft_export::local_refs(&site);
@@ -752,6 +746,8 @@ fn only_the_designers_own_window_code_builds_the_flag() {
                 "SetHandoverNote {",
                 "AddThirdParty {",
                 "SetVideo {",
+                "SetShownTo {",
+                "SetGrants {",
                 "designer: true",
                 "designer: false",
                 "set_host",
@@ -763,5 +759,5 @@ fn only_the_designers_own_window_code_builds_the_flag() {
         }
     }
     let flag = files.iter().find(|(p, _)| p.ends_with("crates/edit/src/command.rs")).expect("command.rs");
-    assert_eq!(flag.1.matches("#[serde(skip)]").count(), 7, "all seven designer-only commands keep the flag out of JSON");
+    assert_eq!(flag.1.matches("#[serde(skip)]").count(), 9, "all nine designer-only commands keep the flag out of JSON");
 }

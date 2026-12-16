@@ -66,12 +66,13 @@ enum Flavour {
     Jekyll,
     Hugo,
     Askama,
+    Zola,
 }
 
 impl Flavour {
-    /// Eleventy, Jekyll, Hugo and askama: sites of template files, which are found by walking a folder.
+    /// Eleventy, Jekyll, Hugo, askama and Zola: sites of template files, which are found by walking a folder.
     fn is_site(self) -> bool {
-        matches!(self, Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama)
+        matches!(self, Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama | Flavour::Zola)
     }
 
     /// The folders pages are read from, in this order.
@@ -81,7 +82,7 @@ impl Flavour {
             Flavour::Vue => &[("src/pages", Style::Files), ("pages", Style::Files)],
             Flavour::Svelte => &[("src/pages", Style::Files), ("pages", Style::Files), ("src/routes", Style::Kit)],
             Flavour::Astro => &[("src/pages", Style::Astro)],
-            Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama => &[],
+            Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama | Flavour::Zola => &[],
         }
     }
 
@@ -96,6 +97,7 @@ impl Flavour {
             Flavour::Jekyll => "Jekyll",
             Flavour::Hugo => "Hugo",
             Flavour::Askama => "askama",
+            Flavour::Zola => "Zola",
         }
     }
 
@@ -105,7 +107,7 @@ impl Flavour {
             Flavour::Vue => Some(Dialect::Vue),
             Flavour::Svelte => Some(Dialect::Svelte),
             Flavour::Astro => Some(Dialect::Astro),
-            Flavour::React | Flavour::Solid | Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama => None,
+            Flavour::React | Flavour::Solid | Flavour::Eleventy | Flavour::Jekyll | Flavour::Hugo | Flavour::Askama | Flavour::Zola => None,
         }
     }
 
@@ -117,7 +119,7 @@ impl Flavour {
             Flavour::Svelte => &[".svelte"],
             Flavour::Astro => &[".astro"],
             Flavour::Eleventy | Flavour::Jekyll => &[".njk", ".liquid", ".html"],
-            Flavour::Hugo | Flavour::Askama => &[".html"],
+            Flavour::Hugo | Flavour::Askama | Flavour::Zola => &[".html"],
         }
     }
 }
@@ -271,10 +273,66 @@ fn askama_dirs(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, St
     found
 }
 
+/// Whether `dir` is laid out as a Zola site: `config.toml` is its only config, beside a `templates/` folder and no
+/// `layouts/` (Hugo's). Zola and Hugo share the file name; the Zola export writes this layout.
+fn zola(dir: &Path) -> bool {
+    is_plain_file(dir, "config.toml")
+        && is_plain_dir(dir, "templates")
+        && !is_plain_dir(dir, "layouts")
+        && !HUGO_CONFIGS.iter().filter(|c| **c != "config.toml").any(|c| is_plain_file(dir, c))
+}
+
+/// The attributes that hold an address, as the Zola export rewrites them. `srcset` holds several, each with its size.
+const ZOLA_ADDRESSES: [&str; 6] = ["href", "src", "action", "poster", "formaction", "srcset"];
+
+/// The addresses of a Zola page as the site holds them: the export writes a page's address as its folder
+/// (`/about/`) and every other address of the site from the top (`/hero.png`), since Zola serves each page from
+/// a folder of its own, so a folder of a page (or `/`) is the page's file again and the rest lose their first `/`.
+/// What starts `//`, a scheme or `#`, or no `/`, is as it was. Elements are walked with a list, not by recursion.
+fn zola_addresses(tree: &mut Tree, pages: &BTreeSet<String>) {
+    let mut todo: Vec<&mut Node> = tree.children.iter_mut().collect();
+    while let Some(node) = todo.pop() {
+        let Node::Element(el) = node else { continue };
+        for (key, value) in &mut el.attrs {
+            if key == "srcset" {
+                *value = value
+                    .split(',')
+                    .map(|candidate| {
+                        let candidate = candidate.trim();
+                        match candidate.split_once(char::is_whitespace) {
+                            Some((url, size)) => [zola_address(url, pages).as_str(), " ", size.trim()].concat(),
+                            None => zola_address(candidate, pages),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+            } else if ZOLA_ADDRESSES.contains(&key.as_str()) {
+                *value = zola_address(value, pages);
+            }
+        }
+        todo.extend(el.children.iter_mut());
+    }
+}
+
+/// One address of a Zola page as the site holds it ([`zola_addresses`]).
+fn zola_address(value: &str, pages: &BTreeSet<String>) -> String {
+    let Some(path) = value.strip_prefix('/').filter(|p| !p.starts_with('/')) else { return value.to_owned() };
+    let cut = path.find(['?', '#']).unwrap_or(path.len());
+    let (path, rest) = path.split_at(cut);
+    if path.is_empty() {
+        return ["index.html", rest].concat();
+    }
+    if let Some(stem) = path.strip_suffix('/').filter(|s| !s.contains('/') && pages.contains(*s)) {
+        return [stem, ".html", rest].concat();
+    }
+    [path, rest].concat()
+}
+
 /// What kind of project `dir` is: what `package.json` names (the frameworks of source files, then Eleventy); else
 /// an Eleventy config file (a project WebCraft writes for Eleventy has no `package.json`), else a Jekyll
-/// `_config.yml` or `_config.toml` at the top, else a Hugo config beside a `content/` or `layouts/` folder, else a
-/// `Cargo.toml` that names askama beside its templates folder.
+/// `_config.yml` or `_config.toml` at the top, else a Zola site ([`zola`]) with a `content/` folder, else a Hugo
+/// config beside a `content/` or `layouts/` folder, else a `Cargo.toml` that names askama beside its templates
+/// folder.
 fn detect(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>) -> Option<Manifest> {
     let found = read_manifest(dir, read_file).map(|text| manifest(&text));
     if let Some(m) = found.as_ref().filter(|m| m.flavour.is_some()) {
@@ -285,7 +343,9 @@ fn detect(dir: &Path, read_file: &mut dyn FnMut(&Path) -> Result<String, String>
         Flavour::Eleventy
     } else if ["_config.yml", "_config.toml"].iter().any(|c| is_plain_file(dir, c)) {
         Flavour::Jekyll
-    } else if HUGO_CONFIGS.iter().any(|c| is_plain_file(dir, c)) && (is_plain_dir(dir, "content") || is_plain_dir(dir, "layouts")) {
+    } else if zola(dir) && is_plain_dir(dir, "content") {
+        Flavour::Zola
+    } else if HUGO_CONFIGS.iter().any(|c| is_plain_file(dir, c)) && (is_plain_dir(dir, "content") || is_plain_dir(dir, "layouts")) && !zola(dir) {
         Flavour::Hugo
     } else if let Some((true, package)) = read_small(dir, "Cargo.toml", read_file).map(|t| cargo_askama(&t))
         && is_plain_dir(dir, &askama_dirs(dir, read_file).dir)
@@ -372,6 +432,7 @@ fn read_project(
     let root = match flavour {
         Flavour::Hugo => "content".to_owned(),
         Flavour::Askama => askama_dirs(dir, read_file).dir,
+        Flavour::Zola => "templates".to_owned(),
         _ => String::new(),
     };
     let mut project = Project {
@@ -901,7 +962,7 @@ impl Project<'_> {
                 Some(Dialect::Jinja) => IslandSyntax::Jinja,
                 _ => match self.flavour {
                     Flavour::Hugo => IslandSyntax::GoTemplate,
-                    Flavour::Askama => IslandSyntax::Jinja,
+                    Flavour::Askama | Flavour::Zola => IslandSyntax::Jinja,
                     _ => IslandSyntax::Liquid,
                 },
             };
@@ -913,7 +974,7 @@ impl Project<'_> {
             (Flavour::Astro, _) => IslandSyntax::Astro,
             (Flavour::Eleventy | Flavour::Jekyll, _) => IslandSyntax::Liquid,
             (Flavour::Hugo, _) => IslandSyntax::GoTemplate,
-            (Flavour::Askama, _) => IslandSyntax::Jinja,
+            (Flavour::Askama | Flavour::Zola, _) => IslandSyntax::Jinja,
             (Flavour::React, false) => IslandSyntax::Jsx,
             (Flavour::React, true) => IslandSyntax::Tsx,
             (Flavour::Solid, false) => IslandSyntax::SolidJsx,
@@ -1027,11 +1088,29 @@ impl Project<'_> {
         let page_ctx = Rc::new(Ctx { file: id, slot: None });
         let before = islands.len();
         // An Astro page that is one layout's tag is read as the layout's markup around the tag's children.
-        let layout = self.page_layout(id, sfc);
+        let layout = match self.page_layout(id, sfc) {
+            Ok(layout) => Some(layout),
+            Err(why) => {
+                if let Some(why) = why {
+                    self.report.add(rel, &[], "its layout".to_owned(), format!("it wasn't followed, so the page stays code: {why}"));
+                }
+                None
+            }
+        };
         let items = layout.as_ref().map_or_else(|| sfc.nodes.clone(), |l| l.items.clone());
         self.active_layout = layout.as_ref().map(|l| (id, l.file));
         let (mut nodes, mut notes, mut truncated, mut followed) = self.expand_page(items, islands, &page_ctx);
         self.active_layout = None;
+        if let Some(l) = &layout
+            && !followed.contains(&l.local)
+        {
+            self.report.add(
+                rel,
+                &[],
+                "its layout".to_owned(),
+                "it wasn't followed, so the page stays code: its markup holds something that can't be drawn".to_owned(),
+            );
+        }
         let layout = layout.filter(|l| followed.contains(&l.local));
         let plan_of = |followed: &BTreeSet<String>, mine: &[Island]| {
             sfc.plan(&|i| import_is_followed(i, followed), &|k| sfc.styles.get(k).is_some_and(|s| s.readable), false, &|name| {
@@ -1142,23 +1221,53 @@ impl Project<'_> {
     /// that one tag; the layout is a document that holds only the code `Sfc::layout` allows, its own code
     /// is nothing but imports of components and styles that can be read and the props it takes; and what the
     /// tag gives it is text, or the name of a `const` of the page that is text.
-    fn page_layout(&mut self, id: usize, sfc: &Sfc) -> Option<PageLayout> {
+    ///
+    /// `Err(None)` when the page is no layout's tag; `Err(Some(why))` when it is, and the layout can't be followed.
+    fn page_layout(&mut self, id: usize, sfc: &Sfc) -> Result<PageLayout, Option<String>> {
         if self.flavour != Flavour::Astro {
-            return None;
+            return Err(None);
         }
-        let props = sfc.root_props.as_ref()?;
-        let [Jx::Use { local, kids, span, .. }] = sfc.nodes.as_slice() else { return None };
-        let (file, imported) = self.component_file(id, local)?;
+        // A layout's tag with an attribute that is code (a directive, a spread) is read as one piece of code.
+        if let [Jx::Island { span, .. }] = sfc.nodes.as_slice()
+            && let Some(tag) = sfc.text.get(span.0..span.1).and_then(|t| t.strip_prefix('<'))
+        {
+            let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if name.starts_with(|c: char| c.is_ascii_uppercase())
+                && let Some((file, None)) = self.component_file(id, &name)
+                && self.files.get(file).and_then(|f| f.sfc.as_ref()).is_some_and(|s| s.is_document())
+            {
+                return Err(Some("the tag gives it an attribute that is code (a directive or a spread)".to_owned()));
+            }
+        }
+        let props = sfc.root_props.as_ref().ok_or(None)?;
+        let [Jx::Use { local, kids, span, .. }] = sfc.nodes.as_slice() else { return Err(None) };
+        let (file, imported) = self.component_file(id, local).ok_or(None)?;
         if imported.is_some() {
-            return None;
+            return Err(None);
         }
-        let layout_sfc = self.files.get(file)?.sfc.as_ref()?;
-        let layout = layout_sfc.layout()?;
+        let layout_sfc = self.files.get(file).and_then(|f| f.sfc.as_ref()).ok_or(None)?;
+        if !layout_sfc.is_document() {
+            return Err(None);
+        }
+        if layout_sfc.takes().is_empty() && layout_sfc.text.contains("Astro.props") {
+            return Err(Some(
+                "it takes its props in a way that isn't read (a default, a type or a computed value), which is code of its own".to_owned(),
+            ));
+        }
+        let layout = layout_sfc.layout_why().map_err(Some)?;
+        match count_slots(&layout.body) {
+            0 => return Err(Some("it has no `<slot />` for the page's content".to_owned())),
+            1 => {}
+            n => return Err(Some(format!("it has {n} places for the page's content, not one `<slot />`"))),
+        }
+        if layout_sfc.mentions_a_prop(&layout.body, &layout_sfc.takes()) {
+            return Err(Some("a prop it takes stands somewhere other than alone in its <title>".to_owned()));
+        }
         let flavour = self.flavour;
         let code =
             layout_sfc.plan(&|i| component_import(flavour, i), &|k| layout_sfc.styles.get(k).is_some_and(|s| s.readable), true, &|_| false).code;
         if code {
-            return None;
+            return Err(Some("it holds code of its own".to_owned()));
         }
         let consts: Vec<&ConstDecl> = sfc.scripts.iter().flat_map(|s| s.consts.iter()).collect();
         let mut title = None;
@@ -1167,12 +1276,20 @@ impl Project<'_> {
             let value = match &prop.value {
                 PropValue::Text(text) => text.clone(),
                 PropValue::Ident(name) => {
-                    let decl = consts.iter().find(|c| c.name == *name)?;
+                    let Some(decl) = consts.iter().find(|c| c.name == *name) else {
+                        return Err(Some(format!("the tag gives `{}` the value `{{{name}}}`, which isn't text the page sets", prop.name)));
+                    };
                     used.insert(name.clone());
                     decl.value.clone()
                 }
-                PropValue::Other => return None,
+                PropValue::Other if prop.name.contains(':') => {
+                    return Err(Some(format!("the tag gives it `{}`, which is code", prop.name)));
+                }
+                PropValue::Other => return Err(Some(format!("the tag gives `{}` a value that isn't text, which is code", prop.name))),
             };
+            if !layout.takes.contains(&prop.name) {
+                return Err(Some(format!("the tag gives it `{}`, a prop it doesn't take", prop.name)));
+            }
             if matches!(&layout.title, Title::Prop(p) if *p == prop.name) {
                 title = Some(value);
             }
@@ -1182,7 +1299,7 @@ impl Project<'_> {
             Title::Prop(_) => title,
             Title::None => None,
         };
-        Some(PageLayout {
+        Ok(PageLayout {
             file,
             local: local.clone(),
             items: vec![Jx::Use { local: local.clone(), plain: true, kids: kids.clone(), span: *span, expr: false }],
@@ -1334,7 +1451,7 @@ fn other_template(flavour: Flavour, name: &str) -> Option<&'static str> {
         return Some("Markdown");
     }
     match flavour {
-        Flavour::Jekyll | Flavour::Askama => None,
+        Flavour::Jekyll | Flavour::Askama | Flavour::Zola => None,
         Flavour::Hugo => {
             if ends(&[".adoc", ".asciidoc"]) {
                 Some("AsciiDoc")
@@ -1483,9 +1600,12 @@ fn read_site(mut project: Project<'_>, others: &[Flavour], name: Option<String>)
             project.askama_notes();
             name
         }
+        Flavour::Zola => project.read_text("config.toml").and_then(|t| config_title(&t)).or(name),
         _ => name,
     };
-    let mut pages = project.site_files();
+    // Zola: the title each content file gives its page, by page name.
+    let mut titles: HashMap<String, String> = HashMap::new();
+    let mut pages = if flavour == Flavour::Zola { project.zola_pages(&mut titles) } else { project.site_files() };
     if flavour == Flavour::Askama {
         pages = project.askama_pages(pages);
     }
@@ -1516,8 +1636,16 @@ fn read_site(mut project: Project<'_>, others: &[Flavour], name: Option<String>)
     }
     let mut shells: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
     for (slug, file, ..) in &inputs {
-        if let Some(shell) = project.page_shell.remove(file) {
-            shells.insert(slug.clone(), shell);
+        // Zola: one template may be the template of many content files, each with its own title.
+        let shell = if flavour == Flavour::Zola { project.page_shell.get(file).cloned() } else { project.page_shell.remove(file) };
+        if let Some((title, lang)) = shell {
+            shells.insert(slug.clone(), (titles.remove(slug).or(title), lang));
+        }
+    }
+    if flavour == Flavour::Zola {
+        let slugs: BTreeSet<String> = inputs.iter().map(|(slug, ..)| slug.clone()).collect();
+        for (_, _, tree, _) in &mut inputs {
+            zola_addresses(tree, &slugs);
         }
     }
     finish(project, inputs, shells, &islands, name)
@@ -1535,7 +1663,7 @@ impl Project<'_> {
             (Flavour::Jekyll, "html") if self.site_pages.contains(rel) && !has_front(text) => Some(Dialect::Static),
             (Flavour::Jekyll, "html" | "liquid") => Some(Dialect::Liquid),
             (Flavour::Hugo, "html") => Some(Dialect::GoTemplate),
-            (Flavour::Askama, "html") => Some(Dialect::Jinja),
+            (Flavour::Askama | Flavour::Zola, "html") => Some(Dialect::Jinja),
             _ => None,
         }
     }
@@ -1648,7 +1776,12 @@ impl Project<'_> {
             (Flavour::Hugo, Some(folder)) if folder.is_empty() || folder.ends_with('/') => format!("{folder}index.html"),
             _ => inside.to_owned(),
         };
-        match route(&routed, Style::Site) {
+        self.routed_slug(rel, &routed, count)
+    }
+
+    /// The page name of the file `rel`, routed as the path `routed` of a site's pages folder (see [`Self::site_route`]).
+    fn routed_slug(&mut self, rel: &str, routed: &str, count: &mut usize) -> Option<String> {
+        match route(routed, Style::Site) {
             Route::Dynamic => {
                 self.report.add(
                     rel,
@@ -1768,6 +1901,112 @@ impl Project<'_> {
         pages
     }
 
+    /// Zola: the pages of `content/`, each as the template that draws it and its page name, in the order of their paths;
+    /// `titles` gets the title each one's front matter gives. A content file is a page (`about.md`, or `about/index.md`)
+    /// or a section's (`_index.md`; the top one is the home page). Its front matter, TOML between two lines `+++`, names
+    /// its template (`page.html`, `section.html` or, for the home page, `index.html`, when it names none); its Markdown
+    /// text isn't read, which is said. The folder is walked as `site_files` walks one: the same caps, no link followed.
+    fn zola_pages(&mut self, titles: &mut HashMap<String, String>) -> Vec<(String, String)> {
+        let mut files: Vec<String> = Vec::new();
+        let mut others: Vec<String> = Vec::new();
+        let mut folders = vec!["content".to_owned()];
+        let mut looked = 0usize;
+        while let Some(folder) = folders.pop() {
+            if looked >= MAX_PROJECT_ENTRIES {
+                self.skip(&folder, Skip::TooManyFiles);
+                continue;
+            }
+            let Ok(entries) = fs::read_dir(self.dir.join(&folder)) else { continue };
+            let room = MAX_PROJECT_FILES.min(MAX_PROJECT_ENTRIES.saturating_sub(looked));
+            let mut names: Vec<String> = entries.flatten().take(room).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            looked = looked.saturating_add(names.len());
+            names.sort();
+            for name in names {
+                if name.starts_with('.') {
+                    continue;
+                }
+                let rel = format!("{folder}/{name}");
+                match self.stat(&rel) {
+                    Some(Stat::Folder) => folders.push(rel),
+                    Some(Stat::Link) => self.skip(&rel, Skip::SymbolicLink),
+                    Some(Stat::File(_)) if name.to_ascii_lowercase().ends_with(".md") => files.push(rel),
+                    Some(Stat::File(_)) => others.push(rel),
+                    _ => {}
+                }
+            }
+        }
+        files.sort();
+        others.sort();
+        if let Some(first) = others.first() {
+            self.report.add(
+                first,
+                &[],
+                format!("the {} files of `content/` that aren't Markdown, the first is {first:?}", others.len()),
+                "only content files are read; files kept beside a page aren't".to_owned(),
+            );
+        }
+        let mut count = 0usize;
+        let mut pages = Vec::new();
+        for rel in files {
+            let Some(text) = self.read_text(&rel) else { continue };
+            let front = match template::read_zola_front(&text) {
+                Ok(Some(front)) => front,
+                Ok(None) => {
+                    self.report.add(
+                        &rel,
+                        &[],
+                        format!("the file {rel:?}"),
+                        "it has no front matter between two lines `+++`, which Zola needs; it was skipped".to_owned(),
+                    );
+                    continue;
+                }
+                Err(why) => {
+                    self.report.add(&rel, &[], format!("the file {rel:?}"), format!("{why}; it was skipped"));
+                    continue;
+                }
+            };
+            for (key, why) in &front.unread {
+                self.report.add(&rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
+            }
+            if text.get(front.whole.1..).is_some_and(|body| !body.trim().is_empty()) {
+                self.report.add(
+                    &rel,
+                    &[],
+                    format!("the Markdown text of {rel:?}"),
+                    "Markdown isn't read; the page is what its template draws".to_owned(),
+                );
+            }
+            let inside = rel.strip_prefix("content/").unwrap_or(&rel);
+            let (folder, name) = inside.rsplit_once('/').map_or(("", inside), |(f, n)| (f, n));
+            let folder_slash = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+            let (routed, default) = match name {
+                "_index.md" if folder.is_empty() => ("index.html".to_owned(), "index.html"),
+                "_index.md" => (format!("{folder_slash}index.html"), "section.html"),
+                "index.md" => (format!("{folder_slash}index.html"), "page.html"),
+                _ => (format!("{folder_slash}{}.html", name.get(..name.len().saturating_sub(3)).unwrap_or(name)), "page.html"),
+            };
+            let Some(slug) = self.routed_slug(&rel, &routed, &mut count) else { continue };
+            let template = front.layout.clone().unwrap_or_else(|| default.to_owned());
+            let Some(file) =
+                join_rel("templates", &template).filter(|r| r.starts_with("templates/")).filter(|r| matches!(self.stat(r), Some(Stat::File(_))))
+            else {
+                self.report.add(
+                    &rel,
+                    &[],
+                    format!("the file {rel:?}"),
+                    format!("its template {template:?} isn't a file of `templates/`; it was skipped"),
+                );
+                continue;
+            };
+            if let Some(title) = front.title {
+                titles.insert(slug.clone(), title);
+            }
+            self.site_pages.insert(file.clone());
+            pages.push((file, slug));
+        }
+        pages
+    }
+
     /// The file a layout name stands for: in `_includes/` (Eleventy; `.njk`, `.liquid` or `.html` added when the
     /// name has no extension) or `_layouts/` (Jekyll; `.html`); Hugo's is always `layouts/_default/baseof.html`, and
     /// askama's is a file of the templates folder.
@@ -1775,7 +2014,9 @@ impl Project<'_> {
         let plain = |rel: String| matches!(self.stat(&rel), Some(Stat::File(_))).then_some(rel);
         match self.flavour {
             Flavour::Hugo => return plain("layouts/_default/baseof.html".to_owned()),
-            Flavour::Askama => return join_rel(&self.root, name).filter(|r| r.starts_with(&format!("{}/", self.root))).and_then(plain),
+            Flavour::Askama | Flavour::Zola => {
+                return join_rel(&self.root, name).filter(|r| r.starts_with(&format!("{}/", self.root))).and_then(plain);
+            }
             _ => {}
         }
         let dir = if self.flavour == Flavour::Jekyll { "_layouts" } else { "_includes" };
@@ -1952,7 +2193,7 @@ impl Project<'_> {
     /// The stylesheets a layout links, into the site's stylesheet: from the top of the folder, or (Hugo, askama) from
     /// `static/`.
     fn add_links(&mut self, links: &[String]) {
-        let base = if matches!(self.flavour, Flavour::Hugo | Flavour::Askama) { "static" } else { "" };
+        let base = if matches!(self.flavour, Flavour::Hugo | Flavour::Askama | Flavour::Zola) { "static" } else { "" };
         for href in links {
             if href.contains(':') || href.starts_with("//") {
                 continue;
@@ -2141,7 +2382,7 @@ impl Project<'_> {
             return Some((id, Jx::Frag(nodes)));
         }
         let rel = if let Some(spec) = local.strip_prefix("include:") {
-            let dir = if self.flavour == Flavour::Askama { self.root.clone() } else { "_includes".to_owned() };
+            let dir = if matches!(self.flavour, Flavour::Askama | Flavour::Zola) { self.root.clone() } else { "_includes".to_owned() };
             join_rel(&dir, spec).filter(|r| r.starts_with(&format!("{dir}/")))?
         } else {
             // Elsewhere a partial is code, as it is in the template of a page.

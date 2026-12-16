@@ -47,13 +47,161 @@ fn access_naming(site: &Site, name: &str) -> Option<String> {
         .find(|f| names(&f.access))
         .map(|f| format!("the flow {:?}", f.id))
         .or_else(|| site.pages.iter().find(|p| names(&p.access)).map(|p| format!("the page {:?}", p.slug)))
+        .or_else(|| site.backend.collections.iter().find(|c| c.shown_to.as_ref().is_some_and(names)).map(|c| format!("the collection {:?}", c.name)))
+}
+
+/// A component node a command brings in has no grants (WC-27a): a grant is the designer's, given by [`Command::SetGrants`] and by no
+/// command that carries a node. `kept` is the settings the node had when the command replaces them: then its grants are to stay exactly as
+/// they were, neither more nor fewer (taking one away is the designer's decision too).
+fn starts_without_grants(kind: &NodeKind, kept: Option<&NodeKind>) -> Result<(), EditError> {
+    let NodeKind::Component { grants, .. } = kind else { return Ok(()) };
+    let fine = match kept {
+        Some(NodeKind::Component { grants: before, .. }) => before == grants,
+        _ => grants.is_empty(),
+    };
+    if fine {
+        Ok(())
+    } else {
+        Err(refused(
+            "component",
+            "a command that carries a component can't set what it may reach: it is added with no grants and keeps the ones it has, and the designer grants in WebCraft's window",
+        ))
+    }
 }
 
 /// Says why `command` can't be applied to what is there, or `Ok`. Changes nothing.
+/// The nodes inside `node`'s branches: those reached from its exits other than `next`, and onward from them.
+fn inside(flow: &Flow, node: &str) -> std::collections::HashSet<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut todo: Vec<String> =
+        flow.node(node).map(|n| n.next.iter().filter(|(port, _)| **port != Port::Next).map(|(_, to)| to.clone()).collect()).unwrap_or_default();
+    while let Some(id) = todo.pop() {
+        if id == node || !seen.insert(id.clone()) {
+            continue;
+        }
+        if let Some(n) = flow.node(&id) {
+            todo.extend(n.next.values().cloned());
+        }
+    }
+    seen
+}
+
+/// Whether a chain of exits leads from `from` to `to`.
+fn leads(flow: &Flow, from: &str, to: &str) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let mut todo: Vec<&str> = flow.node(from).map(|n| n.next.values().map(String::as_str).collect()).unwrap_or_default();
+    while let Some(id) = todo.pop() {
+        if id == to {
+            return true;
+        }
+        if seen.insert(id)
+            && let Some(n) = flow.node(id)
+        {
+            todo.extend(n.next.values().map(String::as_str));
+        }
+    }
+    false
+}
+
+/// Each node that reads data from a node of the flow that doesn't run before it, with that node: what `serve` couldn't read.
+fn read_too_soon(flow: &Flow) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for reader in &flow.nodes {
+        for input in reader.wired().values() {
+            if let Input::Wire { node: from, .. } = input
+                && *from != reader.id
+                && flow.node(from).is_some()
+                && !leads(flow, from, &reader.id)
+            {
+                out.push((reader.id.clone(), from.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// `flow` with `node` moved to `after` ([`Command::MoveNode`]), or why not.
+fn moved(flow: &Flow, node: &str, after: Option<&After>) -> Result<Flow, EditError> {
+    let f = &flow.id;
+    let place = || format!("flow {f}");
+    let found = flow.node(node).ok_or_else(|| refused(place(), format!("the flow has no node {node:?}")))?;
+    let already = match after {
+        Some(After { node: to, port }) => {
+            let before = flow.node(to).ok_or_else(|| refused(place(), format!("the flow has no node {to:?}")))?;
+            if !before.kind.ports().contains(port) {
+                return Err(refused(place(), format!("a {} node has no {} exit to put a node after", before.kind.word(), port.word())));
+            }
+            if to == node && *port == Port::Next {
+                return Err(refused(place(), format!("{node:?} is already there")));
+            }
+            if to == node || inside(flow, node).contains(to) {
+                return Err(refused(place(), format!("{node:?} can't go inside itself")));
+            }
+            before.next.get(port).map(String::as_str) == Some(node)
+        }
+        None => flow.start.as_deref() == Some(node),
+    };
+    if already {
+        return Err(refused(place(), format!("{node:?} is already there")));
+    }
+    let mut out = flow.clone();
+    // Out, as LiftNode takes it out: what went to it goes where its next went.
+    let onward = found.next.get(&Port::Next).cloned();
+    for other in out.nodes.iter_mut().filter(|n| n.id != node) {
+        match &onward {
+            Some(onward) => other.next.values_mut().filter(|to| *to == node).for_each(|to| to.clone_from(onward)),
+            None => other.next.retain(|_, to| to != node),
+        }
+    }
+    if out.start.as_deref() == Some(node) {
+        out.start.clone_from(&onward);
+    }
+    // In, as InsertNode puts it in.
+    let old = match after {
+        Some(After { node: to, port }) => out.node(to).and_then(|n| n.next.get(port)).cloned(),
+        None => out.start.clone(),
+    };
+    let ends = !found.kind.ports().contains(&Port::Next);
+    if let (Some(old), true) = (&old, ends) {
+        return Err(refused(
+            place(),
+            format!("a {} node has no next exit, so it can't go in front of {old:?}; put it at the end of a stack", found.kind.word()),
+        ));
+    }
+    let moving = node_mut(&mut out, node)?;
+    match old {
+        Some(old) => {
+            moving.next.insert(Port::Next, old);
+        }
+        None => {
+            moving.next.remove(&Port::Next);
+        }
+    }
+    match after {
+        Some(After { node: to, port }) => {
+            node_mut(&mut out, to)?.next.insert(*port, node.to_owned());
+        }
+        None => out.start = Some(node.to_owned()),
+    }
+    // A move never leaves a node reading from one that no longer runs before it.
+    let was = read_too_soon(flow);
+    if let Some((reader, from)) = read_too_soon(&out).into_iter().find(|pair| !was.contains(pair)) {
+        return Err(refused(place(), format!("{reader:?} reads data from {from:?}, which wouldn't run before it there")));
+    }
+    Ok(out)
+}
+
 pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
     let site = &doc.site;
     match command {
-        Command::AddCollection { .. } | Command::AddFlow { .. } => Ok(()),
+        // Who may see a collection's rows on a page is the designer's choice and no agent's (WC-28a): a collection comes in as
+        // hidden, and `SetShownTo` is the one command that opens it.
+        Command::AddCollection { collection: c } if c.shown_to.is_some() => Err(refused(
+            format!("collection {}", c.name),
+            "who may see a collection on a page is set by the designer in WebCraft's window (setShownTo), not carried in with the collection",
+        )),
+        Command::AddCollection { .. } => Ok(()),
+        Command::AddFlow { flow: added } => added.nodes.iter().try_for_each(|n| starts_without_grants(&n.kind, None)),
         Command::RenameCollection { from: name, .. } | Command::RemoveCollection { name } => collection(site, name).map(|_| ()),
         Command::AddField { collection: c, .. } => collection(site, c).map(|_| ()),
         Command::RenameField { collection: c, from: name, .. } | Command::RemoveField { collection: c, name } => collection(site, c)?
@@ -68,7 +216,10 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             }
             Ok(())
         }
-        Command::AddNode { flow: f, .. } => flow(site, f).map(|_| ()),
+        Command::AddNode { flow: f, node } => {
+            flow(site, f)?;
+            starts_without_grants(&node.kind, None)
+        }
         Command::RemoveNode { flow: f, node } | Command::WireInput { flow: f, node, .. } | Command::SetNext { flow: f, node, .. } => {
             flow(site, f)?.node(node).map(|_| ()).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))
         }
@@ -79,7 +230,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
         Command::SetNodeKind { flow: f, node, kind } => {
             let found = flow(site, f)?.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
             if std::mem::discriminant(&found.kind) == std::mem::discriminant(kind) {
-                Ok(())
+                starts_without_grants(kind, Some(&found.kind))
             } else {
                 Err(refused(
                     format!("flow {f}"),
@@ -88,6 +239,7 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             }
         }
         Command::InsertNode { flow: f, node, after } => {
+            starts_without_grants(&node.kind, None)?;
             let found = flow(site, f)?;
             if found.node(&node.id).is_some() {
                 return Err(refused(format!("flow {f}"), format!("the flow already has a node {:?}", node.id)));
@@ -113,7 +265,19 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
                 _ => Ok(()),
             }
         }
+        Command::MoveNode { flow: f, node, after } => moved(flow(site, f)?, node, after.as_ref()).map(|_| ()),
+        Command::SetComponent { flow: f, node, .. } | Command::SetGrants { flow: f, node, .. } => {
+            let found = flow(site, f)?.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
+            match found.kind {
+                NodeKind::Component { .. } => Ok(()),
+                _ => Err(refused(format!("flow {f}"), format!("the node {node:?} is a {} node, not a component", found.kind.word()))),
+            }
+        }
         Command::AddProvider { .. } | Command::AddRole { .. } => Ok(()),
+        Command::SetPageInputs { index, .. } | Command::SetPageItem { index, .. } => {
+            site.pages.get(*index).map(|_| ()).ok_or_else(|| refused(format!("page {index}"), format!("there is no page at {index}")))
+        }
+        Command::SetShownTo { collection: c, .. } => collection(site, c).map(|_| ()),
         Command::RemoveProvider { id } | Command::SetProvider { provider: webcraft_model::Provider { id, .. } } => site
             .backend
             .auth
@@ -179,11 +343,12 @@ pub(crate) fn validate(doc: &Document, command: &Command) -> Result<(), EditErro
             Ok(())
         }
         Command::SetFront { service: Some(id) } => service(site, id).map(|_| ()),
+        Command::SealForm { flow: f, to } => crate::sealing::seal_form_ok(site, f, to),
         Command::LiftNode { flow: f, node } => {
             let found = flow(site, f)?;
             let lifted = found.node(node).ok_or_else(|| refused(format!("flow {f}"), format!("the flow has no node {node:?}")))?;
             if let Some(reader) =
-                found.nodes.iter().find(|n| n.id != *node && n.inputs.values().any(|i| matches!(i, Input::Wire { node: from, .. } if from == node)))
+                found.nodes.iter().find(|n| n.id != *node && n.wired().values().any(|i| matches!(i, Input::Wire { node: from, .. } if from == node)))
             {
                 return Err(refused(format!("flow {f}"), format!("{:?} reads data from {node:?}; wire it to something else first", reader.id)));
             }
@@ -219,8 +384,12 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::SetField { .. }
             | Command::SetTrigger { .. }
             | Command::SetNodeKind { .. }
+            | Command::SetComponent { .. }
+            | Command::SetGrants { .. }
             | Command::InsertNode { .. }
             | Command::LiftNode { .. }
+            | Command::MoveNode { .. }
+            | Command::SealForm { .. }
             | Command::AddProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::SetProvider { .. }
@@ -229,6 +398,9 @@ pub(crate) fn is_backend(command: &Command) -> bool {
             | Command::RenameRole { .. }
             | Command::SetFlowAccess { .. }
             | Command::SetPageAccess { .. }
+            | Command::SetPageInputs { .. }
+            | Command::SetPageItem { .. }
+            | Command::SetShownTo { .. }
             | Command::AddService { .. }
             | Command::RemoveService { .. }
             | Command::RenameService { .. }
@@ -262,8 +434,14 @@ fn each_kind(site: &mut Site, mut change: impl FnMut(&mut FieldKind)) {
         }
         for node in &mut flow.nodes {
             match &mut node.kind {
-                NodeKind::Validate { fields: list } | NodeKind::Respond { response: Response::Json { fields: list } } => fields(list, &mut change),
+                NodeKind::Validate { fields: list }
+                | NodeKind::Seal { fields: list, .. }
+                | NodeKind::Respond { response: Response::Json { fields: list } } => fields(list, &mut change),
                 NodeKind::Value { source: ValueSource::Literal { kind, .. } } => walk(kind, &mut change),
+                NodeKind::Component { inputs, outputs, .. } => {
+                    fields(inputs, &mut change);
+                    fields(outputs, &mut change);
+                }
                 _ => {}
             }
         }
@@ -309,6 +487,12 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                     {
                         collection.clone_from(&to);
                     }
+                    // A grant names the collection too; the same access under the new name, nothing added.
+                    if let NodeKind::Component { grants, .. } = &mut node.kind {
+                        for name in grants.read.iter_mut().chain(grants.write.iter_mut()).filter(|n| **n == from) {
+                            name.clone_from(&to);
+                        }
+                    }
                 }
             }
         }
@@ -340,7 +524,7 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
                         }
                         _ => {}
                     }
-                    for input in node.inputs.values_mut() {
+                    for input in node.wired_mut().values_mut() {
                         if let Input::Wire { node: source, output } = input
                             && *output == from
                             && reads.contains(source)
@@ -369,13 +553,14 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
         Command::AddNode { flow: f, node } => flow_mut(site, &f)?.nodes.push(node),
         Command::RemoveNode { flow: f, node } => flow_mut(site, &f)?.nodes.retain(|n| n.id != node),
         Command::WireInput { flow: f, node, input, from } => {
-            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            // A page answer's wires are its `values` (WC-28a); every other node's are its `inputs`.
+            let wired = node_mut(flow_mut(site, &f)?, &node)?.wired_mut();
             match from {
                 Some(source) => {
-                    n.inputs.insert(input, source);
+                    wired.insert(input, source);
                 }
                 None => {
-                    n.inputs.remove(&input);
+                    wired.remove(&input);
                 }
             }
         }
@@ -400,11 +585,29 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
         Command::SetTrigger { flow: f, trigger } => flow_mut(site, &f)?.trigger = trigger,
         Command::SetNodeKind { flow: f, node, kind } => {
             // The inputs the new settings have, when they can be worked out (else the judgment after refuses the settings).
-            let keep: Option<Vec<String>> = inputs_of(&kind, &site.backend).ok().map(|sockets| sockets.into_iter().map(|s| s.name).collect());
+            let keep: Option<Vec<String>> = inputs_of(&kind, site).ok().map(|sockets| sockets.into_iter().map(|s| s.name).collect());
             let n = node_mut(flow_mut(site, &f)?, &node)?;
             n.kind = kind;
             if let Some(keep) = keep {
                 n.inputs.retain(|name, _| keep.contains(name));
+            }
+        }
+        Command::SetComponent { flow: f, node, file, sha256, inputs: new_inputs, outputs: new_outputs } => {
+            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            if let NodeKind::Component { file: held_file, sha256: held_sha, inputs, outputs, .. } = &mut n.kind {
+                *held_file = file;
+                *held_sha = sha256;
+                *inputs = new_inputs;
+                *outputs = new_outputs;
+                // Wires into inputs the component no longer declares go with them; wires out of a dropped output are the judgment's.
+                let keep: Vec<String> = inputs.iter().map(|i| i.name.clone()).collect();
+                n.inputs.retain(|name, _| keep.contains(name));
+            }
+        }
+        Command::SetGrants { flow: f, node, grants, .. } => {
+            let n = node_mut(flow_mut(site, &f)?, &node)?;
+            if let NodeKind::Component { grants: held, .. } = &mut n.kind {
+                *held = grants;
             }
         }
         Command::InsertNode { flow: f, mut node, after } => {
@@ -449,11 +652,29 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             };
             site.backend.flows.iter_mut().for_each(|f| rename(&mut f.access));
             site.pages.iter_mut().for_each(|p| rename(&mut p.access));
+            for shown_to in site.backend.collections.iter_mut().filter_map(|c| c.shown_to.as_mut()) {
+                rename(shown_to);
+            }
         }
         Command::SetFlowAccess { flow: f, access } => flow_mut(site, &f)?.access = access,
         Command::SetPageAccess { index, access } => {
             if let Some(page) = site.pages.get_mut(index) {
                 page.access = access;
+            }
+        }
+        Command::SetPageInputs { index, inputs } => {
+            if let Some(page) = site.pages.get_mut(index) {
+                page.inputs = inputs;
+            }
+        }
+        Command::SetPageItem { index, item } => {
+            if let Some(page) = site.pages.get_mut(index) {
+                page.item = item;
+            }
+        }
+        Command::SetShownTo { collection: c, shown_to, .. } => {
+            if let Some(found) = site.backend.collections.iter_mut().find(|x| x.name == c) {
+                found.shown_to = shown_to;
             }
         }
         Command::AddService { id } => {
@@ -495,6 +716,13 @@ pub(crate) fn perform(doc: &mut Document, command: Command) -> Result<(), EditEr
             }
         }
         Command::SetFront { service } => site.backend.front = service,
+        Command::SealForm { flow: f, to } => {
+            crate::sealing::seal_form(site, &f, &to)?;
+        }
+        Command::MoveNode { flow: f, node, after } => {
+            let flow = flow_mut(site, &f)?;
+            *flow = moved(flow, &node, after.as_ref())?;
+        }
         Command::LiftNode { flow: f, node } => {
             let flow = flow_mut(site, &f)?;
             let onward = flow.node(&node).and_then(|n| n.next.get(&Port::Next)).cloned();

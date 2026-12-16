@@ -98,6 +98,8 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::SignOut => "sign-out button",
         Tag::Video { .. } => "video",
         Tag::Island { .. } => "piece of code",
+        Tag::Hole { .. } => "value from the site's data",
+        Tag::Repeat { .. } => "repeated section",
     }
 }
 

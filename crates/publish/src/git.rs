@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sha1::{Digest as _, Sha1};
 
 use crate::PublishError;
-use crate::store::{Listed, MAX_FILE_BYTES, MAX_GET_BYTES, MAX_LISTED, Store, path_ok, prefix_ok, too_large};
+use crate::store::{Listed, MAX_GET_BYTES, MAX_LISTED, Store, path_ok, prefix_ok, size_ok};
 
 /// The most entries of a repository's tree WebCraft reads.
 pub const MAX_TREE_ENTRIES: usize = 200_000;
@@ -80,6 +80,64 @@ pub fn moved_sentence(branch: &str) -> PublishError {
     PublishError::new(format!(
         "Someone else added to the branch {branch} while WebCraft was working, so WebCraft stopped and changed nothing on it. WebCraft never overwrites other people's work. It reads the branch again the next time: try again."
     ))
+}
+
+/// A tree item from a Forgejo, Gitea or GitHub tree listing as a [`TreeEntry`]: `None` for a folder
+/// (folders are implied by their files) or an item WebCraft can't name. A symbolic link is mode
+/// 120000; a submodule is a `commit`; both are kept as links.
+pub(crate) fn tree_entry(item: &serde_json::Value) -> Option<TreeEntry> {
+    use crate::api::{object_id_ok, text_at};
+    let (kind, mode) = (text_at(item, &["type"]), text_at(item, &["mode"]));
+    let (sha, path) = (text_at(item, &["sha"]), text_at(item, &["path"]));
+    if kind == "tree" || !object_id_ok(sha) || path.is_empty() {
+        return None;
+    }
+    Some(TreeEntry {
+        path: path.to_owned(),
+        sha: sha.to_owned(),
+        size: item.get("size").and_then(serde_json::Value::as_u64),
+        link: kind != "blob" || mode == "120000",
+    })
+}
+
+/// A blob answer (`GET /git/blobs/{sha}`, the same shape on Forgejo, Gitea and GitHub) as the file's
+/// bytes. `whose` names the server in the refusal ("The server's", "GitHub's").
+pub(crate) fn blob_bytes(found: &serde_json::Value, entry: &TreeEntry, whose: &str) -> Result<Vec<u8>, PublishError> {
+    use crate::api::text_at;
+    use base64::Engine as _;
+    if text_at(found, &["encoding"]) != "base64" || found.get("size").and_then(serde_json::Value::as_u64).is_some_and(|s| s > MAX_GET_BYTES) {
+        return Err(PublishError::new(format!("{} isn't a file WebCraft can read back.", entry.path)));
+    }
+    let packed: String = text_at(found, &["content"]).chars().filter(|c| !c.is_whitespace()).collect();
+    base64::engine::general_purpose::STANDARD
+        .decode(packed)
+        .map_err(|_| PublishError::new(format!("{whose} copy of {} wasn't readable.", entry.path)))
+}
+
+/// The repository answer's refusals (archived, or a token that can't write), the same on Forgejo,
+/// Gitea and GitHub. `token_hint` is the host's own advice on making a token that can write.
+/// On success, whether the token's write permission was confirmed (`None` when the server didn't say).
+pub(crate) fn repo_writable(repo: &serde_json::Value, owner: &str, name: &str, token_hint: &str) -> Result<Option<bool>, PublishError> {
+    use serde_json::Value;
+    let (push, archived) = (repo.pointer("/permissions/push").and_then(Value::as_bool), repo.get("archived").and_then(Value::as_bool));
+    if archived == Some(true) {
+        return Err(PublishError::new(format!("The repository {owner}/{name} is archived, so nothing can be written to it.")));
+    }
+    if push == Some(false) {
+        return Err(PublishError::new(format!("The token can read {owner}/{name} but not write to it. {token_hint}")));
+    }
+    Ok(push)
+}
+
+/// The words for a checked repository: whether it is private, and what the token can do with it.
+pub(crate) fn repo_words(repo: &serde_json::Value, push: Option<bool>) -> (&'static str, &'static str) {
+    let private = if repo.get("private").and_then(serde_json::Value::as_bool) == Some(true) { "private" } else { "public" };
+    let can = if push == Some(true) {
+        "can be read and written to"
+    } else {
+        "can be read (the token's write permission couldn't be confirmed until a draft is made)"
+    };
+    (private, can)
 }
 
 /// A branch as a store. `folder` is the folder of the repository the site is at the top of (empty: the top).
@@ -237,9 +295,7 @@ impl<F: Forge> Store for GitStore<F> {
             if dot_git(path) {
                 return Err(PublishError::new(format!("A file was named {path:?}, and git keeps .git for itself.")));
             }
-            if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
-                return Err(too_large(path, bytes.len()));
-            }
+            size_ok(path, bytes.len())?;
             wanted.insert(path.clone(), bytes.clone());
         }
         let snapshot = self.read()?;

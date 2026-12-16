@@ -16,6 +16,9 @@
 //! and a site that lists services has, for each, `services/<id>/openapi.json` (that service's request triggers) and
 //! `services/<id>/migrations/0001_init.sql` (that service's collections), beside the whole-site files, which stay as they are.
 //!
+//! and a site that lists services (and has no onion profile) also has `deploy/`: a `Containerfile`, a `compose.yaml`, an `.env.example`
+//! and a `README.md` to run each service in a container (WC-26d, [`crate::containers`]).
+//!
 //! All of them are generated from the same fields, written by hand as data (no schema or SQL crate), and are the same text
 //! for the same site: maps are sorted, and nothing but the site goes in.
 
@@ -44,6 +47,8 @@ pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// The files the backend of `site` is written as: none when it has none.
 pub fn files(site: &Site) -> Vec<OutFile> {
+    // A flow's fields come from the forms that name it, so a site with mirrors is described as its main version (WC-34).
+    let site = &*site.published();
     if site.backend.is_empty() {
         return Vec::new();
     }
@@ -59,6 +64,11 @@ pub fn files(site: &Site) -> Vec<OutFile> {
         out.push(OutFile { path: format!("{SERVICES}/{}/{OPENAPI}", service.id), contents: pretty(&openapi_of(site, Some(service))) });
         out.push(OutFile { path: format!("{SERVICES}/{}/{MIGRATION}", service.id), contents: migration_of(site, Some(service)) });
     }
+    // The interface a component implements travels with the export, so a component can be built without WebCraft's source (WC-27a).
+    if crate::components::has_components(site) {
+        out.push(OutFile { path: crate::components::WIT_PATH.to_owned(), contents: crate::components::WIT.to_owned() });
+    }
+    out.extend(crate::containers::files(site, crate::containers::BUILT_FROM));
     out
 }
 
@@ -100,6 +110,13 @@ pub fn kind_schema(kind: &FieldKind, required: bool) -> Value {
             "maxLength": PERSON_ID_CHARS,
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "A person's opaque id, never their email or name.",
+        }),
+        FieldKind::Sealed => json!({
+            "type": "string",
+            "contentMediaType": "application/pgp-encrypted",
+            "maxLength": webcraft_model::SEALED_MAX_CHARS,
+            "pattern": format!("^{}\\r?\\n", webcraft_model::SEALED_HEAD),
+            "description": "An armoured OpenPGP message, which only the site's operator can open.",
         }),
     }
 }
@@ -143,7 +160,7 @@ fn responses(site: &Site, flow: &Flow) -> Value {
     for node in &flow.nodes {
         if let NodeKind::Respond { response } = &node.kind {
             let (status, body) = match response {
-                Response::Page { page } => {
+                Response::Page { page, .. } => {
                     ("200", json!({"description": format!("The page {page}."), "content": {"text/html": {"schema": {"type": "string"}}}}))
                 }
                 Response::Redirect { to } => {
@@ -314,6 +331,10 @@ fn column(f: &Field, here: Option<&BTreeSet<&str>>) -> String {
         }
         FieldKind::Ref { .. } => ("TEXT", Vec::new()),
         FieldKind::Person => ("TEXT", vec![format!("length({name}) = {PERSON_ID_CHARS}")]),
+        FieldKind::Sealed => {
+            let head = webcraft_model::SEALED_HEAD;
+            ("TEXT", vec![format!("substr({name}, 1, {}) = '{head}' AND length({name}) <= {}", head.len(), webcraft_model::SEALED_MAX_CHARS)])
+        }
         FieldKind::List { .. } => ("TEXT", vec![format!("json_valid({name}) AND json_type({name}) = 'array'")]),
     };
     let mut line = format!("  {name} {ty}");

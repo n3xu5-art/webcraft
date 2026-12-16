@@ -11,6 +11,8 @@ fn css_of(parent: Element) -> String {
         body: vec![Element::new(Tag::Main, "Content").with_children(vec![parent])],
         code: None,
         access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
     };
     let site = Site {
         style_island: None,
@@ -21,6 +23,8 @@ fn css_of(parent: Element) -> String {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: "Sizes".into(),
         lang: "en".into(),

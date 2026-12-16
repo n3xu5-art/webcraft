@@ -3,7 +3,6 @@
 //! can reach a file by a path: there is no path to walk.
 
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::Path;
 
 use axum::body::Bytes;
@@ -23,64 +22,12 @@ pub struct Files {
     home: Option<String>,
 }
 
-/// The media type of a path, by its ending. Anything not named is sent as bytes to download, never guessed at.
-pub fn content_type(path: &str) -> &'static str {
-    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    match ext.as_str() {
-        "html" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "json" | "map" => "application/json",
-        "txt" => "text/plain; charset=utf-8",
-        "xml" => "application/xml",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "ico" => "image/x-icon",
-        "woff2" => "font/woff2",
-        "woff" => "font/woff",
-        "ttf" => "font/ttf",
-        "otf" => "font/otf",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
-        "wav" => "audio/wav",
-        "pdf" => "application/pdf",
-        "vtt" => "text/vtt; charset=utf-8",
-        _ => "application/octet-stream",
-    }
-}
+/// The media type of a path, by its ending (one table, in `webcraft-export`, which publishing uses too).
+pub use webcraft_export::media_type as content_type;
 
 /// Reads one file of the site's folder: a plain file, with no link on the way, no larger than the site may carry in all.
 fn read_plain(root: &Path, relative: &str) -> Result<Vec<u8>, FileFault> {
-    let mut path = root.to_path_buf();
-    let parts: Vec<&str> = relative.split('/').collect();
-    for (i, part) in parts.iter().enumerate() {
-        path.push(part);
-        let meta = std::fs::symlink_metadata(&path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => FileFault::Missing,
-            _ => FileFault::Unreadable("the file couldn't be read".to_owned()),
-        })?;
-        let last = i + 1 == parts.len();
-        if meta.file_type().is_symlink() || (last && !meta.is_file()) || (!last && !meta.is_dir()) {
-            return Err(FileFault::NotPlain);
-        }
-        if last && meta.len() > MAX_ASSET_BYTES {
-            return Err(FileFault::TooBig);
-        }
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(&path)
-        .and_then(|f| f.take(MAX_ASSET_BYTES.saturating_add(1)).read_to_end(&mut bytes))
-        .map_err(|_| FileFault::Unreadable("the file couldn't be read".to_owned()))?;
-    if bytes.len() as u64 > MAX_ASSET_BYTES {
-        return Err(FileFault::TooBig);
-    }
-    Ok(bytes)
+    webcraft_export::read_plain(root, relative, MAX_ASSET_BYTES)
 }
 
 impl Files {
@@ -88,9 +35,11 @@ impl Files {
     /// and the files its pages name, read from `folder` when there is one. What couldn't be read is returned as sentences.
     pub fn new(site: &Site, exported: Vec<OutFile>, backend: &[OutFile], folder: Option<&Path>) -> (Self, Vec<String>) {
         let hidden: Vec<&str> = backend.iter().map(|f| f.path.as_str()).collect();
+        // A page that shows data is drawn for each request (WC-28b), so its exported file, which has the holes empty, is never served.
+        let drawn: Vec<String> = site.pages.iter().filter(|p| webcraft_model::page_has_data(p)).map(|p| format!("{}.html", p.slug)).collect();
         let mut by_path = BTreeMap::new();
         for f in exported {
-            if hidden.contains(&f.path.as_str()) {
+            if hidden.contains(&f.path.as_str()) || drawn.contains(&f.path) {
                 continue;
             }
             by_path.insert(f.path.clone(), File { content_type: content_type(&f.path), bytes: Bytes::from(f.contents.into_bytes()) });
@@ -116,6 +65,11 @@ impl Files {
             return self.page(self.home.as_deref()?);
         }
         self.by_path.get(path.strip_prefix('/')?)
+    }
+
+    /// The slug of the page `/` shows.
+    pub fn home_slug(&self) -> Option<String> {
+        self.home.clone()
     }
 
     /// The file name of the page `/` shows: `index.html`, or the first page's.

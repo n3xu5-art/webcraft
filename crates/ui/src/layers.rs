@@ -16,6 +16,7 @@ use crate::App;
 use crate::commands;
 use crate::fits::{Trial, Where};
 use crate::tags;
+use crate::tips::Tip;
 use crate::tr;
 use crate::tree::{Event, Row, Shift, Tree};
 
@@ -213,24 +214,21 @@ pub(crate) fn children_at<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a
     Some(list)
 }
 
-/// The rows of a page: its elements depth first, each named by its path.
-fn rows_of(body: &[Element]) -> Vec<Row<ElementPath>> {
-    fn walk(list: &[Element], path: &mut Vec<usize>, out: &mut Vec<Row<ElementPath>>) {
+/// The rows of a page: its elements depth first, each named by its path. With a version of the site chosen (WC-34b), an element that
+/// version doesn't show, or that is inside one, says so in its name: "not shown here", never by colour alone.
+fn rows_of(body: &[Element], version: Option<&str>) -> Vec<Row<ElementPath>> {
+    fn walk(list: &[Element], path: &mut Vec<usize>, hidden: bool, version: Option<&str>, out: &mut Vec<Row<ElementPath>>) {
         for (index, element) in list.iter().enumerate() {
             path.push(index);
-            out.push(Row {
-                id: path.clone(),
-                depth: path.len() - 1,
-                label: label_of(element),
-                has_children: !element.children.is_empty(),
-                glyph: None,
-            });
-            walk(&element.children, path, out);
+            let hidden = hidden || version.is_some_and(|v| !element.shows_on(v));
+            let label = if hidden { format!("{} ({})", label_of(element), tr("not shown here")) } else { label_of(element) };
+            out.push(Row { id: path.clone(), depth: path.len() - 1, label, has_children: !element.children.is_empty(), glyph: None });
+            walk(&element.children, path, hidden, version, out);
             path.pop();
         }
     }
     let mut out = Vec::new();
-    walk(body, &mut Vec::new(), &mut out);
+    walk(body, &mut Vec::new(), false, version, &mut out);
     out
 }
 
@@ -307,6 +305,9 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "iframe",
         Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "figure",
         Tag::Island { .. } => "code",
+        // A hole is written as nothing and a repeat as a `div` by a static export (`docs/design.md` §24.1); the editor draws them in WC-28c.
+        Tag::Hole { .. } => "span",
+        Tag::Repeat { .. } => "div",
     };
     name.to_owned()
 }
@@ -365,7 +366,8 @@ impl App {
     pub(crate) fn layers(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.layers.sync(self.generation, &self.doc);
-        let rows = self.doc.open_page().map(|page| rows_of(&page.body)).unwrap_or_default();
+        let version = self.canvas.version.as_deref().filter(|v| *v == webcraft_model::MAIN || self.doc.site().mirrors.iter().any(|m| m.id == *v));
+        let rows = self.doc.open_page().map(|page| rows_of(&page.body, version)).unwrap_or_default();
         if rows.is_empty() {
             ui.label(tr("This page is empty. Use Insert to add an element."));
             return;
@@ -501,8 +503,8 @@ impl App {
     // ---------------------------------------------------------------------------------------
     // Insert
 
-    /// An Insert menu item: a new element after the selection when that fits, else at the end of
-    /// the selection's children (at the end of the page when nothing is selected), named after the
+    /// An Insert menu item: a new element last in the selection when that is a container, else right after the selection
+    /// when that fits, else last in it (at the end of the page when nothing is selected), named after the
     /// item, and selected. An image asks for its alt text first, once it is known to fit.
     pub(crate) fn insert_item(&mut self, index: usize) {
         let slug = self.doc.open_page().map(|p| p.slug.clone()).unwrap_or_default();
@@ -539,7 +541,7 @@ impl App {
         };
         let relation = match at {
             Where::After => Some(tr("after")),
-            Where::Inside => Some(tr("inside")),
+            Where::Inside => Some(tr("last in")),
             Where::End => None,
         };
         let done = match relation {
@@ -579,11 +581,15 @@ impl App {
             ui.heading(name);
             ui.add_space(4.0);
             let prompt = ui.label(tr("Alt text: what the image shows"));
-            let field = ui.add(TextEdit::singleline(&mut dialog.alt).desired_width(320.0)).labelled_by(prompt.id);
+            let field = ui
+                .add(TextEdit::singleline(&mut dialog.alt).desired_width(320.0))
+                .labelled_by(prompt.id)
+                .tip(tr("Words that say what the image shows, for people who cannot see it."));
             if std::mem::take(&mut dialog.fresh) {
                 field.request_focus();
             }
-            ui.checkbox(&mut dialog.decorative, tr("Decorative"));
+            ui.checkbox(&mut dialog.decorative, tr("Decorative"))
+                .tip(tr("Marks the image as only decoration, so screen readers skip it and it needs no alt text."));
             let ready = dialog.decorative || !dialog.alt.trim().is_empty();
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if enter {
@@ -595,10 +601,14 @@ impl App {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(ready, egui::Button::new(if changing { tr("Change") } else { tr("Insert") })).clicked() {
+                if ui
+                    .add_enabled(ready, egui::Button::new(if changing { tr("Change") } else { tr("Insert") }))
+                    .tip(tr("Puts the image on the page."))
+                    .clicked()
+                {
                     answer = Some(true);
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.button(tr("Cancel")).tip(tr("Closes this window and changes nothing.")).clicked() {
                     answer = Some(false);
                 }
             });

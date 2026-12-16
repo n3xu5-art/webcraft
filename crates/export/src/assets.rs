@@ -11,6 +11,39 @@ use webcraft_model::{Element, Href, Site, Tag};
 
 use crate::{MAX_DEPTH, Problem};
 
+/// The media type a file is served or uploaded with, by its ending. Anything not named is sent as bytes to download, never
+/// guessed at. `webcraft-cli serve` and the Cloudflare host both use this one table.
+pub fn media_type(path: &str) -> &'static str {
+    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" | "map" => "application/json",
+        "txt" => "text/plain; charset=utf-8",
+        "xml" => "application/xml",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        "wav" => "audio/wav",
+        "pdf" => "application/pdf",
+        "vtt" => "text/vtt; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
 /// The most local files a published site carries along with its pages.
 pub const MAX_ASSET_FILES: usize = 500;
 /// The most bytes all of them may come to.
@@ -97,12 +130,23 @@ fn is_page_like(file: &str) -> bool {
 
 /// Every local file the site's pages and fonts name, each once (the first place that names it), in path order. A picture's
 /// `src`, a video's poster, every font file the site declares, and a link to a file that isn't a page (`files/menu.pdf`).
-/// Remote addresses are never listed.
+/// Remote addresses are never listed, nor are the reserved files `serve` answers itself (`/canary.txt`, `/mirrors.txt`).
+///
+/// A site with mirrors (WC-34) gives its main version's: a file only a mirror shows is never listed, so it isn't published with the site.
 pub fn local_refs(site: &Site) -> Vec<LocalRef> {
+    if !site.mirrors.is_empty() {
+        let mut found = local_refs(&site.published());
+        for r in &mut found {
+            r.path = site.path_in_all(webcraft_model::MAIN, &r.page, &r.path);
+        }
+        return found;
+    }
     let mut found: BTreeMap<String, LocalRef> = BTreeMap::new();
     let mut add = |page: &str, path: &[usize], address: &str, link: bool| {
         if let Some(file) = local_file(address)
             && !(link && is_page_like(&file))
+            // `serve` answers these itself (WC-25c), so no file of the folder is wanted for them.
+            && !webcraft_model::RESERVED_FILES.contains(&file.as_str())
         {
             found.entry(file.clone()).or_insert_with(|| LocalRef { page: page.to_owned(), path: path.to_vec(), file });
         }
@@ -120,7 +164,8 @@ pub fn local_refs(site: &Site) -> Vec<LocalRef> {
                 continue;
             }
             match &el.tag {
-                Tag::Img { src, .. } => add(&page.slug, &path, src, false),
+                // An image whose source is a hole of a data page names no file.
+                Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_none() => add(&page.slug, &path, src, false),
                 Tag::Video { poster: Some(poster), .. } => add(&page.slug, &path, poster, false),
                 Tag::A { href: Href::Url(url) } => add(&page.slug, &path, url, true),
                 _ => {}
@@ -177,7 +222,7 @@ pub fn check_files<T: AsRef<[u8]>>(
 }
 
 /// A relative path of plain parts: no `..`, no `.`, no empty part, no backslash, no control character, no leading `/`.
-fn plain_relative(path: &str) -> bool {
+pub(crate) fn plain_relative(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 512
         && !path.starts_with('/')

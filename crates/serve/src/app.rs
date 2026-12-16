@@ -125,11 +125,20 @@ pub struct AppState {
     pub auth: Option<Auth>,
     /// Who may read each page, by its file name (`members.html`), for the pages that aren't for anyone.
     page_access: HashMap<String, Access>,
+    /// The pages that show data (WC-28b): drawn per request, never served from the table of files.
+    pub data: crate::render::DataPages,
     /// The operator's signed canary and mirrors list (WC-25c).
     pub canary: Arc<Canary>,
+    /// The operator's keys that `Seal` nodes encrypt to (WC-35a).
+    pub sealing: Arc<crate::sealing::Sealing>,
+    /// The one service this process runs (`serve --service`, WC-26c); `None` when it runs them all.
+    pub service: Option<String>,
+    /// The key, the peers and the HTTP client of a service run apart (WC-26c).
+    pub cluster: Option<crate::peers::Cluster>,
 }
 
 impl AppState {
+    #[allow(clippy::too_many_arguments)] // one argument for each thing a server is built from
     pub fn new(
         site: Site,
         files: Files,
@@ -138,6 +147,8 @@ impl AppState {
         outbox: Outbox,
         log: Log,
         canary: Arc<Canary>,
+        sealing: Arc<crate::sealing::Sealing>,
+        service: Option<String>,
     ) -> Result<Self, ServeError> {
         let mut fields = Vec::new();
         let mut routes: HashMap<String, Vec<Route>> = HashMap::new();
@@ -153,6 +164,12 @@ impl AppState {
         };
         for (i, flow) in site.backend.flows.iter().enumerate() {
             fields.push(request_fields(&site, flow).map_err(ServeError::new)?);
+            // A service run apart answers only its own flows' requests.
+            if let Some(local) = &service
+                && site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE) != local
+            {
+                continue;
+            }
             match &flow.trigger {
                 Trigger::Request { method, path, .. } => {
                     let method = match method {
@@ -177,10 +194,9 @@ impl AppState {
                         log(&format!("the flow {} has no form with an action to post to", flow.id));
                     }
                 }
-                // A message is taken by the dispatcher of the service that sends it (WC-26b, `crate::messages`).
-                Trigger::Message { .. } => {}
-                // Schedules come with the job runner (tier 3).
-                Trigger::Schedule { .. } => log(&format!("the flow {} isn't triggered by a request: it is not run yet", flow.id)),
+                // A message is taken by the dispatcher of the service that sends it (WC-26b, `crate::messages`), and a scheduled flow is
+                // run by its service's runner (WC-32, `crate::schedules`).
+                Trigger::Message { .. } | Trigger::Schedule { .. } => {}
             }
         }
         // The onion profile (WC-25a) sends the policy it writes into each page, so a header and a meta say the same thing.
@@ -191,7 +207,8 @@ impl AppState {
             csp.push_str(&extra);
         }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
-        let status = Status::new(&site);
+        let data = crate::render::DataPages::new(&site)?;
+        let status = Status::new(&site, data.slugs());
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
         let onion = site.profile == webcraft_model::Profile::Onion;
         let front_service = crate::store::front_service(&site.backend);
@@ -215,8 +232,27 @@ impl AppState {
             onion,
             auth: None,
             page_access,
+            data,
             canary,
+            sealing,
+            service,
+            cluster: None,
         })
+    }
+
+    /// Whether `service` is run by this process: every one when it runs them all, else the one it was given.
+    pub fn is_local(&self, service: &str) -> bool {
+        self.service.as_deref().is_none_or(|s| s == service)
+    }
+
+    /// The services this process runs.
+    pub fn local_ids(&self) -> Vec<String> {
+        crate::store::service_ids(&self.site.backend).into_iter().filter(|s| self.is_local(s)).collect()
+    }
+
+    /// Whether pages and files are served here: always, unless this process runs one service that is not the front one.
+    pub fn serves_pages(&self) -> bool {
+        self.service.as_deref().is_none_or(|s| s == self.front_service)
     }
 
     /// The database of `service`.
@@ -291,7 +327,7 @@ fn refused(json: bool, r: &Refusal) -> Response {
 }
 
 /// A path as a file name: its `%` escapes undone; `None` when one is broken or the result isn't text.
-fn unescape(path: &str) -> Option<String> {
+pub(crate) fn unescape(path: &str) -> Option<String> {
     let bytes = path.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -354,6 +390,10 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     if let Some(which) = Which::of_path(&path) {
         return signed_file(st, which, &method).await;
     }
+    // Events from the other services (WC-26c): only on a service run apart that takes messages.
+    if path == crate::peers::EVENTS_PATH && crate::peers::takes_messages(st) {
+        return crate::peers::receive(st, peer, req).await;
+    }
     // Sign-in's own paths (`/_webcraft/auth/…`); a site without providers has none of them.
     if path.starts_with(auth::PREFIX) {
         return match &st.auth {
@@ -364,7 +404,7 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
     if let Some(routes) = st.routes.get(&path) {
         return match routes.iter().find(|r| r.method == method) {
             Some(route) => flow_request(st, route.flow, peer, req).await,
-            None if method == Method::GET || method == Method::HEAD => read_file(st, &method, &path, req.headers()).await,
+            None if method == Method::GET || method == Method::HEAD => read_file(st, &method, &path, req.uri().query(), req.headers()).await,
             None => {
                 let allow = routes.iter().map(|r| r.method.as_str()).collect::<Vec<_>>().join(", ");
                 let mut r =
@@ -377,8 +417,8 @@ async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
         };
     }
     if method == Method::GET || method == Method::HEAD {
-        read_file(st, &method, &path, req.headers()).await
-    } else if st.files.has(&unescape(&path).unwrap_or_default()) {
+        read_file(st, &method, &path, req.uri().query(), req.headers()).await
+    } else if st.serves_pages() && (st.files.has(&unescape(&path).unwrap_or_default()) || data_target(st, &path).is_some()) {
         let mut r = error(false, StatusCode::METHOD_NOT_ALLOWED, "That can't be done here", None, "This page can only be read.");
         r.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
         r
@@ -407,12 +447,37 @@ async fn signed_file(st: &AppState, which: Which, method: &Method) -> Response {
     r
 }
 
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     error(false, StatusCode::NOT_FOUND, "Not found", None, "There is nothing at this address.")
 }
 
+/// What a path asks for when it is a page that shows data (WC-28b).
+fn data_target(st: &AppState, path: &str) -> Option<crate::render::Target> {
+    if !st.data.any() {
+        return None;
+    }
+    let home = st.files.home_slug();
+    st.data.target(&st.site, home.as_deref(), &unescape(path)?)
+}
+
 /// A page or file, after the gate: a page that isn't for anyone is shown to a person who may see it and to nobody else.
-async fn read_file(st: &AppState, method: &Method, path: &str, headers: &HeaderMap) -> Response {
+async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&str>, headers: &HeaderMap) -> Response {
+    if !st.serves_pages() {
+        return not_found();
+    }
+    // A page that shows data is never in the table of files: it is drawn for each request, after the same gate as any page.
+    if let Some(target) = data_target(st, path) {
+        if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == target.slug)) {
+            match auth.gate(st, headers, &page.access).await {
+                Gate::Open(_) => {}
+                refused => {
+                    st.status.page(&target.slug).inspect(|c| c.refused());
+                    return auth::turn_away(&refused, false, path);
+                }
+            }
+        }
+        return crate::render::page(st, &target.slug, target.id.as_deref(), query, &BTreeMap::new(), *method == Method::HEAD).await;
+    }
     let Some(auth) = &st.auth else { return static_file(st, method, path) };
     let name = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) });
     let Some(access) = name.as_deref().and_then(|n| st.page_access.get(n)) else { return static_file(st, method, path) };
@@ -543,7 +608,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
     counters.inspect(|c| c.ran());
     let service = st.site.backend.service_of_flow(&flow.id).unwrap_or(webcraft_model::SITE_SERVICE);
-    let mut run = Run::new(&st.site, flow, st.db_of(service), request);
+    let mut run = Run::new(&st.site, flow, st.db_of(service), request).sealing(&st.sealing);
     if let Some(wake) = st.wakes.get(service) {
         run = run.here(Here { service, clock: &st.clock, wake });
     }
@@ -560,7 +625,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
         Ok(done) => {
             st.write_notifications(&flow.id, &done.outbox);
             // A flow for anyone may not hand out a page that isn't for anyone.
-            if let (Answer::Page(slug), Some(auth)) = (&done.answer, &st.auth)
+            if let (Answer::Page { page: slug, .. }, Some(auth)) = (&done.answer, &st.auth)
                 && let Some(access) = st.page_access.get(&format!("{slug}.html"))
             {
                 let gate = auth.gate(st, &headers, access).await;
@@ -568,7 +633,7 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
                     return auth::turn_away(&gate, json, "/");
                 }
             }
-            answer(st, flow, done.answer)
+            answer(st, flow, done.answer).await
         }
         Err(Stop::Refused(r)) => refused(json, &r),
         Err(Stop::NotFound) => {
@@ -582,6 +647,19 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
             counters.inspect(|c| c.failed());
             let mut r = error(json, StatusCode::SERVICE_UNAVAILABLE, "Try again", None, "The site is busy. Please try again in a moment.");
             r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            r
+        }
+        Err(Stop::NoKey(list)) => {
+            counters.inspect(|c| c.failed());
+            st.log(&format!("flow {}: refused, since no key for {list} can be used", flow.id));
+            let mut r = error(
+                json,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "This can't be taken now",
+                None,
+                "What you sent couldn't be protected, so it wasn't kept: nothing was saved. Please try again another day, or reach us another way.",
+            );
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("86400"));
             r
         }
         Err(Stop::OutboxFull(service)) => {
@@ -605,9 +683,11 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
 }
 
-fn answer(st: &AppState, flow: &Flow, answer: Answer) -> Response {
+async fn answer(st: &AppState, flow: &Flow, answer: Answer) -> Response {
     let mut r = match answer {
-        Answer::Page(slug) => match st.files.page(&slug) {
+        // A page that shows data is drawn with what the flow gave it (WC-28b); any other is the page as exported.
+        Answer::Page { page, values } if st.data.has(&page) => return crate::render::page(st, &page, None, None, &values, false).await,
+        Answer::Page { page: slug, .. } => match st.files.page(&slug) {
             Some(file) => respond(StatusCode::OK, file.content_type, Body::from(file.bytes.clone())),
             None => {
                 st.log(&format!("flow {}: it answers with a page that isn't there", flow.id));

@@ -1,0 +1,746 @@
+{
+  "format": "webcraft",
+  "version": 2,
+  "site": {
+    "name": "Quiet Ledger",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "index",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Title",
+                "text": "The Quiet Ledger",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "repeat",
+                  "value": {
+                    "collection": "posts",
+                    "limit": 20
+                  }
+                },
+                "name": "Rows",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "article"
+                    },
+                    "name": "Post",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Post title",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "title"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "hole",
+                              "value": "path"
+                            }
+                          }
+                        },
+                        "name": "Read",
+                        "text": "Read the post",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "post",
+        "title": "post",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Title",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "hole",
+                      "value": {
+                        "name": "title"
+                      }
+                    },
+                    "name": "",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Body",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "hole",
+                      "value": {
+                        "name": "body"
+                      }
+                    },
+                    "name": "",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "item": "posts"
+      },
+      {
+        "slug": "inbox",
+        "title": "inbox",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Title",
+                "text": "Tips",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "repeat",
+                  "value": {
+                    "collection": "tips",
+                    "limit": 20
+                  }
+                },
+                "name": "Rows",
+                "text": null,
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "article"
+                    },
+                    "name": "Tip",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Message",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "hole",
+                              "value": {
+                                "name": "message"
+                              }
+                            },
+                            "name": "",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "access": {
+          "type": "role",
+          "name": "editor"
+        }
+      },
+      {
+        "slug": "thanks",
+        "title": "thanks",
+        "body": [
+          {
+            "tag": {
+              "type": "main"
+            },
+            "name": "Content",
+            "text": null,
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "heading",
+                  "value": 1
+                },
+                "name": "Title",
+                "text": "Thank you",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              },
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Code",
+                "text": "Your order code is ",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "auto"
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "hole",
+                      "value": {
+                        "name": "order"
+                      }
+                    },
+                    "name": "",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "inputs": [
+          {
+            "name": "order",
+            "kind": {
+              "type": "ref",
+              "collection": "orders"
+            },
+            "required": true
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    },
+    "backend": {
+      "collections": [
+        {
+          "name": "posts",
+          "fields": [
+            {
+              "name": "title",
+              "kind": {
+                "type": "text",
+                "max": 200
+              },
+              "required": true
+            },
+            {
+              "name": "body",
+              "kind": {
+                "type": "longText",
+                "max": 10000
+              }
+            },
+            {
+              "name": "path",
+              "kind": {
+                "type": "text",
+                "max": 100
+              }
+            }
+          ],
+          "shownTo": {
+            "type": "anyone"
+          }
+        },
+        {
+          "name": "tips",
+          "fields": [
+            {
+              "name": "message",
+              "kind": {
+                "type": "longText",
+                "max": 2000
+              },
+              "required": true
+            },
+            {
+              "name": "contact",
+              "kind": {
+                "type": "text",
+                "max": 200
+              }
+            }
+          ],
+          "shownTo": {
+            "type": "role",
+            "name": "editor"
+          }
+        },
+        {
+          "name": "orders",
+          "fields": [
+            {
+              "name": "item",
+              "kind": {
+                "type": "text",
+                "max": 100
+              },
+              "required": true
+            }
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "id": "order",
+          "trigger": {
+            "type": "request",
+            "method": "post",
+            "path": "/order",
+            "fields": [
+              {
+                "name": "item",
+                "kind": {
+                  "type": "text",
+                  "max": 100
+                },
+                "required": true
+              }
+            ]
+          },
+          "start": "store",
+          "nodes": [
+            {
+              "id": "store",
+              "kind": {
+                "type": "store",
+                "collection": "orders"
+              },
+              "inputs": {
+                "item": {
+                  "node": "trigger",
+                  "output": "item"
+                }
+              },
+              "next": {
+                "next": "thanks"
+              }
+            },
+            {
+              "id": "thanks",
+              "kind": {
+                "type": "respond",
+                "response": {
+                  "type": "page",
+                  "page": "thanks",
+                  "values": {
+                    "order": {
+                      "node": "store",
+                      "output": "id"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "auth": [
+        {
+          "id": "n3xu5",
+          "kind": {
+            "type": "n3xu5"
+          },
+          "label": "Sign in with n3xu5"
+        }
+      ],
+      "roles": [
+        "editor"
+      ]
+    }
+  }
+}

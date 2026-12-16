@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use webcraft_edit::{Command, Document};
 use webcraft_export::into;
 use webcraft_export::targets::{Report, Target};
-use webcraft_export::{Problem, ReviewOptions, Styles, check as site_problems, write_review_to, write_styled_to};
+use webcraft_export::{ReviewOptions, Styles, check as site_problems, write_review_to, write_styled_to};
+use webcraft_model::Site;
 use webcraft_model::file::from_json;
 
 use crate::folder::{open_site_folder, read_limited};
@@ -26,6 +27,19 @@ fn say(text: &str) -> Result<(), String> {
 /// A document from a `.webcraft` file, read within the size limit.
 fn open(site: &Path) -> Result<Document, String> {
     Document::open_json(&read_limited(site)?).map_err(|e| format!("{}: {e}", site.display()))
+}
+
+/// The plain site to write or serve: the mirror `--mirror` names, else the main version (WC-34).
+fn version(site: &Site, mirror: Option<&str>) -> Result<Site, String> {
+    let Some(id) = mirror else { return Ok(site.published().into_owned()) };
+    site.version(id).ok_or_else(|| {
+        let known: Vec<&str> = site.mirrors.iter().map(|m| m.id.as_str()).collect();
+        if known.is_empty() {
+            "this site has no mirrors, so leave out --mirror".to_owned()
+        } else {
+            format!("this site has no mirror called {id:?}: its versions are {}, {}", webcraft_model::MAIN, known.join(", "))
+        }
+    })
 }
 
 /// Writes beside the file and renames over it, so a crash or a full disk never leaves half a site
@@ -65,6 +79,12 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
     if !report.csp.is_empty() {
         let _ = writeln!(stderr, "third-party: content security policy additions for a host: {}", report.csp);
     }
+    for page in &report.data_pages {
+        let _ = writeln!(stderr, "warning: {page}");
+    }
+    if let Some(note) = &report.containers_skipped {
+        let _ = writeln!(stderr, "note: {note}");
+    }
     for entry in &report.unmapped {
         let place = if entry.page.is_empty() { "a shared part".to_owned() } else { format!("page {:?}", entry.page) };
         let _ = writeln!(stderr, "warning: {place}, element {:?}: {entry}", entry.path);
@@ -73,13 +93,22 @@ fn warn_report(stderr: &mut impl std::io::Write, report: &Report) {
 
 /// Reads the site, writes its files for `target`, prints the path of each one written, then warns about each
 /// problem `check` finds (on stderr).
-pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles) -> Outcome {
+pub fn export(site: &Path, out_dir: &Path, target: Target, styles: Styles, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
-    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let site_file = site;
+    let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
+    // A site's component files are read, and their hashes checked, before anything is written: a missing or changed one stops the export.
+    let folder = site_file.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let components = webcraft_export::read_components(&site, |rel| webcraft_export::read_plain(&folder, rel, webcraft_model::MAX_COMPONENT_BYTES))
+        .map_err(|e| e.to_string())?;
     let (files, report) = write_styled_to(&site, out_dir, target, styles).map_err(|e| e.to_string())?;
+    let carried = webcraft_export::write_component_files(out_dir, &files, &components).map_err(|e| e.to_string())?;
     let mut stdout = std::io::stdout().lock();
     for file in &files {
         writeln!(stdout, "{}", file.path).map_err(|e| format!("could not print the list of files: {e}"))?;
+    }
+    for path in &carried {
+        writeln!(stdout, "{path}").map_err(|e| format!("could not print the list of files: {e}"))?;
     }
     stdout.flush().map_err(|e| format!("could not print the list of files: {e}"))?;
     // Warnings never change the exit code, so a failed write to stderr is ignored too.
@@ -103,9 +132,13 @@ pub fn serve(
     public_url: Option<String>,
     owners: &[String],
     onion: bool,
+    service: Option<String>,
+    peers: &[String],
+    private_network: bool,
+    mirror: Option<&str>,
 ) -> Outcome {
     let text = read_limited(site_file)?;
-    let site = from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    let site = version(&from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
     {
         let mut stderr = std::io::stderr().lock();
         for problem in site_problems(&site) {
@@ -121,6 +154,9 @@ pub fn serve(
     options.status_public = status_public;
     options.public_url = public_url;
     options.onion = onion;
+    options.service = service;
+    options.private_network = private_network;
+    options.peers = peers.iter().map(|p| webcraft_serve::parse_peer(p)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)
 }
@@ -139,18 +175,17 @@ fn plain(text: &str) -> String {
 
 /// `people`: list, grant, revoke and forget, on the data folder's `site.db`. The roles that can be granted are the site file's.
 /// The site's local provider's sign-up setting, `None` when it has no local accounts.
-fn local_sign_up(site_file: &Path) -> Result<Option<webcraft_model::SignUp>, String> {
-    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
-    Ok(site.backend.auth.iter().find_map(|p| match p.kind {
+fn local_sign_up(site: &Site) -> Option<webcraft_model::SignUp> {
+    site.backend.auth.iter().find_map(|p| match p.kind {
         webcraft_model::ProviderKind::Local { sign_up } => Some(sign_up),
         _ => None,
-    }))
+    })
 }
 
-pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Outcome {
+pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction, mirror: Option<&str>) -> Outcome {
     use crate::PeopleAction;
     use webcraft_serve::admin;
-    let site = from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?;
+    let site = version(&from_json(&read_limited(site_file)?).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
     // With services (WC-26b) the people are in the front service's database, not the data folder's own.
     let data = &admin::people_dir(&site, data);
     let roles = || -> Result<Vec<String>, String> { Ok(site.backend.roles.clone()) };
@@ -178,12 +213,13 @@ pub fn people(site_file: &Path, data: &Path, action: crate::PeopleAction) -> Out
             let done = admin::revoke(data, &roles()?, &id, &role).map_err(|e| e.to_string())?;
             changed(done, "revoked: they lose the role from their next request", "they don't have that role; nothing changed")?;
         }
-        PeopleAction::Add { name } => {
-            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
-            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name"))?;
+        PeopleAction::Add { name, roles: given } => {
+            let code = admin::code(data, local_sign_up(&site), &roles()?, &given, admin::CodeFor::Name(&name)).map_err(|e| e.to_string())?;
+            let with = if given.is_empty() { String::new() } else { format!(", and gives them the role {}", given.join(", ")) };
+            say(&format!("{code}\nhand this code to the person who will be {name}: it works once, for 7 days, and only for that name{with}"))?;
         }
         PeopleAction::Invite => {
-            let code = admin::code(data, local_sign_up(site_file)?, admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
+            let code = admin::code(data, local_sign_up(&site), &[], &[], admin::CodeFor::Anyone).map_err(|e| e.to_string())?;
             say(&format!("{code}\nthis code lets one person make an account: it works once, for 7 days"))?;
         }
         PeopleAction::Forget { id } => {
@@ -231,9 +267,58 @@ pub fn messages(site_file: &Path, data: &Path, action: crate::MessagesAction) ->
 
 /// Reads the site, writes it as a review draft, prints the path of each file written, then warns about each
 /// problem `check` finds (on stderr).
-pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions) -> Outcome {
+/// The most bytes of a key file `seal check` reads: as `serve` reads one.
+const MAX_KEY_FILE: u64 = 1024 * 1024;
+
+/// `seal check <FILE>` (WC-35c): whether a file of public keys can be sealed to, by the checks `serve` makes at the start.
+pub fn seal_check(file: &Path, json: bool) -> Outcome {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    let opened = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    opened.take(MAX_KEY_FILE.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_KEY_FILE) {
+        return Err(format!("{}: the file is too big to be a file of public keys", file.display()));
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    let keys = webcraft_serve::check_seal_keys(&bytes, now).map_err(|why| format!("{} {why}", file.display()))?;
+    let usable = |k: &Value| k.get("usable").and_then(Value::as_bool).unwrap_or(false);
+    let all_usable = keys.iter().all(usable);
+    if json {
+        say(&serde_json::to_string_pretty(&keys).map_err(|e| e.to_string())?)?;
+    } else {
+        for key in &keys {
+            let fingerprint = key.get("fingerprint").and_then(Value::as_str).unwrap_or("?");
+            let line = if usable(key) {
+                match key.get("ends").and_then(Value::as_str) {
+                    Some(ends) => format!("{fingerprint}  can be used, until {ends}"),
+                    None => format!("{fingerprint}  can be used, and doesn't end"),
+                }
+            } else {
+                let why = key.get("reason").and_then(Value::as_str).unwrap_or("it can't be encrypted to");
+                format!("{fingerprint}  can't be used: {}", plain(why))
+            };
+            say(&line)?;
+        }
+        if keys.len() == 1 {
+            say("One key: if it is lost, everything sealed to it is lost. Add a spare, kept somewhere else")?;
+        }
+        if keys.iter().any(|k| !k.get("post_quantum").and_then(Value::as_bool).unwrap_or(false)) {
+            say(
+                "Not post-quantum: what is sealed is safe from anyone today, but someone who keeps a copy could open it with a large quantum computer one day",
+            )?;
+        }
+        say(if all_usable {
+            "serve can seal to this file"
+        } else {
+            "serve won't start with this file: mend or take away the keys that can't be used"
+        })?;
+    }
+    Ok(if all_usable { ExitCode::SUCCESS } else { ExitCode::from(1) })
+}
+
+pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
-    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
     let files = write_review_to(&site, out_dir, &options).map_err(|e| e.to_string())?;
     let mut stdout = std::io::stdout().lock();
     for file in &files {
@@ -249,9 +334,9 @@ pub fn export_review(site: &Path, out_dir: &Path, options: ReviewOptions) -> Out
 
 /// Reads the site, plans writing it as `target` into the existing `project` (`webcraft_export::into`), prints
 /// the plan one line a path, and writes it unless `dry_run`. Warnings go to stderr as for `export`.
-pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool) -> Outcome {
+pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, dry_run: bool, mirror: Option<&str>) -> Outcome {
     let text = std::fs::read_to_string(site).map_err(|e| format!("{}: {e}", site.display()))?;
-    let site = from_json(&text).map_err(|e| e.to_string())?;
+    let site = version(&from_json(&text).map_err(|e| e.to_string())?, mirror)?;
     let (plan, report) = into::plan_site(&site, project, target, styles).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     for entry in plan.entries() {
@@ -277,43 +362,13 @@ pub fn export_into(site: &Path, project: &Path, target: Target, styles: Styles, 
     Ok(ExitCode::SUCCESS)
 }
 
-/// The page a problem is on, and the element's path when it is about one element (`None` for a
-/// problem of the whole page).
-fn where_is(problem: &Problem) -> (&str, Option<&[usize]>) {
-    match problem {
-        Problem::NoMain { page } | Problem::NoH1 { page } | Problem::NoLang { page } | Problem::NoTitle { page } => (page, None),
-        Problem::SeveralH1 { page, path }
-        | Problem::SkippedHeading { page, path, .. }
-        | Problem::EmptyLink { page, path }
-        | Problem::EmptyButton { page, path }
-        | Problem::BlankAlt { page, path }
-        | Problem::VagueLink { page, path }
-        | Problem::NotLaidOut { page, path }
-        | Problem::Island { page, path, .. }
-        | Problem::MarkMisplaced { page, path, .. }
-        | Problem::NoteLabelRepeated { page, path, .. }
-        | Problem::EmptySummary { page, path }
-        | Problem::UnlabelledControl { page, path }
-        | Problem::EmptyLabel { page, path }
-        | Problem::EmptySelect { page, path }
-        | Problem::FormNoAction { page, path }
-        | Problem::FormNoSubmit { page, path }
-        | Problem::FormFlow { page, path, .. }
-        | Problem::SignOutNoProvider { page, path }
-        | Problem::TooWide { page, path, .. }
-        | Problem::LowContrast { page, path, .. } => (page, Some(path)),
-        Problem::FileUnusable { page, path, .. } | Problem::Profile { page, path, .. } => (page, Some(path.as_slice()).filter(|p| !p.is_empty())),
-        Problem::CodeRuns { .. } | Problem::MessageNotTaken { .. } | Problem::StyleIsland | Problem::StyleIslandClass { .. } => ("", None),
-    }
-}
-
 pub fn check(site: &Path, json: bool, strict: bool) -> Outcome {
     let problems = open(site)?.problems();
     if json {
         let rows: Vec<Value> = problems
             .iter()
             .map(|p| {
-                let (page, path) = where_is(p);
+                let (page, path) = p.place();
                 json!({"page": page, "path": path, "problem": p.to_string()})
             })
             .collect();
@@ -353,6 +408,7 @@ pub fn rating(site: &Path, json: bool) -> Outcome {
                 PartKind::Island => "code",
                 PartKind::PageCode => "page code",
                 PartKind::StyleIsland => "stylesheet code",
+                PartKind::Component { .. } => "component",
             };
             json!({"sets": sets, "page": by.page, "path": by.path, "kind": kind, "name": by.name})
         };
@@ -380,6 +436,7 @@ pub fn apply(site: &Path, commands: &Path, out: Option<&Path>, page: Option<&str
     }
     // From text, not from a parsed `Value`: the parser stops at a depth of 128, so a file nested to
     // the sky is an error and not a stack overflow.
+    let before = doc.site().clone();
     let list: Vec<Command> = serde_json::from_str(&read_limited(commands)?)
         .map_err(|e| format!("{}: not an array of commands ({e}); `webcraft-cli schema command` prints what one looks like", commands.display()))?;
     for (i, command) in list.into_iter().enumerate() {
@@ -387,6 +444,7 @@ pub fn apply(site: &Path, commands: &Path, out: Option<&Path>, page: Option<&str
         // The document judges every command; the first refusal stops everything and nothing is written.
         doc.apply(command).map_err(|e| format!("command {i} ({name}) was refused: {e}; nothing was written"))?;
     }
+    webcraft_edit::agent_keeps_sealing(&before, doc.site()).map_err(|e| format!("{e} Nothing was written"))?;
     let target = out.unwrap_or(site);
     let text = doc.to_json().map_err(|e| e.to_string())?;
     write_whole(target, &text)?;
@@ -515,6 +573,67 @@ pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Opt
             }
             if files.is_empty() {
                 say("No notes.")?;
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `parcel make|take` (WC-37a, `docs/design.md` §28.2).
+pub fn parcel(action: crate::ParcelAction) -> Outcome {
+    use webcraft_parcel::{Taken, Wanted};
+    match action {
+        crate::ParcelAction::Make { site, data, needs, out } => {
+            let site = version(&from_json(&read_limited(&site)?).map_err(|e| format!("{}: {e}", site.display()))?, None)?;
+            let wanted = needs
+                .iter()
+                .map(|n| match n.split_once('=') {
+                    Some(("make-keys", list)) => Ok(Wanted::MakeKeys(list.to_owned())),
+                    Some(("check-keys", list)) => Ok(Wanted::CheckKeys(list.to_owned())),
+                    _ => Err(format!("--need {n:?} isn't one of make-keys=LIST or check-keys=LIST")),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let now = chrono::Utc::now().timestamp();
+            let manifest = webcraft_parcel::make(&out, &site.name, &data, &wanted, now).map_err(|e| format!("the parcel {e}"))?;
+            let (n, word) = (manifest.needs.len(), if manifest.needs.len() == 1 { "need" } else { "needs" });
+            say(&format!("made {} with {n} {word}. Carry it to the offline machine and open it with WebCraft Offline.", out.display()))?;
+        }
+        crate::ParcelAction::Take { parcel, data, accept } => {
+            let now = chrono::Utc::now().timestamp();
+            let (done, left) = webcraft_parcel::take(&parcel, &data, &accept, now).map_err(|e| format!("the parcel {e}"))?;
+            let settled = done.iter().all(webcraft_parcel::Taken::settled);
+            for taken in done {
+                say(&match taken {
+                    Taken::Installed { list, fingerprints } => format!(
+                        "{list}: new keys in seal/{list}.pub.asc ({}). A running server takes them up within a minute; the old file is kept beside it",
+                        fingerprints.join(", ")
+                    ),
+                    Taken::ToConfirm { list, fingerprints } => {
+                        // Only enough to find each key on the sidecar's screen, never the whole: the fingerprint given with --accept is typed from
+                        // the offline machine, so the comparison is made by typing it, not by pasting what came back.
+                        let mut line = format!(
+                            "{list}: new keys came back and were NOT put in place. Find each on WebCraft Offline's screen; if they are the ones it made, take the parcel again with --accept and each whole fingerprint, typed from that screen:"
+                        );
+                        for f in fingerprints {
+                            line.push_str(&format!("\n  {} … {}", &f[..4.min(f.len())], &f[f.len().saturating_sub(4)..]));
+                        }
+                        line
+                    }
+                    Taken::Checked { list, opened, not } => {
+                        let mut line = format!("{list}: {} of {} keys opened the test", opened.len(), opened.len() + not.len());
+                        for (key, why) in not {
+                            line.push_str(&format!("\n  {key}: {}", plain(&why)));
+                        }
+                        line
+                    }
+                    Taken::NotDone { list, file } => format!("{list}: not done yet (no out/{file})"),
+                })?;
+            }
+            for name in left {
+                say(&format!("left alone: out/{} isn't something this parcel brings back", plain(&name)))?;
+            }
+            if !settled {
+                return Ok(ExitCode::from(1));
             }
         }
     }

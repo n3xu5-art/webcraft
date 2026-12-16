@@ -424,7 +424,7 @@ fn page(env: &Env, slug: String, with_main: bool) -> BoxedStrategy<Page> {
             if let Some((m, at)) = main {
                 body.insert(at.min(body.len()), m);
             }
-            let mut page = Page { slug: slug.clone(), title, body, code: None, access: Default::default() };
+            let mut page = Page { slug: slug.clone(), title, body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
             unique_ids(&mut page);
             page
         })
@@ -467,6 +467,8 @@ pub fn site() -> impl Strategy<Value = Site> {
                     backend: Default::default(),
                     profile: Default::default(),
                     canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+                    mirrors: Vec::new(),
+                    mirror: None,
                     host: None,
                     name: pages.first().map(|p| p.title.clone()).unwrap_or_default(),
                     lang: lang.to_owned(),
@@ -515,10 +517,20 @@ pub fn site_with_colours() -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
         name: String::new(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "Home".into(), body: vec![a], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "Home".into(),
+            body: vec![a],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: Vec::new(),
         tokens,
         theme: Theme { font: None, line_height: None, remember: None, page: Paint::Token("brand".into()), text: Paint::Token("lg".into()) },

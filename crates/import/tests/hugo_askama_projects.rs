@@ -1,70 +1,18 @@
-//! Opening Hugo and askama sites from their source (WC-14e2): the hand-written projects under `tests/projects/`, the
+//! Opening Hugo, askama and Zola sites from their source (WC-14e2, issue 18): the hand-written projects under `tests/projects/`, the
 //! way Go templates and Jinja are read, what each refusal and cap does, the hostile files, and that nothing panics on
 //! any text.
 //!
 //! The round trip of what WebCraft itself writes is in `project_roundtrip.rs`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use proptest::prelude::*;
 use webcraft_import::{FolderError, ImportReport, Opened, Skip, open_folder};
-use webcraft_model::{Element, Page, Site, Tag};
+use webcraft_model::Site;
 
-fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projects").join(name)
-}
-
-fn read_file(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| e.to_string())
-}
-
-fn open(name: &str) -> Opened {
-    open_folder(&fixture(name), read_file).expect("opens")
-}
-
-/// The tree of a page, one line per element: its tag (islands with their language and source), its name and text,
-/// indented by depth.
-fn outline(page: &Page) -> Vec<String> {
-    fn line(el: &Element, depth: usize, out: &mut Vec<String>) {
-        let tag = match &el.tag {
-            Tag::Island { syntax, source } => format!("island {} {source:?}", syntax.name()),
-            other => format!("{other:?}"),
-        };
-        let name = if el.name.is_empty() { String::new() } else { format!(" [{}]", el.name) };
-        let text = el.text.as_ref().map_or(String::new(), |t| format!(" {t:?}"));
-        out.push(format!("{}{tag}{name}{text}", "  ".repeat(depth)));
-        for kid in &el.children {
-            line(kid, depth + 1, out);
-        }
-    }
-    let mut out = Vec::new();
-    for el in &page.body {
-        line(el, 0, &mut out);
-    }
-    out
-}
-
-fn page<'s>(site: &'s Site, slug: &str) -> &'s Page {
-    site.pages.iter().find(|p| p.slug == slug).unwrap_or_else(|| panic!("no page {slug}"))
-}
-
-fn slugs(site: &Site) -> Vec<&str> {
-    site.pages.iter().map(|p| p.slug.as_str()).collect()
-}
-
-fn notes(report: &ImportReport) -> Vec<String> {
-    report
-        .items
-        .iter()
-        .filter(|i| !i.why.starts_with("kept as code") && !i.what.contains("on the page body") && !i.what.starts_with("the layout of"))
-        .map(|i| format!("{}: {} ({})", i.page, i.what, i.why))
-        .collect()
-}
-
-fn has(report: &ImportReport, what: &str) -> bool {
-    report.items.iter().any(|i| format!("{} {} {}", i.page, i.what, i.why).contains(what))
-}
+mod common;
+use common::folders::*;
 
 // ---- the fixture projects ----
 
@@ -818,6 +766,86 @@ fn a_hugo_site_is_a_config_beside_a_content_or_layouts_folder_and_only_then() {
     scratch.file("hugo.toml", "");
     scratch.file("layouts/x.html", "");
     assert!(matches!(scratch.open(), Err(FolderError::NoProjectPages)));
+    // A Zola site has a `config.toml` beside `content/` too, with `templates/` and no `layouts/`: it opens as Zola,
+    // which reads `p.md` (Hugo would skip it as Markdown).
+    let scratch = Scratch::new("zola");
+    scratch.file("config.toml", "base_url = \"/\"\n");
+    scratch.file("templates/page.html", ZOLA_PAGE);
+    scratch.file("content/p.md", "+++\n+++\n");
+    assert_eq!(slugs(&scratch.opened().0), ["p"]);
+}
+
+/// A Zola base template as WebCraft writes it (Tera's blocks end with their names) and a page that extends it.
+const ZOLA_BASE: &str = "<!doctype html>\n<html lang=\"en\">\n<head>\n<title>{% block title %}{% endblock title %}</title>\n<link rel=\"stylesheet\" href=\"/style.css\">\n</head>\n<body>\n{% block content %}{% endblock content %}\n</body>\n</html>\n";
+const ZOLA_PAGE: &str =
+    "{% extends \"base.html\" %}\n{% block title %}Page{% endblock title %}\n{% block content %}\n<p>Page</p>\n{% endblock content %}\n";
+
+#[test]
+fn a_zola_site_reads_its_pages_from_content_and_says_what_it_leaves() {
+    let scratch = Scratch::new("zola-pages");
+    scratch.file("config.toml", "base_url = \"/\"\ntitle = \"Scratch Site\"\n");
+    scratch.file("static/style.css", "body { margin: 0 }\n");
+    scratch.file("templates/base.html", ZOLA_BASE);
+    scratch.file("templates/page.html", ZOLA_PAGE);
+    scratch.file(
+        "templates/index.html",
+        "{% extends \"base.html\" %}\n{% block title %}Home{% endblock title %}\n{% block content %}\n<main>\
+         <a href=\"/about/\">About</a> <a href=\"/#top\">Top</a> <a href=\"/about/?a=1#b\">Deep</a> <a href=\"/notes/\">Notes</a>\
+         <a href=\"//cdn.example/x\">Cdn</a> <a href=\"https://example.com/\">Out</a> <a href=\"mail.html\">Mail</a>\
+         <img src=\"/hero.png\" alt=\"\"></main>\n{% endblock content %}\n",
+    );
+    scratch.file("content/_index.md", "+++\ntitle = \"Welcome\"\n+++\n");
+    scratch.file("content/about.md", "+++\ntitle = \"About us\"\n+++\n");
+    scratch.file("content/blog/_index.md", "+++\n+++\n");
+    scratch.file("content/draft.md", "+++\ntitle = \"Draft\"\ndate = 2026-01-01\n+++\n");
+    scratch.file("content/old.md", "No front matter.\n");
+    scratch.file("content/team/index.md", "+++\ntitle = \"Team\"\n+++\nSome *Markdown*.\n");
+    scratch.file("content/team/photo.png", "not a picture");
+    let (site, report, skipped) = scratch.opened();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(site.name, "Scratch Site");
+    assert_eq!(slugs(&site), ["index", "about", "draft", "team"]);
+    assert_eq!(page(&site, "index").title, "Welcome", "the content file's title");
+    assert_eq!(page(&site, "about").title, "About us");
+    assert_eq!(outline(page(&site, "about")), ["P \"Page\""], "the default template, `page.html`");
+    for said in [
+        "the file \"content/blog/_index.md\" (its template \"section.html\" isn't a file of `templates/`",
+        "the file \"content/old.md\" (it has no front matter between two lines `+++`",
+        "the front matter \"date\"",
+        "the Markdown text of \"content/team/index.md\" (Markdown isn't read",
+        "the 1 files of `content/` that aren't Markdown, the first is \"content/team/photo.png\"",
+    ] {
+        assert!(notes(&report).iter().any(|n| n.contains(said)), "{said}: {:#?}", notes(&report));
+    }
+    // The addresses come back as the site holds them, and the stylesheet the base links is read.
+    let files = webcraft_export::targets::export_target(&site, webcraft_export::targets::Target::Html).expect("exports");
+    let index = files.iter().find(|f| f.path == "index.html").map(|f| f.contents.clone()).unwrap_or_default();
+    for address in [
+        "href=\"about.html\"",
+        "href=\"index.html#top\"",
+        "href=\"about.html?a=1#b\"",
+        "href=\"notes/\"",
+        "href=\"//cdn.example/x\"",
+        "href=\"https://example.com/\"",
+        "href=\"mail.html\"",
+        "src=\"hero.png\"",
+    ] {
+        assert!(index.contains(address), "{address}: {index}");
+    }
+    assert!(has(&report, "`margin: 0` on the page body"), "{:?}", notes(&report));
+}
+
+#[test]
+fn a_zola_content_file_whose_template_leaves_the_templates_folder_is_skipped() {
+    let scratch = Scratch::new("zola-escape");
+    scratch.file("config.toml", "");
+    scratch.file("templates/page.html", ZOLA_PAGE);
+    scratch.file("secret.html", "<p>Secret</p>");
+    scratch.file("content/a.md", "+++\ntemplate = \"../secret.html\"\n+++\n");
+    scratch.file("content/b.md", "+++\n+++\n");
+    let (site, report, _) = scratch.opened();
+    assert_eq!(slugs(&site), ["b"]);
+    assert!(has(&report, "its template \"../secret.html\" isn't a file of `templates/`"), "{:#?}", notes(&report));
 }
 
 #[test]

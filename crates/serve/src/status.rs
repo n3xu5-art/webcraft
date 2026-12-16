@@ -19,6 +19,7 @@ use webcraft_model::Site;
 use crate::MAX_OUTBOX;
 use crate::app::AppState;
 use crate::messages::{self, Stats};
+use crate::schedules::{self, Entry};
 
 /// The one path the status listener answers.
 pub const STATUS_PATH: &str = "/.well-known/webcraft-status";
@@ -30,7 +31,7 @@ const COUNT_KEPT: Duration = Duration::from_secs(1);
 /// What one flow has done since the server started.
 #[derive(Default)]
 pub struct FlowCounters {
-    /// Requests whose first node began to run.
+    /// Requests, messages and scheduled times whose first node began to run.
     runs: AtomicU64,
     /// Runs that ended in a fault, a busy database or the time limit (not a request judged wrong, not a row that wasn't there).
     failures: AtomicU64,
@@ -55,6 +56,25 @@ impl FlowCounters {
     }
 }
 
+/// What one page that shows data has done since the server started (WC-28b).
+#[derive(Default)]
+pub struct PageCounters {
+    /// Times the page was drawn and sent.
+    renders: AtomicU64,
+    /// Times a request for it was turned away: not allowed in, or stopped by the run-time check of what it shows.
+    refused: AtomicU64,
+}
+
+impl PageCounters {
+    pub fn rendered(&self) {
+        self.renders.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn refused(&self) {
+        self.refused.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// The row counts last asked for, and when.
 struct Counted {
     at: Instant,
@@ -65,11 +85,13 @@ struct Counted {
     people: (u64, BTreeMap<String, u64>),
     /// The outbox and inbox of each service (WC-26b).
     messages: BTreeMap<String, Stats>,
+    /// When each scheduled flow is due and last ran (WC-32).
+    schedules: BTreeMap<String, Entry>,
 }
 
-/// What one count of the rows gives: the rows of each collection, the live sessions by provider, the people and their roles, and each
-/// service's messages.
-type Counts = (BTreeMap<String, u64>, BTreeMap<String, u64>, (u64, BTreeMap<String, u64>), BTreeMap<String, Stats>);
+/// What one count of the rows gives: the rows of each collection, the live sessions by provider, the people and their roles, each
+/// service's messages, and the scheduled flows.
+type Counts = (BTreeMap<String, u64>, BTreeMap<String, u64>, (u64, BTreeMap<String, u64>), BTreeMap<String, Stats>, BTreeMap<String, Entry>);
 
 /// Everything status needs, built once at start.
 pub struct Status {
@@ -80,6 +102,8 @@ pub struct Status {
     problems: BTreeMap<String, u64>,
     /// By flow index, beside the flow ids.
     flows: Vec<(String, FlowCounters)>,
+    /// The pages that show data, by slug (from the site file).
+    pages_shown: BTreeMap<String, PageCounters>,
     counted: tokio::sync::Mutex<Option<Counted>>,
     /// How many times the rows were counted (for the test of the once-a-second rule).
     count_runs: AtomicU64,
@@ -104,7 +128,7 @@ fn kind_of(problem: &webcraft_export::Problem) -> String {
 }
 
 impl Status {
-    pub fn new(site: &Site) -> Self {
+    pub fn new<'a>(site: &Site, data_pages: impl Iterator<Item = &'a str>) -> Self {
         let mut problems = BTreeMap::new();
         for p in webcraft_export::check(site) {
             *problems.entry(kind_of(&p)).or_insert(0) += 1;
@@ -116,6 +140,7 @@ impl Status {
             pages: site.pages.len(),
             problems,
             flows,
+            pages_shown: data_pages.map(|slug| (slug.to_owned(), PageCounters::default())).collect(),
             counted: tokio::sync::Mutex::new(None),
             count_runs: AtomicU64::new(0),
         }
@@ -124,6 +149,11 @@ impl Status {
     /// The counters of the flow at `index` in the site's list.
     pub fn flow(&self, index: usize) -> Option<&FlowCounters> {
         self.flows.get(index).map(|(_, c)| c)
+    }
+
+    /// The counters of the page `slug`, when it shows data.
+    pub fn page(&self, slug: &str) -> Option<&PageCounters> {
+        self.pages_shown.get(slug)
     }
 
     /// How many times the rows have been counted since the start.
@@ -142,13 +172,15 @@ impl Status {
         if let Some(c) = kept.as_ref()
             && c.at.elapsed() < COUNT_KEPT
         {
-            return Some((c.rows.clone(), c.sessions.clone(), c.people.clone(), c.messages.clone()));
+            return Some((c.rows.clone(), c.sessions.clone(), c.people.clone(), c.messages.clone(), c.schedules.clone()));
         }
         self.count_runs.fetch_add(1, Ordering::Relaxed);
         let now = (st.clock)();
         let mut rows = BTreeMap::new();
         let mut messages = BTreeMap::new();
-        for id in crate::store::service_ids(&st.site.backend) {
+        let mut scheduled = BTreeMap::new();
+        for id in st.local_ids() {
+            scheduled.extend(schedules::stats(st, &id).await.ok()?);
             let stats = match st.db_of(&id) {
                 Some(db) => {
                     rows.extend(db.count_rows().await.ok()?);
@@ -165,14 +197,20 @@ impl Status {
             }
             _ => (BTreeMap::new(), (0, BTreeMap::new())),
         };
-        *kept =
-            Some(Counted { at: Instant::now(), rows: rows.clone(), sessions: sessions.clone(), people: people.clone(), messages: messages.clone() });
-        Some((rows, sessions, people, messages))
+        *kept = Some(Counted {
+            at: Instant::now(),
+            rows: rows.clone(),
+            sessions: sessions.clone(),
+            people: people.clone(),
+            messages: messages.clone(),
+            schedules: scheduled.clone(),
+        });
+        Some((rows, sessions, people, messages, scheduled))
     }
 
     /// The answer, or `None` when the database couldn't be read.
     async fn body(&self, st: &AppState) -> Option<Value> {
-        let (rows, sessions, (people, by_role), messages) = self.rows(st).await?;
+        let (rows, sessions, (people, by_role), messages, scheduled) = self.rows(st).await?;
         let seconds = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Secs, true);
         let mut flows = Map::new();
         for (id, c) in &self.flows {
@@ -188,12 +226,41 @@ impl Status {
                 }),
             );
         }
+        let pages: Map<String, Value> = self
+            .pages_shown
+            .iter()
+            .map(|(slug, c)| (slug.clone(), json!({ "renders": c.renders.load(Ordering::Relaxed), "refused": c.refused.load(Ordering::Relaxed) })))
+            .collect();
+        let schedules: Map<String, Value> = scheduled
+            .iter()
+            .map(|(id, e)| {
+                let last = e.last_run.and_then(schedules::said);
+                (id.clone(), json!({ "every": e.every, "due": schedules::said(e.due), "last_run": last, "failed_tries": e.attempts }))
+            })
+            .collect();
         let services: Map<String, Value> = messages
             .iter()
             .map(|(id, m)| {
+                // What a service run apart (WC-26c) has with its peers and refused from them; nothing of either in a process that runs
+                // every service.
+                let mut peers = Map::new();
+                let mut refused = [0u64; 4];
+                if let Some(cluster) = &st.cluster {
+                    refused = cluster.refused().counts();
+                    for (peer, state) in &cluster.peers {
+                        let s = cluster.stats(state);
+                        let at = s.last_delivered.and_then(|t| DateTime::from_timestamp(t, 0)).map(seconds);
+                        peers.insert(
+                            peer.clone(),
+                            json!({ "last_delivered": at, "failures": s.failures, "last_failure_reason": s.last_failure_reason }),
+                        );
+                    }
+                }
                 let entry = json!({
                     "outbox": { "waiting": m.waiting, "oldest_age_s": m.oldest_age_s, "dead": m.dead },
                     "inbox": { "count": m.inbox },
+                    "peers": peers,
+                    "refused": { "signature": refused[0], "timestamp": refused[1], "format": refused[2], "unknown": refused[3] },
                 });
                 (id.clone(), entry)
             })
@@ -205,14 +272,18 @@ impl Status {
             "uptime_s": self.began.elapsed().as_secs(),
             "site": { "pages": self.pages, "problems": self.problems },
             "flows": flows,
+            "pages": pages,
             "storage": {
                 "db_bytes": Self::db_bytes(st),
                 "rows": rows,
-                "outbox": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
+                // The files Notify writes for the operator's mail program; a service's `outbox` is its messages.
+                "mail": { "waiting": st.outbox_waiting(), "limit": MAX_OUTBOX },
             },
+            "schedules": schedules,
             "services": services,
             "rate": { "limited": st.limiter.limited() },
             "canary": st.canary.status().await,
+            "sealing": st.sealing.status().await,
         });
         // Sign-in, when the site has providers: counts per provider, by the provider's id from the site file.
         if let (Some(auth), Some(object)) = (&st.auth, body.as_object_mut()) {

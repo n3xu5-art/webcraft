@@ -88,7 +88,17 @@ fn refusal(body: &[Element], path: &[usize], parent: &[usize], index: usize) -> 
         return None;
     }
     kids.insert(index, moved);
-    page_content_ok(&ModelPage { slug: String::new(), title: String::new(), body: copy, code: None, access: Default::default() }).err().map(|e| e.why)
+    page_content_ok(&ModelPage {
+        slug: String::new(),
+        title: String::new(),
+        body: copy,
+        code: None,
+        access: Default::default(),
+        inputs: Vec::new(),
+        item: None,
+    })
+    .err()
+    .map(|e| e.why)
 }
 
 /// Whether `el` or anything inside it is locked. A role does not pass down, so the children are walked too.

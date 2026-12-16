@@ -706,15 +706,16 @@ mod tests {
             live_at_top: false,
         };
         let Some(ask) = files.publish(PublishRequest::Connect { setup }) else { panic!("a thread starts") };
+        // The connection runs on its own thread; a busy CI runner can take a few seconds, so wait up to ten.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut answers = Vec::new();
-        for _ in 0..200 {
+        while answers.is_empty() && std::time::Instant::now() < deadline {
             answers = files.publish_answers();
-            if !answers.is_empty() {
-                break;
+            if answers.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert_eq!(answers.len(), 1);
+        assert_eq!(answers.len(), 1, "the publish thread answered within ten seconds");
         assert_eq!(answers[0].0, ask);
         assert!(matches!(answers[0].1, PublishReply::Connected { .. }));
         assert_eq!(store.count(), 1, "the shared word went to the keychain it was given");

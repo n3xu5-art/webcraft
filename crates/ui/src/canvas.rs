@@ -15,7 +15,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, vec2,
 };
 use webcraft_edit::{Command, ElementPath};
-use webcraft_model::{Alt, Breakpoint, Colour, Element, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
+use webcraft_model::{Alt, Breakpoint, Colour, Element, InputKind, Layout, Mode, Paint, Rect as Drawn, Scope, Site, Tag};
 use webcraft_preview::{Placed, layout_page};
 use webcraft_style::LINE_HEIGHT;
 
@@ -23,6 +23,7 @@ use crate::drawing::{self, Gesture, KeyRun, Tool};
 use crate::layers::{element_at, excerpt};
 use crate::measure::EguiMeasure;
 use crate::properties::number_text;
+use crate::tips::Tip;
 use crate::tree::Shift;
 use crate::{App, tags, tr};
 
@@ -86,6 +87,9 @@ pub(crate) struct CanvasState {
     /// The size or spacing handle in use (WC-23c), and the page laid out with the value it is at.
     pub(crate) sizing: Option<Sizing>,
     size_laid: Option<Laid>,
+    /// The version of the site the canvas and the Code area show (WC-34b): `None` for every version's elements together, or `main` or a
+    /// mirror's id. Not in the file.
+    pub(crate) version: Option<String>,
 }
 
 impl Default for CanvasState {
@@ -105,6 +109,7 @@ impl Default for CanvasState {
             moving: None,
             sizing: None,
             size_laid: None,
+            version: None,
         }
     }
 }
@@ -206,6 +211,36 @@ enum Content {
     Text(String),
     /// An image: its alt text, or `None` when it is decorative.
     Image(Option<String>),
+    /// A one-line field or a text area, as a browser draws it: its starting value, else its hint in grey.
+    Field {
+        text: Option<String>,
+        hint: bool,
+    },
+    /// A checkbox (square) or a radio button (round).
+    Mark {
+        round: bool,
+    },
+    /// A list of choices: the first choice, which is the one shown, and an arrow.
+    Choice(Option<String>),
+    /// A button: a grey face with its words.
+    Button(Option<String>),
+}
+
+/// The browser's own colours for a form control with none of its own (a light page's): the face, the edge, a button's
+/// face, and a hint's grey.
+const CONTROL_FACE: Color32 = Color32::WHITE;
+const CONTROL_EDGE: Color32 = Color32::from_gray(118);
+const BUTTON_FACE: Color32 = Color32::from_gray(239);
+const HINT: Color32 = Color32::from_gray(117);
+
+/// What a field shows: its starting value, else its hint, which is drawn grey.
+fn field_content(value: Option<&String>, placeholder: Option<&String>) -> Content {
+    let shown = |t: &&String| !t.is_empty();
+    match (value.filter(shown), placeholder.filter(shown)) {
+        (Some(v), _) => Content::Field { text: Some(v.clone()), hint: false },
+        (None, Some(p)) => Content::Field { text: Some(p.clone()), hint: true },
+        (None, None) => Content::Field { text: None, hint: false },
+    }
 }
 
 /// What the person did in one frame, applied once the page is drawn.
@@ -298,7 +333,22 @@ fn colours(site: &Site, mode: Mode, list: &[Element], path: &mut Vec<usize>, fro
     }
 }
 
-pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode) -> Result<Page, String> {
+/// Lays out `site`'s page `index` as the version `version` shows it (WC-34b): the version's own plain site is laid out, and each box's path
+/// is put back as a path in `site`, which holds every version's elements, so that selecting and editing work as they do for every element.
+/// `None`, or a version the site no longer has, lays out every version's elements together.
+pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode, version: Option<&str>) -> Result<Page, String> {
+    let Some((id, plain)) = version.and_then(|id| site.version(id).map(|plain| (id, plain))) else {
+        return lay_out_all(ctx, site, index, width, mode);
+    };
+    let mut page = lay_out_all(ctx, &plain, index, width, mode)?;
+    let slug = site.pages.get(index).map(|p| p.slug.as_str()).unwrap_or_default();
+    for item in &mut page.items {
+        item.placed.path = site.path_in_all(id, slug, &item.placed.path);
+    }
+    Ok(page)
+}
+
+fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode) -> Result<Page, String> {
     let placed = layout_page(site, index, width, &EguiMeasure::new(ctx.clone())).map_err(|why| why.to_string())?;
     let Some(page) = site.pages.get(index) else { return Err(tr("the page is gone").to_owned()) };
     let mut inherited = HashMap::new();
@@ -318,6 +368,14 @@ pub(crate) fn lay_out(ctx: &Context, site: &Site, index: usize, width: f64, mode
                 Alt::Text(text) => Some(text.clone()),
                 Alt::Decorative => None,
             }),
+            Tag::Input { kind: InputKind::Hidden, .. } => Content::Nothing,
+            Tag::Input { kind: InputKind::Checkbox, .. } => Content::Mark { round: false },
+            Tag::Input { kind: InputKind::Radio, .. } => Content::Mark { round: true },
+            Tag::Input { placeholder, value, .. } | Tag::Textarea { placeholder, value, .. } => field_content(value.as_ref(), placeholder.as_ref()),
+            Tag::Select { .. } => {
+                Content::Choice(element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone()))
+            }
+            Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
             _ => element.text.clone().filter(|t| !t.trim().is_empty()).map_or(Content::Nothing, Content::Text),
         };
         items.push(Item {
@@ -462,7 +520,7 @@ impl App {
         if self.canvas.laid.as_ref().is_some_and(|l| l.key == key) {
             return;
         }
-        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width, mode);
+        let shown = lay_out(ctx, self.doc.site(), key.2, self.canvas.width, mode, self.canvas.version.as_deref());
         self.canvas.laid = Some(Laid { key, shown });
     }
 
@@ -476,6 +534,10 @@ impl App {
         let mut acts = Vec::new();
         self.toolbar(ui, &breakpoints, room, &mut acts);
         ui.label(RichText::new(tr("Preview: text widths are approximate.")).weak());
+        // An empty page says what to do first, with the key the keymap gives for it.
+        if self.doc.open_page().is_some_and(|page| page.body.iter().all(|e| e.tag == Tag::Main && e.children.is_empty() && e.text.is_none())) {
+            ui.label(crate::tips::with_shortcut(&ctx, tr("This page is empty: add the first element with Insert…"), crate::commands::INSERT_SEARCH));
+        }
         self.run_acts(&ctx, std::mem::take(&mut acts));
         self.refresh_canvas(&ctx);
         self.refresh_text_edit(&ctx);
@@ -520,7 +582,7 @@ impl App {
     pub(crate) fn show_preview(&mut self, ctx: &Context, site: &Site, page: usize, groups: Vec<(Vec<usize>, String)>) {
         let mode = self.canvas_mode();
         let key: Key4 = (self.generation, 0, page, self.canvas.width as i64, mode == Mode::Dark);
-        let shown = lay_out(ctx, site, page, self.canvas.width, mode);
+        let shown = lay_out(ctx, site, page, self.canvas.width, mode, self.canvas.version.as_deref());
         self.canvas.preview = Some(Preview { laid: Laid { key, shown }, groups });
     }
 
@@ -568,18 +630,19 @@ impl App {
             let mut width = self.canvas.width;
             let label = ui.label(tr("Width"));
             let field = DragValue::new(&mut width).range(MIN_WIDTH..=MAX_WIDTH).speed(1.0).fixed_decimals(0).update_while_editing(false);
-            if ui.add(field).labelled_by(label.id).changed() {
+            if ui.add(field).labelled_by(label.id).tip(tr("The width of the page on screen, in pixels, to see how it looks at that size.")).changed()
+            {
                 acts.push(Act::Width(width));
                 width = width.round().clamp(MIN_WIDTH, MAX_WIDTH);
             }
             ui.label(tr("px"));
-            if ui.button(tr("Smallest")).clicked() {
+            if ui.button(tr("Smallest")).tip(tr("Shows the page at the narrowest width.")).clicked() {
                 acts.push(Act::Width(MIN_WIDTH));
                 width = MIN_WIDTH;
             }
             for breakpoint in breakpoints {
                 let text = format!("{} {} ({})", number_text(breakpoint.min_width), tr("px"), breakpoint.id);
-                if ui.button(text).clicked() {
+                if ui.button(text).tip(tr("Shows the page at the width where this breakpoint starts.")).clicked() {
                     acts.push(Act::Width(breakpoint.min_width));
                     width = breakpoint.min_width.round().clamp(MIN_WIDTH, MAX_WIDTH);
                 }
@@ -587,14 +650,38 @@ impl App {
             let room = (room - HANDLE - ui.spacing().scroll.allocated_width()).max(50.0);
             let percent = ((room / width as f32).min(1.0) * 100.0).round();
             ui.label(format!("{} {}", percent, tr("%")));
+            // Which version of the site to show, only for a site with mirrors (WC-34b).
+            let versions = crate::properties::versions(self.doc.site());
+            if !versions.is_empty() {
+                let mut entries = vec![tr("Everything").to_owned()];
+                entries.extend(versions.iter().map(|(_, label)| label.clone()));
+                let before = self.canvas.version.as_ref().and_then(|v| versions.iter().position(|(id, _)| id == v)).map_or(0, |at| at + 1);
+                let mut selected = before;
+                let response = craft_ui::ComboBox::new("webcraft-version", tr("Version"))
+                    .show_index(ui, &mut selected, entries.len(), |i| entries[i].as_str())
+                    .tip(tr("Shows every version's elements together, or the page as one version of the site shows it."));
+                if response.changed() && selected != before {
+                    self.canvas.version = selected.checked_sub(1).and_then(|at| versions.get(at)).map(|(id, _)| id.clone());
+                    self.canvas.laid = None;
+                    self.code.forget();
+                    self.status = match selected.checked_sub(1).and_then(|at| entries.get(at + 1)) {
+                        Some(label) => format!("{} {}", tr("Showing the page as this version shows it:"), label),
+                        None => tr("Showing every version's elements together.").to_owned(),
+                    };
+                }
+            }
             // Light and Dark, only for a site that has dark mode.
             if self.doc.site().has_dark_mode() {
                 let mode = self.canvas.mode;
-                if ui.selectable_label(mode == Mode::Light, tr("Light")).clicked() && mode != Mode::Light {
+                if ui.selectable_label(mode == Mode::Light, tr("Light")).tip(tr("Shows the page with its light colours.")).clicked()
+                    && mode != Mode::Light
+                {
                     self.canvas.mode = Mode::Light;
                     self.status = tr("Showing the page in light mode.").to_owned();
                 }
-                if ui.selectable_label(mode == Mode::Dark, tr("Dark")).clicked() && mode != Mode::Dark {
+                if ui.selectable_label(mode == Mode::Dark, tr("Dark")).tip(tr("Shows the page with its dark colours.")).clicked()
+                    && mode != Mode::Dark
+                {
                     self.canvas.mode = Mode::Dark;
                     self.status = tr("Showing the page in dark mode.").to_owned();
                 }
@@ -1043,6 +1130,9 @@ impl App {
             node.add_action(Action::SetValue);
             node.set_bounds(bounds(rect));
         });
+        response
+            .clone()
+            .tip(tr("Drag, or press the arrow keys, to change the width the page is shown at. Home and End go to the smallest and the largest."));
         if response.hovered() || response.dragged() {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }
@@ -1125,12 +1215,65 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
                 false,
             );
         }
-        Content::Text(text) => {
-            // Where the preview laid the text out, moved into the element's scaled rectangle.
-            let Some(boxed) = item.placed.text else { return };
-            let origin =
-                rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
-            paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, item.color, false);
+        Content::Text(text) => paint_laid_out(painter, item, rect, scale, text, size, line, item.color),
+        Content::Field { text, hint } => {
+            painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
+            painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+            if let Some(text) = text {
+                let inner = rect.shrink2(vec2(3.0 * scale, 2.0 * scale));
+                let colour = if *hint { HINT } else { Color32::BLACK };
+                paint_text(
+                    &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
+                    text,
+                    inner.min,
+                    inner.width().max(0.0),
+                    size,
+                    line,
+                    colour,
+                    false,
+                );
+            }
+        }
+        Content::Mark { round } => {
+            let stroke = Stroke::new(1.0, CONTROL_EDGE);
+            if *round {
+                let radius = rect.width().min(rect.height()) / 2.0;
+                painter.circle(rect.center(), radius, CONTROL_FACE, stroke);
+            } else {
+                painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
+                painter.rect_stroke(rect, 2.0 * scale, stroke, StrokeKind::Inside);
+            }
+        }
+        Content::Choice(first) => {
+            painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
+            painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+            // The arrow: a small triangle pointing down, at the right.
+            let arrow = 4.0 * scale;
+            let tip = Pos2::new(rect.max.x - 8.0 * scale, rect.center().y + arrow / 2.0);
+            let points = vec![tip + vec2(-arrow, -arrow), tip + vec2(arrow, -arrow), tip];
+            painter.add(Shape::convex_polygon(points, Color32::BLACK, Stroke::NONE));
+            if let Some(first) = first {
+                let inner = Rect::from_min_max(rect.min + vec2(4.0 * scale, 2.0 * scale), Pos2::new(tip.x - 2.0 * arrow, rect.max.y));
+                if inner.is_positive() {
+                    paint_text(
+                        &painter.with_clip_rect(inner.intersect(painter.clip_rect())),
+                        first,
+                        inner.min,
+                        f32::INFINITY,
+                        size,
+                        line,
+                        Color32::BLACK,
+                        false,
+                    );
+                }
+            }
+        }
+        Content::Button(words) => {
+            painter.rect_filled(rect, 2.0 * scale, BUTTON_FACE);
+            painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+            if let Some(words) = words {
+                paint_laid_out(painter, item, rect, scale, words, size, line, Color32::BLACK);
+            }
         }
         Content::Image(alt) => {
             painter.rect_filled(rect, 0.0, Color32::from_gray(224));
@@ -1142,6 +1285,14 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             paint_text(painter, text, rect.min + vec2(margin, margin), (rect.width() - 2.0 * margin).max(0.0), size, line, Color32::BLACK, italics);
         }
     }
+}
+
+/// `text` where the preview laid the element's text out, moved into the element's scaled rectangle.
+#[allow(clippy::too_many_arguments)]
+fn paint_laid_out(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, text: &str, size: f32, line: f32, colour: Color32) {
+    let Some(boxed) = item.placed.text else { return };
+    let origin = rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
+    paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, colour, false);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1169,6 +1320,8 @@ mod tests {
             backend: Default::default(),
             profile: Default::default(),
             canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+            mirrors: Vec::new(),
+            mirror: None,
             host: None,
             name: String::new(),
             lang: "en".into(),

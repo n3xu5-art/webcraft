@@ -1,0 +1,305 @@
+//! Filling a page that shows data (WC-28b, `docs/design.md` §24.1): the one place a stored value becomes HTML.
+//!
+//! **The approach.** [`crate::site_ir_fill`] builds the page's tree with holes, repeats and addresses as typed data
+//! ([`crate::ir::Data`]) on the elements that carry them. The writer here is the export's own HTML writer
+//! ([`crate::html`]) with hooks for those three things, so the page is written by the one writer there is, and no markup is ever
+//! read to find where a value goes: a value is only ever put where the tree says a hole is.
+//!
+//! **Values.** Every value is text-escaped ([`craft_html::escape`], which also escapes `'`), or for an address attribute-escaped after
+//! the address rule ([`path_on_site`], and for a link an `https://` address the caller's [`Judge`] accepts). A long text keeps its line
+//! breaks as `<br>` and nothing else is interpreted. A value that fails the address rule draws no attribute, and is counted
+//! ([`Filled::refused_addresses`]) so the caller can log one line (never the value). A hole never stands in `script`, `style` or any
+//! attribute but `href` and `src`: the model's content rules already see to that, and the writer refuses the page if a tree ever asked
+//! otherwise ([`crate::ExportError::Fill`]).
+//!
+//! **Limits.** A page is cut short past [`MAX_OUTPUT`] bytes (the rows left out are one "More" link away) and has at most
+//! [`MAX_REPEATS`] repeats; the caller keeps each repeat to [`webcraft_model::MAX_REPEAT_LIMIT`] rows.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use craft_html::escape;
+
+use crate::ExportError;
+use crate::html;
+use crate::ir::{ElementIr, SiteIr};
+
+/// The most bytes of a filled page written before it is cut short (1 MiB).
+pub const MAX_OUTPUT: usize = 1024 * 1024;
+/// The most repeats of one page that are filled; later ones draw nothing.
+pub const MAX_REPEATS: usize = 16;
+/// The words a page ends with when it was cut short.
+pub const CUT_SHORT: &str = "This page is longer than the site shows at once, so it was cut short. Use the More link to see the rest.";
+/// The words of the link to the next rows.
+pub const MORE: &str = "More";
+
+/// One value to show: its text as it is stored or formatted ([`show_number`], yes or no), and whether its line breaks are kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub text: String,
+    /// A long text: each line break is written as `<br>`.
+    pub long: bool,
+    /// A sealed message (`docs/design.md` §27.6, WC-35b): when its text is an ASCII-armoured OpenPGP message, it is offered as an
+    /// `.asc` file too, a link whose address is the message itself, so it reaches only those who may read the page.
+    pub sealed: bool,
+}
+
+/// The first line of an ASCII-armoured OpenPGP message.
+const ARMOUR: &str = "-----BEGIN PGP MESSAGE-----";
+
+/// The words of the link that offers a sealed message as a file.
+const SEALED_LINK: &str = "Sealed message (.asc)";
+
+/// The link that offers a sealed message as a file named `file`: a `data:` address, every byte but a letter or a digit
+/// percent-encoded, so nothing in it can end the attribute. `None` when the text isn't an armoured message.
+///
+/// [`crate::runs_code`] refuses `data:` for an address a person writes, since `data:text/html` runs. This one is never written by a
+/// person: its type is always `application/pgp-encrypted`, which no browser runs, and `download` makes it a file. Serving it from a
+/// path of its own would need a second gate for who may read it; this way the page's own gate is the only one.
+fn sealed_link(text: &str, file: &str) -> Option<String> {
+    if !text.trim_start().starts_with(ARMOUR) || !text.is_ascii() {
+        return None;
+    }
+    let mut href = String::with_capacity(text.len() + text.len() / 4 + 40);
+    href.push_str("data:application/pgp-encrypted,");
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() {
+            href.push(char::from(b));
+        } else {
+            let _ = write!(href, "%{b:02X}");
+        }
+    }
+    Some(format!("<a href=\"{href}\" download=\"{}\" type=\"application/pgp-encrypted\">{}</a><br>", escape(file), escape(SEALED_LINK)))
+}
+
+/// The file name a sealed value of the field `name` is offered under: `<name>-<id>.asc` when the row's id is plain, else `<name>.asc`.
+fn sealed_file(name: &str, id: Option<&str>) -> String {
+    let plain = |t: &str| !t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let name = if plain(name) { name } else { "sealed" };
+    match id.filter(|i| plain(i)) {
+        Some(id) => format!("{name}-{id}.asc"),
+        None => format!("{name}.asc"),
+    }
+}
+
+/// One row's values, by field name (`id` included).
+pub type Row = BTreeMap<String, Shown>;
+
+/// The rows a repeat draws, in order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rows {
+    /// Each row's id (what the "More" link names) and values.
+    pub rows: Vec<(String, Row)>,
+    /// Whether there are rows after the last one.
+    pub more: bool,
+    /// The query parameter that names the cursor (`after`), so the link is `?after=<last id>`.
+    pub param: String,
+}
+
+/// What a page is filled with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageFill {
+    /// What a hole outside every repeat reads: the page's inputs, or on an item page its row (with `id`).
+    pub page: Row,
+    /// The rows of each repeat, by the repeat's path in the page ([`crate::ir::ElementIr::path`]). A repeat with no entry draws no rows.
+    pub repeats: BTreeMap<Vec<usize>, Rows>,
+}
+
+/// The checks only the caller can make: an `https://` address that parses, and a file the site has.
+pub trait Judge {
+    /// Whether this value may be a link's address, given that it is not a path on the site: an `https://` address that parses.
+    fn url_ok(&self, value: &str) -> bool;
+    /// Whether this path on the site is a file the site serves (the source of an image).
+    fn file_ok(&self, path: &str) -> bool;
+}
+
+/// A filled page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Filled {
+    pub html: String,
+    /// The page was cut short at [`MAX_OUTPUT`].
+    pub cut: bool,
+    /// How many addresses and sources were left out for failing the rule.
+    pub refused_addresses: usize,
+}
+
+/// `16` for 16.0, `1.5` for 1.5: how a number is written, as the export writes its own numbers.
+pub fn show_number(v: f64) -> String {
+    crate::fmt_num(v)
+}
+
+/// The longest address a link or image may take.
+pub const MAX_ADDRESS: usize = 2048;
+
+/// Whether `value` is a path on this site: it starts with `/` and not `//`, has no backslash, nothing a browser strips or reads as another
+/// character (a control character or any whitespace), and is at most [`MAX_ADDRESS`] bytes. The one rule sign-in's `next` follows too.
+pub fn path_on_site(value: &str) -> bool {
+    value.len() <= MAX_ADDRESS
+        && value.starts_with('/')
+        && !value.starts_with("//")
+        && !value.contains('\\')
+        && !value.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+/// `text` as it stands in element content: escaped, and for a long text each line break written as `<br>` (a carriage return alone, or
+/// before a line feed, counts as one).
+fn text_html(shown: &Shown) -> String {
+    if !shown.long {
+        return escape(&shown.text);
+    }
+    let unified = shown.text.replace("\r\n", "\n").replace('\r', "\n");
+    unified.split('\n').map(escape).collect::<Vec<_>>().join("<br>")
+}
+
+/// Writes the page `index` of `ir` (built by [`crate::site_ir_fill`]) with `fill`, as a whole document, never more than [`MAX_OUTPUT`]
+/// bytes of rows. `None` when the page isn't there.
+pub fn render_filled(ir: &SiteIr, index: usize, fill: &PageFill, judge: &dyn Judge) -> Option<Result<Filled, ExportError>> {
+    let page = ir.pages.get(index)?;
+    Some(html::render_page_filled(ir, page, fill, judge))
+}
+
+/// The state of a fill in progress, kept by the writer.
+pub(crate) struct Filling<'a> {
+    pub fill: &'a PageFill,
+    pub judge: &'a dyn Judge,
+    /// The row being drawn, inside a repeat.
+    pub row: Option<&'a Row>,
+    pub repeats_seen: usize,
+    pub cut: bool,
+    pub refused: usize,
+    /// The tag of the element being written, to refuse a hole where it may not stand.
+    pub raw_text: bool,
+}
+
+impl<'a> Filling<'a> {
+    pub fn new(fill: &'a PageFill, judge: &'a dyn Judge) -> Self {
+        Self { fill, judge, row: None, repeats_seen: 0, cut: false, refused: 0, raw_text: false }
+    }
+
+    /// The value a hole of this name reads here: the row being drawn, else the page.
+    pub fn value(&self, name: &str) -> Option<&'a Shown> {
+        match self.row {
+            Some(row) => row.get(name),
+            None => self.fill.page.get(name),
+        }
+    }
+
+    /// The text of the hole `name`, as markup: empty for none.
+    pub fn hole(&self, name: &str) -> Result<String, ExportError> {
+        if self.raw_text {
+            return Err(ExportError::Fill("a hole stands inside script or style".to_owned()));
+        }
+        let Some(shown) = self.value(name) else { return Ok(String::new()) };
+        let link = if shown.sealed {
+            let id = self.value("id").map(|v| v.text.as_str());
+            sealed_link(&shown.text, &sealed_file(name, id)).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        Ok(link + &text_html(shown))
+    }
+
+    /// The attribute `attr` of an element: its value escaped for an attribute, or `None` when the value is missing or fails the rule
+    /// (counted, so the caller logs it).
+    pub fn address(&mut self, attr: crate::ir::Attr, name: &str) -> Option<String> {
+        let value = self.value(name)?.text.as_str();
+        let ok = match attr {
+            crate::ir::Attr::Href => path_on_site(value) || (value.len() <= MAX_ADDRESS && value.starts_with("https://") && self.judge.url_ok(value)),
+            crate::ir::Attr::Src => path_on_site(value) && self.judge.file_ok(value),
+        };
+        if ok {
+            Some(escape(value))
+        } else {
+            self.refused = self.refused.saturating_add(1);
+            None
+        }
+    }
+}
+
+/// The `?param=id` of a "More" link, the id percent-encoded.
+pub(crate) fn more_href(param: &str, id: &str) -> String {
+    let mut out = format!("?{}=", escape(param));
+    for b in id.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
+}
+
+/// Whether the element is a hole to fill; used by the writer's one-line form.
+pub(crate) fn is_hole(el: &ElementIr) -> bool {
+    matches!(el.data, Some(crate::ir::Data::Hole(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nothing;
+
+    impl Judge for Nothing {
+        fn url_ok(&self, _: &str) -> bool {
+            false
+        }
+        fn file_ok(&self, _: &str) -> bool {
+            false
+        }
+    }
+
+    const MESSAGE: &str = "-----BEGIN PGP MESSAGE-----\n\nwV4D+abc/1=\n=AbCd\n-----END PGP MESSAGE-----\n";
+
+    fn page(row: &[(&str, &str, bool)]) -> PageFill {
+        let mut fill = PageFill::default();
+        for (name, text, sealed) in row {
+            fill.page.insert((*name).to_owned(), Shown { text: (*text).to_owned(), long: true, sealed: *sealed });
+        }
+        fill
+    }
+
+    #[test]
+    fn a_sealed_message_is_offered_as_an_asc_file_named_by_its_row() {
+        let fill = page(&[("tip", MESSAGE, true), ("id", "0123456789abcdef0123456789abcdef", false)]);
+        let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
+        let link = html.split("</a>").next().expect("a link");
+        assert!(
+            link.starts_with(
+                "<a href=\"data:application/pgp-encrypted,%2D%2D%2D%2D%2DBEGIN%20PGP%20MESSAGE%2D%2D%2D%2D%2D%0A%0AwV4D%2Babc%2F1%3D%0A"
+            ),
+            "{html}"
+        );
+        assert!(link.contains("download=\"tip-0123456789abcdef0123456789abcdef.asc\""), "{html}");
+        assert!(link.ends_with(">Sealed message (.asc)"), "{html}");
+        // The text is still there to copy, as before.
+        assert!(html.ends_with("-----BEGIN PGP MESSAGE-----<br><br>wV4D+abc/1=<br>=AbCd<br>-----END PGP MESSAGE-----<br>"), "{html}");
+    }
+
+    #[test]
+    fn nothing_in_the_address_can_end_the_attribute() {
+        let odd = format!("{MESSAGE}\"><script>x</script>");
+        let fill = page(&[("tip", &odd, true)]);
+        let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
+        let href = html.split('"').nth(1).expect("the address");
+        assert!(href.bytes().all(|b| b.is_ascii_alphanumeric() || b"%:/,-".contains(&b)), "{href}");
+        assert!(!html.contains("<script>"), "{html}");
+        assert!(html.contains("download=\"tip.asc\""), "no id, so the field's name alone: {html}");
+    }
+
+    #[test]
+    fn only_an_armoured_sealed_message_gets_a_link() {
+        for (text, sealed) in [(MESSAGE, false), ("not sealed at all", true), ("-----BEGIN PGP MESSAGE-----\né", true)] {
+            let fill = page(&[("tip", text, sealed)]);
+            let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
+            assert!(!html.contains("<a "), "{text:?} {sealed}: {html}");
+        }
+    }
+
+    #[test]
+    fn a_file_name_takes_only_plain_names_and_ids() {
+        assert_eq!(sealed_file("tip", Some("ab12")), "tip-ab12.asc");
+        assert_eq!(sealed_file("tip", Some("../x")), "tip.asc");
+        assert_eq!(sealed_file("a b", None), "sealed.asc");
+    }
+}

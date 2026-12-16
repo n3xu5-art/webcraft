@@ -95,7 +95,15 @@ fn site(tag: Tag) -> Site {
         style_island: None,
         name: "S".into(),
         lang: "en".into(),
-        pages: vec![Page { slug: "index".into(), title: "T".into(), body: vec![Element::new(tag, "V")], code: None, access: Default::default() }],
+        pages: vec![Page {
+            slug: "index".into(),
+            title: "T".into(),
+            body: vec![Element::new(tag, "V")],
+            code: None,
+            access: Default::default(),
+            inputs: Vec::new(),
+            item: None,
+        }],
         breakpoints: Vec::new(),
         tokens: Vec::new(),
         fonts: Vec::new(),
@@ -106,6 +114,8 @@ fn site(tag: Tag) -> Site {
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        mirrors: Vec::new(),
+        mirror: None,
         host: None,
     }
 }
