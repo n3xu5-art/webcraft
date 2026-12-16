@@ -35,9 +35,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod admin;
+mod alerts;
 mod app;
 mod auth;
 mod canary;
+mod channels;
 mod files;
 mod flow;
 mod islands;
@@ -68,6 +70,7 @@ use webcraft_model::Site;
 
 pub use app::{MAX_BODY, MAX_OUTBOX, PAGE_CSP};
 pub use canary::{Clock, KEY_FILE, MAX_FILE, RECHECK_SECONDS, system_clock};
+pub use channels::{ALERTS_FILE, alerts_test};
 #[doc(hidden)]
 pub use messages::Seams as MessageSeams;
 pub use peers::{
@@ -213,7 +216,13 @@ pub struct Options {
     /// anyone who can read that network can read them, so the operator says it keeps it private. Only with `service`, and refused under
     /// the onion profile.
     pub private_network: bool,
+    /// For tests: how often alerts are checked (WC-22e2). [`ALERTS_EVERY`] in the command line.
+    #[doc(hidden)]
+    pub alerts_every: Duration,
 }
+
+/// How often the alert conditions are looked at (`docs/design.md` §30).
+pub const ALERTS_EVERY: Duration = Duration::from_secs(60);
 
 impl Options {
     /// Listening on `listen`, keeping data in `data`, with the default limit and the log on standard error.
@@ -237,6 +246,7 @@ impl Options {
             service: None,
             peers: Vec::new(),
             private_network: false,
+            alerts_every: ALERTS_EVERY,
         }
     }
 }
@@ -474,6 +484,8 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     }
     // The operator's signed canary and mirrors list (WC-25c): read now, which logs the key's fingerprint when there is a key.
     let canary = Arc::new(canary::Canary::new(options.data.clone(), site.canary_days, options.clock.clone(), log.clone()));
+    // Where alerts go (WC-22e2): `alerts.toml` in the data folder, or none, which says nothing.
+    let alerts = channels::read_config(&options.data, options.onion)?;
     let mut app = AppState::new(
         site,
         files,
@@ -513,6 +525,12 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
     // One runner for each service that has scheduled flows (WC-32).
     for id in local_ids.iter().filter(|id| !schedules::of_service(&state.site.backend, id).is_empty()) {
         dispatchers.push(tokio::spawn(schedules::runner(Arc::downgrade(&state), id.clone(), state.seams.poll)));
+    }
+    if let Some(config) = alerts {
+        if let Some(line) = channels::start_line(&config) {
+            log(&line);
+        }
+        dispatchers.push(tokio::spawn(channels::runner(Arc::downgrade(&state), config, options.alerts_every, log.clone())));
     }
     let router = Router::new().fallback(handle).layer(ConcurrencyLimitLayer::new(MAX_IN_FLIGHT)).with_state(state.clone());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();

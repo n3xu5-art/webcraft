@@ -218,7 +218,7 @@ impl Status {
     }
 
     /// The answer, or `None` when the database couldn't be read.
-    async fn body(&self, st: &AppState) -> Option<Value> {
+    pub(crate) async fn body(&self, st: &AppState) -> Option<Value> {
         let (rows, sessions, (people, by_role), messages, scheduled) = self.rows(st).await?;
         let seconds = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Secs, true);
         let mut flows = Map::new();
@@ -297,6 +297,7 @@ impl Status {
             "rate": { "limited": st.limiter.limited() },
             "canary": st.canary.status().await,
             "sealing": st.sealing.status().await,
+            "alerts": st.alerts.json(),
         });
         // Sign-in, when the site has providers: counts per provider, by the provider's id from the site file.
         if let (Some(auth), Some(object)) = (&st.auth, body.as_object_mut()) {
