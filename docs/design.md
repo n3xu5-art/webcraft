@@ -2823,3 +2823,83 @@ at once and the status line says so. **Known, not changed here:** the address wi
 history; both are harmless once the server stops, since a new start makes a new token and port. **Left:** driving it by hand in a
 browser on the laptop (Enter, Escape, paste, a screen reader), and Stop when the editor closes is the process ending, which drops the
 server.
+
+## 34. Markdown (issue #185, designed 2026-12-16 by C, not built)
+
+Issue #185 asks for Markdown, "as many different forms as possible", starting with MultiMarkdown, because it is faster to write
+than placing blocks one at a time. This section settles where Markdown sits in WebCraft, which flavour comes first, and how the
+others follow, before any code.
+
+### 34.1 What already exists
+
+- **craft-libs (house rule 16): `craft-markdown`**, at the revision WebCraft pins (`7c069a8`). It reads and writes a CommonMark
+  subset plus GitHub's pipe tables and strikethrough, to and from the `craft-flow` model: headings, paragraphs, block quotes,
+  fenced and indented code, thematic breaks, nested lists, tables, emphasis, strong, code spans, inline, reference and autolinks,
+  images, escapes and character references. Its input is treated as hostile (bounded nesting, capped tables, one warning per
+  kind of thing left out). Raw HTML is not passed through: only comments, `<br>` and `<a id>` anchors are read. An image that isn't
+  a `data:` address becomes its alt text. craft-libs already has an open issue for footnotes and front matter (#4328).
+- **n3xu5** has its own small renderer for mail and member pages (`n3xu5-core`'s `markdown.rs`, D-42). It is not a second choice
+  for WebCraft: it is n3xu5's, it emulates an older JavaScript renderer, and WebCraft takes its parts from craft-libs.
+- **WebCraft itself** has no Markdown content. The importers report the Markdown pages of Hugo, Jekyll, Eleventy, Astro and Zola
+  projects and skip them; the Zola export writes front matter only; the site guide is Markdown, but only as output.
+- **The model has no inline content** (§7). An element's text is one plain string written before its children, so "a *word* in a
+  sentence" can't be held as elements today. Anything that turns Markdown into ordinary elements would lose emphasis and links
+  inside paragraphs until inline content exists.
+
+### 34.2 Decided
+
+- **One way to read and write Markdown: `craft-markdown`.** No pulldown-cmark or comrak in WebCraft. A flavour or construct it
+  lacks is added to `craft-markdown` upstream (D-50: it helps an upstream we like and supports another standard), never in a reader
+  of our own.
+- **Markdown is an element that keeps its source: `Tag::Markdown { flavour }`, its text the Markdown as written.** It sits where a
+  paragraph or a section could, and its source is saved as typed, so it round-trips exactly and needs no inline content in the
+  model. Converting a Markdown element into ordinary elements is a later command, offered only once inline content lands, so
+  nothing is lost.
+- **On export it is HTML, written by WebCraft's own writer from `craft-markdown`'s flow.** Headings, paragraphs, lists, quotes, code,
+  tables, `em`, `strong`, `del`, `code` and `a`. Every link target goes through the model's `Href` rules, as a link element's would;
+  a target they refuse is written as its text and listed in Problems. No raw HTML reaches the page, so a Markdown element adds no
+  script, no style and nothing to the page policy. To Hugo, Jekyll, Eleventy, Astro and Zola a page made only of Markdown elements
+  is written as a `.md` content file with front matter, so those generators render it themselves.
+- **Images name the site's own files.** `![alt](images/chair.jpg)` is kept when the path is a file in the site's `images/`, and is
+  written as an `img` with its alt text. Any other address (another origin, `data:`) is refused and listed in Problems, so a
+  Markdown element never loads anything from elsewhere and needs no exception under the onion profile (`profile::other_origin`).
+  Pictures from other sites stay what an image element is for.
+  `craft-markdown` today makes such an image its alt text, so this needs an image hook upstream (the same shape as craft-latex's
+  loader, craft-libs #3340).
+- **The checks see what the visitor gets.** Heading order, empty links, contrast and the rest run on the expanded blocks, so a `###`
+  straight after the page's `h1` is reported as a skipped level, with the element and line named.
+- **The default flavour is CommonMark with GitHub's tables and strikethrough** (`flavour: "gfm"`). It is what GitHub, Forgejo, Hugo,
+  Eleventy, Astro and Zola read, it is what `craft-markdown` already does, and it is what most people's notes are already in: the
+  one marketable default (AGENTS rule 5).
+- **Other flavours are added as `craft-markdown` options, in this order, each a value of `flavour`:**
+  1. **Footnotes and metadata** (craft-libs #4328). MultiMarkdown, Pandoc, PHP Markdown Extra and GitHub write footnotes the same
+     way (`[^1]`), and MultiMarkdown's metadata block maps to a page's title and description. This is most of what #185 means by
+     MultiMarkdown being faster to write, so it comes first.
+  2. **CriticMarkup** (`{++added++}`, `{--removed--}`, `{~~old~>new~~}`, `{==marked==}`, `{>>comment<<}`). In WebCraft these are
+     review notes: a client's edits written as CriticMarkup arrive as proposals in the Notes area (WC-16c), to accept or dismiss
+     one by one, never as marks left in the published page. Export refuses a Markdown element that still holds any.
+  3. **The rest of MultiMarkdown 6:** definition lists, table captions, citations, abbreviations, and math written out as MathML.
+     MultiMarkdown's transclusion (`{{file}}`) is not supported: it reads other files by name, and an element only holds its own
+     text.
+- **A flavour is set per element and checked against the export target.** Exporting a site whose Markdown uses footnotes to a
+  generator whose Markdown has none writes that element as HTML instead of Markdown, and the export report says so.
+
+### 34.3 Not decided here
+
+- Converting Markdown to ordinary elements and back: waits for inline content (§7).
+- MDX, AsciiDoc, Org mode and reStructuredText: not Markdown flavours; each if someone needs it, through craft-libs.
+- Which MultiMarkdown constructs after footnotes and metadata are worth building first: from what people ask for once the first
+  flavours are out.
+
+### 34.4 Slices
+
+- **#185a, the element:** `Tag::Markdown` in the model (file version 2, which older builds refuse), its HTML on export through
+  `craft-markdown`, the `Href` check on links, the site-image rule, and the checks on the expanded blocks. Tested with hostile input
+  (deep nesting, huge tables, `javascript:` and protocol-relative links, raw `<script>`), each to a fixed output.
+- **#185b, the editor:** Insert › Markdown text; the source in a text area in Properties with the rendered blocks on the canvas;
+  pasting text that reads as Markdown offers "Paste as Markdown" beside plain paste; the MCP tools set and read it.
+- **#185c, projects:** the importers read a generator's Markdown pages into pages of Markdown elements with their front matter, and
+  export writes them back as `.md` files.
+- **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;
+  Nova approves what is posted).
+- **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.
