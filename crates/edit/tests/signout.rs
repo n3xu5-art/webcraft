@@ -15,6 +15,7 @@ fn plain() -> Document {
         item: None,
     };
     Document::new(Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

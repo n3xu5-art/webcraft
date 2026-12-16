@@ -44,6 +44,7 @@ fn site() -> Site {
         ..Default::default()
     };
     Site {
+        style_island: None,
         name: "Ledger".into(),
         lang: "en".into(),
         pages: vec![page, thanks],

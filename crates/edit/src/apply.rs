@@ -3,8 +3,8 @@
 use webcraft_export::MAX_DEPTH;
 use webcraft_model::{
     CodeError, Element, Href, Layout, Length, Paint, PaintPlace, Rect, ReviewError, Site, Tag, Token, backend_ok, code_ok, content_ok, drawing_ok,
-    font_ok, forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, third_party_count, tokens_ok, type_ok,
-    valid_slug as model_slug, video_ok,
+    font_ok, forms_ok, island_source_error, page_code_error, paints, rect_ok, review_ok, style_island_error, style_island_ok, third_party_count,
+    tokens_ok, type_ok, valid_slug as model_slug, video_ok,
 };
 use webcraft_reflow::{Item, Proposal};
 
@@ -21,6 +21,8 @@ pub(crate) enum Kind {
     Island,
     /// A page's code; its typing's path is the page's index alone.
     PageCode,
+    /// The site's stylesheet code. Its path is empty.
+    Style,
 }
 
 /// A typing command that the next one may merge with: its kind, its path and its group.
@@ -72,6 +74,7 @@ impl Document {
             .and_then(|()| content_ok(&self.site).map_err(EditError::Content))
             // And for code: no command can leave an island holding children, or source over the cap.
             .and_then(|()| code_ok(&self.site).map_err(EditError::Code))
+            .and_then(|()| style_island_ok(&self.site).map_err(EditError::Style))
             // And for fonts and text: no command can leave an element naming a font the site
             // doesn't have, a weight out of range, or a font with a colour's id.
             .and_then(|()| type_ok(&self.site).map_err(EditError::from))
@@ -149,6 +152,7 @@ fn typing_of(command: &Command) -> Option<Typing> {
         Command::SetDrawn { path, group: Some(group), .. } => Some(Typing { kind: Kind::Drawn, path: path.clone(), group: *group }),
         Command::SetIsland { path, group: Some(group), .. } => Some(Typing { kind: Kind::Island, path: path.clone(), group: *group }),
         Command::SetPageCode { page, group: Some(group), .. } => Some(Typing { kind: Kind::PageCode, path: vec![*page], group: *group }),
+        Command::SetStyleIsland { group: Some(group), .. } => Some(Typing { kind: Kind::Style, path: Vec::new(), group: *group }),
         _ => None,
     }
 }
@@ -348,6 +352,10 @@ fn validate(doc: &Document, command: &Command) -> Result<(), EditError> {
         }
         Command::SetShownOn { path, .. } => element_exists(doc, path),
         Command::SetCanaryDays { days } => webcraft_model::canary_days_ok(*days).map_err(|e| EditError::Canary(e.to_string())),
+        Command::SetStyleIsland { source, .. } => match style_island_error(source) {
+            Some(why) => Err(EditError::Style(why)),
+            None => Ok(()),
+        },
         Command::SetReviewMark { path, mark } => {
             let el = at(doc.body()?, path).ok_or_else(|| missing(path))?;
             match mark.as_ref().and_then(webcraft_model::ReviewMark::error) {
@@ -649,6 +657,9 @@ fn perform(doc: &mut Document, command: Command) -> Result<(), EditError> {
         }
         Command::SetCanaryDays { days } => {
             doc.site.canary_days = days;
+        }
+        Command::SetStyleIsland { source, .. } => {
+            doc.site.style_island = if source.is_empty() { None } else { Some(source) };
         }
         Command::SetTheme { theme } => {
             doc.site.theme = theme;
