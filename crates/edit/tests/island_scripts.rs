@@ -6,6 +6,7 @@ use webcraft_model::{DEFAULT_CANARY_DAYS, Element, IslandScripts, Page, Site, Ta
 
 fn site() -> Site {
     Site {
+        style_island: None,
         name: "Hidden".into(),
         lang: "en".into(),
         pages: vec![Page {
