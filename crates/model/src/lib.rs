@@ -56,8 +56,8 @@ pub use component::{
 pub use colour::{Colour, Mode, NotAColour, Paint, PaintPlace, Theme, Token, TokenError, contrast, paints, tokens_ok};
 
 pub use code::{
-    CodeError, IslandSyntax, MAX_ISLAND_BYTES, MAX_PAGE_CODE_BYTES, MAX_STYLE_ISLAND_BYTES, PageCode, code_ok, island_source_error, page_code_error,
-    page_code_ok, style_island_error, style_island_ok, unknown_syntax,
+    CodeError, IslandScripts, IslandSyntax, MAX_ISLAND_BYTES, MAX_ISLAND_SCRIPT_HASHES, MAX_PAGE_CODE_BYTES, MAX_STYLE_ISLAND_BYTES, PageCode,
+    code_ok, island_source_error, page_code_error, page_code_ok, style_island_error, style_island_ok, unknown_syntax,
 };
 
 pub use font::{
@@ -155,6 +155,10 @@ pub struct Site {
     /// The other versions this design is published as (WC-34, `docs/design.md` §26): none unless set, and then left out of the file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mirrors: Vec<Mirror>,
+    /// Whether the inline scripts of the site's HTML islands may run under `webcraft-cli serve` (issue #85, `docs/design.md` §29):
+    /// `blocked` unless set, and then left out of the file.
+    #[serde(default, skip_serializing_if = "IslandScripts::is_blocked")]
+    pub island_scripts: IslandScripts,
     /// Which mirror this site was made as by [`Site::version`]; `None` for a site as it is designed, and for its main version. Never in a
     /// file.
     #[serde(skip)]

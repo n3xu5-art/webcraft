@@ -216,6 +216,8 @@ struct Facts<'a> {
     form_flows: &'a [String],
     /// Those of them that already seal what their form sends (WC-35d).
     sealed_flows: &'a [String],
+    /// Whether island scripts may run when the site is served (#85c); `None` under the onion profile.
+    island_scripts: Option<webcraft_model::IslandScripts>,
 }
 
 impl Facts<'_> {
@@ -319,6 +321,7 @@ impl App {
             control_ids: &control_ids,
             form_flows: &form_flows,
             sealed_flows: &sealed_flows,
+            island_scripts: (self.doc.site().profile != webcraft_model::Profile::Onion).then_some(self.doc.site().island_scripts),
         };
         let mode = self.canvas_mode();
         let mut rating_line = self.element_rating_line(&path);
@@ -521,6 +524,7 @@ impl App {
             control_ids: &[],
             form_flows: &[],
             sealed_flows: &[],
+            island_scripts: None,
         };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
@@ -650,7 +654,18 @@ pub(crate) enum SizeChange {
 /// The width and the padding the form shows for `element` at the width in `scope` (an index into `breakpoints`, smallest first;
 /// `None` for all widths). The padding is `None` where the layout has none (flow, a drawing).
 pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: Option<usize>) -> (Length, Option<[f64; 4]>) {
-    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[], sealed_flows: &[] };
+    let facts = Facts {
+        element,
+        breakpoints,
+        pages: &[],
+        open_slug: "",
+        scope,
+        tag_fits: &[],
+        control_ids: &[],
+        form_flows: &[],
+        sealed_flows: &[],
+        island_scripts: None,
+    };
     let padding = match facts.layout() {
         Layout::Stack(s) => Some(s.padding),
         Layout::Grid(g) => Some(g.padding),
@@ -668,7 +683,18 @@ pub(crate) fn size_command(
     scope: Option<usize>,
     change: SizeChange,
 ) -> Option<Command> {
-    let facts = Facts { element, breakpoints, pages: &[], open_slug: "", scope, tag_fits: &[], control_ids: &[], form_flows: &[], sealed_flows: &[] };
+    let facts = Facts {
+        element,
+        breakpoints,
+        pages: &[],
+        open_slug: "",
+        scope,
+        tag_fits: &[],
+        control_ids: &[],
+        form_flows: &[],
+        sealed_flows: &[],
+        island_scripts: None,
+    };
     match change {
         SizeChange::Width(length) => Some(width_command(&facts, path, Some(length))),
         SizeChange::Padding(side, value) => {
@@ -968,6 +994,11 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 {
                     edits.push(Edit::Island(typed, state.group));
                 }
+                if *syntax == webcraft_model::IslandSyntax::Html {
+                    for line in crate::island::served_lines(source, facts.island_scripts) {
+                        ui.label(line);
+                    }
+                }
             }
             Tag::Img { alt, .. } => alt_fields(ui, state, alt, edits),
             Tag::Video { id, title, poster, load, .. } => {
@@ -1115,6 +1146,7 @@ impl App {
             control_ids: &[],
             form_flows: &[],
             sealed_flows: &[],
+            island_scripts: None,
         };
         let mut edits = Vec::new();
         let state = &mut self.props;

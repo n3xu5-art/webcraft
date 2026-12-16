@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 use webcraft_model::{
-    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, Layout, Length, Mirror, Node, NodeKind, Overrides, Page, PageCode,
-    Port, Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
+    Access, Breakpoint, Collection, Element, Field, Flow, Font, Grants, Input, IslandScripts, Layout, Length, Mirror, Node, NodeKind, Overrides,
+    Page, PageCode, Port, Profile, Provider, Rect, ReviewMark, Role, Style, Tag, Theme, Token, Trigger, VideoHost, VideoLoad,
 };
 use webcraft_reflow::Proposal;
 
@@ -284,6 +284,12 @@ pub enum Command {
     /// 1 to 365 (14 is the default and is left out of the file). Open to agents; while the site is handed over it is the designer's.
     SetCanaryDays {
         days: u16,
+    },
+    /// Sets whether the inline scripts of the site's HTML islands may run when `webcraft-cli serve` serves it (issue #85,
+    /// `docs/design.md` §29): `blocked` (the default, left out of the file) or `hashed`, where each page's policy allows them by their
+    /// exact text. Open to agents; while the site is handed over it is the designer's.
+    SetIslandScripts {
+        scripts: IslandScripts,
     },
     /// Adds a mirror, another version of the site published from the same design (WC-34, `docs/design.md` §26). Open to agents; while the site
     /// is handed over it is the designer's, as the profile is, and so are the next three.

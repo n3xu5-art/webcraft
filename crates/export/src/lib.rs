@@ -31,6 +31,7 @@ pub mod fill;
 pub mod html;
 pub mod into;
 pub mod ir;
+pub mod island_scripts;
 mod review;
 mod status;
 pub mod tailwind;
@@ -42,6 +43,7 @@ pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs,
 #[cfg(not(target_arch = "wasm32"))]
 pub use components::{read_plain, write_component_files};
 pub use edit::{EDIT_CSS, EDIT_JS, edit_build};
+pub use island_scripts::{IslandNotRun, IslandScript, NotRun, PageScripts, island_script_hashes, island_scripts, island_summary};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review, review_with_status};
 pub use status::{LiveState, STATUS_PATH, StatusFacts, number_status, status_file};
 pub use tailwind::Styles;

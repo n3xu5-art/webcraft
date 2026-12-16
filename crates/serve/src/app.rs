@@ -70,11 +70,23 @@ impl Outbox {
     /// Writes one message as a file of its own, whole or not at all, never over another. The text is the subject and the
     /// message; no address is in it, because none is in the site file (real mail is a later slice).
     fn write(&self, flow: &str, message: &Message) -> Result<String, &'static str> {
+        let now = Utc::now();
+        self.write_text(&format!("Subject: {}\nDate: {}\nFlow: {flow}\n\n{}\n", message.subject, now.to_rfc3339(), message.body))
+    }
+
+    /// Writes an alert (WC-22e2) as a message of its own, for the operator's mail program; it counts against the outbox's limit like
+    /// any message.
+    pub(crate) fn write_alert(&self, site: &str, text: &str) -> Result<String, &'static str> {
+        let now = Utc::now();
+        let subject: String = format!("{site}: {text}").chars().filter(|c| !c.is_control()).take(120).collect();
+        self.write_text(&format!("Subject: {subject}\nDate: {}\nAlert: {site}\n\n{text}\n", now.to_rfc3339()))
+    }
+
+    fn write_text(&self, text: &str) -> Result<String, &'static str> {
         if self.count.load(Ordering::Relaxed) >= MAX_OUTBOX {
             return Err("the outbox is full");
         }
         let now = Utc::now();
-        let text = format!("Subject: {}\nDate: {}\nFlow: {flow}\n\n{}\n", message.subject, now.to_rfc3339(), message.body);
         for _ in 0..4 {
             let mut random = [0u8; 4];
             getrandom::fill(&mut random).map_err(|_| "no random bytes")?;
@@ -118,6 +130,8 @@ pub struct AppState {
     pub status: Status,
     log: Log,
     csp: HeaderValue,
+    /// The policy of each page whose island scripts may run (#85b), by its file name; every other answer has `csp`.
+    page_csp: HashMap<String, HeaderValue>,
     /// Whether the site holds itself to the onion profile: it is then served only with `--onion` (WC-25b), and its answers carry two
     /// more headers.
     onion: bool,
@@ -135,6 +149,8 @@ pub struct AppState {
     pub service: Option<String>,
     /// The key, the peers and the HTTP client of a service run apart (WC-26c).
     pub cluster: Option<crate::peers::Cluster>,
+    /// What each alert channel has sent (WC-22e2), for status.
+    pub alerts: Arc<crate::channels::AlertCounts>,
 }
 
 impl AppState {
@@ -206,9 +222,13 @@ impl AppState {
             csp.push_str("; ");
             csp.push_str(&extra);
         }
+        let islands = crate::islands::policy(&site, &csp)?;
+        for line in &islands.lines {
+            log(line);
+        }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
         let data = crate::render::DataPages::new(&site)?;
-        let status = Status::new(&site, data.slugs());
+        let status = Status::new(&site, data.slugs()).with_island_scripts(islands.allowed, islands.blocked);
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
         let onion = site.profile == webcraft_model::Profile::Onion;
         let front_service = crate::store::front_service(&site.backend);
@@ -229,6 +249,7 @@ impl AppState {
             status,
             log,
             csp,
+            page_csp: islands.by_file,
             onion,
             auth: None,
             page_access,
@@ -237,6 +258,7 @@ impl AppState {
             sealing,
             service,
             cluster: None,
+            alerts: Arc::default(),
         })
     }
 
@@ -278,6 +300,11 @@ impl AppState {
     }
 
     /// The messages in the outbox now.
+    /// Writes an alert into the outbox for the operator's mail program (WC-22e2).
+    pub(crate) fn outbox_alert(&self, text: &str) -> Result<String, &'static str> {
+        self.outbox.write_alert(&self.site.name, text)
+    }
+
     pub fn outbox_waiting(&self) -> usize {
         self.outbox.count.load(Ordering::Relaxed)
     }
@@ -375,7 +402,9 @@ fn secure(mut r: Response, csp: &HeaderValue, onion: bool) -> Response {
 /// The handler of every request.
 pub async fn handle(State(st): State<Arc<AppState>>, ConnectInfo(peer): ConnectInfo<Peer>, req: Request) -> Response {
     let r = dispatch(&st, peer, req).await;
-    secure(r, &st.csp, st.onion)
+    // A page whose island scripts may run has its own policy (#85b); the mark says which page an answer is.
+    let csp = r.extensions().get::<crate::islands::PageFile>().and_then(|p| st.page_csp.get(&p.0)).unwrap_or(&st.csp).clone();
+    secure(r, &csp, st.onion)
 }
 
 async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
@@ -504,6 +533,9 @@ fn static_file(st: &AppState, method: &Method, path: &str) -> Response {
         r.headers_mut().insert(header::CONTENT_LENGTH, len);
     }
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if let Some(name) = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) }) {
+        r.extensions_mut().insert(crate::islands::PageFile(name));
+    }
     r
 }
 

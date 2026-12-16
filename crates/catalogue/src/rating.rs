@@ -162,6 +162,7 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::SignOutNoProvider { .. }
         | Problem::MessageNotTaken { .. }
         | Problem::DataPage { .. }
+        | Problem::TooManyIslandScripts { .. }
         | Problem::Profile { .. }
         | Problem::FileUnusable { .. }
         // Stylesheet code is rated X for the site, by what it is, the way an island is. A class it

@@ -32,6 +32,7 @@ fn site(profile: Profile) -> Site {
         backend: Default::default(),
         profile,
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
+        island_scripts: Default::default(),
         mirrors: Vec::new(),
         mirror: None,
         host: None,
