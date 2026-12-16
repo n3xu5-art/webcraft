@@ -6197,6 +6197,12 @@ a loopback port (the token in the header and nowhere in logs, errors or status; 
 counted failed after its second try; a refused token; no file, nothing said), the module's unit tests, and
 `apps/webcraft-cli/tests/alerts.rs`. **Left:** WC-22e3 (the guide). Not tried against a real ntfy server.
 
+### WC-22e3: the alerts guide · C · **done** (2026-12-14, held for Nova's review after the Dec 16 deploy)
+
+`docs/design.md` §30.3, last slice. `docs/status.md` gains "Alerts": setting up `alerts.toml` with an ntfy example, the token file,
+`--alerts-test`, the nine lines in a table, example sentences, how often alerts come, status's `alerts`, and what an alert never says.
+`docs/guide/serving.md` points to it. WC-22e (issue #68) is built once #174, #175 and this are merged.
+
 ### WC-34b (first part): "Shown on" in Properties, and which version you see · C · **done** (2026-12-14)
 
 Items 2 and 3 of the brief below.
