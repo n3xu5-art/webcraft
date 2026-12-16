@@ -504,6 +504,45 @@ pub fn schema(which: Which) -> Outcome {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The largest translation file `strings --compare` reads.
+const MAX_CATALOG: u64 = 4 * 1024 * 1024;
+
+/// `strings [--compare FILE]`: the editor's English as a webcraft.tsv, or how a translation file compares with it.
+pub fn strings(compare: Option<&Path>, json: bool) -> Outcome {
+    let Some(file) = compare else {
+        let template = webcraft_strings::template(env!("CARGO_PKG_VERSION"));
+        // The last row ends in a tab, its empty translation: only the line break `say` adds again comes off.
+        say(template.strip_suffix('\n').unwrap_or(&template))?;
+        return Ok(ExitCode::SUCCESS);
+    };
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    let opened = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    opened.take(MAX_CATALOG.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_CATALOG) {
+        return Err(format!("{}: the file is too big to be a translation file", file.display()));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| format!("{}: the file isn't UTF-8 text", file.display()))?;
+    let c = webcraft_strings::compare(&text);
+    if json {
+        let gone: Vec<Value> = c.gone.iter().map(|(line, english)| json!({"line": line, "english": english})).collect();
+        let out = json!({"gone": gone, "missing": c.missing, "unreadable": c.unreadable});
+        say(&serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?)?;
+    } else {
+        for line in &c.unreadable {
+            say(&format!("line {line}: not a row of three columns that craft-i18n can read"))?;
+        }
+        for (line, english) in &c.gone {
+            say(&format!("line {line}: the editor no longer shows {english:?}"))?;
+        }
+        for english in &c.missing {
+            say(&format!("missing: {english:?}"))?;
+        }
+        say(&format!("{} gone, {} missing, {} unreadable", c.gone.len(), c.missing.len(), c.unreadable.len()))?;
+    }
+    Ok(if c.gone.is_empty() && c.unreadable.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) })
+}
+
 /// `publish draft|versions|notes`: what anyone may do with the host the site names. The host is opened through
 /// `open_for_reading`, whose result has no way to go live or put a version back, and the keychain is the system's: a machine with
 /// none is told so, and nothing is read from the command line or the environment.

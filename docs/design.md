@@ -2615,6 +2615,23 @@ README names the catalog repository `benandez/craft-i18n`; which one `craft-i18n
 language is held in a `RwLock`, not an atomic, since craft-i18n's `Lang` can't be made from a number; `tr()` takes its read lock once a
 call. "Same as the system" is the browser's language in the web build (`sys-locale`'s `js` feature, which craft-i18n turns on there).
 
+**As built for #17b (2026-12-14), the first half:** a small crate, `webcraft-strings`, lists in its `build.rs` every literal written
+straight inside `tr(…)` in `crates/ui/src/` (folders too, leaving out unit tests after `#[cfg(test)]` and `tests.rs` files), escapes read, sorted, each once, as
+`webcraft_strings::strings()`, so the CLI has the list without linking the editor. `webcraft-cli strings` prints them as a `webcraft.tsv` with the translations empty, after three `#`
+lines for the translator; `webcraft-cli strings --compare FILE [--json]` names each row whose English the editor no longer shows (by
+line), each string the file has no row for, and each line that isn't three columns with craft-i18n's escapes, and exits 1 when a row is
+gone or a line unreadable (a missing row is normal: it shows in English). Rows in a reserved context (`@plural`, `@id`, `@msg`) are left
+out, since the editor has none yet. The strings test checks that the list holds every string its own scan finds. **Not built yet:**
+Try a translation file in Preferences, left for a slice of its own (#17b2) since it needs a catalog read at run time behind `tr()`.
+
+**As built for #17c (2026-12-14), the first file:** `tf(english, args)` in `webcraft-ui` is `tr()` and craft-i18n's `fmt` together: one
+sentence with `{name}` placeholders, looked up whole, so a translator can put the words in any order. Paths and numbers go in through
+`ltr`, whose marks `fmt` takes off again in English. The scanners in `tests/strings.rs` and `webcraft-strings` read `tf(…)`'s text as
+they read `tr(…)`'s. A new test counts, per file under `src/`, the `format!` calls that join two or more `tr()` pieces, against a list
+(`PIECED`) that may only shrink: 134 such lines when it was written, 124 after `files_area.rs`, the first file moved, went to none. The
+English each line shows is unchanged. Counts still say "1 files" in some places; those move to `trn` with the `@plural` rows, which
+`webcraft-strings` doesn't list yet.
+
 ## 32. Publishing over FTPS (issue #15, designed 2026-12-14 by C, not built)
 
 People coming from Dreamweaver publish over FTP (storytold/artcraft#2220). WebCraft publishes over SFTP, WebDAV, S3 and git. The issue

@@ -1,0 +1,11 @@
+[package]
+name = "webcraft-strings"
+description = "Every English string the editor shows, read from crates/ui at build time, and the translator's tools over them (issue #17b): a webcraft.tsv to fill in and a comparison with one. No dependencies."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
