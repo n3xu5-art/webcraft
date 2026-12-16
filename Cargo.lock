@@ -7513,6 +7513,7 @@ dependencies = [
  "webcraft-parcel",
  "webcraft-publish",
  "webcraft-serve",
+ "webcraft-strings",
  "webcraft-ui",
 ]
 
@@ -7748,6 +7749,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "webcraft-strings"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "webcraft-style"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -7761,6 +7766,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "craft-control",
+ "craft-i18n",
  "craft-keymap",
  "craft-menu",
  "craft-settings",
@@ -7780,6 +7786,7 @@ dependencies = [
  "webcraft-preview",
  "webcraft-publish",
  "webcraft-reflow",
+ "webcraft-strings",
  "webcraft-style",
 ]
 

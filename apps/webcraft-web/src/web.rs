@@ -67,6 +67,8 @@ pub fn start() {
                     });
                     app.set_area_sizes(prefs.get().area_sizes());
                     app.set_simple_mode(prefs.get().simple);
+                    // "auto" is the browser's language.
+                    app.set_language(&prefs.get().language);
                     // The first-run agents question is desktop only (WC-21). This build has no control server, so it never asks.
                     if let Some(host) = &shell_host {
                         listen(host, state.clone(), cc.egui_ctx.clone());
@@ -125,7 +127,11 @@ impl Shell {
         let now = js_sys::Date::now();
         let sizes = self.app.area_sizes();
         let chosen = self.app.simple_choice();
+        let language = self.app.take_language_change();
         self.prefs.update(now, |p| {
+            if let Some(language) = language {
+                p.language = language;
+            }
             if p.area_sizes() != sizes {
                 p.set_area_sizes(sizes);
             }

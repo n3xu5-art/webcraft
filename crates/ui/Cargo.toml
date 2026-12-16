@@ -25,6 +25,7 @@ craft-keymap = { workspace = true }
 craft-ui = { workspace = true }
 craft-control = { workspace = true }
 craft-settings = { workspace = true }
+craft-i18n = { workspace = true }
 # The age of a rating, said in days (house rule: all time goes through chrono); the clock is std's.
 chrono = { workspace = true }
 serde = { workspace = true }
@@ -44,6 +45,8 @@ egui = { workspace = true, features = ["default_fonts"] }
 # The stand-in n3xu5 the publish crate's tests use (hashes of blobs, form and address parsing); already in the workspace.
 sha2 = { workspace = true }
 url = { workspace = true }
+# `tests/strings.rs` checks that the list for translators holds every string in `tr(…)`.
+webcraft-strings = { workspace = true }
 
 [lints]
 workspace = true

@@ -12,7 +12,7 @@ use webcraft_live::{Answer, Change, LiveEdit};
 
 use crate::App;
 use crate::layers::element_at;
-use crate::tr;
+use crate::{tf, tr};
 
 /// The typing groups of browser changes start here, far above the properties form's, so the two never share one.
 const FIRST_GROUP: u64 = 1 << 62;
@@ -79,7 +79,7 @@ impl App {
             return;
         }
         let port = self.live.server.as_ref().map_or(0, LiveEdit::port);
-        self.status = format!("{} 127.0.0.1:{port}. {}", tr("Editing in your browser, at"), tr("Choose Edit in browser again to stop."));
+        self.status = tf("Editing in your browser, at 127.0.0.1:{n}. Choose Edit in browser again to stop.", &[("n", &port.to_string())]);
     }
 
     /// Stops editing in the browser. The page there can no longer reach the editor.

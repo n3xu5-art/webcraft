@@ -13,7 +13,7 @@ use crate::App;
 use crate::canvas;
 use crate::layers::element_at;
 use crate::listbox::{Event, ListBox};
-use crate::{tags, tr};
+use crate::{tags, tf, tr};
 
 /// One problem, as the list shows it and as it takes you there.
 #[derive(Clone, Debug, PartialEq)]
@@ -94,9 +94,7 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::NotLaidOut { .. } => format!("{title}: {}", tr("a drawing isn't laid out yet.")),
         Problem::Island { syntax, .. } => format!("{title}: {} {} {}", tr("holds"), tags::syntax_label(*syntax), tr("WebCraft can't check.")),
         Problem::StyleIsland => tr("This site has stylesheet code WebCraft can't check: what it does to contrast, focus or layout.").to_owned(),
-        Problem::StyleIslandClass { class } => {
-            format!("{} {class}, {}", tr("Stylesheet code names the class"), tr("and no element is written with it."))
-        }
+        Problem::StyleIslandClass { class } => tf("Stylesheet code names the class {class}, and no element is written with it.", &[("class", class)]),
         Problem::CodeRuns { islands, pages } => {
             let n = islands.saturating_add(*pages);
             if n == 1 {
@@ -115,9 +113,11 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             }
         ),
         Problem::TooManyIslandScripts { count, .. } => format!(
-            "{title}: {} {count} {}",
-            tr("the page has"),
-            tr("different island scripts, more than the 32 one page policy may allow. webcraft-cli serve refuses the site until it has fewer.")
+            "{title}: {}",
+            tf(
+                "the page has {n} different island scripts, more than the 32 one page policy may allow. webcraft-cli serve refuses the site until it has fewer.",
+                &[("n", &count.to_string())]
+            )
         ),
         Problem::DataPage { .. } => {
             format!("{title}: {}", tr("the page shows data, which only webcraft-cli serve fills: a static export leaves its holes empty."))

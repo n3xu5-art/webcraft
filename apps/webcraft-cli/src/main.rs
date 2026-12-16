@@ -353,6 +353,16 @@ enum Command {
         #[command(subcommand)]
         action: SealAction,
     },
+    /// Print every English string the editor shows as a webcraft.tsv for a translator to fill in (docs/design.md section 31), or,
+    /// with --compare, what a translation file has that the editor no longer shows and what it is missing
+    Strings {
+        /// A webcraft.tsv to compare with the strings the editor has now; exits 1 when a row is gone or a line can't be read
+        #[arg(long, value_name = "FILE")]
+        compare: Option<PathBuf>,
+        /// Print the comparison as JSON
+        #[arg(long, requires = "compare")]
+        json: bool,
+    },
     /// Serve MCP over stdio: the tools of the site open in the WebCraft window, for an AI agent
     Mcp {
         /// Don't look for the window: answer every call with a sentence saying it is needed
@@ -410,6 +420,7 @@ fn main() -> ExitCode {
         Command::Messages { site, data, action } => run::messages(&site, &data, action),
         Command::Parcel { action } => run::parcel(action),
         Command::Seal { action: SealAction::Check { file, json } } => run::seal_check(&file, json),
+        Command::Strings { compare, json } => run::strings(compare.as_deref(), json),
         Command::Mcp { headless } => run::mcp(headless),
     };
     match result {
