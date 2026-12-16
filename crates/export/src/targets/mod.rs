@@ -172,6 +172,8 @@ pub struct Report {
     /// The pages that hold a sign-out button, in page order: a static export writes its form, and only `webcraft-cli serve`
     /// takes the POST, so there it signs no one out (WC-24d).
     pub sign_out_pages: Vec<SignOutPage>,
+    /// The Tailwind input includes kept stylesheet code. Its class names are the source's, so they won't match utilities.
+    pub tailwind_style: bool,
     /// The pages that show data (a hole, a repeat or an item page), in page order: a static export writes each with the holes empty and
     /// a repeat's children once, and only `webcraft-cli serve` fills them (WC-28a).
     pub data_pages: Vec<DataPage>,
@@ -402,7 +404,18 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
     match styles {
         Styles::Plain => Ok((
             render(&ir, target)?,
-            Report { unmapped: Vec::new(), kept_code, left_out, third_party, csp, private_pages, sign_out_pages, data_pages, containers_skipped },
+            Report {
+                unmapped: Vec::new(),
+                kept_code,
+                left_out,
+                third_party,
+                csp,
+                private_pages,
+                sign_out_pages,
+                tailwind_style: false,
+                data_pages,
+                containers_skipped,
+            },
         )),
         Styles::Tailwind => {
             let (ir, unmapped) = tailwind::restyle(&ir)?;
@@ -417,7 +430,22 @@ pub fn export_report(site: &Site, target: Target, styles: Styles) -> Result<(Vec
                     files.push(file("package.json", tailwind::package_json(&ir, output)));
                 }
             }
-            Ok((files, Report { unmapped, kept_code, left_out, third_party, csp, private_pages, sign_out_pages, data_pages, containers_skipped }))
+            let tailwind_style = !ir.style_island.is_empty();
+            Ok((
+                files,
+                Report {
+                    unmapped,
+                    kept_code,
+                    left_out,
+                    third_party,
+                    csp,
+                    private_pages,
+                    sign_out_pages,
+                    tailwind_style,
+                    data_pages,
+                    containers_skipped,
+                },
+            ))
         }
     }
 }

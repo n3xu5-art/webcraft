@@ -10,6 +10,7 @@ fn token(id: &str, light: Colour, dark: Option<Colour>) -> Token {
 
 fn site(tokens: Vec<Token>, body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

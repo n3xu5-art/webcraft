@@ -11,6 +11,7 @@ fn font(id: &str, families: &[&str], generic: Generic) -> Font {
 
 fn site(fonts: Vec<Font>, theme: Theme, body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts,
         handover: false,
         designer: None,

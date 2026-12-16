@@ -104,6 +104,7 @@ pub fn site() -> Site {
         item: None,
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

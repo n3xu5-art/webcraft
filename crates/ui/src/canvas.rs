@@ -1312,6 +1312,7 @@ mod tests {
     fn paints_are_resolved_by_the_site() {
         use webcraft_model::Token;
         let mut site = Site {
+            style_island: None,
             fonts: Vec::new(),
             handover: false,
             designer: None,

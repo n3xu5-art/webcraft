@@ -91,6 +91,7 @@ fn a_question_is_not_checked_as_a_page_and_its_insides_never_count() {
 
 fn page_with(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

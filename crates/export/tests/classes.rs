@@ -20,6 +20,7 @@ fn files(body: Vec<Element>) -> (String, String) {
         item: None,
     };
     let site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
