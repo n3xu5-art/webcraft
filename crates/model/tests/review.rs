@@ -7,6 +7,7 @@ use webcraft_model::{Alt, Colour, Element, Page, ReviewMark, Role, Site, Tag, Th
 
 fn site_with(body: Vec<Element>) -> Site {
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

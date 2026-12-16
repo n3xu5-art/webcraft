@@ -49,6 +49,7 @@ fn site_of(nodes: Vec<(&str, NodeKind)>) -> Site {
         ..Backend::default()
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,

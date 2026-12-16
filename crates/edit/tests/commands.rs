@@ -29,6 +29,7 @@ fn site() -> Site {
         item: None,
     };
     Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -114,6 +115,7 @@ fn deleting_the_last_element_of_a_page_leaves_an_empty_body() {
         item: None,
     };
     let mut doc = Document::new(Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -310,6 +312,7 @@ fn renaming_a_page_carries_its_links_and_undoes_in_one_step() {
         item: None,
     };
     let site = Site {
+        style_island: None,
         fonts: Vec::new(),
         handover: false,
         designer: None,
@@ -395,6 +398,7 @@ mod drawing {
             item: None,
         };
         Document::new(Site {
+            style_island: None,
             fonts: Vec::new(),
             handover: false,
             designer: None,
@@ -492,6 +496,7 @@ mod drawing {
         assert_eq!(drawn(&doc)[1], Some(rect(0.0, 136.0, 160.0, 48.0)), "the largest y + h is 120, plus 16");
         // With no siblings the element is drawn at the top.
         let mut empty = Document::new(Site {
+            style_island: None,
             fonts: Vec::new(),
             handover: false,
             designer: None,
@@ -543,6 +548,7 @@ mod drawing {
         body.push(Element::new(Tag::Footer, "Foot"));
         let page = Page { slug: "index".into(), title: "T".into(), body, code: None, access: Default::default(), inputs: Vec::new(), item: None };
         let mut doc2 = Document::new(Site {
+            style_island: None,
             fonts: Vec::new(),
             handover: false,
             designer: None,

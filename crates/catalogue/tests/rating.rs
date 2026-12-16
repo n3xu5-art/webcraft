@@ -353,6 +353,19 @@ fn place_sets_the_entry_and_points_links_at_pages_the_site_has() {
 }
 
 #[test]
+fn a_stylesheet_island_sets_accessibility_to_x_and_leaves_security() {
+    let site = page_with(vec![Element::new(Tag::P, "Text").with_text("Words")]);
+    let before = rate_site(&site);
+    let mut with = site;
+    with.style_island = Some("a:hover { color: red; }\n".into());
+    let rated = rate_site(&with);
+    assert_eq!(rated.rated.rating.a, None, "accessibility is X");
+    assert_eq!(rated.rated.rating.s, before.rated.rating.s, "security is unchanged");
+    assert!(matches!(rated.rated.a_by.as_ref().map(|p| &p.kind), Some(PartKind::StyleIsland)));
+    assert_ne!(rated.rated.s_by.as_ref().map(|p| &p.kind), Some(&PartKind::StyleIsland));
+}
+
+#[test]
 fn only_a_widget_is_placed() {
     let site = page_with(vec![]);
     assert!(place(item("paragraph"), &site, 0).unwrap_err().0.contains("is an element"));

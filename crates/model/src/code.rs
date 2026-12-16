@@ -18,6 +18,9 @@ use crate::{Element, Page, Site, Tag};
 pub const MAX_ISLAND_BYTES: usize = 64 * 1024;
 /// The longest page code, in bytes.
 pub const MAX_PAGE_CODE_BYTES: usize = 1024 * 1024;
+/// The longest stylesheet island, in bytes. Separate from [`MAX_ISLAND_BYTES`]: a real sheet is larger
+/// than one element of code.
+pub const MAX_STYLE_ISLAND_BYTES: usize = 256 * 1024;
 
 /// The language an island's source, or a page's code, is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -260,4 +263,247 @@ pub fn unknown_syntax(site: &serde_json::Value, version: u64) -> Option<String> 
         }
     }
     None
+}
+
+/// Why `source` can't be kept as stylesheet code, or `None` when it can.
+///
+/// Longer than [`MAX_STYLE_ISLAND_BYTES`] is refused. So is an `@import`, a CSS escape outside a string or a
+/// comment (a browser decodes it before it recognises a name, so it would hide `@import` or `url`), and a
+/// `url(...)` or a string argument of `image-set()`, `src()`, or a vendor-prefixed form of either, that is
+/// not a file in the site's own folder: no scheme, no leading `/`, no `..`, the same path rule as
+/// [`crate::font_src_ok`] without the font-file extension, because a sheet's address may be an image.
+/// Nothing is fetched. A comment or a string is not an at-rule.
+pub fn style_island_error(source: &str) -> Option<String> {
+    if source.len() > MAX_STYLE_ISLAND_BYTES {
+        return Some(format!("the stylesheet code holds {} bytes; the limit is {MAX_STYLE_ISLAND_BYTES}", source.len()));
+    }
+    stylesheet_fetch(source)
+}
+
+/// The site's stylesheet island, when it has one, follows [`style_island_error`].
+pub fn style_island_ok(site: &Site) -> Result<(), String> {
+    match site.style_island.as_deref().and_then(style_island_error) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+/// What an open parenthesis belongs to, so a string is judged only when it is an argument of a function that fetches it.
+#[derive(Clone, Copy)]
+enum CssFrame {
+    /// `image-set(` or `src(`, including a vendor prefix: a string argument is fetched, like `url()`.
+    Fetch,
+    /// Any other function. Its strings are not addresses (`type("image/png")` inside `image-set`).
+    Other,
+    /// A parenthesis that is not a function call. It groups an argument; it does not hide it.
+    Group,
+}
+
+/// `@import`, a CSS escape outside a string or a comment, or an address that isn't a file of the site's folder.
+fn stylesheet_fetch(source: &str) -> Option<String> {
+    let b = source.as_bytes();
+    let mut i = 0usize;
+    let mut frames: Vec<CssFrame> = Vec::new();
+    while i < b.len() {
+        match b[i] {
+            b'/' if b.get(i.saturating_add(1)) == Some(&b'*') => {
+                i = i.saturating_add(2);
+                while i < b.len() && !(b[i] == b'*' && b.get(i.saturating_add(1)) == Some(&b'/')) {
+                    i = i.saturating_add(1);
+                }
+                i = i.saturating_add(2);
+            }
+            b'"' | b'\'' => {
+                let raw = quoted_raw(b, &mut i);
+                if in_fetch(&frames)
+                    && let Some(why) = local_css_url(raw.trim())
+                {
+                    return Some(why);
+                }
+            }
+            // A browser decodes this before it recognises a function or at-rule, so `\75 rl(...)` is `url(...)`
+            // and `@\69mport` is `@import`. Refusing the backslash, rather than decoding it, is enough.
+            b'\\' => return Some("stylesheet code can't use CSS escapes outside quotes".to_owned()),
+            b'@' => {
+                let end = ident_end(b, i.saturating_add(1));
+                if eq_ascii(&b[i.saturating_add(1)..end], b"import") {
+                    return Some("stylesheet code can't use @import; nothing is fetched".to_owned());
+                }
+                i = end;
+            }
+            b'(' => {
+                frames.push(CssFrame::Group);
+                i = i.saturating_add(1);
+            }
+            b')' => {
+                frames.pop();
+                i = i.saturating_add(1);
+            }
+            c if ident_start(c) || c == b'-' => {
+                let end = css_ident_end(b, i);
+                if end == i {
+                    i = i.saturating_add(1);
+                } else {
+                    let name = &b[i..end];
+                    // A comment between the name and `(` does not hide the call.
+                    i = skip_gap(b, end);
+                    if b.get(i) == Some(&b'(') && eq_ascii(name, b"url") {
+                        i = i.saturating_add(1);
+                        if let Some(why) = url_argument(b, &mut i) {
+                            return Some(why);
+                        }
+                    } else if b.get(i) == Some(&b'(') {
+                        frames.push(if fetches_by_string(name) { CssFrame::Fetch } else { CssFrame::Other });
+                        i = i.saturating_add(1);
+                    }
+                }
+            }
+            _ => i = i.saturating_add(1),
+        }
+    }
+    None
+}
+
+/// Whether the innermost function (skipping grouping parentheses) fetches a string argument.
+fn in_fetch(frames: &[CssFrame]) -> bool {
+    for frame in frames.iter().rev() {
+        match frame {
+            CssFrame::Fetch => return true,
+            CssFrame::Other => return false,
+            CssFrame::Group => {}
+        }
+    }
+    false
+}
+
+/// `image-set` and `src`, including a vendor prefix (`-webkit-image-set`). Case-insensitive.
+fn fetches_by_string(name: &[u8]) -> bool {
+    let bare = vendor_stripped(name);
+    eq_ascii(bare, b"image-set") || eq_ascii(bare, b"src")
+}
+
+/// The name without one leading `-vendor-` prefix, or `name` when it has none.
+fn vendor_stripped(name: &[u8]) -> &[u8] {
+    let Some(rest) = name.strip_prefix(b"-") else {
+        return name;
+    };
+    let Some(dash) = rest.iter().position(|c| *c == b'-') else {
+        return name;
+    };
+    if dash == 0 || !rest[..dash].iter().all(u8::is_ascii_alphabetic) {
+        return name;
+    }
+    rest.get(dash.saturating_add(1)..).unwrap_or(name)
+}
+
+fn ident_start(c: u8) -> bool {
+    c.is_ascii_alphabetic() || c == b'_' || c >= 0x80
+}
+
+/// The end of a CSS identifier at `i`, or `i` when there isn't one. A leading `-` belongs to it
+/// (`-webkit-image-set`). A `\` does not: that escape is refused before this runs.
+fn css_ident_end(b: &[u8], i: usize) -> usize {
+    let Some(&first) = b.get(i) else {
+        return i;
+    };
+    if first == b'-' {
+        let mut j = i.saturating_add(1);
+        if b.get(j) == Some(&b'-') {
+            j = j.saturating_add(1);
+        }
+        if b.get(j).is_some_and(|c| ident_start(*c)) { ident_end(b, j) } else { i }
+    } else if ident_start(first) {
+        ident_end(b, i)
+    } else {
+        i
+    }
+}
+
+fn ident_end(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'-' || c >= 0x80 {
+            i = i.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+    i
+}
+
+fn eq_ascii(text: &[u8], word: &[u8]) -> bool {
+    text.len() == word.len() && text.iter().zip(word).all(|(a, b)| a.to_ascii_lowercase() == *b)
+}
+
+fn skip_ws(b: &[u8], mut i: usize) -> usize {
+    while b.get(i).is_some_and(u8::is_ascii_whitespace) {
+        i = i.saturating_add(1);
+    }
+    i
+}
+
+/// Whitespace and comments. A `/* */` between a function name and its `(` is not a different function.
+fn skip_gap(b: &[u8], mut i: usize) -> usize {
+    loop {
+        i = skip_ws(b, i);
+        if b.get(i) == Some(&b'/') && b.get(i.saturating_add(1)) == Some(&b'*') {
+            i = i.saturating_add(2);
+            while i < b.len() && !(b[i] == b'*' && b.get(i.saturating_add(1)) == Some(&b'/')) {
+                i = i.saturating_add(1);
+            }
+            i = i.saturating_add(2);
+        } else {
+            return i;
+        }
+    }
+}
+
+/// The quoted string `i` points at, without its quotes. `i` moves past it. A backslash inside is kept:
+/// escapes outside a string are already refused, and one inside a string is not an at-rule.
+fn quoted_raw(b: &[u8], i: &mut usize) -> String {
+    let quote = b.get(*i).copied().unwrap_or(b'"');
+    *i = i.saturating_add(1);
+    let start = *i;
+    while *i < b.len() && b[*i] != quote && b[*i] != b'\n' {
+        if b[*i] == b'\\' {
+            *i = i.saturating_add(2);
+        } else {
+            *i = i.saturating_add(1);
+        }
+    }
+    let raw = std::str::from_utf8(b.get(start..*i).unwrap_or_default()).unwrap_or("").to_owned();
+    *i = i.saturating_add(1);
+    raw
+}
+
+/// The argument of one `url(`, and a sentence when it isn't a file in the site's folder.
+fn url_argument(b: &[u8], i: &mut usize) -> Option<String> {
+    *i = skip_gap(b, *i);
+    let raw = if matches!(b.get(*i), Some(b'"' | b'\'')) {
+        quoted_raw(b, i)
+    } else {
+        let start = *i;
+        while *i < b.len() && b[*i] != b')' && !b[*i].is_ascii_whitespace() && !(b[*i] == b'/' && b.get(i.saturating_add(1)) == Some(&b'*')) {
+            *i = i.saturating_add(1);
+        }
+        std::str::from_utf8(b.get(start..*i).unwrap_or_default()).unwrap_or("").to_owned()
+    };
+    *i = skip_gap(b, *i);
+    if b.get(*i) == Some(&b')') {
+        *i = i.saturating_add(1);
+    }
+    local_css_url(raw.trim())
+}
+
+/// `None` when `src` is a file in the site's folder. A scheme, a leading `/`, `..` or an empty
+/// segment is a fetch or a path that leaves the folder.
+fn local_css_url(src: &str) -> Option<String> {
+    let bad = src.is_empty()
+        || src.len() > 512
+        || src.contains(':')
+        || src.starts_with('/')
+        || src.contains('\\')
+        || src.split('/').any(|seg| seg == ".." || seg.is_empty())
+        || src.chars().any(|c| c.is_control() || c.is_whitespace() || "\"'()<>{}".contains(c));
+    bad.then(|| format!("the address {src:?} isn't a file in the site's folder, and nothing is fetched"))
 }

@@ -24,6 +24,7 @@ fn site(host: Option<HostRef>, images: &[&str]) -> Site {
         body.push(Element::new(Tag::Img { src: (*src).to_owned(), alt: Alt::Text("A chair".into()) }, "Picture"));
     }
     Site {
+        style_island: None,
         backend: Default::default(),
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
