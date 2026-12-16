@@ -41,7 +41,7 @@ pub use check::{MarkKind, Problem, check};
 pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs, has_components, read_components, sha256_hex};
 #[cfg(not(target_arch = "wasm32"))]
 pub use components::{read_plain, write_component_files};
-pub use island_scripts::{IslandNotRun, IslandScript, NotRun, PageScripts, island_script_hashes, island_scripts};
+pub use island_scripts::{IslandNotRun, IslandScript, NotRun, PageScripts, island_script_hashes, island_scripts, island_summary};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review, review_with_status};
 pub use status::{LiveState, STATUS_PATH, StatusFacts, number_status, status_file};
 pub use tailwind::Styles;

@@ -118,6 +118,8 @@ pub struct AppState {
     pub status: Status,
     log: Log,
     csp: HeaderValue,
+    /// The policy of each page whose island scripts may run (#85b), by its file name; every other answer has `csp`.
+    page_csp: HashMap<String, HeaderValue>,
     /// Whether the site holds itself to the onion profile: it is then served only with `--onion` (WC-25b), and its answers carry two
     /// more headers.
     onion: bool,
@@ -206,9 +208,13 @@ impl AppState {
             csp.push_str("; ");
             csp.push_str(&extra);
         }
+        let islands = crate::islands::policy(&site, &csp)?;
+        for line in &islands.lines {
+            log(line);
+        }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
         let data = crate::render::DataPages::new(&site)?;
-        let status = Status::new(&site, data.slugs());
+        let status = Status::new(&site, data.slugs()).with_island_scripts(islands.allowed, islands.blocked);
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
         let onion = site.profile == webcraft_model::Profile::Onion;
         let front_service = crate::store::front_service(&site.backend);
@@ -229,6 +235,7 @@ impl AppState {
             status,
             log,
             csp,
+            page_csp: islands.by_file,
             onion,
             auth: None,
             page_access,
@@ -375,7 +382,9 @@ fn secure(mut r: Response, csp: &HeaderValue, onion: bool) -> Response {
 /// The handler of every request.
 pub async fn handle(State(st): State<Arc<AppState>>, ConnectInfo(peer): ConnectInfo<Peer>, req: Request) -> Response {
     let r = dispatch(&st, peer, req).await;
-    secure(r, &st.csp, st.onion)
+    // A page whose island scripts may run has its own policy (#85b); the mark says which page an answer is.
+    let csp = r.extensions().get::<crate::islands::PageFile>().and_then(|p| st.page_csp.get(&p.0)).unwrap_or(&st.csp).clone();
+    secure(r, &csp, st.onion)
 }
 
 async fn dispatch(st: &Arc<AppState>, peer: Peer, req: Request) -> Response {
@@ -504,6 +513,9 @@ fn static_file(st: &AppState, method: &Method, path: &str) -> Response {
         r.headers_mut().insert(header::CONTENT_LENGTH, len);
     }
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if let Some(name) = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) }) {
+        r.extensions_mut().insert(crate::islands::PageFile(name));
+    }
     r
 }
 
