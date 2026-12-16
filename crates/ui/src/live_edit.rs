@@ -1,7 +1,8 @@
 //! Editing text in the person's own browser, the editor's half (WC-20b, `docs/design.md` §33). `webcraft-live` serves the edit build and
 //! passes each change on; here each change is judged against the document and applied as an ordinary `SetText` through `App::apply`:
 //! one undo step, grouped with the next change of the same element as typing is, seen by agents and the Problems list like any other.
-//! The View menu item, opening the browser and the status line are WC-20c.
+//! WC-20c adds View > Edit in browser, which starts it, opens the open page in the person's browser and says so in the status line, and
+//! stops it when chosen again.
 
 use std::time::{Duration, Instant};
 
@@ -55,6 +56,30 @@ impl App {
             return Err(why);
         }
         Ok(self.live_edit_address().unwrap_or_default())
+    }
+
+    /// View > Edit in browser (WC-20c): starts editing in the browser and opens the open page there, or stops it if it is on. The
+    /// status line says which, and where; it names the port, never the address, which holds the session's token.
+    pub(crate) fn toggle_live_edit(&mut self, ctx: &Context) {
+        if self.live.server.is_some() {
+            self.stop_live_edit();
+            self.status = tr("Stopped editing in the browser.").to_owned();
+            return;
+        }
+        let address = match self.start_live_edit(ctx) {
+            Ok(address) => address,
+            Err(why) => {
+                self.status = why;
+                return;
+            }
+        };
+        if !self.files.open_link(&address) {
+            self.stop_live_edit();
+            self.status = tr("Couldn't open your browser, so editing in the browser stopped.").to_owned();
+            return;
+        }
+        let port = self.live.server.as_ref().map_or(0, LiveEdit::port);
+        self.status = format!("{} 127.0.0.1:{port}. {}", tr("Editing in your browser, at"), tr("Choose Edit in browser again to stop."));
     }
 
     /// Stops editing in the browser. The page there can no longer reach the editor.
