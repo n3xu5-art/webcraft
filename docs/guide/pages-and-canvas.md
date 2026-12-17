@@ -62,7 +62,8 @@ WebCraft keeps what you write exactly, and the exported page has real headings, 
 - A link that would run script (`javascript:`) is shown as its words, and Problems says so.
 - Pictures show their alt text for now; a later version will show the site's own pictures.
 - The checks look inside it: a `###` straight after the page's main heading is reported as a skipped level.
-- On the canvas the block shows the Markdown as you wrote it; the exported page shows the result.
+- The canvas shows the result as the page will: headings, lists, quotes, code and tables, with emphasis in italics and links underlined. Bold isn't drawn bolder on the canvas, though the page has it. Edit the Markdown itself in Properties.
+- Blocks are spaced by the element's gap (Layout, In a row or column). A new one starts with 12 px.
 
 ## Edit text on the canvas
 
