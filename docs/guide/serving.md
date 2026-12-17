@@ -157,7 +157,7 @@ is the list of keys the Seal node names; `tips.tip` is the collection and its se
 webcraft-cli parcel make site.webcraft --data ./webcraft-data --need open-tips=tips:tips.tip tips.parcel
 ```
 
-Only sealed values go into the parcel, and only those sealed to the keys in `seal/tips.pub.asc`, at most the newest 256. When there are
+Only sealed values go into the parcel, and only those sealed to the keys in `seal/tips.pub.asc`, at most the newest 256 (newest by when the server stored them; tips sent within a moment of each other may be stored in either order). When there are
 more, it says how many, and the command that carries the next ones (it ends in `:before=` and the oldest tip's id). Carry `tips.parcel` to the
 offline machine on a stick, open it in WebCraft Offline and choose **Start: read the tips of tips**. Unlock the key in use or the spare, and
 read the tips one at a time. Anyone with your public keys can seal a message, so a tip is someone's words, not the server's. **Save this tip
