@@ -22,12 +22,20 @@ fn a_hugo_site_opens_with_its_templates_read_and_its_code_kept() {
     assert_eq!(skipped, Vec::new());
     // The title of the config, and the language it names (`locale`), which the base document has no `lang` for.
     assert_eq!((site.name.as_str(), site.lang.as_str()), ("Hugo fixture", "fr"));
-    // `_index.html` is the top page and a folder's; `blog/post.html` is flattened to one name; Markdown is not a page.
-    assert_eq!(slugs(&site), ["index", "about", "blog-post", "docs"]);
+    // `_index.html` is the top page and a folder's; `blog/post.html` is flattened to one name; `notes.md` is a page of one
+    // Markdown element (#185c2), with no front matter, as Hugo draws it.
+    assert_eq!(slugs(&site), ["index", "about", "blog-post", "docs", "notes"]);
+    assert!(
+        page(&site, "notes")
+            .body
+            .iter()
+            .any(|k| matches!(k.tag, webcraft_model::Tag::Markdown { .. }) && k.text.as_deref() == Some("# Notes\n\nMarkdown is said once.")),
+        "{:#?}",
+        page(&site, "notes").body
+    );
     assert_eq!(
         notes(&report),
         [
-            "content/notes.md: the Markdown files, the first is \"content/notes.md\" (Markdown isn't read as a page of the site; its files were skipped)",
             "content/blog/post.html: the route of \"content/blog/post.html\" (a page name has no parts, so the route was flattened to \"blog-post\")",
             "content/about.html: the front matter \"weight\" (export writes its own front matter; it is not kept)",
         ]
@@ -497,11 +505,11 @@ fn names_that_stand_for_many_pages_and_other_content_formats_are_said() {
     scratch.file("content/.hidden/x.html", "<p>x</p>");
     scratch.file("content/node_modules/m/x.html", "<p>x</p>");
     let (site, report, _) = scratch.opened();
-    assert_eq!(slugs(&site), ["ok"]);
+    // Markdown is read (#185c2); with no front matter, Hugo draws it in its default template.
+    assert_eq!(slugs(&site), ["a", "b", "ok"]);
     let said = notes(&report);
     assert!(said.iter().any(|n| n.contains("its name holds template code")), "{said:?}");
-    // Each kind once.
-    assert_eq!(said.iter().filter(|n| n.contains("Markdown")).count(), 1, "{said:?}");
+    assert!(!said.iter().any(|n| n.contains("Markdown")), "{said:?}");
     for kind in ["AsciiDoc", "Org mode", "dynamic route"] {
         assert!(said.iter().any(|n| n.contains(kind)), "{kind}: {said:?}");
     }
@@ -812,7 +820,7 @@ fn a_zola_site_reads_its_pages_from_content_and_says_what_it_leaves() {
         "the file \"content/blog/_index.md\" (its template \"section.html\" isn't a file of `templates/`",
         "the file \"content/old.md\" (it has no front matter between two lines `+++`",
         "the front matter \"date\"",
-        "the Markdown text of \"content/team/index.md\" (Markdown isn't read",
+        "the Markdown text of the page \"team\" (its template doesn't draw `{{ page.content | safe }}` exactly once",
         "the 1 files of `content/` that aren't Markdown, the first is \"content/team/photo.png\"",
     ] {
         assert!(notes(&report).iter().any(|n| n.contains(said)), "{said}: {:#?}", notes(&report));
@@ -1061,5 +1069,34 @@ proptest! {
         askama.file("templates/a.html", &text);
         askama.file("askama.toml", &text);
         let _ = askama.open();
+    }
+}
+
+#[test]
+fn a_zola_page_s_markdown_is_one_element_where_its_template_draws_the_content_and_what_isn_t_plain_is_said() {
+    let scratch = Scratch::new("zola-markdown");
+    scratch.file("config.toml", "base_url = \"/\"\n");
+    scratch.file("templates/base.html", ZOLA_BASE);
+    scratch.file(
+        "templates/page.html",
+        "{% extends \"base.html\" %}\n{% block title %}Page{% endblock title %}\n{% block content %}\n<main>{{ page.content | safe }}</main>\n{% endblock content %}\n",
+    );
+    scratch.file("content/hours.md", "+++\ntitle = \"Hours\"\n+++\n# Hours\n\n- Monday\n- See [the map](https://example.com/map)\n");
+    scratch.file("content/raw.md", "+++\ntitle = \"Raw\"\n+++\nHello <b>raw</b>\n");
+    scratch.file("content/local.md", "+++\ntitle = \"Local\"\n+++\nSee [about](about.html).\n");
+    let (site, report, _) = scratch.opened();
+    assert_eq!(slugs(&site), ["hours", "local", "raw"]);
+    assert_eq!(
+        outline(page(&site, "hours")),
+        ["Main", "  Markdown { flavour: Gfm } \"# Hours\\n\\n- Monday\\n- See [the map](https://example.com/map)\""]
+    );
+    // The two that aren't plain for Zola are said; the template's expression stays an island, as before.
+    for slug in ["raw", "local"] {
+        assert!(
+            notes(&report).iter().any(|n| n.contains(&format!("content/{slug}.md")) && n.contains("isn't kept")),
+            "{slug}: {:#?}",
+            notes(&report)
+        );
+        assert_eq!(outline(page(&site, slug)), ["Main", "  island Jinja \"{{ page.content | safe }}\""], "{slug}");
     }
 }

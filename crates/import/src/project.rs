@@ -399,6 +399,9 @@ struct Project<'f> {
     html_dialect: Dialect,
     /// Eleventy and Jekyll: the files found to be pages.
     site_pages: BTreeSet<String>,
+    /// Zola: the Markdown text of each page that has some and is plain (#185c2), by page name: its template's
+    /// `{{ page.content | safe }}` is that text.
+    zola_markdown: HashMap<String, String>,
     /// Hugo: the files read as layouts (the base template and the partials it draws), where a partial is followed.
     layout_files: BTreeSet<usize>,
     /// The folder pages are found in (Hugo's `content`, askama's templates folder; Eleventy's and Jekyll's is the
@@ -449,6 +452,7 @@ fn read_project(
         holds_code: HashMap::new(),
         html_dialect: Dialect::Liquid,
         site_pages: BTreeSet::new(),
+        zola_markdown: HashMap::new(),
         layout_files: BTreeSet::new(),
         root,
         lang: None,
@@ -1438,6 +1442,45 @@ fn is_markdown_file(rel: &str) -> bool {
 /// (`docs/design.md` §34.4): read back as nothing to keep.
 const MARKDOWN_OWN_KEYS: [&str; 2] = ["render_with_liquid", "templateEngineOverride"];
 
+/// Why a Markdown page that isn't plain isn't read.
+const MARKDOWN_NOT_PLAIN: &str =
+    "it holds raw HTML, template code, footnotes, maths or a script address, which the site's own Markdown would read differently from WebCraft's";
+
+/// The text of a Markdown file after its front matter, which ends at `after`: without the line break after the closing fence
+/// and the last line break, which export writes back.
+fn markdown_body(text: &str, after: usize) -> String {
+    let rest = text.get(after..).unwrap_or_default();
+    let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n')).unwrap_or(rest);
+    rest.strip_suffix('\n').unwrap_or(rest).to_owned()
+}
+
+/// The node that carries a Markdown page's text through a layout to `page::read`.
+fn markdown_item(source: String, span: jsx::Span) -> Jx {
+    Jx::El { name: crate::page::MARKDOWN_TAG.to_owned(), attrs: vec![("source".to_owned(), source)], kids: Vec::new(), span }
+}
+
+/// `items` with the one expression island whose text (in `text`) is `{{ page.content | safe }}` or
+/// `{{ section.content | safe }}` replaced by `item`, and how many there were (only one is replaced).
+fn swap_content(items: Vec<Jx>, text: &str, item: &Jx, found: &mut usize, depth: usize) -> Vec<Jx> {
+    let is_content = |span: &jsx::Span| {
+        let words: String = text.get(span.0..span.1).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+        words == "{{ page.content | safe }}" || words == "{{ section.content | safe }}"
+    };
+    items
+        .into_iter()
+        .map(|jx| match jx {
+            Jx::Island { span, .. } if is_content(&span) => {
+                *found = found.saturating_add(1);
+                if *found == 1 { item.clone() } else { jx }
+            }
+            Jx::El { name, attrs, kids, span } if depth < jsx::MAX_NESTING => {
+                Jx::El { name, attrs, kids: swap_content(kids, text, item, found, depth + 1), span }
+            }
+            other => other,
+        })
+        .collect()
+}
+
 /// Why a Markdown file with no front matter isn't read.
 const MARKDOWN_NO_FRONT: &str = "it has no front matter (a title or a layout), so it isn't read as a page; it was skipped";
 
@@ -1460,8 +1503,9 @@ fn other_template(flavour: Flavour, name: &str) -> Option<&'static str> {
             None
         };
     }
-    // Jekyll's and Eleventy's Markdown pages are read (`Project::page_markdown`); the other generators' aren't yet.
-    if ends(&[".md", ".markdown"]) && !matches!(flavour, Flavour::Jekyll | Flavour::Eleventy) {
+    // Jekyll's, Eleventy's and Hugo's Markdown pages are read (`Project::page_markdown`, `Project::page_hugo`); Zola's are its
+    // content files (`Project::zola_pages`).
+    if ends(&[".md", ".markdown"]) && !matches!(flavour, Flavour::Jekyll | Flavour::Eleventy | Flavour::Hugo) {
         return Some("Markdown");
     }
     match flavour {
@@ -1503,7 +1547,8 @@ fn other_template(flavour: Flavour, name: &str) -> Option<&'static str> {
 
 /// Whether `text` starts with a front matter fence.
 fn has_front(text: &str) -> bool {
-    text.lines().next().is_some_and(|l| l.trim_end() == "---")
+    // YAML (`---`), or TOML (`+++`), which Hugo and Zola write.
+    text.lines().next().is_some_and(|l| matches!(l.trim_end(), "---" | "+++"))
 }
 
 /// The value of the top-level key `key` in a config file (`key: "…"` or `key = "…"`), read as lines of text. A TOML
@@ -1682,7 +1727,9 @@ impl Project<'_> {
             (Flavour::Eleventy, "html") => Some(self.html_dialect),
             (Flavour::Jekyll, "html") if self.site_pages.contains(rel) && !has_front(text) => Some(Dialect::Static),
             (Flavour::Jekyll, "html" | "liquid") => Some(Dialect::Liquid),
-            (Flavour::Hugo, "html") => Some(Dialect::GoTemplate),
+            // A Markdown content file is read as a template for its front matter; `page_hugo` takes its text, which is plain (no
+            // `<`, no `{`), so the reader finds nothing in it.
+            (Flavour::Hugo, "html" | "md" | "markdown") => Some(Dialect::GoTemplate),
             (Flavour::Askama | Flavour::Zola, "html") => Some(Dialect::Jinja),
             _ => None,
         }
@@ -1746,7 +1793,8 @@ impl Project<'_> {
                         let lower = name.to_ascii_lowercase();
                         let is_page = match self.flavour {
                             Flavour::Jekyll => [".html", ".md", ".markdown"].iter().any(|e| lower.ends_with(e)),
-                            Flavour::Hugo | Flavour::Askama => lower.ends_with(".html"),
+                            Flavour::Hugo => [".html", ".md", ".markdown"].iter().any(|e| lower.ends_with(e)),
+                            Flavour::Askama => lower.ends_with(".html"),
                             _ => [".njk", ".liquid", ".html", ".md", ".markdown"].iter().any(|e| lower.ends_with(e)),
                         };
                         if !is_page {
@@ -1762,8 +1810,9 @@ impl Project<'_> {
                             continue;
                         }
                         // A Markdown file is a page only with front matter (Jekyll copies one without it as it is, and a
-                        // `README.md` is no page): said once here, before its route.
-                        if is_markdown_file(&rel) && !self.read_text(&rel).is_some_and(|t| has_front(&t)) {
+                        // `README.md` is no page): said once here, before its route. Hugo's content files are pages
+                        // either way: Hugo draws one with no front matter in its default template.
+                        if is_markdown_file(&rel) && self.flavour != Flavour::Hugo && !self.read_text(&rel).is_some_and(|t| has_front(&t)) {
                             self.report.add(&rel, &[], format!("the Markdown file {rel:?}"), MARKDOWN_NO_FRONT.to_owned());
                             continue;
                         }
@@ -1799,7 +1848,8 @@ impl Project<'_> {
     fn site_route(&mut self, rel: &str, count: &mut usize) -> Option<String> {
         let inside = rel.strip_prefix(&format!("{}/", self.root)).unwrap_or(rel);
         // Hugo's `_index.html` is its folder's page.
-        let routed = match (self.flavour, inside.strip_suffix("_index.html")) {
+        let index = inside.strip_suffix("_index.html").or_else(|| inside.strip_suffix("_index.md"));
+        let routed = match (self.flavour, index) {
             (Flavour::Hugo, Some(folder)) if folder.is_empty() || folder.ends_with('/') => format!("{folder}index.html"),
             _ => inside.to_owned(),
         };
@@ -1995,13 +2045,20 @@ impl Project<'_> {
             for (key, why) in &front.unread {
                 self.report.add(&rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
             }
-            if text.get(front.whole.1..).is_some_and(|body| !body.trim().is_empty()) {
-                self.report.add(
-                    &rel,
-                    &[],
-                    format!("the Markdown text of {rel:?}"),
-                    "Markdown isn't read; the page is what its template draws".to_owned(),
-                );
+            // The page's Markdown (#185c2): kept when plain with absolute links, and put where its template draws the content.
+            let body = markdown_body(&text, front.whole.1);
+            let mut markdown = None;
+            if !body.trim().is_empty() {
+                if body.len() <= webcraft_model::MAX_MARKDOWN_BYTES && webcraft_export::markdown::plain_for_folders(&body) {
+                    markdown = Some(body);
+                } else {
+                    self.report.add(
+                        &rel,
+                        &[],
+                        format!("the Markdown text of {rel:?}"),
+                        format!("{MARKDOWN_NOT_PLAIN}, or a link that isn't absolute; it isn't kept, and the page is what its template draws"),
+                    );
+                }
             }
             let inside = rel.strip_prefix("content/").unwrap_or(&rel);
             let (folder, name) = inside.rsplit_once('/').map_or(("", inside), |(f, n)| (f, n));
@@ -2027,6 +2084,9 @@ impl Project<'_> {
             };
             if let Some(title) = front.title {
                 titles.insert(slug.clone(), title);
+            }
+            if let Some(markdown) = markdown {
+                self.zola_markdown.insert(slug.clone(), markdown);
             }
             self.site_pages.insert(file.clone());
             pages.push((file, slug));
@@ -2180,6 +2240,21 @@ impl Project<'_> {
                 region = inner;
             }
         }
+        // Zola: the page's Markdown where its template draws the content (#185c2).
+        if let Some(source) = self.zola_markdown.get(slug).cloned() {
+            let mut found = 0usize;
+            let swapped = swap_content(items.clone(), &sfc.text, &markdown_item(source, region), &mut found, 0);
+            if found == 1 {
+                items = swapped;
+            } else {
+                self.report.add(
+                    rel,
+                    &[],
+                    format!("the Markdown text of the page {slug:?}"),
+                    "its template doesn't draw `{{ page.content | safe }}` exactly once; the text isn't kept".to_owned(),
+                );
+            }
+        }
         let wrap = |items: Vec<Jx>, chain: &[String]| -> Vec<Jx> {
             chain.iter().fold(items, |kids, rel| vec![Jx::Use { local: format!("layout:{rel}"), plain: true, kids, span: region, expr: false }])
         };
@@ -2239,17 +2314,12 @@ impl Project<'_> {
         if front.pagination {
             return skip(self, "its front matter has `pagination`, so it stands for many pages");
         }
-        let rest = text.get(front.whole.1..).unwrap_or_default();
-        let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n')).unwrap_or(rest);
-        let source = rest.strip_suffix('\n').unwrap_or(rest).to_owned();
+        let source = markdown_body(&text, front.whole.1);
         if source.len() > webcraft_model::MAX_MARKDOWN_BYTES {
             return skip(self, "its text is longer than a Markdown element holds (256 KiB)");
         }
         if !webcraft_export::markdown::plain_for_generators(&source) {
-            return skip(
-                self,
-                "it holds raw HTML, template code, footnotes, maths or a script address, which the site's own Markdown would read differently from WebCraft's",
-            );
+            return skip(self, MARKDOWN_NOT_PLAIN);
         }
         for (key, why) in &front.unread {
             if !MARKDOWN_OWN_KEYS.contains(&key.as_str()) {
@@ -2265,7 +2335,7 @@ impl Project<'_> {
         self.files.push(File { rel: rel.to_owned(), tsx: false, parsed: None, sfc: None, error: None });
         let page_ctx = Rc::new(Ctx { file: id, slot: None });
         let whole = (0, text.len());
-        let item = Jx::El { name: crate::page::MARKDOWN_TAG.to_owned(), attrs: vec![("source".to_owned(), source)], kids: Vec::new(), span: whole };
+        let item = markdown_item(source, whole);
         let mut chain: Vec<String> = Vec::new();
         let mut shell: Option<(Title, Option<String>, Vec<String>)> = None;
         if let Some(layout) = front.layout.clone().filter(|l| !is_no_layout(l)) {
@@ -2341,13 +2411,30 @@ impl Project<'_> {
         let file = self.files.get(id)?;
         let Some(sfc) = file.sfc.clone() else {
             let why = file.error.clone().unwrap_or_default();
-            self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as a template ({why}); it was skipped"));
+            if is_markdown_file(rel) {
+                // Template code in Markdown the reader couldn't follow: not plain either way.
+                self.report.add(rel, &[], format!("the Markdown page {rel:?}"), format!("{MARKDOWN_NOT_PLAIN}; it was skipped"));
+            } else {
+                self.report.add(rel, &[], format!("the file {rel:?}"), format!("it can't be read as a template ({why}); it was skipped"));
+            }
             return None;
         };
         let front = sfc.front.clone().unwrap_or_default();
         for (key, why) in &front.unread {
             self.report.add(rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
         }
+        // A Markdown content file (#185c2): its text, exactly, is one Markdown element where the template puts `.Content`.
+        let markdown = if is_markdown_file(rel) {
+            let source = markdown_body(&sfc.text, front.whole.1);
+            if source.len() > webcraft_model::MAX_MARKDOWN_BYTES || !webcraft_export::markdown::plain_for_generators(&source) {
+                self.report.add(rel, &[], format!("the Markdown page {rel:?}"), format!("{MARKDOWN_NOT_PLAIN}; it was skipped"));
+                return None;
+            }
+            Some(vec![markdown_item(source, sfc.region)])
+        } else {
+            None
+        };
+        let own_items = markdown.unwrap_or_else(|| sfc.nodes.clone());
         let page_plan = sfc.plan(&|_| false, &|_| false, false, &|_| false);
         let layout_key = front.layout.clone().filter(|l| !is_no_layout(l));
         let tpl_rel = match &layout_key {
@@ -2405,7 +2492,7 @@ impl Project<'_> {
         }
         let mode = match &tpl {
             _ if content_only => Mode::Content,
-            Some(_) if sfc.nodes.is_empty() && !page_plan.code => Mode::Template,
+            Some(_) if own_items.is_empty() && !page_plan.code => Mode::Template,
             Some((_, _, t)) if count_slots(&t.nodes) == 1 && !tpl_code && !holds_code(&t.nodes) => Mode::Wrap,
             _ => Mode::Island,
         };
@@ -2444,8 +2531,8 @@ impl Project<'_> {
                 let plan = Plan { dropped: Vec::new(), code: false };
                 (*tid, vec![Jx::Island { span: t.region, expr: false }], &**t, plan, t.region, Vec::new())
             }
-            (Mode::Wrap, Some((_, r, _))) => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, vec![r.clone()]),
-            _ => (id, sfc.nodes.clone(), &sfc, page_plan, sfc.region, Vec::new()),
+            (Mode::Wrap, Some((_, r, _))) => (id, own_items.clone(), &sfc, page_plan, sfc.region, vec![r.clone()]),
+            _ => (id, own_items.clone(), &sfc, page_plan, sfc.region, Vec::new()),
         };
         let page_ctx = Rc::new(Ctx { file: ctx_file, slot: None });
         // The base wraps every page, a page that is its own template included: export writes the page's own content

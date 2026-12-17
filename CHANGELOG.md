@@ -11,8 +11,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
   - pages on a canvas, with text you edit in place, elements you move, and size and spacing handles;
   - breakpoints, a light and dark theme, and fonts;
   - Markdown text: write headings, lists, links and tables in Markdown; the canvas shows the result, export makes real elements of
-    them, and pasting Markdown onto the page makes one; Jekyll and Eleventy sites' Markdown pages open as Markdown text and export back as
-    `.md` files;
+    them, and pasting Markdown onto the page makes one; Jekyll, Eleventy, Hugo and Zola sites' Markdown pages open as Markdown text and
+    export back as Markdown;
   - a Problems panel and an accessibility rating;
   - Files, Pages and Layers areas;
   - simple mode;

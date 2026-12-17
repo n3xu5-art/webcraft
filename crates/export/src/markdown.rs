@@ -39,6 +39,8 @@ pub struct MdLink {
     pub text: String,
     /// The target would run script (`javascript:`, `vbscript:`, `data:`), so it was written as words.
     pub refused: bool,
+    /// The address, as written.
+    pub target: String,
 }
 
 /// The blocks of `source`.
@@ -60,6 +62,18 @@ pub fn plain_for_generators(source: &str) -> bool {
         && !source.contains("[^")
         && !squeezed.contains("script:")
         && outline(source).links.iter().all(|l| !l.refused)
+}
+
+/// [`plain_for_generators`], for a generator that serves each page as a folder (Zola: `about/`, not `about.html`): every link
+/// also has a scheme (`https:`, `mailto:`) or is a fragment (`#top`). Export rewrites the addresses of a page's HTML for the
+/// folders; it can't rewrite them inside Markdown, so a relative one would point to the wrong place.
+pub fn plain_for_folders(source: &str) -> bool {
+    let absolute = |t: &str| {
+        t.starts_with('#')
+            || t.split_once(':')
+                .is_some_and(|(scheme, _)| !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)))
+    };
+    plain_for_generators(source) && outline(source).links.iter().all(|l| absolute(&l.target))
 }
 
 /// What the checks look at in `source`.
@@ -106,14 +120,14 @@ fn outline_inlines(inlines: &[Inline], out: &mut Outline) {
             (Some((target, words)), Some(l)) if *target == l => words.push_str(text),
             _ => {
                 if let Some((target, words)) = current.take() {
-                    out.links.push(MdLink { text: words, refused: runs_code(target) });
+                    out.links.push(MdLink { text: words, refused: runs_code(target), target: target.to_owned() });
                 }
                 current = link.map(|l| (l, text.to_owned()));
             }
         }
     }
     if let Some((target, words)) = current {
-        out.links.push(MdLink { text: words, refused: runs_code(target) });
+        out.links.push(MdLink { text: words, refused: runs_code(target), target: target.to_owned() });
     }
 }
 

@@ -343,7 +343,7 @@ fn the_jekyll_fixture_opens_exports_to_jekyll_builds_and_gives_the_same_text_in_
 
 /// A site whose page `notes` is one Markdown element in its main, written for `target`, built with `engine`, and its built
 /// `notes` page (#185c): what the generator's own Markdown made of the `.md` WebCraft wrote, inside the wrapper layout.
-fn markdown_built(target: Target, engine: &[&str], built: &str) -> String {
+fn markdown_built(target: Target, engine: &[&str], page: &str, built: &str) -> String {
     let mut site = export_common::slice::slice_site();
     let mut notes = site.pages[0].clone();
     notes.slug = "notes".to_owned();
@@ -358,21 +358,22 @@ fn markdown_built(target: Target, engine: &[&str], built: &str) -> String {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("real-markdown-{}-{}", target.id(), std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     webcraft_export::write_target_to(&site, &dir, target).expect("writes the project");
-    assert!(dir.join("notes.md").is_file(), "the page is written as Markdown");
+    assert!(dir.join(page).is_file(), "the page is written as Markdown");
     let (program, args) = engine.split_first().expect("a program");
     let out = std::process::Command::new(program).args(args).current_dir(&dir).output().unwrap_or_else(|e| panic!("{program}: {e}"));
     assert!(out.status.success(), "{program} failed: {}", String::from_utf8_lossy(&out.stderr));
-    let html = std::fs::read_to_string(dir.join("_site").join(built)).expect("the build wrote the page");
+    let html = std::fs::read_to_string(dir.join(built)).expect("the build wrote the page");
     let _ = std::fs::remove_dir_all(&dir);
     html
 }
 
+/// Zola adds `rel="external"` to a link to another site, and Hugo and Zola give headings an `id`: marks on the same words.
 fn markdown_page_is_right(html: &str) {
     for want in [
         "Opening hours</h2>",
         "<li>Monday to Friday</li>",
         "<strong>Closed</strong> on Sunday",
-        "<a href=\"https://example.com/map\">the map</a>",
+        "href=\"https://example.com/map\">the map</a>",
         "<main class=\"content\">",
         "<title>Notes",
     ] {
@@ -384,13 +385,25 @@ fn markdown_page_is_right(html: &str) {
 #[test]
 #[ignore = "writes a Markdown page for Eleventy and builds it with `eleventy`; set WEBCRAFT_BUILD_TARGETS=1"]
 fn a_markdown_page_written_for_eleventy_builds_into_its_layout() {
-    markdown_page_is_right(&markdown_built(Target::Eleventy, &["eleventy"], "notes.html"));
+    markdown_page_is_right(&markdown_built(Target::Eleventy, &["eleventy"], "notes.md", "_site/notes.html"));
 }
 
 #[test]
 #[ignore = "writes a Markdown page for Jekyll and builds it with `jekyll`; set WEBCRAFT_BUILD_TARGETS=1"]
 fn a_markdown_page_written_for_jekyll_builds_into_its_layout() {
-    markdown_page_is_right(&markdown_built(Target::Jekyll, &["jekyll", "build"], "notes.html"));
+    markdown_page_is_right(&markdown_built(Target::Jekyll, &["jekyll", "build"], "notes.md", "_site/notes.html"));
+}
+
+#[test]
+#[ignore = "writes a Markdown page for Hugo and builds it with `hugo`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn a_markdown_page_written_for_hugo_builds_into_its_layout() {
+    markdown_page_is_right(&markdown_built(Target::Hugo, &["hugo"], "content/notes.md", "public/notes.html"));
+}
+
+#[test]
+#[ignore = "writes a Markdown page for Zola and builds it with `zola`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn a_markdown_page_written_for_zola_builds_into_its_template() {
+    markdown_page_is_right(&markdown_built(Target::Zola, &["zola", "build"], "content/notes.md", "public/notes/index.html"));
 }
 
 #[test]

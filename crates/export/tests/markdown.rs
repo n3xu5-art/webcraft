@@ -204,3 +204,13 @@ fn only_plain_markdown_may_go_to_a_generators_own_markdown() {
         assert!(!plain(not), "{not:?}");
     }
 }
+
+#[test]
+fn a_folder_generator_takes_only_absolute_links_and_fragments() {
+    use webcraft_export::markdown::plain_for_folders;
+    assert!(plain_for_folders("See [us](https://example.com), [mail](mailto:a@example.com) and [top](#top)."));
+    for relative in ["[about](about.html)", "[root](/about.html)", "[up](../x)"] {
+        assert!(!plain_for_folders(relative), "{relative:?}");
+    }
+    assert!(!plain_for_folders("<b>raw</b>"), "and plain, as for the others");
+}
