@@ -632,24 +632,57 @@ pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Opt
     Ok(ExitCode::SUCCESS)
 }
 
+/// `open-tips=LIST:COLLECTION.FIELD` (WC-37c): the newest sealed values of a sealed field, for a parcel. `LIST` must be a list a seal node of
+/// the site seals to; the values are read from the database of the service that owns the collection, and only sealed messages are taken.
+fn open_tips_wanted(site: &webcraft_model::Site, data: &Path, what: &str, notes: &mut Vec<String>) -> Result<webcraft_parcel::Wanted, String> {
+    let usage = || format!("--need open-tips={what:?} isn't LIST:COLLECTION.FIELD, like open-tips=tips:tips.message");
+    let (list, place) = what.split_once(':').ok_or_else(usage)?;
+    let (collection, field) = place.split_once('.').ok_or_else(usage)?;
+    let seals_to =
+        site.backend.flows.iter().flat_map(|f| &f.nodes).any(|n| matches!(&n.kind, webcraft_model::NodeKind::Seal { to, .. } if to == list));
+    if !seals_to {
+        return Err(format!("no seal node of the site seals to {list:?}: name the list its seal node names"));
+    }
+    let found = webcraft_serve::admin::sealed_values(site, data, collection, field, webcraft_parcel::MAX_TIPS).map_err(|e| e.to_string())?;
+    if found.values.is_empty() {
+        return Err(format!("{collection}.{field} holds no sealed tips yet, so there is nothing to open"));
+    }
+    if found.more {
+        notes.push(format!(
+            "{list}: the newest {} tips are in the parcel; older ones wait for another parcel, made once these are read",
+            found.values.len()
+        ));
+    }
+    if found.skipped > 0 {
+        notes
+            .push(format!("{list}: {} rows of {collection}.{field} aren't sealed messages, or have an id no file can have; left out", found.skipped));
+    }
+    Ok(webcraft_parcel::Wanted::OpenTips { list: list.to_owned(), tips: found.values })
+}
+
 /// `parcel make|take` (WC-37a, `docs/design.md` §28.2).
 pub fn parcel(action: crate::ParcelAction) -> Outcome {
     use webcraft_parcel::{Taken, Wanted};
     match action {
         crate::ParcelAction::Make { site, data, needs, out } => {
             let site = version(&from_json(&read_limited(&site)?).map_err(|e| format!("{}: {e}", site.display()))?, None)?;
+            let mut notes = Vec::new();
             let wanted = needs
                 .iter()
                 .map(|n| match n.split_once('=') {
                     Some(("make-keys", list)) => Ok(Wanted::MakeKeys(list.to_owned())),
                     Some(("check-keys", list)) => Ok(Wanted::CheckKeys(list.to_owned())),
-                    _ => Err(format!("--need {n:?} isn't one of make-keys=LIST or check-keys=LIST")),
+                    Some(("open-tips", what)) => open_tips_wanted(&site, &data, what, &mut notes),
+                    _ => Err(format!("--need {n:?} isn't one of make-keys=LIST, check-keys=LIST or open-tips=LIST:COLLECTION.FIELD")),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let now = chrono::Utc::now().timestamp();
             let manifest = webcraft_parcel::make(&out, &site.name, &data, &wanted, now).map_err(|e| format!("the parcel {e}"))?;
             let (n, word) = (manifest.needs.len(), if manifest.needs.len() == 1 { "need" } else { "needs" });
             say(&format!("made {} with {n} {word}. Carry it to the offline machine and open it with WebCraft Offline.", out.display()))?;
+            for note in notes {
+                say(&note)?;
+            }
         }
         crate::ParcelAction::Take { parcel, data, accept } => {
             let now = chrono::Utc::now().timestamp();
@@ -679,6 +712,10 @@ pub fn parcel(action: crate::ParcelAction) -> Outcome {
                         }
                         line
                     }
+                    Taken::Opened { list, read } if read.is_empty() => {
+                        format!("{list}: the tips were opened on the offline machine; it didn't say which were read")
+                    }
+                    Taken::Opened { list, read } => format!("{list}: the tips were opened on the offline machine; marked read: {}", read.join(", ")),
                     Taken::NotDone { list, file } => format!("{list}: not done yet (no out/{file})"),
                 })?;
             }

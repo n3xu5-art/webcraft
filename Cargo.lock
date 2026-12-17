@@ -9087,8 +9087,10 @@ dependencies = [
  "pgp",
  "rand 0.8.8",
  "serde_json",
+ "webcraft-model",
  "webcraft-parcel",
  "webcraft-seal",
+ "zeroize",
 ]
 
 [[package]]

@@ -428,3 +428,37 @@ async fn real_gnupg_opens_a_stored_tip() {
     assert!(opened.status.success(), "{}", String::from_utf8_lossy(&opened.stderr));
     assert!(text.starts_with(&format!("message:\n    {MARK}\n    contact:\n        forged\ncontact:\n")), "{text}");
 }
+
+/// WC-37c: what `parcel make --need open-tips` reads, from the service that owns the collection: the sealed values only, newest first, each
+/// one opened by the key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sealed_tips_are_read_for_a_parcel_from_the_service_that_keeps_them() {
+    for split in [true, false] {
+        let data = folder(if split { "parcel-split" } else { "parcel-one" });
+        let (key, spare) = (secret(1), secret(2));
+        put_keys(&data, &format!("{}{}", public(&key), public(&spare)));
+        let s = try_start(ledger(split), &data, chrono::Utc::now().timestamp() + 60).await.expect("starts");
+        for n in 1..=3 {
+            assert_eq!(s.tip(&format!("message=tip {n} {MARK}")).await.0, 200);
+        }
+        until_tips(&if split { data.join("services/tips") } else { data.clone() }, 3).await;
+        s.running.stop().await;
+        let site = ledger(split);
+        let found = tokio::task::spawn_blocking({
+            let (site, data) = (site.clone(), data.clone());
+            move || webcraft_serve::admin::sealed_values(&site, &data, "tips", "tip", 2)
+        })
+        .await
+        .expect("joins")
+        .expect("read");
+        assert_eq!((found.values.len(), found.more, found.skipped), (2, true, 0), "split {split}");
+        assert!(open(&key, &found.values[0].1).starts_with(&format!("message:\n    tip 3 {MARK}")), "newest first");
+        assert!(open(&spare, &found.values[1].1).starts_with(&format!("message:\n    tip 2 {MARK}")));
+        // Only a sealed field.
+        let refused = tokio::task::spawn_blocking(move || webcraft_serve::admin::sealed_values(&site, &data, "reviews", "text", 10))
+            .await
+            .expect("joins")
+            .expect_err("refused");
+        assert!(refused.to_string().contains("isn't sealed"), "{refused}");
+    }
+}

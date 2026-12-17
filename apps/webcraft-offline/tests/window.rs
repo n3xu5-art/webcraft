@@ -445,6 +445,83 @@ fn a_key_that_isnt_here_is_answered_not_opened() {
 }
 
 #[test]
+fn tips_are_read_one_at_a_time_saved_only_outside_the_parcel_and_only_their_numbers_go_back() {
+    let dir = folder("tips");
+    let data = dir.join("data");
+    keys_through_the_window(&dir, &data);
+    let keys = webcraft_seal::Recipients::parse(&std::fs::read(data.join("seal/tips.pub.asc")).expect("in place")).expect("reads");
+    let tips = vec![
+        ("a1".to_owned(), keys.seal("message:\n    The ledger is kept in the cellar.\n", now()).expect("sealed")),
+        ("b2".to_owned(), keys.seal("message:\n    Ask for Ruth.\n", now()).expect("sealed")),
+    ];
+    let parcel = dir.join("tips.parcel");
+    make(&parcel, "The Quiet Ledger", &data, &[Wanted::OpenTips { list: "tips".into(), tips }], now()).expect("made");
+    let mut harness = window(Sidecar::new(places(&dir, Some(parcel.clone()))));
+    assert!(says(&harness, "Read the 2 sealed tips of tips, one at a time, with a key of tips."));
+    click(&mut harness, "Start: read the tips of tips");
+    assert!(has(&harness, Role::Heading, "Read the tips of tips"));
+    assert!(says(&harness, "never in the parcel, which goes back to the online machine"));
+    assert!(says(&harness, "A screen can be watched, or filmed."));
+    click(&mut harness, "Continue");
+    assert!(has(&harness, Role::Heading, "Read the tips of tips: unlock a key"));
+    // The key in use is found where it is kept, and offered.
+    let main_file = key_files(&dir.join("keys")).pop().expect("a key");
+    assert!(has(&harness, Role::Button, &format!("Use {}", main_file.display())));
+    type_into(&mut harness, "Its passphrase", "not the passphrase at all");
+    click(&mut harness, "Unlock and open the tips");
+    assert!(harness.state().problem().is_some_and(|p| p.contains("doesn't unlock")), "{:?}", harness.state().problem());
+    assert_eq!(
+        harness.get_by_role_and_label(Role::PasswordInput, "Its passphrase").accesskit_node().value().as_deref(),
+        Some(""),
+        "a wrong passphrase is wiped"
+    );
+    type_into(&mut harness, "Its passphrase", PASS);
+    harness.key_press(Key::Enter);
+    harness.run();
+    assert!(has(&harness, Role::Heading, "Tip 1 of 2"), "{:?}", harness.state().problem());
+    assert!(harness.state().status().starts_with("Opened 2 of 2 tips."), "{}", harness.state().status());
+    assert!(says(&harness, "The ledger is kept in the cellar."), "the tip is shown, to be read");
+    harness.get_by_role_and_label(Role::CheckBox, "I've read this one").click();
+    harness.run();
+    // Never saved into the parcel; saved outside it.
+    type_into(&mut harness, "The folder to save it in", &parcel.join("out").display().to_string());
+    same_disk_is_fine(&mut harness);
+    click(&mut harness, "Save this tip as a file");
+    assert!(harness.state().problem().is_some_and(|p| p.contains("never saved in the parcel")), "{:?}", harness.state().problem());
+    let kept = dir.join("kept");
+    std::fs::create_dir(&kept).expect("makes it");
+    let field = harness.get_by_role_and_label(Role::TextInput, "The folder to save it in");
+    field.focus();
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    harness.run();
+    type_into(&mut harness, "The folder to save it in", &kept.display().to_string());
+    click(&mut harness, "Save this tip as a file");
+    assert!(harness.state().status().starts_with("Saved as "), "{:?}", harness.state().problem());
+    assert_eq!(std::fs::read_to_string(kept.join("tips-a1.txt")).expect("saved"), "message:\n    The ledger is kept in the cellar.\n");
+    click(&mut harness, "Next tip");
+    assert!(has(&harness, Role::Heading, "Tip 2 of 2"));
+    assert!(says(&harness, "Ask for Ruth."));
+    click(&mut harness, "I've finished reading");
+    assert!(has(&harness, Role::Heading, "Read the tips of tips: what goes back"));
+    assert!(says(&harness, "You marked 1 of 2 tips read."));
+    harness.get_by_role_and_label(Role::CheckBox, "Send back the numbers of the tips I marked read").click();
+    harness.run();
+    click(&mut harness, "Finish, and forget the tips");
+    assert!(has(&harness, Role::Heading, "What The Quiet Ledger asks for"), "back at the list");
+    assert!(!says(&harness, "cellar"), "what the tips said is gone from the window");
+    assert_eq!(std::fs::read_to_string(parcel.join("out/tips.read.txt")).expect("written"), "a1\n");
+    for entry in std::fs::read_dir(&parcel).expect("reads").flatten().chain(std::fs::read_dir(parcel.join("out")).expect("reads").flatten()) {
+        if entry.path().is_file() {
+            assert!(!std::fs::read_to_string(entry.path()).unwrap_or_default().contains("cellar"), "{:?}", entry.path());
+        }
+    }
+    click(&mut harness, "I'm done here");
+    assert!(says(&harness, "out/tips.read.txt: the ids of the tips you chose to say you read, or none. Nothing any tip said."));
+    let (taken, _) = take(&parcel, &data, &[], now()).expect("taken");
+    assert_eq!(taken, [Taken::Opened { list: "tips".into(), read: vec!["a1".into()] }]);
+}
+
+#[test]
 fn the_last_screen_says_what_is_in_out_in_words() {
     let dir = folder("leave");
     let data = dir.join("data");

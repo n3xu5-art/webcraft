@@ -10,6 +10,10 @@
 //! **Messages between services** (WC-26b) are looked after here too: [`dead_messages`], [`retry_message`] and [`drop_message`] work on the
 //! outbox of each service's database (`services/<id>/site.db`, or `site.db` for a site with no services). A message is named by an id
 //! that [`dead_messages`] printed. **`data`, which may hold what a visitor sent, is never read:** no query here selects it.
+//!
+//! **Sealed values** (WC-37c) are read by [`sealed_values`] for `webcraft-cli parcel make --need open-tips`, from a field whose kind is
+//! sealed only: what it gives is armoured OpenPGP messages that only the keys held offline open. A value of any other shape is counted and
+//! never given.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -421,4 +425,61 @@ mod tests {
         assert!(resolve(&all, "zyxwvut").is_err(), "too short");
         assert!(resolve(&all, "nobodyatall").is_err());
     }
+}
+
+/// What [`sealed_values`] found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sealed {
+    /// The newest values, newest first: each row's id and its sealed value.
+    pub values: Vec<(String, String)>,
+    /// Rows past `limit` that hold a value too.
+    pub more: bool,
+    /// Rows whose value isn't the shape of a sealed message, or whose id can't name a file: counted, never given.
+    pub skipped: usize,
+}
+
+/// The newest `limit` values of the sealed field `field` of `collection` (WC-37c), from the database of the service that owns it. Refused for
+/// a field that isn't there or whose kind isn't sealed, so no readable field can be put on a stick this way.
+pub fn sealed_values(site: &webcraft_model::Site, data: &Path, collection: &str, field: &str, limit: usize) -> Result<Sealed, ServeError> {
+    let Some(c) = site.backend.collection(collection) else {
+        return Err(ServeError::new(format!("the site has no collection {collection:?}")));
+    };
+    match c.field(field).map(|f| &f.kind) {
+        Some(webcraft_model::FieldKind::Sealed) => {}
+        Some(_) => return Err(ServeError::new(format!("{collection}.{field} isn't sealed: only a sealed field's values can go on a stick"))),
+        None => return Err(ServeError::new(format!("the collection {collection:?} has no field {field:?}"))),
+    }
+    let service = site.backend.service_of_collection(collection).ok_or_else(|| ServeError::new(format!("no service owns {collection:?}")))?;
+    let dir = store::db_dir(&site.backend, data, service);
+    webcraft_model::name_ok("collection name", collection).map_err(ServeError::new)?;
+    webcraft_model::name_ok("field name", field).map_err(ServeError::new)?;
+    // Both names passed the model's own check (`[a-z][a-z0-9_]*`) and are quoted, and the limit is a bind: the audit `AssertSqlSafe` asks for.
+    let sql = format!("SELECT \"id\", \"{field}\" FROM \"{collection}\" WHERE \"{field}\" IS NOT NULL ORDER BY rowid DESC LIMIT ?1");
+    let wanted = limit.clamp(1, 10_000);
+    runtime()?.block_on(async {
+        let pool = open(&dir).await?;
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
+            .bind(i64::try_from(wanted).unwrap_or(1).saturating_add(1))
+            .fetch_all(&pool)
+            .await
+            .map_err(|e| failed(&e));
+        pool.close().await;
+        let rows = rows?;
+        let more = rows.len() > wanted;
+        let (mut values, mut skipped) = (Vec::new(), 0);
+        for row in rows.iter().take(wanted) {
+            let id: Option<String> = row.try_get(0).ok();
+            let value: Option<String> = row.try_get(1).ok();
+            match (id, value) {
+                (Some(id), Some(value)) if webcraft_parcel_id_ok(&id) && webcraft_model::sealed_ok(&value) => values.push((id, value)),
+                _ => skipped += 1,
+            }
+        }
+        Ok(Sealed { values, more, skipped })
+    })
+}
+
+/// A row id that can name a file in a parcel: 1 to 64 letters, digits, `-` and `_` (the parcel's own rule, which `serve` doesn't depend on).
+fn webcraft_parcel_id_ok(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }

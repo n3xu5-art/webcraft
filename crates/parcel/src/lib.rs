@@ -37,8 +37,11 @@ pub const OPENED: &str = "opened";
 /// The words of a check that didn't.
 pub const NOT_OPENED: &str = "not opened";
 
+/// The most sealed tips one `openTips` need carries.
+pub const MAX_TIPS: usize = 256;
+
 /// The kinds of need this release knows, as the file writes them.
-pub const NEED_KINDS: [&str; 2] = ["makeKeys", "checkKeys"];
+pub const NEED_KINDS: [&str; 3] = ["makeKeys", "checkKeys", "openTips"];
 
 /// One thing to do on the offline machine. A fixed set, as nodes are: a parcel names what to do and never carries code.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,12 +53,16 @@ pub enum Need {
     /// value of its own that only the online side's record ([`Record`]) knows the digest of, so one key's answer can't stand for another's,
     /// and none can be made up by whoever carries the parcel. `keys` are the fingerprints, which aren't secret.
     CheckKeys { list: String, keys: Vec<String> },
+    /// Open the sealed tips `in/<list>.tip.<id>.asc`, sealed to the list's keys, show them one at a time, and save any the person chooses as
+    /// plain files on the offline machine (WC-37c). `tips` are the rows' ids, which aren't secret. Nothing a tip held comes back: at most the
+    /// ids of those the person marked read ([`Returned::ReadIds`]).
+    OpenTips { list: String, tips: Vec<String> },
 }
 
 impl Need {
     pub fn list(&self) -> &str {
         match self {
-            Need::MakeKeys { list } | Need::CheckKeys { list, .. } => list,
+            Need::MakeKeys { list } | Need::CheckKeys { list, .. } | Need::OpenTips { list, .. } => list,
         }
     }
 }
@@ -76,6 +83,9 @@ pub enum Returned {
     /// ([`answer_ok`]); and the sidecar sends a value only from a message that is a test, word for word ([`test_value`]), so nothing else that
     /// was opened can travel in one.
     CheckLines,
+    /// Ids of the need's own tips, a line each, each once, maybe none ([`read_ids`]): which the person marked read. An id is a row's id, which
+    /// the online side gave, so the file can say only which of those, and nothing a tip held.
+    ReadIds,
 }
 
 /// The one table of what each need carries.
@@ -86,7 +96,37 @@ pub fn returns(need: &Need) -> Carries {
             brings: keys.iter().map(|key| test_file(list, key)).collect(),
             returns: vec![(format!("{list}.check.txt"), Returned::CheckLines)],
         },
+        Need::OpenTips { list, tips } => {
+            Carries { brings: tips.iter().map(|id| tip_file(list, id)).collect(), returns: vec![(format!("{list}.read.txt"), Returned::ReadIds)] }
+        }
     }
+}
+
+/// The file a sealed tip is brought in as, under `in/`.
+pub fn tip_file(list: &str, id: &str) -> String {
+    format!("{list}.tip.{id}.asc")
+}
+
+/// Whether `id` can name a tip, and a file: 1 to 64 letters, digits, `-` and `_`.
+pub fn tip_id_ok(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The ids a `read.txt` names, when it is only lines of ids among `tips`, each once, every line ended with a line feed (no carriage return);
+/// none at all is an empty file. `None` for anything else. The one reader of the format, used on both sides.
+pub fn read_ids(bytes: &[u8], tips: &[String]) -> Option<Vec<String>> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    if text.contains('\r') || !(text.is_empty() || text.ends_with('\n')) {
+        return None;
+    }
+    let mut ids: Vec<String> = Vec::new();
+    for line in text.lines() {
+        if !tips.iter().any(|t| t == line) || ids.iter().any(|i| i == line) {
+            return None;
+        }
+        ids.push(line.to_owned());
+    }
+    Some(ids)
 }
 
 /// `parcel.json`.
@@ -226,6 +266,14 @@ impl Manifest {
                     return fail("names a key twice in one check");
                 }
             }
+            if let Need::OpenTips { tips, .. } = need {
+                if tips.is_empty() || tips.len() > MAX_TIPS || !tips.iter().all(|t| tip_id_ok(t)) {
+                    return fail(format!("has tips to open whose ids aren't 1 to {MAX_TIPS} ids of letters, digits, - and _"));
+                }
+                if tips.iter().enumerate().any(|(i, t)| tips[..i].contains(t)) {
+                    return fail("names a tip twice");
+                }
+            }
             for (file, _) in returns(need).returns {
                 if !files.insert(file.clone()) {
                     return fail(format!("asks twice for {file}"));
@@ -288,6 +336,11 @@ pub fn sha256_hex(text: &[u8]) -> String {
 pub enum Wanted {
     MakeKeys(String),
     CheckKeys(String),
+    /// The list the tips were sealed to, and each tip: its row's id and the sealed value, as `serve` stored it.
+    OpenTips {
+        list: String,
+        tips: Vec<(String, String)>,
+    },
 }
 
 /// The online side's record of a parcel it made, in `<data>/parcels/<id>.json`: what was asked for, and what only it knows. [`take`] believes
@@ -315,6 +368,8 @@ pub enum Asked {
     },
     /// A test for each key, sealed to it alone; each must answer with its own test's value.
     CheckKeys { list: String, tests: Vec<KeyTest> },
+    /// The ids of the tips it carried.
+    OpenTips { list: String, tips: Vec<String> },
 }
 
 /// One key's test, as the record keeps it: `expect` is the SHA-256 of the value it holds, never the value.
@@ -330,6 +385,7 @@ impl Asked {
         match self {
             Asked::MakeKeys { list, .. } => Need::MakeKeys { list: list.clone() },
             Asked::CheckKeys { list, tests } => Need::CheckKeys { list: list.clone(), keys: tests.iter().map(|t| t.key.clone()).collect() },
+            Asked::OpenTips { list, tips } => Need::OpenTips { list: list.clone(), tips: tips.clone() },
         }
     }
 }
@@ -380,6 +436,25 @@ pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) ->
                     return fail(format!("can't check {list}: none of its keys can be sealed to now"));
                 }
                 asked.push(Asked::CheckKeys { list: list.clone(), tests });
+            }
+            Wanted::OpenTips { list, tips } => {
+                webcraft_model::name_ok("list of keys", list).map_err(ParcelError)?;
+                let mut ids = Vec::new();
+                for (id, sealed) in tips {
+                    if !tip_id_ok(id) {
+                        return fail(format!(
+                            "can't carry a tip whose id isn't 1 to 64 letters, digits, - and _ ({:?})",
+                            id.chars().take(80).collect::<String>()
+                        ));
+                    }
+                    // Only a sealed value goes on the stick: whatever else a field held would travel readable.
+                    if !webcraft_model::sealed_ok(sealed) {
+                        return fail(format!("can't carry the tip {id}: it isn't a sealed message, so it would travel readable"));
+                    }
+                    files.push((PathBuf::from(tip_file(list, id)), sealed.clone()));
+                    ids.push(id.clone());
+                }
+                asked.push(Asked::OpenTips { list: list.clone(), tips: ids });
             }
         }
     }
@@ -438,6 +513,9 @@ pub enum Taken {
     ToConfirm { list: String, fingerprints: Vec<String> },
     /// What each key the test was sealed to said of it. A key that sent no answer is among `not`.
     Checked { list: String, opened: Vec<String>, not: Vec<(String, String)> },
+    /// The tips were opened on the offline machine; `read` are the ids the person chose to say they read (none, when they chose to say
+    /// nothing).
+    Opened { list: String, read: Vec<String> },
     /// A need whose file isn't there: not done yet.
     NotDone { list: String, file: String },
 }
@@ -446,7 +524,7 @@ impl Taken {
     /// Whether this leaves nothing for the operator to do.
     pub fn settled(&self) -> bool {
         match self {
-            Taken::Installed { .. } => true,
+            Taken::Installed { .. } | Taken::Opened { .. } => true,
             Taken::Checked { not, .. } => not.is_empty(),
             Taken::ToConfirm { .. } | Taken::NotDone { .. } => false,
         }
@@ -533,6 +611,12 @@ pub fn take(dir: &Path, data: &Path, accept: &[String], now: i64) -> Result<(Vec
                     }
                 }
                 Asked::CheckKeys { list, tests } => (checked(list, tests, &bytes)?, None),
+                Asked::OpenTips { list, tips } => {
+                    let read = read_ids(&bytes, tips).ok_or_else(|| {
+                        ParcelError(format!("sent back a list of tips read for {list} that isn't only ids of the tips it carried, each once"))
+                    })?;
+                    (Taken::Opened { list: list.clone(), read }, None)
+                }
             });
         }
     }

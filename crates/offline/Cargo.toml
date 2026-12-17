@@ -13,6 +13,8 @@ webcraft-seal = { workspace = true }
 craft-openpgp = { workspace = true }
 pgp = { workspace = true }
 rand08 = { workspace = true }
+webcraft-model = { workspace = true }
+zeroize = { workspace = true }
 
 [lints]
 workspace = true
@@ -20,4 +22,6 @@ workspace = true
 [dev-dependencies]
 serde_json = { workspace = true }
 rand08 = { workspace = true }
+webcraft-model = { workspace = true }
+zeroize = { workspace = true }
 pgp = { workspace = true }
