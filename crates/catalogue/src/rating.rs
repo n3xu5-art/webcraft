@@ -19,7 +19,7 @@
 
 use std::collections::HashMap;
 
-use webcraft_export::{Problem, check};
+use webcraft_export::{MediaFault, Problem, check};
 use webcraft_model::{Element, Page, Site, Tag};
 
 use crate::record::{Letters, Rating, TOP_A, TOP_S, weaker};
@@ -145,6 +145,10 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::EmptySelect { page, path }
         | Problem::FormNoAction { page, path }
         | Problem::FormNoSubmit { page, path } => (zero, Some((page, path))),
+        // Audio or a video that some readers can't follow (no name, no captions, transcript or descriptions) fails them at the
+        // first level, as an image with no alt text does. A format not every browser plays is advice.
+        Problem::Media { fault: MediaFault::NotEverywhere, .. } => (Caps::default(), None),
+        Problem::Media { page, path, .. } => (zero, Some((page, path))),
         Problem::LowContrast { page, path, .. } => (Caps { contrast: true, ..Caps::default() }, Some((page, path))),
         Problem::TooWide { page, path, .. } => (Caps { wide: true, ..Caps::default() }, Some((page, path))),
         // Whole-page facts, code (rated `X` by what it is), review marks (not part of the live site) and a drawing that

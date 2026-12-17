@@ -212,6 +212,8 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::SignOut => tr("sign-out button"),
         Tag::Video { .. } => tr("video"),
         Tag::Markdown { .. } => tr("Markdown"),
+        Tag::Media { kind: webcraft_model::MediaKind::Audio, .. } => tr("audio"),
+        Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => tr("video file"),
         Tag::Island { .. } => tr("code island"),
         Tag::Hole { .. } => tr("hole"),
         Tag::Repeat { .. } => tr("repeat"),

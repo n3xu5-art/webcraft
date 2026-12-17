@@ -33,13 +33,14 @@ pub mod into;
 pub mod ir;
 pub mod island_scripts;
 pub mod markdown;
+pub mod media;
 mod review;
 mod status;
 pub mod tailwind;
 pub mod targets;
 pub mod video;
 pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_files, local_file, local_refs, media_type};
-pub use check::{MarkKind, Problem, check};
+pub use check::{MarkKind, MediaFault, Problem, check};
 pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs, has_components, read_components, sha256_hex};
 #[cfg(not(target_arch = "wasm32"))]
 pub use components::{read_plain, write_component_files};
@@ -96,6 +97,8 @@ pub enum ExportError {
     Video(webcraft_model::VideoError),
     /// A Markdown element is longer than one may be (`webcraft_model::markdown_ok`); holds the sentence.
     Markdown(String),
+    /// Audio or a video breaks its rule (`webcraft_model::media_ok`); holds the sentence.
+    Media(String),
     /// A form, label or control breaks its rule (`webcraft_model::forms_ok`).
     Form(webcraft_model::FormError),
     /// The site's backend breaks a rule of the model (`webcraft_model::backend_ok`).
@@ -132,6 +135,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Type(err) => write!(f, "{err}"),
             ExportError::Video(err) => write!(f, "{err}"),
             ExportError::Markdown(why) => write!(f, "{why}"),
+            ExportError::Media(why) => write!(f, "{why}"),
             ExportError::Form(err) => write!(f, "{err}"),
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
@@ -296,6 +300,8 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
     webcraft_model::video_ok(site).map_err(ExportError::Video)?;
     // Markdown's length: the model's rule, so what `markdown` reads is bounded before it is read.
     webcraft_model::markdown_ok(site).map_err(ExportError::Markdown)?;
+    // Audio and video: the model's rule, so every source, poster, track and transcript written is a path of the site's own.
+    webcraft_model::media_ok(site).map_err(|e| ExportError::Media(e.to_string()))?;
     // A form's names, ids, values and the labels that point at its controls: the model's rule, so every `for` names a control.
     webcraft_model::forms_ok(site).map_err(ExportError::Form)?;
     // The backend: the model's rule, so every OpenAPI path, schema and table written comes from a backend a file would open.
@@ -640,6 +646,14 @@ impl PageBuild<'_> {
         if question.is_some() || tag == "img" || tag == "input" || matches!(el.tag, Tag::Textarea { .. } | Tag::Markdown { .. } | Tag::Video { .. }) {
             return Ok(self.leaf(el, question, tag, attrs, path));
         }
+        if let Tag::Media { kind, sources, poster, tracks, transcript, loops, .. } = &el.tag {
+            // The site's own audio or video: a figure of the browser's player and a caption (`docs/design.md` §35.2).
+            let transcript = transcript.as_ref().map(|t| self.href(t)).transpose()?;
+            let media =
+                media::Media { kind: *kind, sources, poster: poster.as_deref(), tracks, transcript, loops: *loops, title: el.text.as_deref() };
+            let children = media.children(&path);
+            return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None, inline: false });
+        }
         let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(t) = &el.text {
             children.push(ir::Node::Text(t.clone()));
@@ -747,7 +761,7 @@ impl PageBuild<'_> {
                 return Ok(("img", vec![("src".to_owned(), src.clone()), ("alt".to_owned(), alt)]));
             }
             Tag::Video { host, id, title, load, .. } => return Ok(video::tag_and_attrs(*host, id, title, *load)),
-            Tag::Figure => "figure",
+            Tag::Figure | Tag::Media { .. } => "figure",
             Tag::Figcaption => "figcaption",
             Tag::Blockquote => "blockquote",
             Tag::Table => "table",
@@ -1335,6 +1349,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::ModeSwitch { .. } => "mode-switch",
         Tag::Img { .. } => "image",
         Tag::Video { .. } => "video",
+        Tag::Media { kind, .. } => kind.element(),
         Tag::Figure => "figure",
         Tag::Figcaption => "caption",
         Tag::Blockquote => "quote",

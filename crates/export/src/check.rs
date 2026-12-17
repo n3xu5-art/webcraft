@@ -56,6 +56,8 @@ pub enum Problem {
     NoTitle { page: String },
     /// An image whose alt text is blank: it says nothing, but isn't marked decorative either. AX-12.
     BlankAlt { page: String, path: Vec<usize> },
+    /// Audio or a video of the site's own lacks what WCAG asks of it, or plays nowhere by default (issue #196, `docs/design.md` §35.2).
+    Media { page: String, path: Vec<usize>, fault: MediaFault },
     /// A link whose whole text is one of the phrases that say nothing about where it goes ("click here",
     /// "read more"). AX-14.
     VagueLink { page: String, path: Vec<usize> },
@@ -141,6 +143,7 @@ macro_rules! place_of {
             | Problem::EmptyLink { page, path }
             | Problem::EmptyButton { page, path }
             | Problem::BlankAlt { page, path }
+            | Problem::Media { page, path, .. }
             | Problem::VagueLink { page, path }
             | Problem::MarkdownLinkRefused { page, path }
             | Problem::NotLaidOut { page, path }
@@ -186,7 +189,9 @@ impl Problem {
             Problem::EmptyLink { .. } | Problem::VagueLink { .. } => Some("AX-14"),
             Problem::LowContrast { .. } => Some("AX-03"),
             Problem::EmptySummary { .. } | Problem::UnlabelledControl { .. } | Problem::EmptyLabel { .. } => Some("AX-13"),
+            // The standard has no rule for media yet; WCAG's own criteria are named in the sentence.
             Problem::NoMain { .. }
+            | Problem::Media { .. }
             | Problem::MarkdownLinkRefused { .. }
             | Problem::EmptyButton { .. }
             | Problem::NotLaidOut { .. }
@@ -225,6 +230,36 @@ impl Problem {
         match self {
             Problem::Mirror { problem, .. } => problem.place_mut(),
             other => place_of!(other),
+        }
+    }
+}
+
+/// What a [`Problem::Media`] is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaFault {
+    /// No title: the player has no name for people who can't see it.
+    NoTitle,
+    /// A video with speech and no captions track (WCAG 1.2.2).
+    NoCaptions,
+    /// Audio with speech and no transcript (WCAG 1.2.1).
+    NoTranscript,
+    /// A video with speech and neither a descriptions track nor a transcript (WCAG 1.2.3, 1.2.5).
+    NoDescriptions,
+    /// No source in a format every current browser plays: MP4 for a video, MP3 or M4A for audio. Advice; it lowers no rating.
+    NotEverywhere,
+}
+
+impl MediaFault {
+    /// What the element lacks, after "has".
+    pub fn words(self) -> &'static str {
+        match self {
+            MediaFault::NoTitle => "audio or a video with no title; the player needs a name for people who can't see it",
+            MediaFault::NoCaptions => "a video with speech and no captions track, for people who can't hear it (WCAG 1.2.2)",
+            MediaFault::NoTranscript => "audio with speech and no transcript, for people who can't hear it (WCAG 1.2.1)",
+            MediaFault::NoDescriptions => {
+                "a video with speech and neither a descriptions track nor a transcript, for people who can't see it (WCAG 1.2.3, 1.2.5)"
+            }
+            MediaFault::NotEverywhere => "audio or a video with no file every browser plays; add an MP4 for a video, an MP3 or M4A for audio",
         }
     }
 }
@@ -281,6 +316,7 @@ impl std::fmt::Display for Problem {
             Problem::BlankAlt { page, .. } => {
                 write!(f, "page {page:?} has an image whose alt text is blank; describe it, or mark it decorative")
             }
+            Problem::Media { page, fault, .. } => write!(f, "page {page:?} has {}", fault.words()),
             Problem::VagueLink { page, .. } => {
                 write!(f, "page {page:?} has a link whose text doesn't say where it goes (\"click here\", \"read more\")")
             }
@@ -707,6 +743,11 @@ impl<'a> Walk<'a> {
             Tag::Img { alt: Alt::Text(t), .. } if t.trim().is_empty() => {
                 self.found.push(Problem::BlankAlt { page: self.page.to_owned(), path: path.clone() });
             }
+            Tag::Media { kind, sources, tracks, transcript, speech, .. } => {
+                for fault in media_faults(el, *kind, sources, tracks, transcript.is_some(), *speech) {
+                    self.found.push(Problem::Media { page: self.page.to_owned(), path: path.clone(), fault });
+                }
+            }
             Tag::SignOut if self.site.backend.auth.is_empty() => {
                 self.found.push(Problem::SignOutNoProvider { page: self.page.to_owned(), path: path.clone() });
                 if !has_name(el, false, depth) {
@@ -842,6 +883,39 @@ fn misplaced(el: &Element, mark: &ReviewMark) -> Option<MarkKind> {
 
 /// Whether a label has words of its own, or an image with alt text: what is inside a control it wraps (the choices of a select)
 /// doesn't name the label.
+/// What a media element lacks, in the order a designer would add it.
+fn media_faults(
+    el: &Element,
+    kind: webcraft_model::MediaKind,
+    sources: &[String],
+    tracks: &[webcraft_model::MediaTrack],
+    transcript: bool,
+    speech: bool,
+) -> Vec<MediaFault> {
+    use webcraft_model::{MediaFormat, MediaKind, TrackKind};
+    let mut faults = Vec::new();
+    if el.text.as_deref().is_none_or(|t| t.trim().is_empty()) {
+        faults.push(MediaFault::NoTitle);
+    }
+    let has = |k: TrackKind| tracks.iter().any(|t| t.kind == k);
+    match kind {
+        MediaKind::Video if speech => {
+            if !has(TrackKind::Captions) {
+                faults.push(MediaFault::NoCaptions);
+            }
+            if !has(TrackKind::Descriptions) && !transcript {
+                faults.push(MediaFault::NoDescriptions);
+            }
+        }
+        MediaKind::Audio if speech && !transcript => faults.push(MediaFault::NoTranscript),
+        _ => {}
+    }
+    if !sources.iter().any(|s| MediaFormat::of(kind, s).is_some_and(MediaFormat::plays_everywhere)) {
+        faults.push(MediaFault::NotEverywhere);
+    }
+    faults
+}
+
 fn names_itself(label: &Element) -> bool {
     label.text.as_deref().is_some_and(|t| !t.trim().is_empty())
         || label.children.iter().any(|c| matches!(&c.tag, Tag::Img { alt: Alt::Text(t), .. } if !t.trim().is_empty()))

@@ -7,7 +7,7 @@ const DOWNLOAD: &str = "application/octet-stream";
 #[test]
 fn pictures_fonts_and_media_get_their_own_type_not_the_download_one() {
     // The Cloudflare host had its own, shorter table, which sent these as a download.
-    for path in ["a.png", "b.JPG", "c.webp", "d.woff2", "e.mp4", "f.pdf", "g.vtt"] {
+    for path in ["a.png", "b.JPG", "c.webp", "d.woff2", "e.mp4", "f.pdf", "g.vtt", "h.m4a", "i.flac", "j.opus", "k.oga", "l.m4v"] {
         assert_ne!(media_type(path), DOWNLOAD, "{path}");
     }
 }

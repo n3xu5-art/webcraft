@@ -289,6 +289,7 @@ fn old_tag(el: &Element) -> (String, String) {
         Tag::Video { .. } => return ("iframe".to_owned(), String::new()),
         // Nor Markdown, which the old writer predates.
         Tag::Markdown { .. } => "div",
+        Tag::Media { .. } => "figure",
         Tag::Figure => "figure",
         Tag::Figcaption => "figcaption",
         Tag::Blockquote => "blockquote",

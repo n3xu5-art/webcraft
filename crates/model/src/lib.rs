@@ -28,6 +28,7 @@ mod font;
 mod form;
 mod handover;
 mod host;
+mod media;
 mod mirror;
 pub mod profile;
 mod review;
@@ -86,6 +87,11 @@ pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark
 pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, seal_faults, sealed_ok, sealing_ok, tip_id_ok, unsealing};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
+
+pub use media::{
+    MAX_MEDIA_PATH_BYTES, MAX_MEDIA_SOURCES, MAX_MEDIA_TITLE_CHARS, MAX_MEDIA_TRACKS, MAX_TRACK_LABEL_CHARS, MediaError, MediaFormat, MediaKind,
+    MediaTrack, TrackKind, has_media, media_error, media_ok, transcript_ok,
+};
 
 pub use video::{
     MAX_POSTER_BYTES, MAX_VIDEO_TITLE_CHARS, VideoError, VideoHost, VideoLoad, YOUTUBE_ID_LEN, embed_url, page_third_party_count, poster_ok,
@@ -381,6 +387,29 @@ pub enum Tag {
         #[serde(default)]
         flavour: MarkdownFlavour,
     },
+    /// Audio or a video of the site's own files, played by the browser's own player (issue #196, `docs/design.md` §35). Its text is
+    /// its title; it holds no elements and stands where a `div` may, never in a link. [`media_ok`] judges every field.
+    #[serde(rename_all = "camelCase")]
+    Media {
+        kind: MediaKind,
+        /// Files of the site's folder, in the order the browser tries them.
+        sources: Vec<String>,
+        /// A picture of the site's folder, shown before a video plays.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        poster: Option<String>,
+        /// WebVTT files: captions, subtitles, descriptions, chapters (a video's only).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tracks: Vec<MediaTrack>,
+        /// A page of the site or a file of its folder that says in words what is heard and seen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transcript: Option<Href>,
+        /// Whether it starts again when it ends.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        loops: bool,
+        /// Whether it holds speech: what the checks for captions, a transcript and descriptions ask (`false`: music, sound, pictures).
+        #[serde(default = "yes", skip_serializing_if = "is_yes")]
+        speech: bool,
+    },
     /// A video from another party, the only tag that brings a request to another origin into a page
     /// (`docs/design.md` §15.6). It holds nothing, and only the designer, in WebCraft's window, adds one
     /// (`webcraft-edit`'s `AddThirdParty`). Its fields are judged by [`video_ok`]: the id is the host's own and
@@ -511,6 +540,15 @@ pub enum Href {
     /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an `https://`
     /// address passes there.
     Hole(String),
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference.
+fn is_yes(b: &bool) -> bool {
+    *b
 }
 
 /// The Markdown a [`Tag::Markdown`] is written in (`docs/design.md` §34.2). A word this release doesn't know fails the
