@@ -45,6 +45,12 @@ fn markdown_text_is_inserted_from_the_text_menu_with_a_line_to_type_over() {
     assert_eq!(el.tag, Tag::Markdown { flavour: MarkdownFlavour::Gfm }, "{}", harness.state().status());
     assert!(el.text.as_deref().is_some_and(|t| t.contains("*Markdown*")), "{:?}", el.text);
     assert!(html(&harness).contains("<em>Markdown</em>"));
+    // It starts as a column with a gap, which is what spaces its blocks on the page and on the canvas alike.
+    let all = html(&harness);
+    assert!(
+        all.contains("<div class=\"markdown-text\">") && all.contains(".markdown-text {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;"),
+        "{all}"
+    );
 }
 
 #[test]
@@ -68,4 +74,40 @@ fn the_markdown_field_edits_the_source_as_typed_and_one_stay_is_one_undo_step() 
     assert!(harness.state_mut().document_mut().undo());
     harness.run();
     assert_eq!(selected(&harness).text.unwrap(), start, "one stay in the field is one undo step");
+}
+
+#[test]
+fn the_canvas_shows_what_the_markdown_says_not_its_marks() {
+    let mut harness = open();
+    common::insert_item(&mut harness, "Markdown text");
+    // The canvas's node for it reads the words the page shows (#185b2): no asterisks, brackets or the link's address.
+    let words = "Write Markdown here: bold, links and lists.";
+    assert!(harness.query_by_label(words).is_some(), "no canvas node reads {words:?}");
+    assert!(harness.query_by_label_contains("**bold**").is_none(), "the source reached the canvas's label");
+}
+
+/// Every piece of text the last frame painted, with whether it was in italics and underlined.
+fn painted(harness: &Harness<'_, App>) -> Vec<(String, bool, bool)> {
+    let mut out = Vec::new();
+    for clipped in &harness.output().shapes {
+        if let egui::epaint::Shape::Text(t) = &clipped.shape {
+            for section in &t.galley.job.sections {
+                let text = t.galley.job.text[section.byte_range.start.0..section.byte_range.end.0].to_owned();
+                out.push((text, section.format.italics, section.format.underline.width > 0.0));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_canvas_paints_emphasis_in_italics_and_links_underlined_without_the_marks() {
+    let mut harness = open();
+    common::insert_item(&mut harness, "Markdown text");
+    harness.run();
+    let runs = painted(&harness);
+    assert!(runs.iter().any(|(t, italic, _)| t == "Markdown" && *italic), "{runs:?}");
+    assert!(runs.iter().any(|(t, _, underlined)| t == "links" && *underlined), "{runs:?}");
+    // The asterisks around bold are gone (egui has one weight, so it joins the plain words around it).
+    assert!(runs.iter().any(|(t, _, _)| t == " here: bold, "), "{runs:?}");
 }

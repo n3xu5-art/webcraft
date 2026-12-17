@@ -9,6 +9,8 @@
 //! off, so a box at 0.5 px stays at 0.5 px).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod markdown;
+
 use taffy::geometry::{Rect as TRect, Size as TSize};
 use taffy::style::{
     AlignContent, AlignItems, AvailableSpace, Dimension, Display as TDisplay, FlexDirection, FlexWrap, GridTemplateComponent, LengthPercentage,
@@ -132,7 +134,16 @@ impl std::error::Error for PreviewError {}
 
 /// What a taffy leaf is: text to measure, an image with a default size, or a form control.
 enum Leaf {
-    Text { text: String, font_size: f64 },
+    Text {
+        text: String,
+        font_size: f64,
+    },
+    /// A Markdown element's blocks ([`markdown`]), laid out as the exported page stacks them.
+    Markdown {
+        blocks: Vec<markdown::Block>,
+        font_size: f64,
+        gap: f64,
+    },
     Image,
     Control(Control),
 }
@@ -346,7 +357,11 @@ impl<'a> Build<'a> {
         // The text is a leaf placed before the children, as the browser's anonymous box is.
         let mut kids = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(text) = &el.text {
-            let leaf = Leaf::Text { text: text.clone(), font_size };
+            let leaf = if matches!(el.tag, Tag::Markdown { .. }) {
+                Leaf::Markdown { blocks: markdown::blocks(text), font_size, gap: markdown::gap(el, &self.upto) }
+            } else {
+                Leaf::Text { text: text.clone(), font_size }
+            };
             let leaf = self.tree.new_leaf_with_context(TStyle::default(), leaf).map_err(layout_err)?;
             if let Some(entry) = self.out.get_mut(idx) {
                 entry.text = Some(leaf);
@@ -374,6 +389,16 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
                 (None, AvailableSpace::MaxContent) => None,
             };
             let (w, h) = measure.measure(text.as_str(), *font_size, max_width);
+            TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
+        }
+        Some(Leaf::Markdown { blocks, font_size, gap }) => {
+            let max_width = match (known.width, space.width) {
+                (Some(w), _) => Some(f64::from(w)),
+                (None, AvailableSpace::Definite(w)) => Some(f64::from(w)),
+                (None, AvailableSpace::MinContent) => Some(0.0),
+                (None, AvailableSpace::MaxContent) => None,
+            };
+            let (_, w, h) = markdown::lay_out(blocks, *font_size, *gap, max_width, measure);
             TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
         }
         Some(Leaf::Image) => TSize { width: known.width.unwrap_or(IMAGE_WIDTH), height: known.height.unwrap_or(IMAGE_HEIGHT) },

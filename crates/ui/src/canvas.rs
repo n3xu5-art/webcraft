@@ -209,6 +209,11 @@ enum Content {
     /// A code island: only what its syntax is called, never its source.
     Code(&'static str),
     Text(String),
+    /// A Markdown element's blocks, painted as the exported page shows them (#185b2), never its source.
+    Markdown {
+        blocks: Vec<webcraft_preview::markdown::Block>,
+        gap: f64,
+    },
     /// An image: its alt text, or `None` when it is decorative.
     Image(Option<String>),
     /// A one-line field or a text area, as a browser draws it: its starting value, else its hint in grey.
@@ -376,6 +381,10 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
                 Content::Choice(element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone()))
             }
             Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
+            Tag::Markdown { .. } => Content::Markdown {
+                blocks: webcraft_preview::markdown::blocks(element.text.as_deref().unwrap_or_default()),
+                gap: webcraft_preview::markdown::gap_at(element, &site.breakpoints, width),
+            },
             _ => element.text.clone().filter(|t| !t.trim().is_empty()).map_or(Content::Nothing, Content::Text),
         };
         items.push(Item {
@@ -410,6 +419,12 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
             Some(name) => format!("{}: {name}", tags::syntax_label(*syntax)),
             None => tags::syntax_label(*syntax).to_owned(),
         },
+        // The words the page shows, not the Markdown marks around them.
+        Tag::Markdown { .. } => {
+            let words: Vec<String> =
+                webcraft_preview::markdown::blocks(text.unwrap_or_default()).iter().map(|b| b.text()).filter(|t| !t.trim().is_empty()).collect();
+            if words.is_empty() { name.unwrap_or(kind).to_owned() } else { words.join(" ") }
+        }
         _ => text.or(alt).or(name).unwrap_or(kind).to_owned(),
     };
     let (role, level) = match &element.tag {
@@ -1215,6 +1230,7 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             );
         }
         Content::Text(text) => paint_laid_out(painter, item, rect, scale, text, size, line, item.color),
+        Content::Markdown { blocks, gap } => paint_markdown(painter, item, rect, scale, blocks, *gap),
         Content::Field { text, hint } => {
             painter.rect_filled(rect, 2.0 * scale, CONTROL_FACE);
             painter.rect_stroke(rect, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
@@ -1293,6 +1309,73 @@ fn paint_laid_out(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, 
     let origin = rect.min + vec2(((boxed.x - item.placed.x) * f64::from(scale)) as f32, ((boxed.y - item.placed.y) * f64::from(scale)) as f32);
     paint_text(painter, text, origin, (boxed.w as f32 * scale).max(0.0), size, line, colour, false);
 }
+
+/// A Markdown element's blocks where the preview laid them out ([`webcraft_preview::markdown::lay_out`], measured again here
+/// at the same width and size, so the places match the element's box): headings larger, list markers, a bar beside a quote, a
+/// tinted band behind code, a line for a rule; emphasis in italics, struck words struck, links underlined, code in a fixed
+/// width. egui has one weight, so bold isn't drawn bolder.
+#[inline(never)]
+fn paint_markdown(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, blocks: &[webcraft_preview::markdown::Block], gap: f64) {
+    use webcraft_preview::markdown::{BlockKind, lay_out};
+    let Some(boxed) = item.placed.text else { return };
+    let measure = crate::measure::EguiMeasure::new(painter.ctx().clone());
+    let (laid, _, _) = lay_out(blocks, item.placed.font_size, gap, Some(boxed.w), &measure);
+    let s = f64::from(scale);
+    let origin = rect.min + vec2(((boxed.x - item.placed.x) * s) as f32, ((boxed.y - item.placed.y) * s) as f32);
+    let colour = item.color;
+    let faint = colour.gamma_multiply(0.35);
+    for (block, at) in blocks.iter().zip(&laid) {
+        let top_left = origin + vec2((at.x * s) as f32, (at.y * s) as f32);
+        let (w, h) = ((at.w * s) as f32, (at.h * s) as f32);
+        let room = ((boxed.w - at.x).max(0.0) * s) as f32;
+        let size = (at.font_size as f32 * scale).max(1.0);
+        match &block.kind {
+            BlockKind::Rule => {
+                let y = top_left.y + h / 2.0;
+                painter.hline(top_left.x..=top_left.x + room, y, Stroke::new(1.0, faint));
+                continue;
+            }
+            BlockKind::Quote => {
+                let bar = (LIST_INDENT_PX * scale / 3.0).max(1.0);
+                let x = top_left.x - LIST_INDENT_PX * scale + bar;
+                painter.vline(x, top_left.y..=top_left.y + h, Stroke::new(bar, faint));
+            }
+            BlockKind::Code => {
+                painter.rect_filled(Rect::from_min_size(top_left, vec2(room, h)), 0.0, colour.gamma_multiply(0.06));
+            }
+            _ => {}
+        }
+        let mut job = LayoutJob::default();
+        let base =
+            TextFormat { font_id: FontId::proportional(size), color: colour, line_height: Some(size * LINE_HEIGHT as f32), ..TextFormat::default() };
+        if let BlockKind::Item { marker, .. } = &block.kind {
+            let mut prefix = marker.clone();
+            prefix.push(' ');
+            job.append(&prefix, 0.0, base.clone());
+        }
+        let whole_code = matches!(block.kind, BlockKind::Code);
+        for run in &block.runs {
+            let mut f = base.clone();
+            if run.code || whole_code {
+                f.font_id = FontId::monospace(size);
+            }
+            f.italics = run.italic;
+            if run.strike {
+                f.strikethrough = Stroke::new(1.0, colour);
+            }
+            if run.link {
+                f.underline = Stroke::new(1.0, colour);
+            }
+            job.append(&run.text, 0.0, f);
+        }
+        job.wrap.max_width = room.max(w);
+        let galley = painter.layout_job(job);
+        painter.galley(top_left, galley, colour);
+    }
+}
+
+/// [`webcraft_style::LIST_INDENT`] as the canvas's float.
+const LIST_INDENT_PX: f32 = webcraft_style::LIST_INDENT as f32;
 
 #[allow(clippy::too_many_arguments)]
 fn paint_text(painter: &egui::Painter, text: &str, at: Pos2, wrap: f32, size: f32, line: f32, color: Color32, italics: bool) {

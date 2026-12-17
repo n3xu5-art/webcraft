@@ -73,7 +73,11 @@ pub fn fresh(label: &str, tag: Tag) -> Element {
     match element.tag {
         Tag::Details => element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details"))),
         // Markdown starts with a line that shows what it is for, to be typed over (`docs/design.md` §34).
-        Tag::Markdown { .. } => element.text = Some(tr("Write *Markdown* here: **bold**, [links](https://example.com) and lists.").to_owned()),
+        Tag::Markdown { .. } => {
+            element.text = Some(tr("Write *Markdown* here: **bold**, [links](https://example.com) and lists.").to_owned());
+            // A column with a gap, so its paragraphs and lists are spaced on the page (the reset leaves them none).
+            element.layout = Layout::Stack(Stack { direction: Direction::Column, gap: 12.0, ..Stack::default() });
+        }
         // A form starts empty but for its Send button: what to ask is the designer's, and a name field would be the wrong
         // default for most forms (a tip line, a search). Its action is for the designer to set, and the check says so until
         // they do.

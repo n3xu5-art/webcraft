@@ -10,6 +10,9 @@ rust-version.workspace = true
 webcraft-model = { workspace = true }
 webcraft-style = { workspace = true }
 taffy = { workspace = true }
+# Markdown elements on the canvas (#185b2): the same reader export uses.
+craft-markdown = { workspace = true }
+craft-flow = { workspace = true }
 
 [lints]
 workspace = true
