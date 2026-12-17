@@ -10,6 +10,7 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
 - **The editor:**
   - pages on a canvas, with text you edit in place, elements you move, and size and spacing handles;
   - breakpoints, a light and dark theme, and fonts;
+  - Markdown text: write headings, lists, links and tables in Markdown, and export makes real elements of them;
   - a Problems panel and an accessibility rating;
   - Files, Pages and Layers areas;
   - simple mode;
