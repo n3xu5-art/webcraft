@@ -352,11 +352,15 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
             content,
             code: page.code.clone(),
             body_attrs: Vec::new(),
+            markdown: None,
         });
     }
     let (stylesheet, css_map, rules, theming) = css.finish(site, &bps, &theme);
     let names: Vec<String> = site.pages.first().map(|p| p.body.iter().map(|el| el.name.clone()).collect()).unwrap_or_default();
     let (parts, layout) = ir::share_parts(&mut pages, &names);
+    for (ir_page, page) in pages.iter_mut().zip(&site.pages) {
+        ir_page.markdown = markdown_page(ir_page, page);
+    }
     Ok(ir::SiteIr {
         name: site.name.clone(),
         lang: site.lang.clone(),
@@ -1229,6 +1233,39 @@ pub fn theme_attribute_rules() -> String {
 /// `v` rounded to `1 / scale`.
 fn round_to(v: f64, scale: f64) -> f64 {
     (v * scale).round() / scale
+}
+
+/// [`ir::PageIr::markdown`]: the page's own content is one element, each element holds only the next (no text, no other
+/// child), and the last is a Markdown element with no attributes of its own whose text is plain and the page has no code.
+fn markdown_page(ir_page: &ir::PageIr, page: &webcraft_model::Page) -> Option<ir::MarkdownPage> {
+    if page.code.is_some() {
+        return None;
+    }
+    let mut nodes = ir_page.body.get(ir_page.content.clone())?;
+    let mut wrappers = 0usize;
+    loop {
+        let [ir::Node::Element(el)] = nodes else { return None };
+        let model = element_at_path(&page.body, &el.path)?;
+        if matches!(model.tag, Tag::Markdown { .. }) {
+            let source = model.text.clone().unwrap_or_default();
+            return (el.attrs.is_empty() && markdown::plain_for_generators(&source)).then_some(ir::MarkdownPage { source, wrappers });
+        }
+        if model.text.as_deref().is_some_and(|t| !t.is_empty()) || wrappers >= 16 {
+            return None;
+        }
+        nodes = el.children.as_slice();
+        wrappers = wrappers.saturating_add(1);
+    }
+}
+
+/// The element at `path` of `body`.
+fn element_at_path<'a>(body: &'a [Element], path: &[usize]) -> Option<&'a Element> {
+    let (first, rest) = path.split_first()?;
+    let mut el = body.get(*first)?;
+    for i in rest {
+        el = el.children.get(*i)?;
+    }
+    Some(el)
 }
 
 /// The rules every stylesheet starts with, before `:root`: the reset and the type sizes. The importer

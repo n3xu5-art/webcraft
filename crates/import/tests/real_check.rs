@@ -341,6 +341,58 @@ fn the_jekyll_fixture_opens_exports_to_jekyll_builds_and_gives_the_same_text_in_
     );
 }
 
+/// A site whose page `notes` is one Markdown element in its main, written for `target`, built with `engine`, and its built
+/// `notes` page (#185c): what the generator's own Markdown made of the `.md` WebCraft wrote, inside the wrapper layout.
+fn markdown_built(target: Target, engine: &[&str], built: &str) -> String {
+    let mut site = export_common::slice::slice_site();
+    let mut notes = site.pages[0].clone();
+    notes.slug = "notes".to_owned();
+    notes.title = "Notes".to_owned();
+    notes.code = None;
+    let at = notes.body.iter().position(|el| matches!(el.tag, webcraft_model::Tag::Main)).expect("a main");
+    notes.body.truncate(at + 1);
+    let mut md = webcraft_model::Element::new(webcraft_model::Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm }, "");
+    md.text = Some("## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).".to_owned());
+    notes.body[at].children = vec![md];
+    site.pages.push(notes);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("real-markdown-{}-{}", target.id(), std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    webcraft_export::write_target_to(&site, &dir, target).expect("writes the project");
+    assert!(dir.join("notes.md").is_file(), "the page is written as Markdown");
+    let (program, args) = engine.split_first().expect("a program");
+    let out = std::process::Command::new(program).args(args).current_dir(&dir).output().unwrap_or_else(|e| panic!("{program}: {e}"));
+    assert!(out.status.success(), "{program} failed: {}", String::from_utf8_lossy(&out.stderr));
+    let html = std::fs::read_to_string(dir.join("_site").join(built)).expect("the build wrote the page");
+    let _ = std::fs::remove_dir_all(&dir);
+    html
+}
+
+fn markdown_page_is_right(html: &str) {
+    for want in [
+        "Opening hours</h2>",
+        "<li>Monday to Friday</li>",
+        "<strong>Closed</strong> on Sunday",
+        "<a href=\"https://example.com/map\">the map</a>",
+        "<main class=\"content\">",
+        "<title>Notes",
+    ] {
+        assert!(html.contains(want), "{want} in {html}");
+    }
+    assert!(!html.contains("{{") && !html.contains("{%"), "no template code left: {html}");
+}
+
+#[test]
+#[ignore = "writes a Markdown page for Eleventy and builds it with `eleventy`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn a_markdown_page_written_for_eleventy_builds_into_its_layout() {
+    markdown_page_is_right(&markdown_built(Target::Eleventy, &["eleventy"], "notes.html"));
+}
+
+#[test]
+#[ignore = "writes a Markdown page for Jekyll and builds it with `jekyll`; set WEBCRAFT_BUILD_TARGETS=1"]
+fn a_markdown_page_written_for_jekyll_builds_into_its_layout() {
+    markdown_page_is_right(&markdown_built(Target::Jekyll, &["jekyll", "build"], "notes.html"));
+}
+
 #[test]
 #[ignore = "opens the Hugo fixture, exports it to Hugo and builds both with `hugo`; set WEBCRAFT_BUILD_TARGETS=1"]
 fn the_hugo_fixture_opens_exports_to_hugo_builds_and_gives_the_same_text_in_each_page() {

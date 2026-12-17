@@ -183,3 +183,24 @@ trait Pipe: Sized {
     }
 }
 impl<T> Pipe for T {}
+
+#[test]
+fn only_plain_markdown_may_go_to_a_generators_own_markdown() {
+    use webcraft_export::markdown::plain_for_generators as plain;
+    for fine in ["# Hours\n\n- Monday\n- **Tuesday**\n\nSee [us](https://example.com).", "| a | b |\n|---|---|\n| 1 | 2 |", "```\nlet x = 1;\n```"] {
+        assert!(plain(fine), "{fine:?}");
+    }
+    for not in [
+        "<b>raw</b>",
+        "<https://example.com>",
+        "{{ site.title }}",
+        "{% include x.html %}",
+        "Words\n{: .class}",
+        "$$ x^2 $$",
+        "Note[^1]\n\n[^1]: here",
+        "[x](javascript:alert(1))",
+        "[x](JaVa\tScRiPt:alert(1))",
+    ] {
+        assert!(!plain(not), "{not:?}");
+    }
+}

@@ -322,3 +322,67 @@ fn a_react_textarea_writes_its_starting_text_as_default_value_and_reads_it_back(
     assert_eq!(report.items, Vec::new(), "{:?}", report.items);
     same(&first, &second, "react textarea");
 }
+
+/// The slice site with a page `notes` whose main content is one Markdown element (#185c).
+fn markdown_site() -> Site {
+    let mut site = slice::slice_site();
+    let mut notes = site.pages[0].clone();
+    notes.slug = "notes".to_owned();
+    notes.title = "Notes".to_owned();
+    notes.code = None;
+    // Its own content is the main alone: what follows it isn't shared by every page, so it would be content too.
+    let at = notes.body.iter().position(|el| matches!(el.tag, Tag::Main)).expect("a main");
+    notes.body.truncate(at + 1);
+    let main = notes.body.iter_mut().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
+    let mut md = Element::new(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm }, "");
+    md.text = Some("## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).".to_owned());
+    main.children = vec![md];
+    site.pages.push(notes);
+    site
+}
+
+#[test]
+fn a_markdown_page_is_written_as_markdown_in_a_layout_of_its_wrapper_and_opens_again_the_same() {
+    for (target, page, layout, slot) in [
+        (Target::Jekyll, "notes.md", "_layouts/markdown.html", "{{ content }}"),
+        (Target::Eleventy, "notes.md", "_includes/layouts/markdown.njk", "{% block content %}{{ content | safe }}{% endblock %}"),
+    ] {
+        let (first, second, back, report) = again(&markdown_site(), target, &format!("markdown-{}", target.id()));
+        same(&first, &second, target.id());
+        assert_eq!(report.items, Vec::new(), "{}", target.id());
+        let file = |path: &str| first.iter().find(|f| f.path == path).map(|f| f.contents.clone());
+        assert!(file("notes.html").is_none(), "{}: no HTML page beside the Markdown one", target.id());
+        let text = file(page).unwrap_or_else(|| panic!("{}: {page}", target.id()));
+        assert!(
+            text.ends_with("---\n## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).\n"),
+            "{text}"
+        );
+        let own = if target == Target::Jekyll { "render_with_liquid: false\n" } else { "templateEngineOverride: md\n" };
+        assert!(text.contains(own) && text.contains("layout: ") && text.contains("markdown"), "{text}");
+        let wrapper = file(layout).unwrap_or_else(|| panic!("{}: {layout}", target.id()));
+        assert!(wrapper.contains("<main") && wrapper.contains(slot), "{wrapper}");
+        // The other pages are HTML as before, and the page reads back as the Markdown element in its main.
+        assert!(file("index.html").is_some());
+        let notes = back.pages.iter().find(|p| p.slug == "notes").expect("notes");
+        let main = notes.body.iter().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
+        let wanted = "## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).";
+        assert!(
+            matches!(main.children.as_slice(), [md] if matches!(md.tag, Tag::Markdown { .. }) && md.text.as_deref() == Some(wanted)),
+            "{:?}",
+            main.children
+        );
+    }
+}
+
+#[test]
+fn markdown_that_another_reader_would_read_differently_stays_an_html_page() {
+    let mut site = markdown_site();
+    let notes = site.pages.iter_mut().find(|p| p.slug == "notes").expect("notes");
+    let main = notes.body.iter_mut().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
+    main.children[0].text = Some("Hello <b>raw</b> {{ site.title }}".to_owned());
+    for target in [Target::Jekyll, Target::Eleventy] {
+        let files = export_target(&site, target).expect("exports");
+        assert!(files.iter().any(|f| f.path == "notes.html"), "{}", target.id());
+        assert!(!files.iter().any(|f| f.path.ends_with(".md") || f.path.contains("layouts/markdown")), "{}", target.id());
+    }
+}

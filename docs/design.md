@@ -484,7 +484,7 @@ to use other frameworks." Two journeys, both first-class:
    `.liquid` and `.html` files outside `_includes`, `_data`, `_site`, `node_modules` and dot folders (an `.html` file is
    Liquid unless the config, read as text, holds `htmlTemplateEngine: "njk"`); Jekyll's are the `.html` files outside
    folders that start with `_`, `vendor`, `node_modules` and dot folders. A Jekyll `.html` file with no front matter is
-   read with no delimiters. Markdown and the other template languages are said once per kind, collections once, and a
+   read with no delimiters. Markdown pages are read since #185c (§34.4); the other template languages are said once per kind, collections once, and a
    page that stands for many (`pagination`, or `{{` in its name) is skipped. Each file is read by the same markup reader
    as Vue, Svelte and Astro, with a `Nunjucks`, `Liquid` or static dialect (`template.rs`). One pass finds every
    delimited region (`{{ }}`, `{% %}`, Nunjucks' `{# #}`) outside string literals, a second pairs the block tags with a
@@ -2929,6 +2929,29 @@ others follow, before any code.
   paragraph for now; pasted HTML and pictures aren't read (a picture's paste says the clipboard holds no text).
 - **#185c, projects:** the importers read a generator's Markdown pages into pages of Markdown elements with their front matter, and
   export writes them back as `.md` files.
+  **Built for Jekyll and Eleventy** (#185c1, 2026-12-17). The two generators render Markdown with their own readers (kramdown,
+  markdown-it), which pass raw HTML and every address through and read more than GFM. They also run Liquid or Nunjucks over a
+  `.md` file. So a page crosses only when its Markdown is *plain*: `webcraft_export::markdown::plain_for_generators` refuses
+  `<`, `{`, `}`, `$$`, `[^`, any `script:` (whitespace and case squeezed out) and any link WebCraft refuses.
+  - **Import:** a `.md` or `.markdown` file with front matter is a page; one without (Jekyll copies it as it is; a `README.md`
+    is no page) is said before its route and skipped. Its front matter is read as an HTML page's (`title`, `layout`,
+    `permalink`; WebCraft's own `render_with_liquid` and `templateEngineOverride` are nothing to keep). Its text, exactly, is
+    one Markdown element, carried through the layout chain as a `#markdown` node whose `source` attribute `page::read` takes
+    as the element's text without collapsing it. A page that isn't plain, or is over 256 KiB, is skipped with the reason. A
+    layout that can't be followed leaves the page as its text alone.
+  - **Export:** `PageIr::markdown` is set when the page has no code and its own content is one element, each holding only the
+    next (no text, up to 16 deep), ending in a plain Markdown element with no attributes. Jekyll writes `<page>.md` with
+    `layout`, `title` and `render_with_liquid: false`; Eleventy with `layout`, `title`, `permalink` and
+    `templateEngineOverride: md`. The text is the source and a line break. With wrappers, the page goes in a layout of its
+    own (`markdown`, `markdown-2`, … per distinct wrapper, in page order), which is the wrappers written with the content
+    tag where the Markdown was, inside the site's layout.
+  - **Checked:** a site with a Markdown page in its `main` exports to both, opens, and exports byte for byte the same; raw
+    HTML or Liquid in the text keeps the page HTML. A real Eleventy 3 build of the export renders the list, the bold and the
+    link inside the `main` with no template code left (`real_check.rs`, opt-in); the Jekyll one is written but wasn't run
+    (no Ruby on the machine).
+  - **Known gaps:** a Markdown element written as HTML (any other target, or Markdown that isn't plain) reads back as plain
+    elements, losing inline formatting, as HTML import always does. Hugo's and Zola's Markdown pages are still said and
+    not read (#185c2).
 - **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;
   Nova approves what is posted).
 - **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.
