@@ -2409,26 +2409,47 @@ and any of the identity parts of WC-36 that need a secret made somewhere safe.
   interface (a library and its tests), each need's rule for what may come back.
 - **WC-37b, the sidecar's window (done):** the steps, by keyboard and screen reader, with `makeKeys` and `checkKeys`, and the network check.
 - **WC-37c, `openTips` (done 2026-12-17):** with WC-35b's export on the online side.
-  - **Online:** `webcraft-cli parcel make --need open-tips=LIST:COLLECTION.FIELD`. `LIST` must be a list a seal node of the site seals to. The
-    field must be of kind sealed: `serve::admin::sealed_values` refuses any other, reads from the database of the service that owns the
-    collection, newest first, and gives only values of a sealed message's shape whose row id can name a file (the rest are counted and
-    said). At most `MAX_TIPS` (256) go in a parcel; more are said. `parcel::make` checks each value again (`sealed_ok`), so nothing readable
-    reaches the stick, and brings each as `in/<list>.tip.<id>.asc`.
-  - **What comes back** is `<list>.read.txt` (`Returned::ReadIds`): lines of ids, each one of the need's own tips, each once, or nothing.
-    The sidecar writes only that (`send_back`), and `parcel take` reads it against its own record (`read_ids`), refusing anything else whole.
-    A row id says which tip and nothing of what it said; which ones the person marked read is what they chose to send.
-  - **Offline:** `open_tips` opens every tip once, with the key unlocked (either of the list's keys); a tip no key opens is said, not
-    hidden. `save_tip` writes `<list>-<id>.txt` (never over a file) only into a real folder that, resolved, isn't the parcel or inside it;
-    the window also asks for a tick when that folder is on the parcel's disk. A `Tip`'s text is wiped from memory when it is dropped, and its
-    `Debug` never shows it. In the window: what reading is for and that a screen can be watched (§28.5), the key (found by list in the keys'
-    folder), then each tip in a read-only field a screen reader reads, with "I've read this one" and saving, then whether to send back the
-    ids, off by default.
+  - **Online:** `webcraft-cli parcel make --need open-tips=LIST:COLLECTION.FIELD[:before=ID]`. `LIST` must be a list a seal node of the
+    site seals to. The field must be of kind sealed: `serve::admin::sealed_values` refuses any other and reads from the database of the
+    service that owns the collection, newest first, or from the row before `ID` on. A value goes only when it is a sealed message by its
+    packets, not just its armour (`webcraft_seal::is_sealed_message`: session keys encrypted to public keys, then one integrity-protected
+    packet, nothing else), under an id that can name a file (`webcraft_model::tip_id_ok`); other rows are counted, said, and take no place.
+    The CLI also keeps only tips with a session key for a key in `seal/LIST.pub.asc` (`Recipients::sealed_to_these`), so a field sealed to
+    another list makes no parcel nobody can open. At most `MAX_TIPS` (256) go in a parcel; the CLI says how many older rows are left and the
+    exact `:before=` that carries them. `parcel::make` checks each value again, so nothing readable reaches the stick, and brings each as
+    `in/<list>.tip.<id>.asc`.
+  - **What comes back** is `<list>.read.txt` (`Returned::ReadIds`): lines of ids, each one of the need's own tips, each once, **in the
+    need's order**, or nothing. The sidecar writes only that (`send_back`), and `parcel take` reads it against its own record (`read_ids`),
+    refusing anything else whole. With the order fixed, the one thing the file can carry is which of the tips are named: at most one bit a
+    tip, 256 in all, chosen by the person, where `checkKeys` carries none (§28.3's table). A sidecar that ran someone else's code could hide
+    that much in it; ours writes only what the person ticked. **Only `out/` is checked:** anything else on the stick is outside every check,
+    so a stick that went to the offline machine is wiped before it goes again.
+  - **Offline:** `open_tips` takes each key's passphrase off once (rPGP's `remove_password`, on a copy wiped when it is let go), then opens
+    each tip, so 256 tips don't cost 256 passphrase derivations. A tip file is read only up to a sealed value's size, must be a sealed message
+    by its packets, and opens to at most 1 MiB; one that isn't, or that no key opens, is said, not shown. `save_tip` writes `<list>-<id>.txt`
+    (never over a file) only into a real folder that is not the parcel or inside it, judged by the folder itself (device and inode of every
+    ancestor), not by how its path is spelt, since a FAT stick's `TIPS.PARCEL` is `tips.parcel`. The window also asks for a tick when the
+    folder is on the parcel's disk, again for each folder. Between that check and the write, someone else on the offline machine could swap a
+    folder; that machine is the person's own, and the final file is made new, never through a link.
+  - **Memory, best effort:** what opens a tip reads into a buffer wiped when it is let go; a `Tip`'s text is wiped when it is dropped, and
+    its `Debug` never shows it. The window shows a tip as a selectable label, never in a text field, whose undo history (egui keeps one for
+    every field, for as long as the window is open) would keep copies; a passphrase field's undo history is emptied every frame, for every
+    step that asks for one. rPGP's own buffers, and what egui lays out to draw, are let go and not wiped. Text the person copies goes to the
+    clipboard, which the window says.
+  - **Not authenticated:** anyone with the public keys can seal a message, so a tip carried on a stick could have been put there on the way.
+    The window says so before the first tip; a tip is someone's words, never the server's. Signing what a parcel carries is not planned: the
+    server's signature would say only that the server stored it.
+  - **In the window:** what reading is for and that a screen can be watched (§28.5), the key (found by list in the keys' folder), then each
+    tip with "I've read this one" and saving, then whether to send back the ids, off by default.
   - **Checked:** keys made through the window, tips sealed to them as `serve` seals, opened by either key in the core and through the
     window by keyboard and its accessibility tree; a tip sealed to another key is said; saving into the parcel, `out/`, `in/` or a link to
     them is refused; forged `read.txt` files (another id, an id twice, a tip's words, no final line feed, a carriage return) are refused by
     `take`; nothing a tip said is in any file of the parcel. `serve`'s sealing test sends real tips through a running server, one service
     and split, and reads them back with `sealed_values`; the CLI test makes a parcel from a seeded database and refuses a field that isn't
     sealed, a list no seal node names, and the rest.
+  - **Reviewed** at Nova's word by a separate agent, 2026-12-17: no serious finding; five moderate and six minor, all mended above (tips kept
+    in egui's undo history; tips past the newest 256 unreachable; the parcel check fooled by a path's case; the order of ids as a channel;
+    a parcel that could fill memory), with the PR's own claims corrected where they said more than the code did.
 - **WC-37d, `signCanary` and `rotateKeys`.**
 - **WC-37e, getting it there:** the AppImage and a plain archive in the release workflow, their signature, and a check on the current Tails and a Qubes
   qube with no network.
