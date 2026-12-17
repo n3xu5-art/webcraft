@@ -441,7 +441,8 @@ pub struct Sealed {
 /// The most rows [`sealed_values`] reads in one call, given or skipped, so a table of rows that are all skipped can't keep it reading.
 const MOST_READ: usize = 50_000;
 
-/// Up to `limit` sealed values of the sealed field `field` of `collection` (WC-37c), newest first, from the database of the service that owns
+/// Up to `limit` sealed values of the sealed field `field` of `collection` (WC-37c), newest first (the last stored first: the order of the
+/// rows, and messages between services aren't ordered, so a tip sent a moment after another may be stored before it), from the database of the service that owns
 /// it; with `before`, only rows older than the row of that id, so every tip can go in some parcel. Refused for a field that isn't there or
 /// whose kind isn't sealed, so no readable field can be put on a stick this way. A value goes only when it is a sealed message by its packets
 /// ([`webcraft_seal::is_sealed_message`]) under an id that can name a file; a row that isn't is skipped and doesn't take a place.

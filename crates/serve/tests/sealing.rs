@@ -438,10 +438,13 @@ async fn the_sealed_tips_are_read_for_a_parcel_from_the_service_that_keeps_them(
         let (key, spare) = (secret(1), secret(2));
         put_keys(&data, &format!("{}{}", public(&key), public(&spare)));
         let s = try_start(ledger(split), &data, chrono::Utc::now().timestamp() + 60).await.expect("starts");
+        // Newest means last stored, and messages between services aren't ordered (their flows run side by side), so each tip is waited for
+        // before the next is sent: three at once could be stored in any order.
+        let dir = if split { data.join("services/tips") } else { data.clone() };
         for n in 1..=3 {
             assert_eq!(s.tip(&format!("message=tip {n} {MARK}")).await.0, 200);
+            until_tips(&dir, n).await;
         }
-        until_tips(&if split { data.join("services/tips") } else { data.clone() }, 3).await;
         s.running.stop().await;
         let site = ledger(split);
         let found = tokio::task::spawn_blocking({
