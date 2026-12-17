@@ -155,6 +155,10 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         // it is rated as a paragraph's text. Neither has an entry of its own yet (WC-28c may give them one).
         Tag::Repeat { .. } => "div",
         Tag::Hole { .. } => "paragraph",
+        // Markdown is written as a `div` of headings, paragraphs, lists, quotes, code and tables (§34.2), each an element whose entry
+        // rates as the `div`'s does, with no script and nothing from elsewhere; so it rates as the `div`. An entry of its own, with
+        // a record from `cargo xtask rate`, is a later slice's.
+        Tag::Markdown { .. } => "div",
         Tag::Island { .. } => return None,
     })
 }

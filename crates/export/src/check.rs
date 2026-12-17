@@ -59,6 +59,9 @@ pub enum Problem {
     /// A link whose whole text is one of the phrases that say nothing about where it goes ("click here",
     /// "read more"). AX-14.
     VagueLink { page: String, path: Vec<usize> },
+    /// A Markdown element has a link whose target would run script (`javascript:`, `vbscript:`, `data:`): it is written as its
+    /// words, not as a link (issue #185, `docs/design.md` §34.2). One per such link; `path` is the Markdown element.
+    MarkdownLinkRefused { page: String, path: Vec<usize> },
     /// A `summary` with no text and no image with alt text in it: the control that opens a disclosure
     /// has no name. AX-13 (a control needs a name).
     EmptySummary { page: String, path: Vec<usize> },
@@ -139,6 +142,7 @@ macro_rules! place_of {
             | Problem::EmptyButton { page, path }
             | Problem::BlankAlt { page, path }
             | Problem::VagueLink { page, path }
+            | Problem::MarkdownLinkRefused { page, path }
             | Problem::NotLaidOut { page, path }
             | Problem::Island { page, path, .. }
             | Problem::MarkMisplaced { page, path, .. }
@@ -183,6 +187,7 @@ impl Problem {
             Problem::LowContrast { .. } => Some("AX-03"),
             Problem::EmptySummary { .. } | Problem::UnlabelledControl { .. } | Problem::EmptyLabel { .. } => Some("AX-13"),
             Problem::NoMain { .. }
+            | Problem::MarkdownLinkRefused { .. }
             | Problem::EmptyButton { .. }
             | Problem::NotLaidOut { .. }
             | Problem::Island { .. }
@@ -278,6 +283,9 @@ impl std::fmt::Display for Problem {
             }
             Problem::VagueLink { page, .. } => {
                 write!(f, "page {page:?} has a link whose text doesn't say where it goes (\"click here\", \"read more\")")
+            }
+            Problem::MarkdownLinkRefused { page, .. } => {
+                write!(f, "page {page:?} has Markdown with a link that would run script; it is shown as plain words, not a link")
             }
             Problem::EmptySummary { page, .. } => {
                 write!(f, "page {page:?} has a disclosure whose summary has no text; it is the control that opens it, so it needs a name")
@@ -619,6 +627,24 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
+    /// A heading of `level` at `path`: counts an `h1`, and reports a level skipped since the heading before.
+    fn heading(&mut self, level: u8, path: &[usize]) {
+        let level = level.clamp(1, 6);
+        if level == 1 {
+            self.h1s = self.h1s.saturating_add(1);
+            if self.h1s == 2 {
+                self.second_h1 = Some(path.to_vec());
+            }
+        }
+        match self.previous {
+            Some(from) if level > from.saturating_add(1) => {
+                self.found.push(Problem::SkippedHeading { page: self.page.to_owned(), path: path.to_vec(), from, to: level });
+            }
+            _ => {}
+        }
+        self.previous = Some(level);
+    }
+
     /// Visits `el` (at `path`) at `depth` (body children are at depth 1), then its children.
     fn element(&mut self, el: &'a Element, depth: usize, path: &mut Vec<usize>, from: &Inherited) {
         if depth > MAX_DEPTH {
@@ -652,21 +678,25 @@ impl<'a> Walk<'a> {
         }
         match &el.tag {
             Tag::Main => self.mains = self.mains.saturating_add(1),
-            Tag::Heading(level) => {
-                let level = (*level).clamp(1, 6);
-                if level == 1 {
-                    self.h1s = self.h1s.saturating_add(1);
-                    if self.h1s == 2 {
-                        self.second_h1 = Some(path.clone());
-                    }
+            Tag::Heading(level) => self.heading(*level, path),
+            Tag::Markdown { .. } => {
+                // What the visitor gets: the headings and links Markdown writes, each reported at the Markdown element.
+                let outline = crate::markdown::outline(el.text.as_deref().unwrap_or(""));
+                for level in outline.headings {
+                    self.heading(level, path);
                 }
-                match self.previous {
-                    Some(from) if level > from.saturating_add(1) => {
-                        self.found.push(Problem::SkippedHeading { page: self.page.to_owned(), path: path.clone(), from, to: level });
-                    }
-                    _ => {}
+                for link in outline.links {
+                    let problem = if link.refused {
+                        Problem::MarkdownLinkRefused { page: self.page.to_owned(), path: path.clone() }
+                    } else if link.text.trim().is_empty() {
+                        Problem::EmptyLink { page: self.page.to_owned(), path: path.clone() }
+                    } else if is_vague(&link.text) {
+                        Problem::VagueLink { page: self.page.to_owned(), path: path.clone() }
+                    } else {
+                        continue;
+                    };
+                    self.found.push(problem);
                 }
-                self.previous = Some(level);
             }
             Tag::A { .. } if !has_name(el, true, depth) => {
                 self.found.push(Problem::EmptyLink { page: self.page.to_owned(), path: path.clone() });

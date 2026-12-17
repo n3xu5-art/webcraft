@@ -531,6 +531,8 @@ impl Writer<'_> {
                 _ => String::new(),
             };
             self.put(format_args!("{indent}{open}{text}</{}>", el.tag));
+        } else if el.inline {
+            self.inline_element(el, &open, inside, depth, page)?;
         } else {
             self.put(format_args!("{indent}{open}"));
             let outer = std::mem::replace(&mut self.pre, inside);
@@ -543,6 +545,92 @@ impl Writer<'_> {
         }
         self.map.html.insert(el.path.clone(), Lines { first, last: self.lines });
         Ok(())
+    }
+}
+
+/// The elements a run of text is written with on one line ([`ElementIr::inline`]): only those Markdown writes inside text.
+const PHRASING: [&str; 6] = ["a", "em", "strong", "del", "code", "br"];
+
+/// Whether `node` is text or an element that stands inside a run of text.
+fn is_phrasing(node: &Node) -> bool {
+    match node {
+        Node::Text(_) => true,
+        Node::Element(el) => PHRASING.contains(&el.tag) && el.data.is_none() && el.children.iter().all(is_phrasing),
+        Node::Island { .. } => false,
+    }
+}
+
+impl Writer<'_> {
+    /// An element whose runs of text are written as they are ([`ElementIr::inline`]): all on one line when it holds only a run,
+    /// else each run on a line, and a list inside an item on lines of its own. Not inlined: `element` recurses, and its frame
+    /// stays as small as it was without this (a tree at the depth limit runs on a test thread's stack).
+    #[inline(never)]
+    fn inline_element(&mut self, el: &ElementIr, open: &str, inside: bool, depth: usize, page: &str) -> Result<(), ExportError> {
+        let indent = self.indent(depth);
+        if el.children.iter().all(is_phrasing) {
+            let run = self.run(&el.children, inside);
+            self.put(format_args!("{indent}{open}{run}</{}>", el.tag));
+            return Ok(());
+        }
+        self.put(format_args!("{indent}{open}"));
+        let outer = std::mem::replace(&mut self.pre, inside);
+        let inner = self.indent(depth.saturating_add(1));
+        let mut written = Ok(());
+        let mut rest = el.children.as_slice();
+        while let Some(first) = rest.first() {
+            if is_phrasing(first) {
+                let n = rest.iter().take_while(|c| is_phrasing(c)).count();
+                let run = self.run(&rest[..n], inside);
+                self.put(format_args!("{inner}{run}"));
+                rest = &rest[n..];
+            } else {
+                written = self.node(first, depth.saturating_add(1), page);
+                if written.is_err() {
+                    break;
+                }
+                rest = &rest[1..];
+            }
+        }
+        self.pre = outer;
+        written?;
+        self.put(format_args!("{indent}</{}>", el.tag));
+        Ok(())
+    }
+
+    /// A run of text and phrasing elements as one line: text escaped as everywhere else, a line break in it (a code block's)
+    /// as `&#10;` so every syntax keeps it (JSX would fold a real one into a space).
+    fn run(&self, nodes: &[Node], pre: bool) -> String {
+        let mut out = String::new();
+        // An explicit stack of what is left to write, so a deep run can't overflow it.
+        enum Step<'a> {
+            Node(&'a Node),
+            Close(&'static str),
+        }
+        let mut stack: Vec<Step<'_>> = nodes.iter().rev().map(Step::Node).collect();
+        while let Some(step) = stack.pop() {
+            match step {
+                Step::Close(tag) => {
+                    let _ = write!(out, "</{tag}>");
+                }
+                Step::Node(Node::Text(t)) => out.push_str(&self.text(t, pre).replace('\n', "&#10;")),
+                Step::Node(Node::Element(el)) => {
+                    let _ = write!(out, "<{}", el.tag);
+                    for (name, value) in &el.attrs {
+                        let _ = write!(out, " {}=\"{}\"", self.attr_name(el, name), self.syntax.escape(value));
+                    }
+                    if el.void {
+                        out.push_str(self.syntax.void_end());
+                    } else {
+                        out.push('>');
+                        stack.push(Step::Close(el.tag));
+                        stack.extend(el.children.iter().rev().map(Step::Node));
+                    }
+                }
+                // Never in a run (`is_phrasing`).
+                Step::Node(Node::Island { .. }) => {}
+            }
+        }
+        out
     }
 }
 

@@ -44,6 +44,11 @@ proptest = "1"
 # the tokenizer and character references, no dependencies of its own.
 craft-html = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 
+# Markdown elements (issue #185, `docs/design.md` §34): craft-libs' CommonMark subset with GitHub tables and strikethrough,
+# read into its flow model, which WebCraft writes as HTML itself. Default features.
+craft-markdown = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
+craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
+
 # Crash-safe file writes (WC-14a): `atomic_write` replaces a file through a temporary file and a rename, `write_new`
 # creates one exclusively so a file that appeared meanwhile is never replaced. Default features; it has no
 # dependencies off Apple platforms.

@@ -27,6 +27,8 @@
 //! - **Videos** (WC-17c) hold nothing, no text. A video is flow content, so it stands where a `div` may, not in a
 //!   paragraph or heading (the poster-first form is a `figure`, which HTML would pull out of one), and never inside a
 //!   link (it has links and buttons of its own).
+//! - **Markdown** (issue #185) is flow content, like a video: it stands where a `div` may, holds only its own text (the Markdown
+//!   source), no elements, and never stands inside a link or button, since what it writes can hold links.
 //! - **Landmarks:** one `main` per page, with nothing but the page and `div`s around it (HTML's
 //!   "hierarchically correct" main); no `header` or `footer` inside a `header` or `footer`, at any
 //!   depth.
@@ -78,6 +80,7 @@ enum K {
     Details,
     Summary,
     Video,
+    Markdown,
     Form,
     Label,
     /// An input a reader fills in.
@@ -128,6 +131,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Details => K::Details,
         Tag::Summary => K::Summary,
         Tag::Video { .. } => K::Video,
+        Tag::Markdown { .. } => K::Markdown,
         Tag::Form { .. } => K::Form,
         Tag::Label { .. } => K::Label,
         Tag::Input { kind: InputKind::Hidden, .. } => K::Hidden,
@@ -174,6 +178,7 @@ fn phrase(k: K) -> &'static str {
         K::Details => "a details",
         K::Summary => "a summary",
         K::Video => "a video",
+        K::Markdown => "Markdown",
         K::Form => "a form",
         K::Label => "a label",
         K::Input => "a field",
@@ -221,6 +226,7 @@ fn word(k: K) -> &'static str {
         K::Details => "details",
         K::Summary => "summary",
         K::Video => "video",
+        K::Markdown => "markdown",
         K::Form => "form",
         K::Label => "label",
         K::Input | K::Hidden => "input",
@@ -393,7 +399,7 @@ impl Place {
                 Kids::Images | Kids::Labelled | Kids::Options | Kids::Items | Kids::Table | Kids::Rows | Kids::Cells | Kids::Nothing => Kids::Nothing,
             },
             K::Ul | K::Ol => Kids::Items,
-            K::Img | K::Video | K::Island | K::Hole => Kids::Nothing,
+            K::Img | K::Video | K::Markdown | K::Island | K::Hole => Kids::Nothing,
             K::Table => Kids::Table,
             K::Thead | K::Tbody => Kids::Rows,
             K::Tr => Kids::Cells,
@@ -464,7 +470,7 @@ impl Place {
         {
             return Some(Why::DetailsInInteractive(outer));
         }
-        if c == K::Video
+        if matches!(c, K::Video | K::Markdown)
             && let Some(outer) = self.interactive
         {
             return Some(Why::VideoInLink(outer));
@@ -522,7 +528,8 @@ impl Place {
                 format!("{subject} can't be inside {}: a link or button can't hold a details, which opens and closes itself", phrase(outer))
             }
             Why::VideoInLink(outer) => {
-                format!("{subject} can't be inside {}: a video has links and buttons of its own, and a link or button can't hold them", phrase(outer))
+                let what = if child == K::Markdown { "Markdown can hold links" } else { "a video has links and buttons of its own" };
+                format!("{subject} can't be inside {}: {what}, and a link or button can't hold them", phrase(outer))
             }
             Why::MainIn(outer) => {
                 format!("{subject} can't be inside {}: the main content sits in the page itself, or only in boxes", phrase(outer))
@@ -566,6 +573,7 @@ fn holds(k: K) -> &'static str {
         K::Island => "a piece of code holds nothing but its source",
         K::Hole => "a hole holds nothing",
         K::Video => "a video holds nothing",
+        K::Markdown => "Markdown holds only its own text",
         K::Header
         | K::Nav
         | K::Main

@@ -126,6 +126,9 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
         Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
         Problem::VagueLink { .. } => format!("{title}: {}", tr("a link's text doesn't say where it goes.")),
+        Problem::MarkdownLinkRefused { .. } => {
+            format!("{title}: {}", tr("Markdown has a link that would run script; it is shown as plain words, not a link."))
+        }
         Problem::UnlabelledControl { .. } => {
             format!("{title}: {}", tr("a form field has no label. A placeholder isn't one: put the field in a label, or point a label at it."))
         }

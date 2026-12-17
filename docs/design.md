@@ -2824,7 +2824,7 @@ history; both are harmless once the server stops, since a new start makes a new 
 browser on the laptop (Enter, Escape, paste, a screen reader), and Stop when the editor closes is the process ending, which drops the
 server.
 
-## 34. Markdown (issue #185, designed 2026-12-16 by C, not built)
+## 34. Markdown (issue #185, designed 2026-12-16 by C, #185a built 2026-12-16)
 
 Issue #185 asks for Markdown, "as many different forms as possible", starting with MultiMarkdown, because it is faster to write
 than placing blocks one at a time. This section settles where Markdown sits in WebCraft, which flavour comes first, and how the
@@ -2896,6 +2896,15 @@ others follow, before any code.
 - **#185a, the element:** `Tag::Markdown` in the model (file version 2, which older builds refuse), its HTML on export through
   `craft-markdown`, the `Href` check on links, the site-image rule, and the checks on the expanded blocks. Tested with hostile input
   (deep nesting, huge tables, `javascript:` and protocol-relative links, raw `<script>`), each to a fixed output.
+  **Built** (2026-12-16): `Tag::Markdown { flavour }` (`MarkdownFlavour::Gfm`), `markdown_ok` (256 KiB an element, in file, edit
+  and export), the content rule (flow content, no elements, never inside a link or button), file version 2, and
+  `webcraft-export`'s `markdown` module, which writes the flow as the IR's own elements, so every target writes it. Where it differs
+  from the plan above: the checks name the Markdown element, not the line, since the flow keeps no positions; a link with no
+  words is dropped by `craft-markdown`, so it never reaches the page to be reported; it rates as a `div` until it has a catalogue
+  entry of its own; protocol-relative and other links pass as a link element's do (`runs_code`). The writer needed one thing new:
+  `ElementIr::inline`, so a paragraph's text and phrasing elements are written as they are, on one line (one child per line would
+  put a space before the comma in `**late**,`, and fold a code block's lines in JSX); a code block's line breaks are `&#10;`. Not
+  in the editor yet: the canvas draws the element's source as text, and nothing in the window adds one (#185b).
 - **#185b, the editor:** Insert › Markdown text; the source in a text area in Properties with the rendered blocks on the canvas;
   pasting text that reads as Markdown offers "Paste as Markdown" beside plain paste; the MCP tools set and read it.
 - **#185c, projects:** the importers read a generator's Markdown pages into pages of Markdown elements with their front matter, and

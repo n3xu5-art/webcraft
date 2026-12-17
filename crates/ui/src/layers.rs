@@ -304,6 +304,8 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Submit | Tag::SignOut => "button",
         Tag::Video { load: webcraft_model::VideoLoad::Player, .. } => "iframe",
         Tag::Video { load: webcraft_model::VideoLoad::PosterFirst, .. } => "figure",
+        // Markdown is written as a `div` of what it says; the layers panel names it by what it is.
+        Tag::Markdown { .. } => "markdown",
         Tag::Island { .. } => "code",
         // A hole is written as nothing and a repeat as a `div` by a static export (`docs/design.md` §24.1); the editor draws them in WC-28c.
         Tag::Hole { .. } => "span",

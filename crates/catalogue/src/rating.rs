@@ -165,6 +165,8 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         | Problem::TooManyIslandScripts { .. }
         | Problem::Profile { .. }
         | Problem::FileUnusable { .. }
+        // A Markdown link refused for running script is written as plain words, which work for a reader as words do.
+        | Problem::MarkdownLinkRefused { .. }
         // Stylesheet code is rated X for the site, by what it is, the way an island is. A class it
         // names is a problem for the designer and does not lower a digit on its own.
         | Problem::StyleIsland
