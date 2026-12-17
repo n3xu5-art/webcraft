@@ -102,6 +102,8 @@ pub enum EditError {
     Mirror(String),
     /// The command would leave a video that breaks its rule (its id, title or poster).
     Video(VideoError),
+    /// A Markdown element is longer than one may be (`webcraft_model::markdown_ok`); holds the sentence.
+    Markdown(String),
     /// A form, label or control breaks its rule (`webcraft_model::forms_ok`): a name or id that can't be used, a label that points
     /// at no control, an id used twice, a name shared that may not be.
     Form(FormError),
@@ -177,6 +179,7 @@ impl fmt::Display for EditError {
                 f.write_str(why)
             }
             EditError::Video(err) => write!(f, "{err}"),
+            EditError::Markdown(why) => write!(f, "{why}"),
             EditError::Form(err) => write!(f, "{err}"),
             EditError::Backend(err) => write!(f, "{err}"),
             EditError::NotAVideo(path) => write!(f, "the element at {path:?} is not a video, so it has no video to set"),

@@ -158,6 +158,10 @@ pub struct ElementIr {
     /// What `webcraft-cli serve` fills in, on a page that shows data (WC-28b, `docs/design.md` §24.1). Only [`crate::site_ir_fill`]
     /// makes any; every other build has `None` everywhere, so no static target ever sees one.
     pub data: Option<Data>,
+    /// Runs of text and phrasing elements among its children are written each on one line, as they are, so the whitespace
+    /// between words and tags is the text's own and nothing is added (`**late**,` stays `<strong>late</strong>,`). Only
+    /// Markdown's output sets it (`crate::markdown`): the model's own elements keep one child per line.
+    pub inline: bool,
 }
 
 /// What an element of a data page stands for, as typed data: the writer never reads markup to find it.

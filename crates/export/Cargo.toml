@@ -12,6 +12,8 @@ webcraft-style = { workspace = true }
 webcraft-htmlread = { workspace = true }
 craft-html = { workspace = true }
 craft-atomic = { workspace = true }
+craft-markdown = { workspace = true }
+craft-flow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

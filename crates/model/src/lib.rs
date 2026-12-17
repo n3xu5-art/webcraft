@@ -373,6 +373,14 @@ pub enum Tag {
     /// A `<summary>`: the label of its parent `details`, and its toggle. It holds text and images, and
     /// stands only directly inside a `details`.
     Summary,
+    /// Markdown as the designer wrote it, kept whole as the element's text (issue #185, `docs/design.md` §34). It is flow
+    /// content that holds no elements: export reads it with craft-libs' `craft-markdown` and writes headings, paragraphs,
+    /// lists, quotes, code, tables, emphasis and links, never raw HTML. [`markdown_ok`] caps its length.
+    Markdown {
+        /// Which Markdown it is written in; one so far.
+        #[serde(default)]
+        flavour: MarkdownFlavour,
+    },
     /// A video from another party, the only tag that brings a request to another origin into a page
     /// (`docs/design.md` §15.6). It holds nothing, and only the designer, in WebCraft's window, adds one
     /// (`webcraft-edit`'s `AddThirdParty`). Its fields are judged by [`video_ok`]: the id is the host's own and
@@ -503,6 +511,54 @@ pub enum Href {
     /// An address that `webcraft-cli serve` fills in from a hole of this name (WC-28a); only a path on the site or an `https://`
     /// address passes there.
     Hole(String),
+}
+
+/// The Markdown a [`Tag::Markdown`] is written in (`docs/design.md` §34.2). A word this release doesn't know fails the
+/// parse, so an older build refuses a newer flavour instead of reading it as another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MarkdownFlavour {
+    /// CommonMark with GitHub's tables and strikethrough: what GitHub, Hugo, Eleventy, Astro and Zola read.
+    #[default]
+    Gfm,
+}
+
+/// The longest Markdown one element holds, in bytes: a long article, well under what a page should carry.
+pub const MAX_MARKDOWN_BYTES: usize = 256 * 1024;
+
+/// The first Markdown element of `site` longer than [`MAX_MARKDOWN_BYTES`], as a sentence. Every page is walked with an explicit
+/// stack, so a deep tree can't overflow it.
+pub fn markdown_ok(site: &Site) -> Result<(), String> {
+    for page in &site.pages {
+        let mut stack: Vec<&Element> = page.body.iter().collect();
+        while let Some(el) = stack.pop() {
+            if matches!(el.tag, Tag::Markdown { .. }) {
+                let len = el.text.as_deref().map_or(0, str::len);
+                if len > MAX_MARKDOWN_BYTES {
+                    return Err(format!(
+                        "the Markdown {:?} on page {:?} is {len} bytes; one Markdown element holds at most {MAX_MARKDOWN_BYTES}",
+                        el.name, page.slug
+                    ));
+                }
+            }
+            stack.extend(el.children.iter());
+        }
+    }
+    Ok(())
+}
+
+/// Whether `site` has a Markdown element anywhere: such a file is written as version 2 ([`file::file_version`]).
+pub fn site_has_markdown(site: &Site) -> bool {
+    site.pages.iter().any(|page| {
+        let mut stack: Vec<&Element> = page.body.iter().collect();
+        while let Some(el) = stack.pop() {
+            if matches!(el.tag, Tag::Markdown { .. }) {
+                return true;
+            }
+            stack.extend(el.children.iter());
+        }
+        false
+    })
 }
 
 /// An image's text alternative.

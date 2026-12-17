@@ -32,6 +32,7 @@ pub mod html;
 pub mod into;
 pub mod ir;
 pub mod island_scripts;
+pub mod markdown;
 mod review;
 mod status;
 pub mod tailwind;
@@ -93,6 +94,8 @@ pub enum ExportError {
     Type(webcraft_model::TypeError),
     /// A video's id, title or poster breaks the model's rule (`video_ok`).
     Video(webcraft_model::VideoError),
+    /// A Markdown element is longer than one may be (`webcraft_model::markdown_ok`); holds the sentence.
+    Markdown(String),
     /// A form, label or control breaks its rule (`webcraft_model::forms_ok`).
     Form(webcraft_model::FormError),
     /// The site's backend breaks a rule of the model (`webcraft_model::backend_ok`).
@@ -128,6 +131,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Code(err) => write!(f, "{err}"),
             ExportError::Type(err) => write!(f, "{err}"),
             ExportError::Video(err) => write!(f, "{err}"),
+            ExportError::Markdown(why) => write!(f, "{why}"),
             ExportError::Form(err) => write!(f, "{err}"),
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
@@ -290,6 +294,8 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
     webcraft_model::type_ok(site).map_err(ExportError::Type)?;
     // A video's id, title and poster: the model's rule, so the player's address is only ever fixed text and a checked id.
     webcraft_model::video_ok(site).map_err(ExportError::Video)?;
+    // Markdown's length: the model's rule, so what `markdown` reads is bounded before it is read.
+    webcraft_model::markdown_ok(site).map_err(ExportError::Markdown)?;
     // A form's names, ids, values and the labels that point at its controls: the model's rule, so every `for` names a control.
     webcraft_model::forms_ok(site).map_err(ExportError::Form)?;
     // The backend: the model's rule, so every OpenAPI path, schema and table written comes from a backend a file would open.
@@ -626,25 +632,9 @@ impl PageBuild<'_> {
             attrs.extend(review::mark_attrs(mark));
         }
         let path = self.path.clone();
-        if let Some(question) = question {
-            return Ok(ir::ElementIr { tag, attrs, children: vec![ir::Node::Text(question.clone())], path, void: false, data: None });
-        }
-        if tag == "img" || tag == "input" {
-            // An image or input has no content: its text and children are not part of the page.
-            return Ok(ir::ElementIr { tag, attrs, children: Vec::new(), path, void: true, data: self.data_of(el) });
-        }
-        if let Tag::Textarea { value, .. } = &el.tag {
-            // A text area's starting text is its content: the model gives it no text or children of its own.
-            let children = value.iter().map(|v| ir::Node::Text(v.clone())).collect();
-            return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None });
-        }
-        if let Tag::Video { host, id, title, poster, load } = &el.tag {
-            // A video holds nothing of the model's: a player is empty, and a poster-first figure holds fixed markup.
-            let children = match load {
-                webcraft_model::VideoLoad::Player => Vec::new(),
-                webcraft_model::VideoLoad::PosterFirst => video::poster_first_children(*host, id, title, poster.as_deref(), &path),
-            };
-            return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None });
+        // An element whose content isn't the model's children: written by a helper, so `build`, which recurses, keeps a small frame.
+        if question.is_some() || tag == "img" || tag == "input" || matches!(el.tag, Tag::Textarea { .. } | Tag::Markdown { .. } | Tag::Video { .. }) {
+            return Ok(self.leaf(el, question, tag, attrs, path));
         }
         let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(t) = &el.text {
@@ -657,31 +647,45 @@ impl PageBuild<'_> {
             }
         }
         if let Tag::ModeSwitch { to_dark, to_light } = &el.tag {
-            // Both labels are written; the switch's rules show the one for the mode the page is in,
-            // so its name is always the visible label, whatever draws the page.
-            for (to, label) in [("dark", to_dark), ("light", to_light)] {
-                children.push(ir::Node::Element(ir::ElementIr {
-                    tag: "span",
-                    attrs: vec![("data-to".to_owned(), to.to_owned())],
-                    children: vec![ir::Node::Text(label.clone())],
-                    path: path.clone(),
-                    void: false,
-                    data: None,
-                }));
-            }
+            children.extend(mode_switch_labels(to_dark, to_light, &path));
         }
         for (index, child) in el.children.iter().enumerate() {
             children.extend(self.node(child, Some(el), depth.saturating_add(1), index)?);
         }
         let data = self.data_of(el);
-        let button = ir::ElementIr { tag, attrs, children, path: path.clone(), void: false, data };
+        let button = ir::ElementIr { tag, attrs, children, path: path.clone(), void: false, data, inline: false };
         if el.tag == Tag::SignOut {
-            // The sign-out button is its own form, so it signs the person out with no script (`docs/design.md` §20.1). The
-            // button keeps the class and the words; the form has neither.
-            let form_attrs = vec![("method".to_owned(), "post".to_owned()), ("action".to_owned(), SIGN_OUT_PATH.to_owned())];
-            return Ok(ir::ElementIr { tag: "form", attrs: form_attrs, children: vec![ir::Node::Element(button)], path, void: false, data: None });
+            return Ok(sign_out_form(button, path));
         }
         Ok(button)
+    }
+
+    /// An element whose content isn't the model's children: a question for the client in a review draft, an image or input (no
+    /// content), a text area (its starting text), Markdown (its source, read) or a video (fixed markup). Not inlined, so the
+    /// temporaries these make stay out of `build`'s frame, which is on the stack once for every level of a deep tree.
+    #[inline(never)]
+    fn leaf(&self, el: &Element, question: Option<&String>, tag: &'static str, attrs: Attrs, path: Vec<usize>) -> ir::ElementIr {
+        let (children, void, data) = if let Some(question) = question {
+            (vec![ir::Node::Text(question.clone())], false, None)
+        } else if tag == "img" || tag == "input" {
+            // An image or input has no content: its text and children are not part of the page.
+            (Vec::new(), true, self.data_of(el))
+        } else {
+            let children = match &el.tag {
+                // A text area's starting text is its content: the model gives it no text or children of its own.
+                Tag::Textarea { value, .. } => value.iter().map(|v| ir::Node::Text(v.clone())).collect(),
+                // Markdown is its source, read and written as the page's own elements (`docs/design.md` §34.2). The live text layer
+                // doesn't offer it, since its words are Markdown, not plain text.
+                Tag::Markdown { .. } => markdown::children(el.text.as_deref().unwrap_or(""), &path),
+                // A video holds nothing of the model's: a player is empty, and a poster-first figure holds fixed markup.
+                Tag::Video { host, id, title, poster, load: webcraft_model::VideoLoad::PosterFirst } => {
+                    video::poster_first_children(*host, id, title, poster.as_deref(), &path)
+                }
+                _ => Vec::new(),
+            };
+            (children, false, None)
+        };
+        ir::ElementIr { tag, attrs, children, path, void, data, inline: false }
     }
 
     /// What `serve` fills in on this element, when building for it: a hole, a repeat, or the hole an address or source names.
@@ -790,6 +794,7 @@ impl PageBuild<'_> {
             Tag::SelectOption { value } => return Ok(("option", vec![("value".to_owned(), value.clone())])),
             Tag::Submit | Tag::SignOut => return Ok(("button", vec![("type".to_owned(), "submit".to_owned())])),
             // `node` takes an island before it gets here; if one did, it is a `code` element, empty.
+            Tag::Markdown { .. } => "div",
             Tag::Island { .. } => "code",
             // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
             Tag::Hole { .. } => "span",
@@ -834,6 +839,31 @@ impl PageBuild<'_> {
     }
 }
 
+/// The light/dark switch's two labels: both are written, and the switch's rules show the one for the mode the page is in, so its
+/// name is always the visible label, whatever draws the page. Not inlined (see `PageBuild::leaf`).
+#[inline(never)]
+fn mode_switch_labels(to_dark: &str, to_light: &str, path: &[usize]) -> [ir::Node; 2] {
+    [("dark", to_dark), ("light", to_light)].map(|(to, label)| {
+        ir::Node::Element(ir::ElementIr {
+            tag: "span",
+            attrs: vec![("data-to".to_owned(), to.to_owned())],
+            children: vec![ir::Node::Text(label.to_owned())],
+            path: path.to_vec(),
+            void: false,
+            data: None,
+            inline: false,
+        })
+    })
+}
+
+/// The sign-out button as its own form, so it signs the person out with no script (`docs/design.md` §20.1). The button keeps the
+/// class and the words; the form has neither. Not inlined (see `PageBuild::leaf`).
+#[inline(never)]
+fn sign_out_form(button: ir::ElementIr, path: Vec<usize>) -> ir::ElementIr {
+    let attrs = vec![("method".to_owned(), "post".to_owned()), ("action".to_owned(), SIGN_OUT_PATH.to_owned())];
+    ir::ElementIr { tag: "form", attrs, children: vec![ir::Node::Element(button)], path, void: false, data: None, inline: false }
+}
+
 /// The element a question for the client is written as in a review draft: the tag it was drawn with
 /// when that holds words (a paragraph, a heading, a section), and a `div` for anything else (an image,
 /// a link, a table part, code).
@@ -855,7 +885,7 @@ fn question_tag(tag: &Tag) -> &'static str {
 }
 
 /// The name of a heading element; levels outside 1 to 6 are the nearest.
-fn heading_name(level: u8) -> &'static str {
+pub(crate) fn heading_name(level: u8) -> &'static str {
     match level {
         0 | 1 => "h1",
         2 => "h2",
@@ -1288,6 +1318,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::SelectOption { .. } => "option",
         Tag::Submit => "submit",
         Tag::SignOut => "sign-out",
+        Tag::Markdown { .. } => "markdown",
         Tag::Island { .. } => "code",
         Tag::Hole { .. } => "hole",
         Tag::Repeat { .. } => "repeat",

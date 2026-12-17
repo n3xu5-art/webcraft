@@ -58,6 +58,7 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("{place} {what}. {} {}", "format template of a place's words, what breaks a rule, and tr(…) words with the rule in words"),
     // The third-party features (WC-17c).
     ("iframe", "an HTML element name, as the layer tree's tag column writes every other one"),
+    ("markdown", "the layer tree's tag column for a Markdown element, beside the HTML element names"),
     ("youtube-player", "a catalogue entry id"),
     ("youtube-poster-first", "a catalogue entry id"),
     (" ({ago})", "format template around a sentence of the catalogue's words"),

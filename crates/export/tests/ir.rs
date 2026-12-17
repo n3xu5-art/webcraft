@@ -287,6 +287,8 @@ fn old_tag(el: &Element) -> (String, String) {
         }
         // This writer is the one the IR replaced, kept to show they agree on the sites the tests build; none holds a video.
         Tag::Video { .. } => return ("iframe".to_owned(), String::new()),
+        // Nor Markdown, which the old writer predates.
+        Tag::Markdown { .. } => "div",
         Tag::Figure => "figure",
         Tag::Figcaption => "figcaption",
         Tag::Blockquote => "blockquote",

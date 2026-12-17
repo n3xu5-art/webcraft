@@ -29,10 +29,20 @@ pub const FORMAT: &str = "webcraft";
 pub const VERSION: u32 = 2;
 
 /// The version `site` is written as: 2 when it has services, shows data, has mirrors (an older build would publish every version's
-/// elements together) or has a stylesheet island (an older build would drop the rules), else 1. The one place that decides it, so a
+/// elements together) or has a stylesheet island (an older build would drop the rules) or a Markdown element (issue #185: an older build can't read the
+/// tag, and says the file is too new rather than that it is broken), else 1. The one place that decides it, so a
 /// later feature that an older build must not misread adds its condition here.
 pub fn file_version(site: &Site) -> u32 {
-    if site.backend.services.is_empty() && !crate::site_has_data(site) && site.mirrors.is_empty() && site.style_island.is_none() { 1 } else { 2 }
+    if site.backend.services.is_empty()
+        && !crate::site_has_data(site)
+        && site.mirrors.is_empty()
+        && site.style_island.is_none()
+        && !crate::site_has_markdown(site)
+    {
+        1
+    } else {
+        2
+    }
 }
 /// Largest file [`from_json`] will read, checked before any parsing.
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -91,6 +101,8 @@ pub enum FileError {
     BadBackend(String),
     /// The stylesheet island breaks its rule ([`crate::style_island_ok`]); holds the sentence.
     BadStyle(String),
+    /// A Markdown element is longer than one may be ([`crate::markdown_ok`]); holds the sentence.
+    BadMarkdown(String),
 }
 
 impl fmt::Display for FileError {
@@ -114,6 +126,7 @@ impl fmt::Display for FileError {
             FileError::BadForm(why) => write!(f, "the file has a form that can't be used: {why}"),
             FileError::BadBackend(why) => write!(f, "the file has a backend that can't be used: {why}"),
             FileError::BadStyle(why) => write!(f, "the file has stylesheet code that can't be kept: {why}"),
+            FileError::BadMarkdown(why) => write!(f, "the file has Markdown that can't be kept: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -198,5 +211,6 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     forms_ok(&file.site).map_err(|e| FileError::BadForm(e.to_string()))?;
     backend_ok(&file.site).map_err(|e| FileError::BadBackend(e.to_string()))?;
     style_island_ok(&file.site).map_err(FileError::BadStyle)?;
+    crate::markdown_ok(&file.site).map_err(FileError::BadMarkdown)?;
     Ok(file.site)
 }
