@@ -12,7 +12,7 @@ own corner of the web. It isn't for production sites yet. The README says so on 
 - Every one of those works by keyboard, and the desktop app works with a screen reader.
 
 **What it doesn't promise yet:**
-- pages that show data (§24, under way);
+- making pages that show data in the editor (§24; `serve` fills them already, WC-28b);
 - payments;
 - making mirrors in the editor (§26; the command line and agents can);
 - custom nodes that run (§23).
@@ -101,5 +101,5 @@ These are small, and a first-time user meets them in the first ten minutes:
 
 ## Not in this alpha
 
-Pages that show data (WC-28), payments and crypto nodes, mirrors in the editor, running custom nodes (WC-27b to e),
+Making pages that show data in the editor (WC-28c), payments and crypto nodes, mirrors in the editor, running custom nodes (WC-27b to e),
 code signing for macOS and Windows, and the promo video. The video is planned once the alpha is out.

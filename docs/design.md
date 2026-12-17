@@ -3033,3 +3033,105 @@ others follow, before any code.
   - Nothing is posted upstream for #185d (Nova, 2026-12-17). The question of documenting that a loaded picture keeps the
     loader's bytes was set aside.
 - **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.
+
+## 35. Audio and video from the site's own files (issue #196, designed 2026-12-17 by C, not built)
+
+Issue #196 asks for a media player to drag onto a page: audio, video, or a playlist. This section settles what plays the media, what
+the model holds, which formats and checks apply, and the slices, before any code.
+
+### 35.1 What already exists
+
+- **`Tag::Video` is another party's video** (§15.6): a YouTube or similar player by its id, added only by the designer and rated as a
+  third-party feature. Nothing plays a file of the site's own.
+- **Files:** the Files area (WC-19) and review notes already tell MP4 and WebM by their first bytes, and export knows their types.
+  No audio format and no caption format is known anywhere.
+- **`serve` holds the exported site in memory and sends whole files only** (`app.rs`, `static_file`). A browser can't seek in a long
+  file without `Range` requests, and a site with an hour of video would sit in memory.
+- **The project the issue links** is a desktop image viewer. A web page can't run it: in a page, media is the browser's to play.
+
+### 35.2 Decided
+
+- **The browser's own player: `<audio controls>` and `<video controls>`.** No player framework, and none of our own. The built-in player
+  works with no script, under `serve`'s page policy and the onion profile, with the keyboard and screen-reader support of each platform.
+  WebCraft's own code stays Rust; what runs in the page is HTML. A player with its own look is out of scope here; if it is ever wanted, it
+  comes as a rated catalogue part (§15) with a script file of the site's own, as §29 allows.
+- **One element, `Tag::Media`:**
+  - `kind`: `audio` or `video`;
+  - `sources`: one or more paths in the site's folder, in the order the browser should try them;
+  - `poster`: a picture from the site's folder (video only);
+  - `tracks`: WebVTT files, each with its kind (`captions`, `subtitles`, `descriptions` or `chapters`), language, label and whether it is
+    the default;
+  - `transcript`: a page of the site or a file in its folder;
+  - `loops`;
+  - `speech`: whether it holds speech, `true` unless the designer says otherwise.
+
+  The element's text is its title. It holds no children, stands where a `div` may, and never stands inside a link. A new tag means file
+  version 2, as `Tag::Markdown` did.
+- **What export writes**, for every target:
+
+  ```html
+  <figure class="media">
+    <video controls preload="metadata" playsinline aria-label="Title">
+      <source src="…" type="…">
+      <track kind="captions" srclang="…" label="…" src="….vtt">
+    </video>
+    <figcaption>Title · <a href="…">Transcript</a></figcaption>
+  </figure>
+  ```
+
+  The title is visible as well as spoken. A link to the file itself follows the sources inside the element, for a browser that plays none.
+- **Only the site's own files.** A source at another address is not a `Media`: it stays another party's video (§15.6) or an island,
+  so a page with `Media` brings no other origin into it and keeps its first-party rating.
+- **Never autoplay**, muted or not, and the controls are always there. A looping element can therefore always be paused (WCAG 2.2.2),
+  and sound never starts on its own (WCAG 1.4.2).
+- **Formats, told by their first bytes; the name must agree.**
+  - **Video:** MP4 and WebM.
+  - **Audio:** MP3, M4A (AAC), Ogg (Opus or Vorbis), WebM audio, FLAC and WAV.
+  - **One marketable default:** the check notes when no source is MP4 for a video, or MP3 or M4A for audio, since those play in every
+    current browser. Every other format can be added beside it.
+  - **WebCraft doesn't convert media** (§35.3).
+- **Captions are WebVTT in the page**, the one format browsers read: UTF-8, starting with `WEBVTT`, at most 1 MiB. SRT is accepted at
+  the edge and converted to WebVTT when it is added (supporting another standard, D-50).
+- **The checks**, for WCAG 2.2 AA:
+  - **A video with speech needs a captions track (1.2.2).**
+  - **Audio with speech needs a transcript (1.2.1).**
+  - **A video with speech needs a descriptions track or a transcript (1.2.3, 1.2.5).**
+
+  Each is a warning, not a refusal, because the designer may be adding it next. **A source, poster or track missing from the folder is
+  an error, as a missing picture is. So is a poster on audio.**
+- **`serve` sends media from disk, with `Range`.** Any file over 8 MiB, and every audio and video file, is read from the exported folder
+  when asked for, not held in memory:
+  - one byte range (RFC 9110 §14) gives `206`, and a range outside the file gives `416`;
+  - every such file answers with `Accept-Ranges: bytes`;
+  - a request for several ranges gets the whole file.
+
+  The file is opened without following a link, as the parcel's files are.
+- **In the editor:**
+  - Insert › Media › Audio and Video. Properties gives the files, chosen from the Files area: sources, poster and tracks. It also gives
+    the title, transcript, loop, and "this has no speech", with a sentence saying what that changes.
+  - On the canvas a video draws its poster, or a dark frame with a play sign and the title; audio draws a slim bar with its title. The
+    editor doesn't play media: the browser preview does.
+  - The Files area takes the audio formats above, plus WebVTT and SRT files.
+- **A playlist is a list of `Media` elements**, an ordered list of figures, so each has its own title, captions and transcript. Playing
+  the next one by itself needs a script, so it isn't offered by default (as in the third bullet).
+
+### 35.3 Not decided here
+
+- **Converting media** (a smaller encode, a second format, a poster from a frame). Bundling a converter is heavy; calling one the
+  person already has (FFmpeg) is likelier. It waits for a slice of its own.
+- **Live streams and adaptive streaming** (HLS, DASH). Both need a script in the page; out of scope until a rated part asks for them.
+- **A podcast feed** (RSS with enclosures) from a page of audio. It is a standard worth supporting, in its own design.
+- **Playing media inside the editor.** egui has no media pipeline, and bringing one in for this alone would be heavy.
+
+### 35.4 Slices
+
+- **#196a, the element:**
+  - `Tag::Media` in the model, with `media_ok`;
+  - plain HTML in every export target;
+  - the checks, and file version 2;
+  - tests against each target's HTML, and the accessibility checks.
+- **#196b, `serve`:** media from disk with `Range`, `206` and `416`, tested with seeking requests and a link put in the folder.
+- **#196c, the editor:** Insert, Properties, drawing on the canvas, and the Files area taking audio, WebVTT and SRT (SRT converted).
+- **#196d, opening projects:** `<audio>` and `<video>` whose sources are the site's own files are read into `Media`, with their
+  `<source>` and `<track>` elements. `autoplay` is dropped, and that is said. Anything else stays an island, as today.
+- **#196e, playlists:** an ordered list of `Media`, insertable as one part.

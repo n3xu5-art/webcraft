@@ -20,7 +20,7 @@ all with one command, or export plain HTML and CSS, or a project for the framewo
 | Members and roles | Sign-in with n3xu5, Google, GitHub (coming) or any OpenID provider, or accounts kept by the site itself, and pages only some people see | Works |
 | A site that must work over Tor | The onion profile: no script, nothing from other sites, a signed canary, and limits per Tor circuit | Works |
 | A site bigger than one server | Services that talk by signed messages, exported with a `Containerfile` and `compose.yaml` | Works |
-| Pages that show data (a blog list, an inbox) | Repeats and item pages filled by `serve` | Coming next |
+| Pages that show data (a blog list, an inbox) | Repeats and item pages filled by `serve` | Works; making them in the editor is coming next |
 | Anything the blocks can't do | Your own nodes as sandboxed WebAssembly components | Being built |
 
 Everything WebCraft writes is standard: HTML and CSS, OpenAPI and JSON Schema, AsyncAPI, SQL migrations, CloudEvents, and OCI and
