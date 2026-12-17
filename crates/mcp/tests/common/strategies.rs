@@ -115,6 +115,7 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         Tag::Td,
         Tag::Details,
         Tag::Summary,
+        Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm },
     ]);
     prop_oneof![
         plain,

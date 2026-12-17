@@ -280,6 +280,14 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     ),
                 ),
                 variant(
+                    "markdown",
+                    obj(
+                        json!({"flavour": json!({"type": "string", "enum": ["gfm"], "description": "Which Markdown: gfm is CommonMark with GitHub's tables and strikethrough, the default."})}),
+                        &[],
+                        "Markdown kept as written, in the element's text (at most 256 KiB); export writes headings, lists, quotes, code, tables and links from it, never raw HTML. It holds no children.",
+                    ),
+                ),
+                variant(
                     "modeSwitch",
                     obj(
                         json!({"toDark": string("The label shown in light mode."), "toLight": string("The label shown in dark mode.")}),

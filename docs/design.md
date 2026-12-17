@@ -2907,6 +2907,11 @@ others follow, before any code.
   in the editor yet: the canvas draws the element's source as text, and nothing in the window adds one (#185b).
 - **#185b, the editor:** Insert › Markdown text; the source in a text area in Properties with the rendered blocks on the canvas;
   pasting text that reads as Markdown offers "Paste as Markdown" beside plain paste; the MCP tools set and read it.
+  **Built** (2026-12-16): Insert › Text › Markdown text (last in `tags::all`, so every other item keeps its command number), with a
+  line to type over; a ten-line Markdown field in Properties in place of Text, applied as typed, one stay one undo step; the tag in
+  the MCP schema, so the existing element and text tools add and set one. **Not built:** the rendered blocks on the canvas (it
+  shows the source, as any text; drawing Markdown there needs the preview engine to lay out a flow, a slice of its own, #185b2),
+  and "Paste as Markdown" (the canvas has no paste yet to offer it beside).
 - **#185c, projects:** the importers read a generator's Markdown pages into pages of Markdown elements with their front matter, and
   export writes them back as `.md` files.
 - **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;

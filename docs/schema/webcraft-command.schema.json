@@ -3347,6 +3347,33 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "markdown"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Markdown kept as written, in the element's text (at most 256 KiB); export writes headings, lists, quotes, code, tables and links from it, never raw HTML. It holds no children.",
+              "properties": {
+                "flavour": {
+                  "description": "Which Markdown: gfm is CommonMark with GitHub's tables and strikethrough, the default.",
+                  "enum": [
+                    "gfm"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "modeSwitch"
             },
             "value": {

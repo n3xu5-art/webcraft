@@ -40,6 +40,8 @@ const FONT_START: f64 = 16.0;
 const SIZE_START: f64 = 100.0;
 /// How many lines tall a code field is before it scrolls.
 const CODE_ROWS: usize = 10;
+/// Lines shown of a Markdown element's source: room for a few paragraphs.
+const MARKDOWN_ROWS: usize = 10;
 const LEFT_QUOTE: char = '“';
 const RIGHT_QUOTE: char = '”';
 
@@ -970,9 +972,20 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
         if let Some(name) = text_as_typed(state, ui, "name", tr("Name"), &element.name, 1) {
             edits.push(Edit::Name(name, state.group));
         }
+        if let Tag::Markdown { .. } = element.tag
+            && let Some(text) = text_as_typed(state, ui, "markdown", tr("Markdown"), element.text.as_deref().unwrap_or_default(), MARKDOWN_ROWS)
+        {
+            edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
+        }
         if !matches!(
             element.tag,
-            Tag::Img { .. } | Tag::Island { .. } | Tag::Video { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. }
+            Tag::Img { .. }
+                | Tag::Island { .. }
+                | Tag::Video { .. }
+                | Tag::Input { .. }
+                | Tag::Textarea { .. }
+                | Tag::Select { .. }
+                | Tag::Markdown { .. }
         ) && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
@@ -1662,6 +1675,7 @@ fn leave_tip(key: &str) -> &'static str {
 fn typed_tip(key: &str) -> &'static str {
     match key {
         "name" => tr("The name of this part in the layer list. Readers do not see it."),
+        "markdown" => tr("The Markdown this part shows, kept as you write it: headings, lists, links, tables and more."),
         _ => tr("The words this part shows on the page."),
     }
 }

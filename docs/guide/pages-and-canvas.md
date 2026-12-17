@@ -37,7 +37,7 @@ The Insert menu is in five groups, plus Parts:
 | Group | Holds |
 |---|---|
 | Structure | Header, Navigation, Main content, Section, Article, Aside, Footer, Box, Disclosure |
-| Text | Headings 1 to 6, Paragraph, lists, Link, Button, Quote |
+| Text | Headings 1 to 6, Paragraph, lists, Link, Button, Quote, Markdown text |
 | Media | Image, Figure, Caption |
 | Tables | Table, rows, cells and the rest |
 | Forms | Form, Label, Field, Text area, Choice list, Send button, Sign out button |
@@ -50,6 +50,19 @@ For a faster way, choose Insert › Insert… (Ctrl+I), type a few letters, pick
 the list. It lists only what fits.
 
 An image asks for its alt text first: write what it shows, or choose Decorative.
+
+## Write in Markdown
+
+Insert › Text › Markdown text adds a block you write in Markdown, which is quicker than placing headings, paragraphs and lists one
+at a time. Pick it and type in the Markdown field under Properties: `## A heading`, `*italic*`, `**bold**`, `~~struck~~`, `` `code` ``,
+`[a link](https://example.com)`, lists starting with `-` or `1.`, `>` for a quote, three backticks around code, and GitHub-style tables.
+WebCraft keeps what you write exactly, and the exported page has real headings, lists, tables and links made from it.
+
+- Raw HTML isn't used: `<b>` shows as the characters you typed.
+- A link that would run script (`javascript:`) is shown as its words, and Problems says so.
+- Pictures show their alt text for now; a later version will show the site's own pictures.
+- The checks look inside it: a `###` straight after the page's main heading is reported as a skipped level.
+- On the canvas the block shows the Markdown as you wrote it; the exported page shows the result.
 
 ## Edit text on the canvas
 
