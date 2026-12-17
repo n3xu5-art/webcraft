@@ -46,6 +46,22 @@ fn blocks(source: &str) -> Vec<FBlock> {
     craft_markdown::parse(source).blocks
 }
 
+/// Whether `source` means the same to a site generator's own Markdown (Jekyll's kramdown, Eleventy's markdown-it) as to
+/// WebCraft's, so a page of it can be read from and written to a `.md` file (#185c, `docs/design.md` §34.4). Those pass raw
+/// HTML and every link through, and read more than GFM; WebCraft never does. So it is plain when it holds no `<` (raw HTML,
+/// autolinks), no `{` or `}` (Liquid, Nunjucks, kramdown's attribute lists), no `$$` (kramdown's maths), no `[^` (footnotes)
+/// and no link WebCraft refuses. Anything else stays a page WebCraft writes as HTML.
+pub fn plain_for_generators(source: &str) -> bool {
+    let marks = ['<', '{', '}'];
+    // A script address another reader might take for a link even where WebCraft's doesn't (`JaVa\tScRiPt:`): none at all.
+    let squeezed: String = source.chars().filter(|c| !c.is_whitespace() && !c.is_control()).flat_map(char::to_lowercase).collect();
+    !source.contains(marks)
+        && !source.contains("$$")
+        && !source.contains("[^")
+        && !squeezed.contains("script:")
+        && outline(source).links.iter().all(|l| !l.refused)
+}
+
 /// What the checks look at in `source`.
 // Not inlined: called from recursive walks (export's `build`, the checks), whose frames stay as small as they were.
 #[inline(never)]

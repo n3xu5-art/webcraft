@@ -123,6 +123,19 @@ pub struct PageIr {
     pub code: Option<PageCode>,
     /// Attributes the page's `<body>` carries, raw: none, except in a review draft.
     pub body_attrs: Vec<(String, String)>,
+    /// When the page's own content is one plain Markdown element, alone or inside a chain of elements that each hold only the
+    /// next: a target with Markdown pages of its own writes the page as Markdown (#185c, `docs/design.md` §34.4).
+    pub markdown: Option<MarkdownPage>,
+}
+
+/// A page whose own content is Markdown ([`PageIr::markdown`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkdownPage {
+    /// The element's text, exactly: plain ([`crate::markdown::plain_for_generators`]).
+    pub source: String,
+    /// How many elements it is inside, within the page's own content: each holds only the next, and the outermost is the whole
+    /// content. 0 when the Markdown element is the content.
+    pub wrappers: usize,
 }
 
 /// A node of a page's tree.

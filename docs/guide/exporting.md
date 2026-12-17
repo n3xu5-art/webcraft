@@ -17,6 +17,18 @@ install the one you use.
 | `astro` | `package.json`, `astro.config.mjs`, `src/layouts/Base.astro`, `src/components/<Part>.astro`, `src/pages/<page>.astro`, `public/style.css` | `npm install && npm run build` → `dist/` |
 | `askama` | `templates/base.html`, `templates/parts/<part>.html`, `templates/<page>.html`, `static/style.css`, `README.md` naming the struct each page needs | the site's own Rust program renders the templates |
 
+**Markdown pages (Eleventy and Jekyll).** A page whose own content is one Markdown text element is written as `<page>.md`, its
+Markdown as you wrote it, instead of `<page>.html`. This happens even when the element sits inside elements that each hold only
+the next, such as a `main`: those go in a small layout of their own, `_layouts/markdown.html` (Jekyll) or
+`_includes/layouts/markdown.njk` (Eleventy), inside the site's layout. The page's front matter turns the template language off
+(`render_with_liquid: false` for Jekyll, `templateEngineOverride: md` for Eleventy), so `{{` in your text stays text. This only
+happens when the Markdown means the same to the generator's own Markdown as to WebCraft's. It must have no raw HTML (`<`), no `{`
+or `}`, no `$$`, no footnotes (`[^`) and no script address. Otherwise the page is written as HTML, as every other page is.
+
+Opening an Eleventy or Jekyll folder reads its `.md` pages back the same way: a page with front matter becomes one Markdown
+text element where its layout puts the content. A Markdown file with no front matter, such as a `README.md`, isn't a page. One
+whose Markdown isn't plain, as above, is skipped, and the report says why.
+
 Part names come from the layer names (`Site header` becomes `site-header`, `SiteHeader` in Astro).
 
 #### Into an existing project

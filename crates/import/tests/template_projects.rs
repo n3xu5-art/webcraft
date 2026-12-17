@@ -27,7 +27,7 @@ fn an_eleventy_site_opens_with_its_layouts_followed_and_its_code_kept() {
     assert_eq!(
         notes(&report),
         [
-            "notes/readme.md: the Markdown files, the first is \"notes/readme.md\" (Markdown isn't read as a page of the site; its files were skipped)",
+            "notes/readme.md: the Markdown file \"notes/readme.md\" (it has no front matter (a title or a layout), so it isn't read as a page; it was skipped)",
             "blog/post.njk: the route of \"blog/post.njk\" (a page name has no parts, so the route was flattened to \"blog-post\")",
             "about.njk: the front matter \"author\" (export writes its own front matter; it is not kept)",
             "about.njk: the permalink \"/somewhere-else/\" (export writes its own permalink; it is not kept)",
@@ -392,10 +392,10 @@ fn names_that_stand_for_many_pages_and_other_template_languages_are_said() {
     let (site, report, _) = scratch.opened();
     assert_eq!(slugs(&site), ["ok"]);
     let said = notes(&report);
-    assert_eq!(said.len(), 5, "{said:?}");
+    assert_eq!(said.len(), 6, "{said:?}");
     assert!(said.iter().any(|n| n.contains("its name holds template code")));
-    // Each kind once.
-    assert_eq!(said.iter().filter(|n| n.contains("Markdown")).count(), 1);
+    // A Markdown file is a page when it has front matter (#185c); these have none, and each says so.
+    assert_eq!(said.iter().filter(|n| n.contains("Markdown file") && n.contains("no front matter")).count(), 2);
     for kind in ["JavaScript (`.11ty.js`)", "WebC", "Handlebars"] {
         assert!(said.iter().any(|n| n.contains(kind)), "{kind}");
     }
@@ -624,4 +624,34 @@ proptest! {
             let _ = scratch.open();
         }
     }
+}
+
+#[test]
+fn a_jekyll_markdown_page_is_one_markdown_element_in_its_layout_and_what_isnt_plain_is_said() {
+    let scratch = Scratch::jekyll("markdown");
+    scratch.file("_layouts/default.html", "<!doctype html>\n<html lang=\"en\">\n<head>\n<title>{{ page.title }}</title>\n</head>\n<body>\n<main class=\"page\">\n{{ content }}\n</main>\n</body>\n</html>\n");
+    scratch.file("hours.md", "---\nlayout: default\ntitle: Hours\n---\n# Hours\n\n- Monday\n- *Tuesday*\n");
+    scratch.file("README.md", "# Not a page\n");
+    scratch.file("raw.md", "---\nlayout: default\n---\nHello <b>raw</b>\n");
+    scratch.file("liquid.md", "---\nlayout: default\n---\n{{ site.title }}\n");
+    let (site, report, skipped) = scratch.opened();
+    assert_eq!(skipped, Vec::new());
+    assert!(!slugs(&site).iter().any(|s| matches!(*s, "readme" | "raw" | "liquid")), "{:?}", slugs(&site));
+    let hours = page(&site, "hours");
+    assert_eq!(hours.title, "Hours");
+    assert_eq!(outline(hours), ["Main [Page]", "  Markdown { flavour: Gfm } \"# Hours\\n\\n- Monday\\n- *Tuesday*\""]);
+    let said = notes(&report);
+    assert!(said.iter().any(|n| n.starts_with("README.md:") && n.contains("no front matter")), "{said:?}");
+    assert_eq!(said.iter().filter(|n| n.starts_with("README.md:")).count(), 1, "said once, before its route: {said:?}");
+    for file in ["raw.md", "liquid.md"] {
+        assert!(said.iter().any(|n| n.starts_with(file) && n.contains("raw HTML, template code")), "{file}: {said:?}");
+    }
+}
+
+#[test]
+fn an_eleventy_markdown_page_is_read_too() {
+    let scratch = Scratch::eleventy("markdown");
+    scratch.file("notes.md", "---\ntitle: Notes\n---\nSome **bold** words.\n");
+    let (site, report, _) = scratch.opened();
+    assert_eq!(outline(page(&site, "notes")), ["Markdown { flavour: Gfm } \"Some **bold** words.\""], "{:?}", notes(&report));
 }

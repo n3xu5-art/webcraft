@@ -5,12 +5,18 @@
 //! - `_includes/parts/<part>.njk`: one per shared part;
 //! - `<slug>.html` per page: front matter (`layout`, `title`, `permalink: /<slug>.html`) and the page's
 //!   own content;
+//! - `<slug>.md` instead for a page whose own content is plain Markdown (#185c): its text, with `templateEngineOverride: md` so
+//!   Eleventy runs no template language over it; a page whose Markdown sits inside wrapper elements goes in
+//!   `_includes/layouts/markdown.njk` (one per distinct wrapper), which holds them around the content inside `base.njk`;
 //! - `style.css`, copied through by `eleventy.config.mjs`, which also says that `.html` files are
 //!   Nunjucks (Eleventy's default for them is Liquid).
 //!
 //! Delimiters in the designer's text are neutralised by [`Syntax::Nunjucks`].
 
-use super::{AtMarker, coded, content, extends, file, framing, layout, lines, part_stems, parts, quoted, stylesheet};
+use super::{
+    AtMarker, coded, content, extends, file, framing, layout, lines, markdown_file, markdown_layouts, markdown_text, part_stems, parts, quoted,
+    stylesheet,
+};
 use crate::html::Syntax;
 use crate::ir::SiteIr;
 use crate::{ExportError, OutFile};
@@ -32,7 +38,20 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     for (stem, text) in parts(ir, syntax)? {
         out.push(file(["_includes/parts/", &stem, ".njk"].concat(), text));
     }
-    for page in &ir.pages {
+    let md = markdown_layouts(ir, syntax, webcraft_model::IslandSyntax::Nunjucks, "{% block content %}{{ content | safe }}{% endblock %}")?;
+    for (name, markup) in &md.layouts {
+        out.push(file(["_includes/layouts/", name, ".njk"].concat(), ["---\nlayout: layouts/base.njk\n---\n", markup].concat()));
+    }
+    for (page, as_md) in ir.pages.iter().zip(&md.pages) {
+        if let (Some(layout), Some(page_md)) = (as_md, &page.markdown) {
+            let layout = layout.as_deref().unwrap_or("base");
+            let mut text = ["---\nlayout: layouts/", layout, ".njk\n"].concat();
+            text.push_str(&["title: ", &quoted(&page.title), "\n"].concat());
+            text.push_str(&["permalink: /", &page.file, "\ntemplateEngineOverride: md\n---\n"].concat());
+            text.push_str(&markdown_text(&page_md.source));
+            out.push(file(markdown_file(&page.file), text));
+            continue;
+        }
         if let Some(code) = coded(page, syntax, AtMarker::Own)? {
             // The layout draws the shared parts, and the code holds the page's own content at its marker.
             // Code that `extends` names its own layout; Eleventy would apply a front-matter one as well.

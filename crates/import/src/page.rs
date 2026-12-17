@@ -25,6 +25,10 @@ pub(crate) const ISLAND_TAG: &str = "#island";
 /// that names it: the name of the component the element came from.
 pub(crate) const NAME_ATTR: &str = "#name";
 
+/// The name of the element that stands for a Markdown page's text in a tree made from a site (#185c): a name the HTML
+/// reader can never produce. Its `source` attribute is the text, exactly.
+pub(crate) const MARKDOWN_TAG: &str = "#markdown";
+
 /// A piece of code a tree made from JSX holds, kept as it was written.
 pub(crate) struct Island {
     pub(crate) syntax: IslandSyntax,
@@ -304,6 +308,9 @@ struct PlainHtml<'a> {
 fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes, in_form: bool, in_switch: bool, plain: PlainHtml<'_>) -> Mapped {
     let mut note = |what: String, why: &str| notes.items.push((what, why.to_owned()));
     let name = el.name.as_str();
+    if name == MARKDOWN_TAG {
+        return Mapped::Tag(Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm });
+    }
     if name == ISLAND_TAG {
         let island = el.attr("index").and_then(|i| i.parse::<usize>().ok()).and_then(|i| cx.islands.get(i));
         return match island {
@@ -728,14 +735,20 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 };
                 let name = naming_class(el, cx.utilities, hook_class).or_else(|| el.attr(NAME_ATTR)).map(layer_name).unwrap_or_default();
                 // A submit button written as `<input type=submit value=…>` has its words in `value`.
-                let text =
-                    if el.name == "input" && matches!(tag, Tag::Submit) { el.attr("value").unwrap_or("Submit").to_owned() } else { String::new() };
+                let text = if el.name == "input" && matches!(tag, Tag::Submit) {
+                    el.attr("value").unwrap_or("Submit").to_owned()
+                } else if el.name == MARKDOWN_TAG {
+                    // A Markdown page's text, exactly as the file has it.
+                    el.attr("source").unwrap_or_default().to_owned()
+                } else {
+                    String::new()
+                };
                 let kept = Kept { el, tag, parent, path, pre, text, kids: 0, name, mark };
                 for (what, why) in notes.items {
                     report.add(file, &kept.path, what, why);
                 }
                 let allowed = written_attrs(&kept.tag);
-                let held = if matches!(kept.tag, Tag::Island { .. }) { &[][..] } else { el.attrs.as_slice() };
+                let held = if matches!(kept.tag, Tag::Island { .. } | Tag::Markdown { .. }) { &[][..] } else { el.attrs.as_slice() };
                 for (n, v) in held {
                     let fine = n == "class"
                         || n == NAME_ATTR
@@ -942,7 +955,8 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
             }
         }
         layouts.push(per.into_iter().map(|p| p.0).collect());
-        let text = collapse(&k.text);
+        // A Markdown page's text is kept exactly: its line breaks and spaces are its meaning.
+        let text = if matches!(k.tag, Tag::Markdown { .. }) { Some(k.text.clone()).filter(|t| !t.is_empty()) } else { collapse(&k.text) };
         // A text area's text is its starting value, kept with its line breaks; the element has no text of its own.
         let mut tag = k.tag.clone();
         if let Tag::Textarea { value, .. } = &mut tag {

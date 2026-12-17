@@ -1428,6 +1428,19 @@ pub(crate) fn without(text: &str, from: usize, to: usize, spans: &[jsx::Span]) -
 
 // ---- Eleventy and Jekyll (WC-14e1) ----
 
+/// Whether a page file is Markdown, by its name.
+fn is_markdown_file(rel: &str) -> bool {
+    let lower = rel.to_ascii_lowercase();
+    lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
+/// The front matter keys WebCraft writes on a Markdown page so the generator doesn't run its template language over the text
+/// (`docs/design.md` §34.4): read back as nothing to keep.
+const MARKDOWN_OWN_KEYS: [&str; 2] = ["render_with_liquid", "templateEngineOverride"];
+
+/// Why a Markdown file with no front matter isn't read.
+const MARKDOWN_NO_FRONT: &str = "it has no front matter (a title or a layout), so it isn't read as a page; it was skipped";
+
 /// The Eleventy folders that hold no pages.
 const ELEVENTY_SKIPPED: [&str; 3] = ["_includes", "_data", "_site"];
 /// The Jekyll folders that are not collections.
@@ -1447,7 +1460,8 @@ fn other_template(flavour: Flavour, name: &str) -> Option<&'static str> {
             None
         };
     }
-    if ends(&[".md", ".markdown"]) {
+    // Jekyll's and Eleventy's Markdown pages are read (`Project::page_markdown`); the other generators' aren't yet.
+    if ends(&[".md", ".markdown"]) && !matches!(flavour, Flavour::Jekyll | Flavour::Eleventy) {
         return Some("Markdown");
     }
     match flavour {
@@ -1629,7 +1643,13 @@ fn read_site(mut project: Project<'_>, others: &[Flavour], name: Option<String>)
             project.report.add(&rel, &[], format!("the file {rel:?}"), format!("another file is already the page {slug:?}"));
             continue;
         }
-        let page = if flavour == Flavour::Hugo { project.page_hugo(&rel, &slug, &mut islands) } else { project.page_site(&rel, &slug, &mut islands) };
+        let page = if flavour == Flavour::Hugo {
+            project.page_hugo(&rel, &slug, &mut islands)
+        } else if is_markdown_file(&rel) {
+            project.page_markdown(&rel, &slug)
+        } else {
+            project.page_site(&rel, &slug, &mut islands)
+        };
         if let Some((tree, code)) = page {
             inputs.push((slug, rel, tree, code));
         }
@@ -1725,8 +1745,9 @@ impl Project<'_> {
                         }
                         let lower = name.to_ascii_lowercase();
                         let is_page = match self.flavour {
-                            Flavour::Jekyll | Flavour::Hugo | Flavour::Askama => lower.ends_with(".html"),
-                            _ => [".njk", ".liquid", ".html"].iter().any(|e| lower.ends_with(e)),
+                            Flavour::Jekyll => [".html", ".md", ".markdown"].iter().any(|e| lower.ends_with(e)),
+                            Flavour::Hugo | Flavour::Askama => lower.ends_with(".html"),
+                            _ => [".njk", ".liquid", ".html", ".md", ".markdown"].iter().any(|e| lower.ends_with(e)),
                         };
                         if !is_page {
                             continue;
@@ -1738,6 +1759,12 @@ impl Project<'_> {
                                 format!("the file {rel:?}"),
                                 "its name holds template code, so it stands for many pages; it was skipped".to_owned(),
                             );
+                            continue;
+                        }
+                        // A Markdown file is a page only with front matter (Jekyll copies one without it as it is, and a
+                        // `README.md` is no page): said once here, before its route.
+                        if is_markdown_file(&rel) && !self.read_text(&rel).is_some_and(|t| has_front(&t)) {
+                            self.report.add(&rel, &[], format!("the Markdown file {rel:?}"), MARKDOWN_NO_FRONT.to_owned());
                             continue;
                         }
                         if self.flavour == Flavour::Askama {
@@ -2188,6 +2215,104 @@ impl Project<'_> {
         let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
         let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
         Some((Tree { children: vec![Node::Element(html)], truncated }, code))
+    }
+
+    /// A Jekyll or Eleventy Markdown page (#185c, `docs/design.md` §34.4): its front matter as an HTML page's is read (`title`,
+    /// `layout`, `permalink`), and its text becomes one Markdown element where the layout's content goes, followed as an HTML
+    /// page's layout is. Only a page with front matter is one (Jekyll copies a file without it as it is, and a `README.md` is
+    /// no page), and only plain Markdown is read ([`webcraft_export::markdown::plain_for_generators`]): text the generator's own Markdown
+    /// would read differently (raw HTML, template code, a script address) is skipped and said.
+    fn page_markdown(&mut self, rel: &str, slug: &str) -> Option<(Tree, Option<PageCode>)> {
+        let text = self.read_text(rel)?;
+        let skip = |project: &mut Self, why: &str| {
+            project.report.add(rel, &[], format!("the Markdown page {rel:?}"), format!("{why}; it was skipped"));
+            None
+        };
+        let front = match template::read_front(&text, self.flavour == Flavour::Eleventy) {
+            Ok(Some(front)) => front,
+            Ok(None) => {
+                self.report.add(rel, &[], format!("the Markdown file {rel:?}"), MARKDOWN_NO_FRONT.to_owned());
+                return None;
+            }
+            Err(why) => return skip(self, &format!("its front matter can't be read ({why})")),
+        };
+        if front.pagination {
+            return skip(self, "its front matter has `pagination`, so it stands for many pages");
+        }
+        let rest = text.get(front.whole.1..).unwrap_or_default();
+        let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n')).unwrap_or(rest);
+        let source = rest.strip_suffix('\n').unwrap_or(rest).to_owned();
+        if source.len() > webcraft_model::MAX_MARKDOWN_BYTES {
+            return skip(self, "its text is longer than a Markdown element holds (256 KiB)");
+        }
+        if !webcraft_export::markdown::plain_for_generators(&source) {
+            return skip(
+                self,
+                "it holds raw HTML, template code, footnotes, maths or a script address, which the site's own Markdown would read differently from WebCraft's",
+            );
+        }
+        for (key, why) in &front.unread {
+            if !MARKDOWN_OWN_KEYS.contains(&key.as_str()) {
+                self.report.add(rel, &[], format!("the front matter {key:?}"), format!("{why}; it is not kept"));
+            }
+        }
+        if let Some(permalink) = front.permalink.as_ref().filter(|p| **p != format!("/{slug}.html")) {
+            self.report.add(rel, &[], format!("the permalink {permalink:?}"), "export writes its own permalink; it is not kept".to_owned());
+        }
+        // The file has no template to read; it is registered so the layouts it is wrapped in have a file to point at.
+        let id = self.files.len();
+        self.index.insert(rel.to_owned(), id);
+        self.files.push(File { rel: rel.to_owned(), tsx: false, parsed: None, sfc: None, error: None });
+        let page_ctx = Rc::new(Ctx { file: id, slot: None });
+        let whole = (0, text.len());
+        let item = Jx::El { name: crate::page::MARKDOWN_TAG.to_owned(), attrs: vec![("source".to_owned(), source)], kids: Vec::new(), span: whole };
+        let mut chain: Vec<String> = Vec::new();
+        let mut shell: Option<(Title, Option<String>, Vec<String>)> = None;
+        if let Some(layout) = front.layout.clone().filter(|l| !is_no_layout(l)) {
+            match self.site_layout(&layout) {
+                Ok(found) => {
+                    shell = Some((found.title, found.lang, found.links));
+                    chain = found.chain;
+                }
+                Err(why) => self.report.add(
+                    rel,
+                    &[],
+                    format!("the layout {layout:?}"),
+                    format!("it can't be followed ({why}); the page is read as its own text"),
+                ),
+            }
+        }
+        let wrap = |items: Vec<Jx>, chain: &[String]| -> Vec<Jx> {
+            chain.iter().fold(items, |kids, rel| vec![Jx::Use { local: format!("layout:{rel}"), plain: true, kids, span: whole, expr: false }])
+        };
+        let outer = chain.last().map(|rel| format!("layout:{rel}"));
+        // No island comes from a Markdown page or the plain layouts around it; one that would is no layout followed.
+        let mut islands = Vec::new();
+        let (mut nodes, mut notes, mut truncated, followed) = self.expand_page(wrap(vec![item.clone()], &chain), &mut islands, &page_ctx);
+        if outer.is_some_and(|o| !followed.contains(&o)) || !islands.is_empty() {
+            self.report.add(
+                rel,
+                &[],
+                format!("the layouts of {rel:?}"),
+                "they can't be followed (something they hold is code); the page is read as its own text".to_owned(),
+            );
+            islands.clear();
+            shell = None;
+            (nodes, notes, truncated, _) = self.expand_page(vec![item], &mut islands, &page_ctx);
+        }
+        for (what, why) in notes {
+            self.report.add(rel, &[], what, why);
+        }
+        let (title, lang, links) = match shell {
+            Some((Title::Text(text), lang, links)) => (Some(text), lang, links),
+            Some((_, lang, links)) => (front.title.clone(), lang, links),
+            None => (front.title.clone(), None, Vec::new()),
+        };
+        self.add_links(&links);
+        self.page_shell.insert(rel.to_owned(), (title, lang));
+        let body = Element { name: "body".to_owned(), attrs: Vec::new(), children: nodes };
+        let html = Element { name: "html".to_owned(), attrs: Vec::new(), children: vec![Node::Element(body)] };
+        Some((Tree { children: vec![Node::Element(html)], truncated }, None))
     }
 
     /// The stylesheets a layout links, into the site's stylesheet: from the top of the folder, or (Hugo, askama) from

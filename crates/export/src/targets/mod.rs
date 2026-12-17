@@ -570,6 +570,81 @@ pub(crate) fn framing(ir: &SiteIr) -> (&[usize], &[usize]) {
 }
 
 /// A page's own content: its body without the shared parts, written in `syntax`.
+/// The Markdown pages of a target that has its own (Jekyll, Eleventy; #185c, `docs/design.md` §34.4): for each page written as
+/// Markdown, the name of the layout it goes in (`None`: the site's own) and, once per distinct wrapper, that layout's markup: the
+/// page's wrapper elements with `slot` (the target's content tag, in `island`'s language) where the Markdown goes. Wrappers
+/// written alike share a layout, named `markdown`, `markdown-2` and on, in page order.
+pub(crate) struct MarkdownLayouts {
+    /// Per page of the site, in order: `None` when it isn't written as Markdown, else the layout name it goes in.
+    pub pages: Vec<Option<Option<String>>>,
+    /// The layouts to write: name and markup.
+    pub layouts: Vec<(String, String)>,
+}
+
+pub(crate) fn markdown_layouts(ir: &SiteIr, syntax: Syntax, island: IslandSyntax, slot: &str) -> Result<MarkdownLayouts, ExportError> {
+    let mut out = MarkdownLayouts { pages: Vec::with_capacity(ir.pages.len()), layouts: Vec::new() };
+    for page in &ir.pages {
+        let Some(md) = &page.markdown else {
+            out.pages.push(None);
+            continue;
+        };
+        if md.wrappers == 0 {
+            out.pages.push(Some(None));
+            continue;
+        }
+        let Some(mut outer) = page.body.get(page.content.clone()).and_then(|n| n.first()).cloned() else {
+            out.pages.push(None);
+            continue;
+        };
+        // Down the wrappers to the Markdown element, which becomes the slot.
+        if !put_slot(&mut outer, md.wrappers, island, slot) {
+            out.pages.push(None);
+            continue;
+        }
+        let markup = html::fragment(std::slice::from_ref(&outer), syntax, &page.slug, 0)?;
+        let name = match out.layouts.iter().find(|(_, m)| *m == markup) {
+            Some((name, _)) => name.clone(),
+            None => {
+                let name = if out.layouts.is_empty() { "markdown".to_owned() } else { format!("markdown-{}", out.layouts.len() + 1) };
+                out.layouts.push((name.clone(), markup));
+                name
+            }
+        };
+        out.pages.push(Some(Some(name)));
+    }
+    Ok(out)
+}
+
+/// Replaces the node `depth` first children down from `node` with an island of `slot`; false when the way isn't there. The
+/// depth is at most 16 ([`crate::markdown_page`]).
+fn put_slot(node: &mut Node, depth: usize, island: IslandSyntax, slot: &str) -> bool {
+    if depth == 0 {
+        let path = match node {
+            Node::Element(el) => el.path.clone(),
+            _ => return false,
+        };
+        *node = Node::Island { syntax: island, source: slot.to_owned(), path };
+        return true;
+    }
+    match node {
+        Node::Element(el) => el.children.first_mut().is_some_and(|next| put_slot(next, depth - 1, island, slot)),
+        _ => false,
+    }
+}
+
+/// A page's file name with `.md` for `.html`.
+pub(crate) fn markdown_file(file: &str) -> String {
+    match file.strip_suffix(".html") {
+        Some(stem) => [stem, ".md"].concat(),
+        None => [file, ".md"].concat(),
+    }
+}
+
+/// A Markdown page's text after its front matter: the source and one line break.
+pub(crate) fn markdown_text(source: &str) -> String {
+    [source, "\n"].concat()
+}
+
 pub(crate) fn content(page: &PageIr, syntax: Syntax) -> Result<String, ExportError> {
     content_in(page, syntax, 0)
 }
