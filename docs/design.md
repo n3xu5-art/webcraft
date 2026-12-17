@@ -2975,4 +2975,20 @@ others follow, before any code.
     accepted.
 - **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;
   Nova approves what is posted).
+  **Checked 2026-12-17: all three are other contributors' already, so #185d is adopting them as they land, not writing them.**
+  craft-libs never takes a competing pull request, and an open one is a live claim.
+  - **The image hook is craft-libs #2201** (`import_with` / `parse_with` with a caller's `ImageLoader`, the shape of
+    craft-html's), in craft-libs' landing queue. A loaded picture is an `Img` with the loader's bytes and no path, but
+    `make_img` keeps the `Arc` it is given. So WebCraft's loader, which reads only the site's `images/`, records each `Arc` it
+    hands out against its path, and export finds a picture's path with `Arc::ptr_eq` and writes `<img src="images/…">`. This
+    was read in the source, not run. Once it lands: bump the pin, add the loader, and lift the site-image rule's refusal.
+  - **Footnotes are craft-libs #9149**, open with CI green. It reads `[^1]` and Pandoc's `^[note]` into `Inline::Note`, and
+    reports pictures it drops as `Dropped::Picture`. It and #2201 touch the same reader, so whichever lands second needs a
+    small merge upstream. Once it lands: the footnotes flavour (`flavour`'s second value). WebCraft's writer puts the notes at
+    the element's end with links back, and the generator Markdown check (#185c) takes `[^` only for the generators whose own
+    Markdown reads footnotes (Hugo, Zola, Jekyll's kramdown; Eleventy's markdown-it needs a plugin, so it stays HTML there).
+  - **Front matter and metadata are offered in craft-libs #4328** (11-29, no maintainer reply). WebCraft waits; nothing is
+    built on our side first.
+  - Nothing is posted upstream for #185d (Nova, 2026-12-17). The question of documenting that a loaded picture keeps the
+    loader's bytes was set aside.
 - **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.
