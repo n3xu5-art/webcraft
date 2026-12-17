@@ -3034,7 +3034,7 @@ others follow, before any code.
     loader's bytes was set aside.
 - **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.
 
-## 35. Audio and video from the site's own files (issue #196, designed 2026-12-17 by C, not built)
+## 35. Audio and video from the site's own files (issue #196, designed 2026-12-17 by C, #196a built 2026-12-17)
 
 Issue #196 asks for a media player to drag onto a page: audio, video, or a playlist. This section settles what plays the media, what
 the model holds, which formats and checks apply, and the slices, before any code.
@@ -3060,8 +3060,8 @@ the model holds, which formats and checks apply, and the slices, before any code
   - `sources`: one or more paths in the site's folder, in the order the browser should try them;
   - `poster`: a picture from the site's folder (video only);
   - `tracks`: WebVTT files, each with its kind (`captions`, `subtitles`, `descriptions` or `chapters`), language, label and whether it is
-    the default;
-  - `transcript`: a page of the site or a file in its folder;
+    the default (at most one default of each kind). A video's only: browsers show no track of audio, which has its transcript instead;
+  - `transcript`: a page of the site (`Href::Page`) or a file in its folder;
   - `loops`;
   - `speech`: whether it holds speech, `true` unless the designer says otherwise.
 
@@ -3070,7 +3070,7 @@ the model holds, which formats and checks apply, and the slices, before any code
 - **What export writes**, for every target:
 
   ```html
-  <figure class="media">
+  <figure>
     <video controls preload="metadata" playsinline aria-label="Title">
       <source src="…" type="…">
       <track kind="captions" srclang="…" label="…" src="….vtt">
@@ -3080,6 +3080,7 @@ the model holds, which formats and checks apply, and the slices, before any code
   ```
 
   The title is visible as well as spoken. A link to the file itself follows the sources inside the element, for a browser that plays none.
+  The figure takes the element's own styles; nothing is added to them.
 - **Only the site's own files.** A source at another address is not a `Media`: it stays another party's video (§15.6) or an island,
   so a page with `Media` brings no other origin into it and keeps its first-party rating.
 - **Never autoplay**, muted or not, and the controls are always there. A looping element can therefore always be paused (WCAG 2.2.2),
@@ -3125,11 +3126,17 @@ the model holds, which formats and checks apply, and the slices, before any code
 
 ### 35.4 Slices
 
-- **#196a, the element:**
-  - `Tag::Media` in the model, with `media_ok`;
-  - plain HTML in every export target;
-  - the checks, and file version 2;
-  - tests against each target's HTML, and the accessibility checks.
+- **#196a, the element (built 2026-12-17):**
+  - `Tag::Media` in the model, with `media_ok` (`crates/model/src/media.rs`), run where `video_ok` is: on open and save, after every
+    command, before export;
+  - plain HTML in every export target (`crates/export/src/media.rs`); React writes `srcLang` and `playsInline`;
+  - the checks as one `Problem::Media` with a `MediaFault`. The first four lower a rating as a missing alt text does; "plays nowhere by
+    default" is advice. The accessibility standard (AX-NN) has no media rule yet, so the sentences name WCAG's criteria; adding them to
+    the standard is a follow-up;
+  - every file it names (sources, poster, tracks, a transcript file) is one the site carries, checked and published as pictures are;
+    the shared table of media types gains M4A, M4V, FLAC, Opus and OGA;
+  - file version 2; rated as the `figure` entry until media has a catalogue entry and a rating record of its own;
+  - tests: `crates/export/tests/audio_video.rs`.
 - **#196b, `serve`:** media from disk with `Range`, `206` and `416`, tested with seeking requests and a link put in the folder.
 - **#196c, the editor:** Insert, Properties, drawing on the canvas, and the Files area taking audio, WebVTT and SRT (SRT converted).
 - **#196d, opening projects:** `<audio>` and `<video>` whose sources are the site's own files are read into `Media`, with their
