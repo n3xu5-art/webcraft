@@ -17,17 +17,27 @@ install the one you use.
 | `astro` | `package.json`, `astro.config.mjs`, `src/layouts/Base.astro`, `src/components/<Part>.astro`, `src/pages/<page>.astro`, `public/style.css` | `npm install && npm run build` → `dist/` |
 | `askama` | `templates/base.html`, `templates/parts/<part>.html`, `templates/<page>.html`, `static/style.css`, `README.md` naming the struct each page needs | the site's own Rust program renders the templates |
 
-**Markdown pages (Eleventy and Jekyll).** A page whose own content is one Markdown text element is written as `<page>.md`, its
-Markdown as you wrote it, instead of `<page>.html`. This happens even when the element sits inside elements that each hold only
-the next, such as a `main`: those go in a small layout of their own, `_layouts/markdown.html` (Jekyll) or
-`_includes/layouts/markdown.njk` (Eleventy), inside the site's layout. The page's front matter turns the template language off
-(`render_with_liquid: false` for Jekyll, `templateEngineOverride: md` for Eleventy), so `{{` in your text stays text. This only
-happens when the Markdown means the same to the generator's own Markdown as to WebCraft's. It must have no raw HTML (`<`), no `{`
-or `}`, no `$$`, no footnotes (`[^`) and no script address. Otherwise the page is written as HTML, as every other page is.
+**Markdown pages (Eleventy, Jekyll, Hugo and Zola).** A page whose own content is one Markdown text element is written as
+Markdown, as you wrote it, instead of HTML. This happens even when the element sits inside elements that each hold only the
+next, such as a `main`: those go in a small layout of their own around the Markdown.
 
-Opening an Eleventy or Jekyll folder reads its `.md` pages back the same way: a page with front matter becomes one Markdown
-text element where its layout puts the content. A Markdown file with no front matter, such as a `README.md`, isn't a page. One
-whose Markdown isn't plain, as above, is skipped, and the report says why.
+| `--target` | The page | The layout around it |
+|---|---|---|
+| `jekyll` | `<page>.md`, with `render_with_liquid: false` | `_layouts/markdown.html` |
+| `eleventy` | `<page>.md`, with `templateEngineOverride: md` | `_includes/layouts/markdown.njk` |
+| `hugo` | `content/<page>.md` | `layouts/_default/markdown.html`; `hugo.toml` turns off Goldmark's typographer and linkify |
+| `zola` | the text of `content/<page>.md`, after its front matter | the page's template draws `{{ page.content \| safe }}` |
+
+Jekyll and Eleventy run their template language over Markdown pages; the front matter above turns it off, so `{{` in your text
+stays text. This only happens when the Markdown means the same to the generator's own Markdown as to WebCraft's. It must have
+no raw HTML (`<`), no `{` or `}`, no `$$`, no footnotes (`[^`) and no script address. For Zola, every link must also be a full
+address (`https://…`, `mailto:…`) or a `#` fragment, since Zola moves each page into a folder of its own. Otherwise the page is
+written as HTML, as every other page is.
+
+Opening one of these folders reads its Markdown pages back the same way: the text becomes one Markdown text element where the
+layout or template puts the content. A Jekyll or Eleventy Markdown file with no front matter, such as a `README.md`, isn't a
+page; Hugo shows one in its default template, so it is. Markdown that isn't plain, as above, is skipped, and the report says
+why.
 
 Part names come from the layer names (`Site header` becomes `site-header`, `SiteHeader` in Astro).
 

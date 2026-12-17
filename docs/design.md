@@ -555,8 +555,9 @@ to use other frameworks." Two journeys, both first-class:
    `template`; other keys are said), routed as Zola routes them: the top `_index.md` is the home page shown with
    `templates/index.html`, a folder's `_index.md` is that folder's page with `section.html`, `index.md` is its folder's
    page with `page.html`, and any other `x.md` is the page `x` with `page.html`. A file with no `+++` front matter, a
-   template that isn't a file under `templates/` (or that would leave it), the Markdown text of a page (the page is what
-   its template draws) and the files kept beside pages are said and not read. Templates are read with the Jinja dialect,
+   template that isn't a file under `templates/` (or that would leave it), and the files kept beside pages are said and
+   not read. A page's Markdown text is read since #185c2 (§34.4) when it is plain and its template draws it once; other
+   Markdown text is said and not kept (the page is what its template draws). Templates are read with the Jinja dialect,
    as askama's are (Tera is near enough for what WebCraft writes: `extends`, named `endblock`s, `include`), from
    `templates/`, and stylesheet links resolve into `static/`. The import is the export read back: the addresses the
    export moved to the root and to folders come back as pages' files (`/about/` is `about.html`, `/` is `index.html`,
@@ -2840,8 +2841,9 @@ others follow, before any code.
   a `data:` address becomes its alt text. craft-libs already has an open issue for footnotes and front matter (#4328).
 - **n3xu5** has its own small renderer for mail and member pages (`n3xu5-core`'s `markdown.rs`, D-42). It is not a second choice
   for WebCraft: it is n3xu5's, it emulates an older JavaScript renderer, and WebCraft takes its parts from craft-libs.
-- **WebCraft itself** has no Markdown content. The importers report the Markdown pages of Hugo, Jekyll, Eleventy, Astro and Zola
-  projects and skip them; the Zola export writes front matter only; the site guide is Markdown, but only as output.
+- **WebCraft itself** had no Markdown content when this was written. The importers reported the Markdown pages of Hugo, Jekyll,
+  Eleventy, Astro and Zola projects and skipped them; the Zola export wrote front matter only; the site guide is Markdown, but
+  only as output. (#185c reads and writes them for all but Astro.)
 - **The model has no inline content** (§7). An element's text is one plain string written before its children, so "a *word* in a
   sentence" can't be held as elements today. Anything that turns Markdown into ordinary elements would lose emphasis and links
   inside paragraphs until inline content exists.
@@ -2947,11 +2949,29 @@ others follow, before any code.
     tag where the Markdown was, inside the site's layout.
   - **Checked:** a site with a Markdown page in its `main` exports to both, opens, and exports byte for byte the same; raw
     HTML or Liquid in the text keeps the page HTML. A real Eleventy 3 build of the export renders the list, the bold and the
-    link inside the `main` with no template code left (`real_check.rs`, opt-in); the Jekyll one is written but wasn't run
-    (no Ruby on the machine).
+    link inside the `main` with no template code left (`real_check.rs`, opt-in); Jekyll 4.2.2 (its official image, through
+    podman) does too, checked with #185c2.
   - **Known gaps:** a Markdown element written as HTML (any other target, or Markdown that isn't plain) reads back as plain
-    elements, losing inline formatting, as HTML import always does. Hugo's and Zola's Markdown pages are still said and
-    not read (#185c2).
+    elements, losing inline formatting, as HTML import always does.
+
+  **Built for Hugo and Zola** (#185c2, 2026-12-17). Goldmark (Hugo) and pulldown-cmark (Zola) read the same plain Markdown.
+  - **Hugo:** a page is `content/<page>.md` (or `content/_index.md`) with TOML front matter, `title` and a `layout` when
+    there are wrappers; the wrapper layout is `layouts/_default/markdown.html`, `{{ define "main" }}` around the wrappers
+    with `{{ .Content }}` where the Markdown was. Goldmark's typographer and linkify are on by default and change the
+    words (curly quotes, bare addresses as links), so a site with a Markdown page turns both off in `hugo.toml`. Hugo
+    draws a content file with no front matter in its default template, so on import one is a page (unlike Jekyll's and
+    Eleventy's). `has_front` takes TOML's `+++` fence as well as YAML's.
+  - **Zola** writes a page's content file with front matter only, and the page's own template. A Markdown page's text goes
+    after the front matter instead. Its template holds `{{ page.content | safe }}` (`section.content` for the home page),
+    written as an HTML island (the one kind Tera writes verbatim) where the Markdown was, inside any wrappers. Zola serves
+    `about/`, not `about.html`, and export rewrites the addresses of HTML for that, but can't inside Markdown. So Zola also
+    needs every link absolute or a fragment (`plain_for_folders`); a relative one keeps the page HTML. On import, a content
+    file's text that passes the same check replaces the template's one `{{ page.content | safe }}` (or `section.content`)
+    island with the Markdown element; any other text is said and not kept, and the island stays.
+  - **Checked:** the round trip of #185c1 for both, byte for byte; Hugo's fixture `notes.md` (no front matter) and a
+    scratch Hugo site's `a.md` and `b.markdown` are pages; a Zola page whose template draws the content reads its text, and
+    raw HTML or a relative link is said. A real Hugo 0.170.1 build renders the page in its `main`. The Zola build check is
+    written but wasn't run: Zola isn't installed here.
 - **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;
   Nova approves what is posted).
 - **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.

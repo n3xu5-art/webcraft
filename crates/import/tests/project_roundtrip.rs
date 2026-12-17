@@ -343,26 +343,32 @@ fn markdown_site() -> Site {
 
 #[test]
 fn a_markdown_page_is_written_as_markdown_in_a_layout_of_its_wrapper_and_opens_again_the_same() {
-    for (target, page, layout, slot) in [
-        (Target::Jekyll, "notes.md", "_layouts/markdown.html", "{{ content }}"),
-        (Target::Eleventy, "notes.md", "_includes/layouts/markdown.njk", "{% block content %}{{ content | safe }}{% endblock %}"),
+    for (target, page, layout, slot, own) in [
+        (Target::Jekyll, "notes.md", "_layouts/markdown.html", "{{ content }}", "layout: markdown\ntitle: \"Notes\"\nrender_with_liquid: false\n"),
+        (
+            Target::Eleventy,
+            "notes.md",
+            "_includes/layouts/markdown.njk",
+            "{% block content %}{{ content | safe }}{% endblock %}",
+            "templateEngineOverride: md\n",
+        ),
+        (Target::Hugo, "content/notes.md", "layouts/_default/markdown.html", "{{ .Content }}", "layout = \"markdown\"\n"),
+        (Target::Zola, "content/notes.md", "templates/pages/notes.html", "{{ page.content | safe }}", "template = \"pages/notes.html\"\n"),
     ] {
         let (first, second, back, report) = again(&markdown_site(), target, &format!("markdown-{}", target.id()));
         same(&first, &second, target.id());
         assert_eq!(report.items, Vec::new(), "{}", target.id());
         let file = |path: &str| first.iter().find(|f| f.path == path).map(|f| f.contents.clone());
-        assert!(file("notes.html").is_none(), "{}: no HTML page beside the Markdown one", target.id());
+        assert!(file("notes.html").is_none() && file("content/notes.html").is_none(), "{}: no HTML page beside the Markdown one", target.id());
         let text = file(page).unwrap_or_else(|| panic!("{}: {page}", target.id()));
         assert!(
-            text.ends_with("---\n## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).\n"),
+            text.ends_with("\n## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).\n"),
             "{text}"
         );
-        let own = if target == Target::Jekyll { "render_with_liquid: false\n" } else { "templateEngineOverride: md\n" };
-        assert!(text.contains(own) && text.contains("layout: ") && text.contains("markdown"), "{text}");
+        assert!(text.contains(own), "{}: {own:?} in {text}", target.id());
         let wrapper = file(layout).unwrap_or_else(|| panic!("{}: {layout}", target.id()));
         assert!(wrapper.contains("<main") && wrapper.contains(slot), "{wrapper}");
-        // The other pages are HTML as before, and the page reads back as the Markdown element in its main.
-        assert!(file("index.html").is_some());
+        // The page reads back as the Markdown element in its main.
         let notes = back.pages.iter().find(|p| p.slug == "notes").expect("notes");
         let main = notes.body.iter().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
         let wanted = "## Opening hours\n\n- Monday to Friday\n- **Closed** on Sunday\n\nSee [the map](https://example.com/map).";
@@ -380,9 +386,25 @@ fn markdown_that_another_reader_would_read_differently_stays_an_html_page() {
     let notes = site.pages.iter_mut().find(|p| p.slug == "notes").expect("notes");
     let main = notes.body.iter_mut().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
     main.children[0].text = Some("Hello <b>raw</b> {{ site.title }}".to_owned());
-    for target in [Target::Jekyll, Target::Eleventy] {
+    for target in [Target::Jekyll, Target::Eleventy, Target::Hugo, Target::Zola] {
         let files = export_target(&site, target).expect("exports");
-        assert!(files.iter().any(|f| f.path == "notes.html"), "{}", target.id());
-        assert!(!files.iter().any(|f| f.path.ends_with(".md") || f.path.contains("layouts/markdown")), "{}", target.id());
+        let notes_md = files.iter().find(|f| f.path.ends_with("notes.md")).map(|f| f.contents.clone()).unwrap_or_default();
+        assert!(!notes_md.contains("raw"), "{}: {notes_md}", target.id());
+        assert!(!files.iter().any(|f| f.path.contains("layouts/markdown")), "{}", target.id());
     }
+}
+
+#[test]
+fn zola_keeps_markdown_with_a_relative_link_in_its_template_since_it_can_t_rewrite_it() {
+    // Zola serves `about/`, so export rewrites `about.html` in HTML; inside Markdown it can't, so the page stays HTML.
+    let mut site = markdown_site();
+    let notes = site.pages.iter_mut().find(|p| p.slug == "notes").expect("notes");
+    let main = notes.body.iter_mut().find(|el| matches!(el.tag, Tag::Main)).expect("a main");
+    main.children[0].text = Some("See [about us](about.html).".to_owned());
+    let zola = export_target(&site, Target::Zola).expect("exports");
+    let front = zola.iter().find(|f| f.path == "content/notes.md").expect("notes").contents.clone();
+    assert!(front.ends_with("+++\n"), "front matter only: {front}");
+    let hugo = export_target(&site, Target::Hugo).expect("exports");
+    let page = hugo.iter().find(|f| f.path == "content/notes.md").expect("Hugo keeps its .html addresses").contents.clone();
+    assert!(page.ends_with("See [about us](about.html).\n"), "{page}");
 }

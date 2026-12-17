@@ -582,9 +582,20 @@ pub(crate) struct MarkdownLayouts {
 }
 
 pub(crate) fn markdown_layouts(ir: &SiteIr, syntax: Syntax, island: IslandSyntax, slot: &str) -> Result<MarkdownLayouts, ExportError> {
+    markdown_layouts_if(ir, syntax, island, slot, |_| true)
+}
+
+/// [`markdown_layouts`] for the pages whose Markdown `fits` also takes (Zola's links, `crate::markdown::plain_for_folders`).
+pub(crate) fn markdown_layouts_if(
+    ir: &SiteIr,
+    syntax: Syntax,
+    island: IslandSyntax,
+    slot: &str,
+    fits: impl Fn(&str) -> bool,
+) -> Result<MarkdownLayouts, ExportError> {
     let mut out = MarkdownLayouts { pages: Vec::with_capacity(ir.pages.len()), layouts: Vec::new() };
     for page in &ir.pages {
-        let Some(md) = &page.markdown else {
+        let Some(md) = page.markdown.as_ref().filter(|md| fits(&md.source)) else {
             out.pages.push(None);
             continue;
         };

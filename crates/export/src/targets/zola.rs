@@ -9,6 +9,9 @@
 //! - `content/_index.md`, the home page's front matter, and `content/<slug>.md` per other page, front matter only
 //!   (`title`, and `template` naming the page's template): the content lives in the template, so no Markdown is
 //!   read;
+//!   A page whose own content is plain Markdown whose links are all absolute (#185c2, `crate::markdown::plain_for_folders`) has
+//!   its text in its content file instead, after the front matter, and its template holds `{{ page.content | safe }}`
+//!   (`section.content` for the home page) where the Markdown was, inside any wrapper elements;
 //! - `static/style.css`, and the site's other files beside it.
 //!
 //! Zola writes every page as a folder (`about/index.html`) and has no setting for `about.html`, so this target's
@@ -22,7 +25,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{file, framing, lines, part_stems, parts, quoted, stylesheet};
+use super::{file, framing, lines, markdown_layouts_if, markdown_text, part_stems, parts, quoted, stylesheet};
 use crate::html::{self, Syntax};
 use crate::ir::{Node, SiteIr};
 use crate::{ExportError, OutFile};
@@ -71,16 +74,29 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
         .concat()
     };
     let mut home = false;
-    for page in &ir.pages {
-        let own = super::content(page, syntax)?;
-        if page.slug == "index" {
+    let plain = crate::markdown::plain_for_folders;
+    let pages_md = markdown_layouts_if(ir, syntax, webcraft_model::IslandSyntax::Html, "{{ page.content | safe }}", plain)?;
+    let home_md = markdown_layouts_if(ir, syntax, webcraft_model::IslandSyntax::Html, "{{ section.content | safe }}", plain)?;
+    for (i, page) in ir.pages.iter().enumerate() {
+        let index = page.slug == "index";
+        let md = if index { &home_md } else { &pages_md };
+        // A Markdown page: its text in its content file, and the template draws it where the element was.
+        let (own, body) = match (md.pages.get(i), &page.markdown) {
+            (Some(Some(layout)), Some(page_md)) => {
+                let slot = if index { "{{ section.content | safe }}\n" } else { "{{ page.content | safe }}\n" };
+                let around = layout.as_ref().and_then(|name| md.layouts.iter().find(|(n, _)| n == name)).map(|(_, m)| m.clone());
+                (around.unwrap_or_else(|| slot.to_owned()), markdown_text(&page_md.source))
+            }
+            _ => (super::content(page, syntax)?, String::new()),
+        };
+        if index {
             home = true;
             out.push(file("templates/index.html", template(&page.title, &own)));
-            out.push(file("content/_index.md", ["+++\ntitle = ", &quoted(&page.title), "\n+++\n"].concat()));
+            out.push(file("content/_index.md", ["+++\ntitle = ", &quoted(&page.title), "\n+++\n", &body].concat()));
         } else {
             let name = ["pages/", &page.slug, ".html"].concat();
             out.push(file(["templates/", &name].concat(), template(&page.title, &own)));
-            let front = ["+++\ntitle = ", &quoted(&page.title), "\ntemplate = ", &quoted(&name), "\n+++\n"].concat();
+            let front = ["+++\ntitle = ", &quoted(&page.title), "\ntemplate = ", &quoted(&name), "\n+++\n", &body].concat();
             out.push(file(["content/", &page.slug, ".md"].concat(), front));
         }
     }
