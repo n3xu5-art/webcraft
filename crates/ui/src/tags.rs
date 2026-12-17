@@ -5,6 +5,11 @@ use webcraft_model::{Alt, Direction, Element, Href, InputKind, IslandSyntax, Lay
 
 use crate::tr;
 
+/// The index in [`all`] of the first item whose tag `is` says, the number of its Insert command.
+pub fn index_of(is: impl Fn(&Tag) -> bool) -> Option<usize> {
+    all("").iter().position(|(_, tag)| is(tag))
+}
+
 /// Every tag a person can choose, in the order of `Tag`'s variants: the words people read and the tag an element
 /// starts as. A code island is not among them: no element turns into one or back (it would lose
 /// its text or its source), and Insert → Code island… asks for its syntax first. `slug` is the open page's, which a new link points at. An image

@@ -40,6 +40,7 @@ use crate::problems::ProblemsState;
 use crate::properties::PropertiesState;
 use crate::regions::Region;
 use crate::site::{SiteDialog, blank_site};
+use crate::tags;
 use crate::tr;
 use crate::widgets::WidgetDialog;
 use webcraft_export::ReviewOptions;
@@ -80,6 +81,17 @@ pub(crate) enum Pending {
     HostFolder,
     /// The picture the person chose for the Replace picture dialog (WC-16e).
     Picture,
+}
+
+/// How pasted text goes in (#185b3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PasteAs {
+    /// As a paragraph, whatever it looks like.
+    Text,
+    /// As a Markdown element.
+    Markdown,
+    /// Markdown when it reads as Markdown, else a paragraph: Ctrl+V.
+    Either,
 }
 
 /// The WebCraft editor. Draw it with [`App::ui`] once per frame.
@@ -132,6 +144,11 @@ pub struct App {
     before_bar: Option<egui::Id>,
     /// An Escape reached the focused menu bar with its menus closed, in this frame's input.
     escape_on_bar: bool,
+    /// How the next pasted text goes in, after Edit › Paste as Text or Paste as Markdown asked the window for it (#185b3).
+    paste_as: Option<PasteAs>,
+    /// Text `take_paste` took from this frame's input, and how it goes in: added during the frame, as a command is, so what
+    /// it did is what the status line says.
+    pasted: Option<(String, PasteAs)>,
     /// The frame's input has an unmodified Escape press, read before the runtime takes it.
     escape_pressed: bool,
     /// A bare Tab (`Some(true)`) or Shift+Tab (`Some(false)`) pressed while a dialog was open, until the keyboard is seen
@@ -249,6 +266,8 @@ impl App {
             fired: Vec::new(),
             before_bar: None,
             escape_on_bar: false,
+            paste_as: None,
+            pasted: None,
             escape_pressed: false,
             dialog_tab: None,
             dialog_tab_waits: 0,
@@ -536,6 +555,11 @@ impl App {
                 self.element_command(command.id.as_str());
             }
             commands::BACKEND_ADD => self.backend_add(self.backend.pick.clone()),
+            commands::EDIT_PASTE_TEXT | commands::EDIT_PASTE_MARKDOWN => {
+                self.paste_as = Some(if command.id.as_str() == commands::EDIT_PASTE_MARKDOWN { PasteAs::Markdown } else { PasteAs::Text });
+                // The window reads the clipboard and hands it back as a paste event, which `take_paste` takes.
+                ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+            }
             commands::HELP_TOUR => self.take_the_tour(ctx),
             commands::HELP_TOUR_SKIP => self.skip_the_tour(),
             commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
@@ -563,6 +587,66 @@ impl App {
         }
         self.status = format!("{}: {}", region.name(), if shown { tr("hidden") } else { tr("shown") });
         !shown
+    }
+
+    /// Takes a paste of text meant for the page out of the frame's input, before any widget sees it: one that Edit › Paste as
+    /// Text or Paste as Markdown asked for, or Ctrl+V while the page or the layer tree has the keyboard and no text field does
+    /// (a field's paste stays the field's). An empty paste (nothing, or a picture) says so.
+    pub fn take_paste(&mut self, ctx: &Context, raw: &mut egui::RawInput) {
+        let asked = self.paste_as.is_some();
+        let ours = asked
+            || (!ctx.text_edit_focused()
+                // Simple mode adds no elements (it has no Insert menu), so a paste there is left alone.
+                && !self.simple
+                && !self.dialog_open()
+                && !craft_ui::menu::bar::is_open(ctx)
+                && self.canvas.editing.is_none()
+                && matches!(self.focus, Some(Region::Canvas | Region::Layers) | None));
+        if !ours {
+            return;
+        }
+        let mut pasted = None;
+        raw.events.retain(|event| match event {
+            Event::Paste(text) => {
+                pasted.get_or_insert_with(|| text.clone());
+                false
+            }
+            _ => true,
+        });
+        if let Some(text) = pasted {
+            self.pasted = Some((text, self.paste_as.take().unwrap_or(PasteAs::Either)));
+            ctx.request_repaint();
+        }
+    }
+
+    /// Adds `text` where Insert would put a new element: as a Markdown element when asked, or when it reads as Markdown and
+    /// nothing was asked; else as a paragraph, its words as they are.
+    pub(crate) fn paste(&mut self, text: &str, how: PasteAs) {
+        let text = text.trim_matches('\n');
+        if text.trim().is_empty() {
+            self.status = tr("The clipboard holds no text to paste.").to_owned();
+            return;
+        }
+        let markdown = match how {
+            PasteAs::Markdown => true,
+            PasteAs::Text => false,
+            PasteAs::Either => webcraft_preview::markdown::reads_as_markdown(text),
+        };
+        let (label, tag) = if markdown {
+            (tr("Markdown text"), webcraft_model::Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm })
+        } else {
+            (tr("Paragraph"), webcraft_model::Tag::P)
+        };
+        if markdown && text.len() > webcraft_model::MAX_MARKDOWN_BYTES {
+            self.status = tr("Couldn't paste: Markdown text holds at most 256 KiB.").to_owned();
+            return;
+        }
+        let mut element = tags::fresh(label, tag);
+        element.text = Some(text.to_owned());
+        self.insert_element(element, label);
+        if how == PasteAs::Either && markdown && self.status.starts_with(tr("Added")) {
+            self.status = format!("{} {}", self.status, tr("It read as Markdown; Edit › Paste as Text keeps the marks as typed."));
+        }
     }
 
     pub(crate) fn undo(&mut self) {
@@ -1106,6 +1190,9 @@ impl App {
         let ctx = ui.ctx().clone();
         let said = self.status.clone();
         self.begin_frame(&ctx);
+        if let Some((text, how)) = self.pasted.take() {
+            self.paste(&text, how);
+        }
         #[cfg(feature = "live-edit")]
         if let Some(wait) = self.live_edit_step() {
             ctx.request_repaint_after(wait);
@@ -1636,6 +1723,7 @@ fn layer_keys(ctx: &Context, keymap: &Keymap, typing: bool) -> Vec<CommandRef> {
 /// wraps it calls the same three methods.
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut egui::RawInput) {
+        self.take_paste(ctx, raw_input);
         self.before_input(ctx, raw_input);
     }
 

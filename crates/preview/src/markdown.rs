@@ -173,6 +173,13 @@ pub fn blocks(source: &str) -> Vec<Block> {
     out
 }
 
+/// Whether `text` reads as Markdown: the same reader finds a heading, a list, a quote, code, a rule or a table in it, or words in
+/// emphasis, struck, in code or in a link. Plain sentences don't. Paste asks this to choose between a Markdown element and a
+/// paragraph (#185b3).
+pub fn reads_as_markdown(text: &str) -> bool {
+    blocks(text).iter().any(|b| b.kind != BlockKind::Paragraph || b.runs.iter().any(|r| r.bold || r.italic || r.strike || r.code || r.link))
+}
+
 fn runs(inlines: &[Inline]) -> Vec<Run> {
     inlines
         .iter()
@@ -263,6 +270,25 @@ mod tests {
         let (laid, _, _) = lay_out(&blocks("- a\n  - b\n"), 16.0, 0.0, Some(1000.0), &FixedMeasure);
         assert_eq!(laid[1].y, laid[0].h, "no gap: the reset leaves none");
         assert_eq!((laid[0].x, laid[1].x), (LIST_INDENT, 2.0 * LIST_INDENT));
+    }
+
+    #[test]
+    fn what_reads_as_markdown_and_what_doesnt() {
+        for md in [
+            "# Notes",
+            "- milk\n- eggs",
+            "1. one",
+            "> quoted",
+            "```\ncode\n```",
+            "Some **bold** words",
+            "see [here](https://e.com)",
+            "| a | b |\n|---|---|\n| 1 | 2 |",
+        ] {
+            assert!(reads_as_markdown(md), "{md:?}");
+        }
+        for plain in ["Hello there.", "Two lines\nof plain text.", "Price: 5 * 3 = 15", "", "first para\n\nsecond para"] {
+            assert!(!reads_as_markdown(plain), "{plain:?}");
+        }
     }
 
     #[test]
