@@ -186,6 +186,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("edit.undo", "command id"),
     ("edit.redo", "command id"),
     ("edit.lay_out", "command id"),
+    ("edit.paste_text", "command id"),
+    ("edit.paste_markdown", "command id"),
     ("insert.box", "command id"),
     ("insert.island", "command id"),
     ("insert.widget", "command id"),

@@ -58,6 +58,9 @@ at a time. Pick it and type in the Markdown field under Properties: `## A headin
 `[a link](https://example.com)`, lists starting with `-` or `1.`, `>` for a quote, three backticks around code, and GitHub-style tables.
 WebCraft keeps what you write exactly, and the exported page has real headings, lists, tables and links made from it.
 
+- **Paste.** With the page or Layers active (not a text field), Ctrl+V (Cmd+V on a Mac) pastes the clipboard's text where Insert
+  would put a new element. Text that reads as Markdown (a heading, a list, `**bold**`, a link) becomes Markdown text. Anything else
+  becomes a paragraph with its words as they are. To choose yourself, use Edit › Paste as Text or Edit › Paste as Markdown.
 - Raw HTML isn't used: `<b>` shows as the characters you typed.
 - A link that would run script (`javascript:`) is shown as its words, and Problems says so.
 - Pictures show their alt text for now; a later version will show the site's own pictures.

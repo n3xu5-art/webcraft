@@ -53,6 +53,11 @@ pub const VIEW_BOTTOM_LARGER: &str = "view.bottom_larger";
 pub const VIEW_BOTTOM_SMALLER: &str = "view.bottom_smaller";
 pub const ELEMENT_DELETE: &str = "element.delete";
 pub const ELEMENT_DUPLICATE: &str = "element.duplicate";
+/// Paste the clipboard's text as a paragraph, whatever it looks like (#185b3). Ctrl+V on the page or the layers chooses by
+/// itself; these two say which.
+pub const EDIT_PASTE_TEXT: &str = "edit.paste_text";
+/// Paste the clipboard's text as a Markdown element.
+pub const EDIT_PASTE_MARKDOWN: &str = "edit.paste_markdown";
 pub const ELEMENT_MOVE_UP: &str = "element.move_up";
 pub const ELEMENT_MOVE_DOWN: &str = "element.move_down";
 pub const ELEMENT_MOVE_OUT: &str = "element.move_out";
@@ -152,6 +157,9 @@ pub fn catalog(platform: Platform) -> Vec<CommandDef> {
     }
     // Ctrl+L: no other command, no platform or text-field binding uses it.
     add(EDIT_LAY_OUT, tr("Lay out drawing…"), tr("Edit"), false, &["Cmd+L"]);
+    // No chords: Ctrl+V is the platform's paste, which the page and the layer tree take as it comes (`App::take_paste`).
+    add(EDIT_PASTE_TEXT, tr("Paste as Text"), tr("Edit"), false, &[]);
+    add(EDIT_PASTE_MARKDOWN, tr("Paste as Markdown"), tr("Edit"), false, &[]);
     // No chord: Cmd+, is the platform's on macOS, which its menu bar adds for the Settings role.
     add(EDIT_PREFERENCES, tr("Preferences…"), tr("Edit"), false, &[]);
     // Ctrl+I: no other command, no platform or text-field binding uses it (Insert and `/` belong to the Backend views).
@@ -314,6 +322,9 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> Tracked<MenuBar> {
             item(ELEMENT_MOVE_OUT, tr("Move Out")),
             item(ELEMENT_MOVE_IN, tr("Move In")),
             Node::Separator,
+            item(EDIT_PASTE_TEXT, tr("Paste as Text")),
+            item(EDIT_PASTE_MARKDOWN, tr("Paste as Markdown")),
+            Node::Separator,
             item(EDIT_LAY_OUT, tr("Lay out drawing…")),
             Node::Separator,
             Node::Item(Item::new(EDIT_PREFERENCES, tr("Preferences…")).role(ItemRole::Settings)),
@@ -324,7 +335,15 @@ pub fn menu_bar(keymap: &Keymap, state: &MenuState) -> Tracked<MenuBar> {
             !state.simple
                 || !matches!(node, Node::Item(i) if matches!(
                     i.command.id.as_str(),
-                    ELEMENT_DELETE | ELEMENT_DUPLICATE | ELEMENT_MOVE_UP | ELEMENT_MOVE_DOWN | ELEMENT_MOVE_OUT | ELEMENT_MOVE_IN | EDIT_LAY_OUT
+                    ELEMENT_DELETE
+                        | ELEMENT_DUPLICATE
+                        | ELEMENT_MOVE_UP
+                        | ELEMENT_MOVE_DOWN
+                        | ELEMENT_MOVE_OUT
+                        | ELEMENT_MOVE_IN
+                        | EDIT_LAY_OUT
+                        | EDIT_PASTE_TEXT
+                        | EDIT_PASTE_MARKDOWN
                 ))
         })
         .collect(),
@@ -427,6 +446,10 @@ fn item_state(state: &MenuState, id: &str) -> craft_menu::ItemState {
         INSERT_BOX => s.enabled = state.can_draw,
         INSERT_ISLAND => s.enabled = state.fits.island_ok(),
         INSERT_WIDGET | INSERT_SEARCH => s.enabled = true,
+        EDIT_PASTE_TEXT => s.enabled = tags::index_of(|t| matches!(t, webcraft_model::Tag::P)).is_some_and(|i| state.fits.insert_ok(i)),
+        EDIT_PASTE_MARKDOWN => {
+            s.enabled = tags::index_of(|t| matches!(t, webcraft_model::Tag::Markdown { .. })).is_some_and(|i| state.fits.insert_ok(i));
+        }
         _ if id.starts_with(INSERT) => {
             s.enabled = id.strip_prefix(INSERT).and_then(|n| n.parse::<usize>().ok()).is_some_and(|index| state.fits.insert_ok(index));
         }

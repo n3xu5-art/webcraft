@@ -2909,8 +2909,7 @@ others follow, before any code.
   pasting text that reads as Markdown offers "Paste as Markdown" beside plain paste; the MCP tools set and read it.
   **Built** (2026-12-16): Insert › Text › Markdown text (last in `tags::all`, so every other item keeps its command number), with a
   line to type over; a ten-line Markdown field in Properties in place of Text, applied as typed, one stay one undo step; the tag in
-  the MCP schema, so the existing element and text tools add and set one. **Not built:** "Paste as Markdown" (the canvas has no paste
-  yet to offer it beside).
+  the MCP schema, so the existing element and text tools add and set one. "Paste as Markdown" came later, as #185b3.
 - **#185b2, the canvas** (built 2026-12-16): the preview reads the source with the same `craft-markdown` and lays it out as
   blocks inside the element's one box (`webcraft_preview::markdown`): headings at their sizes, list items and quotes indented
   by the list indent, numbered items counted on, code a line per line, a rule, table rows with their cells spaced. Blocks are
@@ -2921,6 +2920,13 @@ others follow, before any code.
   screen-reader node reads the words, not the marks. Known gaps: egui has one weight, so bold (and headings, as everywhere
   on the canvas) isn't bolder; runs are measured as plain text, so a line can break a little differently than in a browser;
   a row layout puts the exported blocks side by side, which the canvas doesn't follow (it stacks them).
+- **#185b3, paste** (built 2026-12-16): the page's first paste. Ctrl+V while the page or the layer tree has the keyboard and no
+  text field does is taken from the frame's input before any widget (`App::take_paste`), so a field's paste stays the field's.
+  The text goes where Insert would put a new element, as one undo step: a Markdown element when the same reader finds
+  structure or formatting in it (`webcraft_preview::markdown::reads_as_markdown`), else a paragraph with the words as they are;
+  the status line says when it read as Markdown and how to keep the marks instead. Edit › Paste as Text and Paste as Markdown
+  ask the window for the clipboard (`ViewportCommand::RequestPaste`) and say which. Plain text of several paragraphs is one
+  paragraph for now; pasted HTML and pictures aren't read (a picture's paste says the clipboard holds no text).
 - **#185c, projects:** the importers read a generator's Markdown pages into pages of Markdown elements with their front matter, and
   export writes them back as `.md` files.
 - **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;
