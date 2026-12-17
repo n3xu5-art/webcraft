@@ -159,6 +159,10 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         // rates as the `div`'s does, with no script and nothing from elsewhere; so it rates as the `div`. An entry of its own, with
         // a record from `cargo xtask rate`, is a later slice's.
         Tag::Markdown { .. } => "div",
+        // The site's own audio or video is written as a `figure` holding the browser's player and a caption (§35.2), with no script
+        // and nothing from elsewhere; it rates as the `figure` for now. The player itself isn't measured that way: an entry of its
+        // own, with a record from `cargo xtask rate`, is a later slice's.
+        Tag::Media { .. } => "figure",
         Tag::Island { .. } => return None,
     })
 }

@@ -224,6 +224,8 @@ impl Syntax {
                 "allowfullscreen" => "allowFullScreen",
                 "referrerpolicy" => "referrerPolicy",
                 "enctype" => "encType",
+                "srclang" => "srcLang",
+                "playsinline" => "playsInline",
                 other => other,
             },
             _ => name,
@@ -297,7 +299,7 @@ pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize
 }
 
 /// The attributes written bare when they have no value.
-const BARE: [&str; 4] = ["hidden", "allowfullscreen", "data-video-play", "required"];
+const BARE: [&str; 8] = ["hidden", "allowfullscreen", "data-video-play", "required", "controls", "playsinline", "loop", "default"];
 
 struct Writer<'f> {
     html: String,

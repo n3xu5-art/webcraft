@@ -84,6 +84,8 @@ impl Document {
             .and_then(|()| video_ok(&self.site).map_err(EditError::Video))
             // And for Markdown: no command can leave one longer than an element holds.
             .and_then(|()| webcraft_model::markdown_ok(&self.site).map_err(EditError::Markdown))
+            // And for audio and video: no command can leave one whose files, tracks or transcript the model refuses.
+            .and_then(|()| webcraft_model::media_ok(&self.site).map_err(|e| EditError::Media(e.to_string())))
             // And for forms: no command can leave a label pointing at nothing, an id used twice or a name a form can't send.
             .and_then(|()| forms_ok(&self.site).map_err(EditError::Form))
             // And for the backend: no command can leave a node wired to a kind it can't fill, a loop that isn't a forEach, a

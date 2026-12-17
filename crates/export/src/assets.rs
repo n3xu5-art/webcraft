@@ -33,10 +33,12 @@ pub fn media_type(path: &str) -> &'static str {
         "woff" => "font/woff",
         "ttf" => "font/ttf",
         "otf" => "font/otf",
-        "mp4" => "video/mp4",
+        "mp4" | "m4v" => "video/mp4",
         "webm" => "video/webm",
         "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
         "wav" => "audio/wav",
         "pdf" => "application/pdf",
         "vtt" => "text/vtt; charset=utf-8",
@@ -129,7 +131,7 @@ fn is_page_like(file: &str) -> bool {
 }
 
 /// Every local file the site's pages and fonts name, each once (the first place that names it), in path order. A picture's
-/// `src`, a video's poster, every font file the site declares, and a link to a file that isn't a page (`files/menu.pdf`).
+/// `src`, a video's poster, the files of the site's own audio and video (sources, poster, tracks, a transcript file), every font file the site declares, and a link to a file that isn't a page (`files/menu.pdf`).
 /// Remote addresses are never listed, nor are the reserved files `serve` answers itself (`/canary.txt`, `/mirrors.txt`).
 ///
 /// A site with mirrors (WC-34) gives its main version's: a file only a mirror shows is never listed, so it isn't published with the site.
@@ -167,6 +169,15 @@ pub fn local_refs(site: &Site) -> Vec<LocalRef> {
                 // An image whose source is a hole of a data page names no file.
                 Tag::Img { src, .. } if webcraft_model::hole_of_src(src).is_none() => add(&page.slug, &path, src, false),
                 Tag::Video { poster: Some(poster), .. } => add(&page.slug, &path, poster, false),
+                // The site's own audio or video: every file it plays, its poster, its tracks, and a transcript that is a file.
+                Tag::Media { sources, poster, tracks, transcript, .. } => {
+                    for file in sources.iter().chain(poster).chain(tracks.iter().map(|t| &t.src)) {
+                        add(&page.slug, &path, file, false);
+                    }
+                    if let Some(Href::Url(file)) = transcript {
+                        add(&page.slug, &path, file, true);
+                    }
+                }
                 Tag::A { href: Href::Url(url) } => add(&page.slug, &path, url, true),
                 _ => {}
             }

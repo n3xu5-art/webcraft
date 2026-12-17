@@ -126,6 +126,20 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
         Problem::NoLang { .. } => format!("{title}: {}", tr("the page doesn't say what language it is written in.")),
         Problem::NoTitle { .. } => format!("{title}: {}", tr("the page has no title.")),
         Problem::BlankAlt { .. } => format!("{title}: {}", tr("an image has blank alt text; describe it, or mark it decorative.")),
+        Problem::Media { fault, .. } => {
+            let words = match fault {
+                webcraft_export::MediaFault::NoTitle => tr("audio or a video has no title; the player needs a name."),
+                webcraft_export::MediaFault::NoCaptions => tr("a video with speech has no captions track (WCAG 1.2.2)."),
+                webcraft_export::MediaFault::NoTranscript => tr("audio with speech has no transcript (WCAG 1.2.1)."),
+                webcraft_export::MediaFault::NoDescriptions => {
+                    tr("a video with speech has neither a descriptions track nor a transcript (WCAG 1.2.3, 1.2.5).")
+                }
+                webcraft_export::MediaFault::NotEverywhere => {
+                    tr("audio or a video has no file every browser plays; add an MP4 for a video, an MP3 or M4A for audio.")
+                }
+            };
+            format!("{title}: {}", words)
+        }
         Problem::VagueLink { .. } => format!("{title}: {}", tr("a link's text doesn't say where it goes.")),
         Problem::MarkdownLinkRefused { .. } => {
             format!("{title}: {}", tr("Markdown has a link that would run script; it is shown as plain words, not a link."))
