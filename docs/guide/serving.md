@@ -150,6 +150,19 @@ ending. **With no key that works, the form is refused and says nothing was saved
 **Getting them out.** A page that shows a sealed field, for people with a role, offers each message as a file: the link "Sealed message
 (.asc)" saves it as `<field>-<id>.asc`. Copy the files to the computer with the key and open each with `gpg --decrypt`.
 
+**Or read them on the offline machine, with WebCraft Offline.** On the server, put the newest tips in a parcel. `tips` before the colon
+is the list of keys the Seal node names; `tips.tip` is the collection and its sealed field:
+
+```bash
+webcraft-cli parcel make site.webcraft --data ./webcraft-data --need open-tips=tips:tips.tip tips.parcel
+```
+
+Only sealed values go into the parcel, at most the newest 256; it says how many are left for another parcel. Carry `tips.parcel` to the
+offline machine on a stick, open it in WebCraft Offline and choose **Start: read the tips of tips**. Unlock the key in use or the spare, and
+read the tips one at a time. **Save this tip as a file** keeps one as plain text in a folder you choose, never in the parcel. When you're done,
+you choose whether the parcel carries back which tips you marked read: only their numbers, nothing they said. Back on the server, `webcraft-cli
+parcel take tips.parcel --data ./webcraft-data` says so.
+
 **Not yet post-quantum.** Keys made this way are safe against anyone today. Someone who keeps a copy of what was sealed could open it with a
 large quantum computer, if one is ever built. There is no post-quantum key yet that GnuPG and the other OpenPGP programs all open, so WebCraft
 accepts today's keys and says so: in the log when it starts, and as `post_quantum: false` in the status. When that changes, this page will say

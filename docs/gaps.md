@@ -6157,6 +6157,17 @@ keys the core made, and the core opens one GnuPG sealed. **Don't:** add a networ
 - The parcel's JSON Schema in `docs/schema/` still waits: the window reads `parcel.json` through `Manifest::read`, as `take` does.
 - A screen reader has not been tried on it; the tests read the tree.
 
+
+### WC-37c: sealed tips read on the offline machine (`openTips`) · C (cryptography and the checks of what comes back are the strongest model's) · **done** (2026-12-17)
+
+From `docs/design.md` §28.3 and §28.6. **As built:** `webcraft-cli parcel make --need open-tips=LIST:COLLECTION.FIELD` puts the newest 256 sealed
+values of a sealed field in a parcel (`serve::admin::sealed_values`, from the service that owns the collection; only a sealed field, only sealed
+messages). The sidecar opens them with either of the list's keys, shows them one at a time, saves any as a plain file outside the parcel only, and
+writes back `<list>.read.txt`: the ids the person chose to say they read, or nothing. `parcel take` believes only ids of tips its record says it
+carried. Tests: `crates/offline/tests/parcel.rs` (the whole round, forged answers, saving refused into the parcel),
+`apps/webcraft-offline/tests/window.rs` (the step by keyboard and accessibility tree), `crates/serve/tests/sealing.rs` (real tips from a running
+server, one service and split), `apps/webcraft-cli/tests/parcel.rs`. **Left:** reading tips in the editor is not planned: they are read offline.
+The design's review rule for this tier (a second reader before merge, at Nova's word) applies.
 ### #17a: translations, the wiring · C · **built** (2026-12-14, held for Nova's review after the Dec 16 deploy)
 
 `docs/design.md` §31.4, first slice. `tr()` now looks the English text up in craft-i18n (`crates/ui/src/i18n.rs`), with the catalogs
