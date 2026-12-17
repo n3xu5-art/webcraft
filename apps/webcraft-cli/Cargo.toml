@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 clap = { workspace = true }
 webcraft-model = { workspace = true }
+# `parcel make --need open-tips` checks each tip is sealed to the list's keys (WC-37c).
+webcraft-seal = { workspace = true }
 webcraft-export = { workspace = true }
 webcraft-catalogue = { workspace = true }
 webcraft-edit = { workspace = true }

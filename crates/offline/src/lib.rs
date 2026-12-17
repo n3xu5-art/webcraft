@@ -5,6 +5,8 @@
 //!   passphrase (AES-256 with an iterated and salted SHA-256, which GnuPG 2.4 reads; §28.4). Not post-quantum (§27.5).
 //! - **Opening** ([`open`]): what `serve` sealed, and what GnuPG wrote, which it compresses.
 //! - **Writing `out/`** ([`send_back`]): only a file the parcel's table names for a need it holds, and never one that holds a secret key.
+//! - **Tips** ([`open_tips`], WC-37c): opened here and shown; saved, when the person chooses, as plain files outside the parcel only
+//!   ([`save_tip`]); and at most the ids of those marked read go back ([`send_read`]).
 //!
 //! **There is no network code here, and none may come:** CI checks this crate's dependencies. Every call into rPGP is guarded, so a panic
 //! there is an error here.
@@ -25,13 +27,17 @@ use rand08::rngs::OsRng;
 mod import;
 pub use import::{import_key, public_of};
 
-use webcraft_parcel::{MAX_FILE, Manifest, NOT_OPENED, Need, OPENED, Returned, answer_ok, real_folder, returns, test_file, test_value, write_new};
+use webcraft_parcel::{
+    MAX_FILE, Manifest, NOT_OPENED, Need, OPENED, Returned, answer_ok, read_ids, real_folder, returns, test_file, test_value, tip_file, write_new,
+};
 
 /// The fewest characters of a passphrase.
 pub const MIN_PASSPHRASE: usize = 12;
 /// The most bytes of a message opened, and of what it says once opened: a message can say far more than it is long, when it is compressed.
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
 const MAX_OPENED: u64 = 16 * 1024 * 1024;
+/// The most bytes of one opened tip. A form takes far less (`serve` bounds what it reads); a tip that opens to more was made to fill memory.
+const MAX_TIP_OPENED: u64 = 1024 * 1024;
 
 fn guard<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
@@ -146,19 +152,26 @@ pub fn read_secret(armoured: &str, passphrase: &str) -> Result<Secret, OfflineEr
 
 /// Opens a sealed message with `secret`, whichever of its parts it was sealed to, and gives what it says.
 pub fn open(secret: &Secret, passphrase: &str, sealed: &[u8]) -> Result<String, OfflineError> {
+    opened(&secret.key, &Password::from(passphrase), sealed, MAX_OPENED)
+}
+
+/// Opens `sealed` with `key`, to at most `most` bytes of text. What it reads goes into a buffer wiped when it is let go, made large enough
+/// up front (to a mebibyte) that growing it rarely leaves a copy behind; rPGP's own buffers are not wiped, so wiping is best effort.
+fn opened(key: &SignedSecretKey, password: &Password, sealed: &[u8], most: u64) -> Result<String, OfflineError> {
     if sealed.len() > MAX_MESSAGE {
         return fail("That message is too large to open here.");
     }
     let opened = guard(|| {
         let (message, _) = Message::from_armor(BufReader::new(sealed)).ok()?;
-        let message = message.decrypt(&Password::from(passphrase), &secret.key).ok()?;
+        let message = message.decrypt(password, key).ok()?;
         let message = if message.is_compressed() { message.decompress().ok()? } else { message };
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut std::io::Read::take(message, MAX_OPENED + 1), &mut bytes).ok()?;
-        if bytes.len() as u64 > MAX_OPENED {
+        let room = usize::try_from(most.saturating_add(1).min(MAX_TIP_OPENED + 1)).unwrap_or(0);
+        let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(room));
+        std::io::Read::read_to_end(&mut std::io::Read::take(message, most + 1), &mut bytes).ok()?;
+        if bytes.len() as u64 > most {
             return Some(Err(()));
         }
-        Some(String::from_utf8(bytes).map_err(|_| ()))
+        Some(String::from_utf8(std::mem::take(&mut *bytes)).map_err(|e| zeroize::Zeroize::zeroize(&mut e.into_bytes())))
     })
     .flatten();
     match opened {
@@ -190,6 +203,12 @@ pub fn send_back(parcel: &Path, need: &Need, file: &str, bytes: &[u8]) -> Result
         Returned::CheckLines => {
             if !answer_ok(bytes) {
                 return fail("A check's answer is only a line for each key, of what it did.");
+            }
+        }
+        Returned::ReadIds => {
+            let Need::OpenTips { tips, .. } = need else { return fail("That isn't a need to open tips.") };
+            if read_ids(bytes, tips).is_none() {
+                return fail("What goes back is only the ids of tips this parcel carried, each once, in the parcel's order.");
             }
         }
     }
@@ -247,4 +266,142 @@ pub fn check_keys(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Resul
     }
     send_back(parcel, need, &format!("{list}.check.txt"), lines.as_bytes())?;
     Ok(said)
+}
+
+/// One tip of an `openTips` need, as it was opened here.
+pub struct Tip {
+    /// The row's id, which the online side gave.
+    pub id: String,
+    /// What it says, or why it couldn't be opened. Wiped from memory when the tip is let go.
+    pub text: Result<String, OfflineError>,
+}
+
+impl Drop for Tip {
+    fn drop(&mut self) {
+        if let Ok(text) = &mut self.text {
+            zeroize::Zeroize::zeroize(text);
+        }
+    }
+}
+
+impl std::fmt::Debug for Tip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never what a tip says: a log or a panic message must not carry it.
+        f.debug_struct("Tip").field("id", &self.id).field("opened", &self.text.is_ok()).finish_non_exhaustive()
+    }
+}
+
+/// `openTips`: opens each tip the need carries with whichever of `keys` it was sealed to, in the need's order. A tip whose file is missing,
+/// isn't a plain file, or that no key opens is said, with why; the rest are opened. Nothing is written anywhere.
+pub fn open_tips(parcel: &Path, need: &Need, keys: &[(&Secret, &str)]) -> Result<Vec<Tip>, OfflineError> {
+    let Need::OpenTips { list, tips } = need else { return fail("That isn't a need to open tips.") };
+    let manifest = Manifest::read(parcel).map_err(|e| OfflineError(format!("The parcel {e}.")))?;
+    if !manifest.needs.contains(need) {
+        return fail("The parcel doesn't ask for that.");
+    }
+    if keys.is_empty() {
+        return fail("Unlock a key of the list first: the key in use, or the spare.");
+    }
+    let inbox = parcel.join("in");
+    if !real_folder(&inbox) {
+        return fail("The parcel's in/ isn't a folder of its own.");
+    }
+    // Each key's passphrase is worked through once, not once a tip: a key tuned to take a tenth of a second would otherwise take most of a
+    // minute over 256 tips. The unlocked copies are wiped when they are let go (rPGP zeroizes secret parameters on drop).
+    let unlocked: Vec<SignedSecretKey> = keys.iter().filter_map(|(secret, pass)| unlocked(&secret.key, pass)).collect();
+    if unlocked.is_empty() {
+        return fail("The passphrase doesn't unlock all of that key.");
+    }
+    let none = Password::empty();
+    Ok(tips
+        .iter()
+        .map(|id| {
+            let text = match webcraft_parcel::read_file(&inbox.join(tip_file(list, id)), webcraft_model::SEALED_MAX_CHARS as u64) {
+                Err(e) => Err(OfflineError(format!("The tip's file {e}."))),
+                Ok(None) => Err(OfflineError("The tip's file isn't in the parcel.".to_owned())),
+                // Only what the online side could have put there: a sealed message of the size a form's can be.
+                Ok(Some(sealed))
+                    if !std::str::from_utf8(&sealed).is_ok_and(|s| webcraft_model::sealed_ok(s) && webcraft_seal::is_sealed_message(s)) =>
+                {
+                    Err(OfflineError("This file isn't a sealed tip, so it wasn't opened: the parcel was changed on the way.".to_owned()))
+                }
+                Ok(Some(sealed)) => unlocked.iter().find_map(|key| opened(key, &none, &sealed, MAX_TIP_OPENED).ok()).ok_or_else(|| {
+                    OfflineError("None of the keys unlocked here opens this tip: it was sealed to other keys, or changed.".to_owned())
+                }),
+            };
+            Tip { id: id.clone(), text }
+        })
+        .collect())
+}
+
+/// A copy of `key` with its passphrase taken off every part, held only in memory; `None` unless the passphrase unlocks all of it.
+fn unlocked(key: &SignedSecretKey, passphrase: &str) -> Option<SignedSecretKey> {
+    guard(|| {
+        let password = Password::from(passphrase);
+        let mut key = key.clone();
+        key.primary_key.remove_password(&password).ok()?;
+        for sub in &mut key.secret_subkeys {
+            sub.key.remove_password(&password).ok()?;
+        }
+        Some(key)
+    })
+    .flatten()
+}
+
+/// Saves what a tip says as a plain file, `<list>-<id>.txt`, in `folder` on this machine, and gives its path. `folder` must be a folder of
+/// its own and not the parcel or inside it, which goes back to the online machine: what a tip says never travels. A file already there is
+/// never written over; the next free name (`<list>-<id>-2.txt`, …) is taken.
+pub fn save_tip(folder: &Path, parcel: &Path, list: &str, tip: &Tip) -> Result<std::path::PathBuf, OfflineError> {
+    let Ok(text) = &tip.text else { return fail("That tip wasn't opened, so there is nothing to save.") };
+    if !folder.is_absolute() {
+        return fail("Give the whole folder, starting with /.");
+    }
+    if !real_folder(folder) {
+        return fail("That folder isn't there, or is a link: a tip is saved only into a real folder.");
+    }
+    // Judged by where each really is, so a link or a `..` can't put the file in the parcel.
+    let (Ok(at), Ok(parcel)) = (folder.canonicalize(), parcel.canonicalize()) else {
+        return fail("Where that folder is can't be told, so nothing was saved.");
+    };
+    // By the folder itself, not how its path is spelt: on a stick formatted FAT, /media/x/TIPS.PARCEL is tips.parcel.
+    if at.starts_with(&parcel) || at.ancestors().any(|a| same_folder(a, &parcel)) {
+        return fail("A tip is never saved in the parcel, which goes back to the online machine. Choose a folder outside it.");
+    }
+    if !webcraft_parcel::tip_id_ok(&tip.id) || webcraft_model::name_ok("list of keys", list).is_err() {
+        return fail("That tip's name can't be a file's.");
+    }
+    for n in 1..=100 {
+        let name = if n == 1 { format!("{list}-{}.txt", tip.id) } else { format!("{list}-{}-{n}.txt", tip.id) };
+        let path = at.join(name);
+        if std::fs::symlink_metadata(&path).is_ok() {
+            continue;
+        }
+        write_new(&path, text.as_bytes()).map_err(|e| OfflineError(format!("It {e}.")))?;
+        return Ok(path);
+    }
+    fail("There are 100 copies of that tip in that folder already.")
+}
+
+/// Whether `a` and `b` are one folder, by the device and inode the system gives (on other systems, by the path with its case folded).
+fn same_folder(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        match (std::fs::metadata(a), std::fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    }
+}
+
+/// `openTips`, done: writes `out/<list>.read.txt` with `read`, the ids the person marked read and chose to send back; none writes an empty
+/// file, which says the tips were opened and nothing more.
+pub fn send_read(parcel: &Path, need: &Need, read: &[String]) -> Result<(), OfflineError> {
+    let Need::OpenTips { list, .. } = need else { return fail("That isn't a need to open tips.") };
+    let lines: String = read.iter().map(|id| format!("{id}\n")).collect();
+    send_back(parcel, need, &format!("{list}.read.txt"), lines.as_bytes())
 }

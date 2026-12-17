@@ -18,6 +18,12 @@ pub const SEALED_MAX_CHARS: usize = 128 * 1024;
 
 /// Whether `text` has the shape of a sealed value: an armoured OpenPGP message and nothing else. What is in it, and who can open it, only the
 /// holder of a key can say.
+/// A row id that can name a file in a parcel (`docs/design.md` §28.3): 1 to 64 letters, digits, `-` and `_`. `serve` and the parcel both judge
+/// by it.
+pub fn tip_id_ok(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 pub fn sealed_ok(text: &str) -> bool {
     let body = text.strip_prefix(SEALED_HEAD).and_then(|t| t.trim_end().strip_suffix(SEALED_TAIL));
     let armour = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'\r' | b'\n');

@@ -116,15 +116,15 @@ pub enum PeopleAction {
 
 #[derive(Subcommand)]
 pub enum ParcelAction {
-    /// Make a parcel in a new folder. Each --need is make-keys=LIST (a key and a spare for seal/LIST.pub.asc) or check-keys=LIST (a test message sealed to LIST's keys now, which the keys held offline must open)
+    /// Make a parcel in a new folder. Each --need is make-keys=LIST (a key and a spare for seal/LIST.pub.asc), check-keys=LIST (a test message sealed to LIST's keys now, which the keys held offline must open) or open-tips=LIST:COLLECTION.FIELD[:before=ID] (the newest 256 sealed values of that field, or the 256 older than the row ID, to be read on the offline machine)
     Make {
         /// The .webcraft file of the site
         site: PathBuf,
         /// The folder the site is served with (its seal/ holds the keys)
         #[arg(long, default_value = "./webcraft-data", value_name = "DIR")]
         data: PathBuf,
-        /// make-keys=LIST or check-keys=LIST; give as many as are needed, in order
-        #[arg(long = "need", value_name = "KIND=LIST", required = true)]
+        /// make-keys=LIST, check-keys=LIST or open-tips=LIST:COLLECTION.FIELD[:before=ID]; give as many as are needed, in order
+        #[arg(long = "need", value_name = "KIND=WHAT", required = true)]
         needs: Vec<String>,
         /// The folder to make, like tips.parcel; it must not be there
         out: PathBuf,

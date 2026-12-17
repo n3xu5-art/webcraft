@@ -69,6 +69,26 @@ pub fn find(folder: &Path, fingerprint: &str) -> Option<PathBuf> {
         .map(|e| e.path())
 }
 
+/// The key files in `folder` kept for `list`, in order: the key in use and the spare, when both are there.
+pub fn for_list(folder: &Path, list: &str) -> Vec<PathBuf> {
+    let start = format!("{list}.");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(folder)
+        .map(|d| {
+            d.flatten()
+                .take(4096)
+                .filter(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    name.starts_with(&start) && name.ends_with(".secret.asc") && e.file_type().is_ok_and(|t| t.is_file())
+                })
+                .map(|e| e.path())
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found.truncate(16);
+    found
+}
+
 /// Reads a key file: a plain file, not a link, of at most 1 MiB, as text.
 pub fn read(path: &Path) -> Result<String, String> {
     let bytes = webcraft_parcel::read_file(path, MAX_KEY_FILE)

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use egui::accesskit::{Live, Role};
 use egui::{Key, RichText, TextEdit, Ui};
-use webcraft_offline::{Made, OfflineError, Secret, check_keys, import_key, make_key, make_keys, read_secret};
+use webcraft_offline::{Made, OfflineError, Secret, Tip, check_keys, import_key, make_key, make_keys, open_tips, read_secret, save_tip, send_read};
 use webcraft_parcel::{Manifest, Need, Returned, returns};
 use zeroize::Zeroize as _;
 
@@ -90,6 +90,7 @@ enum Screen {
     Needs,
     Make(Box<MakeFlow>),
     Check(Box<CheckFlow>),
+    Tips(Box<TipsFlow>),
     /// What is in `out/`, before the stick is taken away.
     Leave,
 }
@@ -150,6 +151,33 @@ struct CheckFlow {
     fingerprints: Vec<String>,
     at: usize,
     entries: Vec<CheckEntry>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TipsStage {
+    Intro,
+    Key,
+    Read,
+    Finish,
+}
+
+/// `openTips` (WC-37c). The tips are opened once, when a key is unlocked, and held only here: what they say is wiped from memory when the flow
+/// ends ([`Tip`]'s drop), and goes nowhere but a file the person saves outside the parcel. They are shown as labels, never in a text field,
+/// whose undo history would keep a copy; what egui lays out to draw is let go, not wiped, so wiping is best effort (`docs/design.md` §28.5).
+struct TipsFlow {
+    index: usize,
+    list: String,
+    count: usize,
+    stage: TipsStage,
+    keys: String,
+    file: String,
+    pass: Pass,
+    tips: Vec<Tip>,
+    at: usize,
+    read: Vec<bool>,
+    folder: String,
+    disk_ok: bool,
+    send: bool,
 }
 
 /// The window.
@@ -289,6 +317,23 @@ impl Sidecar {
                 let entries = fingerprints.iter().map(|_| CheckEntry::default()).collect();
                 self.go(Screen::Check(Box::new(CheckFlow { index, list, stage: CheckStage::Intro, keys, fingerprints, at: 0, entries })));
             }
+            Need::OpenTips { list, tips } => {
+                self.go(Screen::Tips(Box::new(TipsFlow {
+                    index,
+                    count: tips.len(),
+                    list,
+                    stage: TipsStage::Intro,
+                    keys,
+                    file: String::new(),
+                    pass: Pass::default(),
+                    tips: Vec::new(),
+                    at: 0,
+                    read: Vec::new(),
+                    folder: String::new(),
+                    disk_ok: false,
+                    send: false,
+                })));
+            }
         }
     }
 
@@ -317,6 +362,12 @@ impl Sidecar {
                     let next = self.check_screen(ui, &mut flow);
                     if matches!(self.screen, Screen::Open) {
                         self.screen = next.unwrap_or(Screen::Check(flow));
+                    }
+                }
+                Screen::Tips(mut flow) => {
+                    let next = self.tips_screen(ui, &mut flow);
+                    if matches!(self.screen, Screen::Open) {
+                        self.screen = next.unwrap_or(Screen::Tips(flow));
                     }
                 }
                 Screen::Leave => {
@@ -394,6 +445,14 @@ impl Sidecar {
     fn field(&mut self, ui: &mut Ui, label: &str, text: &mut String, secret: bool) -> egui::Response {
         let named = ui.label(label);
         let response = ui.add(TextEdit::singleline(text).password(secret).desired_width(520.0)).labelled_by(named.id);
+        if secret {
+            // egui keeps a field's undo history, in plain text, for as long as the window is open; a passphrase's is emptied every frame,
+            // so no copy outlives the one this window wipes.
+            if let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), response.id) {
+                state.set_undoer(Default::default());
+                state.store(ui.ctx(), response.id);
+            }
+        }
         if std::mem::take(&mut self.focus) {
             response.request_focus();
         }
@@ -502,6 +561,7 @@ impl Sidecar {
                     let what = match kind {
                         Returned::PublicKeys => tr("the public parts of the keys, for the server. Nothing secret."),
                         Returned::CheckLines => tr("one line for each key: whether it opened its own test. Nothing a test held but its value."),
+                        Returned::ReadIds => tr("the ids of the tips you chose to say you read, or none. Nothing any tip said."),
                     };
                     lines.push(format!("out/{file}: {what}"));
                 }
@@ -938,6 +998,226 @@ impl Sidecar {
         }
     }
 
+    // ---- openTips ------------------------------------------------------------------------------------------------------------------
+
+    fn tips_screen(&mut self, ui: &mut Ui, flow: &mut TipsFlow) -> Option<Screen> {
+        let n = flow.count;
+        match flow.stage {
+            TipsStage::Intro => {
+                Self::heading(ui, &format!("Read the tips of {}", flow.list));
+                ui.label(format!(
+                    "This parcel carries {n} tips sealed to the keys of {}. Here a key of {} opens them, and they are shown one at a time. Only this machine ever sees what they say.",
+                    flow.list, flow.list
+                ));
+                ui.label(tr(
+                    "Anyone with the public keys can seal a message, so a tip says who wrote it only if its words do: one could even have been put on the stick on the way.",
+                ));
+                ui.label(tr(
+                    "You can save any tip as a plain file on this machine, or on a stick of your own; never in the parcel, which goes back to the online machine. Nothing a tip says goes back. At the end you choose whether to send back which tips you marked read: only their numbers, nothing else.",
+                ));
+                ui.label(tr(
+                    "A screen can be watched, or filmed. Read where no one, and no camera, can see it. Text you copy goes to the clipboard, which some programs keep.",
+                ));
+                let mut keys = std::mem::take(&mut flow.keys);
+                self.field(ui, tr("The folder the keys are kept in"), &mut keys, false);
+                flow.keys = keys;
+                self.problem_line(ui);
+                self.back_next(ui, tr("Continue"), true, |me, _| {
+                    if flow.file.is_empty()
+                        && let Some(first) = store::for_list(Path::new(flow.keys.trim()), &flow.list).into_iter().next()
+                    {
+                        flow.file = first.display().to_string();
+                    }
+                    flow.stage = TipsStage::Key;
+                    me.look();
+                    me.focus = true;
+                    me.say(tr("Next: unlock a key."));
+                    None
+                })
+            }
+            TipsStage::Key => {
+                Self::heading(ui, &format!("Read the tips of {}: unlock a key", flow.list));
+                ui.label(tr(
+                    "Either key of the list opens every tip: the key in use, or the spare. Its passphrase unlocks it here, on this machine only.",
+                ));
+                self.network_note(ui, true);
+                for path in store::for_list(Path::new(flow.keys.trim()), &flow.list) {
+                    if ui.button(format!("Use {}", path.display())).clicked() {
+                        flow.file = path.display().to_string();
+                    }
+                }
+                let mut file = std::mem::take(&mut flow.file);
+                self.field(ui, tr("The key's file"), &mut file, false);
+                flow.file = file;
+                let mut pass = std::mem::take(&mut flow.pass.0);
+                let response = self.field(ui, tr("Its passphrase"), &mut pass, true);
+                flow.pass.0 = pass;
+                let enter = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                self.problem_line(ui);
+                let ready = self.may_go_on();
+                let next = self.back_next(ui, tr("Unlock and open the tips"), ready, |me, _| {
+                    me.unlock_tips(flow);
+                    None
+                });
+                if enter && ready && flow.stage == TipsStage::Key {
+                    self.unlock_tips(flow);
+                }
+                next
+            }
+            TipsStage::Read => {
+                let at = flow.at.min(flow.tips.len().saturating_sub(1));
+                Self::heading(ui, &format!("Tip {} of {}", at + 1, flow.tips.len()));
+                self.network_note(ui, true);
+                let Some(tip) = flow.tips.get(at) else {
+                    flow.stage = TipsStage::Finish;
+                    return None;
+                };
+                match &tip.text {
+                    Ok(text) => {
+                        ui.label(tr("What it says:"));
+                        // A label, not a text field: selectable and read by a screen reader, with no undo history to keep a copy.
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_max_width(720.0);
+                            ui.add(egui::Label::new(text.as_str()).selectable(true).wrap());
+                        });
+                        if let Some(read) = flow.read.get_mut(at) {
+                            let response = ui.checkbox(read, tr("I've read this one"));
+                            if std::mem::take(&mut self.focus) {
+                                response.request_focus();
+                            }
+                        }
+                        ui.add_space(6.0);
+                        ui.label(tr("To keep it, save it as a plain file: on this machine, or on a stick of your own. Never in the parcel."));
+                        let mut folder = std::mem::take(&mut flow.folder);
+                        let named = ui.label(tr("The folder to save it in"));
+                        if ui.add(TextEdit::singleline(&mut folder).desired_width(520.0)).labelled_by(named.id).changed() {
+                            // A tick given for one folder isn't one for another.
+                            flow.disk_ok = false;
+                        }
+                        flow.folder = folder;
+                        let target = PathBuf::from(flow.folder.trim());
+                        let near_parcel = !flow.folder.trim().is_empty() && self.opened.as_ref().is_some_and(|o| store::same_disk(&target, &o.dir));
+                        if near_parcel {
+                            ui.label(tr(
+                                "That folder is on the same disk as the parcel, and the parcel goes back to the online machine. Save it on a disk that stays here.",
+                            ));
+                            ui.checkbox(&mut flow.disk_ok, tr("This disk stays here: the parcel was copied onto it"));
+                        }
+                        let ready = self.may_go_on() && (!near_parcel || flow.disk_ok);
+                        if ui.add_enabled(ready, egui::Button::new(tr("Save this tip as a file"))).clicked() {
+                            let parcel = self.opened.as_ref().map(|o| o.dir.clone()).unwrap_or_default();
+                            match save_tip(&target, &parcel, &flow.list, tip) {
+                                Ok(path) => self.say(format!("Saved as {}. Nothing of it is in the parcel.", path.display())),
+                                Err(OfflineError(why)) => self.refuse(why),
+                            }
+                        }
+                    }
+                    Err(OfflineError(why)) => {
+                        ui.label(RichText::new(format!("This tip couldn't be opened. {why}")).strong());
+                    }
+                }
+                self.problem_line(ui);
+                ui.add_space(8.0);
+                let (mut previous, mut next, mut done) = (false, false, false);
+                ui.horizontal(|ui| {
+                    previous = ui.add_enabled(at > 0, egui::Button::new(tr("Previous tip"))).clicked();
+                    next = ui.add_enabled(at + 1 < flow.tips.len(), egui::Button::new(tr("Next tip"))).clicked();
+                    done = ui.button(tr("I've finished reading")).clicked();
+                });
+                if previous || next {
+                    flow.at = if previous { at.saturating_sub(1) } else { at + 1 };
+                    self.focus = true;
+                    self.say(format!("Tip {} of {}.", flow.at + 1, flow.tips.len()));
+                } else if done {
+                    flow.stage = TipsStage::Finish;
+                    self.focus = true;
+                    self.say(tr("Next: what goes back."));
+                }
+                None
+            }
+            TipsStage::Finish => {
+                Self::heading(ui, &format!("Read the tips of {}: what goes back", flow.list));
+                let marked: Vec<String> = flow.tips.iter().zip(&flow.read).filter(|(_, r)| **r).map(|(t, _)| t.id.clone()).collect();
+                ui.label(format!(
+                    "You marked {} of {} tips read. Nothing any tip said goes back. You can send back which ones you marked, so the online machine knows, or say nothing.",
+                    marked.len(),
+                    flow.tips.len()
+                ));
+                ui.checkbox(&mut flow.send, tr("Send back the numbers of the tips I marked read"));
+                ui.label(if flow.send {
+                    tr("out/ will list those tips' numbers, and nothing else.")
+                } else {
+                    tr("out/ will say only that the tips were opened.")
+                });
+                self.problem_line(ui);
+                self.back_next(ui, tr("Finish, and forget the tips"), true, |me, _| {
+                    let Some(opened) = &me.opened else { return Some(Screen::Open) };
+                    let Some(need) = opened.manifest.needs.get(flow.index).cloned() else { return Some(Screen::Needs) };
+                    let sent: &[String] = if flow.send { &marked } else { &[] };
+                    match send_read(&opened.dir, &need, sent) {
+                        Ok(()) => {
+                            let said = if flow.send {
+                                format!(
+                                    "out/{}.read.txt lists which tips you marked read ({}). Nothing they said is in the parcel.",
+                                    flow.list,
+                                    sent.len()
+                                )
+                            } else {
+                                format!("out/{}.read.txt says only that the tips were opened. Nothing they said is in the parcel.", flow.list)
+                            };
+                            if let Some(slot) = me.finished.get_mut(flow.index) {
+                                *slot = Some(said.clone());
+                            }
+                            // Wiped from memory as the flow ends.
+                            flow.tips.clear();
+                            me.say(said);
+                            me.focus = true;
+                            Some(Screen::Needs)
+                        }
+                        Err(OfflineError(why)) => {
+                            me.refuse(why);
+                            None
+                        }
+                    }
+                })
+            }
+        }
+    }
+
+    /// Unlocks the key the flow names and opens every tip with it, once; the passphrase is wiped either way.
+    fn unlock_tips(&mut self, flow: &mut TipsFlow) {
+        if !self.may_go_on() {
+            return;
+        }
+        // Taken out of the field at once: wiped when this returns, whichever way.
+        let pass = std::mem::take(&mut flow.pass);
+        let Some(opened) = &self.opened else { return };
+        let Some(need) = opened.manifest.needs.get(flow.index).cloned() else { return };
+        let read = store::read(Path::new(flow.file.trim())).and_then(|text| read_secret(&text, &pass.0).map_err(|OfflineError(why)| why));
+        let secret = match read {
+            Ok(secret) => secret,
+            Err(why) => return self.refuse(why),
+        };
+        let tips = open_tips(&opened.dir, &need, &[(&secret, pass.0.as_str())]);
+        drop(pass);
+        match tips {
+            Ok(tips) => {
+                let opened_count = tips.iter().filter(|t| t.text.is_ok()).count();
+                if opened_count == 0 {
+                    return self.refuse(tr("This key opened none of the tips: they were sealed to other keys. Try the list's other key."));
+                }
+                flow.read = vec![false; tips.len()];
+                flow.tips = tips;
+                flow.at = 0;
+                flow.stage = TipsStage::Read;
+                self.look();
+                self.focus = true;
+                self.say(format!("Opened {opened_count} of {} tips. Tip 1 of {}.", flow.tips.len(), flow.tips.len()));
+            }
+            Err(OfflineError(why)) => self.refuse(why),
+        }
+    }
+
     /// Fills each key's file with where it was found, when it was.
     fn prefill(&self, flow: &mut CheckFlow) {
         let keys = PathBuf::from(flow.keys.trim());
@@ -1013,6 +1293,7 @@ fn describe(need: &Need) -> String {
     match need {
         Need::MakeKeys { list } => format!("Make the keys for {list}: a key in use and a spare, each with its own passphrase."),
         Need::CheckKeys { list, keys } => format!("Check that the {} keys of {list} still open what is sealed to them.", keys.len()),
+        Need::OpenTips { list, tips } => format!("Read the {} sealed tips of {list}, one at a time, with a key of {list}.", tips.len()),
     }
 }
 
@@ -1021,6 +1302,7 @@ fn short(need: &Need) -> String {
     match need {
         Need::MakeKeys { list } => format!("make the keys for {list}"),
         Need::CheckKeys { list, .. } => format!("check the keys of {list}"),
+        Need::OpenTips { list, .. } => format!("read the tips of {list}"),
     }
 }
 

@@ -510,3 +510,115 @@ fn a_fifo_in_a_parcel_is_refused_without_waiting() {
     let secret = read_secret(&key.secret, PASS).expect("unlocks");
     assert!(check_keys(&parcel, &manifest.needs[0], &[(&secret, PASS)]).is_err());
 }
+
+#[test]
+fn tips_are_read_offline_and_only_which_were_read_comes_back() {
+    use webcraft_offline::{open_tips, save_tip, send_read};
+    let dir = folder("tips");
+    let data = dir.join("data");
+    let (key, spare) = first_keys(&dir, &data);
+    let keys = Recipients::parse(&std::fs::read(data.join("seal/tips.pub.asc")).expect("in place")).expect("serve reads it");
+    let stranger = make_key("Someone else", PASS).expect("a key");
+    let to_stranger = Recipients::parse(stranger.public.as_bytes()).expect("reads");
+    let said = ["message:\n    The ledger is kept in the cellar.\n", "message:\n    Ask for Ruth.\n"];
+    let tips = vec![
+        ("a1".to_owned(), keys.seal(said[0], now()).expect("sealed")),
+        ("b-2".to_owned(), keys.seal(said[1], now()).expect("sealed")),
+        ("x_9".to_owned(), to_stranger.seal("message:\n    not ours\n", now()).expect("sealed")),
+    ];
+    // Only sealed values travel, and only under ids that can name a file.
+    let refused = |tips: Vec<(String, String)>, says: &str| {
+        let parcel = dir.join(format!("refused-{}.parcel", says.len()));
+        let why = make(&parcel, "Site", &data, &[Wanted::OpenTips { list: "tips".into(), tips }], now()).expect_err(says).to_string();
+        assert!(why.contains(says), "{says}: {why}");
+        assert!(!parcel.exists(), "nothing was made");
+    };
+    refused(vec![("p1".into(), "message: plain words".into())], "would travel readable");
+    // Armoured like a sealed message, but its words are in the clear: it isn't sealed, whatever its armour says.
+    let clear = pgp::composed::MessageBuilder::from_bytes("", "message:\n    in the clear\n".as_bytes().to_vec())
+        .to_armored_string(rand08::rngs::OsRng, Default::default())
+        .expect("armours");
+    assert!(webcraft_model::sealed_ok(&clear), "the armour alone passes");
+    refused(vec![("p2".into(), clear.clone())], "would travel readable");
+    refused(vec![("../x".into(), tips[0].1.clone())], "letters, digits");
+    let parcel = dir.join("tips.parcel");
+    let manifest = make(&parcel, "The Quiet Ledger", &data, &[Wanted::OpenTips { list: "tips".into(), tips: tips.clone() }], now()).expect("made");
+    let need = &manifest.needs[0];
+    assert_eq!(need, &Need::OpenTips { list: "tips".into(), tips: vec!["a1".into(), "b-2".into(), "x_9".into()] });
+    for entry in std::fs::read_dir(parcel.join("in")).expect("reads").flatten() {
+        let text = std::fs::read_to_string(entry.path()).expect("reads");
+        assert!(text.starts_with("-----BEGIN PGP MESSAGE-----") && !text.contains("cellar") && !text.contains("Ruth"));
+    }
+    // Opened with either key: the stranger's tip is said, not opened.
+    for (made, pass) in [(&key, PASS), (&spare, SPARE)] {
+        let secret = read_secret(&made.secret, pass).expect("unlocks");
+        let opened = open_tips(&parcel, need, &[(&secret, pass)]).expect("opened");
+        assert_eq!(opened.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a1", "b-2", "x_9"]);
+        assert_eq!(opened[0].text.as_deref().ok(), Some(said[0]));
+        assert_eq!(opened[1].text.as_deref().ok(), Some(said[1]));
+        assert!(opened[2].text.as_ref().is_err_and(|e| e.0.contains("sealed to other keys")));
+        assert!(!format!("{opened:?}").contains("cellar"), "a tip's words never reach a log");
+    }
+    let secret = read_secret(&key.secret, PASS).expect("unlocks");
+    let opened = open_tips(&parcel, need, &[(&secret, PASS)]).expect("opened");
+    // Saved outside the parcel only, never over a file.
+    for inside in [parcel.clone(), parcel.join("out"), parcel.join("in")] {
+        let why = save_tip(&inside, &parcel, "tips", &opened[0]).expect_err("refused").to_string();
+        assert!(why.contains("never saved in the parcel"), "{why}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(parcel.join("out"), dir.join("link-to-out")).expect("links");
+        assert!(save_tip(&dir.join("link-to-out"), &parcel, "tips", &opened[0]).is_err(), "a link to the parcel is refused");
+    }
+    assert!(save_tip(&dir.join("kept"), &parcel, "tips", &opened[0]).expect_err("no folder").to_string().contains("isn't there"));
+    std::fs::create_dir(dir.join("kept")).expect("makes it");
+    let first = save_tip(&dir.join("kept"), &parcel, "tips", &opened[0]).expect("saved");
+    let second = save_tip(&dir.join("kept"), &parcel, "tips", &opened[0]).expect("saved again");
+    assert!(first.ends_with("tips-a1.txt") && second.ends_with("tips-a1-2.txt"), "{first:?} {second:?}");
+    assert_eq!(std::fs::read_to_string(&first).expect("reads"), said[0]);
+    assert!(save_tip(&dir.join("kept"), &parcel, "tips", &opened[2]).expect_err("not opened").to_string().contains("nothing to save"));
+    assert!(std::fs::read_dir(parcel.join("out")).expect("reads").next().is_none(), "nothing went into out/");
+    // Only ids of the tips it carried go back, each once.
+    for bad in [vec!["zz".to_owned()], vec!["a1".to_owned(), "a1".to_owned()], vec!["b-2".to_owned(), "a1".to_owned()], vec!["The ledger".to_owned()]]
+    {
+        assert!(send_read(&parcel, need, &bad).expect_err("refused").to_string().contains("only the ids"), "{bad:?}");
+    }
+    // Made up on the way back, the online side refuses it too.
+    // Out of order too: an order chosen offline could carry what a tip said, a little at a time.
+    for forged in ["zz\n", "a1\na1\n", "b-2\na1\n", "a1", "a1\r\n", "The ledger is kept in the cellar.\n"] {
+        std::fs::write(parcel.join("out/tips.read.txt"), forged).expect("writes");
+        let why = take(&parcel, &data, &[], now()).expect_err(forged).to_string();
+        assert!(why.contains("isn't only ids of the tips it carried"), "{forged:?}: {why}");
+    }
+    std::fs::remove_file(parcel.join("out/tips.read.txt")).expect("removes");
+    let (taken, _) = take(&parcel, &data, &[], now()).expect("taken");
+    assert_eq!(taken, [Taken::NotDone { list: "tips".into(), file: "tips.read.txt".into() }], "not done until the sidecar says so");
+    send_read(&parcel, need, &["b-2".to_owned()]).expect("sent");
+    assert_eq!(std::fs::read_to_string(parcel.join("out/tips.read.txt")).expect("reads"), "b-2\n");
+    let (taken, _) = take(&parcel, &data, &[], now()).expect("taken");
+    assert_eq!(taken, [Taken::Opened { list: "tips".into(), read: vec!["b-2".into()] }]);
+    assert!(taken[0].settled());
+    assert!(take(&parcel, &data, &[], now()).expect_err("once").to_string().contains("taken back already"));
+    // A tip swapped on the way for one in the clear is said, not shown.
+    let swapped = dir.join("swapped.parcel");
+    let manifest = make(&swapped, "Site", &data, &[Wanted::OpenTips { list: "tips".into(), tips: tips[..2].to_vec() }], now()).expect("made");
+    std::fs::write(swapped.join("in/tips.tip.b-2.asc"), &clear).expect("swaps it");
+    let opened = open_tips(&swapped, &manifest.needs[0], &[(&secret, PASS)]).expect("opened");
+    assert_eq!(opened[0].text.as_deref().ok(), Some(said[0]));
+    assert!(opened[1].text.as_ref().is_err_and(|e| e.0.contains("isn't a sealed tip")), "{:?}", opened[1]);
+    // A wrong passphrase opens nothing.
+    assert!(
+        open_tips(&swapped, &manifest.needs[0], &[(&secret, "not the passphrase at all")])
+            .expect_err("locked")
+            .to_string()
+            .contains("doesn't unlock")
+    );
+    // Saying nothing is an empty file: opened, and no ids.
+    let quiet = dir.join("quiet.parcel");
+    let manifest = make(&quiet, "Site", &data, &[Wanted::OpenTips { list: "tips".into(), tips: tips[..1].to_vec() }], now()).expect("made");
+    send_read(&quiet, &manifest.needs[0], &[]).expect("sent");
+    assert_eq!(std::fs::read(quiet.join("out/tips.read.txt")).expect("reads"), b"");
+    let (taken, _) = take(&quiet, &data, &[], now()).expect("taken");
+    assert_eq!(taken, [Taken::Opened { list: "tips".into(), read: Vec::new() }]);
+}

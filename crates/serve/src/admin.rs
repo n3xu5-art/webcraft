@@ -10,6 +10,10 @@
 //! **Messages between services** (WC-26b) are looked after here too: [`dead_messages`], [`retry_message`] and [`drop_message`] work on the
 //! outbox of each service's database (`services/<id>/site.db`, or `site.db` for a site with no services). A message is named by an id
 //! that [`dead_messages`] printed. **`data`, which may hold what a visitor sent, is never read:** no query here selects it.
+//!
+//! **Sealed values** (WC-37c) are read by [`sealed_values`] for `webcraft-cli parcel make --need open-tips`, from a field whose kind is
+//! sealed only: what it gives is armoured OpenPGP messages that only the keys held offline open. A value of any other shape is counted and
+//! never given.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -421,4 +425,93 @@ mod tests {
         assert!(resolve(&all, "zyxwvut").is_err(), "too short");
         assert!(resolve(&all, "nobodyatall").is_err());
     }
+}
+
+/// What [`sealed_values`] found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sealed {
+    /// Newest first: each row's id and its sealed value.
+    pub values: Vec<(String, String)>,
+    /// Rows older than the last one read that hold a value too: what another parcel can carry, from `before` the last id given.
+    pub left: usize,
+    /// Rows read whose value isn't a sealed message, or whose id can't name a file: counted, never given.
+    pub skipped: usize,
+}
+
+/// The most rows [`sealed_values`] reads in one call, given or skipped, so a table of rows that are all skipped can't keep it reading.
+const MOST_READ: usize = 50_000;
+
+/// Up to `limit` sealed values of the sealed field `field` of `collection` (WC-37c), newest first, from the database of the service that owns
+/// it; with `before`, only rows older than the row of that id, so every tip can go in some parcel. Refused for a field that isn't there or
+/// whose kind isn't sealed, so no readable field can be put on a stick this way. A value goes only when it is a sealed message by its packets
+/// ([`webcraft_seal::is_sealed_message`]) under an id that can name a file; a row that isn't is skipped and doesn't take a place.
+pub fn sealed_values(
+    site: &webcraft_model::Site,
+    data: &Path,
+    collection: &str,
+    field: &str,
+    limit: usize,
+    before: Option<&str>,
+) -> Result<Sealed, ServeError> {
+    let Some(c) = site.backend.collection(collection) else {
+        return Err(ServeError::new(format!("the site has no collection {collection:?}")));
+    };
+    match c.field(field).map(|f| &f.kind) {
+        Some(webcraft_model::FieldKind::Sealed) => {}
+        Some(_) => return Err(ServeError::new(format!("{collection}.{field} isn't sealed: only a sealed field's values can go on a stick"))),
+        None => return Err(ServeError::new(format!("the collection {collection:?} has no field {field:?}"))),
+    }
+    let service = site.backend.service_of_collection(collection).ok_or_else(|| ServeError::new(format!("no service owns {collection:?}")))?;
+    let dir = store::db_dir(&site.backend, data, service);
+    webcraft_model::name_ok("collection name", collection).map_err(ServeError::new)?;
+    webcraft_model::name_ok("field name", field).map_err(ServeError::new)?;
+    // Both names passed the model's own check (`[a-z][a-z0-9_]*`) and are quoted, and every value is a bind: the audit `AssertSqlSafe` asks for.
+    let page =
+        format!("SELECT rowid, \"id\", \"{field}\" FROM \"{collection}\" WHERE \"{field}\" IS NOT NULL AND rowid < ?1 ORDER BY rowid DESC LIMIT 500");
+    let count = format!("SELECT COUNT(*) FROM \"{collection}\" WHERE \"{field}\" IS NOT NULL AND rowid < ?1");
+    let start = format!("SELECT rowid FROM \"{collection}\" WHERE \"id\" = ?1");
+    let wanted = limit.clamp(1, 10_000);
+    runtime()?.block_on(async {
+        let pool = open(&dir).await?;
+        let found = async {
+            let mut cursor = match before {
+                None => i64::MAX,
+                Some(id) => sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(start.clone()))
+                    .bind(id)
+                    .fetch_optional(&pool)
+                    .await
+                    .map_err(|e| failed(&e))?
+                    .ok_or_else(|| ServeError::new(format!("{collection} has no row {id:?} to start before")))?,
+            };
+            let (mut values, mut skipped, mut read) = (Vec::new(), 0, 0);
+            'pages: while values.len() < wanted && read < MOST_READ {
+                let rows = sqlx::query(sqlx::AssertSqlSafe(page.clone())).bind(cursor).fetch_all(&pool).await.map_err(|e| failed(&e))?;
+                if rows.is_empty() {
+                    break;
+                }
+                for row in &rows {
+                    cursor = row.try_get(0).map_err(|e| failed(&e))?;
+                    read += 1;
+                    let id: Option<String> = row.try_get(1).ok();
+                    let value: Option<String> = row.try_get(2).ok();
+                    match (id, value) {
+                        (Some(id), Some(value))
+                            if webcraft_model::tip_id_ok(&id) && webcraft_model::sealed_ok(&value) && webcraft_seal::is_sealed_message(&value) =>
+                        {
+                            values.push((id, value))
+                        }
+                        _ => skipped += 1,
+                    }
+                    if values.len() == wanted || read == MOST_READ {
+                        break 'pages;
+                    }
+                }
+            }
+            let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count.clone())).bind(cursor).fetch_one(&pool).await.map_err(|e| failed(&e))?;
+            Ok(Sealed { values, left: usize::try_from(left).unwrap_or(0), skipped })
+        }
+        .await;
+        pool.close().await;
+        found
+    })
 }
