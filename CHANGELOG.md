@@ -55,5 +55,5 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
 - **Publishing:** to a folder, SFTP, WebDAV, S3 or git, with drafts, review notes and handing a site over.
 - **Agents:** with your permission, an AI agent can edit the site you have open, and every change shows and can be undone.
 
-Known gaps are in `docs/alpha.md`. The biggest: pages can't yet show data from a collection, there are no payments, and the
+Known gaps are in `docs/alpha.md`. The biggest: pages that show data can't yet be made in the editor (`serve` fills them), there are no payments, and the
 browser version isn't yet usable with a screen reader.

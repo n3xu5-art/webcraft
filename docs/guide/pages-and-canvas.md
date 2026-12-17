@@ -112,4 +112,5 @@ proposes a real layout (rows, columns or a grid) for what you drew, says what it
   stacks and grids matches.
 - A part shared across pages, such as one menu that is edited once, isn't there yet: the navigation is repeated on every page
   ([gap 26](../dogfood/quiet-ledger.md)).
-- Pages that show data from the backend are under way ([`docs/alpha.md`](../alpha.md)).
+- Pages that show data from the backend are filled by `serve` ([Serving](serving.md#pages-that-show-data)), but the editor can't make
+  them yet ([`docs/alpha.md`](../alpha.md)).
