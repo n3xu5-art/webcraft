@@ -2970,8 +2970,9 @@ others follow, before any code.
     island with the Markdown element; any other text is said and not kept, and the island stays.
   - **Checked:** the round trip of #185c1 for both, byte for byte; Hugo's fixture `notes.md` (no front matter) and a
     scratch Hugo site's `a.md` and `b.markdown` are pages; a Zola page whose template draws the content reads its text, and
-    raw HTML or a relative link is said. A real Hugo 0.170.1 build renders the page in its `main`. The Zola build check is
-    written but wasn't run: Zola isn't installed here.
+    raw HTML or a relative link is said. Real builds with Hugo 0.170.1 and Zola 0.23.6 render the page in its `main`. Zola adds
+    `rel="external"` to a link to another site, and both give headings an `id`; neither changes the words, so they are
+    accepted.
 - **#185d, upstream:** footnotes, metadata and the image hook in `craft-markdown`, through craft-libs' own process (claim first;
   Nova approves what is posted).
 - **#185e, CriticMarkup as review notes**, then **#185f**, the rest of MultiMarkdown, each upstream first.

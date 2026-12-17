@@ -367,12 +367,13 @@ fn markdown_built(target: Target, engine: &[&str], page: &str, built: &str) -> S
     html
 }
 
+/// Zola adds `rel="external"` to a link to another site, and Hugo and Zola give headings an `id`: marks on the same words.
 fn markdown_page_is_right(html: &str) {
     for want in [
         "Opening hours</h2>",
         "<li>Monday to Friday</li>",
         "<strong>Closed</strong> on Sunday",
-        "<a href=\"https://example.com/map\">the map</a>",
+        "href=\"https://example.com/map\">the map</a>",
         "<main class=\"content\">",
         "<title>Notes",
     ] {
