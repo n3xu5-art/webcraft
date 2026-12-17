@@ -8981,6 +8981,7 @@ dependencies = [
  "webcraft-model",
  "webcraft-parcel",
  "webcraft-publish",
+ "webcraft-seal",
  "webcraft-serve",
  "webcraft-strings",
  "webcraft-ui",

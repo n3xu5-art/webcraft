@@ -162,7 +162,8 @@ enum TipsStage {
 }
 
 /// `openTips` (WC-37c). The tips are opened once, when a key is unlocked, and held only here: what they say is wiped from memory when the flow
-/// ends ([`Tip`]'s drop), and goes nowhere but a file the person saves outside the parcel.
+/// ends ([`Tip`]'s drop), and goes nowhere but a file the person saves outside the parcel. They are shown as labels, never in a text field,
+/// whose undo history would keep a copy; what egui lays out to draw is let go, not wiped, so wiping is best effort (`docs/design.md` §28.5).
 struct TipsFlow {
     index: usize,
     list: String,
@@ -444,6 +445,14 @@ impl Sidecar {
     fn field(&mut self, ui: &mut Ui, label: &str, text: &mut String, secret: bool) -> egui::Response {
         let named = ui.label(label);
         let response = ui.add(TextEdit::singleline(text).password(secret).desired_width(520.0)).labelled_by(named.id);
+        if secret {
+            // egui keeps a field's undo history, in plain text, for as long as the window is open; a passphrase's is emptied every frame,
+            // so no copy outlives the one this window wipes.
+            if let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), response.id) {
+                state.set_undoer(Default::default());
+                state.store(ui.ctx(), response.id);
+            }
+        }
         if std::mem::take(&mut self.focus) {
             response.request_focus();
         }
@@ -997,13 +1006,18 @@ impl Sidecar {
             TipsStage::Intro => {
                 Self::heading(ui, &format!("Read the tips of {}", flow.list));
                 ui.label(format!(
-                    "The server sealed {n} tips to the keys of {}. Here a key of {} opens them, and they are shown one at a time. Only this machine ever sees what they say.",
+                    "This parcel carries {n} tips sealed to the keys of {}. Here a key of {} opens them, and they are shown one at a time. Only this machine ever sees what they say.",
                     flow.list, flow.list
+                ));
+                ui.label(tr(
+                    "Anyone with the public keys can seal a message, so a tip says who wrote it only if its words do: one could even have been put on the stick on the way.",
                 ));
                 ui.label(tr(
                     "You can save any tip as a plain file on this machine, or on a stick of your own; never in the parcel, which goes back to the online machine. Nothing a tip says goes back. At the end you choose whether to send back which tips you marked read: only their numbers, nothing else.",
                 ));
-                ui.label(tr("A screen can be watched, or filmed. Read where no one, and no camera, can see it."));
+                ui.label(tr(
+                    "A screen can be watched, or filmed. Read where no one, and no camera, can see it. Text you copy goes to the clipboard, which some programs keep.",
+                ));
                 let mut keys = std::mem::take(&mut flow.keys);
                 self.field(ui, tr("The folder the keys are kept in"), &mut keys, false);
                 flow.keys = keys;
@@ -1060,21 +1074,26 @@ impl Sidecar {
                 };
                 match &tip.text {
                     Ok(text) => {
-                        let named = ui.label(tr("What it says:"));
-                        // Read-only: shown and selectable, read by a screen reader, never changed here.
-                        let mut shown = text.as_str();
-                        let response = ui.add(TextEdit::multiline(&mut shown).desired_width(720.0).desired_rows(12)).labelled_by(named.id);
-                        if std::mem::take(&mut self.focus) {
-                            response.request_focus();
-                        }
+                        ui.label(tr("What it says:"));
+                        // A label, not a text field: selectable and read by a screen reader, with no undo history to keep a copy.
+                        egui::Frame::group(ui.style()).show(ui, |ui| {
+                            ui.set_max_width(720.0);
+                            ui.add(egui::Label::new(text.as_str()).selectable(true).wrap());
+                        });
                         if let Some(read) = flow.read.get_mut(at) {
-                            ui.checkbox(read, tr("I've read this one"));
+                            let response = ui.checkbox(read, tr("I've read this one"));
+                            if std::mem::take(&mut self.focus) {
+                                response.request_focus();
+                            }
                         }
                         ui.add_space(6.0);
                         ui.label(tr("To keep it, save it as a plain file: on this machine, or on a stick of your own. Never in the parcel."));
                         let mut folder = std::mem::take(&mut flow.folder);
                         let named = ui.label(tr("The folder to save it in"));
-                        ui.add(TextEdit::singleline(&mut folder).desired_width(520.0)).labelled_by(named.id);
+                        if ui.add(TextEdit::singleline(&mut folder).desired_width(520.0)).labelled_by(named.id).changed() {
+                            // A tick given for one folder isn't one for another.
+                            flow.disk_ok = false;
+                        }
                         flow.folder = folder;
                         let target = PathBuf::from(flow.folder.trim());
                         let near_parcel = !flow.folder.trim().is_empty() && self.opened.as_ref().is_some_and(|o| store::same_disk(&target, &o.dir));
@@ -1170,18 +1189,17 @@ impl Sidecar {
         if !self.may_go_on() {
             return;
         }
-        let read = store::read(Path::new(flow.file.trim())).and_then(|text| read_secret(&text, &flow.pass.0).map_err(|OfflineError(why)| why));
-        let secret = match read {
-            Ok(secret) => secret,
-            Err(why) => {
-                flow.pass.clear();
-                return self.refuse(why);
-            }
-        };
+        // Taken out of the field at once: wiped when this returns, whichever way.
+        let pass = std::mem::take(&mut flow.pass);
         let Some(opened) = &self.opened else { return };
         let Some(need) = opened.manifest.needs.get(flow.index).cloned() else { return };
-        let tips = open_tips(&opened.dir, &need, &[(&secret, flow.pass.0.as_str())]);
-        flow.pass.clear();
+        let read = store::read(Path::new(flow.file.trim())).and_then(|text| read_secret(&text, &pass.0).map_err(|OfflineError(why)| why));
+        let secret = match read {
+            Ok(secret) => secret,
+            Err(why) => return self.refuse(why),
+        };
+        let tips = open_tips(&opened.dir, &need, &[(&secret, pass.0.as_str())]);
+        drop(pass);
         match tips {
             Ok(tips) => {
                 let opened_count = tips.iter().filter(|t| t.text.is_ok()).count();

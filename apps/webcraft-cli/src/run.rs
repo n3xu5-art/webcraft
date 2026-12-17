@@ -632,32 +632,56 @@ pub fn publish(action: PublishAction, site: &Path, since: Option<&str>, out: Opt
     Ok(ExitCode::SUCCESS)
 }
 
-/// `open-tips=LIST:COLLECTION.FIELD` (WC-37c): the newest sealed values of a sealed field, for a parcel. `LIST` must be a list a seal node of
+/// `open-tips=LIST:COLLECTION.FIELD[:before=ID]` (WC-37c): the newest sealed values of a sealed field, for a parcel. `LIST` must be a list a seal node of
 /// the site seals to; the values are read from the database of the service that owns the collection, and only sealed messages are taken.
 fn open_tips_wanted(site: &webcraft_model::Site, data: &Path, what: &str, notes: &mut Vec<String>) -> Result<webcraft_parcel::Wanted, String> {
-    let usage = || format!("--need open-tips={what:?} isn't LIST:COLLECTION.FIELD, like open-tips=tips:tips.message");
+    let usage =
+        || format!("--need open-tips={what:?} isn't LIST:COLLECTION.FIELD or LIST:COLLECTION.FIELD:before=ID, like open-tips=tips:tips.message");
     let (list, place) = what.split_once(':').ok_or_else(usage)?;
+    let (place, before) = match place.split_once(':') {
+        Some((place, start)) => (place, Some(start.strip_prefix("before=").filter(|id| webcraft_model::tip_id_ok(id)).ok_or_else(usage)?)),
+        None => (place, None),
+    };
     let (collection, field) = place.split_once('.').ok_or_else(usage)?;
     let seals_to =
         site.backend.flows.iter().flat_map(|f| &f.nodes).any(|n| matches!(&n.kind, webcraft_model::NodeKind::Seal { to, .. } if to == list));
     if !seals_to {
         return Err(format!("no seal node of the site seals to {list:?}: name the list its seal node names"));
     }
-    let found = webcraft_serve::admin::sealed_values(site, data, collection, field, webcraft_parcel::MAX_TIPS).map_err(|e| e.to_string())?;
-    if found.values.is_empty() {
-        return Err(format!("{collection}.{field} holds no sealed tips yet, so there is nothing to open"));
-    }
-    if found.more {
+    // Each tip must be sealed to a key of that list, as the data folder holds them now: a field sealed to another list, or to keys since
+    // replaced, would make a parcel no key offline opens.
+    webcraft_model::name_ok("list of keys", list)?;
+    let keys_file = data.join("seal").join(format!("{list}.pub.asc"));
+    let keys = std::fs::read(&keys_file)
+        .map_err(|e| format!("{}: {e}; the list's public keys are read to check each tip is sealed to them", keys_file.display()))?;
+    let keys = webcraft_seal::Recipients::parse(&keys).map_err(|e| format!("{}: {e}", keys_file.display()))?;
+    let found = webcraft_serve::admin::sealed_values(site, data, collection, field, webcraft_parcel::MAX_TIPS, before).map_err(|e| e.to_string())?;
+    let (tips, others): (Vec<_>, Vec<_>) = found.values.into_iter().partition(|(_, sealed)| keys.sealed_to_these(sealed));
+    if !others.is_empty() {
+        let (n, tips, are) = if others.len() == 1 { (1, "tip", "is") } else { (others.len(), "tips", "are") };
         notes.push(format!(
-            "{list}: the newest {} tips are in the parcel; older ones wait for another parcel, made once these are read",
-            found.values.len()
+            "{list}: {n} {tips} of {collection}.{field} {are} sealed to no key in {}, so no key of {list} would open them; left out",
+            keys_file.display()
         ));
     }
     if found.skipped > 0 {
-        notes
-            .push(format!("{list}: {} rows of {collection}.{field} aren't sealed messages, or have an id no file can have; left out", found.skipped));
+        let (rows, are) = if found.skipped == 1 { ("row", "isn't a sealed message, or has") } else { ("rows", "aren't sealed messages, or have") };
+        notes.push(format!("{list}: {} {rows} of {collection}.{field} {are} an id no file can have; left out", found.skipped));
     }
-    Ok(webcraft_parcel::Wanted::OpenTips { list: list.to_owned(), tips: found.values })
+    let Some((oldest, _)) = tips.last() else {
+        return Err(format!(
+            "{collection}.{field} has no tips sealed to {list} to open: {} rows aren't sealed messages or have an id no file can have, and {} are sealed to other keys",
+            found.skipped,
+            others.len()
+        ));
+    };
+    if found.left > 0 {
+        notes.push(format!(
+            "{list}: {} older rows wait; carry them in another parcel with --need open-tips={list}:{collection}.{field}:before={oldest}",
+            found.left
+        ));
+    }
+    Ok(webcraft_parcel::Wanted::OpenTips { list: list.to_owned(), tips })
 }
 
 /// `parcel make|take` (WC-37a, `docs/design.md` §28.2).
@@ -673,7 +697,7 @@ pub fn parcel(action: crate::ParcelAction) -> Outcome {
                     Some(("make-keys", list)) => Ok(Wanted::MakeKeys(list.to_owned())),
                     Some(("check-keys", list)) => Ok(Wanted::CheckKeys(list.to_owned())),
                     Some(("open-tips", what)) => open_tips_wanted(&site, &data, what, &mut notes),
-                    _ => Err(format!("--need {n:?} isn't one of make-keys=LIST, check-keys=LIST or open-tips=LIST:COLLECTION.FIELD")),
+                    _ => Err(format!("--need {n:?} isn't one of make-keys=LIST, check-keys=LIST or open-tips=LIST:COLLECTION.FIELD[:before=ID]")),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let now = chrono::Utc::now().timestamp();

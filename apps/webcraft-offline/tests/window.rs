@@ -495,6 +495,8 @@ fn tips_are_read_one_at_a_time_saved_only_outside_the_parcel_and_only_their_numb
     harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
     harness.run();
     type_into(&mut harness, "The folder to save it in", &kept.display().to_string());
+    assert!(!enabled(&harness, "Save this tip as a file"), "a tick given for one folder isn't one for another");
+    same_disk_is_fine(&mut harness);
     click(&mut harness, "Save this tip as a file");
     assert!(harness.state().status().starts_with("Saved as "), "{:?}", harness.state().problem());
     assert_eq!(std::fs::read_to_string(kept.join("tips-a1.txt")).expect("saved"), "message:\n    The ledger is kept in the cellar.\n");

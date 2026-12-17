@@ -446,16 +446,26 @@ async fn the_sealed_tips_are_read_for_a_parcel_from_the_service_that_keeps_them(
         let site = ledger(split);
         let found = tokio::task::spawn_blocking({
             let (site, data) = (site.clone(), data.clone());
-            move || webcraft_serve::admin::sealed_values(&site, &data, "tips", "tip", 2)
+            move || webcraft_serve::admin::sealed_values(&site, &data, "tips", "tip", 2, None)
         })
         .await
         .expect("joins")
         .expect("read");
-        assert_eq!((found.values.len(), found.more, found.skipped), (2, true, 0), "split {split}");
+        assert_eq!((found.values.len(), found.left, found.skipped), (2, 1, 0), "split {split}");
         assert!(open(&key, &found.values[0].1).starts_with(&format!("message:\n    tip 3 {MARK}")), "newest first");
         assert!(open(&spare, &found.values[1].1).starts_with(&format!("message:\n    tip 2 {MARK}")));
+        // And the older one, for another parcel: every tip can go in one.
+        let older = tokio::task::spawn_blocking({
+            let (site, data, from) = (site.clone(), data.clone(), found.values[1].0.clone());
+            move || webcraft_serve::admin::sealed_values(&site, &data, "tips", "tip", 2, Some(&from))
+        })
+        .await
+        .expect("joins")
+        .expect("read");
+        assert_eq!((older.values.len(), older.left, older.skipped), (1, 0, 0), "split {split}");
+        assert!(open(&key, &older.values[0].1).starts_with(&format!("message:\n    tip 1 {MARK}")));
         // Only a sealed field.
-        let refused = tokio::task::spawn_blocking(move || webcraft_serve::admin::sealed_values(&site, &data, "reviews", "text", 10))
+        let refused = tokio::task::spawn_blocking(move || webcraft_serve::admin::sealed_values(&site, &data, "reviews", "text", 10, None))
             .await
             .expect("joins")
             .expect_err("refused");

@@ -83,8 +83,9 @@ pub enum Returned {
     /// ([`answer_ok`]); and the sidecar sends a value only from a message that is a test, word for word ([`test_value`]), so nothing else that
     /// was opened can travel in one.
     CheckLines,
-    /// Ids of the need's own tips, a line each, each once, maybe none ([`read_ids`]): which the person marked read. An id is a row's id, which
-    /// the online side gave, so the file can say only which of those, and nothing a tip held.
+    /// Ids of the need's own tips, a line each, each once and in the need's order, maybe none ([`read_ids`]): which the person marked read.
+    /// An id is a row's id, which the online side gave, and the order is fixed, so the file can say only which of those. That choice is the one
+    /// thing it can carry: at most one bit a tip, [`MAX_TIPS`] in all, chosen by the person (`docs/design.md` §28.3).
     ReadIds,
 }
 
@@ -107,12 +108,9 @@ pub fn tip_file(list: &str, id: &str) -> String {
     format!("{list}.tip.{id}.asc")
 }
 
-/// Whether `id` can name a tip, and a file: 1 to 64 letters, digits, `-` and `_`.
-pub fn tip_id_ok(id: &str) -> bool {
-    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
+pub use webcraft_model::tip_id_ok;
 
-/// The ids a `read.txt` names, when it is only lines of ids among `tips`, each once, every line ended with a line feed (no carriage return);
+/// The ids a `read.txt` names, when it is only lines of ids among `tips`, each once and in the order of `tips`, every line ended with a line feed (no carriage return);
 /// none at all is an empty file. `None` for anything else. The one reader of the format, used on both sides.
 pub fn read_ids(bytes: &[u8], tips: &[String]) -> Option<Vec<String>> {
     let text = std::str::from_utf8(bytes).ok()?;
@@ -120,10 +118,14 @@ pub fn read_ids(bytes: &[u8], tips: &[String]) -> Option<Vec<String>> {
         return None;
     }
     let mut ids: Vec<String> = Vec::new();
+    let mut after = None;
     for line in text.lines() {
-        if !tips.iter().any(|t| t == line) || ids.iter().any(|i| i == line) {
+        // In the need's own order, so the order can't carry anything: only which ids are there can.
+        let at = tips.iter().position(|t| t == line)?;
+        if after.is_some_and(|before| at <= before) {
             return None;
         }
+        after = Some(at);
         ids.push(line.to_owned());
     }
     Some(ids)
@@ -448,7 +450,7 @@ pub fn make(dir: &Path, site: &str, data: &Path, wanted: &[Wanted], now: i64) ->
                         ));
                     }
                     // Only a sealed value goes on the stick: whatever else a field held would travel readable.
-                    if !webcraft_model::sealed_ok(sealed) {
+                    if !webcraft_model::sealed_ok(sealed) || !webcraft_seal::is_sealed_message(sealed) {
                         return fail(format!("can't carry the tip {id}: it isn't a sealed message, so it would travel readable"));
                     }
                     files.push((PathBuf::from(tip_file(list, id)), sealed.clone()));
