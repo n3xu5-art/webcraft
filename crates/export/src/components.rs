@@ -120,6 +120,20 @@ pub fn read_components<T: AsRef<[u8]>>(site: &Site, mut read: impl FnMut(&str) -
 pub fn read_plain(root: &std::path::Path, relative: &str, limit: u64) -> Result<Vec<u8>, FileFault> {
     use std::io::Read as _;
 
+    let (file, _) = open_plain(root, relative, limit)?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes).map_err(|_| FileFault::Unreadable("the file couldn't be read".to_owned()))?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > limit) {
+        return Err(FileFault::TooBig);
+    }
+    Ok(bytes)
+}
+
+/// Opens `relative` in the folder `root` as [`read_plain`] reads it, and gives the open file and its length, for a reader that takes it a
+/// part at a time (`webcraft-cli serve` sends audio and video this way, `docs/design.md` §35.2). No part of the path is a link when it is
+/// looked at, the file itself is opened without following one, and what was opened is a plain file of at most `limit` bytes.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open_plain(root: &std::path::Path, relative: &str, limit: u64) -> Result<(std::fs::File, u64), FileFault> {
     if !crate::assets::plain_relative(relative) {
         return Err(FileFault::Outside);
     }
@@ -139,14 +153,32 @@ pub fn read_plain(root: &std::path::Path, relative: &str, limit: u64) -> Result<
             return Err(FileFault::TooBig);
         }
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(&path)
-        .and_then(|f| f.take(limit.saturating_add(1)).read_to_end(&mut bytes))
-        .map_err(|_| FileFault::Unreadable("the file couldn't be read".to_owned()))?;
-    if u64::try_from(bytes.len()).map_or(true, |n| n > limit) {
+    let file = open_no_link(&path).map_err(|e| match e.raw_os_error() {
+        #[cfg(unix)]
+        Some(libc::ELOOP) => FileFault::NotPlain,
+        _ if e.kind() == std::io::ErrorKind::NotFound => FileFault::Missing,
+        _ => FileFault::Unreadable("the file couldn't be read".to_owned()),
+    })?;
+    // What was opened, not what was looked at: a file swapped for a folder or a FIFO in between is refused here.
+    let meta = file.metadata().map_err(|_| FileFault::Unreadable("the file couldn't be read".to_owned()))?;
+    if !meta.is_file() {
+        return Err(FileFault::NotPlain);
+    }
+    if meta.len() > limit {
         return Err(FileFault::TooBig);
     }
-    Ok(bytes)
+    Ok((file, meta.len()))
+}
+
+#[cfg(unix)]
+fn open_no_link(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)
+}
+
+#[cfg(all(not(unix), not(target_arch = "wasm32")))]
+fn open_no_link(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(path)
 }
 
 /// Writes the component files into the backend's folder of an export: `written` is what the export wrote (its backend files say where the

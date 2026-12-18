@@ -43,7 +43,7 @@ pub use assets::{FileFault, LocalRef, MAX_ASSET_BYTES, MAX_ASSET_FILES, check_fi
 pub use check::{MarkKind, MediaFault, Problem, check};
 pub use components::{ComponentFile, ComponentRef, WIT, WIT_PATH, component_refs, has_components, read_components, sha256_hex};
 #[cfg(not(target_arch = "wasm32"))]
-pub use components::{read_plain, write_component_files};
+pub use components::{open_plain, read_plain, write_component_files};
 pub use edit::{EDIT_CSS, EDIT_JS, edit_build};
 pub use island_scripts::{IslandNotRun, IslandScript, NotRun, PageScripts, island_script_hashes, island_scripts, island_summary};
 pub use review::{LAYER_CSS, LAYER_JS, ReviewOptions, review, review_with_status};

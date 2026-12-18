@@ -3107,6 +3107,13 @@ the model holds, which formats and checks apply, and the slices, before any code
   - a request for several ranges gets the whole file.
 
   The file is opened without following a link, as the parcel's files are.
+
+  As built (#196b): the folder is looked at once, at start, and each such file is opened again for every request by
+  `webcraft_export::open_plain`, the one safe opener that `read_plain` also uses. No part of the path may be a link, the file itself is
+  opened with `O_NOFOLLOW`, and what was opened must be a plain file. A file that is gone or became a link answers `404`. The bytes are
+  read on a blocking thread 64 KiB at a time, with at most four pieces waiting, so a slow reader holds little. A request with `If-Range`
+  gets the whole file, since this server keeps no validator to judge it by. One file sent from disk may be up to 64 GiB; files left on
+  disk don't count against the 100 MB a site may hold in memory. Publishing's limits are unchanged.
 - **In the editor:**
   - Insert › Media › Audio and Video. Properties gives the files, chosen from the Files area: sources, poster and tracks. It also gives
     the title, transcript, loop, and "this has no speech", with a sentence saying what that changes.
@@ -3137,7 +3144,8 @@ the model holds, which formats and checks apply, and the slices, before any code
     the shared table of media types gains M4A, M4V, FLAC, Opus and OGA;
   - file version 2; rated as the `figure` entry until media has a catalogue entry and a rating record of its own;
   - tests: `crates/export/tests/audio_video.rs`.
-- **#196b, `serve`:** media from disk with `Range`, `206` and `416`, tested with seeking requests and a link put in the folder.
+- **#196b, `serve` (built 2026-12-17):** media from disk with `Range`, `206` and `416`, tested with seeking requests and a link put in the
+  folder before and after start (`crates/serve/tests/media_ranges.rs`).
 - **#196c, the editor:** Insert, Properties, drawing on the canvas, and the Files area taking audio, WebVTT and SRT (SRT converted).
 - **#196d, opening projects:** `<audio>` and `<video>` whose sources are the site's own files are read into `Media`, with their
   `<source>` and `<track>` elements. `autoplay` is dropped, and that is said. Anything else stays an island, as today.
