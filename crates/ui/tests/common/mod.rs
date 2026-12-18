@@ -64,6 +64,9 @@ pub struct Log {
     pub guide_taken: bool,
     /// Make `write_image` fail with this.
     pub image_fails: Option<String>,
+    /// The media files copied, in order: the file chosen and the name it got (#196c2). `media_fails` makes a copy fail with this.
+    pub media: Vec<(PathBuf, String)>,
+    pub media_fails: Option<String>,
     /// Messages told.
     pub told: Vec<String>,
     /// The keychain publishing uses (clones share their entries), and the kind of each publishing request, in order.
@@ -244,6 +247,28 @@ impl Files for Fake {
     }
     fn host_folder(&mut self) -> Option<Ask> {
         Some(self.ask("host_folder", ""))
+    }
+    fn choose_media(&mut self, pick: webcraft_ui::MediaPick) -> Option<Ask> {
+        Some(self.ask("choose_media", &format!("{pick:?}")))
+    }
+    fn copy_media(&mut self, _dir: &Path, from: &Path, stem: &str, pick: webcraft_ui::MediaPick) -> Result<String, String> {
+        let mut log = self.0.borrow_mut();
+        if let Some(why) = log.media_fails.clone() {
+            return Err(why);
+        }
+        let extension = match pick {
+            webcraft_ui::MediaPick::Audio => "ogg",
+            webcraft_ui::MediaPick::Video => "webm",
+            webcraft_ui::MediaPick::Poster => "jpg",
+            webcraft_ui::MediaPick::Track => "vtt",
+        };
+        let name = (1..)
+            .map(|n| if n == 1 { format!("media/{stem}.{extension}") } else { format!("media/{stem}-{n}.{extension}") })
+            .find(|name| !log.taken.contains(name))
+            .unwrap_or_default();
+        log.taken.insert(name.clone());
+        log.media.push((from.to_owned(), name.clone()));
+        Ok(name)
     }
     fn choose_image(&mut self) -> Option<Ask> {
         Some(self.ask("choose_image", ""))

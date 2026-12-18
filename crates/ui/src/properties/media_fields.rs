@@ -4,7 +4,9 @@
 //! half-typed path is never a refusal, and a refused one is said on the status line.
 
 use egui::Ui;
-use webcraft_model::{Element, Href, MAX_MEDIA_TRACKS, MediaKind, MediaTrack, Tag, TrackKind};
+use webcraft_model::{Element, Href, MAX_MEDIA_SOURCES, MAX_MEDIA_TRACKS, MediaKind, MediaTrack, Tag, TrackKind};
+
+use crate::files::MediaPick;
 
 use super::{Edit, PropertiesState, lines_on_leave, note, radios, text_as_typed, text_on_leave};
 use crate::tips::Tip;
@@ -138,6 +140,12 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, element: &Element
     }
     let typed = lines_on_leave(state, ui, "media-files", tr("Files it plays"), &sources.join("\n"), true, FILE_ROWS);
     note(ui, tr("One path in the site's folder to a line, in the order the browser tries them."));
+    let pick = if *kind == MediaKind::Audio { MediaPick::Audio } else { MediaPick::Video };
+    if sources.len() < MAX_MEDIA_SOURCES
+        && ui.button(tr("Add a file…")).tip(tr("Asks you for a file, copies it into the site's media folder, and adds it to the list.")).clicked()
+    {
+        edits.push(Edit::ChooseMedia(pick));
+    }
     if let Some(typed) = typed.commit {
         let files = files_of(&typed);
         set(edits, &|t| {
@@ -154,6 +162,9 @@ pub(super) fn fields(ui: &mut Ui, state: &mut PropertiesState, element: &Element
                     *poster = (!typed.is_empty()).then(|| typed.clone());
                 }
             });
+        }
+        if ui.button(tr("Choose a poster…")).tip(tr("Asks you for a picture and copies it into the site's media folder as the poster.")).clicked() {
+            edits.push(Edit::ChooseMedia(MediaPick::Poster));
         }
         track_fields(ui, state, sources, tracks, lang, &set, edits);
     }
@@ -254,14 +265,21 @@ fn track_fields(
             }
         });
     }
-    if tracks.len() < MAX_MEDIA_TRACKS
-        && ui.button(tr("Add a captions track")).tip(tr("Adds captions beside the first file, as a WebVTT file of the same name.")).clicked()
-    {
-        let track = new_track(sources, tracks, lang);
-        set(edits, &|t| {
-            if let Tag::Media { tracks, .. } = t {
-                tracks.push(track.clone());
-            }
-        });
+    if tracks.len() < MAX_MEDIA_TRACKS {
+        if ui.button(tr("Add a captions track")).tip(tr("Adds captions beside the first file, as a WebVTT file of the same name.")).clicked() {
+            let track = new_track(sources, tracks, lang);
+            set(edits, &|t| {
+                if let Tag::Media { tracks, .. } = t {
+                    tracks.push(track.clone());
+                }
+            });
+        }
+        if ui
+            .button(tr("Add a track from a file…"))
+            .tip(tr("Asks you for a WebVTT or SRT file, copies it into the site's media folder (SRT turned into WebVTT), and adds it."))
+            .clicked()
+        {
+            edits.push(Edit::ChooseMedia(MediaPick::Track));
+        }
     }
 }

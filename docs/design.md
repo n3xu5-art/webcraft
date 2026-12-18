@@ -3159,7 +3159,15 @@ the model holds, which formats and checks apply, and the slices, before any code
       video or audio named by its title.
     - `media` in the MCP and JSON schemas, so tools can write one.
     - Tests: `crates/ui/tests/media.rs`.
-  - **#196c2:** the Files area taking audio, WebVTT and SRT (SRT converted), and choosing a file for each field from it.
+  - **#196c2 (built 2026-12-17):** Properties' "Add a file…", "Choose a poster…" and "Add a track from a file…" ask the person in
+    their own picker, filtered to what the field takes, and copy the file into `media/` under a name nothing has (`-2`, `-3`…). What a
+    file is comes from its first bytes (`webcraft_model::sniff_media`), not its name; a poster must be a picture. A track must be
+    WebVTT, or SRT, which `webcraft_model::srt_to_vtt` converts cue for cue and saves as `.vtt`; text that is neither is refused, so
+    nothing half-converted is saved. Audio and video are copied a part at a time into a file created exclusively, and removed again
+    if the copy fails. The change is judged on a copy of the document before anything is copied. The Files area lists `media/` beside
+    `images/`, so those files can be put on a host one at a time like pictures. Only the person chooses a file; no agent tool does.
+    Tests: `crates/ui/tests/media.rs`, the desktop's `a_media_file_is_copied_into_media_by_what_it_is_never_over_another`, and
+    `crates/model/src/media_files.rs`.
 - **#196d, opening projects:** `<audio>` and `<video>` whose sources are the site's own files are read into `Media`, with their
   `<source>` and `<track>` elements. `autoplay` is dropped, and that is said. Anything else stays an island, as today.
 - **#196e, playlists:** an ordered list of `Media`, insertable as one part.

@@ -48,7 +48,7 @@ pub(crate) struct Confirm {
 struct LocalRow {
     path: String,
     size: u64,
-    /// A file of the site's folder (under `images/`), not one the export writes.
+    /// A file of the site's folder (under `images/` or `media/`), not one the export writes.
     image: bool,
 }
 
@@ -59,7 +59,7 @@ pub(crate) struct FilesState {
     exports: Vec<(String, u64)>,
     exports_for: Option<(u64, u64)>,
     export_error: Option<String>,
-    /// The site's folder's `images/`, as of the last refresh.
+    /// The site's folder's `images/` and `media/`, as of the last refresh.
     images: Vec<(String, FileInfo)>,
     images_error: Option<String>,
     /// The host's live files as of the last refresh; `None` before the first answer.
