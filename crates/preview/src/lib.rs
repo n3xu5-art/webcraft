@@ -31,6 +31,12 @@ pub use webcraft_style::MAX_DEPTH;
 /// The size of an image that has no width or height of its own, in CSS pixels.
 const IMAGE_WIDTH: f32 = 150.0;
 const IMAGE_HEIGHT: f32 = 100.0;
+/// The browser's own size of a video with nothing loaded, and the height of its audio player (`docs/design.md` §35.2).
+const VIDEO_WIDTH: f32 = 300.0;
+const VIDEO_HEIGHT: f32 = 150.0;
+const AUDIO_HEIGHT: f32 = 54.0;
+/// The height of a player's caption line, against its font size.
+const CAPTION_LINE: f32 = 1.4;
 
 /// The font size, in CSS pixels, a browser gives a form control (a field, a text area, a list of choices, a button) that
 /// has none of its own. Controls don't take their parent's size: the browser's own stylesheet sets theirs.
@@ -145,6 +151,12 @@ enum Leaf {
         gap: f64,
     },
     Image,
+    /// Audio or a video of the site's own: the player at the browser's size, with a caption line under it when it has a title.
+    Player {
+        video: bool,
+        caption: bool,
+        font_size: f64,
+    },
     Control(Control),
 }
 
@@ -342,6 +354,14 @@ impl<'a> Build<'a> {
             return Ok(node);
         }
 
+        // Audio or a video is one box, the player and its caption: its title is drawn in it, not laid out as text.
+        if let Tag::Media { kind, .. } = &el.tag {
+            let caption = el.text.as_deref().is_some_and(|t| !t.trim().is_empty());
+            let leaf = Leaf::Player { video: *kind == webcraft_model::MediaKind::Video, caption, font_size };
+            let node = self.tree.new_leaf_with_context(style, leaf).map_err(layout_err)?;
+            self.out.push(Entry { path, node, parent, font_size, text: None });
+            return Ok(node);
+        }
         let is_image = matches!(el.tag, Tag::Img { .. });
         let node = if is_image {
             self.tree.new_leaf_with_context(style, Leaf::Image).map_err(layout_err)?
@@ -402,6 +422,12 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
             TSize { width: known.width.unwrap_or(w as f32), height: known.height.unwrap_or(h as f32) }
         }
         Some(Leaf::Image) => TSize { width: known.width.unwrap_or(IMAGE_WIDTH), height: known.height.unwrap_or(IMAGE_HEIGHT) },
+        Some(Leaf::Player { video, caption, font_size }) => {
+            let width = known.width.unwrap_or(VIDEO_WIDTH);
+            let player = if *video { width * VIDEO_HEIGHT / VIDEO_WIDTH } else { AUDIO_HEIGHT };
+            let caption = if *caption { *font_size as f32 * CAPTION_LINE } else { 0.0 };
+            TSize { width, height: known.height.unwrap_or(player + caption) }
+        }
         Some(Leaf::Control(control)) => {
             let (w, h) = control_size(measure, control);
             TSize { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }

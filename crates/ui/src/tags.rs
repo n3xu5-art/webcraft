@@ -59,7 +59,16 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         (tr("Sign out button"), Tag::SignOut),
         // Last, so every entry before it keeps its number (`insert.N`); its group puts it under Text.
         (tr("Markdown text"), Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm }),
+        // Audio and video of the site's own files (§35), last for the same reason; their group puts them under Media. Each starts
+        // with a file in `media/` that the checks report missing until it is there, or the designer names another under Properties.
+        (tr("Audio"), media(webcraft_model::MediaKind::Audio, "media/audio.mp3")),
+        (tr("Video file"), media(webcraft_model::MediaKind::Video, "media/video.mp4")),
     ]
+}
+
+/// Audio or a video playing `file`, with speech, and nothing else yet.
+fn media(kind: webcraft_model::MediaKind, file: &str) -> Tag {
+    Tag::Media { kind, sources: vec![file.to_owned()], poster: None, tracks: Vec::new(), transcript: None, loops: false, speech: true }
 }
 
 /// A single-line text field, which a person then gives another type under Properties.
@@ -77,6 +86,8 @@ pub fn fresh(label: &str, tag: Tag) -> Element {
     }
     match element.tag {
         Tag::Details => element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details"))),
+        // Audio or a video starts titled as what it is, to be typed over: a player with no name is a problem the checks report.
+        Tag::Media { .. } => element.text = Some(label.to_owned()),
         // Markdown starts with a line that shows what it is for, to be typed over (`docs/design.md` §34).
         Tag::Markdown { .. } => {
             element.text = Some(tr("Write *Markdown* here: **bold**, [links](https://example.com) and lists.").to_owned());
@@ -128,6 +139,8 @@ fn labelled(name: &str, words: &str, control: Tag) -> Element {
 pub fn same_kind(a: &Tag, b: &Tag) -> bool {
     match (a, b) {
         (Tag::Heading(x), Tag::Heading(y)) => x.clamp(&1, &6) == y.clamp(&1, &6),
+        // Audio and a video are two entries, so each is named for what it is.
+        (Tag::Media { kind: x, .. }, Tag::Media { kind: y, .. }) => x == y,
         _ => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }
@@ -222,7 +235,7 @@ pub fn is_container(tag: &Tag) -> bool {
 pub fn group(tag: &Tag) -> usize {
     match tag {
         Tag::Header | Tag::Nav | Tag::Main | Tag::Section | Tag::Article | Tag::Aside | Tag::Footer | Tag::Div | Tag::Details | Tag::Summary => 0,
-        Tag::Img { .. } | Tag::Figure | Tag::Figcaption | Tag::Video { .. } => 2,
+        Tag::Img { .. } | Tag::Figure | Tag::Figcaption | Tag::Video { .. } | Tag::Media { .. } => 2,
         Tag::Table | Tag::Caption | Tag::Thead | Tag::Tbody | Tag::Tr | Tag::Th { .. } | Tag::Td => 3,
         Tag::Form { .. }
         | Tag::Label { .. }

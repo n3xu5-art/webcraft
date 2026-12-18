@@ -216,6 +216,12 @@ enum Content {
     },
     /// An image: its alt text, or `None` when it is decorative.
     Image(Option<String>),
+    /// Audio or a video of the site's own (#196c): a dark frame with a play sign for a video, a slim bar for audio, and the title as its
+    /// caption under it. The editor doesn't play media; the browser preview does.
+    Player {
+        video: bool,
+        title: Option<String>,
+    },
     /// A one-line field or a text area, as a browser draws it: its starting value, else its hint in grey.
     Field {
         text: Option<String>,
@@ -381,6 +387,9 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
                 Content::Choice(element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone()))
             }
             Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
+            Tag::Media { kind, .. } => {
+                Content::Player { video: *kind == webcraft_model::MediaKind::Video, title: element.text.clone().filter(|t| !t.trim().is_empty()) }
+            }
             Tag::Markdown { .. } => Content::Markdown {
                 blocks: webcraft_preview::markdown::blocks(element.text.as_deref().unwrap_or_default()),
                 gap: webcraft_preview::markdown::gap_at(element, &site.breakpoints, width),
@@ -452,6 +461,8 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
         Tag::Select { .. } => (Role::ComboBox, None),
         Tag::SelectOption { .. } => (Role::ListBoxOption, None),
         Tag::Img { .. } => (Role::Image, None),
+        Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => (Role::Video, None),
+        Tag::Media { kind: webcraft_model::MediaKind::Audio, .. } => (Role::Audio, None),
         Tag::Figure => (Role::Figure, None),
         Tag::Blockquote => (Role::Blockquote, None),
         Tag::Table => (Role::Table, None),
@@ -1290,6 +1301,7 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
                 paint_laid_out(painter, item, rect, scale, words, size, line, Color32::BLACK);
             }
         }
+        Content::Player { video, title } => paint_player(painter, rect, scale, *video, title.as_deref(), size, line),
         Content::Image(alt) => {
             painter.rect_filled(rect, 0.0, Color32::from_gray(224));
             let (text, italics) = match alt {
@@ -1299,6 +1311,28 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             let margin = 4.0 * scale;
             paint_text(painter, text, rect.min + vec2(margin, margin), (rect.width() - 2.0 * margin).max(0.0), size, line, Color32::BLACK, italics);
         }
+    }
+}
+
+/// What the player's frame is drawn in: near black for a video, the light grey of a browser's audio bar.
+const VIDEO_FRAME: Color32 = Color32::from_gray(24);
+const AUDIO_BAR: Color32 = Color32::from_gray(241);
+
+/// Audio or a video in `rect`: the player at the top (a dark frame with a play sign, or a rounded bar with one), and the title under it,
+/// where the export's caption is. The caption line is the preview's own height for it, so the drawing matches the laid-out box.
+fn paint_player(painter: &egui::Painter, rect: Rect, scale: f32, video: bool, title: Option<&str>, size: f32, line: f32) {
+    let caption = if title.is_some() { line.min(rect.height()) } else { 0.0 };
+    let player = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.max.y - caption));
+    let (face, sign, corner) = if video { (VIDEO_FRAME, Color32::WHITE, 0.0) } else { (AUDIO_BAR, Color32::from_gray(40), player.height() / 2.0) };
+    painter.rect_filled(player, corner, face);
+    // The play sign: a triangle pointing right, in the middle of a video and at the left of an audio bar.
+    let arrow = (player.height().min(player.width()) * if video { 0.15 } else { 0.25 }).max(3.0 * scale);
+    let centre = if video { player.center() } else { Pos2::new(player.min.x + player.height() / 2.0 + arrow, player.center().y) };
+    let points = vec![centre + vec2(-arrow * 0.6, -arrow), centre + vec2(-arrow * 0.6, arrow), centre + vec2(arrow, 0.0)];
+    painter.add(Shape::convex_polygon(points, sign, Stroke::NONE));
+    if let Some(title) = title {
+        let at = Pos2::new(rect.min.x, player.max.y);
+        paint_text(&painter.with_clip_rect(rect.intersect(painter.clip_rect())), title, at, rect.width().max(0.0), size, line, Color32::BLACK, false);
     }
 }
 

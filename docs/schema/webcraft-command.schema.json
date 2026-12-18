@@ -3374,6 +3374,110 @@
           "additionalProperties": false,
           "properties": {
             "type": {
+              "const": "media"
+            },
+            "value": {
+              "additionalProperties": false,
+              "description": "Audio or a video of the site's own files, played by the browser's own player in a figure with its caption: never autoplayed, never from another site. The element's text is its title (one line, at most 200 characters). The transcript is a page of the site or a file of its folder. It holds no children.",
+              "properties": {
+                "kind": {
+                  "description": "Audio or a video.",
+                  "enum": [
+                    "audio",
+                    "video"
+                  ],
+                  "type": "string"
+                },
+                "loops": {
+                  "description": "Whether it starts again when it ends.",
+                  "type": "boolean"
+                },
+                "poster": {
+                  "description": "A video's picture inside the site's folder, shown before it plays: .jpg, .jpeg, .png, .webp or .avif. Not for audio.",
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                "sources": {
+                  "description": "The files it plays, paths inside the site's folder in the order the browser tries them, each once: .mp4, .m4v or .webm for a video; .mp3, .m4a, .ogg, .oga, .opus, .webm, .flac or .wav for audio.",
+                  "items": {
+                    "maxLength": 512,
+                    "type": "string"
+                  },
+                  "maxItems": 8,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "speech": {
+                  "description": "Whether it has speech, true unless said; with speech the checks ask for captions, a transcript and descriptions as WCAG does.",
+                  "type": "boolean"
+                },
+                "tracks": {
+                  "description": "A video's WebVTT tracks; not for audio. At most one of each kind is on at the start.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "default": {
+                        "description": "Whether it is on at the start.",
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "description": "What the track holds.",
+                        "enum": [
+                          "captions",
+                          "subtitles",
+                          "descriptions",
+                          "chapters"
+                        ],
+                        "type": "string"
+                      },
+                      "label": {
+                        "description": "What the player's menu calls it: one line.",
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "lang": {
+                        "description": "Its language, a BCP 47 tag like en or fr-CA.",
+                        "type": "string"
+                      },
+                      "src": {
+                        "description": "A .vtt file inside the site's folder.",
+                        "maxLength": 512,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "src",
+                      "kind",
+                      "lang",
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 16,
+                  "type": "array"
+                },
+                "transcript": {
+                  "$ref": "#/$defs/href"
+                }
+              },
+              "required": [
+                "kind",
+                "sources"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
               "const": "modeSwitch"
             },
             "value": {

@@ -59,6 +59,8 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     // The third-party features (WC-17c).
     ("iframe", "an HTML element name, as the layer tree's tag column writes every other one"),
     ("markdown", "the layer tree's tag column for a Markdown element, beside the HTML element names"),
+    ("media/audio.mp3", "the path in the site's folder a new audio element plays, which the designer replaces"),
+    ("media/video.mp4", "the path in the site's folder a new video file plays, which the designer replaces"),
     ("youtube-player", "a catalogue entry id"),
     ("youtube-poster-first", "a catalogue entry id"),
     (" ({ago})", "format template around a sentence of the catalogue's words"),
@@ -293,6 +295,13 @@ const NOT_SHOWN: &[(&str, &str)] = &[
     ("field-min", "the key of a Properties field, which picks its hover text"),
     ("field-max", "the key of a Properties field, which picks its hover text"),
     ("option-value", "the key of a Properties field, which picks its hover text"),
+    ("media-title", "the key of a Properties field, which picks its hover text"),
+    ("media-files", "the key of a Properties field, which picks its hover text"),
+    ("media-poster", "the key of a Properties field, which picks its hover text"),
+    ("media-transcript", "the key of a Properties field, which picks its hover text"),
+    ("track-file", "the start of the keys of a video track's Properties fields, which picks their hover text"),
+    ("track-lang", "the start of the keys of a video track's Properties fields, which picks their hover text"),
+    ("track-label", "the start of the keys of a video track's Properties fields, which picks their hover text"),
     ("webcraft-shortcut-table", "egui id"),
     ("{text} ({keys})", "format template of a hover text (tr(…) words) and a command's shortcut"),
     // Default shortcut chords, in craft-keymap's text form.

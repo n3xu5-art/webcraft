@@ -29,6 +29,7 @@ use crate::tips::Tip;
 use crate::{App, tags, tr};
 
 mod form_fields;
+mod media_fields;
 
 /// The largest gap, padding or size a field takes, in px.
 pub(crate) const MAX_PX: f64 = 10_000.0;
@@ -220,6 +221,8 @@ struct Facts<'a> {
     sealed_flows: &'a [String],
     /// Whether island scripts may run when the site is served (#85c); `None` under the onion profile.
     island_scripts: Option<webcraft_model::IslandScripts>,
+    /// The site's language, which a new track of a video starts in.
+    lang: &'a str,
 }
 
 impl Facts<'_> {
@@ -313,6 +316,7 @@ impl App {
         let control_ids = self.doc.open_page().map(|p| form_fields::control_ids(&p.body)).unwrap_or_default();
         let form_flows = form_fields::form_flows(self.doc.site());
         let sealed_flows = form_fields::sealed_flows(self.doc.site());
+        let lang = self.doc.site().lang.clone();
         let facts = Facts {
             element: &element,
             breakpoints: &breakpoints,
@@ -324,6 +328,7 @@ impl App {
             form_flows: &form_flows,
             sealed_flows: &sealed_flows,
             island_scripts: (self.doc.site().profile != webcraft_model::Profile::Onion).then_some(self.doc.site().island_scripts),
+            lang: &lang,
         };
         let mode = self.canvas_mode();
         let mut rating_line = self.element_rating_line(&path);
@@ -532,6 +537,7 @@ impl App {
             form_flows: &[],
             sealed_flows: &[],
             island_scripts: None,
+            lang: "",
         };
         let owner = Owner::Island(path.clone());
         let path = path.clone();
@@ -672,6 +678,7 @@ pub(crate) fn size_values(element: &Element, breakpoints: &[Breakpoint], scope: 
         form_flows: &[],
         sealed_flows: &[],
         island_scripts: None,
+        lang: "",
     };
     let padding = match facts.layout() {
         Layout::Stack(s) => Some(s.padding),
@@ -701,6 +708,7 @@ pub(crate) fn size_command(
         form_flows: &[],
         sealed_flows: &[],
         island_scripts: None,
+        lang: "",
     };
     match change {
         SizeChange::Width(length) => Some(width_command(&facts, path, Some(length))),
@@ -986,6 +994,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 | Tag::Textarea { .. }
                 | Tag::Select { .. }
                 | Tag::Markdown { .. }
+                | Tag::Media { .. }
         ) && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
@@ -1021,6 +1030,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                     edits.push(Edit::ChangeVideo);
                 }
             }
+            Tag::Media { .. } => media_fields::fields(ui, state, element, facts.lang, edits),
             Tag::A { href } => link_fields(ui, state, facts, href, edits),
             Tag::Form { .. } | Tag::Label { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } => {
                 form_fields::fields(ui, state, facts, edits)
@@ -1152,6 +1162,7 @@ impl App {
             form_flows: &[],
             sealed_flows: &[],
             island_scripts: None,
+            lang: "",
         };
         let mut edits = Vec::new();
         let state = &mut self.props;
@@ -1667,6 +1678,12 @@ fn leave_tip(key: &str) -> &'static str {
         "field-min" => tr("The lowest value the field accepts."),
         "field-max" => tr("The highest value the field accepts."),
         "option-value" => tr("The value sent when a reader chooses this choice."),
+        "media-files" => tr("The files it plays, one path in the site's folder to a line, like media/talk.mp4."),
+        "media-poster" => tr("A picture in the site's folder shown before the video plays, like media/talk.jpg."),
+        "media-transcript" => tr("Where the words are written out: a page of this site, like /talk-transcript, or a file in its folder."),
+        k if k.starts_with("track-file") => tr("The track's WebVTT file in the site's folder, like media/talk.en.vtt."),
+        k if k.starts_with("track-lang") => tr("The language of the track, as a short code like en or fr-CA."),
+        k if k.starts_with("track-label") => tr("What the player calls the track in its menu, like English."),
         _ => tr("Sets this property of the selected part."),
     }
 }
@@ -1676,6 +1693,7 @@ fn typed_tip(key: &str) -> &'static str {
     match key {
         "name" => tr("The name of this part in the layer list. Readers do not see it."),
         "markdown" => tr("The Markdown this part shows, kept as you write it: headings, lists, links, tables and more."),
+        "media-title" => tr("What the audio or video is called: shown under it, and said to people who can't see it."),
         _ => tr("The words this part shows on the page."),
     }
 }
