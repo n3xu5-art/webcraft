@@ -12,7 +12,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use craft_dialogs::{Answer as Reply, Dialogs, FileDialog, Message, MessageButtons, MessageLevel, MessageResult};
 use webcraft_model::Site;
 use webcraft_publish::{Keychain, TokenStore};
-use webcraft_ui::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr};
+use webcraft_ui::{
+    Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, MediaPick, NotesFolder, OpenedSite, PublishReply, PublishRequest, SiteFiles, tr,
+};
 
 /// The dialog queue, which the app also drives once per frame (`show_pending`).
 pub type Shared = Rc<RefCell<Dialogs<Ask>>>;
@@ -284,6 +286,96 @@ impl Files for Desktop {
         }
     }
 
+    fn choose_media(&mut self, pick: MediaPick) -> Option<Ask> {
+        let ask = self.next();
+        let dialog = match pick {
+            MediaPick::Audio => {
+                FileDialog::open().title(tr("Choose an audio file")).filter(tr("Audio"), &["mp3", "m4a", "ogg", "oga", "opus", "webm", "flac", "wav"])
+            }
+            MediaPick::Video => FileDialog::open().title(tr("Choose a video file")).filter(tr("Video"), &["mp4", "m4v", "webm"]),
+            MediaPick::Poster => FileDialog::open().title(tr("Choose a poster")).filter(tr("Pictures"), &["png", "jpg", "jpeg", "webp", "avif"]),
+            MediaPick::Track => FileDialog::open().title(tr("Choose a captions file")).filter(tr("WebVTT or SRT"), &["vtt", "srt"]),
+        };
+        self.dialogs.borrow_mut().ask(dialog, ask);
+        Some(ask)
+    }
+
+    /// Copies the chosen file into `media/` under a name nothing has. Audio and video are copied a part at a time (a long video is never
+    /// held whole) into a file created exclusively, which is removed again if the copy fails; a poster and a track are small and are
+    /// written whole, also never over a file.
+    fn copy_media(&mut self, dir: &Path, from: &Path, stem: &str, pick: MediaPick) -> Result<String, String> {
+        let plain = !stem.is_empty() && stem.len() <= 128 && stem.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !plain {
+            return Err(tr("That isn't a name WebCraft saves a file under.").to_owned());
+        }
+        let mut file = fs::File::open(from).map_err(|e| e.to_string())?;
+        if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+            return Err(tr("That isn't a plain file.").to_owned());
+        }
+        // What is written: a whole small file, or the chosen file itself, copied as it is read.
+        let (extension, whole): (&str, Option<Vec<u8>>) = match pick {
+            MediaPick::Audio | MediaPick::Video => {
+                let kind = if pick == MediaPick::Audio { webcraft_model::MediaKind::Audio } else { webcraft_model::MediaKind::Video };
+                let mut head = [0u8; webcraft_model::SNIFF_BYTES];
+                let n = file.read(&mut head).map_err(|e| e.to_string())?;
+                let Some(extension) = webcraft_model::sniff_media(kind, &head[..n]) else {
+                    return Err(if kind == webcraft_model::MediaKind::Audio {
+                        tr("That isn't audio WebCraft can use (MP3, M4A, Ogg, Opus, WebM, FLAC or WAV).").to_owned()
+                    } else {
+                        tr("That isn't a video WebCraft can use (MP4 or WebM).").to_owned()
+                    });
+                };
+                (extension, None)
+            }
+            MediaPick::Poster => {
+                let mut bytes = Vec::new();
+                (&mut file).take((MAX_PICTURE_BYTES as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+                if bytes.len() > MAX_PICTURE_BYTES {
+                    return Err(tr("That picture is too big (10 MB at most).").to_owned());
+                }
+                match picture_extension(&bytes).filter(|e| *e != "gif") {
+                    Some(extension) => (extension, Some(bytes)),
+                    None => return Err(tr("That isn't a poster WebCraft can use (png, jpg, webp or avif).").to_owned()),
+                }
+            }
+            MediaPick::Track => {
+                let mut bytes = Vec::new();
+                let limit = webcraft_model::MAX_TRACK_FILE_BYTES as u64;
+                (&mut file).take(limit.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+                if bytes.len() > webcraft_model::MAX_TRACK_FILE_BYTES {
+                    return Err(tr("That captions file is too big (1 MB at most).").to_owned());
+                }
+                let text = String::from_utf8(bytes).map_err(|_| tr("That captions file isn't UTF-8 text.").to_owned())?;
+                let vtt = if webcraft_model::is_vtt(&text) {
+                    text
+                } else {
+                    webcraft_model::srt_to_vtt(&text).map_err(|why| format!("{} {why}.", tr("That isn't WebVTT, and it can't be read as SRT:")))?
+                };
+                ("vtt", Some(vtt.into_bytes()))
+            }
+        };
+        let media = dir.join("media");
+        match fs::symlink_metadata(&media) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(tr("“media” in the site's folder isn't a folder, so nothing is saved there.").to_owned()),
+            Err(_) => fs::create_dir(&media).map_err(|e| e.to_string())?,
+        }
+        for n in 1..=1000u32 {
+            let name = if n == 1 { format!("{stem}.{extension}") } else { format!("{stem}-{n}.{extension}") };
+            let target = media.join(&name);
+            let written = match &whole {
+                Some(bytes) => craft_atomic::write_new(&target, bytes),
+                None => copy_new(&mut file, &target),
+            };
+            match written {
+                Ok(()) => return Ok(format!("media/{name}")),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        Err(tr("The folder already has too many files with that name.").to_owned())
+    }
+
     /// Writes `SITE-GUIDE.md` beside the site file: that name and no other, over a file of that name only when WebCraft wrote it,
     /// never through a link, and through a temporary file and a rename.
     fn write_guide(&mut self, site_file: &Path, text: &str) -> Result<PathBuf, String> {
@@ -309,15 +401,16 @@ impl Files for Desktop {
     }
 
     fn site_images(&mut self, dir: &Path) -> Result<Vec<(String, FileInfo)>, String> {
-        let images = dir.join("images");
-        match fs::symlink_metadata(&images) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => return Err(tr("“images” in the site's folder isn't a folder, so its pictures aren't listed.").to_owned()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e.to_string()),
-        }
         let mut found = Vec::new();
-        let mut pending = vec![(images, "images".to_owned(), 0usize)];
+        let mut pending = Vec::new();
+        for top in ["images", "media"] {
+            match fs::symlink_metadata(dir.join(top)) {
+                Ok(meta) if meta.is_dir() => pending.push((dir.join(top), top.to_owned(), 0usize)),
+                Ok(_) => return Err(format!("“{top}” {}", tr("in the site's folder isn't a folder, so its files aren't listed."))),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
         while let Some((folder, rel, depth)) = pending.pop() {
             for entry in fs::read_dir(&folder).map_err(|e| e.to_string())?.flatten() {
                 // A link is never followed, and a name that isn't plain text can't be put on a host.
@@ -349,8 +442,8 @@ impl Files for Desktop {
     }
 
     fn site_file_read(&mut self, dir: &Path, rel: &str) -> Result<Vec<u8>, String> {
-        if !rel.starts_with("images/") {
-            return Err(tr("Only files in the site's images folder are read from there.").to_owned());
+        if !rel.starts_with("images/") && !rel.starts_with("media/") {
+            return Err(tr("Only files in the site's images and media folders are read from there.").to_owned());
         }
         let path = site_path(dir, rel, false)?;
         match fs::symlink_metadata(&path) {
@@ -422,6 +515,20 @@ impl Files for Desktop {
 }
 
 /// What kind of picture `bytes` is, from how it starts: `png`, `jpg`, `gif`, `webp` or `avif`; `None` for anything else.
+/// Copies the rest of `from` into `to`, a file created exclusively (an `AlreadyExists` error when one is there), a part at a time. A copy
+/// that fails part way removes what it wrote, so no half file is left with a good name.
+fn copy_new(from: &mut fs::File, to: &Path) -> std::io::Result<()> {
+    use std::io::{Seek as _, SeekFrom};
+    from.seek(SeekFrom::Start(0))?;
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+    let copied = std::io::copy(from, &mut out).and_then(|_| out.sync_all());
+    if copied.is_err() {
+        drop(out);
+        let _ = fs::remove_file(to);
+    }
+    copied
+}
+
 fn picture_extension(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
         Some("png")
@@ -530,6 +637,53 @@ mod tests {
         fs::remove_file(&written).unwrap();
         fs::create_dir(&written).unwrap();
         assert!(desktop.write_guide(&site, &again).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_media_file_is_copied_into_media_by_what_it_is_never_over_another() {
+        let dir = std::env::temp_dir().join(format!("webcraft-media-copy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("chosen")).unwrap();
+        let shared: Shared = Rc::new(RefCell::new(Dialogs::new(craft_dialogs::Wake::none())));
+        let mut desktop = Desktop::with_store(shared, Arc::new(webcraft_publish::Memory::default()));
+        let site = dir.join("site");
+        fs::create_dir_all(&site).unwrap();
+        // A video, named oddly: it is known by its first bytes and copied whole.
+        let mut video = b"\0\0\0\x18ftypisom\0\0\x02\0".to_vec();
+        video.extend((0..300_000u32).map(|i| (i % 251) as u8));
+        fs::write(dir.join("chosen/Talk Final.MOV"), &video).unwrap();
+        let got = desktop.copy_media(&site, &dir.join("chosen/Talk Final.MOV"), "talk-final", MediaPick::Video).unwrap();
+        assert_eq!(got, "media/talk-final.mp4");
+        assert_eq!(fs::read(site.join(&got)).unwrap(), video);
+        // Again: a new name, the first left as it is.
+        assert_eq!(desktop.copy_media(&site, &dir.join("chosen/Talk Final.MOV"), "talk-final", MediaPick::Video).unwrap(), "media/talk-final-2.mp4");
+        // Audio chosen for a video, or a picture for audio: refused, nothing written.
+        fs::write(dir.join("chosen/song.mp3"), b"ID3\x04\0\0\0\0\0\0").unwrap();
+        assert!(desktop.copy_media(&site, &dir.join("chosen/song.mp3"), "song", MediaPick::Video).is_err());
+        assert!(!site.join("media/song.mp4").exists() && !site.join("media/song.mp3").exists());
+        assert_eq!(desktop.copy_media(&site, &dir.join("chosen/song.mp3"), "song", MediaPick::Audio).unwrap(), "media/song.mp3");
+        // SRT becomes WebVTT, saved as .vtt; text that is neither is refused.
+        fs::write(dir.join("chosen/talk.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHello\n").unwrap();
+        let track = desktop.copy_media(&site, &dir.join("chosen/talk.srt"), "talk", MediaPick::Track).unwrap();
+        assert_eq!(track, "media/talk.vtt");
+        assert_eq!(fs::read_to_string(site.join(&track)).unwrap(), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n");
+        fs::write(dir.join("chosen/notes.srt"), "not captions").unwrap();
+        assert!(desktop.copy_media(&site, &dir.join("chosen/notes.srt"), "notes", MediaPick::Track).is_err());
+        // A poster must be a picture.
+        fs::write(dir.join("chosen/p.png"), [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0]).unwrap();
+        assert_eq!(desktop.copy_media(&site, &dir.join("chosen/p.png"), "p", MediaPick::Poster).unwrap(), "media/p.png");
+        // A `media` that is a link elsewhere is never written through.
+        #[cfg(unix)]
+        {
+            let other = dir.join("other");
+            fs::create_dir_all(&other).unwrap();
+            let linked = dir.join("linked-site");
+            fs::create_dir_all(&linked).unwrap();
+            std::os::unix::fs::symlink(&other, linked.join("media")).unwrap();
+            assert!(desktop.copy_media(&linked, &dir.join("chosen/song.mp3"), "song", MediaPick::Audio).is_err());
+            assert_eq!(fs::read_dir(&other).unwrap().count(), 0);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

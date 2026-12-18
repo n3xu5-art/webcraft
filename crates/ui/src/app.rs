@@ -81,6 +81,12 @@ pub(crate) enum Pending {
     HostFolder,
     /// The picture the person chose for the Replace picture dialog (WC-16e).
     Picture,
+    /// A file the person chose for the audio or video at `path` of page `page` (#196c2).
+    Media {
+        page: usize,
+        path: webcraft_edit::ElementPath,
+        pick: crate::files::MediaPick,
+    },
 }
 
 /// How pasted text goes in (#185b3).
@@ -1066,6 +1072,7 @@ impl App {
             #[cfg(feature = "publish")]
             (Pending::HostFolder, answer) => self.host_folder_answered(answer),
             (Pending::Picture, answer) => self.picture_answered(answer),
+            (Pending::Media { page, path, pick }, answer) => self.media_answered(page, path, pick, answer),
             (Pending::Open, Answer::Path(path)) => self.open_path(&path),
             (Pending::OpenFolder, Answer::Path(dir)) => self.open_folder(&dir),
             (Pending::OpenNotes(false), Answer::Paths(files)) => self.open_notes_files(&files),

@@ -73,16 +73,18 @@ WebCraft keeps what you write exactly, and the exported page has real headings, 
 Insert › Media › Audio or Video file adds a player for a file of your site's own, played by the reader's browser with its own controls.
 It never starts by itself, and it never loads anything from another site. (A YouTube video is something else: Insert › Parts › Widget….)
 
-A new one plays `media/audio.mp3` or `media/video.mp4`. Put your file there, or name yours under Properties. Until the file is in the
-site's folder, the Problems panel says it is missing. Under Properties:
+A new one plays `media/audio.mp3` or `media/video.mp4`. Use **Add a file…** under Properties to choose yours: WebCraft copies it into
+the site's `media/` folder and adds it (save the site first, so it has a folder). You can also type a path to a file already in the
+folder. Until the file is there, the Problems panel says it is missing. Under Properties:
 
 - **Title** is shown under the player, and is what a screen reader calls it.
 - **Files it plays** takes one path to a line, in the order the browser should try them. MP4 plays everywhere for a video; MP3 or M4A
   does for audio. WebM, Ogg, Opus, FLAC and WAV are taken too.
-- **Poster** (video only) is the picture shown before it plays.
+- **Poster** (video only) is the picture shown before it plays; **Choose a poster…** copies one in.
 - **Add a captions track** (video only) adds a WebVTT file beside the first file: `media/talk.mp4` gets `media/talk.vtt`. Each track
   has a kind (captions, subtitles, descriptions or chapters), a language, the label the player's menu shows, and whether it is on at
-  the start.
+  the start. **Add a track from a file…** copies in a WebVTT file, or an SRT file, which is turned into WebVTT on the way, since
+  browsers read only WebVTT.
 - **Transcript** is a page of your site (`/talk-transcript`) or a file in its folder, linked under the player.
 - **Starts again when it ends** makes it loop.
 - **This has no speech** is for music or a silent clip.
