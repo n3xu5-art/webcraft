@@ -3146,7 +3146,20 @@ the model holds, which formats and checks apply, and the slices, before any code
   - tests: `crates/export/tests/audio_video.rs`.
 - **#196b, `serve` (built 2026-12-17):** media from disk with `Range`, `206` and `416`, tested with seeking requests and a link put in the
   folder before and after start (`crates/serve/tests/media_ranges.rs`).
-- **#196c, the editor:** Insert, Properties, drawing on the canvas, and the Files area taking audio, WebVTT and SRT (SRT converted).
+- **#196c, the editor**, in two parts:
+  - **#196c1 (built 2026-12-17):**
+    - Insert › Media › Audio and Video file, each starting with a title to type over and a file in `media/` that the checks report
+      missing until it is there. The model refuses media with no file, so Insert can't wait on a picker as an image does.
+    - Properties (`crates/ui/src/properties/media_fields.rs`): title, the files one to a line, poster, tracks (kind, language, label,
+      file, on at the start, remove, and "Add a captions track" beside the first file), transcript (`/slug` is a page), loop, and
+      "This has no speech" with a sentence saying what it changes. Paths apply when the field is left; a refused one is said on the
+      status line.
+    - The canvas draws a dark frame with a play sign, or a slim bar for audio, with the title under it, at the browser's own size
+      (300 × 150 for a video, a 54-pixel bar for audio). It doesn't draw the poster itself, as it draws no picture. Its node is a
+      video or audio named by its title.
+    - `media` in the MCP and JSON schemas, so tools can write one.
+    - Tests: `crates/ui/tests/media.rs`.
+  - **#196c2:** the Files area taking audio, WebVTT and SRT (SRT converted), and choosing a file for each field from it.
 - **#196d, opening projects:** `<audio>` and `<video>` whose sources are the site's own files are read into `Media`, with their
   `<source>` and `<track>` elements. `autoplay` is dropped, and that is said. Anything else stays an island, as today.
 - **#196e, playlists:** an ordered list of `Media`, insertable as one part.
