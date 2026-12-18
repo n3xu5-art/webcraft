@@ -13,6 +13,9 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
   - Markdown text: write headings, lists, links and tables in Markdown; the canvas shows the result, export makes real elements of
     them, and pasting Markdown onto the page makes one; Jekyll, Eleventy, Hugo and Zola sites' Markdown pages open as Markdown text and
     export back as Markdown;
+  - audio and video of your site's own files: Insert › Media › Audio or Video file, played by the browser's own player with captions,
+    descriptions and a transcript; never autoplayed, never loaded from another site. `webcraft-cli serve` sends them a part at a time,
+    so a reader can skip ahead in a long video;
   - a Problems panel and an accessibility rating;
   - Files, Pages and Layers areas;
   - simple mode;

@@ -288,6 +288,32 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     ),
                 ),
                 variant(
+                    "media",
+                    obj(
+                        json!({
+                            "kind": json!({"type": "string", "enum": ["audio", "video"], "description": "Audio or a video."}),
+                            "sources": json!({"type": "array", "minItems": 1, "maxItems": webcraft_model::MAX_MEDIA_SOURCES, "items": json!({"type": "string", "maxLength": webcraft_model::MAX_MEDIA_PATH_BYTES}), "description": "The files it plays, paths inside the site's folder in the order the browser tries them, each once: .mp4, .m4v or .webm for a video; .mp3, .m4a, .ogg, .oga, .opus, .webm, .flac or .wav for audio."}),
+                            "poster": json!({"type": "string", "maxLength": webcraft_model::MAX_POSTER_BYTES, "description": "A video's picture inside the site's folder, shown before it plays: .jpg, .jpeg, .png, .webp or .avif. Not for audio."}),
+                            "tracks": json!({"type": "array", "maxItems": webcraft_model::MAX_MEDIA_TRACKS, "description": "A video's WebVTT tracks; not for audio. At most one of each kind is on at the start.", "items": obj(
+                                json!({
+                                    "src": json!({"type": "string", "maxLength": webcraft_model::MAX_MEDIA_PATH_BYTES, "description": "A .vtt file inside the site's folder."}),
+                                    "kind": json!({"type": "string", "enum": ["captions", "subtitles", "descriptions", "chapters"], "description": "What the track holds."}),
+                                    "lang": string("Its language, a BCP 47 tag like en or fr-CA."),
+                                    "label": json!({"type": "string", "minLength": 1, "maxLength": webcraft_model::MAX_TRACK_LABEL_CHARS, "description": "What the player's menu calls it: one line."}),
+                                    "default": json!({"type": "boolean", "description": "Whether it is on at the start."}),
+                                }),
+                                &["src", "kind", "lang", "label"],
+                                "",
+                            )}),
+                            "transcript": def("href"),
+                            "loops": json!({"type": "boolean", "description": "Whether it starts again when it ends."}),
+                            "speech": json!({"type": "boolean", "description": "Whether it has speech, true unless said; with speech the checks ask for captions, a transcript and descriptions as WCAG does."}),
+                        }),
+                        &["kind", "sources"],
+                        "Audio or a video of the site's own files, played by the browser's own player in a figure with its caption: never autoplayed, never from another site. The element's text is its title (one line, at most 200 characters). The transcript is a page of the site or a file of its folder. It holds no children.",
+                    ),
+                ),
+                variant(
                     "modeSwitch",
                     obj(
                         json!({"toDark": string("The label shown in light mode."), "toLight": string("The label shown in dark mode.")}),

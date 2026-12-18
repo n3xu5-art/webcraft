@@ -495,7 +495,7 @@ pub fn insert_group_of(item: &str) -> &'static str {
         "Header" | "Navigation" | "Main content" | "Section" | "Article" | "Aside" | "Footer" | "Box" | "Disclosure" | "Disclosure label" => {
             "Structure"
         }
-        "Image" | "Figure" | "Caption" => "Media",
+        "Image" | "Figure" | "Caption" | "Audio" | "Video file" => "Media",
         "Table" | "Table caption" | "Table head" | "Table body" | "Table row" | "Header cell" | "Cell" => "Tables",
         "Form" | "Label" | "Field" | "Text area" | "Choice list" | "Choice" | "Send button" | "Sign out button" => "Forms",
         "Widget…" | "Drawn box…" | "Code island…" => "Parts",

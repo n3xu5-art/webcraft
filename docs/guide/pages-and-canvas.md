@@ -38,7 +38,7 @@ The Insert menu is in five groups, plus Parts:
 |---|---|
 | Structure | Header, Navigation, Main content, Section, Article, Aside, Footer, Box, Disclosure |
 | Text | Headings 1 to 6, Paragraph, lists, Link, Button, Quote, Markdown text |
-| Media | Image, Figure, Caption |
+| Media | Image, Figure, Caption, Audio, Video file |
 | Tables | Table, rows, cells and the rest |
 | Forms | Form, Label, Field, Text area, Choice list, Send button, Sign out button |
 | Parts | Widget… (a ready-made part from the catalogue, each with an accessibility rating), Drawn box…, Code island… (code in a syntax you choose) |
@@ -67,6 +67,28 @@ WebCraft keeps what you write exactly, and the exported page has real headings, 
 - The checks look inside it: a `###` straight after the page's main heading is reported as a skipped level.
 - The canvas shows the result as the page will: headings, lists, quotes, code and tables, with emphasis in italics and links underlined. Bold isn't drawn bolder on the canvas, though the page has it. Edit the Markdown itself in Properties.
 - Blocks are spaced by the element's gap (Layout, In a row or column). A new one starts with 12 px.
+
+## Audio and video
+
+Insert › Media › Audio or Video file adds a player for a file of your site's own, played by the reader's browser with its own controls.
+It never starts by itself, and it never loads anything from another site. (A YouTube video is something else: Insert › Parts › Widget….)
+
+A new one plays `media/audio.mp3` or `media/video.mp4`. Put your file there, or name yours under Properties. Until the file is in the
+site's folder, the Problems panel says it is missing. Under Properties:
+
+- **Title** is shown under the player, and is what a screen reader calls it.
+- **Files it plays** takes one path to a line, in the order the browser should try them. MP4 plays everywhere for a video; MP3 or M4A
+  does for audio. WebM, Ogg, Opus, FLAC and WAV are taken too.
+- **Poster** (video only) is the picture shown before it plays.
+- **Add a captions track** (video only) adds a WebVTT file beside the first file: `media/talk.mp4` gets `media/talk.vtt`. Each track
+  has a kind (captions, subtitles, descriptions or chapters), a language, the label the player's menu shows, and whether it is on at
+  the start.
+- **Transcript** is a page of your site (`/talk-transcript`) or a file in its folder, linked under the player.
+- **Starts again when it ends** makes it loop.
+- **This has no speech** is for music or a silent clip.
+
+With speech, the Problems panel asks for captions and a transcript (and, for a video, descriptions or a transcript), as WCAG does,
+and those count toward the accessibility rating. The canvas draws a player with its title; the browser preview plays it.
 
 ## Edit text on the canvas
 

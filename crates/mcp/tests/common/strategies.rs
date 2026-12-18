@@ -116,6 +116,15 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         Tag::Details,
         Tag::Summary,
         Tag::Markdown { flavour: webcraft_model::MarkdownFlavour::Gfm },
+        Tag::Media {
+            kind: webcraft_model::MediaKind::Audio,
+            sources: vec!["media/a.mp3".to_owned()],
+            poster: None,
+            tracks: Vec::new(),
+            transcript: None,
+            loops: false,
+            speech: true,
+        },
     ]);
     prop_oneof![
         plain,
