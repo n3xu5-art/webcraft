@@ -49,6 +49,7 @@ mod oidc;
 mod peers;
 mod people;
 mod proxy;
+mod ranges;
 mod rate;
 mod render;
 mod schedules;

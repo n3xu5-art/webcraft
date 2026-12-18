@@ -507,12 +507,12 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
         }
         return crate::render::page(st, &target.slug, target.id.as_deref(), query, &BTreeMap::new(), *method == Method::HEAD).await;
     }
-    let Some(auth) = &st.auth else { return static_file(st, method, path) };
+    let Some(auth) = &st.auth else { return static_file(st, method, path, headers).await };
     let name = unescape(path).and_then(|p| if p == "/" { st.files.home_file() } else { p.strip_prefix('/').map(str::to_owned) });
-    let Some(access) = name.as_deref().and_then(|n| st.page_access.get(n)) else { return static_file(st, method, path) };
+    let Some(access) = name.as_deref().and_then(|n| st.page_access.get(n)) else { return static_file(st, method, path, headers).await };
     match auth.gate(st, headers, access).await {
         Gate::Open(_) => {
-            let mut r = static_file(st, method, path);
+            let mut r = static_file(st, method, path, headers).await;
             // What only some people may read is kept by nobody in between.
             r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             r
@@ -521,14 +521,22 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
     }
 }
 
-fn static_file(st: &AppState, method: &Method, path: &str) -> Response {
+async fn static_file(st: &AppState, method: &Method, path: &str, headers: &HeaderMap) -> Response {
     let Some(file) = unescape(path).and_then(|p| st.files.find(&p)) else {
         return not_found();
     };
-    let body = if *method == Method::HEAD { Body::empty() } else { Body::from(file.bytes.clone()) };
+    let bytes = match &file.held {
+        crate::files::Held::Memory(bytes) => bytes,
+        // Audio, video and a large file: from disk, a part at a time (`docs/design.md` §35.2). No page is ever sent this way.
+        crate::files::Held::Disk(relative) => {
+            let Some(root) = st.files.root() else { return not_found() };
+            return crate::ranges::from_disk(root, relative, file.content_type, method, headers).await;
+        }
+    };
+    let body = if *method == Method::HEAD { Body::empty() } else { Body::from(bytes.clone()) };
     let mut r = respond(StatusCode::OK, file.content_type, body);
     if *method == Method::HEAD
-        && let Ok(len) = HeaderValue::try_from(file.bytes.len().to_string())
+        && let Ok(len) = HeaderValue::try_from(bytes.len().to_string())
     {
         r.headers_mut().insert(header::CONTENT_LENGTH, len);
     }
@@ -719,8 +727,8 @@ async fn answer(st: &AppState, flow: &Flow, answer: Answer) -> Response {
     let mut r = match answer {
         // A page that shows data is drawn with what the flow gave it (WC-28b); any other is the page as exported.
         Answer::Page { page, values } if st.data.has(&page) => return crate::render::page(st, &page, None, None, &values, false).await,
-        Answer::Page { page: slug, .. } => match st.files.page(&slug) {
-            Some(file) => respond(StatusCode::OK, file.content_type, Body::from(file.bytes.clone())),
+        Answer::Page { page: slug, .. } => match st.files.page(&slug).and_then(|f| f.bytes().map(|b| (f.content_type, b))) {
+            Some((content_type, bytes)) => respond(StatusCode::OK, content_type, Body::from(bytes.clone())),
             None => {
                 st.log(&format!("flow {}: it answers with a page that isn't there", flow.id));
                 return error(false, StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong", None, "Something went wrong on our side.");

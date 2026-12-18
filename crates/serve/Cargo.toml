@@ -11,6 +11,8 @@ webcraft-model = { workspace = true }
 webcraft-export = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
+# Audio, video and large files are sent from disk a part at a time (#196b): `Frame` and `SizeHint` are axum's body trait's own types.
+http-body = { workspace = true }
 tower = { workspace = true }
 sqlx = { workspace = true }
 form_urlencoded = { workspace = true }
