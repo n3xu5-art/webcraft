@@ -326,6 +326,13 @@ fn map_element(el: &HtmlEl, cx: &Cx<'_>, main_seen: &mut bool, notes: &mut Notes
     if let Some(video) = crate::video::player(el).or_else(|| crate::video::poster_first(el)) {
         return Mapped::Tag(video);
     }
+    // The site's own audio or video (#196d): what the model would refuse is read as it was before.
+    if let Some(read) = crate::media::read(el, cx.slugs) {
+        for (what, why) in read.notes {
+            note(what, &why);
+        }
+        return Mapped::Tag(read.tag);
+    }
     if let Some(read) = crate::forms::read(el, in_form, &mut note) {
         return match read {
             Ok(tag) => Mapped::Tag(tag),
@@ -737,6 +744,9 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 // A submit button written as `<input type=submit value=…>` has its words in `value`.
                 let text = if el.name == "input" && matches!(tag, Tag::Submit) {
                     el.attr("value").unwrap_or("Submit").to_owned()
+                } else if matches!(tag, Tag::Media { .. }) {
+                    // Audio or a video: its title, from its caption or its label.
+                    crate::media::title(el, cx.slugs)
                 } else if el.name == MARKDOWN_TAG {
                     // A Markdown page's text, exactly as the file has it.
                     el.attr("source").unwrap_or_default().to_owned()
@@ -748,7 +758,9 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                     report.add(file, &kept.path, what, why);
                 }
                 let allowed = written_attrs(&kept.tag);
-                let held = if matches!(kept.tag, Tag::Island { .. } | Tag::Markdown { .. }) { &[][..] } else { el.attrs.as_slice() };
+                // Audio's or a video's attributes were judged as it was read.
+                let held =
+                    if matches!(kept.tag, Tag::Island { .. } | Tag::Markdown { .. } | Tag::Media { .. }) { &[][..] } else { el.attrs.as_slice() };
                 for (n, v) in held {
                     let fine = n == "class"
                         || n == NAME_ATTR
@@ -778,7 +790,7 @@ pub(crate) fn read(cx: &mut Cx<'_>, report: &mut Report, slug: &str, file: &str,
                 nodes.push(kept);
                 let id = nodes.len().saturating_sub(1);
                 // What is inside a video is what export wrote there: read as the video, not as elements of its own.
-                let video = nodes.get(id).is_some_and(|k| matches!(k.tag, Tag::Video { .. }));
+                let video = nodes.get(id).is_some_and(|k| matches!(k.tag, Tag::Video { .. } | Tag::Media { .. }));
                 stack.push(Frame { iter: el.children.iter(), parent: Some(id), skip: question || video || island });
             }
         }

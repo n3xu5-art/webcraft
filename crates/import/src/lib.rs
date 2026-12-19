@@ -17,6 +17,7 @@ mod folder;
 mod forms;
 mod html_island;
 mod jsx;
+mod media;
 mod page;
 pub mod project;
 mod report;
