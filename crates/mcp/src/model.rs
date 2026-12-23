@@ -368,6 +368,15 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                                 "Orders the rows by a field; newest first when left out.",
                             )),
                             "limit": json!({"type": "integer", "minimum": 1, "maximum": webcraft_model::MAX_REPEAT_LIMIT, "description": "The most rows it draws."}),
+                            "group": nullable(obj(
+                                json!({
+                                    "field": backend_name("A required date or date-and-time field of the collection."),
+                                    "by": json!({"type": "string", "enum": ["month"], "description": "What the rows are grouped by."}),
+                                    "level": json!({"type": "integer", "minimum": 2, "maximum": 6, "description": "The level of each group's heading. Left out: 2."}),
+                                }),
+                                &["field", "by"],
+                                "Groups the rows by the month of a date field, each group under a heading with the month and year in the site's language and time zone. A grouped repeat is ordered by that field, earliest first unless order says desc.",
+                            )),
                         }),
                         &["collection", "limit"],
                         "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
@@ -606,6 +615,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                     "islandScripts": json!({"type": "string", "enum": webcraft_model::IslandScripts::ALL.map(webcraft_model::IslandScripts::word), "description": "Whether the inline scripts of the site's HTML islands may run under `webcraft-cli serve`: hashed allows each by its exact text. Left out: blocked."}),
                     "canaryDays": json!({"type": "integer", "minimum": webcraft_model::MIN_CANARY_DAYS, "maximum": webcraft_model::MAX_CANARY_DAYS, "description": "After how many days the operator's signed canary is called stale in the status of `webcraft-cli serve`. Left out: 14."}),
                     "styleIsland": json!({"type": "string", "maxLength": webcraft_model::MAX_STYLE_ISLAND_BYTES, "description": "Stylesheet rules the model can't hold, kept as text and written at the end of style.css. Left out when empty. No @import, and url() only to a file in the site's folder. Nothing is fetched."}),
+                    "timeZone": json!({"type": "string", "maxLength": webcraft_model::MAX_TIME_ZONE_CHARS, "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z][A-Za-z0-9_+-]*)*$", "description": "The IANA time zone the site's dates and times are shown in, such as America/New_York. Left out: UTC."}),
                     "mirrors": json!({"type": "array", "items": def("mirror"), "maxItems": webcraft_model::MAX_MIRRORS, "description": "Other versions published from this design, such as an onion mirror. The site itself is the version main."}),
                 }),
                 &["name", "lang", "pages", "breakpoints"],

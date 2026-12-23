@@ -61,6 +61,7 @@ fn site_with(profile: Profile, body: Vec<Element>) -> Site {
         profile,
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
+        time_zone: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,

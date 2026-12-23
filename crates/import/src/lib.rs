@@ -191,6 +191,7 @@ pub(crate) fn assemble(
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
+        time_zone: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,

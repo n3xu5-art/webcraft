@@ -5,6 +5,7 @@
 use serde_json::Value;
 
 const COLOUR_PATTERN: &str = "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$";
+const TIME_ZONE_PATTERN: &str = "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z][A-Za-z0-9_+-]*)*$";
 const MARK_ID_PATTERN: &str = "^[a-z0-9-]{1,64}$";
 const SLUG_PATTERN: &str = "^[a-z0-9-]+$";
 // The catalogue's patterns, as `webcraft_mcp` writes them (a test in schemas.rs keeps these equal).
@@ -231,6 +232,18 @@ fn check(root: &Value, schema: &Value, v: &Value, at: &str) -> Result<(), String
                     for name in o.keys() {
                         check(root, rule, &Value::String(name.clone()), &format!("{at}.{name} (the name)"))?;
                     }
+                }
+            }
+            "pattern" if rule == TIME_ZONE_PATTERN => {
+                // The site's time zone (#206e): parts split by `/`, each a letter and then letters, digits, `_`, `-` or `+`.
+                let part = |p: &str| {
+                    p.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+                        && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'+'))
+                };
+                if let Some(s) = v.as_str()
+                    && !s.split('/').all(part)
+                {
+                    return Err(format!("{at}: {s:?} isn't shaped like an IANA time zone"));
                 }
             }
             "pattern" => {

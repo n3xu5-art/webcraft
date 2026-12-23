@@ -6,6 +6,7 @@ use webcraft_model::{Element, MAX_STYLE_ISLAND_BYTES, Page, Site, Tag};
 fn site() -> Site {
     Site {
         island_scripts: Default::default(),
+        time_zone: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: None,

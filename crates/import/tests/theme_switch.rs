@@ -17,6 +17,7 @@ fn site() -> Site {
     let main = Element::new(Tag::Main, "Main").with_children(vec![title, switch, video]);
     Site {
         island_scripts: Default::default(),
+        time_zone: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: None,

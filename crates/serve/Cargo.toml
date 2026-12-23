@@ -25,6 +25,9 @@ craft-atomic = { workspace = true }
 getrandom = { workspace = true }
 # The time in an outbox file's name, and the order of two moments an `If` compares.
 chrono = { workspace = true, features = ["now"] }
+# Grouping a repeat's rows by month (#206e): the month a moment is in, in the site's time zone, and its name in the site's language.
+chrono-tz = { workspace = true }
+craft-i18n = { workspace = true }
 # Sign-in (WC-24b): OpenID Connect from the crate, its requests over the workspace's ureq 3 (see the workspace `Cargo.toml`).
 openidconnect = { workspace = true }
 ureq = { workspace = true }

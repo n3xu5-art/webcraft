@@ -23,11 +23,12 @@ use axum::response::Response;
 use openidconnect::url::Url;
 use webcraft_export::fill::{self, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
-use webcraft_model::{Element, FieldKind, MAX_REPEAT_LIMIT, Page, RepeatFilter, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
+use webcraft_model::{Element, FieldKind, MAX_REPEAT_LIMIT, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
 
 use crate::ServeError;
 use crate::app::{AppState, error, respond};
 use crate::files::Files;
+use crate::months::Months;
 use crate::store::{DbFault, RowQuery};
 use crate::value::Value;
 
@@ -43,6 +44,19 @@ struct Repeat {
     limit: u32,
     /// The query parameter that carries this repeat's cursor: `after` for the first repeat of a page, `after2` for the second, and so on.
     param: String,
+    /// How its rows are grouped by month (#206e), if they are.
+    group: Option<RepeatGroup>,
+}
+
+impl Repeat {
+    /// The field and direction the rows are read in: a grouped repeat's by the field it groups by, earliest first unless its order says
+    /// `desc` (the model allows no other field); any other by its order, if it has one.
+    fn read_order(&self) -> Option<(&str, bool)> {
+        match (&self.group, &self.order) {
+            (Some(g), order) => Some((g.field.as_str(), order.as_ref().is_some_and(|o| o.desc))),
+            (None, order) => order.as_ref().map(|o| (o.field.as_str(), o.desc)),
+        }
+    }
 }
 
 /// A page that shows data.
@@ -64,6 +78,8 @@ pub struct Target {
 pub struct DataPages {
     ir: Option<SiteIr>,
     plans: HashMap<String, Plan>,
+    /// The site's time zone and month names, for repeats grouped by month.
+    months: Months,
 }
 
 /// Every element of a page with its path, in document order, with an explicit stack.
@@ -98,7 +114,7 @@ impl DataPages {
         for (index, page) in site.pages.iter().enumerate().filter(|(_, p)| page_has_data(p)) {
             let mut repeats = Vec::new();
             for (path, el) in elements(page) {
-                if let Tag::Repeat { collection, filter, order, limit } = &el.tag {
+                if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
                     let param = param_of(repeats.len());
                     repeats.push(Repeat {
                         path,
@@ -107,6 +123,7 @@ impl DataPages {
                         order: order.clone(),
                         limit: (*limit).clamp(1, MAX_REPEAT_LIMIT),
                         param,
+                        group: group.clone(),
                     });
                 }
             }
@@ -121,7 +138,13 @@ impl DataPages {
             plans.insert(page.slug.clone(), Plan { index, repeats });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_fill(site).map_err(|e| ServeError::new(e.to_string()))?) };
-        Ok(Self { ir, plans })
+        let months = Months::new(site).map_err(ServeError::new)?;
+        Ok(Self { ir, plans, months })
+    }
+
+    /// Whether the site's language has no month names of its own, so month headings are in English: said once at start.
+    pub fn months_fell_back(&self) -> bool {
+        self.months.fell_back && self.plans.values().any(|p| p.repeats.iter().any(|r| r.group.is_some()))
     }
 
     /// Whether the site has any page that shows data.
@@ -278,12 +301,18 @@ async fn gather(
                 .read_rows(&RowQuery {
                     collection: &repeat.collection,
                     filter: wanted,
-                    order: repeat.order.as_ref().map(|o| (o.field.as_str(), o.desc)),
+                    order: repeat.read_order(),
                     after: after.as_deref(),
                     limit: repeat.limit,
                 })
                 .await?;
             rows.more = set.more;
+            if let Some(g) = &repeat.group
+                && let Some(field) = site.backend.collection(&repeat.collection).and_then(|c| c.field(&g.field))
+            {
+                rows.heads = st.data.months.heads(&field.kind, set.rows.iter().map(|(_, row)| row.get(&g.field)));
+                rows.level = g.level;
+            }
             rows.rows = set.rows.iter().map(|(id, row)| (id.clone(), show_row(site, &repeat.collection, row))).collect();
         }
         fill.repeats.insert(repeat.path.clone(), rows);

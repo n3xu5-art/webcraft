@@ -7,8 +7,9 @@ use std::path::PathBuf;
 
 use webcraft_model::file::{FileError, file_version, from_json, from_json_up_to, to_json};
 use webcraft_model::{
-    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, Href, Input, Method, Node, NodeKind, Page, Port, Provider, ProviderKind,
-    RepeatFilter, RepeatOrder, Response, Site, Tag, Trigger, backend_ok, content_ok, inputs_of, page_has_data, site_has_data,
+    Access, Alt, Backend, Collection, Element, Field, FieldKind, Flow, GroupBy, Href, Input, Method, Node, NodeKind, Page, Port, Provider,
+    ProviderKind, RepeatFilter, RepeatGroup, RepeatOrder, Response, Site, Tag, Trigger, backend_ok, content_ok, inputs_of, page_has_data,
+    site_has_data,
 };
 
 fn text(max: u32) -> FieldKind {
@@ -24,7 +25,7 @@ fn hole(name: &str) -> Element {
 }
 
 fn repeat(collection: &str, children: Vec<Element>) -> Element {
-    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: 20 }, "Rows").with_children(children)
+    el(Tag::Repeat { collection: collection.into(), filter: None, order: None, limit: 20, group: None }, "Rows").with_children(children)
 }
 
 fn page(slug: &str, access: Access, body: Vec<Element>) -> Page {
@@ -45,6 +46,7 @@ fn base(backend: Backend, pages: Vec<Page>) -> Site {
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
+        time_zone: None,
         mirrors: Vec::new(),
         mirror: None,
         backend,
@@ -349,6 +351,7 @@ fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&st
             filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), value: value.into() }),
             order: order.map(|(field, desc)| RepeatOrder { field: field.into(), desc }),
             limit,
+            group: None,
         },
         "Rows",
     )
@@ -385,9 +388,78 @@ fn a_repeat_names_a_collection_a_filter_an_order_and_a_limit_that_make_sense() {
 #[test]
 fn no_repeat_stands_inside_another() {
     let inner = repeat_tag("posts", None, None, 5);
-    let outer = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 5 }, "Outer").with_children(vec![inner]);
+    let outer = el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 5, group: None }, "Outer").with_children(vec![inner]);
     let why = refused(&repeating(outer, vec![]));
     assert!(why.contains("inside another repeat"), "{why}");
+}
+
+// ---- grouping by month (#206e) ------------------------------------------------------------------------------------------------
+
+/// The repeating site, with `posts` also holding a required date `day`, a date and time `at`, and a date `maybe` that isn't required.
+fn grouped(group: (&str, u8), order: Option<(&str, bool)>) -> Site {
+    let mut row = repeat_tag("posts", None, order, 20);
+    if let Tag::Repeat { group: g, .. } = &mut row.tag {
+        *g = Some(RepeatGroup { field: group.0.into(), by: GroupBy::Month, level: group.1 });
+    }
+    let mut site = repeating(row, vec![]);
+    let fields = &mut site.backend.collections[0].fields;
+    fields.push(Field::new("day", FieldKind::Date).required());
+    fields.push(Field::new("at", FieldKind::DateTime).required());
+    fields.push(Field::new("maybe", FieldKind::Date));
+    site
+}
+
+#[test]
+fn a_repeat_is_grouped_by_the_month_of_a_required_date_and_ordered_by_it_if_at_all() {
+    backend_ok(&grouped(("day", 2), None)).expect("a date");
+    backend_ok(&grouped(("at", 6), Some(("at", true)))).expect("a date and time, latest first");
+    let why = refused(&grouped(("title", 2), None));
+    assert!(why.contains("month of \"title\"") && why.contains("a date or a date and time"), "{why}");
+    let why = refused(&grouped(("when", 2), None));
+    assert!(why.contains("\"when\"") && why.contains("isn't a field"), "{why}");
+    let why = refused(&grouped(("maybe", 2), None));
+    assert!(why.contains("isn't required") && why.contains("no month"), "{why}");
+    let why = refused(&grouped(("day", 2), Some(("title", false))));
+    assert!(why.contains("ordered by \"title\"") && why.contains("the field it groups by"), "{why}");
+    for level in [0, 1, 7] {
+        let why = refused(&grouped(("day", level), None));
+        assert!(why.contains("level 2 to 6") && why.contains(&level.to_string()), "{why}");
+    }
+}
+
+#[test]
+fn a_site_time_zone_is_shaped_like_an_iana_name() {
+    for good in ["UTC", "America/New_York", "America/Argentina/Buenos_Aires", "Etc/GMT+5", "Etc/GMT-14", "Europe/Paris"] {
+        assert!(webcraft_model::time_zone_ok(good), "{good}");
+        let mut site = grouped(("at", 2), None);
+        site.time_zone = Some(good.into());
+        backend_ok(&site).expect(good);
+    }
+    let long = "A".repeat(65);
+    for bad in ["", "/", "America/", "/UTC", "America//New_York", "../etc/passwd", "UTC ", "Europe/Paris\n", "+05:00", "1UTC", long.as_str()] {
+        assert!(!webcraft_model::time_zone_ok(bad), "{bad:?}");
+        let mut site = grouped(("at", 2), None);
+        site.time_zone = Some(bad.into());
+        let why = refused(&site);
+        assert!(why.contains("time zone") && why.contains("IANA"), "{why}");
+    }
+}
+
+#[test]
+fn a_group_and_a_time_zone_are_left_out_of_the_file_when_unset_and_kept_when_set() {
+    let plain = repeating(repeat_tag("posts", None, None, 5), vec![]);
+    let json = to_json(&plain).expect("writes");
+    assert!(!json.contains("\"group\"") && !json.contains("timeZone"), "{json}");
+    let mut site = grouped(("day", 2), None);
+    site.time_zone = Some("Europe/Paris".into());
+    let json = to_json(&site).expect("writes");
+    assert!(json.contains("\"group\"") && json.contains("\"by\": \"month\"") && !json.contains("\"level\""), "level 2 is left out: {json}");
+    assert!(json.contains("\"timeZone\": \"Europe/Paris\""), "{json}");
+    assert_eq!(from_json(&json).expect("reads"), site);
+    let deeper = grouped(("day", 4), None);
+    let json = to_json(&deeper).expect("writes");
+    assert!(json.contains("\"level\": 4"), "{json}");
+    assert_eq!(from_json(&json).expect("reads"), deeper);
 }
 
 // ---- who may see it ---------------------------------------------------------------------------------------------------------

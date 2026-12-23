@@ -113,6 +113,11 @@ base64 = { version = "0.23", default-features = false, features = ["std"] }
 # The time a snapshot of notes was sent (WC-16c): RFC 3339 read and compared, so the newest wins. The house rules send
 # all time through chrono; no clock feature, since nothing here asks what time it is. MIT OR Apache-2.0.
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+# The site's time zone (#206e, `docs/design.md` §36.4): the IANA database for chrono, which the house rules send all time
+# through. craft-libs carries no zone database (`craft-ical` says what a TZID means is the caller's), and `jiff`, in the
+# lockfile through rusty-s3, is kept to that crate's signing. Default features: the database built in, so a server
+# reads the same zones on every system. MIT OR Apache-2.0.
+chrono-tz = "0.10"
 
 # Typed colours (WC-05a): `parse_hex` and `to_hex` read and write `#rrggbb[aa]`, `srgb_to_linear` is the
 # one linearisation the contrast formula uses. Default features; it depends on serde only.
@@ -185,6 +190,7 @@ craft-host = { git = "https://github.com/storytold/craft-libs", rev = "7c069a892
 craft-quit = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4", features = ["ui"] }
 # The editor in other languages (issue #17, `docs/design.md` §31): lookup with fallback, plurals and language names over the
 # craft-i18n catalogs, which `crates/ui/build.rs` embeds when `CRAFT_I18N_DIR` is set. Already in the lock through craft-ui.
+# `serve` uses its CLDR dates for the month headings of a grouped repeat (#206e, `docs/design.md` §36.4).
 craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 # egui 0.37 comes from ArtCraft's fork through [patch.crates-io] below, as craft-libs requires.
 egui = "0.37"

@@ -449,10 +449,17 @@ impl Writer<'_> {
         let inner = depth.saturating_add(1);
         let mut last: Option<&str> = None;
         let mut cut = false;
-        for (id, row) in &rows.rows {
+        let mut heads = rows.heads.iter().peekable();
+        let level = rows.level.clamp(2, 6);
+        for (index, (id, row)) in rows.rows.iter().enumerate() {
             if self.html.len() >= fill::MAX_OUTPUT {
                 cut = true;
                 break;
+            }
+            // A grouped repeat's heading for the group this row starts (#206e): text-escaped, like every value.
+            while let Some((_, text)) = heads.next_if(|(at, _)| *at <= index) {
+                let indent = self.indent(inner);
+                self.put(format_args!("{indent}<h{level}>{}</h{level}>", craft_html::escape(text)));
             }
             if let Some(f) = self.fill.as_mut() {
                 f.row = Some(row);

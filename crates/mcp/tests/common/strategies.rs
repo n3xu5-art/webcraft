@@ -138,9 +138,14 @@ pub fn tag() -> impl Strategy<Value = Tag> {
             name(),
             prop::option::of((name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter { field, value })),
             prop::option::of((name(), any::<bool>()).prop_map(|(field, desc)| webcraft_model::RepeatOrder { field, desc })),
-            1..=webcraft_model::MAX_REPEAT_LIMIT
+            1..=webcraft_model::MAX_REPEAT_LIMIT,
+            prop::option::of((name(), 2u8..=6).prop_map(|(field, level)| webcraft_model::RepeatGroup {
+                field,
+                by: webcraft_model::GroupBy::Month,
+                level
+            })),
         )
-            .prop_map(|(collection, filter, order, limit)| Tag::Repeat { collection, filter, order, limit }),
+            .prop_map(|(collection, filter, order, limit, group)| Tag::Repeat { collection, filter, order, limit, group }),
     ]
 }
 
@@ -356,28 +361,36 @@ pub fn site() -> impl Strategy<Value = Site> {
         any::<bool>(),
         prop::option::of(host()),
         prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
-        (prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365], prop::collection::vec(mirror(), 0..3), island_scripts()),
+        (
+            prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365],
+            prop::collection::vec(mirror(), 0..3),
+            island_scripts(),
+            prop::option::of(prop::sample::select(vec!["UTC".to_owned(), "America/New_York".to_owned(), "Etc/GMT+5".to_owned()])),
+        ),
     )
-        .prop_map(|(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors, island_scripts))| Site {
-            style_island: None,
-            fonts: Vec::new(),
-            handover,
-            designer: None,
-            handover_note: None,
-            backend: Default::default(),
-            profile,
-            canary_days,
-            island_scripts,
-            mirrors,
-            mirror: None,
-            host,
-            name,
-            lang,
-            pages,
-            breakpoints,
-            tokens,
-            theme,
-        })
+        .prop_map(
+            |(name, lang, pages, breakpoints, tokens, theme, handover, host, profile, (canary_days, mirrors, island_scripts, time_zone))| Site {
+                style_island: None,
+                fonts: Vec::new(),
+                handover,
+                designer: None,
+                handover_note: None,
+                backend: Default::default(),
+                profile,
+                canary_days,
+                island_scripts,
+                time_zone,
+                mirrors,
+                mirror: None,
+                host,
+                name,
+                lang,
+                pages,
+                breakpoints,
+                tokens,
+                theme,
+            },
+        )
 }
 
 fn proposal() -> impl Strategy<Value = Proposal> {

@@ -2664,6 +2664,12 @@
         "theme": {
           "$ref": "#/$defs/theme"
         },
+        "timeZone": {
+          "description": "The IANA time zone the site's dates and times are shown in, such as America/New_York. Left out: UTC.",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z][A-Za-z0-9_+-]*)*$",
+          "type": "string"
+        },
         "tokens": {
           "items": {
             "$ref": "#/$defs/token"
@@ -3513,6 +3519,42 @@
                       "required": [
                         "field",
                         "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "group": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "description": "Groups the rows by the month of a date field, each group under a heading with the month and year in the site's language and time zone. A grouped repeat is ordered by that field, earliest first unless order says desc.",
+                      "properties": {
+                        "by": {
+                          "description": "What the rows are grouped by.",
+                          "enum": [
+                            "month"
+                          ],
+                          "type": "string"
+                        },
+                        "field": {
+                          "description": "a-z first, then a-z, 0-9 and _, at most 32. A required date or date-and-time field of the collection.",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string"
+                        },
+                        "level": {
+                          "description": "The level of each group's heading. Left out: 2.",
+                          "maximum": 6,
+                          "minimum": 2,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "by"
                       ],
                       "type": "object"
                     },

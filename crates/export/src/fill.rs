@@ -94,6 +94,11 @@ pub struct Rows {
     pub more: bool,
     /// The query parameter that names the cursor (`after`), so the link is `?after=<last id>`.
     pub param: String,
+    /// A repeat grouped by month (#206e): for each row that starts a group, its index in `rows` and the group's heading, which is
+    /// written before the row as a heading of [`Rows::level`]. Empty for a repeat that isn't grouped.
+    pub heads: Vec<(usize, String)>,
+    /// The level of the group headings, 2 to 6 (anything else is written as the nearer of the two).
+    pub level: u8,
 }
 
 /// What a page is filled with.

@@ -3197,7 +3197,7 @@ the model holds, which formats and checks apply, and the slices, before any code
   (`crates/rate/src/blank.mp4`, 64 × 36, made with FFmpeg's `color` and `anullsrc`: nobody's work), one cue of WebVTT, and a line
   of transcript text. Tests: `crates/rate/tests/media_page.rs`.
 
-## 36. A menu for narrow screens, carousels and an events calendar (issue #206, designed 2026-12-23 by C, #206c built 2026-12-23)
+## 36. A menu for narrow screens, carousels and an events calendar (issue #206, designed 2026-12-23 by C, #206c to #206e built 2026-12-23)
 
 Issue #206 asks for three page parts: a navigation bar that works on a phone, a carousel, and a calendar of events. This section settles
 what each one is in the model, what export writes, and the slices, before any code. The repositories the issue links are not used: two
@@ -3349,8 +3349,33 @@ have no licence, and the calendar's has no standard licence and is written for o
     Text, with a line saying the page doesn't show it. The canvas draws the bar of buttons and "1 of 3" where the label would be,
     and the first slide only; the layers list has every slide. Tests: `crates/ui/tests/carousel.rs`, and
     `crates/preview/tests/layout.rs`.
-- **#206e, months:** `Repeat.group`, `Site.timeZone` and the locale's month names, filled by `serve`. The strongest model reviews
-  changes to the renderer, as §24 asks.
+- **#206e, months (built 2026-12-23):**
+  - The model: `group: { field, by: month, level }` on a repeat, and `timeZone` on the site. `data_pages_ok` refuses a group by
+    anything but a required `Date` or `DateTime` field of the collection (a row without one would belong to no month), an `order` by
+    any other field, and a heading level outside 2 to 6. `time_zone_ok` judges the name's shape only; whether the zone exists is
+    asked of the database when `serve` starts, which refuses a name it doesn't have. Both are left out of the file when unset; a site
+    with a repeat is already version 2.
+  - The zone database is chrono-tz, the IANA database for chrono, which the house rules send all time through. craft-libs has none
+    (`craft-ical` leaves a TZID's meaning to the caller), and jiff, in the lockfile through rusty-s3, is kept to that crate's signing.
+    It is a dependency of `serve` only, so the editor and the web build don't carry it.
+  - The month names come from craft-i18n's CLDR dates: `DateFormat::year_month` gives "December 2026", "décembre 2026",
+    "2026年12月". craft-i18n has no way to ask whether a language has data of its own, so `serve` asks whether January's name is
+    CLDR's root `M01`, and if it is writes English and says so once at start. A real question for craft-i18n is the fix; it goes to
+    craft-libs as a proposal, which needs a yes before it is posted.
+  - `serve` reads a grouped repeat's rows in the grouped field's order, earliest first, or latest first when `order` names the field
+    with `desc`. Each row's month is found from its stored value: a `DateTime` in the site's zone, a `Date` as it is. A heading is
+    written wherever the month changes from the row before. The headings are a list beside the rows (`Rows::heads`) that the export's
+    one writer puts in, text-escaped, as `<h2>` to `<h6>`; nothing else in the writer changed. After a More link, the month the page
+    left off in gets its heading again.
+  - Found while building it: a `DateTime` is stored as it was given, with any offset, and rows are ordered by the stored text, so two
+    times with different offsets can come out of order. A grouped repeat never puts a row under the wrong month (a month out of order
+    gets its heading again), but the order itself is only right when every time has the same offset. Storing every `DateTime` in UTC
+    is the fix. It changes what is stored, so it is its own slice, reviewed as a migration.
+  - Holes still show a `DateTime` as it is stored. Showing it in the site's zone and language, as §36.4 says, needs a date style for
+    a hole; it comes with the month grid (#206f), which needs the same.
+  - The editor has no field yet for a repeat's group or the site's time zone; agents set them through the file and the MCP schema.
+  - Tests: `crates/serve/src/months.rs`, `crates/serve/tests/data_pages.rs` (New York and UTC, French, the English fallback, a zone
+    the database lacks, More), `crates/model/tests/data_pages.rs`.
 - **#206f, the month grid:** `Tag::MonthGrid` in the model and in `serve`, and the `events-calendar` widget, rated.
 - **#206g, the calendar file:** `/<slug>.ics` through `craft-ical`, tested against a calendar program's reading of it.
 
