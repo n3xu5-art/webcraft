@@ -36,6 +36,7 @@ mod listbox;
 #[cfg(feature = "live-edit")]
 mod live_edit;
 mod measure;
+mod media_pick;
 mod node_layout;
 mod nodes;
 mod notes;
@@ -72,7 +73,7 @@ pub use craft_keymap::{CommandRef, Platform};
 /// What the window's runtime is installed with ([`App::install`]).
 pub use craft_ui::{InstallError, InstallSpec};
 pub use export_dialog::ExportDialog;
-pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, NotesFolder, OpenedSite, SiteFiles};
+pub use files::{Answer, Ask, Choice, FileInfo, Files, MAX_PICTURE_BYTES, MediaPick, NotesFolder, OpenedSite, SiteFiles};
 pub use i18n::{AUTO as LANGUAGE_AUTO, languages, ltr, set_language, stop, tf, tr};
 pub use preferences::PrefsDialog;
 pub use prefs::Prefs;

@@ -14,6 +14,15 @@ use crate::tr;
 /// The most a picture may be, in bytes, for [`Files::read_image`].
 pub const MAX_PICTURE_BYTES: usize = 10 * 1024 * 1024;
 
+/// What a file chosen for audio or a video is for (issue #196c2): the files it plays, a video's poster, or a track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaPick {
+    Audio,
+    Video,
+    Poster,
+    Track,
+}
+
 /// A request that has been made and not yet answered. The implementation of [`Files`] makes one
 /// up for each request it accepts and gives the same value back with the answer, so the editor
 /// can tell which question an answer belongs to.
@@ -167,14 +176,28 @@ pub trait Files {
     fn read_image(&mut self, _path: &Path) -> Result<(String, Vec<u8>), String> {
         Err(tr("Reading a picture isn't available here.").to_owned())
     }
+    /// Asks the person which file to use for audio or a video (`pick` says which, and so which files the picker shows): one file,
+    /// answered with [`Answer::Path`] or [`Answer::Cancelled`]. `None` when the person can't be asked here. Only a person's choice in
+    /// this dialog names a file: no agent tool does.
+    fn choose_media(&mut self, _pick: MediaPick) -> Option<Ask> {
+        None
+    }
+    /// Copies the file the person chose at `from` into the site's folder `dir`, under `media/`, as `<stem>.<extension>`, never over a
+    /// file that is there (`<stem>-2.<extension>` and so on), and answers its path relative to `dir` (`media/talk.mp4`). What the file
+    /// is comes from its first bytes, not its name ([`webcraft_model::sniff_media`]; a poster must be a picture); a track must be
+    /// WebVTT, or SRT, which is converted ([`webcraft_model::srt_to_vtt`]) and saved as `.vtt`. `stem` is a-z, 0-9 and `-`. The
+    /// default says it can't be done here.
+    fn copy_media(&mut self, _dir: &Path, _from: &Path, _stem: &str, _pick: MediaPick) -> Result<String, String> {
+        Err(tr("Adding a file to the site isn't available here.").to_owned())
+    }
     /// Writes the site guide (`docs/design.md` §14.6) as `SITE-GUIDE.md` in the folder of `site_file`, and answers the path
     /// it wrote. It writes that one name and no other, and replaces a file already called that only when it is WebCraft's own
     /// (`webcraft_edit::guide::may_replace`). The default says it can't be done here.
     fn write_guide(&mut self, _site_file: &Path, _text: &str) -> Result<PathBuf, String> {
         Err(tr("Writing the guide isn't available here.").to_owned())
     }
-    /// The pictures and other files under `images/` in the site's folder `dir` (relative paths with `/`, at most 2,000, links
-    /// left out), or why they can't be listed. A folder with no `images/` has none. The default says it can't be done here.
+    /// The pictures and other files under `images/` and `media/` in the site's folder `dir` (relative paths with `/`, at most 2,000,
+    /// links left out), or why they can't be listed. A folder with no `images/` has none. The default says it can't be done here.
     fn site_images(&mut self, _dir: &Path) -> Result<Vec<(String, FileInfo)>, String> {
         Err(tr("Listing the site's folder isn't available here.").to_owned())
     }
@@ -183,7 +206,7 @@ pub trait Files {
     fn site_file_info(&mut self, _dir: &Path, _rel: &str) -> Result<Option<FileInfo>, String> {
         Err(tr("Reading the site's folder isn't available here.").to_owned())
     }
-    /// Reads a file under `images/` in the site's folder, at most 25 MB, never through a link. The default says it can't be done here.
+    /// Reads a file under `images/` or `media/` in the site's folder, at most 25 MB, never through a link. The default says it can't be done here.
     fn site_file_read(&mut self, _dir: &Path, _rel: &str) -> Result<Vec<u8>, String> {
         Err(tr("Reading the site's folder isn't available here.").to_owned())
     }

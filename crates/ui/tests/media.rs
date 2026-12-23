@@ -137,3 +137,77 @@ fn the_canvas_draws_a_player_with_its_title_and_says_what_it_is() {
         .collect();
     assert!(painted.iter().any(|t| t == "The opening talk"), "{painted:?}");
 }
+
+// ---- #196c2: files chosen by the person, copied into `media/` ----
+
+fn open_saved() -> (Harness<'static, App>, std::rc::Rc<std::cell::RefCell<common::Log>>) {
+    let (mut harness, log) = editor();
+    harness.state_mut().open_document(Document::new(slice_site()), Some(std::path::PathBuf::from("/site/chairs.webcraft")));
+    harness.state_mut().document_mut().select(Some(INTRO.to_vec())).unwrap();
+    harness.set_size(egui::vec2(1100.0, 2400.0));
+    harness.run();
+    (harness, log)
+}
+
+fn click(harness: &mut Harness<'_, App>, label: &str) {
+    harness.get_by_role_and_label(Role::Button, label).click();
+    harness.run();
+    harness.run();
+}
+
+#[test]
+fn a_file_the_person_chooses_is_copied_into_media_and_added() {
+    let (mut harness, log) = open_saved();
+    common::insert_item(&mut harness, "Video file");
+    log.borrow_mut().answer("choose_media", webcraft_ui::Answer::Path("/home/me/Talk Final.webm".into()));
+    click(&mut harness, "Add a file…");
+    assert_eq!(log.borrow().details.last().map(String::as_str), Some("Video"), "the picker shows video files");
+    let Tag::Media { sources, .. } = selected(&harness).tag else { panic!("still media") };
+    assert_eq!(sources, ["media/video.mp4", "media/talk-final.webm"], "{}", harness.state().status());
+    assert!(harness.state().status().contains("media/talk-final.webm"), "{}", harness.state().status());
+
+    log.borrow_mut().answer("choose_media", webcraft_ui::Answer::Path("/home/me/still.jpg".into()));
+    click(&mut harness, "Choose a poster…");
+    log.borrow_mut().answer("choose_media", webcraft_ui::Answer::Path("/home/me/talk.srt".into()));
+    click(&mut harness, "Add a track from a file…");
+    let Tag::Media { poster, tracks, .. } = selected(&harness).tag else { panic!("still media") };
+    assert_eq!(poster.as_deref(), Some("media/still.jpg"));
+    assert_eq!(tracks.len(), 1);
+    assert_eq!((tracks[0].src.as_str(), tracks[0].kind, tracks[0].default), ("media/talk.vtt", TrackKind::Captions, true));
+    assert_eq!(log.borrow().media.len(), 3);
+    // Cancelling the picker changes nothing and copies nothing.
+    let before = selected(&harness);
+    log.borrow_mut().answer("choose_media", webcraft_ui::Answer::Cancelled);
+    click(&mut harness, "Add a file…");
+    assert_eq!(selected(&harness), before);
+    assert_eq!(log.borrow().media.len(), 3);
+}
+
+#[test]
+fn audio_asks_for_audio_and_a_failed_copy_is_said() {
+    let (mut harness, log) = open_saved();
+    common::insert_item(&mut harness, "Audio");
+    log.borrow_mut().media_fails = Some("that isn't audio WebCraft can use".to_owned());
+    log.borrow_mut().answer("choose_media", webcraft_ui::Answer::Path("/home/me/a.txt".into()));
+    let before = selected(&harness);
+    click(&mut harness, "Add a file…");
+    assert_eq!(log.borrow().details.last().map(String::as_str), Some("Audio"));
+    assert_eq!(selected(&harness), before);
+    assert!(harness.state().status().contains("that isn't audio"), "{}", harness.state().status());
+}
+
+#[test]
+fn an_unsaved_site_has_no_folder_to_copy_into() {
+    let (mut harness, log) = editor();
+    harness.state_mut().open_document(Document::new(slice_site()), None);
+    harness.state_mut().document_mut().select(Some(INTRO.to_vec())).unwrap();
+    harness.set_size(egui::vec2(1100.0, 2400.0));
+    harness.run();
+    common::insert_item(&mut harness, "Video file");
+    let before = selected(&harness);
+    log.borrow_mut().answer("choose_media", webcraft_ui::Answer::Path("/home/me/talk.webm".into()));
+    click(&mut harness, "Add a file…");
+    assert_eq!(selected(&harness), before);
+    assert!(log.borrow().media.is_empty(), "nothing is copied");
+    assert!(harness.state().status().contains("Save the site first"), "{}", harness.state().status());
+}

@@ -29,6 +29,7 @@ mod form;
 mod handover;
 mod host;
 mod media;
+mod media_files;
 mod mirror;
 pub mod profile;
 mod review;
@@ -92,6 +93,7 @@ pub use media::{
     MAX_MEDIA_PATH_BYTES, MAX_MEDIA_SOURCES, MAX_MEDIA_TITLE_CHARS, MAX_MEDIA_TRACKS, MAX_TRACK_LABEL_CHARS, MediaError, MediaFormat, MediaKind,
     MediaTrack, TrackKind, has_media, media_error, media_ok, transcript_ok,
 };
+pub use media_files::{MAX_TRACK_FILE_BYTES, SNIFF_BYTES, is_vtt, sniff_media, srt_to_vtt};
 
 pub use video::{
     MAX_POSTER_BYTES, MAX_VIDEO_TITLE_CHARS, VideoError, VideoHost, VideoLoad, YOUTUBE_ID_LEN, embed_url, page_third_party_count, poster_ok,

@@ -30,6 +30,7 @@ use crate::{App, tags, tr};
 
 mod form_fields;
 mod media_fields;
+pub(crate) use media_fields::new_track;
 
 /// The largest gap, padding or size a field takes, in px.
 pub(crate) const MAX_PX: f64 = 10_000.0;
@@ -177,6 +178,8 @@ enum Edit {
     ReplacePicture,
     /// Opens the confirmation to change the video's fields.
     ChangeVideo,
+    /// Asks the person for a file for the selected audio or video (#196c2).
+    ChooseMedia(crate::files::MediaPick),
     /// The versions of the site that show the element (WC-34b): `main` and mirrors' ids, none for every version.
     ShownOn(Vec<String>),
 }
@@ -588,6 +591,10 @@ impl App {
             }
             Edit::Say(sentence) => {
                 self.status = sentence;
+                return;
+            }
+            Edit::ChooseMedia(pick) => {
+                self.choose_media(path, pick);
                 return;
             }
             Edit::Who(..) | Edit::ReplacePicture | Edit::ChangeVideo | Edit::NewFormFlow | Edit::SealForm(_) => return,
