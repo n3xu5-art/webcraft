@@ -1,0 +1,55 @@
+{
+  "format": "webcraft",
+  "version": 2,
+  "site": {
+    "name": "Catalogue fragment",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Catalogue fragment",
+        "body": [
+          {
+            "tag": {
+              "type": "media",
+              "value": {
+                "kind": "audio",
+                "sources": [
+                  "media/talk.mp3"
+                ],
+                "transcript": {
+                  "type": "url",
+                  "value": "media/talk.txt"
+                }
+              }
+            },
+            "name": "Audio",
+            "text": "A short talk",
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": []
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    }
+  }
+}

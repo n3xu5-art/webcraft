@@ -1,0 +1,64 @@
+{
+  "format": "webcraft",
+  "version": 2,
+  "site": {
+    "name": "Catalogue fragment",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Catalogue fragment",
+        "body": [
+          {
+            "tag": {
+              "type": "media",
+              "value": {
+                "kind": "video",
+                "sources": [
+                  "media/film.mp4"
+                ],
+                "tracks": [
+                  {
+                    "src": "media/film.vtt",
+                    "kind": "captions",
+                    "lang": "en",
+                    "label": "English",
+                    "default": true
+                  }
+                ],
+                "transcript": {
+                  "type": "url",
+                  "value": "media/film.txt"
+                }
+              }
+            },
+            "name": "Video file",
+            "text": "A short film",
+            "layout": {
+              "type": "flow"
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": []
+          }
+        ]
+      }
+    ],
+    "breakpoints": [],
+    "tokens": [],
+    "theme": {
+      "page": "#ffffff",
+      "text": "#1a1a1a"
+    }
+  }
+}

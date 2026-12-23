@@ -40,3 +40,49 @@ fn the_playlist_is_reached_by_tab_fits_a_narrow_screen_and_needs_no_script() {
     }
     assert_eq!(rated.code, "AS54");
 }
+
+#[test]
+fn audio_and_a_video_are_rated_as_themselves_with_their_files_served() {
+    use webcraft_model::{MediaKind, Tag};
+    let audio = Tag::Media {
+        kind: MediaKind::Audio,
+        sources: vec!["a.mp3".into()],
+        poster: None,
+        tracks: Vec::new(),
+        transcript: None,
+        loops: false,
+        speech: true,
+    };
+    let video = Tag::Media {
+        kind: MediaKind::Video,
+        sources: vec!["a.mp4".into()],
+        poster: None,
+        tracks: Vec::new(),
+        transcript: None,
+        loops: false,
+        speech: true,
+    };
+    assert_eq!(webcraft_catalogue::element_id(&audio), Some("audio"));
+    assert_eq!(webcraft_catalogue::element_id(&video), Some("video-file"));
+    let loaded = catalogue::load(&catalogue_dir().join("video-file")).expect("the entry loads");
+    let files = files_of(&prepare(&loaded).expect("the fixture").fixture);
+    let served = |path: &str| files.iter().find(|(p, _)| p == path).map(|(_, b)| b.clone()).unwrap_or_else(|| panic!("{path} is served"));
+    assert_eq!(served("media/film.mp4"), webcraft_rate::fixture::BLANK_MP4);
+    assert!(served("media/film.vtt").starts_with(b"WEBVTT"));
+    assert!(!served("media/film.txt").is_empty());
+}
+
+#[test]
+fn audio_and_a_video_rate_as54_in_a_real_browser() {
+    let Ok(tools) = Tools::find() else {
+        eprintln!("skipped: no browser");
+        return;
+    };
+    for id in ["audio", "video-file"] {
+        let loaded = catalogue::load(&catalogue_dir().join(id)).expect("the entry loads");
+        let rated = rate_entry(&tools, &loaded, "test", "2026-12-23", false).expect("it rates");
+        let not_passed: Vec<String> =
+            rated.checks.iter().filter(|c| c.verdict != Verdict::Pass).map(|c| format!("{}: {}", c.id, c.sentence)).collect();
+        assert_eq!(rated.code, "AS54", "{id}: {not_passed:?}");
+    }
+}

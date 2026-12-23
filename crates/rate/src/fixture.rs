@@ -158,6 +158,16 @@ pub fn hash_of(files: &[OutFile]) -> String {
 /// silence, so nobody's work, and served as bytes like the poster.
 pub const SILENCE_MP3: &[u8] = include_bytes!("silence.mp3");
 
+/// Half a second of a plain dark frame with silent sound, as an MP4 (64 × 36, H.264 baseline and AAC), served for every `.mp4` an
+/// entry's video names (#196f), for the same reason. Made for this with FFmpeg's `color` and `anullsrc` sources: nobody's work.
+pub const BLANK_MP4: &[u8] = include_bytes!("blank.mp4");
+
+/// A WebVTT file served for every track an entry's video names (#196f): one cue, so the browser has a track to load.
+pub const TRACK_VTT: &str = "WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nA plain dark frame, with no sound.\n";
+
+/// The text served for every transcript file an entry's audio or video names (#196f).
+pub const TRANSCRIPT_TXT: &str = "Transcript: half a second of silence.\n";
+
 /// A poster a fixture may name as `poster.png`: a 1 × 1 picture, served as bytes by the run (the files of a fixture are
 /// text, and a picture isn't). A poster is a file of the site's own folder, so the run has to have one to send.
 pub const POSTER_PNG: &[u8] = &[

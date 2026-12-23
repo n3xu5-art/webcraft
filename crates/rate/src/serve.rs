@@ -52,6 +52,8 @@ fn media_type(path: &str) -> &'static str {
         "json" => "application/json",
         "png" => "image/png",
         "mp3" => "audio/mpeg",
+        "mp4" => "video/mp4",
+        "txt" => "text/plain; charset=utf-8",
         "vtt" => "text/vtt; charset=utf-8",
         _ => "application/octet-stream",
     }
