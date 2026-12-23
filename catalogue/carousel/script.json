@@ -1,0 +1,22 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Previous slide\"",
+    "expect role button",
+    "expect state disabled true",
+    "press Enter",
+    "expect focus \"Previous slide\"",
+    "press Tab",
+    "expect focus \"Next slide\"",
+    "expect role button",
+    "press Enter",
+    "expect focus \"Next slide\"",
+    "press Tab",
+    "expect focus \"Projects, slides\"",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

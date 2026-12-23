@@ -38,7 +38,7 @@ The Insert menu is in five groups, plus Parts:
 |---|---|
 | Structure | Header, Navigation, Main content, Section, Article, Aside, Footer, Box, Disclosure |
 | Text | Headings 1 to 6, Paragraph, lists, Link, Button, Quote, Markdown text |
-| Media | Image, Figure, Caption, Audio, Video file |
+| Media | Image, Figure, Caption, Audio, Video file, Carousel |
 | Tables | Table, rows, cells and the rest |
 | Forms | Form, Label, Field, Text area, Choice list, Send button, Sign out button |
 | Parts | Widget… (a ready-made part from the catalogue, each with an accessibility rating), Drawn box…, Code island… (code in a syntax you choose) |
@@ -98,6 +98,19 @@ your files. It is set up for music (no speech); for talks, untick "This has no s
 Opening a folder of HTML reads its `<audio>` and `<video>` players as these, when they play the site's own files. A player that
 started by itself no longer does, and the report says so. A player of another site's files is kept as HTML code. "This has no
 speech" isn't written into the HTML, so tick it again after opening an exported site.
+
+
+## Carousels
+
+Insert › Media › Carousel adds slides seen one at a time, with Previous slide and Next slide buttons above them. It never moves by
+itself. It starts with three slides, each a box with a line of text: put a picture with its caption, or anything else, in each, and
+add or remove slides in Layers (two at least, thirty at most).
+
+Under Properties, **Label** names what the slides are, such as "Projects". Screen readers say it; the page doesn't show it.
+
+The canvas draws the buttons, "1 of 3" and the first slide. The others are in Layers; choose one there to edit it. On the page the
+slides scroll sideways one at a time. Without script, or on an onion site, there are no buttons, and every slide is still reached by
+scrolling, by the arrow keys and by Tab.
 
 ## Edit text on the canvas
 

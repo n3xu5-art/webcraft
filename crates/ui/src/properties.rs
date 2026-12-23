@@ -1002,6 +1002,7 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 | Tag::Select { .. }
                 | Tag::Markdown { .. }
                 | Tag::Media { .. }
+                | Tag::Carousel
         ) && let Some(text) = text_as_typed(state, ui, "text", tr("Text"), element.text.as_deref().unwrap_or_default(), 3)
         {
             edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
@@ -1038,6 +1039,13 @@ fn element_group(ui: &mut Ui, state: &mut PropertiesState, facts: &Facts, edits:
                 }
             }
             Tag::Media { .. } => media_fields::fields(ui, state, element, facts.lang, edits),
+            // A carousel's text is its label: screen readers say it, the page doesn't show it (§36.3).
+            Tag::Carousel => {
+                if let Some(text) = text_as_typed(state, ui, "label", tr("Label"), element.text.as_deref().unwrap_or_default(), 1) {
+                    edits.push(Edit::Text((!text.is_empty()).then_some(text), state.group));
+                }
+                ui.label(tr("Screen readers say the label; the page doesn't show it. Name what the slides are, such as Projects."));
+            }
             Tag::A { href } => link_fields(ui, state, facts, href, edits),
             Tag::Form { .. } | Tag::Label { .. } | Tag::Input { .. } | Tag::Textarea { .. } | Tag::Select { .. } | Tag::SelectOption { .. } => {
                 form_fields::fields(ui, state, facts, edits)

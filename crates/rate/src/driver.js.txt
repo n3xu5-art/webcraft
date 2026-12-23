@@ -74,6 +74,13 @@ function LIBRARY() {
     return { kind: "none", ratio: null };
   };
   const operables = () => Array.from(document.querySelectorAll(SEL)).filter((e) => rendered(e) && !e.disabled && !e.closest("[inert]"));
+  // Whether the element is a box that scrolls and takes focus: what it holds is its content, not a label shown on it.
+  const scrollBox = (el) => {
+    if (el.tabIndex < 0) return false;
+    const s = getComputedStyle(el);
+    const scrolls = (v) => v === "auto" || v === "scroll";
+    return (scrolls(s.overflowX) && el.scrollWidth > el.clientWidth + 1) || (scrolls(s.overflowY) && el.scrollHeight > el.clientHeight + 1);
+  };
   // Whether the element does its job with no script: a link, a summary, a form control, a submit button in a form.
   const nativeOf = (el) => {
     const t = el.tagName.toLowerCase();
@@ -82,12 +89,15 @@ function LIBRARY() {
     // The browser's own audio or video player (`docs/design.md` §35.2): its controls are the browser's, and play with scripts off.
     if (t === "audio" || t === "video") return el.hasAttribute("controls");
     if (t === "button") return !!el.form && el.type !== "button";
+    // A box that scrolls and takes focus (a carousel's strip of slides, `docs/design.md` §36.3): the browser scrolls it by the arrow
+    // keys with scripts off.
+    if (scrollBox(el)) return true;
     return false;
   };
   const describe = (el) => {
     const r = el.getBoundingClientRect();
     // What a field holds (a select's choices, a text area's text) is not a label shown on it: its name comes from outside.
-    const own = ["select", "textarea", "input"].includes(el.tagName.toLowerCase()) ? "" : norm(el.innerText);
+    const own = ["select", "textarea", "input"].includes(el.tagName.toLowerCase()) || scrollBox(el) ? "" : norm(el.innerText);
     const parentText = el.parentElement ? norm(el.parentElement.innerText) : "";
     return {
       sel: pathOf(el), tag: el.tagName.toLowerCase(), native: nativeOf(el), tabIndex: el.tabIndex, tabindexAttr: el.getAttribute("tabindex"), label: own,
@@ -291,8 +301,14 @@ async function scenario(browser, sc) {
       for (const h of await page.$$("[data-wc-op]")) {
         const sel = await h.evaluate((e) => e.getAttribute("data-wc-op"));
         const tag = await h.evaluate((e) => e.tagName.toLowerCase());
-        // What a field holds (a select's choices) is not a label shown on it: its name comes from outside.
-        const label = await h.evaluate((e) => (["select", "textarea", "input"].includes(e.tagName.toLowerCase()) ? "" : (e.innerText || "")).replace(/\s+/g, " ").trim());
+        // What a field holds (a select's choices) is not a label shown on it: its name comes from outside. Nor is what a box that
+        // scrolls and takes focus holds (a carousel's strip of slides): it is the box's content.
+        const label = await h.evaluate((e) => {
+          const s = getComputedStyle(e);
+          const scrolls = (v) => v === "auto" || v === "scroll";
+          const box = e.tabIndex >= 0 && ((scrolls(s.overflowX) && e.scrollWidth > e.clientWidth + 1) || (scrolls(s.overflowY) && e.scrollHeight > e.clientHeight + 1));
+          return (["select", "textarea", "input"].includes(e.tagName.toLowerCase()) || box ? "" : (e.innerText || "")).replace(/\s+/g, " ").trim();
+        });
         const node = axSummary(await axNode(page, h));
         rows.push({ sel, tag, label, role: node ? node.role : null, name: node ? node.name : null, props: node ? node.props : {} });
         await h.dispose();

@@ -3257,7 +3257,7 @@ have no licence, and the calendar's has no standard licence and is written for o
 
   ```html
   <section class="wc-carousel" aria-roledescription="carousel" aria-label="Projects">
-    <div class="wc-slides" tabindex="0" aria-label="Projects, slides">
+    <div class="wc-slides" role="group" tabindex="0" aria-label="Projects, slides" aria-live="polite">
       <div role="group" aria-roledescription="slide" aria-label="1 of 3">…</div>
       …
     </div>
@@ -3268,14 +3268,15 @@ have no licence, and the calendar's has no standard licence and is written for o
   The strip can take focus, so arrow keys scroll it with scripts off (WCAG 2.1.1). Smooth scrolling happens only without
   `prefers-reduced-motion`.
 - **A small script of the site's own, `carousel.js`,** is written only for a site with a carousel, as the video script is. It adds
-  "Previous slide" and "Next slide" buttons before the strip, which move one slide and are disabled at either end. It also marks the
-  strip `aria-live="polite"`, so the slide that comes into view is read. With scripts off, or under the onion profile, there are no
+  "Previous slide" and "Next slide" buttons before the strip, which move one slide and are disabled at either end. The strip is
+  written `aria-live="polite"`, so the slide a button brings into view is read. With scripts off, or under the onion profile, there are no
   buttons, and every slide is still reached by scrolling and by Tab.
 - **Why not Embla.** It is MIT and well made, but it would put a library on every page with a carousel, for two buttons. Why not
   CSS's `::scroll-button()` and `::scroll-marker`: they need no script, but not every current browser has them yet (§36.5).
 - **Checks:** a slide with nothing in it is a warning. A carousel inside a carousel, or inside a link, is refused.
-- **The widget:** `carousel` in the catalogue, three slides each holding a picture with its caption, rated in the real run.
-- **In the editor:** Insert › Parts › Widget… gives it. The canvas draws the first slide with "1 of 3" and both buttons, and the
+- **The entry:** `carousel` in the catalogue, three slides each holding a picture with its caption, rated in the real run. It is an
+  element entry, as `audio` is, so a page holding a carousel is rated by it.
+- **In the editor:** Insert › Media › Carousel gives it, with its label and three slides to fill. The canvas draws the first slide with "1 of 3" and both buttons, and the
   layers list shows every slide. Properties gives the label.
 
 ### 36.4 Decided: an events calendar
@@ -3329,11 +3330,25 @@ have no licence, and the calendar's has no standard licence and is written for o
     focused strip. Nothing scrolls sideways at 320 px. Moves are instant with reduced motion asked for, and there are no buttons
     with scripts off.
   - A slide with nothing in it is a Problem (`EmptySlide`), as advice. `carousel` is in the MCP and JSON schemas.
-  - Until #206d gives it an entry rated in a real browser, a carousel is unrated (`element_id` gives none), so a page holding one is
+  - Until #206d gave it an entry rated in a real browser, a carousel was unrated (`element_id` gave none), so a page holding one was
     never rated better than it was measured.
   - Tests: `crates/export/tests/carousel.rs`.
-- **#206d, the carousel widget:** the catalogue entry and its rating (any driver step it needs), and Insert, canvas and Properties in
-  the editor.
+- **#206d, the carousel entry (built 2026-12-23):**
+  - `carousel` in the catalogue, an element entry: `element_id` gives it for `Tag::Carousel`. The real run rates it AS53-J.
+  - The first run gave AS23-J and found three things, fixed here:
+    - the strip had a name and no role, so it is now `role="group"`;
+    - the buttons were 21 px high beside each other, so they are now at least 24 px;
+    - the driver took the focusable strip for a control that needs script. A box that scrolls and takes focus now counts as
+      working without script, since the arrow keys scroll it, and what it holds is not read as its label.
+  - The live-region check knows the carousel pattern: each carousel's slides must be a polite live region, read from the exported
+    page, where `aria-live="polite"` is now written rather than added by the script.
+  - The security digit is 3: under `script-src 'none'` the browser blocks `carousel.js`, which the check counts as a failure, as it
+    does `video.js`'s. Whether a site script that only adds to a page that works without it may still reach S4 is a question for
+    the rating rules, not this slice.
+  - In the editor: Insert › Media › Carousel places one labelled "Slides" with three slides. Properties gives Label in place of
+    Text, with a line saying the page doesn't show it. The canvas draws the bar of buttons and "1 of 3" where the label would be,
+    and the first slide only; the layers list has every slide. Tests: `crates/ui/tests/carousel.rs`, and
+    `crates/preview/tests/layout.rs`.
 - **#206e, months:** `Repeat.group`, `Site.timeZone` and the locale's month names, filled by `serve`. The strongest model reviews
   changes to the renderer, as §24 asks.
 - **#206f, the month grid:** `Tag::MonthGrid` in the model and in `serve`, and the `events-calendar` widget, rated.

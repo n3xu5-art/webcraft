@@ -44,7 +44,7 @@ fn written(site: &Site) -> String {
 fn a_carousel_is_a_labelled_section_whose_slides_scroll_in_a_strip_that_takes_focus() {
     let html = written(&site_with(carousel("Our projects", 3)));
     assert!(html.starts_with("<section aria-roledescription=\"carousel\" aria-label=\"Our projects\" data-carousel>"), "{html}");
-    assert!(html.contains("<div tabindex=\"0\" aria-label=\"Our projects, slides\" data-slides>"), "{html}");
+    assert!(html.contains("<div role=\"group\" tabindex=\"0\" aria-label=\"Our projects, slides\" aria-live=\"polite\" data-slides>"), "{html}");
     for n in 1..=3 {
         assert!(html.contains(&format!("<div role=\"group\" aria-roledescription=\"slide\" aria-label=\"{n} of 3\" data-slide>")), "{html}");
         assert!(html.contains(&format!("Project {n}")), "{html}");

@@ -235,6 +235,11 @@ enum Content {
     Choice(Option<String>),
     /// A button: a grey face with its words.
     Button(Option<String>),
+    /// A carousel (§36.3): the bar its script adds, "Previous slide" and "Next slide", and which slide shows, "1 of 3". The first
+    /// slide is laid out under it; the others are in the layers list.
+    Carousel {
+        slides: usize,
+    },
 }
 
 /// The browser's own colours for a form control with none of its own (a light page's): the face, the edge, a button's
@@ -387,6 +392,7 @@ fn lay_out_all(ctx: &Context, site: &Site, index: usize, width: f64, mode: Mode)
                 Content::Choice(element.children.iter().find(|c| matches!(c.tag, Tag::SelectOption { .. })).and_then(|c| c.text.clone()))
             }
             Tag::Submit => Content::Button(element.text.clone().filter(|t| !t.trim().is_empty())),
+            Tag::Carousel => Content::Carousel { slides: element.children.len() },
             Tag::Media { kind, .. } => {
                 Content::Player { video: *kind == webcraft_model::MediaKind::Video, title: element.text.clone().filter(|t| !t.trim().is_empty()) }
             }
@@ -443,6 +449,8 @@ fn node_of(element: &Element, kind: &'static str) -> Option<Node> {
         Tag::Footer => (Role::ContentInfo, None),
         Tag::Aside => (Role::Complementary, None),
         Tag::Section if name.is_some() => (Role::Region, None),
+        // Written as a `section` with its label (§36.3), so a region named by it.
+        Tag::Carousel => (Role::Region, None),
         Tag::Article => (Role::Article, None),
         Tag::Heading(level) => (Role::Heading, Some(usize::from((*level).clamp(1, 6)))),
         Tag::P => (Role::Paragraph, None),
@@ -1302,6 +1310,7 @@ fn draw_content(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, gr
             }
         }
         Content::Player { video, title } => paint_player(painter, rect, scale, *video, title.as_deref(), size, line),
+        Content::Carousel { slides } => paint_carousel_bar(painter, item, rect, scale, *slides, size, line),
         Content::Image(alt) => {
             painter.rect_filled(rect, 0.0, Color32::from_gray(224));
             let (text, italics) = match alt {
@@ -1334,6 +1343,26 @@ fn paint_player(painter: &egui::Painter, rect: Rect, scale: f32, video: bool, ti
         let at = Pos2::new(rect.min.x, player.max.y);
         paint_text(&painter.with_clip_rect(rect.intersect(painter.clip_rect())), title, at, rect.width().max(0.0), size, line, Color32::BLACK, false);
     }
+}
+
+/// A carousel's bar where the preview laid it out (in place of its label, which the page doesn't show): two buttons, then "1 of n".
+fn paint_carousel_bar(painter: &egui::Painter, item: &Item, rect: Rect, scale: f32, slides: usize, size: f32, line: f32) {
+    let Some(bar) = item.placed.text else { return };
+    let s = f64::from(scale);
+    let top_left = rect.min + vec2(((bar.x - item.placed.x) * s) as f32, ((bar.y - item.placed.y) * s) as f32);
+    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    let (pad_x, pad_y, gap) = (6.0 * scale, 1.0 * scale, 6.0 * scale);
+    let mut x = top_left.x;
+    for words in [tr("Previous slide"), tr("Next slide")] {
+        let galley = painter.layout_no_wrap(words.to_owned(), FontId::proportional(size), Color32::BLACK);
+        let face = Rect::from_min_size(Pos2::new(x, top_left.y), vec2(galley.size().x + 2.0 * pad_x, line + 2.0 * pad_y + 4.0 * scale));
+        painter.rect_filled(face, 2.0 * scale, BUTTON_FACE);
+        painter.rect_stroke(face, 2.0 * scale, Stroke::new(1.0, CONTROL_EDGE), StrokeKind::Inside);
+        paint_text(&painter, words, face.min + vec2(pad_x, pad_y + 2.0 * scale), f32::INFINITY, size, line, Color32::BLACK, false);
+        x = face.max.x + gap;
+    }
+    let shown = crate::i18n::tf("1 of {n}", &[("n", &crate::i18n::ltr(&slides.to_string()))]);
+    paint_text(&painter, &shown, Pos2::new(x, top_left.y + pad_y + 2.0 * scale), f32::INFINITY, size, line, item.color, false);
 }
 
 /// `text` where the preview laid the element's text out, moved into the element's scaled rectangle.

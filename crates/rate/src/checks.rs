@@ -765,6 +765,22 @@ fn live_region(f: &Facts<'_>) -> Outcome {
         {
             Ok(format!("the {p} pattern announces nothing away from focus, so none asks for a live region"))
         }
+        // A carousel that never moves by itself: its slides are a polite live region, so the slide a button brings in is read (WAI-ARIA
+        // APG, Carousel). Read from the exported pages, where the region is written.
+        Some("carousel") => {
+            let pages: Vec<crate::html::Scan> =
+                f.files.iter().filter(|file| file.path.ends_with(".html")).map(|file| crate::html::scan(&file.contents)).collect();
+            let carousels: usize = pages.iter().map(|p| p.carousels).sum();
+            if carousels == 0 {
+                return unsure("the pages hold no carousel to look at");
+            }
+            let short: Vec<usize> = pages.iter().filter(|p| p.polite_live < p.carousels).map(|p| p.carousels - p.polite_live).collect();
+            if short.is_empty() {
+                Ok(format!("each of {carousels} carousel(s) has its slides in a polite live region, and none moves by itself"))
+            } else {
+                no(format!("{} carousel(s) have no polite live region for their slides", short.iter().sum::<usize>()))
+            }
+        }
         Some(p) => unsure(format!("the run can't yet say whether the {p} pattern needs a live region")),
     }
 }
