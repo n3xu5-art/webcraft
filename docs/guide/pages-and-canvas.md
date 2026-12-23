@@ -92,6 +92,10 @@ folder. Until the file is there, the Problems panel says it is missing. Under Pr
 With speech, the Problems panel asks for captions and a transcript (and, for a video, descriptions or a transcript), as WCAG does,
 and those count toward the accessibility rating. The canvas draws a player with its title; the browser preview plays it.
 
+Opening a folder of HTML reads its `<audio>` and `<video>` players as these, when they play the site's own files. A player that
+started by itself no longer does, and the report says so. A player of another site's files is kept as HTML code. "This has no
+speech" isn't written into the HTML, so tick it again after opening an exported site.
+
 ## Edit text on the canvas
 
 1. Pick an element that holds text.
