@@ -50,6 +50,11 @@ Each area has a pattern that's already in the code, so a new piece follows it an
 | **Operator tools** (`crates/serve`, `docs/status.md`) | The status listener (WC-22d) | Something an operator needs to keep a served site healthy, without tracking visitors (#68 alerts, #69 the Status tab reading it) |
 | **Accessibility of the editor** | `AGENTS.md`, Accessibility; kittests that drive by keyboard | A keyboard path or screen-reader name that's missing or wrong, with a test |
 
+## Designed: slices to claim
+
+A narrow-screen menu, carousels and an events calendar (#206, `docs/design.md` §36.6); math, LaTeX pages, a sitemap, feeds and
+OPML (#203, §37.7). Comment on the issue to claim a slice; a briefed issue follows for each.
+
 ## Needs a design first (comment, don't code yet)
 
 Live-preview editing (#3), sign-in and roles (WC-24, `docs/design.md` §20: the slices are taken by the maintainers; ideas welcome), the onion profile (#28), reading FigCraft
