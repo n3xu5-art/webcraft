@@ -1138,6 +1138,9 @@ impl Css {
         if video::has_video(site) {
             s.push_str(video::VIDEO_RULES);
         }
+        if webcraft_model::has_media(site) {
+            s.push_str(media::MEDIA_RULES);
+        }
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();

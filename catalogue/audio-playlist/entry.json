@@ -1,0 +1,6 @@
+{
+  "id": "audio-playlist",
+  "kind": "widget",
+  "name": "Audio playlist",
+  "pattern": "list"
+}

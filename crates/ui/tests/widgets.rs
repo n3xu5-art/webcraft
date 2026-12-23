@@ -65,7 +65,7 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
     assert!(is_open(&harness));
     // The list is one widget, and the row that has the ring is what has the keyboard for a screen reader.
     assert!(
-        matches!(focused_role(&harness), Some((Role::ListBoxOption, name)) if name.starts_with("Card \u{2014} AS54: ")),
+        matches!(focused_role(&harness), Some((Role::ListBoxOption, name)) if name.starts_with("Audio playlist \u{2014} AS54: ")),
         "the list has the keyboard: {:?}",
         focused_role(&harness)
     );
@@ -74,14 +74,18 @@ fn widget_opens_by_keyboard_and_lists_each_widget_with_its_code_and_words() {
         .map(|n| n.accesskit_node().label().unwrap_or_default())
         .filter(|label| label.contains(" \u{2014} AS") && !label.starts_with("YouTube video"))
         .collect();
-    assert_eq!(rows.len(), 4, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
-    for (row, name, code) in
-        [(&rows[0], "Card", "AS54"), (&rows[1], "Contact form", "AS50"), (&rows[2], "Navigation bar", "AS54"), (&rows[3], "Questions", "AS54")]
-    {
+    assert_eq!(rows.len(), 5, "the widgets, and below them a list of their own for what another party provides: {rows:?}");
+    for (row, name, code) in [
+        (&rows[0], "Audio playlist", "AS54"),
+        (&rows[1], "Card", "AS54"),
+        (&rows[2], "Contact form", "AS50"),
+        (&rows[3], "Navigation bar", "AS54"),
+        (&rows[4], "Questions", "AS54"),
+    ] {
         assert!(row.starts_with(&format!("{name} \u{2014} {code}: ")), "{row}");
     }
-    assert!(rows[2].contains("keyboard and screen reader names checked"), "the code is never alone: {}", rows[2]);
-    assert!(rows[3].contains("works with no script at all"), "{}", rows[3]);
+    assert!(rows[3].contains("keyboard and screen reader names checked"), "the code is never alone: {}", rows[3]);
+    assert!(rows[4].contains("works with no script at all"), "{}", rows[4]);
     // Escape closes it and gives the keyboard back to the layer tree.
     press(&mut harness, Key::Escape);
     assert!(!is_open(&harness));
@@ -95,10 +99,11 @@ fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
     open_widget_dialog_by_keyboard(&mut harness);
     press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::ArrowDown);
+    press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::Enter);
     assert!(!is_open(&harness));
     let placed = selected(&harness);
-    assert_eq!(placed.tag, Tag::Nav, "the third row, the navigation bar");
+    assert_eq!(placed.tag, Tag::Nav, "the fourth row, the navigation bar");
     assert_eq!(placed.name, "Main navigation");
     assert_eq!(placed.entry.as_ref().map(|e| e.id.as_str()), Some("navigation-bar"));
     assert!(status(&harness).contains("Added: Navigation bar"), "{}", status(&harness));
@@ -108,12 +113,22 @@ fn the_arrows_move_and_enter_inserts_the_widget_and_says_so() {
     press(&mut harness, Key::End);
     press(&mut harness, Key::Enter);
     assert_eq!(selected(&harness).entry.as_ref().map(|e| e.id.as_str()), Some("questions"));
+    // Home and the first row: the audio playlist, a numbered list of three players of the site's own files.
+    open_widget_dialog_by_keyboard(&mut harness);
+    press(&mut harness, Key::End);
+    press(&mut harness, Key::Home);
+    press(&mut harness, Key::Enter);
+    let playlist = selected(&harness);
+    assert_eq!((playlist.tag.clone(), playlist.entry.as_ref().map(|e| e.id.as_str())), (Tag::Ol, Some("audio-playlist")));
+    assert_eq!(playlist.children.len(), 3);
+    assert!(playlist.children.iter().all(|li| matches!(li.children.first().map(|m| &m.tag), Some(Tag::Media { .. }))));
 }
 
 #[test]
 fn details_lists_every_check_and_escape_goes_back_and_then_closes() {
     let mut harness = editor_with_heading();
     open_widget_dialog_by_keyboard(&mut harness);
+    press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::ArrowDown);
     press(&mut harness, Key::ArrowDown);
     // Tab from the list: the list of what another party provides, then Insert, then Details.

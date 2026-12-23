@@ -13,7 +13,7 @@ use webcraft_model::{Alt, Element, Href, Tag};
 use crate::catalogue::{self, Kind, Loaded};
 use crate::checks::{self, Axis, Check, Facts, HOSTILE, Letters, TargetExport, Verdict};
 use crate::driver::{ScenarioSpec, Tools};
-use crate::fixture::{self, Fixture, POSTER_PNG};
+use crate::fixture::{self, Fixture, POSTER_PNG, SILENCE_MP3};
 use crate::observe::Run;
 use crate::record::{self, Inputs};
 use crate::script::Steps;
@@ -84,10 +84,31 @@ fn entry_text(loaded: &Loaded) -> Result<(String, String), String> {
     Ok((read("entry.json")?, read("script.json")?))
 }
 
-fn files_of(f: &Fixture) -> Vec<(String, Vec<u8>)> {
+/// What the run serves for a fixture: its files, the poster, and silence for each MP3 its audio plays.
+pub fn files_of(f: &Fixture) -> Vec<(String, Vec<u8>)> {
     let mut files: Vec<(String, Vec<u8>)> = f.files.iter().map(|o| (o.path.clone(), o.contents.clone().into_bytes())).collect();
     files.push(("poster.png".to_owned(), POSTER_PNG.to_vec()));
+    // Every MP3 the entry's audio plays, as silence: the files of a fixture are text, and audio isn't.
+    let mut sources = Vec::new();
+    for page in &f.site.pages {
+        media_sources(&page.body, &mut sources);
+    }
+    for src in sources {
+        if src.to_ascii_lowercase().ends_with(".mp3") && !files.iter().any(|(path, _)| *path == src) {
+            files.push((src, SILENCE_MP3.to_vec()));
+        }
+    }
     files
+}
+
+/// The files every audio and video among `elements` plays.
+fn media_sources(elements: &[Element], out: &mut Vec<String>) {
+    for el in elements {
+        if let Tag::Media { sources, .. } = &el.tag {
+            out.extend(sources.iter().cloned());
+        }
+        media_sources(&el.children, out);
+    }
 }
 
 /// Serves `files` three ways (no policy, n3xu5's page CSP, and that policy with `script-src 'none'`), drives

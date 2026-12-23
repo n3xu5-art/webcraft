@@ -51,8 +51,8 @@ fn the_three_tools_are_among_the_windows_tools() {
 fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_above_it() {
     let mut harness = open();
     let all = ok(&mut harness, "list_widgets", json!({}));
-    assert_eq!(ids(&all), ["card", "contact-form", "navigation-bar", "questions"]);
-    let nav = &all["widgets"][2];
+    assert_eq!(ids(&all), ["audio-playlist", "card", "contact-form", "navigation-bar", "questions"]);
+    let nav = &all["widgets"][3];
     assert_eq!(nav["name"], "Navigation bar");
     assert_eq!(nav["code"], "AS54");
     assert_eq!(
@@ -60,11 +60,11 @@ fn list_widgets_gives_each_widgets_code_words_and_day_and_min_keeps_those_at_or_
         "the same words the window shows"
     );
     assert!(nav["rated"].as_str().is_some_and(|d| d.len() == 10 && d.starts_with("20")), "{nav}");
-    // The ladder: every widget rates AS54 today, so every valid floor keeps all three (`Rating::at_least` is tested
+    // The ladder: every widget but the contact form rates AS54 today, so every valid floor keeps those four (`Rating::at_least` is tested
     // with lower ratings where it is defined); AS35 asks for a digit the ladder doesn't have.
     // The contact form rates AS50: its security digit waits on a run that fuzzes what a reader types, so a floor on that digit leaves it out.
-    let all3 = &["card", "navigation-bar", "questions"][..];
-    let all4 = &["card", "contact-form", "navigation-bar", "questions"][..];
+    let all3 = &["audio-playlist", "card", "navigation-bar", "questions"][..];
+    let all4 = &["audio-playlist", "card", "contact-form", "navigation-bar", "questions"][..];
     for (min, want) in [("AS00", all4), ("AS34", all3), ("AS35", &[][..]), ("AS44", all3), ("AS54", all3), ("AS4X", all4), ("ASX4", all3)] {
         let got = match call(&mut harness, "list_widgets", json!({"min": min})) {
             Ok(listed) => ids(&listed),
@@ -86,7 +86,7 @@ fn x_is_below_every_digit_for_min() {
     // No widget is unrated today, so an `X` floor asks nothing and a digit floor is met only by a rated one: the rule is
     // `Rating::at_least`'s, tested there; here, that asking for nothing on an axis keeps every widget.
     let mut harness = open();
-    assert_eq!(ids(&ok(&mut harness, "list_widgets", json!({"min": "ASXX"}))).len(), 4);
+    assert_eq!(ids(&ok(&mut harness, "list_widgets", json!({"min": "ASXX"}))).len(), 5);
 }
 
 #[test]

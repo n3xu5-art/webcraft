@@ -249,14 +249,21 @@ pub(crate) fn prepare(css: &str, report: &mut Report, keep_style: bool) -> Prepa
     Prepared { sheet, breakpoints, tailwind, tokens, fonts, faces, widths, style_island }
 }
 
-/// WebCraft's own rules, parsed once: the base, a video's rule, the light/dark switch, and (for a
+/// WebCraft's own rules, parsed once: the base, a video's rule, audio's and video's, the light/dark switch, and (for a
 /// Tailwind input) the rules that put back what preflight takes away.
 fn own_sheet(tailwind: bool) -> Sheet {
     let switch = format!("{}{}", webcraft_export::theme_attribute_rules(), webcraft_export::mode_switch_rules());
     let own = if tailwind {
-        format!("{}{}{}{}", base_rules(), webcraft_export::tailwind::restore_rules(), webcraft_export::video::VIDEO_RULES, switch)
+        format!(
+            "{}{}{}{}{}",
+            base_rules(),
+            webcraft_export::tailwind::restore_rules(),
+            webcraft_export::video::VIDEO_RULES,
+            webcraft_export::media::MEDIA_RULES,
+            switch
+        )
     } else {
-        format!("{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, switch)
+        format!("{}{}{}{}", base_rules(), webcraft_export::video::VIDEO_RULES, webcraft_export::media::MEDIA_RULES, switch)
     };
     Sheet::parse(&own, CssLimits::default())
 }

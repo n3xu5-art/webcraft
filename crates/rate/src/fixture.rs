@@ -152,6 +152,12 @@ pub fn hash_of(files: &[OutFile]) -> String {
     hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Half a second of silence as an MP3 (22.05 kHz mono, 32 kbit/s), served for every `.mp3` an entry's audio names (#196e): a player
+/// whose file is missing shows an error and drops out of the Tab order, so the run has to have a file to send. Made for this with
+/// `ffmpeg -f lavfi -i anullsrc=r=22050:cl=mono -t 0.5 -c:a libmp3lame -b:a 32k -map_metadata -1 -id3v2_version 0 -write_xing 0`:
+/// silence, so nobody's work, and served as bytes like the poster.
+pub const SILENCE_MP3: &[u8] = include_bytes!("silence.mp3");
+
 /// A poster a fixture may name as `poster.png`: a 1 × 1 picture, served as bytes by the run (the files of a fixture are
 /// text, and a picture isn't). A poster is a file of the site's own folder, so the run has to have one to send.
 pub const POSTER_PNG: &[u8] = &[

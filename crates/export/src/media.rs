@@ -24,6 +24,19 @@ pub const DOWNLOAD_AFTER: &str = "\u{201d}";
 /// The transcript link's words.
 pub const TRANSCRIPT: &str = "Transcript";
 
+/// The rules a site that holds audio or a video needs, written once after the page rules and before the classes (#196e): a browser
+/// draws its player 300 pixels wide whatever the room, so on a narrow screen the page would scroll sideways (WCAG 1.4.10). A video
+/// keeps its shape as it narrows. `:where` keeps them weaker than any class.
+pub const MEDIA_RULES: &str = "
+:where(audio, video) {
+  max-width: 100%;
+}
+
+:where(video) {
+  height: auto;
+}
+";
+
 /// What a media element writes inside its `figure`: the player, then the caption when there is a title or a transcript.
 pub(crate) struct Media<'a> {
     pub kind: MediaKind,

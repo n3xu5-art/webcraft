@@ -79,6 +79,8 @@ function LIBRARY() {
     const t = el.tagName.toLowerCase();
     if (t === "a") return el.hasAttribute("href");
     if (t === "summary" || t === "select" || t === "textarea" || t === "input") return true;
+    // The browser's own audio or video player (`docs/design.md` §35.2): its controls are the browser's, and play with scripts off.
+    if (t === "audio" || t === "video") return el.hasAttribute("controls");
     if (t === "button") return !!el.form && el.type !== "button";
     return false;
   };
@@ -299,16 +301,23 @@ async function scenario(browser, sc) {
     };
     const tabWalk = async () => {
       const total = await lib(page, "count");
-      const limit = total + 6;
+      // A browser's own audio or video player keeps focus on the element while Tab moves through its buttons (play, time, volume,
+      // menu), so the same element comes back a few times in a row without being a trap: up to MEDIA_STOPS presses each.
+      const MEDIA_STOPS = 8;
+      const media = (await lib(page, "list")).filter((o) => o.tag === "audio" || o.tag === "video").length;
+      const limit = total + 6 + media * MEDIA_STOPS;
       await lib(page, "resetFocus");
       const stops = [];
       const seen = new Set();
-      let trapped = false, wrapped = false;
+      let trapped = false, wrapped = false, inside = 0;
       for (let i = 0; i < limit; i++) {
         await page.keyboard.press("Tab");
         const d = await lib(page, "active");
         if (!d) { wrapped = true; break; }
-        if (seen.has(d.sel)) { if (stops.length && stops[stops.length - 1].sel === d.sel) trapped = true; else wrapped = true; break; }
+        const again = stops.length && stops[stops.length - 1].sel === d.sel;
+        if (again && (d.tag === "audio" || d.tag === "video") && inside < MEDIA_STOPS) { inside++; continue; }
+        if (!again) inside = 0;
+        if (seen.has(d.sel)) { if (again) trapped = true; else wrapped = true; break; }
         seen.add(d.sel);
         stops.push(d);
         if (i === limit - 1) trapped = true;
