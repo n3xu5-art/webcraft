@@ -2857,6 +2857,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "Slides seen one at a time, moved by the visitor and never by themselves. The element's text is its label, spoken and never drawn (one line, at most 200 characters). Its children are the slides, 2 to 30, each anything a div may hold. Never inside a link, a button or another carousel.",
+          "properties": {
+            "type": {
+              "const": "carousel"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "type": {
               "const": "heading"

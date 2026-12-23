@@ -39,6 +39,7 @@ pub fn file_version(site: &Site) -> u32 {
         && site.style_island.is_none()
         && !crate::site_has_markdown(site)
         && !crate::has_media(site)
+        && !crate::has_carousel(site)
     {
         1
     } else {
@@ -106,6 +107,8 @@ pub enum FileError {
     BadMarkdown(String),
     /// A media element breaks its rule ([`crate::media_ok`]); holds the sentence.
     BadMedia(String),
+    /// A carousel breaks its rule ([`crate::carousel_ok`]); holds the sentence.
+    BadCarousel(String),
 }
 
 impl fmt::Display for FileError {
@@ -131,6 +134,7 @@ impl fmt::Display for FileError {
             FileError::BadStyle(why) => write!(f, "the file has stylesheet code that can't be kept: {why}"),
             FileError::BadMarkdown(why) => write!(f, "the file has Markdown that can't be kept: {why}"),
             FileError::BadMedia(why) => write!(f, "the file has audio or a video that can't be used: {why}"),
+            FileError::BadCarousel(why) => write!(f, "the file has a carousel that can't be used: {why}"),
             FileError::WouldNotReopen(why) => write!(f, "the site wasn't saved, because the file couldn't be opened again: {why}"),
         }
     }
@@ -217,5 +221,6 @@ pub fn from_json_up_to(text: &str, newest: u32) -> Result<Site, FileError> {
     style_island_ok(&file.site).map_err(FileError::BadStyle)?;
     crate::markdown_ok(&file.site).map_err(FileError::BadMarkdown)?;
     crate::media_ok(&file.site).map_err(|e| FileError::BadMedia(e.to_string()))?;
+    crate::carousel_ok(&file.site).map_err(FileError::BadCarousel)?;
     Ok(file.site)
 }

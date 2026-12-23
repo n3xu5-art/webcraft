@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 mod auth;
 mod backend;
 mod canary;
+mod carousel;
 mod code;
 mod colour;
 mod component;
@@ -88,6 +89,8 @@ pub use review::{MAX_MARK_ID_CHARS, MAX_MARK_TEXT_CHARS, ReviewError, ReviewMark
 pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, seal_faults, sealed_ok, sealing_ok, tip_id_ok, unsealing};
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
+
+pub use carousel::{MAX_CAROUSEL_LABEL_CHARS, MAX_SLIDES, MIN_SLIDES, carousel_error, carousel_ok, has_carousel};
 
 pub use media::{
     MAX_MEDIA_PATH_BYTES, MAX_MEDIA_SOURCES, MAX_MEDIA_TITLE_CHARS, MAX_MEDIA_TRACKS, MAX_TRACK_LABEL_CHARS, MediaError, MediaFormat, MediaKind,
@@ -412,6 +415,10 @@ pub enum Tag {
         #[serde(default = "yes", skip_serializing_if = "is_yes")]
         speech: bool,
     },
+    /// Slides seen one at a time, moved by the visitor and never by themselves (issue #206, `docs/design.md` §36.3). Its text is its
+    /// label, spoken and never drawn; its children are the slides, [`MIN_SLIDES`] to [`MAX_SLIDES`] of them. It stands where a `div`
+    /// may, never in a link or button and never in another carousel. [`carousel_ok`] judges it.
+    Carousel,
     /// A video from another party, the only tag that brings a request to another origin into a page
     /// (`docs/design.md` §15.6). It holds nothing, and only the designer, in WebCraft's window, adds one
     /// (`webcraft-edit`'s `AddThirdParty`). Its fields are judged by [`video_ok`]: the id is the host's own and

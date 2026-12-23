@@ -202,6 +202,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             "tag",
             one_of(vec![
                 json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary", "submit", "signOut"]}}, "required": ["type"], "additionalProperties": false}),
+                json!({"type": "object", "properties": {"type": {"const": "carousel"}}, "required": ["type"], "additionalProperties": false, "description": format!("Slides seen one at a time, moved by the visitor and never by themselves. The element's text is its label, spoken and never drawn (one line, at most {} characters). Its children are the slides, {} to {}, each anything a div may hold. Never inside a link, a button or another carousel.", webcraft_model::MAX_CAROUSEL_LABEL_CHARS, webcraft_model::MIN_SLIDES, webcraft_model::MAX_SLIDES)}),
                 variant(
                     "heading",
                     json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "1 to 6; others are written as the nearest."}),

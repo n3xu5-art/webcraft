@@ -3197,7 +3197,7 @@ the model holds, which formats and checks apply, and the slices, before any code
   (`crates/rate/src/blank.mp4`, 64 × 36, made with FFmpeg's `color` and `anullsrc`: nobody's work), one cue of WebVTT, and a line
   of transcript text. Tests: `crates/rate/tests/media_page.rs`.
 
-## 36. A menu for narrow screens, carousels and an events calendar (issue #206, designed 2026-12-23 by C, not built)
+## 36. A menu for narrow screens, carousels and an events calendar (issue #206, designed 2026-12-23 by C, #206c built 2026-12-23)
 
 Issue #206 asks for three page parts: a navigation bar that works on a phone, a carousel, and a calendar of events. This section settles
 what each one is in the model, what export writes, and the slices, before any code. The repositories the issue links are not used: two
@@ -3317,8 +3317,21 @@ have no licence, and the calendar's has no standard licence and is written for o
   back; the Navigation bar widget's new fragment, script and rating; tests in `crates/export/tests` and `crates/import/tests`.
 - **#206b, the narrow menu in the editor:** the Properties field and the canvas below the breakpoint, with a kittest that sets the
   field by keyboard. A good first slice.
-- **#206c, the carousel element:** `Tag::Carousel` in the model, file version 2, export with its rules, `carousel.js`, the checks,
-  and the MCP and JSON schemas.
+- **#206c, the carousel element (built 2026-12-23):**
+  - `Tag::Carousel` in the model, with `carousel_ok` (`crates/model/src/carousel.rs`), run where `media_ok` is. A label of up to 200
+    characters, and 2 to 30 slides. The content model refuses one in a link, a button or another carousel. File version 2.
+  - Export (`crates/export/src/carousel.rs`) writes the markup of §36.3. The hooks the rules and the script use are data attributes
+    (`data-carousel`, `data-slides`, `data-slide`) rather than classes, as `video.js`'s are, so a designer's own classes stay
+    theirs. `CAROUSEL_RULES` is written only for a site with a carousel. `carousel.js` is written only when the site may also run
+    script, so never under the onion profile.
+  - At either end, a button says it is unavailable with `aria-disabled` rather than `disabled`, so focus stays on it.
+  - Driven in headless Chromium: the buttons move one slide each way, also in a right-to-left page, and arrow keys scroll the
+    focused strip. Nothing scrolls sideways at 320 px. Moves are instant with reduced motion asked for, and there are no buttons
+    with scripts off.
+  - A slide with nothing in it is a Problem (`EmptySlide`), as advice. `carousel` is in the MCP and JSON schemas.
+  - Until #206d gives it an entry rated in a real browser, a carousel is unrated (`element_id` gives none), so a page holding one is
+    never rated better than it was measured.
+  - Tests: `crates/export/tests/carousel.rs`.
 - **#206d, the carousel widget:** the catalogue entry and its rating (any driver step it needs), and Insert, canvas and Properties in
   the editor.
 - **#206e, months:** `Repeat.group`, `Site.timeZone` and the locale's month names, filled by `serve`. The strongest model reviews
