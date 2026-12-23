@@ -29,6 +29,8 @@
 //!   link (it has links and buttons of its own).
 //! - **Audio and video of the site's own** (issue #196) are flow content too: written as a `figure`, they stand where a `div` may,
 //!   hold only their title as text, and never stand inside a link or button (the player has controls of its own).
+//! - **Carousels** (issue #206) are flow content that holds flow content, its slides. A carousel has buttons of its own, so it never
+//!   stands inside a link or button, and never inside another carousel.
 //! - **Markdown** (issue #185) is flow content, like a video: it stands where a `div` may, holds only its own text (the Markdown
 //!   source), no elements, and never stands inside a link or button, since what it writes can hold links.
 //! - **Landmarks:** one `main` per page, with nothing but the page and `div`s around it (HTML's
@@ -84,6 +86,7 @@ enum K {
     Video,
     Markdown,
     Media,
+    Carousel,
     Form,
     Label,
     /// An input a reader fills in.
@@ -136,6 +139,7 @@ fn kind(tag: &Tag) -> K {
         Tag::Video { .. } => K::Video,
         Tag::Markdown { .. } => K::Markdown,
         Tag::Media { .. } => K::Media,
+        Tag::Carousel => K::Carousel,
         Tag::Form { .. } => K::Form,
         Tag::Label { .. } => K::Label,
         Tag::Input { kind: InputKind::Hidden, .. } => K::Hidden,
@@ -184,6 +188,7 @@ fn phrase(k: K) -> &'static str {
         K::Video => "a video",
         K::Markdown => "Markdown",
         K::Media => "audio or a video",
+        K::Carousel => "a carousel",
         K::Form => "a form",
         K::Label => "a label",
         K::Input => "a field",
@@ -233,6 +238,7 @@ fn word(k: K) -> &'static str {
         K::Video => "video",
         K::Markdown => "markdown",
         K::Media => "media",
+        K::Carousel => "carousel",
         K::Form => "form",
         K::Label => "label",
         K::Input | K::Hidden => "input",
@@ -332,6 +338,8 @@ enum Why {
     FormInForm,
     /// A sign-out button, which is a form of its own, inside a form.
     SignOutInForm,
+    /// A carousel inside another carousel.
+    CarouselInCarousel,
 }
 
 /// A place in a tree: what an element would sit in. It remembers the parts of its ancestors that
@@ -352,6 +360,8 @@ pub struct Place {
     in_header_cell: bool,
     /// Whether a `form` is above.
     in_form: bool,
+    /// Whether a carousel is above.
+    in_carousel: bool,
 }
 
 impl Place {
@@ -367,6 +377,7 @@ impl Place {
             in_caption: false,
             in_header_cell: false,
             in_form: false,
+            in_carousel: false,
         }
     }
 
@@ -383,6 +394,7 @@ impl Place {
             | K::Footer
             | K::Div
             | K::Repeat
+            | K::Carousel
             | K::Blockquote
             | K::Li
             | K::Td
@@ -421,6 +433,7 @@ impl Place {
             in_caption: self.in_caption || k == K::Caption,
             in_header_cell: self.in_header_cell || k == K::Th,
             in_form: self.in_form || k == K::Form,
+            in_carousel: self.in_carousel || k == K::Carousel,
         }
     }
 
@@ -476,7 +489,10 @@ impl Place {
         {
             return Some(Why::DetailsInInteractive(outer));
         }
-        if matches!(c, K::Video | K::Markdown | K::Media)
+        if c == K::Carousel && self.in_carousel {
+            return Some(Why::CarouselInCarousel);
+        }
+        if matches!(c, K::Video | K::Markdown | K::Media | K::Carousel)
             && let Some(outer) = self.interactive
         {
             return Some(Why::VideoInLink(outer));
@@ -537,6 +553,7 @@ impl Place {
                 let what = match child {
                     K::Markdown => "Markdown can hold links",
                     K::Media => "a player has controls of its own",
+                    K::Carousel => "a carousel has buttons of its own",
                     _ => "a video has links and buttons of its own",
                 };
                 format!("{subject} can't be inside {}: {what}, and a link or button can't hold them", phrase(outer))
@@ -553,6 +570,9 @@ impl Place {
             Why::FormInForm => format!("{subject} can't be inside a form: a form is never inside another form"),
             Why::SignOutInForm => format!("{subject} can't be inside a form: it is a form of its own, and a form is never inside another form"),
             Why::TableInCaption => format!("{subject} can't be inside a table caption: a caption holds no table"),
+            Why::CarouselInCarousel => {
+                format!("{subject} can't be inside another carousel: slides within slides can't be followed by keyboard or screen reader")
+            }
             Why::InHeaderCell => {
                 format!(
                     "{subject} can't be inside a table header cell: a header cell holds no header, footer, section, article, aside, nav or heading"
@@ -594,6 +614,7 @@ fn holds(k: K) -> &'static str {
         | K::Footer
         | K::Div
         | K::Repeat
+        | K::Carousel
         | K::Li
         | K::A
         | K::Figure

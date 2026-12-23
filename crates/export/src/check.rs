@@ -58,6 +58,8 @@ pub enum Problem {
     BlankAlt { page: String, path: Vec<usize> },
     /// Audio or a video of the site's own lacks what WCAG asks of it, or plays nowhere by default (issue #196, `docs/design.md` §35.2).
     Media { page: String, path: Vec<usize>, fault: MediaFault },
+    /// A carousel's slide that shows nothing: no text, and nothing in it (issue #206, `docs/design.md` §36.3). `path` is the slide.
+    EmptySlide { page: String, path: Vec<usize> },
     /// A link whose whole text is one of the phrases that say nothing about where it goes ("click here",
     /// "read more"). AX-14.
     VagueLink { page: String, path: Vec<usize> },
@@ -144,6 +146,7 @@ macro_rules! place_of {
             | Problem::EmptyButton { page, path }
             | Problem::BlankAlt { page, path }
             | Problem::Media { page, path, .. }
+            | Problem::EmptySlide { page, path }
             | Problem::VagueLink { page, path }
             | Problem::MarkdownLinkRefused { page, path }
             | Problem::NotLaidOut { page, path }
@@ -192,6 +195,7 @@ impl Problem {
             // The standard has no rule for media yet; WCAG's own criteria are named in the sentence.
             Problem::NoMain { .. }
             | Problem::Media { .. }
+            | Problem::EmptySlide { .. }
             | Problem::MarkdownLinkRefused { .. }
             | Problem::EmptyButton { .. }
             | Problem::NotLaidOut { .. }
@@ -317,6 +321,7 @@ impl std::fmt::Display for Problem {
                 write!(f, "page {page:?} has an image whose alt text is blank; describe it, or mark it decorative")
             }
             Problem::Media { page, fault, .. } => write!(f, "page {page:?} has {}", fault.words()),
+            Problem::EmptySlide { page, .. } => write!(f, "page {page:?} has a carousel slide with nothing in it"),
             Problem::VagueLink { page, .. } => {
                 write!(f, "page {page:?} has a link whose text doesn't say where it goes (\"click here\", \"read more\")")
             }
@@ -748,6 +753,13 @@ impl<'a> Walk<'a> {
                     self.found.push(Problem::Media { page: self.page.to_owned(), path: path.clone(), fault });
                 }
             }
+            Tag::Carousel => {
+                for (i, _) in el.children.iter().enumerate().filter(|(_, s)| empty_slide(s)) {
+                    let mut at = path.clone();
+                    at.push(i);
+                    self.found.push(Problem::EmptySlide { page: self.page.to_owned(), path: at });
+                }
+            }
             Tag::SignOut if self.site.backend.auth.is_empty() => {
                 self.found.push(Problem::SignOutNoProvider { page: self.page.to_owned(), path: path.clone() });
                 if !has_name(el, false, depth) {
@@ -977,4 +989,24 @@ fn text_of(el: &Element, depth: usize) -> String {
         out.push_str(&text_of(child, depth.saturating_add(1)));
     }
     out
+}
+
+/// Whether a carousel's slide shows nothing: no words of its own and nothing inside it, and not an element that shows something
+/// with neither (a picture, a player, Markdown, code, a field).
+fn empty_slide(slide: &Element) -> bool {
+    let words = slide.text.as_deref().is_some_and(|t| !t.trim().is_empty());
+    let shows_itself = matches!(
+        slide.tag,
+        Tag::Img { .. }
+            | Tag::Video { .. }
+            | Tag::Media { .. }
+            | Tag::Markdown { .. }
+            | Tag::Island { .. }
+            | Tag::Hole { .. }
+            | Tag::Input { .. }
+            | Tag::Textarea { .. }
+            | Tag::Select { .. }
+            | Tag::ModeSwitch { .. }
+    );
+    !words && slide.children.is_empty() && !shows_itself
 }

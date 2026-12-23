@@ -299,7 +299,19 @@ pub(crate) fn fragment(nodes: &[Node], syntax: Syntax, page: &str, levels: usize
 }
 
 /// The attributes written bare when they have no value.
-const BARE: [&str; 8] = ["hidden", "allowfullscreen", "data-video-play", "required", "controls", "playsinline", "loop", "default"];
+const BARE: [&str; 11] = [
+    "hidden",
+    "allowfullscreen",
+    "data-video-play",
+    "required",
+    "controls",
+    "playsinline",
+    "loop",
+    "default",
+    "data-carousel",
+    "data-slides",
+    "data-slide",
+];
 
 struct Writer<'f> {
     html: String,

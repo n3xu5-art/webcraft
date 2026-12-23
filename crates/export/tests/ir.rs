@@ -290,6 +290,7 @@ fn old_tag(el: &Element) -> (String, String) {
         // Nor Markdown, which the old writer predates.
         Tag::Markdown { .. } => "div",
         Tag::Media { .. } => "figure",
+        Tag::Carousel => "section",
         Tag::Figure => "figure",
         Tag::Figcaption => "figcaption",
         Tag::Blockquote => "blockquote",

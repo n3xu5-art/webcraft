@@ -148,6 +148,8 @@ fn caps_of(problem: &Problem) -> (Caps, Option<(&str, &[usize])>) {
         // Audio or a video that some readers can't follow (no name, no captions, transcript or descriptions) fails them at the
         // first level, as an image with no alt text does. A format not every browser plays is advice.
         Problem::Media { fault: MediaFault::NotEverywhere, .. } => (Caps::default(), None),
+        // An empty slide is a gap in the design, not a barrier: the carousel still works and says how many slides it has.
+        Problem::EmptySlide { .. } => (Caps::default(), None),
         Problem::Media { page, path, .. } => (zero, Some((page, path))),
         Problem::LowContrast { page, path, .. } => (Caps { contrast: true, ..Caps::default() }, Some((page, path))),
         Problem::TooWide { page, path, .. } => (Caps { wide: true, ..Caps::default() }, Some((page, path))),

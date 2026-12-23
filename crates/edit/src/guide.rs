@@ -100,6 +100,7 @@ pub fn kind_word(tag: &Tag) -> &'static str {
         Tag::Markdown { .. } => "Markdown text",
         Tag::Media { kind: webcraft_model::MediaKind::Audio, .. } => "audio",
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => "video file",
+        Tag::Carousel => "carousel",
         Tag::Island { .. } => "piece of code",
         Tag::Hole { .. } => "value from the site's data",
         Tag::Repeat { .. } => "repeated section",

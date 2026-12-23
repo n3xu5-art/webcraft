@@ -23,6 +23,7 @@ use webcraft_style::{
 
 pub mod assets;
 pub mod backend;
+pub mod carousel;
 pub mod check;
 pub mod components;
 pub mod containers;
@@ -99,6 +100,8 @@ pub enum ExportError {
     Markdown(String),
     /// Audio or a video breaks its rule (`webcraft_model::media_ok`); holds the sentence.
     Media(String),
+    /// A carousel breaks its rule (`webcraft_model::carousel_ok`); holds the sentence.
+    Carousel(String),
     /// A form, label or control breaks its rule (`webcraft_model::forms_ok`).
     Form(webcraft_model::FormError),
     /// The site's backend breaks a rule of the model (`webcraft_model::backend_ok`).
@@ -136,6 +139,7 @@ impl std::fmt::Display for ExportError {
             ExportError::Video(err) => write!(f, "{err}"),
             ExportError::Markdown(why) => write!(f, "{why}"),
             ExportError::Media(why) => write!(f, "{why}"),
+            ExportError::Carousel(why) => write!(f, "{why}"),
             ExportError::Form(err) => write!(f, "{err}"),
             ExportError::Backend(err) => write!(f, "{err}"),
             ExportError::Review(why) => write!(f, "{why}"),
@@ -302,6 +306,8 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
     webcraft_model::markdown_ok(site).map_err(ExportError::Markdown)?;
     // Audio and video: the model's rule, so every source, poster, track and transcript written is a path of the site's own.
     webcraft_model::media_ok(site).map_err(|e| ExportError::Media(e.to_string()))?;
+    // Carousels: the model's rule, so every one written has a label and two to thirty slides.
+    webcraft_model::carousel_ok(site).map_err(ExportError::Carousel)?;
     // A form's names, ids, values and the labels that point at its controls: the model's rule, so every `for` names a control.
     webcraft_model::forms_ok(site).map_err(ExportError::Form)?;
     // The backend: the model's rule, so every OpenAPI path, schema and table written comes from a backend a file would open.
@@ -382,6 +388,7 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
         head: head_links(site),
         mode_js: mode_script(site),
         video_js: video::script(site),
+        carousel_js: carousel::script(site),
         backend_files: backend::files(site),
     })
 }
@@ -403,6 +410,9 @@ fn head_links(site: &Site) -> String {
     }
     if video::has_poster_first(site) {
         let _ = writeln!(head, "<script src=\"{}\"></script>", video::VIDEO_JS);
+    }
+    if carousel::has_script(site) {
+        let _ = writeln!(head, "<script src=\"{}\"></script>", carousel::CAROUSEL_JS);
     }
     head
 }
@@ -654,6 +664,15 @@ impl PageBuild<'_> {
             let children = media.children(&path);
             return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None, inline: false });
         }
+        if el.tag == Tag::Carousel {
+            // A carousel's text is its label, spoken and never drawn; its children are the slides (`docs/design.md` §36.3).
+            let mut slides = Vec::with_capacity(el.children.len());
+            for (index, child) in el.children.iter().enumerate() {
+                slides.extend(self.node(child, Some(el), depth.saturating_add(1), index)?);
+            }
+            let children = carousel::children(slides, el.text.as_deref().unwrap_or(""), &path);
+            return Ok(ir::ElementIr { tag, attrs, children, path, void: false, data: None, inline: false });
+        }
         let mut children = Vec::with_capacity(el.children.len().saturating_add(1));
         if let Some(t) = &el.text {
             children.push(ir::Node::Text(t.clone()));
@@ -762,6 +781,7 @@ impl PageBuild<'_> {
             }
             Tag::Video { host, id, title, load, .. } => return Ok(video::tag_and_attrs(*host, id, title, *load)),
             Tag::Figure | Tag::Media { .. } => "figure",
+            Tag::Carousel => return Ok(("section", carousel::attrs(el.text.as_deref().unwrap_or("")))),
             Tag::Figcaption => "figcaption",
             Tag::Blockquote => "blockquote",
             Tag::Table => "table",
@@ -1141,6 +1161,9 @@ impl Css {
         if webcraft_model::has_media(site) {
             s.push_str(media::MEDIA_RULES);
         }
+        if webcraft_model::has_carousel(site) {
+            s.push_str(carousel::CAROUSEL_RULES);
+        }
         if !self.base.is_empty() {
             s.push('\n');
             let before = s.matches('\n').count();
@@ -1339,6 +1362,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Nav => "nav",
         Tag::Main => "main",
         Tag::Section => "section",
+        Tag::Carousel => "carousel",
         Tag::Article => "article",
         Tag::Aside => "aside",
         Tag::Footer => "footer",

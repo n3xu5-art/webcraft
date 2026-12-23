@@ -140,6 +140,7 @@ pub(crate) fn sentence(title: &str, problem: &Problem) -> String {
             };
             format!("{title}: {}", words)
         }
+        Problem::EmptySlide { .. } => format!("{title}: {}", tr("a carousel slide has nothing in it.")),
         Problem::VagueLink { .. } => format!("{title}: {}", tr("a link's text doesn't say where it goes.")),
         Problem::MarkdownLinkRefused { .. } => {
             format!("{title}: {}", tr("Markdown has a link that would run script; it is shown as plain words, not a link."))

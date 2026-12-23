@@ -162,6 +162,9 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         // The site's own audio or video (§35.2): the browser's player, rated in a real browser with a file to play (#196f).
         Tag::Media { kind: webcraft_model::MediaKind::Audio, .. } => "audio",
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => "video-file",
+        // A carousel writes a script of the site's own (`carousel.js`, §36.3), which no entry's record yet measures: it is unrated
+        // until #206d gives it an entry rated in a real browser, so a page holding one rates as unrated, not better than it is.
+        Tag::Carousel => return None,
         Tag::Island { .. } => return None,
     })
 }

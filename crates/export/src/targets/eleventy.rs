@@ -73,7 +73,7 @@ pub fn files(ir: &SiteIr) -> Result<Vec<OutFile>, ExportError> {
     out.extend(super::script_files(ir, "style.css"));
     let mut config = CONFIG.to_owned();
     let mut copied: Vec<&str> = Vec::new();
-    for (script, name) in [(&ir.mode_js, crate::MODE_JS), (&ir.video_js, crate::video::VIDEO_JS)] {
+    for (script, name) in [(&ir.mode_js, crate::MODE_JS), (&ir.video_js, crate::video::VIDEO_JS), (&ir.carousel_js, crate::carousel::CAROUSEL_JS)] {
         if !script.is_empty() {
             copied.push(name);
         }
