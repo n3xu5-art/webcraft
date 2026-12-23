@@ -657,6 +657,83 @@ async fn a_time_zone_the_database_lacks_refuses_the_start() {
     assert!(why.contains("Mars/Olympus_Mons") && why.contains("time-zone database"), "{why}");
 }
 
+/// The blog with a required `when` on its posts and a month grid of them on its index, in `zone`, its clock at `now` (Unix seconds).
+async fn launch_grid(name: &str, zone: Option<&str>, now: i64) -> Server {
+    let mut site = by_month("en", zone);
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    let grid = Element::new(Tag::MonthGrid { collection: "posts".into(), field: "when".into(), title: "title".into() }, "Calendar");
+    index.body[0].children.insert(1, grid);
+    let data = data_dir(name);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sink = log.clone();
+    let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.rate = RateLimit { burst: 100_000, per_second: 100_000.0 };
+    options.clock = Arc::new(move || now);
+    options.log = Arc::new(move |line: &str| {
+        if let Ok(mut l) = sink.lock() {
+            l.push(line.to_owned());
+        }
+    });
+    let running = start(site, options).await.expect("starts");
+    let addr = running.addr();
+    Server { running, addr, data, log }
+}
+
+/// 2026-12-10T12:00:00Z.
+const DEC_10: i64 = 1_796_904_000;
+
+#[tokio::test]
+async fn a_month_grid_is_a_table_of_the_month_with_links_to_each_event() {
+    let s = launch_grid("grid", Some("America/New_York"), DEC_10).await;
+    let pool = s.db(None).await;
+    add_event(&pool, 1, "Carols <live>", "2026-12-15T19:00:00-05:00").await;
+    for n in 2..=5 {
+        add_event(&pool, n, &format!("Fair {n}"), "2026-12-20T15:00:00Z").await;
+    }
+    // 10 pm on 30 November in New York.
+    add_event(&pool, 6, "Late", "2026-12-01T03:00:00Z").await;
+    add_event(&pool, 7, "New Year", "2027-01-01T17:00:00Z").await;
+    let r = get(&s, "/").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let text = r.text();
+    assert!(text.contains("<caption>December 2026</caption>"), "{text}");
+    assert!(text.contains("<a href=\"?month=2026-11\">Previous month</a> <a href=\"?month=2027-01\">Next month</a>"), "{text}");
+    // English (the United States) starts its week on Sunday; 1 December 2026 is a Tuesday.
+    assert!(
+        text.contains("<thead><tr><th scope=\"col\"><abbr title=\"Sunday\">Sun</abbr></th><th scope=\"col\"><abbr title=\"Monday\">Mon</abbr></th>"),
+        "{text}"
+    );
+    assert!(text.contains("<tr>\n          <td></td>\n          <td></td>\n          <td>1</td>\n"), "{text}");
+    assert!(text.contains("<td aria-current=\"date\">10</td>"), "today: {text}");
+    let carols = format!("<td>15<ul><li><a href=\"/post/{}\">Carols &lt;live&gt;</a></li></ul></td>", id(1));
+    assert!(text.contains(&carols), "{text}");
+    let fair = format!(
+        "<td>20<ul><li><a href=\"/post/{}\">Fair 2</a></li><li><a href=\"/post/{}\">Fair 3</a></li><li><a href=\"/post/{}\">Fair 4</a></li><li>1 more</li></ul></td>",
+        id(2),
+        id(3),
+        id(4)
+    );
+    assert!(text.contains(&fair), "three, then how many more: {text}");
+    assert!(text.contains("<td>1</td>") && !text.contains(&format!("/post/{}\"", id(6))), "Late is in November in New York: {text}");
+    let november = get(&s, "/?month=2026-11").await.text();
+    assert!(
+        november.contains("<caption>November 2026</caption>") && november.contains(&format!("<td>30<ul><li><a href=\"/post/{}\">Late</a>", id(6))),
+        "{november}"
+    );
+    assert!(!november.contains("aria-current"), "today isn't in November");
+    let january = get(&s, "/?month=2027-01").await.text();
+    assert!(january.contains(&format!("<td>1<ul><li><a href=\"/post/{}\">New Year</a>", id(7))), "{january}");
+    for bad in ["?month=junk", "?month=2026-13", "?month=0000-01", "?month=2026-1", "?month=%27"] {
+        let r = get(&s, &format!("/{bad}")).await;
+        assert!(r.status == 200 && r.text().contains("<caption>December 2026</caption>"), "{bad}: this month");
+    }
+    // The link leads to the event's item page.
+    let item = get(&s, &format!("/post/{}", id(1))).await;
+    assert!(item.status == 200 && item.text().contains("Carols &lt;live&gt;"), "{}", item.text());
+    pool.close().await;
+    s.running.stop().await;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Status, and services.
 

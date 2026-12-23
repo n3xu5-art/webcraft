@@ -108,6 +108,100 @@ pub struct PageFill {
     pub page: Row,
     /// The rows of each repeat, by the repeat's path in the page ([`crate::ir::ElementIr::path`]). A repeat with no entry draws no rows.
     pub repeats: BTreeMap<Vec<usize>, Rows>,
+    /// The month grid of the page (#206f), by its path. A grid with no entry draws nothing.
+    pub grids: BTreeMap<Vec<usize>, Grid>,
+}
+
+/// The words of the link to the month before.
+pub const PREVIOUS_MONTH: &str = "Previous month";
+/// The words of the link to the month after.
+pub const NEXT_MONTH: &str = "Next month";
+/// The most links a day's cell holds; the rest are counted ("2 more") and are in the page's list.
+pub const MAX_DAY_LINKS: usize = 3;
+
+/// A month as a calendar (#206f, `docs/design.md` §36.4): what `serve` worked out, which [`grid_lines`] writes as a table.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Grid {
+    /// The month and year, in the site's language: the table's caption.
+    pub caption: String,
+    /// The month before and the month after, as year and month (1 to 12): the `?month=` links.
+    pub prev: (i64, u8),
+    pub next: (i64, u8),
+    /// The weekdays in the order the site's language starts its week, each as (short name, full name).
+    pub weekdays: Vec<(String, String)>,
+    /// One row a week: seven cells, `None` for a day of the month before or after.
+    pub weeks: Vec<[Option<Day>; 7]>,
+}
+
+/// One day of a [`Grid`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Day {
+    /// Its number in the month, 1 to 31.
+    pub number: u8,
+    /// Whether it is today, in the site's time zone.
+    pub today: bool,
+    /// Each event on the day, at most [`MAX_DAY_LINKS`]: the address of its item page and its name.
+    pub events: Vec<(String, String)>,
+    /// How many more events the day has.
+    pub more: usize,
+}
+
+/// `?month=2026-11`.
+fn month_href((year, month): (i64, u8)) -> String {
+    format!("?month={year:04}-{:02}", month.clamp(1, 12))
+}
+
+/// The lines of a month grid, unindented: the two month links, then the table. Every text is escaped; an event's address is written only
+/// if it is a path on the site ([`path_on_site`]), else the event is its name alone.
+pub fn grid_lines(grid: &Grid) -> Vec<String> {
+    let mut out = Vec::with_capacity(grid.weeks.len().saturating_mul(8).saturating_add(8));
+    out.push(format!(
+        "<p><a href=\"{}\">{}</a> <a href=\"{}\">{}</a></p>",
+        month_href(grid.prev),
+        escape(PREVIOUS_MONTH),
+        month_href(grid.next),
+        escape(NEXT_MONTH)
+    ));
+    out.push("<table>".to_owned());
+    out.push(format!("  <caption>{}</caption>", escape(&grid.caption)));
+    let heads: String = grid
+        .weekdays
+        .iter()
+        .map(|(short, full)| format!("<th scope=\"col\"><abbr title=\"{}\">{}</abbr></th>", escape(full), escape(short)))
+        .collect();
+    out.push(format!("  <thead><tr>{heads}</tr></thead>"));
+    out.push("  <tbody>".to_owned());
+    for week in &grid.weeks {
+        out.push("    <tr>".to_owned());
+        for cell in week {
+            let Some(day) = cell else {
+                out.push("      <td></td>".to_owned());
+                continue;
+            };
+            let current = if day.today { " aria-current=\"date\"" } else { "" };
+            let mut line = format!("      <td{current}>{}", day.number);
+            if !day.events.is_empty() {
+                line.push_str("<ul>");
+                for (href, name) in day.events.iter().take(MAX_DAY_LINKS) {
+                    if path_on_site(href) {
+                        let _ = write!(line, "<li><a href=\"{}\">{}</a></li>", escape(href), escape(name));
+                    } else {
+                        let _ = write!(line, "<li>{}</li>", escape(name));
+                    }
+                }
+                if day.more > 0 {
+                    let _ = write!(line, "<li>{} more</li>", day.more);
+                }
+                line.push_str("</ul>");
+            }
+            line.push_str("</td>");
+            out.push(line);
+        }
+        out.push("    </tr>".to_owned());
+    }
+    out.push("  </tbody>".to_owned());
+    out.push("</table>".to_owned());
+    out
 }
 
 /// The checks only the caller can make: an `https://` address that parses, and a file the site has.
@@ -299,6 +393,30 @@ mod tests {
             let html = Filling::new(&fill, &Nothing).hole("tip").expect("a hole");
             assert!(!html.contains("<a "), "{text:?} {sealed}: {html}");
         }
+    }
+
+    #[test]
+    fn a_month_grid_escapes_every_text_and_links_only_to_a_path_on_the_site() {
+        let day = |number, events: Vec<(&str, &str)>| {
+            Some(Day { number, today: false, events: events.into_iter().map(|(h, n)| (h.to_owned(), n.to_owned())).collect(), more: 0 })
+        };
+        let mut week: [Option<Day>; 7] = Default::default();
+        week[0] = day(1, vec![("/event/1", "<b>Fair</b>"), ("javascript:alert(1)", "Trap"), ("//elsewhere.example/x", "Away")]);
+        week[1] = Some(Day { number: 2, today: true, events: vec![], more: 0 });
+        let grid = Grid {
+            caption: "December <2026>".into(),
+            prev: (2026, 11),
+            next: (2027, 1),
+            weekdays: vec![("M\"on".into(), "Mon<day>".into())],
+            weeks: vec![week],
+        };
+        let html = grid_lines(&grid).join("\n");
+        assert!(html.contains("<caption>December &lt;2026&gt;</caption>"), "{html}");
+        assert!(html.contains("<abbr title=\"Mon&lt;day&gt;\">M&quot;on</abbr>"), "{html}");
+        assert!(html.contains("<li><a href=\"/event/1\">&lt;b&gt;Fair&lt;/b&gt;</a></li><li>Trap</li><li>Away</li>"), "{html}");
+        assert!(html.contains("<td aria-current=\"date\">2</td>"), "{html}");
+        assert!(html.contains("?month=2026-11") && html.contains("?month=2027-01"), "{html}");
+        assert!(!html.contains("javascript:") && !html.contains("elsewhere"), "{html}");
     }
 
     #[test]

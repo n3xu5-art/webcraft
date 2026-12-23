@@ -191,6 +191,12 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   event at 03:00 UTC on 1 December is in November in New York. A date has no zone. A zone the time-zone database doesn't have
   refuses the start. A language with no month names of its own in the CLDR data is written in English, and the start says so in one
   line. After a More link, the month the page left off in gets its heading again.
+- **A month grid** (`monthGrid`, #206f) shows one month of a collection's rows as a table: the month and year as its caption, a column
+  for each weekday (starting on the day the site's language starts its week), a row for each week, today marked. Each day links to
+  the item page of up to three rows on it, then says how many more. "Previous month" and "Next month" are links to `?month=2026-11`,
+  so it needs no script. Without `?month=`, or with one that isn't a month, it shows the current month in the site's time zone. Its
+  field is a required date or date and time, and a date and time is on the day it is in the site's time zone. A page has at most one,
+  outside every repeat, and the site needs an item page for the collection. At most 500 rows a month are read.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).

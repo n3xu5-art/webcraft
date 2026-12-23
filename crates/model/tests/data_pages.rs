@@ -462,6 +462,61 @@ fn a_group_and_a_time_zone_are_left_out_of_the_file_when_unset_and_kept_when_set
     assert_eq!(from_json(&json).expect("reads"), deeper);
 }
 
+// ---- the month grid (#206f) -------------------------------------------------------------------------------------------------
+
+/// The grouped site, with an item page for `posts` and `grid` on its index page beside the repeat.
+fn with_grid(grid: Element) -> Site {
+    let mut site = grouped(("day", 2), None);
+    site.pages[0].body[0].children.push(grid);
+    let mut item = page("post", Access::Anyone, main_of(vec![el(Tag::P, "").with_children(vec![hole("title")])]));
+    item.item = Some("posts".into());
+    site.pages.push(item);
+    site
+}
+
+fn grid(field: &str, title: &str) -> Element {
+    el(Tag::MonthGrid { collection: "posts".into(), field: field.into(), title: title.into() }, "Calendar")
+}
+
+#[test]
+fn a_month_grid_shows_a_required_date_of_a_collection_an_item_page_shows() {
+    backend_ok(&with_grid(grid("day", "title"))).expect("a date");
+    backend_ok(&with_grid(grid("at", "id"))).expect("a date and time, links named by id");
+    assert!(page_has_data(&with_grid(grid("day", "title")).pages[0]));
+    let why = refused(&with_grid(grid("title", "title")));
+    assert!(why.contains("days of \"title\"") && why.contains("a date or a date and time"), "{why}");
+    let why = refused(&with_grid(grid("maybe", "title")));
+    assert!(why.contains("isn't required") && why.contains("no day"), "{why}");
+    let why = refused(&with_grid(grid("day", "colour")));
+    assert!(why.contains("names its links by \"colour\""), "{why}");
+    let mut no_item = with_grid(grid("day", "title"));
+    no_item.pages.pop();
+    let why = refused(&no_item);
+    assert!(why.contains("item page") && why.contains("\"posts\""), "{why}");
+    let mut two = with_grid(grid("day", "title"));
+    two.pages[0].body[0].children.push(grid("day", "title"));
+    assert!(refused(&two).contains("two month grids"));
+    let inside = repeat("posts", vec![grid("day", "title")]);
+    let mut in_repeat = with_grid(el(Tag::Div, "Box"));
+    in_repeat.pages[0].body[0].children.push(inside);
+    assert!(refused(&in_repeat).contains("inside a repeat"));
+    let mut ghosts = with_grid(el(Tag::MonthGrid { collection: "ghosts".into(), field: "day".into(), title: "title".into() }, "Calendar"));
+    assert!(refused(&ghosts).contains("\"ghosts\""));
+    ghosts.pages[0].body[0].children.pop();
+    backend_ok(&ghosts).expect("without it");
+}
+
+#[test]
+fn a_month_grid_holds_nothing_and_never_stands_in_a_link() {
+    let mut site = with_grid(grid("day", "title"));
+    content_ok(&site).expect("it stands where a div may");
+    let link = el(Tag::A { href: Href::Page("post".into()) }, "Link").with_children(vec![grid("day", "title")]);
+    site.pages[0].body[0].children.push(link);
+    let why = content_ok(&site).expect_err("refused").to_string();
+    assert!(why.contains("links of its own"), "{why}");
+    assert!(!webcraft_model::may_have_text(&Tag::MonthGrid { collection: "posts".into(), field: "day".into(), title: "title".into() }));
+}
+
 // ---- who may see it ---------------------------------------------------------------------------------------------------------
 
 #[test]

@@ -186,6 +186,8 @@ pub enum Data {
     Hole(String),
     /// A repeat: the element's children are written once for each row its path is given (see [`crate::fill::PageFill`]).
     Repeat,
+    /// A month grid (#206f): the element is replaced by the table its path is given (see [`crate::fill::PageFill::grids`]).
+    MonthGrid,
     /// The element's `href` or `src` is the value of this name, if it passes the address rule.
     Address { attr: Attr, name: String },
 }

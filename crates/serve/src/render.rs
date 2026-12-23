@@ -20,15 +20,16 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
+use chrono::{Datelike, Months, NaiveDate};
 use openidconnect::url::Url;
-use webcraft_export::fill::{self, Judge, PageFill, Row, Rows, Shown};
+use webcraft_export::fill::{self, Day, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
 use webcraft_model::{Element, FieldKind, MAX_REPEAT_LIMIT, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, Site, Tag, page_has_data};
 
 use crate::ServeError;
 use crate::app::{AppState, error, respond};
 use crate::files::Files;
-use crate::months::Months;
+use crate::months::Months as SiteMonths;
 use crate::store::{DbFault, RowQuery};
 use crate::value::Value;
 
@@ -59,11 +60,23 @@ impl Repeat {
     }
 }
 
+/// The month grid of a page (#206f): where it is, what it shows, and the item page its links lead to.
+struct GridPlan {
+    path: Vec<usize>,
+    collection: String,
+    field: String,
+    title: String,
+    /// The slug of the page that shows one row of the collection.
+    item_page: String,
+}
+
 /// A page that shows data.
 struct Plan {
     /// Its place in the site's pages, and so in the tree built for filling.
     index: usize,
     repeats: Vec<Repeat>,
+    /// Its month grid, if it has one (the model allows at most one).
+    grid: Option<GridPlan>,
 }
 
 /// What a path asks for.
@@ -79,7 +92,7 @@ pub struct DataPages {
     ir: Option<SiteIr>,
     plans: HashMap<String, Plan>,
     /// The site's time zone and month names, for repeats grouped by month.
-    months: Months,
+    months: SiteMonths,
 }
 
 /// Every element of a page with its path, in document order, with an explicit stack.
@@ -113,7 +126,17 @@ impl DataPages {
         let mut plans = HashMap::new();
         for (index, page) in site.pages.iter().enumerate().filter(|(_, p)| page_has_data(p)) {
             let mut repeats = Vec::new();
+            let mut grid = None;
             for (path, el) in elements(page) {
+                if let Tag::MonthGrid { collection, field, title } = &el.tag
+                    && grid.is_none()
+                {
+                    let item_page = site.pages.iter().find(|p| p.item.as_deref() == Some(collection)).map(|p| p.slug.clone()).ok_or_else(|| {
+                        ServeError::new(format!("the page {:?} has a month grid of {collection:?}, which no item page shows", page.slug))
+                    })?;
+                    grid =
+                        Some(GridPlan { path: path.clone(), collection: collection.clone(), field: field.clone(), title: title.clone(), item_page });
+                }
                 if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
                     let param = param_of(repeats.len());
                     repeats.push(Repeat {
@@ -135,10 +158,10 @@ impl DataPages {
                     fill::MAX_REPEATS
                 )));
             }
-            plans.insert(page.slug.clone(), Plan { index, repeats });
+            plans.insert(page.slug.clone(), Plan { index, repeats, grid });
         }
         let ir = if plans.is_empty() { None } else { Some(webcraft_export::site_ir_fill(site).map_err(|e| ServeError::new(e.to_string()))?) };
-        let months = Months::new(site).map_err(ServeError::new)?;
+        let months = SiteMonths::new(site).map_err(ServeError::new)?;
         Ok(Self { ir, plans, months })
     }
 
@@ -301,6 +324,7 @@ async fn gather(
                 .read_rows(&RowQuery {
                     collection: &repeat.collection,
                     filter: wanted,
+                    between: None,
                     order: repeat.read_order(),
                     after: after.as_deref(),
                     limit: repeat.limit,
@@ -317,7 +341,113 @@ async fn gather(
         }
         fill.repeats.insert(repeat.path.clone(), rows);
     }
+    if let Some(g) = &plan.grid {
+        let grid = month_grid(st, g, query, db_of(&g.collection)?).await?;
+        fill.grids.insert(g.path.clone(), grid);
+    }
     Ok(fill)
+}
+
+/// The month a request asks a grid for: `?month=2026-11`, the first such pair of the query, a year 1 to 9999 and a month 1 to 12.
+fn asked_month(query: Option<&str>) -> Option<(i32, u32)> {
+    let value = form_urlencoded::parse(query?.as_bytes()).take(crate::value::MAX_PAIRS).find(|(k, _)| k == "month")?.1;
+    let (y, m) = value.split_once('-')?;
+    if y.len() != 4 || m.len() != 2 || !y.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (y, m) = (y.parse::<i32>().ok()?, m.parse::<u32>().ok()?);
+    ((1..=9999).contains(&y) && (1..=12).contains(&m)).then_some((y, m))
+}
+
+/// The first day of the month after `first`.
+fn month_after(first: NaiveDate) -> Option<NaiveDate> {
+    first.checked_add_months(Months::new(1))
+}
+
+/// A page's month grid (#206f): the month asked for, or this month in the site's time zone; the rows whose field is in it, read in that
+/// field's order, at most [`crate::store::MAX_GRID_ROWS`]; each put on its day with a link to its item page.
+async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate::store::Db) -> Result<Grid, Fault> {
+    let site = &st.site;
+    let months = &st.data.months;
+    let today = months.today((st.clock)());
+    let (year, month) = asked_month(query).or_else(|| today.map(|t| (t.year(), t.month()))).unwrap_or((1970, 1));
+    let first = NaiveDate::from_ymd_opt(year, month, 1).ok_or(Fault::Other("the month isn't a month"))?;
+    let next = month_after(first).ok_or(Fault::Other("the month after isn't a month"))?;
+    let prev = first.checked_sub_months(Months::new(1)).unwrap_or(first);
+    let Some(field) = site.backend.collection(&g.collection).and_then(|c| c.field(&g.field)) else {
+        return Err(Fault::Other("the grid's field isn't in the site"));
+    };
+    // Stored text is compared: a date as it is, a date and time with two days either side, since its offset may move its day.
+    let spill = chrono::Days::new(if field.kind == FieldKind::DateTime { 2 } else { 0 });
+    let from = first.checked_sub_days(spill).unwrap_or(first).format("%Y-%m-%d").to_string();
+    let below = next.checked_add_days(spill).unwrap_or(next).format("%Y-%m-%d").to_string();
+    let set = db
+        .read_rows(&RowQuery {
+            collection: &g.collection,
+            filter: None,
+            between: Some((&g.field, &from, &below)),
+            order: Some((&g.field, false)),
+            after: None,
+            limit: crate::store::MAX_GRID_ROWS,
+        })
+        .await?;
+    if set.more {
+        st.log(&format!(
+            "a month grid of {:?}: the month has more than {} rows; the rest aren't on the grid",
+            g.collection,
+            crate::store::MAX_GRID_ROWS
+        ));
+    }
+    let title_kind = site.backend.collection(&g.collection).and_then(|c| c.field(&g.title)).map_or(FieldKind::Text { max: 64 }, |f| f.kind.clone());
+    let mut days: BTreeMap<u32, Day> = BTreeMap::new();
+    for (id, row) in &set.rows {
+        let Some(day) = row.get(&g.field).and_then(|v| months.day_of(&field.kind, v)) else { continue };
+        if day < first || day >= next {
+            continue;
+        }
+        let name = match row.get(&g.title) {
+            Some(v) => shown(&title_kind, v).text,
+            None if g.title == "id" => id.clone(),
+            None => String::new(),
+        };
+        let cell = days.entry(day.day()).or_default();
+        if cell.events.len() < fill::MAX_DAY_LINKS {
+            cell.events.push((format!("/{}/{id}", g.item_page), name));
+        } else {
+            cell.more = cell.more.saturating_add(1);
+        }
+    }
+    let weekdays = months.weekdays();
+    let lead = weekdays.iter().position(|(d, _, _)| *d == first.weekday()).unwrap_or(0);
+    let mut weeks = Vec::new();
+    let mut week: [Option<Day>; 7] = Default::default();
+    let mut column = lead;
+    let mut date = first;
+    while date < next {
+        let mut cell = days.remove(&date.day()).unwrap_or_default();
+        cell.number = u8::try_from(date.day()).unwrap_or(0);
+        cell.today = today == Some(date);
+        if let Some(slot) = week.get_mut(column) {
+            *slot = Some(cell);
+        }
+        column += 1;
+        if column == 7 {
+            weeks.push(std::mem::take(&mut week));
+            column = 0;
+        }
+        date = date.succ_opt().unwrap_or(next);
+    }
+    if column > 0 {
+        weeks.push(week);
+    }
+    let ym = |d: NaiveDate| (i64::from(d.year()), u8::try_from(d.month()).unwrap_or(1));
+    Ok(Grid {
+        caption: months.heading(ym(first)),
+        prev: ym(prev),
+        next: ym(next),
+        weekdays: weekdays.into_iter().map(|(_, short, full)| (short, full)).collect(),
+        weeks,
+    })
 }
 
 /// Whether `page` may show everything it shows: each collection of an item page and of a repeat has a `shown_to`, and the page is at
@@ -326,7 +456,7 @@ async fn gather(
 pub fn may_show(site: &Site, page: &Page) -> Result<(), String> {
     let mut shown: Vec<&str> = page.item.iter().map(String::as_str).collect();
     for (_, el) in elements(page) {
-        if let Tag::Repeat { collection, .. } = &el.tag {
+        if let Tag::Repeat { collection, .. } | Tag::MonthGrid { collection, .. } = &el.tag {
             shown.push(collection);
         }
     }

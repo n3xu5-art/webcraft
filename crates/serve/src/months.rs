@@ -14,7 +14,7 @@
 
 use chrono::{DateTime, Datelike, NaiveDate};
 use chrono_tz::Tz;
-use craft_i18n::{DateFormat, NameLength};
+use craft_i18n::{DateFormat, NameLength, Weekday};
 use webcraft_model::{FieldKind, Site};
 
 use crate::value::Value;
@@ -44,21 +44,38 @@ impl Months {
         Ok(Self { zone, format: DateFormat::from_tag(FALLBACK_LANG), fell_back: true })
     }
 
+    /// The day a stored value of `kind` is on: a date as it is, a date and time in the site's zone. `None` when it isn't a date of that
+    /// kind.
+    pub fn day_of(&self, kind: &FieldKind, value: &Value) -> Option<NaiveDate> {
+        let Value::Text(text) = value else { return None };
+        match kind {
+            FieldKind::Date => NaiveDate::parse_from_str(text, "%Y-%m-%d").ok(),
+            FieldKind::DateTime => Some(DateTime::parse_from_rfc3339(text).ok()?.with_timezone(&self.zone).date_naive()),
+            _ => None,
+        }
+    }
+
     /// The year and month a stored value of `kind` falls in, or `None` when it isn't a date of that kind.
     pub fn month_of(&self, kind: &FieldKind, value: &Value) -> Option<(i64, u8)> {
-        let Value::Text(text) = value else { return None };
-        let (year, month) = match kind {
-            FieldKind::Date => {
-                let d = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?;
-                (d.year(), d.month())
-            }
-            FieldKind::DateTime => {
-                let local = DateTime::parse_from_rfc3339(text).ok()?.with_timezone(&self.zone);
-                (local.year(), local.month())
-            }
-            _ => return None,
-        };
-        Some((i64::from(year), u8::try_from(month).ok()?))
+        let d = self.day_of(kind, value)?;
+        Some((i64::from(d.year()), u8::try_from(d.month()).ok()?))
+    }
+
+    /// Today in the site's zone, at `unix` seconds.
+    pub fn today(&self, unix: i64) -> Option<NaiveDate> {
+        Some(DateTime::from_timestamp(unix, 0)?.with_timezone(&self.zone).date_naive())
+    }
+
+    /// The weekdays in the order the site's language starts its week, as chrono's, with (short name, full name).
+    pub fn weekdays(&self) -> Vec<(chrono::Weekday, String, String)> {
+        let first = Weekday::ALL.iter().position(|d| *d == self.format.first_weekday()).unwrap_or(0);
+        (0..7)
+            .filter_map(|i| {
+                let day = *Weekday::ALL.get((first + i) % 7)?;
+                let ours = chrono::Weekday::try_from(u8::try_from((first + i) % 7).ok()?).ok()?;
+                Some((ours, self.format.weekday_name(day, NameLength::Abbreviated), self.format.weekday_name(day, NameLength::Wide)))
+            })
+            .collect()
     }
 
     /// The heading of a month: its name and year in the site's language.
@@ -137,6 +154,24 @@ mod tests {
         let unknown = Months::new(&site("qaa", None)).expect("a private-use language");
         assert!(unknown.fell_back);
         assert_eq!(unknown.heading((2026, 12)), "December 2026");
+    }
+
+    #[test]
+    fn the_week_starts_where_the_site_language_starts_it() {
+        let en = Months::new(&site("en", None)).expect("en").weekdays();
+        assert_eq!(en.first().map(|(d, s, f)| (*d, s.as_str(), f.as_str())), Some((chrono::Weekday::Sun, "Sun", "Sunday")));
+        let fr = Months::new(&site("fr", None)).expect("fr").weekdays();
+        assert_eq!(fr.first().map(|(d, _, f)| (*d, f.as_str())), Some((chrono::Weekday::Mon, "lundi")));
+        assert_eq!(fr.len(), 7);
+        assert_eq!(fr.last().map(|(d, _, _)| *d), Some(chrono::Weekday::Sun));
+    }
+
+    #[test]
+    fn today_is_in_the_site_zone() {
+        // 2026-12-10T03:00:00Z is still 9 December in New York.
+        let ny = Months::new(&site("en", Some("America/New_York"))).expect("a zone");
+        assert_eq!(ny.today(1_796_871_600), NaiveDate::from_ymd_opt(2026, 12, 9));
+        assert_eq!(Months::new(&site("en", None)).expect("UTC").today(1_796_871_600), NaiveDate::from_ymd_opt(2026, 12, 10));
     }
 
     #[test]

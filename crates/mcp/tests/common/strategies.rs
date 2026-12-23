@@ -146,6 +146,7 @@ pub fn tag() -> impl Strategy<Value = Tag> {
             })),
         )
             .prop_map(|(collection, filter, order, limit, group)| Tag::Repeat { collection, filter, order, limit, group }),
+        (name(), name(), name()).prop_map(|(collection, field, title)| Tag::MonthGrid { collection, field, title }),
     ]
 }
 

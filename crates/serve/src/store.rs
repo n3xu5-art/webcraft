@@ -82,13 +82,19 @@ pub struct Db {
 /// - **Cursor:** with `after`, only the rows that come after that row in this order, so a row stored since the page was drawn never shifts
 ///   the rows after the cursor. A cursor that names no row gives none.
 /// - **Filter:** the rows whose field equals the value; the value is a bind.
+/// - **Between** (a month grid, #206f): the rows whose field, as stored text, is at least the first value and below the second; both are
+///   binds. With it the limit may be up to [`MAX_GRID_ROWS`].
 pub struct RowQuery<'a> {
     pub collection: &'a str,
     pub filter: Option<(&'a str, &'a Value)>,
+    pub between: Option<(&'a str, &'a str, &'a str)>,
     pub order: Option<(&'a str, bool)>,
     pub after: Option<&'a str>,
     pub limit: u32,
 }
+
+/// The most rows a month grid reads for its month.
+pub const MAX_GRID_ROWS: u32 = 500;
 
 /// The rows a [`RowQuery`] found: at most its limit, and whether there are more after them.
 pub struct RowSet {
@@ -385,6 +391,13 @@ impl Db {
             let n = at(to_bind(kind, Some(value)), &mut binds);
             wheres.push(format!("{} = ?{n}", quote("field name", field)?));
         }
+        if let Some((field, from, below)) = q.between {
+            known(field).ok_or(DbFault::Other)?;
+            let f = quote("field name", field)?;
+            let a = at(Bind::Text(from.to_owned()), &mut binds);
+            let b = at(Bind::Text(below.to_owned()), &mut binds);
+            wheres.push(format!("{f} >= ?{a} AND {f} < ?{b}"));
+        }
         let order = match q.order {
             None => "rowid DESC".to_owned(),
             Some((field, desc)) => {
@@ -417,7 +430,8 @@ impl Db {
             };
             wheres.push(after);
         }
-        let limit = i64::from(q.limit.clamp(1, webcraft_model::MAX_REPEAT_LIMIT));
+        let most = if q.between.is_some() { MAX_GRID_ROWS } else { webcraft_model::MAX_REPEAT_LIMIT };
+        let limit = i64::from(q.limit.clamp(1, most));
         let n = at(Bind::Int(limit.saturating_add(1)), &mut binds);
         let filter = if wheres.is_empty() { String::new() } else { format!(" WHERE {}", wheres.join(" AND ")) };
         let sql = format!("SELECT {columns} FROM {t}{filter} ORDER BY {order} LIMIT ?{n}");
