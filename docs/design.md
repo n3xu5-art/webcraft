@@ -3176,4 +3176,19 @@ the model holds, which formats and checks apply, and the slices, before any code
   file, a format the kind doesn't play, a poster on audio, a track that isn't `.vtt`, fallback holding elements) is not read as
   media and stays what it was before. "This has no speech" isn't in the HTML, so an exported site opens with speech assumed; the
   site file keeps it. Tests: `crates/import/tests/media.rs`, `crates/import/src/media.rs`.
-- **#196e, playlists:** an ordered list of `Media`, insertable as one part.
+- **#196e, playlists (built 2026-12-23):** the catalogue widget `audio-playlist` (Insert › Parts › Widget…): a numbered list of three
+  audio players, titled and marked as having no speech (music), to be given the site's files. It is rated **AS54** by the real run,
+  which found three things, all fixed in this slice:
+  - **The page scrolled sideways at 320 px** (WCAG 1.4.10): a browser draws its player 300 px wide whatever the room. A site with
+    audio or a video now writes `MEDIA_RULES` (`crates/export/src/media.rs`): `:where(audio, video) { max-width: 100% }`, and a
+    video keeps its shape. Only such a site writes them, so no other entry's fixture changes; the importer knows them as WebCraft's.
+  - **The Tab walk called a player a trap:** a browser's player keeps focus on the element while Tab moves through its own buttons.
+    The driver now lets an `audio` or `video` hold focus for up to eight presses before a repeat counts as a trap.
+  - **A player's file must exist,** or the browser shows an error and drops it from the Tab order. The run serves half a second of
+    silence (`crates/rate/src/silence.mp3`, made with FFmpeg's `anullsrc`, nobody's work) for every MP3 a fixture names, beside the
+    poster it already serves. And `<audio controls>` / `<video controls>` count as working with scripts off, as §35.2 chose them to.
+
+  Tests: `crates/rate/tests/media_page.rs` (in a real browser; skipped with none), `crates/catalogue/tests/rating.rs`.
+- **#196f, audio and video rated as themselves:** a `Media` element is still rated as the `figure` entry (`element_id`), a stopgap
+  from #196a. It gets `audio` and `video-file` entries of its own, rated by the run; a video's needs a playable video file and
+  WebVTT tracks served beside it, as the MP3 is.
