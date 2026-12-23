@@ -13,7 +13,7 @@ use webcraft_model::{Alt, Element, Href, Tag};
 use crate::catalogue::{self, Kind, Loaded};
 use crate::checks::{self, Axis, Check, Facts, HOSTILE, Letters, TargetExport, Verdict};
 use crate::driver::{ScenarioSpec, Tools};
-use crate::fixture::{self, Fixture, POSTER_PNG, SILENCE_MP3};
+use crate::fixture::{self, BLANK_MP4, Fixture, POSTER_PNG, SILENCE_MP3, TRACK_VTT, TRANSCRIPT_TXT};
 use crate::observe::Run;
 use crate::record::{self, Inputs};
 use crate::script::Steps;
@@ -84,30 +84,47 @@ fn entry_text(loaded: &Loaded) -> Result<(String, String), String> {
     Ok((read("entry.json")?, read("script.json")?))
 }
 
-/// What the run serves for a fixture: its files, the poster, and silence for each MP3 its audio plays.
+/// What the run serves for a fixture: its files, the poster, and for its audio and video a file of each kind they name: silence for
+/// an MP3, a blank frame for an MP4, a cue for a WebVTT track and a line for a transcript file.
 pub fn files_of(f: &Fixture) -> Vec<(String, Vec<u8>)> {
     let mut files: Vec<(String, Vec<u8>)> = f.files.iter().map(|o| (o.path.clone(), o.contents.clone().into_bytes())).collect();
     files.push(("poster.png".to_owned(), POSTER_PNG.to_vec()));
-    // Every MP3 the entry's audio plays, as silence: the files of a fixture are text, and audio isn't.
-    let mut sources = Vec::new();
+    // A player with no file shows an error and leaves the Tab order; the files of a fixture are text, and media isn't.
+    let mut named = Vec::new();
     for page in &f.site.pages {
-        media_sources(&page.body, &mut sources);
+        media_files(&page.body, &mut named);
     }
-    for src in sources {
-        if src.to_ascii_lowercase().ends_with(".mp3") && !files.iter().any(|(path, _)| *path == src) {
-            files.push((src, SILENCE_MP3.to_vec()));
+    for path in named {
+        let lower = path.to_ascii_lowercase();
+        let bytes: &[u8] = if lower.ends_with(".mp3") {
+            SILENCE_MP3
+        } else if lower.ends_with(".mp4") {
+            BLANK_MP4
+        } else if lower.ends_with(".vtt") {
+            TRACK_VTT.as_bytes()
+        } else if lower.ends_with(".txt") {
+            TRANSCRIPT_TXT.as_bytes()
+        } else {
+            continue;
+        };
+        if !files.iter().any(|(p, _)| *p == path) {
+            files.push((path, bytes.to_vec()));
         }
     }
     files
 }
 
-/// The files every audio and video among `elements` plays.
-fn media_sources(elements: &[Element], out: &mut Vec<String>) {
+/// The files every audio and video among `elements` names: what it plays, its tracks and a transcript file.
+fn media_files(elements: &[Element], out: &mut Vec<String>) {
     for el in elements {
-        if let Tag::Media { sources, .. } = &el.tag {
+        if let Tag::Media { sources, tracks, transcript, .. } = &el.tag {
             out.extend(sources.iter().cloned());
+            out.extend(tracks.iter().map(|t| t.src.clone()));
+            if let Some(Href::Url(file)) = transcript {
+                out.push(file.clone());
+            }
         }
-        media_sources(&el.children, out);
+        media_files(&el.children, out);
     }
 }
 

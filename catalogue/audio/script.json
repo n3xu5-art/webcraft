@@ -1,0 +1,12 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"A short talk\"",
+    "expect name \"A short talk\"",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

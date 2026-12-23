@@ -17,8 +17,8 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
     descriptions and a transcript; never autoplayed, never loaded from another site. `webcraft-cli serve` sends them a part at a time,
     so a reader can skip ahead in a long video. Add a file…, Choose a poster… and Add a track from a file… copy what you choose into the
     site's `media/` folder, and an SRT captions file is turned into WebVTT on the way. Opening a folder of HTML reads its own audio
-    and video players as these, without autoplay. The Audio playlist widget (rated AS54) puts several in a numbered list, and every
-    player now shrinks to fit a narrow screen;
+    and video players as these, without autoplay. The Audio playlist widget puts several in a numbered list, and every player now
+    shrinks to fit a narrow screen. Audio, video and the playlist each rate AS54, measured in a real browser;
   - a Problems panel and an accessibility rating;
   - Files, Pages and Layers areas;
   - simple mode;

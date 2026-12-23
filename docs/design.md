@@ -3189,6 +3189,9 @@ the model holds, which formats and checks apply, and the slices, before any code
     poster it already serves. And `<audio controls>` / `<video controls>` count as working with scripts off, as §35.2 chose them to.
 
   Tests: `crates/rate/tests/media_page.rs` (in a real browser; skipped with none), `crates/catalogue/tests/rating.rs`.
-- **#196f, audio and video rated as themselves:** a `Media` element is still rated as the `figure` entry (`element_id`), a stopgap
-  from #196a. It gets `audio` and `video-file` entries of its own, rated by the run; a video's needs a playable video file and
-  WebVTT tracks served beside it, as the MP3 is.
+- **#196f, audio and video rated as themselves (built 2026-12-23):** a `Media` element was rated as the `figure` entry
+  (`element_id`), a stopgap from #196a. It now has the element entries `audio` and `video-file`, each rated **AS54** by the real run:
+  a titled player with speech and what WCAG asks for it (audio a transcript file; video a captions track and a transcript file).
+  The run serves a file of each kind a fixture's media names: the MP3 of silence, a half-second blank MP4
+  (`crates/rate/src/blank.mp4`, 64 × 36, made with FFmpeg's `color` and `anullsrc`: nobody's work), one cue of WebVTT, and a line
+  of transcript text. Tests: `crates/rate/tests/media_page.rs`.
