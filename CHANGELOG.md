@@ -37,6 +37,9 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
 - **The backend:** collections and flows, built as blocks or as nodes, and run by `webcraft-cli serve` with SQLite, with OpenAPI, JSON
   Schema and SQL migrations written beside the site. Flows run when a form is sent, a request arrives, a message comes or a schedule
   says so (every hour, day or week).
+- **Events by month:** a repeat on a page that shows data can group its rows by the month of a date, each month under a heading
+  such as "December 2026" in the site's language. Times fall in the month they are in in the site's own time zone, which a site can
+  now name (`timeZone`, UTC unless set).
 - **Sign-in:**
   - n3xu5, Google or any OpenID Connect provider, or accounts kept by the site itself (a name and a password, no email, with a
     recovery code);

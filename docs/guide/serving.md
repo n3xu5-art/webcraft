@@ -184,6 +184,13 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   rows (1 to 100) are drawn; with more, the repeat ends with a "More" link, `?after=<id of the last row>`. A second repeat on a page uses
   `?after2=…`, and so on. A new row never moves the rows after a cursor. A filter compares a field with a page input; a page asked for with
   no value for it shows no rows.
+- **Events by month.** A repeat can group its rows by the month of a required date or date-and-time field (`group`, #206e). The rows
+  come earliest first (latest first if the repeat's order names that field with `desc`), and each month starts with a heading of the
+  month and year in the site's language, such as "December 2026" or "décembre 2026", at the level the group gives (2 unless set). A
+  date and time falls in the month it is in in the site's `timeZone`, an IANA name such as `America/New_York` (UTC unless set): an
+  event at 03:00 UTC on 1 December is in November in New York. A date has no zone. A zone the time-zone database doesn't have
+  refuses the start. A language with no month names of its own in the CLDR data is written in English, and the start says so in one
+  line. After a More link, the month the page left off in gets its heading again.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).

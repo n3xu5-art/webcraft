@@ -69,6 +69,7 @@ p:focus { color: red; }
 fn a_site_with_stylesheet_code_exports_and_reads_back_to_the_same_sheet() {
     let site = Site {
         island_scripts: Default::default(),
+        time_zone: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: Some("a:hover { color: red; }\n".into()),
@@ -110,6 +111,7 @@ fn an_exported_site_reads_back_with_no_stylesheet_island() {
     let main = Element::new(Tag::Main, "Main").with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes")]);
     let site = Site {
         island_scripts: Default::default(),
+        time_zone: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: None,

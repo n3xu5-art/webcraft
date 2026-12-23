@@ -12,6 +12,7 @@ fn site() -> Site {
         .with_children(vec![Element::new(Tag::Heading(1), "Title").with_text("Notes"), Element::new(Tag::P, "Card").with_text("Hello")]);
     Site {
         island_scripts: Default::default(),
+        time_zone: None,
         mirror: None,
         mirrors: Vec::new(),
         style_island: Some(ISLAND.into()),

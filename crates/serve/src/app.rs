@@ -228,6 +228,9 @@ impl AppState {
         }
         let csp = HeaderValue::try_from(csp).map_err(|_| ServeError::new("the page policy isn't a header"))?;
         let data = crate::render::DataPages::new(&site)?;
+        if data.months_fell_back() {
+            log(&format!("the site's language {:?} has no month names of its own here, so month headings are in English", site.lang));
+        }
         let status = Status::new(&site, data.slugs()).with_island_scripts(islands.allowed, islands.blocked);
         let page_access = site.pages.iter().filter(|p| !p.access.is_anyone()).map(|p| (format!("{}.html", p.slug), p.access.clone())).collect();
         let onion = site.profile == webcraft_model::Profile::Onion;

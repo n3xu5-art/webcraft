@@ -104,8 +104,8 @@ pub use video::{
 };
 
 pub use data::{
-    HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, RepeatFilter, RepeatOrder, at_least_as_strict, data_pages_ok, hole_of_src, page_has_data,
-    site_has_data,
+    GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, MAX_TIME_ZONE_CHARS, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
+    data_pages_ok, hole_of_src, page_has_data, site_has_data, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -170,6 +170,11 @@ pub struct Site {
     /// `blocked` unless set, and then left out of the file.
     #[serde(default, skip_serializing_if = "IslandScripts::is_blocked")]
     pub island_scripts: IslandScripts,
+    /// The time zone the site's dates and times are shown in, an IANA name such as `America/New_York` (#206e, `docs/design.md` §36.4):
+    /// `UTC` unless set, and then left out of the file. The model judges its shape ([`time_zone_ok`]); `serve` refuses at start a
+    /// name its time-zone database doesn't have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
     /// Which mirror this site was made as by [`Site::version`]; `None` for a site as it is designed, and for its main version. Never in a
     /// file.
     #[serde(skip)]
@@ -525,6 +530,10 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         order: Option<RepeatOrder>,
         limit: u32,
+        /// Groups the rows by the month of a date field, each group under a heading with the month and year (#206e, `docs/design.md`
+        /// §36.4). Judged by [`data_pages_ok`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<RepeatGroup>,
     },
 }
 

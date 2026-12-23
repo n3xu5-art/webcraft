@@ -29,6 +29,7 @@ fn site(days: u16) -> Site {
         profile: Default::default(),
         canary_days: days,
         island_scripts: Default::default(),
+        time_zone: None,
         mirrors: Vec::new(),
         mirror: None,
         host: None,

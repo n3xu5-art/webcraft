@@ -13,7 +13,9 @@
 //! - **What a hole names, by place:** inside a repeat, a field of that repeat's collection or `id`; on an item page, a field of the
 //!   item collection or `id`; elsewhere, an input of the page. A hole that names none of these is refused, saying where it is.
 //! - **Repeats:** the collection exists; a filter names a field of it and an input of the page, of a kind that fits the field; an
-//!   order names a field; the limit is 1 to [`MAX_REPEAT_LIMIT`]; no repeat stands inside another.
+//!   order names a field; the limit is 1 to [`MAX_REPEAT_LIMIT`]; no repeat stands inside another. A group ([`RepeatGroup`], #206e) is
+//!   by a required date or date-and-time field, the order (if any) is by that field, and the heading level is 2 to 6.
+//! - **The site's time zone** ([`crate::Site::time_zone`]) is shaped like an IANA name ([`time_zone_ok`]).
 //! - **Who may see it:** the collection of a repeat or an item page has a `shown_to` ([`crate::Collection::shown_to`]), and the
 //!   page's `access` is at least as strict: `anyone` is less strict than `signedIn`, which is less strict than any role, and a role
 //!   is only as strict as itself.
@@ -53,6 +55,52 @@ pub struct RepeatOrder {
     /// Largest first.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub desc: bool,
+}
+
+/// How a repeat groups its rows: by the month of `field`, a required date or date-and-time field of its collection, each group under
+/// a heading of `level` with the month and year in the site's language ("December 2026"). The rows come in the field's order, earliest
+/// first unless the repeat's `order` names the same field with `desc`. A date and time falls in the month it is in the site's time zone
+/// ([`crate::Site::time_zone`]); a date has no zone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepeatGroup {
+    /// A required `Date` or `DateTime` field of the repeat's collection.
+    pub field: String,
+    /// What the rows are grouped by.
+    pub by: GroupBy,
+    /// The level of each group's heading, 2 to 6: 2 unless set, and then left out of the file.
+    #[serde(default = "default_level", skip_serializing_if = "is_default_level")]
+    pub level: u8,
+}
+
+/// What a repeat's rows are grouped by. One way for now; a week or a year would be another word here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GroupBy {
+    Month,
+}
+
+fn default_level() -> u8 {
+    2
+}
+
+fn is_default_level(level: &u8) -> bool {
+    *level == 2
+}
+
+/// The longest time zone name a site may give.
+pub const MAX_TIME_ZONE_CHARS: usize = 64;
+
+/// Whether `name` is shaped like an IANA time zone name (`UTC`, `America/New_York`, `Etc/GMT+5`): 1 to [`MAX_TIME_ZONE_CHARS`]
+/// ASCII letters, digits, `_`, `-` and `+`, in parts split by `/`, none of them empty or `.`-led. Whether the zone exists is `serve`'s
+/// question, asked of its time-zone database at start.
+pub fn time_zone_ok(name: &str) -> bool {
+    name.len() <= MAX_TIME_ZONE_CHARS
+        && name.split('/').all(|part| {
+            !part.is_empty()
+                && part.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'+'))
+        })
 }
 
 /// The hole an image's `src` names (`hole:title` names `title`), or `None` for any other source.
@@ -163,6 +211,14 @@ fn resolves(scope: &Scope<'_>, name: &str) -> Result<(), String> {
 /// flows are judged. Walks with its own stack, so a deep tree can't overflow.
 pub fn data_pages_ok(site: &Site) -> Result<(), BackendError> {
     let backend = &site.backend;
+    if let Some(zone) = &site.time_zone
+        && !time_zone_ok(zone)
+    {
+        return fail(
+            "the site",
+            format!("its time zone {zone:?} isn't shaped like an IANA name: give one such as America/New_York, or leave it out for UTC"),
+        );
+    }
     for c in &backend.collections {
         if let Some(access) = &c.shown_to {
             access_ok(site, access, &format!("collection {}", c.name))?;
@@ -231,7 +287,7 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             resolves(&scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
         }
         let mut inner = in_repeat;
-        if let Tag::Repeat { collection, filter, order, limit } = &el.tag {
+        if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
             if in_repeat.is_some() {
                 return fail(place, "a repeat stands inside another repeat; in this release a repeat holds no repeat");
             }
@@ -273,10 +329,55 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             {
                 return fail(place, format!("the repeat of {collection:?} is ordered by {:?}, which isn't a field of it", o.field));
             }
+            if let Some(g) = group {
+                group_ok(&place, c, g, order.as_ref())?;
+            }
             shown_to_page(&place, page, c)?;
             inner = Some(c);
         }
         todo.extend(el.children.iter().rev().map(|e| (e, inner)));
+    }
+    Ok(())
+}
+
+/// A repeat of `c` grouped by `g`: by a required date field of `c`, ordered by that field if at all, under a heading of level 2 to 6.
+fn group_ok(place: &str, c: &Collection, g: &RepeatGroup, order: Option<&RepeatOrder>) -> Result<(), BackendError> {
+    let name = &c.name;
+    let Some(field) = c.field(&g.field) else {
+        return fail(place, format!("the repeat of {name:?} is grouped by {:?}, which isn't a field of it", g.field));
+    };
+    if !matches!(field.kind, crate::FieldKind::Date | crate::FieldKind::DateTime) {
+        return fail(
+            place,
+            format!(
+                "the repeat of {name:?} is grouped by month of {:?}, which is {}: group by a date or a date and time",
+                g.field,
+                kind_word(&field.kind)
+            ),
+        );
+    }
+    if !field.required {
+        return fail(
+            place,
+            format!(
+                "the repeat of {name:?} is grouped by {:?}, which isn't required: a row without it would belong to no month, so make it required",
+                g.field
+            ),
+        );
+    }
+    if let Some(o) = order
+        && o.field != g.field
+    {
+        return fail(
+            place,
+            format!(
+                "the repeat of {name:?} is grouped by {:?} and ordered by {:?}: a grouped repeat is ordered by the field it groups by",
+                g.field, o.field
+            ),
+        );
+    }
+    if !(2..=6).contains(&g.level) {
+        return fail(place, format!("a group's heading is level 2 to 6, not {}", g.level));
     }
     Ok(())
 }

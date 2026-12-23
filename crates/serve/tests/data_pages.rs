@@ -247,6 +247,7 @@ fn filtered() -> Site {
             filter: Some(RepeatFilter { field: "item".into(), value: "wanted".into() }),
             order: None,
             limit: 10,
+            group: None,
         },
         text: None,
         children: vec![line],
@@ -543,6 +544,119 @@ async fn a_repeat_draws_at_most_its_limit_and_a_page_has_at_most_sixteen_repeats
     assert!(err.to_string().contains("\"index\"") && err.to_string().contains("at most 16"), "{err}");
 }
 
+/// The blog with a required `when` (a date and time) on its posts, its index's repeat grouped by the month of it, in `zone`.
+fn by_month(lang: &str, zone: Option<&str>) -> Site {
+    let mut site = blog();
+    site.lang = lang.to_owned();
+    site.time_zone = zone.map(str::to_owned);
+    let posts = site.backend.collections.iter_mut().find(|c| c.name == "posts").expect("posts");
+    posts.fields.push(webcraft_model::Field { name: "when".into(), kind: FieldKind::DateTime, required: true });
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    for el in &mut index.body[0].children {
+        if let Tag::Repeat { group, .. } = &mut el.tag {
+            *group = Some(webcraft_model::RepeatGroup { field: "when".into(), by: webcraft_model::GroupBy::Month, level: 3 });
+        }
+    }
+    site
+}
+
+async fn add_event(pool: &sqlx::SqlitePool, n: u32, title: &str, when: &str) {
+    sqlx::query("INSERT INTO \"posts\" (\"id\", \"title\", \"body\", \"path\", \"when\") VALUES (?1, ?2, '', '/', ?3)")
+        .bind(id(n))
+        .bind(title)
+        .bind(when)
+        .execute(pool)
+        .await
+        .expect("a row");
+}
+
+#[tokio::test]
+async fn a_grouped_repeat_puts_its_rows_under_their_months_in_the_site_time_zone() {
+    let s = launch("months", by_month("en", Some("America/New_York"))).await;
+    let pool = s.db(None).await;
+    // Stored out of date order; the page reads them earliest first.
+    add_event(&pool, 1, "Carols", "2026-12-15T12:00:00-05:00").await;
+    add_event(&pool, 2, "New Year", "2027-01-02T00:00:00Z").await;
+    add_event(&pool, 3, "Harvest", "2026-11-30T12:00:00Z").await;
+    // 10 pm on 30 November in New York, although it is December in UTC.
+    add_event(&pool, 4, "Late", "2026-12-01T03:00:00Z").await;
+    let r = get(&s, "/").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let text = r.text();
+    let order = |marks: &[&str]| marks.iter().map(|m| text.find(m)).collect::<Vec<_>>();
+    assert!(
+        in_order(&order(&[
+            "<h3>November 2026</h3>",
+            ">Harvest<",
+            ">Late<",
+            "<h3>December 2026</h3>",
+            ">Carols<",
+            "<h3>January 2027</h3>",
+            ">New Year<"
+        ])),
+        "{text}"
+    );
+    assert_eq!(text.matches("<h3>").count(), 3, "one heading a month: {text}");
+    pool.close().await;
+    s.running.stop().await;
+
+    // The same rows in UTC: "Late" is in December.
+    let s = launch("months-utc", by_month("en", None)).await;
+    let pool = s.db(None).await;
+    add_event(&pool, 3, "Harvest", "2026-11-30T12:00:00Z").await;
+    add_event(&pool, 4, "Late", "2026-12-01T03:00:00Z").await;
+    let text = get(&s, "/").await.text();
+    assert!(in_order(&order_of(&text, &["<h3>November 2026</h3>", ">Harvest<", "<h3>December 2026</h3>", ">Late<"])), "{text}");
+    pool.close().await;
+    s.running.stop().await;
+}
+
+fn order_of(text: &str, marks: &[&str]) -> Vec<Option<usize>> {
+    marks.iter().map(|m| text.find(m)).collect()
+}
+
+#[tokio::test]
+async fn month_headings_are_in_the_site_language_and_a_month_continues_after_more() {
+    let mut site = by_month("fr", None);
+    let index = site.pages.iter_mut().find(|p| p.slug == "index").expect("a page");
+    for el in &mut index.body[0].children {
+        if let Tag::Repeat { limit, order, .. } = &mut el.tag {
+            *limit = 2;
+            // Latest first: an order by the grouped field may say desc.
+            *order = Some(webcraft_model::RepeatOrder { field: "when".into(), desc: true });
+        }
+    }
+    let s = launch("months-fr", site).await;
+    let pool = s.db(None).await;
+    for (n, day) in [(1, "01"), (2, "02"), (3, "03")] {
+        add_event(&pool, n, &format!("Fête {n}"), &format!("2026-12-{day}T12:00:00Z")).await;
+    }
+    add_event(&pool, 4, "Janvier", "2027-01-05T12:00:00Z").await;
+    let first = get(&s, "/").await.text();
+    assert!(in_order(&order_of(&first, &["<h3>janvier 2027</h3>", ">Janvier<", "<h3>décembre 2026</h3>", ">Fête 3<"])), "{first}");
+    let more = get(&s, &format!("/?after={}", id(3))).await.text();
+    assert!(in_order(&order_of(&more, &["<h3>décembre 2026</h3>", ">Fête 2<", ">Fête 1<"])), "the month's heading again: {more}");
+    assert!(!s.log().contains("English"), "{}", s.log());
+    pool.close().await;
+    s.running.stop().await;
+
+    // A language with no month names of its own is written in English, and the start says so once.
+    let s = launch("months-qaa", by_month("qaa", None)).await;
+    let pool = s.db(None).await;
+    add_event(&pool, 1, "One", "2026-12-01T12:00:00Z").await;
+    assert!(get(&s, "/").await.text().contains("<h3>December 2026</h3>"));
+    assert_eq!(s.log().matches("month headings are in English").count(), 1, "{}", s.log());
+    pool.close().await;
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_time_zone_the_database_lacks_refuses_the_start() {
+    let site = by_month("en", Some("Mars/Olympus_Mons"));
+    let why = start(site, Options::new("127.0.0.1:0".parse().expect("an address"), data_dir("no-zone"))).await.err().expect("refused").to_string();
+    assert!(why.contains("Mars/Olympus_Mons") && why.contains("time-zone database"), "{why}");
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Status, and services.
 
@@ -577,7 +691,7 @@ fn shop_with_a_list() -> Site {
     let hole = Element { tag: Tag::Hole { name: "item".into() }, text: None, children: vec![], ..template.clone() };
     let line = Element { tag: Tag::P, text: None, children: vec![hole], ..template.clone() };
     let repeat = Element {
-        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: 10 },
+        tag: Tag::Repeat { collection: "orders".into(), filter: None, order: None, limit: 10, group: None },
         text: None,
         children: vec![line],
         ..template

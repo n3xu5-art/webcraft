@@ -60,6 +60,7 @@ fn site() -> Site {
         profile: Default::default(),
         canary_days: webcraft_model::DEFAULT_CANARY_DAYS,
         island_scripts: Default::default(),
+        time_zone: None,
         mirrors: Vec::new(),
         mirror: None,
     }
@@ -92,7 +93,7 @@ fn the_designer_opens_a_collection_to_a_page_and_each_step_is_one_undo() {
         Command::Add {
             parent: vec![0],
             index: 0,
-            element: el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 10 }, "Rows").with_children(vec![
+            element: el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 10, group: None }, "Rows").with_children(vec![
                 el(Tag::P, "").with_children(vec![hole("title")]),
                 el(Tag::A { href: Href::Hole("title".into()) }, "Link").with_text("Open"),
             ]),
@@ -213,6 +214,7 @@ fn a_repeat_with_a_filter_is_added_like_any_element() {
             filter: Some(RepeatFilter { field: "title".into(), value: "wanted".into() }),
             order: None,
             limit: 5,
+            group: None,
         },
         "Rows",
     );
