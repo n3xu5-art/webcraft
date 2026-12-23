@@ -365,7 +365,7 @@ fn month_after(first: NaiveDate) -> Option<NaiveDate> {
 }
 
 /// A page's month grid (#206f): the month asked for, or this month in the site's time zone; the rows whose field is in it, read in that
-/// field's order, at most [`crate::store::MAX_GRID_ROWS`]; each put on its day with a link to its item page.
+/// field's order, every one of them (in batches of [`crate::store::GRID_BATCH`]); each put on its day with a link to its item page.
 async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate::store::Db) -> Result<Grid, Fault> {
     let site = &st.site;
     let months = &st.data.months;
@@ -381,25 +381,28 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &crate
     let spill = chrono::Days::new(if field.kind == FieldKind::DateTime { 2 } else { 0 });
     let from = first.checked_sub_days(spill).unwrap_or(first).format("%Y-%m-%d").to_string();
     let below = next.checked_add_days(spill).unwrap_or(next).format("%Y-%m-%d").to_string();
-    let set = db
-        .read_rows(&RowQuery {
-            collection: &g.collection,
-            filter: None,
-            between: Some((&g.field, &from, &below)),
-            order: Some((&g.field, false)),
-            after: None,
-            limit: crate::store::MAX_GRID_ROWS,
-        })
-        .await?;
-    if set.more {
-        st.log(&format!(
-            "a month grid of {:?}: the month has more than {} rows; the rest aren't on the grid",
-            g.collection,
-            crate::store::MAX_GRID_ROWS
-        ));
+    // Every row of the month, a batch at a time, each batch going on from the last row of the one before (by field, then id).
+    let mut rows = Vec::new();
+    loop {
+        let after = rows.last().map(|(id, _): &(String, _)| id.clone());
+        let set = db
+            .read_rows(&RowQuery {
+                collection: &g.collection,
+                filter: None,
+                between: Some((&g.field, &from, &below)),
+                order: Some((&g.field, false)),
+                after: after.as_deref(),
+                limit: crate::store::GRID_BATCH,
+            })
+            .await?;
+        let read = set.rows.len();
+        rows.extend(set.rows);
+        if !set.more || read == 0 {
+            break;
+        }
     }
     let title_kind = site.backend.collection(&g.collection).and_then(|c| c.field(&g.title)).map_or(FieldKind::Text { max: 64 }, |f| f.kind.clone());
-    let events = set.rows.iter().filter_map(|(id, row)| {
+    let events = rows.iter().filter_map(|(id, row)| {
         let day = row.get(&g.field).and_then(|v| months.day_of(&field.kind, v))?;
         if day < first || day >= next {
             return None;

@@ -3392,7 +3392,8 @@ have no licence, and the calendar's has no standard licence and is written for o
       else asked for is the current month, as a bad cursor is ignored.
     - Rows are read with a new `between` on the store's query: stored text from the month's first day to the next month's first, with
       two days either side for a `DateTime`, since its offset can move its day. Each row is then put on its day in the site's zone, and
-      one outside the month is dropped. At most 500 rows a month are read, and more is logged.
+      one outside the month is dropped. Every row of the month is read, in batches of 500 that go on from
+      the last row read (at first it read 500 and logged the rest; Nova's rule of 2026-12-23, hardware as the only limit, removed that).
     - The weekdays and the first day of the week come from craft-i18n (Sunday first in the United States, Monday in France), each
       head as `<abbr title="Sunday">Sun</abbr>`. Today's cell has `aria-current="date"`.
     - A day shows every event on it, each a link. At first it showed three and then "N more"; Nova asked (2026-12-23) that the only

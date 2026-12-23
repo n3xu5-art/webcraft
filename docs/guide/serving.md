@@ -196,7 +196,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   the item page of every row on it. "Previous month" and "Next month" are links to `?month=2026-11`,
   so it needs no script. Without `?month=`, or with one that isn't a month, it shows the current month in the site's time zone. Its
   field is a required date or date and time, and a date and time is on the day it is in the site's time zone. A page has at most one,
-  outside every repeat, and the site needs an item page for the collection. At most 500 rows a month are read.
+  outside every repeat, and the site needs an item page for the collection. Every row of the month is read, however many there are.
 - **An item page** is at `/<slug>/<id>`. An id that isn't 32 lower-case hex digits, or names no row, gets the same not-found as any path
   the site doesn't have. `/<slug>.html` of an item page is not found.
 - **A flow's answer** draws its page with the values wired to it, and is never kept (`no-store`).
