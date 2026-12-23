@@ -538,7 +538,17 @@ impl Writer<'_> {
             self.map.class.insert(el.path.clone(), value.clone());
         }
         let repeat = self.fill.is_some() && el.data == Some(Data::Repeat);
-        if childless {
+        let grid = self.fill.as_ref().filter(|_| el.data == Some(Data::MonthGrid)).and_then(|f| f.fill.grids.get(&el.path));
+        if let Some(grid) = grid {
+            // A month grid (#206f): its box, holding the lines `fill::grid_lines` writes, every text in them escaped there.
+            let lines = fill::grid_lines(grid);
+            self.put(format_args!("{indent}{open}"));
+            let inner = self.indent(depth.saturating_add(1));
+            for line in lines {
+                self.put(format_args!("{inner}{line}"));
+            }
+            self.put(format_args!("{indent}</{}>", el.tag));
+        } else if childless {
             self.put(format_args!("{indent}{open}"));
         } else if repeat {
             self.put(format_args!("{indent}{open}"));

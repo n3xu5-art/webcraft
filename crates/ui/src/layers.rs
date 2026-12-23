@@ -308,6 +308,7 @@ pub(crate) fn tag_name(tag: &Tag) -> String {
         Tag::Markdown { .. } => "markdown",
         Tag::Media { kind, .. } => kind.element(),
         Tag::Carousel => "section",
+        Tag::MonthGrid { .. } => "div",
         Tag::Island { .. } => "code",
         // A hole is written as nothing and a repeat as a `div` by a static export (`docs/design.md` §24.1); the editor draws them in WC-28c.
         Tag::Hole { .. } => "span",

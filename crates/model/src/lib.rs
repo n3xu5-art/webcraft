@@ -535,6 +535,18 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         group: Option<RepeatGroup>,
     },
+    /// A month of a collection's rows as a calendar (#206f, `docs/design.md` §36.4): a table whose caption is the month, a column
+    /// for each weekday, a row for each week, and in each day's cell a link to each row whose `field` falls on it, named by its
+    /// `title` and leading to the collection's item page. "Previous month" and "Next month" are links (`?month=2026-11`), so it needs
+    /// no script. `webcraft-cli serve` fills it; a static export writes an empty box. It holds nothing and has no text. Judged by
+    /// [`data_pages_ok`].
+    MonthGrid {
+        collection: String,
+        /// A required `Date` or `DateTime` field: the day each row is on, in the site's time zone.
+        field: String,
+        /// A field each row's link is named by.
+        title: String,
+    },
 }
 
 /// Which cells a header cell (`th`) heads.

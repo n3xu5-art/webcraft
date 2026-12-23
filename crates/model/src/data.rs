@@ -111,7 +111,7 @@ pub fn hole_of_src(src: &str) -> Option<&str> {
 /// Whether the element is itself a hole, a repeat, or has a hole in its address or source: what makes a page need `serve`.
 fn is_data_element(el: &Element) -> bool {
     match &el.tag {
-        Tag::Hole { .. } | Tag::Repeat { .. } | Tag::A { href: Href::Hole(_) } => true,
+        Tag::Hole { .. } | Tag::Repeat { .. } | Tag::MonthGrid { .. } | Tag::A { href: Href::Hole(_) } => true,
         Tag::Img { src, .. } => hole_of_src(src).is_some(),
         _ => false,
     }
@@ -270,6 +270,7 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             Some(c)
         }
     };
+    let mut grids = 0usize;
     // Each element, with the collection of the repeat it is inside (if any).
     let mut todo: Vec<(&Element, Option<&Collection>)> = page.body.iter().rev().map(|e| (e, None)).collect();
     while let Some((el, in_repeat)) = todo.pop() {
@@ -285,6 +286,10 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
         };
         if let Some(name) = name {
             resolves(&scope, name).or_else(|why| fail(place.clone(), format!("the hole {name:?} {why}")))?;
+        }
+        if let Tag::MonthGrid { collection, field, title } = &el.tag {
+            grids = grids.saturating_add(1);
+            month_grid_ok(site, page, &place, (collection, field, title), in_repeat.is_some(), grids)?;
         }
         let mut inner = in_repeat;
         if let Tag::Repeat { collection, filter, order, limit, group } = &el.tag {
@@ -338,6 +343,58 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
         todo.extend(el.children.iter().rev().map(|e| (e, inner)));
     }
     Ok(())
+}
+
+/// A month grid on `page` (the `count`th): outside every repeat, the only one of its page, of a collection the site has and an item
+/// page shows, by a required date field, its links named by a field of the collection.
+fn month_grid_ok(
+    site: &Site,
+    page: &Page,
+    place: &str,
+    (collection, field, title): (&str, &str, &str),
+    in_repeat: bool,
+    count: usize,
+) -> Result<(), BackendError> {
+    if in_repeat {
+        return fail(place, "a month grid stands inside a repeat; it shows a whole month of rows itself, so it stands outside every repeat");
+    }
+    if count > 1 {
+        return fail(place, "the page has two month grids; a page has at most one, since ?month= says which month it shows");
+    }
+    let Some(c) = site.backend.collection(collection) else {
+        return fail(place, format!("the month grid shows rows of the collection {collection:?}, which the site doesn't have"));
+    };
+    let Some(f) = c.field(field) else {
+        return fail(place, format!("the month grid of {collection:?} puts rows on the days of {field:?}, which isn't a field of it"));
+    };
+    if !matches!(f.kind, crate::FieldKind::Date | crate::FieldKind::DateTime) {
+        return fail(
+            place,
+            format!(
+                "the month grid of {collection:?} puts rows on the days of {field:?}, which is {}: use a date or a date and time",
+                kind_word(&f.kind)
+            ),
+        );
+    }
+    if !f.required {
+        return fail(place, format!("the month grid of {collection:?} uses {field:?}, which isn't required: a row without it would be on no day"));
+    }
+    match c.field(title) {
+        None if title != "id" => {
+            return fail(place, format!("the month grid of {collection:?} names its links by {title:?}, which isn't a field of it"));
+        }
+        Some(t) if t.kind == crate::FieldKind::Sealed => {
+            return fail(place, format!("the field {title:?} of {collection:?} is sealed, so a month grid can't name a link by it"));
+        }
+        _ => {}
+    }
+    if !site.pages.iter().any(|p| p.item.as_deref() == Some(collection)) {
+        return fail(
+            place,
+            format!("the month grid links each row of {collection:?} to its item page, and the site has none: add a page that shows one row of it"),
+        );
+    }
+    shown_to_page(place, page, c)
 }
 
 /// A repeat of `c` grouped by `g`: by a required date field of `c`, ordered by that field if at all, under a heading of level 2 to 6.

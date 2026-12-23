@@ -733,6 +733,7 @@ impl PageBuild<'_> {
         match &el.tag {
             Tag::Hole { name } => Some(ir::Data::Hole(name.clone())),
             Tag::Repeat { .. } => Some(ir::Data::Repeat),
+            Tag::MonthGrid { .. } => Some(ir::Data::MonthGrid),
             Tag::A { href: Href::Hole(name) } => Some(ir::Data::Address { attr: ir::Attr::Href, name: name.clone() }),
             Tag::Img { src, .. } => webcraft_model::hole_of_src(src).map(|name| ir::Data::Address { attr: ir::Attr::Src, name: name.to_owned() }),
             _ => None,
@@ -837,6 +838,8 @@ impl PageBuild<'_> {
             // `node` leaves a hole out; a repeat is its container, drawn once (`docs/design.md` §24.1).
             Tag::Hole { .. } => "span",
             Tag::Repeat { .. } => "div",
+            // A month grid is a box that `serve` fills with its table (#206f); a static export leaves it empty.
+            Tag::MonthGrid { .. } => "div",
         };
         Ok((name, Vec::new()))
     }
@@ -1401,6 +1404,7 @@ fn tag_word(tag: &Tag) -> &'static str {
         Tag::Island { .. } => "code",
         Tag::Hole { .. } => "hole",
         Tag::Repeat { .. } => "repeat",
+        Tag::MonthGrid { .. } => "month-grid",
     }
 }
 

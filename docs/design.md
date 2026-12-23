@@ -3376,7 +3376,37 @@ have no licence, and the calendar's has no standard licence and is written for o
   - The editor has no field yet for a repeat's group or the site's time zone; agents set them through the file and the MCP schema.
   - Tests: `crates/serve/src/months.rs`, `crates/serve/tests/data_pages.rs` (New York and UTC, French, the English fallback, a zone
     the database lacks, More), `crates/model/tests/data_pages.rs`.
-- **#206f, the month grid:** `Tag::MonthGrid` in the model and in `serve`, and the `events-calendar` widget, rated.
+- **#206f, the month grid:** split in two.
+  - **#206f1, the element (built 2026-12-23):**
+    - `Tag::MonthGrid { collection, field, title }`. §36.4 named two fields; `title`, the field each link is named by (or `id`), is
+      added, since a link needs words.
+    - `data_pages_ok` refuses:
+      - a field that isn't a required `Date` or `DateTime`;
+      - a title that isn't a field, or is sealed;
+      - a collection no item page shows, since each link leads to one;
+      - a grid inside a repeat;
+      - a second grid on one page, since `?month=` names one month.
+    - It is flow content that holds nothing and has no text, never inside a link or button. It makes a page one that shows data,
+      gated like a repeat (`shown_to`, and again at run time).
+    - `serve` shows the month asked for (`?month=2026-11`, year 1 to 9999), or the current month in the site's time zone. Anything
+      else asked for is the current month, as a bad cursor is ignored.
+    - Rows are read with a new `between` on the store's query: stored text from the month's first day to the next month's first, with
+      two days either side for a `DateTime`, since its offset can move its day. Each row is then put on its day in the site's zone, and
+      one outside the month is dropped. At most 500 rows a month are read, and more is logged.
+    - The weekdays and the first day of the week come from craft-i18n (Sunday first in the United States, Monday in France), each
+      head as `<abbr title="Sunday">Sun</abbr>`. Today's cell has `aria-current="date"`.
+    - A day shows three links, then "N more" as text. §36.4 had it link to the rest in the list; the list's month headings have no ids,
+      and two lists on a page would give the same id twice, so the count is text and the list below holds every event.
+    - "Previous month", "Next month" and "more" are English, as the repeat's "More" is. Words in the site's language for what `serve`
+      writes are their own slice.
+    - `fill::grid_lines` writes the table, every text escaped. A link is written only to a path on the site, else the event is its
+      name alone. A static export writes the empty box.
+    - Unrated: `element_id` gives none, so a page holding a grid rates as unrated until #206f2.
+    - Tests: `crates/serve/tests/data_pages.rs` (New York, today, three and more, other months, bad `?month=`, the item page),
+      `crates/serve/src/months.rs` (weekdays by language, today by zone), `crates/export/src/fill.rs` (escaping, links),
+      `crates/model/tests/data_pages.rs`.
+  - **#206f2, the widget:** `events-calendar` in the catalogue, rated in a real browser with `serve` filling it. The rate harness
+    rates exported pages today, so this slice also teaches it to rate a page `serve` fills.
 - **#206g, the calendar file:** `/<slug>.ics` through `craft-ical`, tested against a calendar program's reading of it.
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)

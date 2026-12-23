@@ -382,6 +382,18 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                         "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
                     ),
                 ),
+                variant(
+                    "monthGrid",
+                    obj(
+                        json!({
+                            "collection": backend_name("The collection whose rows it shows; an item page must show one row of it, and the page must be at least as strict as its shownTo."),
+                            "field": backend_name("A required date or date-and-time field: the day each row is on, in the site's time zone."),
+                            "title": backend_name("The field each row's link is named by, or id."),
+                        }),
+                        &["collection", "field", "title"],
+                        "A month of rows as a calendar, filled by webcraft-cli serve: a table with the month as its caption, a column a weekday and a row a week, each day linking to the item page of each row on it (three, then how many more). Previous month and Next month are links (?month=2026-11). At most one a page, outside every repeat, never inside a link or button. It holds no children and no text; a static export writes an empty box.",
+                    ),
+                ),
             ]),
         ),
         (

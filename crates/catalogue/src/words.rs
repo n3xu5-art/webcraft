@@ -215,6 +215,7 @@ pub fn kind_name(tag: &Tag) -> &'static str {
         Tag::Media { kind: webcraft_model::MediaKind::Audio, .. } => tr("audio"),
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => tr("video file"),
         Tag::Carousel => tr("carousel"),
+        Tag::MonthGrid { .. } => tr("month grid"),
         Tag::Island { .. } => tr("code island"),
         Tag::Hole { .. } => tr("hole"),
         Tag::Repeat { .. } => tr("repeat"),

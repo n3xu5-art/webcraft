@@ -164,6 +164,9 @@ pub fn element_id(tag: &webcraft_model::Tag) -> Option<&'static str> {
         Tag::Media { kind: webcraft_model::MediaKind::Video, .. } => "video-file",
         // A carousel and the script of the site's own it writes (`carousel.js`, §36.3), rated in a real browser (#206d).
         Tag::Carousel => "carousel",
+        // A month grid is a table of links that `serve` fills (#206f): unrated until #206f2 rates the events-calendar widget in a real
+        // browser with `serve` filling it, so a page holding one rates as unrated, not better than it is.
+        Tag::MonthGrid { .. } => return None,
         Tag::Island { .. } => return None,
     })
 }
