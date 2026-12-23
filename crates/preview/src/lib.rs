@@ -158,6 +158,10 @@ enum Leaf {
         font_size: f64,
     },
     Control(Control),
+    /// A carousel's bar above its strip, as `carousel.js` writes it: "Previous slide" and "Next slide", a line of buttons.
+    CarouselBar {
+        font_size: f64,
+    },
 }
 
 /// A form control the browser draws with a size of its own.
@@ -275,6 +279,19 @@ impl<'a> Build<'a> {
         control_size(self.measure, control)
     }
 
+    /// The leaf laid out before an element's children: its text, its Markdown, or a carousel's bar of buttons in place of its label.
+    /// Out of line, so the frame of [`Build::element`], which recurses once a level, stays small.
+    #[inline(never)]
+    fn lead(&mut self, el: &Element, font_size: f64) -> Result<Option<taffy::NodeId>, PreviewError> {
+        let leaf = match (&el.tag, &el.text) {
+            (Tag::Carousel, _) => Leaf::CarouselBar { font_size },
+            (Tag::Markdown { .. }, Some(text)) => Leaf::Markdown { blocks: markdown::blocks(text), font_size, gap: markdown::gap(el, &self.upto) },
+            (_, Some(text)) => Leaf::Text { text: text.clone(), font_size },
+            (_, None) => return Ok(None),
+        };
+        self.tree.new_leaf_with_context(TStyle::default(), leaf).map(Some).map_err(layout_err)
+    }
+
     /// Adds `el` and its children and returns its node. `parent_layout` is the parent's layout at
     /// this width; `parent_font` is the parent's font size, which the element inherits.
     fn element(
@@ -374,21 +391,18 @@ impl<'a> Build<'a> {
             return Ok(node);
         }
 
-        // The text is a leaf placed before the children, as the browser's anonymous box is.
+        // The text is a leaf placed before the children, as the browser's anonymous box is. A carousel's text is its label, which the
+        // page doesn't show: its place holds the bar of buttons the script adds, and only the first slide is shown, as the page
+        // first shows it (§36.3). The other slides have no box; the layers list has them.
+        let carousel = el.tag == Tag::Carousel;
         let mut kids = Vec::with_capacity(el.children.len().saturating_add(1));
-        if let Some(text) = &el.text {
-            let leaf = if matches!(el.tag, Tag::Markdown { .. }) {
-                Leaf::Markdown { blocks: markdown::blocks(text), font_size, gap: markdown::gap(el, &self.upto) }
-            } else {
-                Leaf::Text { text: text.clone(), font_size }
-            };
-            let leaf = self.tree.new_leaf_with_context(TStyle::default(), leaf).map_err(layout_err)?;
+        if let Some(leaf) = self.lead(el, font_size)? {
             if let Some(entry) = self.out.get_mut(idx) {
                 entry.text = Some(leaf);
             }
             kids.push(leaf);
         }
-        for (i, child) in el.children.iter().enumerate() {
+        for (i, child) in el.children.iter().enumerate().take(if carousel { 1 } else { usize::MAX }) {
             let mut child_path = path.clone();
             child_path.push(i);
             kids.push(self.element(child, child_path, Some(idx), Some(own_layout), font_size, depth.saturating_add(1))?);
@@ -427,6 +441,16 @@ fn leaf_size(measure: &dyn MeasureText, leaf: Option<&mut Leaf>, known: TSize<Op
             let player = if *video { width * VIDEO_HEIGHT / VIDEO_WIDTH } else { AUDIO_HEIGHT };
             let caption = if *caption { *font_size as f32 * CAPTION_LINE } else { 0.0 };
             TSize { width, height: known.height.unwrap_or(player + caption) }
+        }
+        Some(Leaf::CarouselBar { font_size }) => {
+            // A line of buttons at the browser's control size, with a little room under it before the strip.
+            let height = CONTROL_FONT_SIZE as f32 * CAPTION_LINE + 2.0 * (BUTTON_PADDING[0] + BUTTON_BORDER) + *font_size as f32 * 0.5;
+            let width = match (known.width, space.width) {
+                (Some(w), _) => w,
+                (None, AvailableSpace::Definite(w)) => w,
+                _ => 0.0,
+            };
+            TSize { width, height: known.height.unwrap_or(height) }
         }
         Some(Leaf::Control(control)) => {
             let (w, h) = control_size(measure, control);

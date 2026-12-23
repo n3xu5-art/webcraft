@@ -337,6 +337,31 @@ fn rows() -> Vec<Row> {
                 vec![form_of(vec![labelled("Your name", el(input(InputKind::Text, "name"), "Name field"))])],
             )
         },
+        // A carousel (§36.3, #206d): three slides, each a picture with its caption. Its script adds the two buttons before the
+        // strip; Previous is unavailable on the first slide, Next moves one slide and keeps the keyboard, and the strip is next.
+        Row {
+            drive: steps(&[
+                "press Tab",
+                "expect focus \"Previous slide\"",
+                "expect role button",
+                "expect state disabled true",
+                "press Enter",
+                "expect focus \"Previous slide\"",
+                "press Tab",
+                "expect focus \"Next slide\"",
+                "expect role button",
+                "press Enter",
+                "expect focus \"Next slide\"",
+                "press Tab",
+                "expect focus \"Projects, slides\"",
+            ]),
+            ..quiet(
+                "carousel",
+                "Carousel",
+                Some("carousel"),
+                vec![text(Tag::Carousel, "Carousel", "Projects").with_children(vec![figure(), figure(), figure()])],
+            )
+        },
         // The widgets (WC-17b).
         widget(
             "navigation-bar",
@@ -533,6 +558,7 @@ fn the_table_has_one_entry_for_each_element_tag_and_none_for_islands() {
         Tag::Select { name: "a".into(), id: None, required: false },
         Tag::SelectOption { value: "a".into() },
         Tag::Submit,
+        Tag::Carousel,
     ];
     let mut ids: Vec<&str> = tags.iter().filter_map(element_id).collect();
     assert_eq!(ids.len(), tags.len(), "every element tag has an id");

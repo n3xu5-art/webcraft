@@ -3,7 +3,7 @@
 //!
 //! ```html
 //! <section aria-roledescription="carousel" aria-label="Projects" data-carousel>
-//!   <div tabindex="0" aria-label="Projects, slides" data-slides>
+//!   <div role="group" tabindex="0" aria-label="Projects, slides" aria-live="polite" data-slides>
 //!     <div role="group" aria-roledescription="slide" aria-label="1 of 3" data-slide>…</div>
 //!     …
 //!   </div>
@@ -49,6 +49,11 @@ pub const CAROUSEL_RULES: &str = "
   gap: 0.5rem;
 }
 
+:where([data-carousel-step]) {
+  min-block-size: 24px;
+  min-inline-size: 24px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :where([data-slides]) {
     scroll-behavior: smooth;
@@ -57,8 +62,8 @@ pub const CAROUSEL_RULES: &str = "
 ";
 
 /// The carousel script: fixed text. Each carousel, as it appears (one observer, so it works for carousels a framework draws after
-/// the page loads), gets "Previous slide" and "Next slide" buttons before its strip, and the strip is marked `aria-live="polite"`
-/// so the slide that comes into view is read. A button moves one slide, the strip's own width, either way round in a right-to-left
+/// the page loads), gets "Previous slide" and "Next slide" buttons before its strip; the strip is written `aria-live="polite"`, so
+/// the slide a button brings into view is read. A button moves one slide, the strip's own width, either way round in a right-to-left
 /// page. At either end its button says it is unavailable (`aria-disabled`) rather than being disabled, so focus stays on it. It
 /// holds none of the designer's words.
 pub const CAROUSEL_SCRIPT: &str = "(function () {
@@ -100,7 +105,6 @@ pub const CAROUSEL_SCRIPT: &str = "(function () {
       bar.appendChild(button(\"Previous slide\", -1));
       bar.appendChild(button(\"Next slide\", 1));
       carousel.insertBefore(bar, strip);
-      strip.setAttribute(\"aria-live\", \"polite\");
       strip.addEventListener(\"scroll\", (function (c) { return function () { update(c); }; })(carousel), { passive: true });
       update(carousel);
     }
@@ -159,7 +163,13 @@ pub(crate) fn children(slides: Vec<Node>, label: &str, path: &[usize]) -> Vec<No
             Node::Element(ElementIr { tag: "div", attrs, children: vec![slide], path: path.to_vec(), void: false, data: None, inline: false })
         })
         .collect();
-    let strip =
-        vec![pair("tabindex", "0".to_owned()), pair("aria-label", format!("{}{SLIDES_AFTER}", label.trim())), pair("data-slides", String::new())];
+    let strip = vec![
+        pair("role", "group".to_owned()),
+        pair("tabindex", "0".to_owned()),
+        pair("aria-label", format!("{}{SLIDES_AFTER}", label.trim())),
+        // Nothing moves by itself, so the slides are a polite live region (APG carousel): the slide a button brings in is read.
+        pair("aria-live", "polite".to_owned()),
+        pair("data-slides", String::new()),
+    ];
     vec![Node::Element(ElementIr { tag: "div", attrs: strip, children: wrapped, path: path.to_vec(), void: false, data: None, inline: false })]
 }

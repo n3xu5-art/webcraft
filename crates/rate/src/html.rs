@@ -40,6 +40,10 @@ pub struct Scan {
     /// How many fields a reader types into: inputs (but not buttons or hidden ones), selects, textareas and
     /// anything marked `contenteditable`.
     pub reader_fields: usize,
+    /// Carousels (`aria-roledescription="carousel"`), and polite live regions (`aria-live="polite"`): the carousel pattern's
+    /// slides, when nothing rotates by itself, are one (WAI-ARIA APG).
+    pub carousels: usize,
+    pub polite_live: usize,
 }
 
 /// The phrases the standard's checker calls link text that says nothing (`VAGUE` in `check_accessibility.py`).
@@ -87,6 +91,12 @@ pub fn scan(html: &str) -> Scan {
                 };
                 if typed || tag.attr("contenteditable").is_some_and(|v| !v.eq_ignore_ascii_case("false")) {
                     out.reader_fields += 1;
+                }
+                if tag.attr("aria-roledescription").is_some_and(|v| v.trim().eq_ignore_ascii_case("carousel")) {
+                    out.carousels += 1;
+                }
+                if tag.attr("aria-live").is_some_and(|v| v.trim().eq_ignore_ascii_case("polite")) {
+                    out.polite_live += 1;
                 }
                 if name == "webcraft-hostile" {
                     out.hostile_elements += 1;

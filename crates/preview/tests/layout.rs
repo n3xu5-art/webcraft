@@ -497,3 +497,18 @@ fn a_field_in_a_stretching_column_is_as_wide_as_the_column() {
     let f = at(&placed, &[0, 0]);
     assert_eq!((f.w, f.h), (400.0, 21.0));
 }
+
+#[test]
+fn a_carousel_shows_its_bar_and_its_first_slide_and_never_its_label() {
+    // §36.3: the label isn't drawn; the bar of buttons the script adds takes its place, and only the first slide has a box.
+    let slide = |n: &str| Element::new(Tag::Div, n).with_children(vec![Element::new(Tag::P, "Text").with_text(n)]);
+    let carousel = Element::new(Tag::Carousel, "Carousel").with_text("Projects").with_children(vec![slide("One"), slide("Two"), slide("Three")]);
+    let placed = layout_page(&one_page(vec![carousel]), 0, 400.0, &FixedMeasure).expect("lays out");
+    let c = at(&placed, &[0]);
+    let bar = c.text.expect("the bar is laid out where text would be");
+    assert_eq!((bar.y, bar.w), (c.y, 400.0), "the bar is first, across the carousel");
+    assert!(bar.h > 20.0, "a line of buttons: {}", bar.h);
+    let first = at(&placed, &[0, 0]);
+    assert!(first.y >= bar.y + bar.h, "the first slide is under the bar");
+    assert!(placed.iter().all(|p| p.path != [0, 1] && p.path != [0, 2]), "the other slides have no box");
+}

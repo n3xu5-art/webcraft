@@ -63,6 +63,8 @@ pub fn all(slug: &str) -> Vec<(&'static str, Tag)> {
         // with a file in `media/` that the checks report missing until it is there, or the designer names another under Properties.
         (tr("Audio"), media(webcraft_model::MediaKind::Audio, "media/audio.mp3")),
         (tr("Video file"), media(webcraft_model::MediaKind::Video, "media/video.mp4")),
+        // A carousel (§36.3), last for the same reason; its group puts it under Media. It starts with its label and three slides.
+        (tr("Carousel"), Tag::Carousel),
     ]
 }
 
@@ -86,6 +88,16 @@ pub fn fresh(label: &str, tag: Tag) -> Element {
     }
     match element.tag {
         Tag::Details => element.children.push(Element::new(Tag::Summary, tr("Disclosure label")).with_text(tr("Details"))),
+        // A carousel starts with its label, which screen readers say and the page doesn't show, and three slides to fill: it needs
+        // two at least, and three show what the buttons do.
+        Tag::Carousel => {
+            element.text = Some(tr("Slides").to_owned());
+            for n in 1..=3 {
+                let words = crate::i18n::tf("Slide {n}", &[("n", &crate::i18n::ltr(&n.to_string()))]);
+                let text = Element::new(Tag::P, tr("Paragraph")).with_text(&words);
+                element.children.push(Element::new(Tag::Div, &words).with_children(vec![text]));
+            }
+        }
         // Audio or a video starts titled as what it is, to be typed over: a player with no name is a problem the checks report.
         Tag::Media { .. } => element.text = Some(label.to_owned()),
         // Markdown starts with a line that shows what it is for, to be typed over (`docs/design.md` §34).
@@ -226,6 +238,7 @@ pub fn is_container(tag: &Tag) -> bool {
             | Tag::Tbody
             | Tag::Tr
             | Tag::Details
+            | Tag::Carousel
             | Tag::Form { .. }
             | Tag::Select { .. }
     )
@@ -235,7 +248,7 @@ pub fn is_container(tag: &Tag) -> bool {
 pub fn group(tag: &Tag) -> usize {
     match tag {
         Tag::Header | Tag::Nav | Tag::Main | Tag::Section | Tag::Article | Tag::Aside | Tag::Footer | Tag::Div | Tag::Details | Tag::Summary => 0,
-        Tag::Img { .. } | Tag::Figure | Tag::Figcaption | Tag::Video { .. } | Tag::Media { .. } => 2,
+        Tag::Img { .. } | Tag::Figure | Tag::Figcaption | Tag::Video { .. } | Tag::Media { .. } | Tag::Carousel => 2,
         Tag::Table | Tag::Caption | Tag::Thead | Tag::Tbody | Tag::Tr | Tag::Th { .. } | Tag::Td => 3,
         Tag::Form { .. }
         | Tag::Label { .. }

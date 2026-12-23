@@ -21,8 +21,9 @@ The first alpha, for people happy to try something early (`docs/alpha.md` says w
     shrinks to fit a narrow screen. Audio, video and the playlist each rate AS54, measured in a real browser;
   - carousels: slides seen one at a time that never move by themselves, after the WAI-ARIA pattern. They scroll sideways with the
     browser's own snapping, and a small script adds Previous and Next buttons. Without script, every slide is still reached by
-    scrolling and by Tab. For now one is written in the site file or by an agent through the tools; Insert comes with the Carousel
-    widget;
+    scrolling and by Tab. Insert › Media › Carousel adds one with three slides to fill, and Properties gives its label, which screen
+    readers say and the page doesn't show. The canvas draws its buttons and its first slide. It rates AS53-J, measured in a real
+    browser;
   - a Problems panel and an accessibility rating;
   - Files, Pages and Layers areas;
   - simple mode;
