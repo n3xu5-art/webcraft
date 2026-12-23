@@ -391,7 +391,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                             "title": backend_name("The field each row's link is named by, or id."),
                         }),
                         &["collection", "field", "title"],
-                        "A month of rows as a calendar, filled by webcraft-cli serve: a table with the month as its caption, a column a weekday and a row a week, each day linking to the item page of each row on it (three, then how many more). Previous month and Next month are links (?month=2026-11). At most one a page, outside every repeat, never inside a link or button. It holds no children and no text; a static export writes an empty box.",
+                        "A month of rows as a calendar, filled by webcraft-cli serve: a table with the month as its caption, a column a weekday and a row a week, each day linking to the item page of every row on it. Previous month and Next month are links (?month=2026-11). At most one a page, outside every repeat, never inside a link or button. It holds no children and no text; a static export writes an empty box.",
                     ),
                 ),
             ]),

@@ -116,8 +116,6 @@ pub struct PageFill {
 pub const PREVIOUS_MONTH: &str = "Previous month";
 /// The words of the link to the month after.
 pub const NEXT_MONTH: &str = "Next month";
-/// The most links a day's cell holds; the rest are counted ("2 more") and are in the page's list.
-pub const MAX_DAY_LINKS: usize = 3;
 
 /// A month as a calendar (#206f, `docs/design.md` §36.4): what `serve` worked out, which [`grid_lines`] writes as a table.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -140,23 +138,18 @@ pub struct Day {
     pub number: u8,
     /// Whether it is today, in the site's time zone.
     pub today: bool,
-    /// Each event on the day, at most [`MAX_DAY_LINKS`]: the address of its item page and its name.
+    /// Every event on the day, in order: the address of its item page and its name.
     pub events: Vec<(String, String)>,
-    /// How many more events the day has.
-    pub more: usize,
 }
 
 /// The weeks of a month for a [`Grid`]: `days` days (28 to 31), the first in column `lead` (0 to 6, in the site's week order), `today`
-/// marked if it is in the month, and each event (its day, address and name, in the order they come) put on its day: at most
-/// [`MAX_DAY_LINKS`] links a day, the rest counted. `serve` and the rating run's fixture both lay a month out with this.
+/// marked if it is in the month, and each event (its day, address and name, in the order they come) put on its day, every one of them.
+/// `serve` and the rating run's fixture both lay a month out with this.
 pub fn lay_out_month(lead: usize, days: u8, today: Option<u8>, events: impl IntoIterator<Item = (u8, String, String)>) -> Vec<[Option<Day>; 7]> {
-    let mut cells: Vec<Day> = (1..=days).map(|number| Day { number, today: today == Some(number), events: Vec::new(), more: 0 }).collect();
+    let mut cells: Vec<Day> = (1..=days).map(|number| Day { number, today: today == Some(number), events: Vec::new() }).collect();
     for (day, href, name) in events {
-        let Some(cell) = usize::from(day).checked_sub(1).and_then(|i| cells.get_mut(i)) else { continue };
-        if cell.events.len() < MAX_DAY_LINKS {
+        if let Some(cell) = usize::from(day).checked_sub(1).and_then(|i| cells.get_mut(i)) {
             cell.events.push((href, name));
-        } else {
-            cell.more = cell.more.saturating_add(1);
         }
     }
     let mut weeks = Vec::new();
@@ -214,15 +207,12 @@ pub fn grid_lines(grid: &Grid) -> Vec<String> {
             let mut line = format!("      <td{current}>{}", day.number);
             if !day.events.is_empty() {
                 line.push_str("<ul>");
-                for (href, name) in day.events.iter().take(MAX_DAY_LINKS) {
+                for (href, name) in &day.events {
                     if path_on_site(href) {
                         let _ = write!(line, "<li><a href=\"{}\">{}</a></li>", escape(href), escape(name));
                     } else {
                         let _ = write!(line, "<li>{}</li>", escape(name));
                     }
-                }
-                if day.more > 0 {
-                    let _ = write!(line, "<li>{} more</li>", day.more);
                 }
                 line.push_str("</ul>");
             }
@@ -430,11 +420,11 @@ mod tests {
     #[test]
     fn a_month_grid_escapes_every_text_and_links_only_to_a_path_on_the_site() {
         let day = |number, events: Vec<(&str, &str)>| {
-            Some(Day { number, today: false, events: events.into_iter().map(|(h, n)| (h.to_owned(), n.to_owned())).collect(), more: 0 })
+            Some(Day { number, today: false, events: events.into_iter().map(|(h, n)| (h.to_owned(), n.to_owned())).collect() })
         };
         let mut week: [Option<Day>; 7] = Default::default();
         week[0] = day(1, vec![("/event/1", "<b>Fair</b>"), ("javascript:alert(1)", "Trap"), ("//elsewhere.example/x", "Away")]);
-        week[1] = Some(Day { number: 2, today: true, events: vec![], more: 0 });
+        week[1] = Some(Day { number: 2, today: true, events: vec![] });
         let grid = Grid {
             caption: "December <2026>".into(),
             prev: (2026, 11),

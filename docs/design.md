@@ -3292,8 +3292,8 @@ have no licence, and the calendar's has no standard licence and is written for o
   - one row a week;
   - each cell holds its day number and a link to each event's item page.
 
-  "Previous month" and "Next month" are links (`?month=2026-11`), so the grid needs no script. A day with more than three events
-  shows three and links to the rest in the list.
+  "Previous month" and "Next month" are links (`?month=2026-11`), so the grid needs no script. Every event on a day is
+  shown and linked (no cap: see #206f1 in §36.6).
 - **Dates in the site's language and time zone.** `Site.timeZone` is new: an IANA name, `UTC` unless set. A `DateTime` is shown in
   it, and a `Date` has no zone. Month and weekday names, and the first day of the week, come from the site's language, through what
   craft-libs already offers for locale data; the slice finds it (one way, house rule 16). A language it doesn't know falls back to
@@ -3395,9 +3395,9 @@ have no licence, and the calendar's has no standard licence and is written for o
       one outside the month is dropped. At most 500 rows a month are read, and more is logged.
     - The weekdays and the first day of the week come from craft-i18n (Sunday first in the United States, Monday in France), each
       head as `<abbr title="Sunday">Sun</abbr>`. Today's cell has `aria-current="date"`.
-    - A day shows three links, then "N more" as text. §36.4 had it link to the rest in the list; the list's month headings have no ids,
-      and two lists on a page would give the same id twice, so the count is text and the list below holds every event.
-    - "Previous month", "Next month" and "more" are English, as the repeat's "More" is. Words in the site's language for what `serve`
+    - A day shows every event on it, each a link. At first it showed three and then "N more"; Nova asked (2026-12-23) that the only
+      limits be what the hardware can hold, so the cap is gone (#206f2). A designer's own limit may come as an option, never a default.
+    - "Previous month" and "Next month" are English, as the repeat's "More" is. Words in the site's language for what `serve`
       writes are their own slice.
     - `fill::grid_lines` writes the table, every text escaped. A link is written only to a path on the site, else the event is its
       name alone. A static export writes the empty box.

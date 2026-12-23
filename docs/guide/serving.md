@@ -193,7 +193,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   line. After a More link, the month the page left off in gets its heading again.
 - **A month grid** (`monthGrid`, #206f) shows one month of a collection's rows as a table: the month and year as its caption, a column
   for each weekday (starting on the day the site's language starts its week), a row for each week, today marked. Each day links to
-  the item page of up to three rows on it, then says how many more. "Previous month" and "Next month" are links to `?month=2026-11`,
+  the item page of every row on it. "Previous month" and "Next month" are links to `?month=2026-11`,
   so it needs no script. Without `?month=`, or with one that isn't a month, it shows the current month in the site's time zone. Its
   field is a required date or date and time, and a date and time is on the day it is in the site's time zone. A page has at most one,
   outside every repeat, and the site needs an item page for the collection. At most 500 rows a month are read.
