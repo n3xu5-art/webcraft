@@ -3128,7 +3128,8 @@ the model holds, which formats and checks apply, and the slices, before any code
 - **Converting media** (a smaller encode, a second format, a poster from a frame). Bundling a converter is heavy; calling one the
   person already has (FFmpeg) is likelier. It waits for a slice of its own.
 - **Live streams and adaptive streaming** (HLS, DASH). Both need a script in the page; out of scope until a rated part asks for them.
-- **A podcast feed** (RSS with enclosures) from a page of audio. It is a standard worth supporting, in its own design.
+- **A podcast feed** (RSS with enclosures) from a page of audio. It is a standard worth supporting, in its own design: now §37.5
+  (#203h).
 - **Playing media inside the editor.** egui has no media pipeline, and bringing one in for this alone would be heavy.
 
 ### 35.4 Slices
@@ -3195,3 +3196,221 @@ the model holds, which formats and checks apply, and the slices, before any code
   The run serves a file of each kind a fixture's media names: the MP3 of silence, a half-second blank MP4
   (`crates/rate/src/blank.mp4`, 64 × 36, made with FFmpeg's `color` and `anullsrc`: nobody's work), one cue of WebVTT, and a line
   of transcript text. Tests: `crates/rate/tests/media_page.rs`.
+
+## 36. A menu for narrow screens, carousels and an events calendar (issue #206, designed 2026-12-23 by C, not built)
+
+Issue #206 asks for three page parts: a navigation bar that works on a phone, a carousel, and a calendar of events. This section settles
+what each one is in the model, what export writes, and the slices, before any code. The repositories the issue links are not used: two
+have no licence, and the calendar's has no standard licence and is written for one game. Nothing is taken from them but the ideas.
+
+### 36.1 What already exists
+
+- **The Navigation bar widget** (`catalogue/navigation-bar`, rated AS54) is a `nav` holding one list of links. On a narrow screen the
+  links wrap onto several lines; nothing folds them away.
+- **Breakpoints** (§4) are `@media (min-width: …)` rules, smallest first. An element may change its layout at each one.
+- **Scripts of the site's own.** Export writes a small script file only when a site needs it, as for the light and dark switch and a
+  poster-first video (`crates/export/src/video.rs`), and `serve`'s page policy runs it (`script-src 'self'`). The onion profile writes
+  none.
+- **Pages that show data** (§24): `Repeat` draws a collection's rows and item pages show one row, both filled by `serve`. Rows can be
+  filtered, ordered and limited, but not grouped, and a date is shown only as its value.
+- **craft-libs has `craft-ical`** (RFC 5545: content lines, dates, time zones and common recurrence rules).
+
+### 36.2 Decided: the menu for narrow screens
+
+- **A field on `nav`: `menuBelow`**, the id of one of the site's breakpoints. Below that width, the nav's links fold behind a button;
+  from it up, they show as they do now. With no value (every site today), nothing changes. A second field, `menuLabel`, is the
+  button's text: "Menu" unless the designer types something else.
+- **What export writes**, for every target:
+
+  ```html
+  <nav aria-label="Main navigation">
+    <details class="wc-menu">
+      <summary>Menu</summary>
+      <ul>…</ul>
+    </details>
+  </nav>
+  ```
+
+  `details` and `summary` are the browser's own disclosure. They work with no script, under the onion profile, and screen readers
+  announce the summary as a button that is expanded or collapsed. From the breakpoint up, inside `@supports
+  selector(::details-content)`, the summary is hidden and the content is always shown. A browser that lacks `::details-content` keeps
+  the Menu button at every width, so the links are always one press away and never lost.
+- **Why not the popover attribute:** it also works without script, but it puts the list in the top layer and closes it on any click
+  outside, which a page's navigation doesn't need. One way: `details`.
+- **The model refuses** a `menuBelow` that names no breakpoint of the site, a nav whose children are not exactly one list, and an empty
+  label.
+- **The widget.** The Navigation bar's fragment gains a breakpoint and the narrow form, and is rated again. Its script adds `width
+  320`, Tab to "Menu", and Enter, then expects the first link. If the rate driver can't express a step, that step is added to the
+  driver in the same slice.
+- **In the editor:** Properties for a nav gives "Fold the links behind a button below" with the site's breakpoints and "None". The
+  canvas draws the Menu button when the preview is narrower than the breakpoint.
+- **Opening projects:** a `details.wc-menu` in a `nav`, as export writes it, is read back into the two fields. Any other `details`
+  stays what it is.
+
+### 36.3 Decided: carousels
+
+- **A new element, `Tag::Carousel`.** Its children are the slides, 2 to 30 of them, each any element that a `div` may hold. Its text
+  is its label ("Projects", "This week's photos"), which is required. A new tag means file version 2, as `Tag::Media` did.
+- **It follows the WAI-ARIA carousel pattern** (APG), in its simplest form, and **never moves on its own**. There is no autoplay field,
+  so a rotation control is never needed (WCAG 2.2.2).
+- **What export writes**, for every target:
+
+  ```html
+  <section class="wc-carousel" aria-roledescription="carousel" aria-label="Projects">
+    <div class="wc-slides" tabindex="0" aria-label="Projects, slides">
+      <div role="group" aria-roledescription="slide" aria-label="1 of 3">…</div>
+      …
+    </div>
+  </section>
+  ```
+
+  The strip of slides scrolls sideways with the browser's own scroll snapping (`scroll-snap-type: x mandatory`), one slide to a view.
+  The strip can take focus, so arrow keys scroll it with scripts off (WCAG 2.1.1). Smooth scrolling happens only without
+  `prefers-reduced-motion`.
+- **A small script of the site's own, `carousel.js`,** is written only for a site with a carousel, as the video script is. It adds
+  "Previous slide" and "Next slide" buttons before the strip, which move one slide and are disabled at either end. It also marks the
+  strip `aria-live="polite"`, so the slide that comes into view is read. With scripts off, or under the onion profile, there are no
+  buttons, and every slide is still reached by scrolling and by Tab.
+- **Why not Embla.** It is MIT and well made, but it would put a library on every page with a carousel, for two buttons. Why not
+  CSS's `::scroll-button()` and `::scroll-marker`: they need no script, but not every current browser has them yet (§36.5).
+- **Checks:** a slide with nothing in it is a warning. A carousel inside a carousel, or inside a link, is refused.
+- **The widget:** `carousel` in the catalogue, three slides each holding a picture with its caption, rated in the real run.
+- **In the editor:** Insert › Parts › Widget… gives it. The canvas draws the first slide with "1 of 3" and both buttons, and the
+  layers list shows every slide. Properties gives the label.
+
+### 36.4 Decided: an events calendar
+
+- **Built on §24.** Events are the rows of any collection with a `Date` or `DateTime` field, shown to the page's visitors as §24
+  allows. `serve` fills the page; the static exports report it as they report every data page.
+- **The list comes first.** `Repeat` gains `group: { field, by: month }`. The rows are grouped by the month of a date field, in date
+  order, and each group gets a heading with the month and year ("December 2026"). A visitor reading the page in order, or with a
+  screen reader, gets the events by month with no table to work through.
+- **The month grid is a real table.** A new element, `Tag::MonthGrid { collection, field }`, inside a data page:
+  - a `table` whose `caption` is the month;
+  - seven column headers with the weekdays' short names, and the full name in `abbr`;
+  - one row a week;
+  - each cell holds its day number and a link to each event's item page.
+
+  "Previous month" and "Next month" are links (`?month=2026-11`), so the grid needs no script. A day with more than three events
+  shows three and links to the rest in the list.
+- **Dates in the site's language and time zone.** `Site.timeZone` is new: an IANA name, `UTC` unless set. A `DateTime` is shown in
+  it, and a `Date` has no zone. Month and weekday names, and the first day of the week, come from the site's language, through what
+  craft-libs already offers for locale data; the slice finds it (one way, house rule 16). A language it doesn't know falls back to
+  English, and that is a warning.
+- **A calendar file to subscribe to,** supporting a standard beside the page (D-50): `serve` answers `/<slug>.ics` for a calendar
+  page, written with `craft-ical`, under the page's own access. The page links to it.
+- **The widget:** `events-calendar` in the catalogue: a heading, the month grid, then the list by month, over a sample `events`
+  collection (title, start, end, place, a few lines). It is rated in the real run, with `serve` filling it.
+
+### 36.5 Not decided here
+
+- **CSS-only carousel buttons** (`::scroll-button()`, `::scroll-marker`). When every current browser has them, they replace
+  `carousel.js`; that goes on the dated watch list.
+- **Recurring events.** `craft-ical` reads and writes the common recurrence rules, but a collection field for them needs its own
+  design.
+- **Reading another calendar's `.ics` into a collection.** This would be an import, with its own limits.
+- **Menus inside menus** (a submenu in the nav). The narrow form holds one list.
+
+### 36.6 Slices
+
+- **#206a, the narrow menu:** `menuBelow` and `menuLabel` on `nav` in the model and its checks; export to every target; reading it
+  back; the Navigation bar widget's new fragment, script and rating; tests in `crates/export/tests` and `crates/import/tests`.
+- **#206b, the narrow menu in the editor:** the Properties field and the canvas below the breakpoint, with a kittest that sets the
+  field by keyboard. A good first slice.
+- **#206c, the carousel element:** `Tag::Carousel` in the model, file version 2, export with its rules, `carousel.js`, the checks,
+  and the MCP and JSON schemas.
+- **#206d, the carousel widget:** the catalogue entry and its rating (any driver step it needs), and Insert, canvas and Properties in
+  the editor.
+- **#206e, months:** `Repeat.group`, `Site.timeZone` and the locale's month names, filled by `serve`. The strongest model reviews
+  changes to the renderer, as §24 asks.
+- **#206f, the month grid:** `Tag::MonthGrid` in the model and in `serve`, and the `events-calendar` widget, rated.
+- **#206g, the calendar file:** `/<slug>.ics` through `craft-ical`, tested against a calendar program's reading of it.
+
+## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
+
+Issue #203 asks for LaTeX and for XML languages. LaTeX is two things: math on a page, and whole documents opened as pages. XML has
+hundreds of languages; this section takes the ones that do something for a website, one at a time.
+
+### 37.1 What already exists
+
+- **craft-math** reads LaTeX math into one tree. `parse_latex_checked` names anything the tree can't carry. It writes presentation
+  MathML (`mathml::to_mathml`) and the linear format (UnicodeMath, `math::to_linear`). Every reader is bounded and never panics.
+- **craft-latex** reads the everyday subset of LaTeX (`import`): the title, sections, paragraphs, lists, quotes, `tabular`, inline and
+  display math, links and text formatting. It reads them into a craft-wordmodel `Document`. It is not a TeX engine: macros aren't
+  expanded, and unknown commands are dropped with their text kept.
+- **craft-markdown has no math syntax.** §34 planned MultiMarkdown's math, written as MathML, as its third step.
+- **craft-xml** reads and writes bounded, hostile-safe XML. WebCraft already depends on it.
+- **The `math` generic font family** is already allowed (§13).
+- **`webcraft-cli check` reads a site's sitemap** (`crates/check`) but nothing writes one. **The site holds no address of its own:**
+  its host is a folder or a service, so nothing can write the absolute addresses that a sitemap and a feed need.
+
+### 37.2 Decided: math
+
+- **A new element, `Tag::Math { display }`.** Its text is the LaTeX source, kept as written, as Markdown keeps its source. Inline math
+  stands where text runs may, as a `Hole` does (§24). Display math (`display: true`) stands where a `div` may. New tag, file version 2.
+- **Export writes MathML**, for every target: `parse_latex_checked`, then `to_mathml`, as `<math>` (`display="block"` for display math).
+  The LaTeX source goes with it as an `annotation` (`application/x-tex`), so copying gives the source back. If craft-math doesn't write
+  the annotation, it is added there, upstream, not in WebCraft. Every current browser draws MathML Core with no script and no web
+  font, and screen readers read it. The page's rules give `math` the `math` font family.
+- **LaTeX the tree can't carry is an error,** naming what was lost, and export refuses that element as it refuses a missing file. The
+  source is never changed to make it pass.
+- **In the editor:** Insert › Text › Math. Properties gives the LaTeX and "On its own line". The canvas can't draw MathML, so it draws
+  the linear form (`to_linear`, for example `a/b + ∑_(i=1)^n`) in a chip, which reads close to how it looks.
+- **Opening projects:** MathML that WebCraft wrote, with its annotation, opens as its source. Other MathML becomes a `Math` element
+  when craft-math reads it back to LaTeX without loss; otherwise it stays as it was imported before.
+- **In Markdown, `$…$` and `$$…$$`,** once craft-markdown reads them. That is upstream work, offered to craft-libs, and posted only
+  with Nova's yes (house rule 9). Until it lands, a Math element goes beside the Markdown.
+- **Rating:** the `math` element entry, with a fraction and a sum, rated in the real run.
+
+### 37.3 Decided: LaTeX pages
+
+- **File › Open a LaTeX file as a page:** `craft_latex::import` reads it, and the `Document` maps onto the site's own elements:
+  - sections become headings, and paragraphs, lists, quotes and tables become their own elements;
+  - links stay links, and math becomes `Math`;
+  - `\title` becomes the page's title.
+- **What doesn't map is reported,** as the importers report today: commands dropped, by name and count, with their words kept. No
+  macro is expanded, and the report says so once.
+- **Limits:** craft-latex's input cap (`MAX_SOURCE`), and the page's usual limits after it.
+- **Writing a page out as `.tex` is not part of this** (§37.6).
+
+### 37.4 Decided: an address, and a sitemap
+
+- **`Site.address`**: the site's public address, `https://` only, or `http://` for a `.onion` address. Each mirror (§26) may have its
+  own. Without one, the files below aren't written, and the site's settings say why in one sentence.
+- **`sitemap.xml`** (sitemaps.org 0.9), written by export with craft-xml. It lists every page anyone may see: pages behind sign-in
+  aren't listed, and neither are data item pages. It is on whenever an address is set, with a setting to turn it off. `robots.txt`
+  points to it when the site writes one.
+
+### 37.5 Decided: feeds and OPML
+
+- **Atom** (RFC 4287) is the default feed, as the IETF standard. A data page (§24) that repeats a collection shown to anyone can offer
+  one. The designer picks the fields that give each entry its title, date, summary and link; the link is to the row's item page.
+  `serve` answers `/<slug>.atom`, and the page carries `<link rel="alternate" type="application/atom+xml">`.
+- **A podcast is RSS 2.0,** because podcast apps and directories read RSS. It has one enclosure an episode, an audio file of the
+  site's own in `media/`. `serve` gives its length and type from the file itself (§35's sniffing). An episode's transcript (§35)
+  goes in the Podcasting 2.0 `podcast:transcript` tag, so apps that show transcripts get it. This is the podcast feed that §35.3 set
+  aside.
+- **OPML 2.0, in and out:** an OPML file (a podcast app's subscriptions, or any outline) opens as a nested list of links, each with its
+  outline text. A list can be written back as OPML from Export. craft-xml's limits apply.
+- **Other XML languages** wait on what people ask for. SVG and MathML already live inside pages.
+
+### 37.6 Not decided here
+
+- **Writing a page as `.tex`.** craft-latex writes a `Document`, so this needs the mapping in reverse. It waits for someone to ask.
+- **Feeds from ordinary pages.** Pages have no date, so a feed of a static site's pages needs one first.
+- **Telling a podcast directory or a WebSub hub about new entries.** Either would contact a service the site doesn't name, so it
+  needs a design of its own.
+
+### 37.7 Slices
+
+- **#203a, the Math element:** model, file version 2, export through craft-math, the error for lost LaTeX, the schemas, and the
+  `math` catalogue entry rated. If craft-math doesn't write the annotation, that is offered upstream first.
+- **#203b, math in the editor and on opening:** Insert, Properties, the canvas chip, and MathML read back.
+- **#203c, `$…$` in Markdown:** the craft-markdown change offered upstream (Nova's yes first), then adopted, as §34.4 does.
+- **#203d, LaTeX pages:** File › Open a LaTeX file as a page, with its report; tests on documents with each mapped part.
+- **#203e, the address and the sitemap:** `Site.address`, per-mirror addresses, `sitemap.xml`, and the `robots.txt` line.
+  `webcraft-cli check` reads the result back in a test.
+- **#203f, OPML:** opening and writing outlines. A good first slice.
+- **#203g, Atom feeds:** the feed fields on a data page and `/<slug>.atom` in `serve`, checked against an Atom validator's rules in a
+  test.
+- **#203h, podcasts:** RSS 2.0 with enclosures and transcripts. It closes §35.3's feed item.
