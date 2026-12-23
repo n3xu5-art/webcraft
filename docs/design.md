@@ -3405,8 +3405,22 @@ have no licence, and the calendar's has no standard licence and is written for o
     - Tests: `crates/serve/tests/data_pages.rs` (New York, today, three and more, other months, bad `?month=`, the item page),
       `crates/serve/src/months.rs` (weekdays by language, today by zone), `crates/export/src/fill.rs` (escaping, links),
       `crates/model/tests/data_pages.rs`.
-  - **#206f2, the widget:** `events-calendar` in the catalogue, rated in a real browser with `serve` filling it. The rate harness
-    rates exported pages today, so this slice also teaches it to rate a page `serve` fills.
+  - **#206f2, the entry (built 2026-12-23):**
+    - `events-calendar` in the catalogue: a section with its heading, the month grid, and the same events listed by month. It is
+      an element entry, as `carousel` is, so `element_id` gives it for a month grid. The editor can't place pages that show data
+      yet (WC-28c), so it isn't on the Insert menu; that waits for WC-28c.
+    - **Rating a page `serve` fills.** A fixture whose page shows data gets a sample `events` collection and its item page.
+      Its pages are written by the export's writer for filled pages, from the tree `serve` builds, with five fixed events,
+      UTC, and no day marked today, so the hash holds. That is the same writer, escaping and month layout as `serve`
+      (`fill::lay_out_month` is shared now). Only reading rows from the database is left out (`crates/rate/src/data.rs`).
+      For a filled fixture, WebCraft's check no longer counts "a static export can't fill this page".
+    - The real run rates it **AS54**. The first run gave AS04 and found two things the checks didn't know:
+      - the heading check skipped the month headings a grouped repeat writes, so it now counts them at the group's level, before
+        the repeat's rows;
+      - the "static export" problem, as above.
+    - The second run gave AS34. At 320 px the seven columns were 356 px wide, and a focused link was covered. `MONTH_GRID_RULES`
+      (written only for a site with a grid, on its `data-month-grid` hook) now makes seven equal columns that fit, with long names
+      wrapping inside their day. Both failures went.
 - **#206g, the calendar file:** `/<slug>.ics` through `craft-ical`, tested against a calendar program's reading of it.
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)

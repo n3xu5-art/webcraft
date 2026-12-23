@@ -120,12 +120,19 @@ pub fn site_of(fragment: &[Element]) -> Result<Site, FixtureError> {
         inputs: Vec::new(),
         item: None,
     }];
+    if crate::data::shows_data(&site) {
+        crate::data::add_sample(&mut site);
+    }
     Ok(site)
 }
 
 /// The files of a fixture site: export's (the plain HTML target), the fixture's rules, the picture.
 pub fn from_site(site: Site) -> Result<Fixture, FixtureError> {
     let mut files = export(&site).map_err(|e| FixtureError(format!("export: {e:?}")))?;
+    // A page that shows data is rated as `serve` fills it (#206f2), not as the empty boxes a static export writes.
+    if crate::data::shows_data(&site) {
+        crate::data::fill_pages(&site, &mut files)?;
+    }
     match files.iter_mut().find(|f| f.path == "style.css") {
         Some(css) => css.contents.push_str(FIXTURE_RULES),
         None => return Err(FixtureError("export wrote no style.css".to_owned())),

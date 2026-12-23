@@ -1,0 +1,210 @@
+//! A fixture that shows data (#206f2, `docs/design.md` §36.4): an entry whose fragment holds a repeat, a hole or a month grid is
+//! rated on a page filled the way `webcraft-cli serve` fills it, so the run measures what a visitor gets, not the empty boxes a static
+//! export writes.
+//!
+//! - **The data** is a sample `events` collection (a title, a start, a place), shown to anyone, with an item page `event`, and five
+//!   fixed events in December 2026 and January 2027. The site's time zone is UTC, and no day is today, so the page is the same on every
+//!   run and the record's hash holds.
+//! - **The page** is written by the export's own writer for filled pages ([`webcraft_export::fill::render_filled`]), from the tree
+//!   `serve` builds ([`webcraft_export::site_ir_fill`]), with the rows `serve` would read: the same writer, the same escaping, the same
+//!   month layout ([`webcraft_export::fill::lay_out_month`]). Only the reading of rows from a database is left out.
+//! - **Month and weekday names** come from craft-i18n's CLDR data for the site's language, as `serve`'s do.
+
+use chrono::{DateTime, Datelike, NaiveDate};
+use craft_i18n::{DateFormat, NameLength, Weekday};
+use webcraft_export::OutFile;
+use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
+use webcraft_model::{Access, Collection, Element, Field, FieldKind, Page, Site, Tag, page_has_data};
+
+use crate::fixture::FixtureError;
+
+/// The sample collection.
+pub const EVENTS: &str = "events";
+/// The slug of its item page.
+pub const ITEM_PAGE: &str = "event";
+
+/// The sample events: title, start (RFC 3339) and place. The first four are in December 2026, the month the grid shows.
+const SAMPLE: [(&str, &str, &str); 5] = [
+    ("Winter market", "2026-12-05T10:00:00Z", "Town square"),
+    ("Carol singing", "2026-12-12T18:00:00Z", "St Mary's Church"),
+    ("Book swap", "2026-12-12T19:30:00Z", "The library"),
+    ("Lantern walk", "2026-12-21T16:00:00Z", "The park gates"),
+    ("New Year swim", "2027-01-01T11:00:00Z", "The harbour"),
+];
+
+/// The month the grid shows.
+const YEAR: i32 = 2026;
+const MONTH: u32 = 12;
+
+/// The id of the `n`th sample event: 32 lower-case hex digits, as `serve` makes them.
+fn id(n: usize) -> String {
+    format!("{n:032x}")
+}
+
+/// Whether `site`'s fixture page shows data.
+pub fn shows_data(site: &Site) -> bool {
+    site.pages.first().is_some_and(page_has_data)
+}
+
+/// Adds the sample collection and its item page to a fixture site whose page shows data.
+pub fn add_sample(site: &mut Site) {
+    site.backend.collections.push(Collection {
+        name: EVENTS.to_owned(),
+        fields: vec![
+            Field::new("title", FieldKind::Text { max: 200 }).required(),
+            Field::new("start", FieldKind::DateTime).required(),
+            Field::new("place", FieldKind::Text { max: 200 }),
+        ],
+        shown_to: Some(Access::Anyone),
+    });
+    let mut heading = Element::new(Tag::Heading(1), "Event title");
+    heading.children.push(Element::new(Tag::Hole { name: "title".to_owned() }, ""));
+    let mut place = Element::new(Tag::P, "Event place");
+    place.children.push(Element::new(Tag::Hole { name: "place".to_owned() }, ""));
+    let main = Element::new(Tag::Main, "Event").with_children(vec![heading, place]);
+    site.pages.push(Page {
+        slug: ITEM_PAGE.to_owned(),
+        title: "Event".to_owned(),
+        body: vec![main],
+        code: None,
+        access: Access::Anyone,
+        inputs: Vec::new(),
+        item: Some(EVENTS.to_owned()),
+    });
+}
+
+/// What the fixture's addresses are judged by: every path on the fixture's own server, and no other site.
+struct FixtureJudge;
+
+impl Judge for FixtureJudge {
+    fn url_ok(&self, _: &str) -> bool {
+        false
+    }
+
+    fn file_ok(&self, path: &str) -> bool {
+        path.len() > 1
+    }
+}
+
+fn text(t: &str) -> Shown {
+    Shown { text: t.to_owned(), long: false, sealed: false }
+}
+
+/// The sample row `n` as the page shows it.
+fn row(n: usize) -> Option<Row> {
+    let (title, start, place) = SAMPLE.get(n)?;
+    Some(
+        [("id", id(n + 1)), ("title", (*title).to_owned()), ("start", (*start).to_owned()), ("place", (*place).to_owned())]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), text(&v)))
+            .collect(),
+    )
+}
+
+/// The weekdays in the order the language starts its week, as (weekday, short name, full name).
+fn weekdays(format: &DateFormat) -> Vec<(chrono::Weekday, String, String)> {
+    let first = Weekday::ALL.iter().position(|d| *d == format.first_weekday()).unwrap_or(0);
+    (0..7)
+        .filter_map(|i| {
+            let at = (first + i) % 7;
+            let day = *Weekday::ALL.get(at)?;
+            let ours = chrono::Weekday::try_from(u8::try_from(at).ok()?).ok()?;
+            Some((ours, format.weekday_name(day, NameLength::Abbreviated), format.weekday_name(day, NameLength::Wide)))
+        })
+        .collect()
+}
+
+/// The month grid of the sample: December 2026, its events on their days, linked to the item page.
+fn grid(format: &DateFormat) -> Option<Grid> {
+    let first = NaiveDate::from_ymd_opt(YEAR, MONTH, 1)?;
+    let next = NaiveDate::from_ymd_opt(YEAR + 1, 1, 1)?;
+    let days = weekdays(format);
+    let lead = days.iter().position(|(d, _, _)| *d == first.weekday()).unwrap_or(0);
+    let events = SAMPLE.iter().enumerate().filter_map(|(n, (title, start, _))| {
+        let day = DateTime::parse_from_rfc3339(start).ok()?.date_naive();
+        (day >= first && day < next).then(|| Some((u8::try_from(day.day()).ok()?, format!("/{ITEM_PAGE}/{}", id(n + 1)), (*title).to_owned())))?
+    });
+    Some(Grid {
+        caption: format.year_month(i64::from(YEAR), 12),
+        prev: (i64::from(YEAR), 11),
+        next: (i64::from(YEAR) + 1, 1),
+        weekdays: days.into_iter().map(|(_, s, f)| (s, f)).collect(),
+        weeks: fill::lay_out_month(lead, 31, None, events),
+    })
+}
+
+/// The month headings of a repeat grouped by `start`: one where the month changes.
+fn heads(format: &DateFormat) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut last = None;
+    for (n, (_, start, _)) in SAMPLE.iter().enumerate() {
+        let Ok(at) = DateTime::parse_from_rfc3339(start) else { continue };
+        let month = (at.year(), at.month());
+        if last != Some(month) {
+            out.push((n, format.year_month(i64::from(month.0), u8::try_from(month.1).unwrap_or(1))));
+            last = Some(month);
+        }
+    }
+    out
+}
+
+/// Every element of a tree with its path, an element before its children.
+fn paths(body: &[Element]) -> Vec<(Vec<usize>, &Element)> {
+    let mut out = Vec::new();
+    let mut todo: Vec<(Vec<usize>, &Element)> = body.iter().enumerate().rev().map(|(i, e)| (vec![i], e)).collect();
+    while let Some((path, el)) = todo.pop() {
+        for (i, child) in el.children.iter().enumerate().rev() {
+            let mut p = path.clone();
+            p.push(i);
+            todo.push((p, child));
+        }
+        out.push((path, el));
+    }
+    out
+}
+
+/// What the fixture page is filled with: each repeat's rows (grouped ones with their month headings), each month grid's month.
+fn page_fill(page: &Page, format: &DateFormat) -> PageFill {
+    let mut out = PageFill::default();
+    let mut n = 0;
+    for (path, el) in paths(&page.body) {
+        match &el.tag {
+            Tag::Repeat { limit, group, .. } => {
+                let param = if n == 0 { "after".to_owned() } else { format!("after{}", n + 1) };
+                n += 1;
+                let take = usize::try_from(*limit).unwrap_or(0).min(SAMPLE.len());
+                let rows = (0..take).filter_map(|i| Some((id(i + 1), row(i)?))).collect();
+                let (heads, level) = match group {
+                    Some(g) => (heads(format), g.level),
+                    None => (Vec::new(), 2),
+                };
+                out.repeats.insert(path, Rows { rows, more: false, param, heads, level });
+            }
+            Tag::MonthGrid { .. } => {
+                if let Some(g) = grid(format) {
+                    out.grids.insert(path, g);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Fills the pages of a fixture that shows data, in place of the empty ones export wrote: the fixture page with the sample's rows and
+/// month, and the item page with the first event.
+pub fn fill_pages(site: &Site, files: &mut [OutFile]) -> Result<(), FixtureError> {
+    let ir = webcraft_export::site_ir_fill(site).map_err(|e| FixtureError(format!("the filled tree: {e}")))?;
+    let format = DateFormat::from_tag(&site.lang);
+    for (index, page) in site.pages.iter().enumerate() {
+        let filling =
+            if page.item.is_some() { PageFill { page: row(0).unwrap_or_default(), ..PageFill::default() } } else { page_fill(page, &format) };
+        let filled = fill::render_filled(&ir, index, &filling, &FixtureJudge)
+            .ok_or_else(|| FixtureError(format!("the page {:?} isn't in the filled tree", page.slug)))?
+            .map_err(|e| FixtureError(format!("filling {:?}: {e}", page.slug)))?;
+        let name = format!("{}.html", page.slug);
+        let file = files.iter_mut().find(|f| f.path == name).ok_or_else(|| FixtureError(format!("export wrote no {name}")))?;
+        file.contents = filled.html;
+    }
+    Ok(())
+}

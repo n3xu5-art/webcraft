@@ -1,0 +1,20 @@
+{
+  "steps": [
+    "press Tab",
+    "expect focus \"Previous month\"",
+    "expect role link",
+    "press Tab",
+    "expect focus \"Next month\"",
+    "expect role link",
+    "press Tab",
+    "expect focus \"Winter market\"",
+    "expect role link",
+    "press Tab",
+    "expect focus \"Carol singing\"",
+    "reduced motion",
+    "forced colours",
+    "width 320",
+    "text-zoom 200",
+    "scripts off"
+  ]
+}

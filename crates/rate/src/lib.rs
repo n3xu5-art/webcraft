@@ -4,6 +4,7 @@
 
 pub mod catalogue;
 pub mod checks;
+pub mod data;
 pub mod driver;
 pub mod fixture;
 pub mod html;

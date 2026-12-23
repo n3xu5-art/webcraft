@@ -118,7 +118,9 @@ fn some(items: &[String]) -> String {
 /// Level 1 of the accessibility ladder and the static checks of level 1 of the security ladder.
 pub fn static_checks(f: &Facts<'_>) -> Vec<Check> {
     let mut out = Vec::new();
-    let problems = check(f.site);
+    // A fixture that shows data is rated as `serve` fills it (#206f2): that a static export can't fill it is true and not what is rated.
+    let filled = crate::data::shows_data(f.site);
+    let problems: Vec<_> = check(f.site).into_iter().filter(|p| !(filled && matches!(p, webcraft_export::check::Problem::DataPage { .. }))).collect();
     let pages: Vec<Scan> = f.files.iter().filter(|p| p.path.ends_with(".html")).map(|p| html::scan(&p.contents)).collect();
 
     out.push(decide(

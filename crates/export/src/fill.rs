@@ -146,6 +146,38 @@ pub struct Day {
     pub more: usize,
 }
 
+/// The weeks of a month for a [`Grid`]: `days` days (28 to 31), the first in column `lead` (0 to 6, in the site's week order), `today`
+/// marked if it is in the month, and each event (its day, address and name, in the order they come) put on its day: at most
+/// [`MAX_DAY_LINKS`] links a day, the rest counted. `serve` and the rating run's fixture both lay a month out with this.
+pub fn lay_out_month(lead: usize, days: u8, today: Option<u8>, events: impl IntoIterator<Item = (u8, String, String)>) -> Vec<[Option<Day>; 7]> {
+    let mut cells: Vec<Day> = (1..=days).map(|number| Day { number, today: today == Some(number), events: Vec::new(), more: 0 }).collect();
+    for (day, href, name) in events {
+        let Some(cell) = usize::from(day).checked_sub(1).and_then(|i| cells.get_mut(i)) else { continue };
+        if cell.events.len() < MAX_DAY_LINKS {
+            cell.events.push((href, name));
+        } else {
+            cell.more = cell.more.saturating_add(1);
+        }
+    }
+    let mut weeks = Vec::new();
+    let mut week: [Option<Day>; 7] = Default::default();
+    let mut column = lead.min(6);
+    for cell in cells {
+        if let Some(slot) = week.get_mut(column) {
+            *slot = Some(cell);
+        }
+        column += 1;
+        if column == 7 {
+            weeks.push(std::mem::take(&mut week));
+            column = 0;
+        }
+    }
+    if column > 0 {
+        weeks.push(week);
+    }
+    weeks
+}
+
 /// `?month=2026-11`.
 fn month_href((year, month): (i64, u8)) -> String {
     format!("?month={year:04}-{:02}", month.clamp(1, 12))
