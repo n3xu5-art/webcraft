@@ -250,6 +250,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # For the build proof: the workflow's own identity to sign with, and a place to keep what it signed.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -259,6 +262,12 @@ jobs:
           pattern: release-*
           path: downloads
           merge-multiple: true
+      # A signed statement that this workflow built each file from this commit. It goes into a public log for
+      # good, so only a draft's and a nightly's files get one. Check a file: gh attestation verify <file> -R n3xu5-art/webcraft
+      - name: Build proof
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: downloads/*
       - run: packaging/draft.sh downloads
         env:
           GH_TOKEN: ${{ github.token }}
