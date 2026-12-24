@@ -93,6 +93,20 @@ impl Server {
         page.split_once(&start).and_then(|(_, rest)| rest.split('"').next()).unwrap_or_else(|| panic!("no {name} in {page}")).to_owned()
     }
 
+    /// Follows every address of the site's own that `page` holds, as a browser that was given the page at `at` would.
+    async fn follow_all(&self, at: &str, page: &Reply, cookie: &str) {
+        let text = page.text();
+        let parts = text.split([' ', '\n']).filter_map(|p| p.strip_prefix("href=\"").or_else(|| p.strip_prefix("src=\"")));
+        let found: Vec<&str> = parts.filter_map(|p| p.split('"').next()).filter(|a| !a.contains(':') && !a.starts_with(['#', '?'])).collect();
+        assert!(found.iter().any(|a| a.ends_with("style.css")), "{at}: {text}");
+        let folder = at.rsplit_once('/').map_or("", |(folder, _)| folder);
+        for address in found {
+            let whole = if address.starts_with('/') { address.to_owned() } else { format!("{folder}/{address}") };
+            let status = self.get(&whole, cookie).await.status;
+            assert_eq!(status, 200, "{address:?} on the page at {at}");
+        }
+    }
+
     async fn count(&self, table: &str) -> i64 {
         let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", self.data.join("site.db").display())).await.expect("opens");
         let sql = sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{table}\""));
@@ -223,7 +237,10 @@ async fn a_contacts_page_is_reached_from_the_list_and_has_its_own_history_and_de
     let deal = [("contact", id.as_str()), ("title", "Spring posters"), ("amount", "120.5"), ("stage", "Quoted"), ("expected", "2027-02-10")];
     assert_eq!(s.post("/deals/add", &kit, &deal).await.header("location"), Some(ada.as_str()));
 
-    let page = s.get(&ada, &kit).await.text();
+    let page = s.get(&ada, &kit).await;
+    // Its address is a folder down, and what it links to still opens.
+    s.follow_all(&ada, &page, &kit).await;
+    let page = page.text();
     let (newest, oldest) = (page.find("Sent a sample"), page.find("Wants matte paper"));
     assert!(newest.is_some() && newest < oldest, "newest first: {page}");
     // A label and its value may be on two lines of the HTML, which a browser shows as one.

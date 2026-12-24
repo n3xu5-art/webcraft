@@ -230,9 +230,15 @@ pub fn site_ir(site: &Site) -> Result<ir::SiteIr, ExportError> {
 
 /// [`site_ir`] for `webcraft-cli serve` (WC-28b, `docs/design.md` §24.1): a hole, a repeat and a hole in an address stay in the tree as
 /// typed data ([`ir::Data`]) for [`fill::render_filled`] to fill, where every static target writes them as nothing. Nothing is parsed
-/// from markup to find them. The same checks are made.
+/// from markup to find them. The same checks are made. Every address of the site's own is written from the root, since `serve` answers
+/// a page deeper than its file: an item page at `/night/<id>`, a flow's answer at the form's action.
 pub fn site_ir_fill(site: &Site) -> Result<ir::SiteIr, ExportError> {
-    site_ir_for(site, Build::Live, true)
+    site_ir_for(site, Build::Live, true).map(targets::zola::from_root)
+}
+
+/// [`export`] for `webcraft-cli serve`: the same files, with the pages of [`site_ir_fill`].
+pub fn export_from_root(site: &Site) -> Result<Vec<OutFile>, ExportError> {
+    html::render(&site_ir_fill(site)?).map(|(files, _)| files)
 }
 
 /// What a build of the site is for.
@@ -388,6 +394,7 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
         parts,
         layout,
         stylesheet,
+        stylesheet_href: STYLESHEET,
         style_island: site.style_island.clone().filter(|text| !text.is_empty()).unwrap_or_default(),
         css_map,
         rules,
