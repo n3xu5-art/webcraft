@@ -42,6 +42,9 @@ pub const MAX_PAGE_INPUTS: usize = 16;
 /// What an image's `src` starts with when it names a hole: `hole:title`.
 pub const HOLE_SRC_PREFIX: &str = "hole:";
 
+/// The value of a [`RepeatFilter`] that is whoever is signed in (WC-38g), called as a flow calls them.
+pub const ASKING: &str = "person.id";
+
 /// The rows a repeat draws or a total counts: those whose `field` equals this.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,13 +53,23 @@ pub struct RepeatFilter {
     pub field: String,
     #[serde(flatten)]
     pub by: FilterBy,
+    /// Another the rows must pass too (WC-38g): mine, and open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub and: Option<Box<RepeatFilter>>,
+}
+
+impl RepeatFilter {
+    /// This and each one after it: a row passes them all.
+    pub fn each(&self) -> impl Iterator<Item = &RepeatFilter> {
+        std::iter::successors(Some(self), |f| f.and.as_deref())
+    }
 }
 
 /// What a [`RepeatFilter`]'s field must equal: `"value": "wanted"` or `"is": "Quoted"` beside its `field`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FilterBy {
-    /// An input of the page; on an item page, a field of its row, or `id`.
+    /// An input of the page; on an item page, a field of its row, or `id`; on a page that isn't for anyone, [`ASKING`].
     Value(String),
     /// This value, whatever the page (WC-38e).
     Is(Literal),
@@ -205,13 +218,14 @@ pub fn site_has_data(site: &Site) -> bool {
 }
 
 /// Whether a field that a person fills in starts from a hole (WC-38c), a choice list offers rows or a collection's field is unique (WC-38d), or
-/// a repeat has words for no rows or a hole is needed (WC-38e).
+/// a repeat has words for no rows or a hole is needed (WC-38e), or a filter has a second one (WC-38g).
 /// An older build would open such a site and drop that, so the file says it needs version 3 ([`crate::file::file_version`]).
 pub fn site_needs_version_3(site: &Site) -> bool {
     let new = |el: &Element| match &el.tag {
         Tag::Input { kind, from, .. } => from.is_some() && kind.is_visible(),
         Tag::Textarea { from, .. } => from.is_some(),
-        Tag::Repeat { empty, .. } => empty.is_some(),
+        Tag::Repeat { empty: Some(_), .. } => true,
+        Tag::Repeat { filter: Some(f), .. } | Tag::Total { filter: Some(f), .. } => f.and.is_some(),
         Tag::Hole { needed, .. } => *needed,
         Tag::Select { from, rows, .. } => from.is_some() || rows.is_some(),
         _ => false,
@@ -446,7 +460,7 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
                 return fail(place, format!("the words of the repeat of {collection:?} for no rows are one line with no space at either end"));
             }
             if let Some(f) = filter {
-                filter_ok(page, &place, &scope, c, f, "repeat")?;
+                f.each().try_for_each(|f| filter_ok(page, &place, &scope, c, f, "repeat"))?;
             }
             let by = filter.iter().map(|f| &f.field).chain(order.iter().map(|o| &o.field));
             if let Some(name) = by.into_iter().find(|n| c.field(n).is_some_and(|f| f.kind == crate::FieldKind::Sealed)) {
@@ -536,6 +550,18 @@ fn filter_ok(page: &Page, place: &str, scope: &Scope<'_>, c: &Collection, f: &Re
             return literal_ok(&field.kind, value)
                 .or_else(|why| fail(place, format!("{of} keeps the rows whose {:?} is a value it can't have: {why}", f.field)));
         }
+        FilterBy::Value(value) if value == ASKING => {
+            if page.access.is_anyone() {
+                return fail(place, format!("{of} keeps the rows of whoever is signed in, and the page is for anyone: say who it is for"));
+            }
+            if field.kind != FieldKind::Person {
+                return fail(
+                    place,
+                    format!("{of} keeps the rows of whoever is signed in by {:?}, which is {} and not a person", f.field, kind_word(&field.kind)),
+                );
+            }
+            return Ok(());
+        }
         FilterBy::Value(value) => value,
     };
     let (by, given) = match &page.item {
@@ -565,7 +591,7 @@ fn total_ok(
         return fail(place, format!("a total is of the collection {name:?}, which the site doesn't have"));
     };
     if let Some(f) = filter {
-        filter_ok(page, place, scope, c, f, "total")?;
+        f.each().try_for_each(|f| filter_ok(page, place, scope, c, f, "total"))?;
     }
     if let Some(sum) = sum
         && !c.field(sum).is_some_and(|f| matches!(f.kind, FieldKind::Number { .. }))

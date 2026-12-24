@@ -31,7 +31,7 @@ const SITE: &str = r##"{"format": "webcraft", "version": 3, "site": {"name": "Th
   {"name": "price", "kind": {"type": "number"}}, {"name": "sold", "kind": {"type": "bool"}}, {"name": "day", "kind": {"type": "date"}}]}]}}}"##;
 
 /// Each total of the page, and what it comes to over the rows of the test.
-const TOTALS: [(&str, &str); 8] = [
+const TOTALS: [(&str, &str); 9] = [
     ("", "4"),
     (r#", "sum": "price""#, "160.6"),
     (r#", "filter": {"field": "state", "is": "Open"}"#, "3"),
@@ -39,6 +39,10 @@ const TOTALS: [(&str, &str); 8] = [
     (r#", "filter": {"field": "state", "is": "Lost"}, "sum": "price""#, "0"),
     (r#", "filter": {"field": "sold", "is": true}"#, "1"),
     (r#", "filter": {"field": "price", "is": 80.1}"#, "1"),
+    (
+        r#", "filter": {"field": "day", "is": "2027-01-05", "and": {"field": "sold", "is": false, "and": {"field": "state", "is": "Open"}}}, "sum": "price""#,
+        "80.2",
+    ),
     (r#", "filter": {"field": "day", "is": "2027-01-05"}"#, "2"),
 ];
 

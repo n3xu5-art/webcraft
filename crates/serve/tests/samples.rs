@@ -12,14 +12,14 @@ use pgp::composed::SignedSecretKey;
 use webcraft_export::check::{Problem, check};
 use webcraft_export::local_refs;
 use webcraft_model::file::from_json;
-use webcraft_model::{Access, Profile, ProviderKind, SignUp, Site};
+use webcraft_model::{Access, NodeKind, Profile, ProviderKind, Response, SignUp, Site};
 use webcraft_serve::{Options, Running, start};
 
 const PASSWORD: &str = "correct horse battery staple";
 /// The id of no row, shaped as one.
 const NOBODY: &str = "00000000000000000000000000000000";
 /// The CRM's flows for the sales team, each with a form that would pass its checks if the sender were allowed and its contact were there.
-const STAFF: [(&str, &[(&str, &str)]); 9] = [
+const STAFF: [(&str, &[(&str, &str)]); 10] = [
     ("/contacts/add", &[("name", "Ada Park")]),
     ("/contacts/log", &[("contact", NOBODY), ("how", "Call"), ("day", "2027-01-05"), ("note", "Hello")]),
     ("/deals/add", &[("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "New"), ("expected", "2027-02-10")]),
@@ -30,6 +30,7 @@ const STAFF: [(&str, &[(&str, &str)]); 9] = [
         "/deals/change",
         &[("deal", NOBODY), ("contact", NOBODY), ("title", "Posters"), ("amount", "120"), ("stage", "Won"), ("expected", "2027-02-10")],
     ),
+    ("/deals/take", &[("deal", NOBODY)]),
     ("/deals/remove", &[("deal", NOBODY)]),
     ("/requests/remove", &[("request", NOBODY)]),
 ];
@@ -302,6 +303,7 @@ async fn no_page_or_flow_of_the_crm_answers_someone_without_the_role() {
             "/deals.html",
             "/deal-add.html",
             "/board.html",
+            "/mine.html",
             "/calendar.html",
             ada.as_str(),
             &format!("/contact-edit/{id}"),
@@ -511,6 +513,54 @@ async fn the_board_has_each_deal_under_its_stage_with_what_the_stage_is_worth() 
     // Ada's own page adds up hers, and has no line for a phone nobody wrote down.
     let page = s.get(&ada, &kit).await.text().split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(page.contains("Worth together: 215.3") && page.contains("Company:") && !page.contains("Phone:"), "{page}");
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn my_deals_are_the_open_ones_i_have_and_a_deal_can_be_taken_over() {
+    let s = crm("crm-mine").await;
+    let (kit, sam) = (s.seller("kit").await, s.seller("sam").await);
+    let ada = s.contact(&kit, "Ada Park").await;
+    let id = s.hidden(&ada, &kit, "contact").await;
+    let mut at = Vec::new();
+    for (who, title, stage) in [(&kit, "Spring posters", "Quoted"), (&kit, "Zine run", "Won"), (&sam, "Stickers", "New")] {
+        let deal = [("contact", id.as_str()), ("title", title), ("amount", "20"), ("stage", stage), ("expected", "2027-02-10")];
+        at.push(s.post("/deals/new", who, &deal).await.header("location").expect("the deal's page").to_owned());
+    }
+    let mine = async |who: &str| {
+        let page = s.get("/mine.html", who).await;
+        s.follow_all("/mine.html", &page, who).await;
+        let page = page.text();
+        ["Spring posters", "Zine run", "Stickers"].into_iter().filter(|t| page.contains(t)).collect::<Vec<_>>()
+    };
+    // What kit won is done with, and each sees only their own.
+    assert_eq!((mine(&kit).await, mine(&sam).await), (vec!["Spring posters"], vec!["Stickers"]));
+
+    // Sam takes over the posters, from the form on the deal's page. Who asks is the session's, whatever a form says.
+    let mut form = s.as_opened(&at[0], &sam).await;
+    form.1.push(("owner".to_owned(), "x".repeat(43)));
+    let taken = s.send(&sam, &form).await;
+    assert_eq!((taken.status, taken.header("location")), (303, Some(at[0].as_str())), "{}", taken.text());
+    let page = s.get(&at[0], &kit).await.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(page.contains("With: sam") && page.contains("Quoted"), "{page}");
+    assert_eq!((mine(&kit).await, mine(&sam).await), (vec![], vec!["Spring posters", "Stickers"]));
+    s.running.stop().await;
+
+    // A flow that answers with the list itself draws it for whoever sent the form.
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/crm/crm.webcraft");
+    let mut site = open(&file);
+    site.backend.auth[0].kind = ProviderKind::Local { sign_up: SignUp::Open };
+    let take = site.backend.flows.iter_mut().find(|f| f.id == "take_deal").and_then(|f| f.nodes.last_mut()).expect("its answer");
+    take.kind = NodeKind::Respond { response: Response::Page { page: "mine".into(), values: Default::default() } };
+    let s = launch("crm-mine-answer", site, &file).await;
+    let kit = s.seller("kit").await;
+    let ada = s.contact(&kit, "Ada Park").await;
+    let id = s.hidden(&ada, &kit, "contact").await;
+    let deal = [("contact", id.as_str()), ("title", "Zines"), ("amount", "20"), ("stage", "New"), ("expected", "2027-02-10")];
+    let deal = s.post("/deals/new", &kit, &deal).await.header("location").expect("the deal's page").to_owned();
+    let form = s.as_opened(&deal, &kit).await;
+    let answer = s.send(&kit, &form).await;
+    assert!(answer.status == 200 && answer.text().contains("Zines"), "{}", answer.text());
     s.running.stop().await;
 }
 

@@ -23,6 +23,9 @@ each email. Files with either are version 3.
 rows with a value you write in it, such as every deal that is Quoted, and has words of its own for when it is empty. A line such as
 "Phone:" can be left out when there is no number. The CRM sample has a board with these: a column for each stage and what it is worth.
 
+**What is mine.** A list on a page for people who sign in can keep the rows of whoever is looking, and a list can be kept by more than one
+thing: mine, and still open. In the CRM sample, My deals does this, and a deal can be taken over by someone else.
+
 **Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
 
 **The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
