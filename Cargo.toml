@@ -182,6 +182,8 @@ sha1 = { version = "0.10", default-features = false, features = ["std"] }
 craft-menu = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 craft-keymap = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4", features = ["egui"] }
 craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
+# `craft-ui`'s light and dark, to give its menus the window's own.
+craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 craft-dialogs = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 craft-settings = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
 craft-window = { git = "https://github.com/storytold/craft-libs", rev = "7c069a8923d898fd93fb634325beee6f5e92a6f4" }
