@@ -5,7 +5,9 @@
 .DESCRIPTION
   Adapted from storytold/figcraft e01da4b (packaging/windows/package.ps1). Produces, in $env:DIST
   (default: dist/release):
-    webcraft-<version>-windows-<arch>.zip   webcraft.exe and webcraft-cli.exe, the licences, and the readme
+    webcraft-<version>-windows-<arch>-portable.zip   webcraft.exe and webcraft-cli.exe, the licences, and the readme
+
+  ArtCraft Launcher finds the zip by the end of that name, and installs it only when webcraft.exe's ProductVersion is the version.
 
   The alpha has no installer. The binaries link the C runtime statically (+crt-static), so the zip
   needs no Visual C++ redistributable. Signing is optional and off for the alpha: it happens only
@@ -83,6 +85,8 @@ foreach ($check in @(@('webcraft.exe', 2), @('webcraft-cli.exe', 3))) {
   if ($h.Subsystem -ne $check[1]) { throw "$($check[0]) has PE subsystem $($h.Subsystem), expected $($check[1])" }
   Write-Output "ok $($check[0]): $Arch, PE subsystem $($h.Subsystem)"
 }
+$Listed = (Get-Item (Join-Path $Bin 'webcraft.exe')).VersionInfo.ProductVersion
+if ($Listed -ne $Version) { throw "webcraft.exe says ProductVersion '$Listed', expected '$Version'" }
 
 $Name = "webcraft-$Version-windows-$Arch"
 $Stage = Join-Path $TargetDir "windows-package\$Name"
@@ -109,7 +113,7 @@ foreach ($f in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE'
   $p = Join-Path $Root $f
   if (Test-Path $p) { Copy-Item $p $Stage }
 }
-$Zip = Join-Path $Dist "$Name.zip"
+$Zip = Join-Path $Dist "$Name-portable.zip"
 Remove-Item -Force $Zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $Stage -DestinationPath $Zip
 
