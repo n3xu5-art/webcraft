@@ -7,11 +7,12 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use common::{Reply, request};
+use common::{Reply, exchange, open as unlock, parse, public, request_bytes, secret};
+use pgp::composed::SignedSecretKey;
 use webcraft_export::check::{Problem, check};
 use webcraft_export::local_refs;
 use webcraft_model::file::from_json;
-use webcraft_model::{Access, ProviderKind, SignUp, Site};
+use webcraft_model::{Access, Profile, ProviderKind, SignUp, Site};
 use webcraft_serve::{Options, Running, start};
 
 const PASSWORD: &str = "correct horse battery staple";
@@ -48,19 +49,29 @@ struct Server {
     running: Running,
     addr: SocketAddr,
     data: PathBuf,
+    /// Opens what the site seals.
+    key: SignedSecretKey,
+    /// What a connection begins with: Tor's line, on an onion service.
+    first: &'static str,
 }
 
-/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in.
+/// Serves `site` as `webcraft-cli serve` would from `file`: with the files of the folder it is in. A key is in place to seal to, since a site
+/// that seals what it is sent isn't served without one.
 async fn launch(name: &str, site: Site, file: &Path) -> Server {
     let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("samples-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
+    let key = secret(1);
+    std::fs::create_dir_all(data.join("seal")).expect("makes the folder");
+    std::fs::write(data.join("seal/tips.pub.asc"), public(&key)).expect("writes the key");
+    let onion = site.profile == Profile::Onion;
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
+    options.onion = onion;
     options.assets = Some(webcraft_serve::assets_of(file));
     options.limits.set_posts(0, 0);
     options.log = Arc::new(|_: &str| {});
     let running = start(site, options).await.unwrap_or_else(|why| panic!("{name}: {why}"));
     let addr = running.addr();
-    Server { running, addr, data }
+    Server { running, addr, data, key, first: if onion { "PROXY TCP6 fc00:dead:beef:4dad::1:2 ::1 65535 80\r\n" } else { "" } }
 }
 
 /// A sample whose staff sign in, with sign-up opened so a test can make an account; the sample itself gives accounts by code only.
@@ -79,14 +90,20 @@ async fn crm(name: &str) -> Server {
 }
 
 impl Server {
+    async fn request(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Reply {
+        let mut raw = self.first.as_bytes().to_vec();
+        raw.extend(request_bytes(method, path, headers, body));
+        parse(&exchange(self.addr, &raw).await, false)
+    }
+
     async fn get(&self, path: &str, cookie: &str) -> Reply {
-        request(self.addr, "GET", path, &[("Cookie", cookie)], b"").await
+        self.request("GET", path, &[("Cookie", cookie)], b"").await
     }
 
     async fn post(&self, path: &str, cookie: &str, pairs: &[(&str, &str)]) -> Reply {
         let body = form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
         let headers = [("Cookie", cookie), ("Sec-Fetch-Site", "same-origin"), ("Content-Type", "application/x-www-form-urlencoded")];
-        request(self.addr, "POST", path, &headers, body.as_bytes()).await
+        self.request("POST", path, &headers, body.as_bytes()).await
     }
 
     /// Adds a contact and gives the address of its page.
@@ -540,5 +557,25 @@ async fn club_members_read_and_write_the_log_and_only_keepers_post_notices() {
     for shown in ["Steps are icy", "Flat calm, one seal", "Swimmer: sam"] {
         assert!(read.contains(shown), "{shown} in {read}");
     }
+    s.running.stop().await;
+}
+
+#[tokio::test]
+async fn a_tip_is_kept_locked_and_only_a_reader_fetches_it() {
+    let s = staffed("tipline", "tipline").await;
+    let tip = [("message", "The bridge money went to a boat"), ("contact", "wren at the ferry steps")];
+    let thanks = s.post("/tip", "", &tip).await;
+    assert!(thanks.status == 200 && thanks.text().contains("Your tip is locked"), "{}", thanks.text());
+    assert!(!s.only_mail().contains("boat"));
+
+    assert_eq!(s.get("/desk.html", "").await.status, 303);
+    let passer = s.sign_up("ada").await;
+    assert_eq!(s.get("/desk.html", &passer).await.status, 403);
+    let reader = s.staff("kit", "reader").await;
+    let desk = s.get("/desk.html", &reader).await.text();
+    // The locked message is in the link itself, so only someone who may read the page has it.
+    let link = desk.split_once("href=\"data:").and_then(|(_, rest)| rest.split('"').next()?.split_once(',')).expect("a link that holds the file").1;
+    let locked = form_urlencoded::parse(format!("file={link}").as_bytes()).next().expect("a file").1.into_owned();
+    assert!(!desk.contains("boat") && unlock(&s.key, &locked).contains("The bridge money went to a boat"), "{locked}");
     s.running.stop().await;
 }

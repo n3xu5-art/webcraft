@@ -11,6 +11,7 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
 | [`venue/`](venue/venue.webcraft) | A small room with live music | Events by month and on a calendar, a page for each one, a letter to sign up for, a page where the crew add nights |
 | [`club/`](club/club.webcraft) | A swimming club | Accounts made with an invite code, a page for every member, a page for a few of them |
+| [`tipline/`](tipline/tipline.webcraft) | A street paper's tip desk | The onion profile with no script, a form that is locked as it arrives, a page that hands the locked files to the people with the key |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -77,6 +78,22 @@ the name beside each entry comes from their account, never from the form.
 4. To let someone post notices, find them with `people … list`, then give them the role with `people … grant <id> keeper`.
 
 An entry can't be changed or removed on the site yet, and a member who leaves is stopped with `people … forget <id>`, not on a page.
+
+## The tipline
+
+A form for telling a paper something. What is sent is locked to the readers' key before it is saved, so a copy of the disk gives nobody
+away. The site has the onion profile: no script, nothing from anywhere else, and it is served to Tor only.
+
+1. On a computer that isn't the server, make a key and a spare, and write the public halves to one file. Steps 1 to 3 of
+   [Sealing what visitors send](../docs/guide/serving.md#sealing-what-visitors-send) have the commands.
+2. Put that file at `tipline-data/seal/tips.pub.asc`. The site isn't served without it.
+3. Ask for the lines Tor needs: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion --print-torrc /var/lib/tor/tipline`.
+4. Run it: `webcraft-cli serve samples/tipline/tipline.webcraft --data tipline-data --onion`.
+5. Make a code for yourself: `webcraft-cli people samples/tipline/tipline.webcraft --data tipline-data add kit --role reader`.
+6. Send a tip, open the desk, save the file, and open it with `gpg --decrypt` on the computer with the key.
+
+It shows how the parts fit. Before a real person's safety hangs on one, read what the [onion profile](../docs/guide/onion.md) and sealing
+can't promise, and have someone who runs such services look at yours.
 
 ## The CRM
 
