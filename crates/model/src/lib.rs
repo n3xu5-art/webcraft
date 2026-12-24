@@ -106,8 +106,8 @@ pub use video::{
 
 pub use data::{
     ASKING, FilterBy, Finds, GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, PageFeed, RepeatFilter, RepeatGroup, RepeatOrder,
-    at_least_as_strict, collections_shown, data_pages_ok, followed, hole_in, hole_of_src, is_search_form, page_has_data, search_inputs, searched,
-    site_has_data, site_needs_version_3, time_zone_ok,
+    at_least_as_strict, collections_shown, data_pages_ok, followed, hole_in, hole_of_src, is_search_form, page_has_data, page_title, search_inputs,
+    searched, site_has_data, site_needs_version_3, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -220,7 +220,8 @@ pub struct Breakpoint {
 pub struct Page {
     /// The file name without `.html` (`index` for the home page). Links between pages use it.
     pub slug: String,
-    /// The document title, shown in the browser tab and read first by screen readers.
+    /// The document title, shown in the browser tab and read first by screen readers. On a page that shows data, a name between braces is a
+    /// value of the page's ([`page_title`]).
     pub title: String,
     /// The children of `<body>`.
     pub body: Vec<Element>,

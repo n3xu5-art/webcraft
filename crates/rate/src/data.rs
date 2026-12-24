@@ -89,7 +89,7 @@ impl Judge for FixtureJudge {
 }
 
 fn text(t: &str) -> Shown {
-    Shown { text: t.to_owned(), long: false, sealed: false }
+    Shown { text: t.to_owned(), ..Shown::default() }
 }
 
 /// The sample row `n` as the page shows it.

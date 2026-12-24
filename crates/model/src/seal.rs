@@ -171,7 +171,7 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
                         }
                     } else if matches!(flow.trigger, Trigger::Message { .. }) {
                         say(node, at, SealWhy::AlreadyStored);
-                    } else if in_address && !at.1.starts_with(PERSON) {
+                    } else if in_address && !OWN.iter().any(|own| at.1.starts_with(own)) {
                         say(node, at, SealWhy::InAddress);
                     }
                 }
@@ -185,8 +185,8 @@ pub fn seal_faults(site: &Site) -> Vec<SealFault> {
     out
 }
 
-/// How the values of who is asking begin (`person.id`): the session's, not the request's.
-const PERSON: &str = "person.";
+/// How the values begin that are the session's or the server's, not the request's: who is asking (`person.id`), and when (`time.now`).
+const OWN: [&str; 2] = ["person.", "time."];
 
 /// No flow gives away what it seals; the first that does is returned. Run by export and `serve`, not by [`crate::backend_ok`]: see
 /// [`seal_faults`].

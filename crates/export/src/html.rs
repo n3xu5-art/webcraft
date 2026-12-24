@@ -17,7 +17,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
     let mut files = Vec::with_capacity(ir.pages.len().saturating_add(1));
     let mut pages = Vec::with_capacity(ir.pages.len());
     for page in &ir.pages {
-        let head = page_head(ir, page);
+        let head = page_head(ir, page, &page.title);
         let mut out = Writer {
             html: String::new(),
             lines: head.matches('\n').count(),
@@ -40,7 +40,7 @@ pub fn render(ir: &SiteIr) -> Result<(Vec<OutFile>, SiteMap), ExportError> {
 }
 
 /// The head of a page's document, the attributes of its `<body>` included.
-fn page_head(ir: &SiteIr, page: &PageIr) -> String {
+fn page_head(ir: &SiteIr, page: &PageIr, title: &str) -> String {
     let mut extra = ir.head.clone();
     if let Some((media_type, ending)) = page.feed {
         let _ = writeln!(
@@ -50,7 +50,7 @@ fn page_head(ir: &SiteIr, page: &PageIr) -> String {
             Syntax::Html.escape(&page.slug)
         );
     }
-    let mut head = document_head_with(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(&page.title), ir.stylesheet_href, &extra);
+    let mut head = document_head_with(&Syntax::Html.escape(&ir.lang), &Syntax::Html.escape(title), ir.stylesheet_href, &extra);
     if !page.body_attrs.is_empty() {
         // The head ends with the line `<body>`; the attributes go in its tag, so no line is added.
         head.truncate(head.len().saturating_sub("<body>\n".len()));
@@ -65,7 +65,7 @@ fn page_head(ir: &SiteIr, page: &PageIr) -> String {
 
 /// One page of a site built by [`crate::site_ir_fill`], filled and written as a whole document (see [`crate::fill`]).
 pub(crate) fn render_page_filled(ir: &SiteIr, page: &PageIr, with: &PageFill, judge: &dyn Judge) -> Result<Filled, ExportError> {
-    let head = page_head(ir, page);
+    let head = page_head(ir, page, if with.title.is_empty() { &page.title } else { &with.title });
     let mut out = Writer {
         html: String::new(),
         lines: head.matches('\n').count(),

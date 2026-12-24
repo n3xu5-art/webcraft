@@ -307,8 +307,9 @@ impl From<DbFault> for Fault {
     }
 }
 
-/// A value as it is shown: a number as the export writes its numbers, a yes-no as the word, a list as its items between commas.
-fn shown(kind: &FieldKind, value: &Value) -> Shown {
+/// A value as it is shown: a number as the export writes its numbers, a yes-no as the word, a date as people write it, a list as its items
+/// between commas.
+fn shown(dates: &SiteMonths, kind: &FieldKind, value: &Value) -> Shown {
     let long = matches!(kind, FieldKind::LongText { .. } | FieldKind::Sealed);
     let text = match value {
         Value::Text(t) => t.clone(),
@@ -319,19 +320,19 @@ fn shown(kind: &FieldKind, value: &Value) -> Shown {
                 FieldKind::List { of } => of.as_ref(),
                 other => other,
             };
-            items.iter().map(|i| shown(of, i).text).collect::<Vec<_>>().join(", ")
+            items.iter().map(|i| shown(dates, of, i).read().to_owned()).collect::<Vec<_>>().join(", ")
         }
     };
-    Shown { text, long, sealed: matches!(kind, FieldKind::Sealed) }
+    Shown { text, long, sealed: matches!(kind, FieldKind::Sealed), date: dates.in_words(kind, value) }
 }
 
 /// A row's values as the page shows them, each by its field's kind; `id` is text.
-fn show_row(site: &Site, collection: &str, row: &BTreeMap<String, Value>) -> Row {
+fn show_row(site: &Site, dates: &SiteMonths, collection: &str, row: &BTreeMap<String, Value>) -> Row {
     let Some(c) = site.backend.collection(collection) else { return Row::new() };
     row.iter()
         .filter_map(|(name, value)| match (name.as_str(), c.field(name)) {
-            ("id", _) => Some((name.clone(), shown(&FieldKind::Text { max: 64 }, value))),
-            (_, Some(f)) => Some((name.clone(), shown(&f.kind, value))),
+            ("id", _) => Some((name.clone(), shown(dates, &FieldKind::Text { max: 64 }, value))),
+            (_, Some(f)) => Some((name.clone(), shown(dates, &f.kind, value))),
             _ => None,
         })
         .collect()
@@ -374,7 +375,7 @@ async fn follow<'a>(
         let far = db_of(st, to)?.read_rows_by_id(to, &ids).await?;
         for (row, shows) in &mut rows {
             let Some(found) = id_in(row).and_then(|id| far.get(&id)) else { continue };
-            let values = show_row(&st.site, to, found).into_iter().filter(|(name, _)| wanted.contains(name));
+            let values = show_row(&st.site, &st.data.months, to, found).into_iter().filter(|(name, _)| wanted.contains(name));
             shows.extend(values.map(|(name, value)| (format!("{by}.{name}"), value)));
         }
     }
@@ -422,6 +423,7 @@ async fn gather(
     who: Option<&str>,
 ) -> Result<PageFill, Fault> {
     let site = &st.site;
+    let dates = &st.data.months;
     let mut fill = PageFill::default();
     // What a repeat's filter names: the page's inputs, or on an item page its row.
     let mut given = values;
@@ -429,7 +431,7 @@ async fn gather(
     match (&page.item, id) {
         (Some(collection), Some(id)) => {
             row = db_of(st, collection)?.read_row(collection, id).await?.ok_or(Fault::NotFound)?;
-            fill.page = show_row(site, collection, &row);
+            fill.page = show_row(site, dates, collection, &row);
             follow(st, fields_of(site, collection), &plan.follows, [(&row, &mut fill.page)]).await?;
             given = &row;
         }
@@ -437,7 +439,7 @@ async fn gather(
         (None, _) => {
             for input in &page.inputs {
                 if let Some(v) = values.get(&input.name) {
-                    fill.page.insert(input.name.clone(), shown(&input.kind, v));
+                    fill.page.insert(input.name.clone(), shown(dates, &input.kind, v));
                 }
             }
             follow(st, &page.inputs, &plan.follows, [(values, &mut fill.page)]).await?;
@@ -445,9 +447,10 @@ async fn gather(
     }
     for input in &plan.searches {
         if let Some(text) = asked(query, input) {
-            fill.page.insert(fill::typed(input), shown(&FieldKind::Text { max: 0 }, &Value::Text(text)));
+            fill.page.insert(fill::typed(input), shown(dates, &FieldKind::Text { max: 0 }, &Value::Text(text)));
         }
     }
+    fill.title = webcraft_model::page_title(site, page, |name| fill.page.get(name).map(|v| v.read().to_owned()));
     let today = st.data.today((st.clock)());
     for repeat in &plan.repeats {
         let mut rows = Rows { param: repeat.param.clone(), empty: repeat.empty.clone(), ..Rows::default() };
@@ -473,7 +476,7 @@ async fn gather(
                 rows.heads = st.data.months.heads(&field.kind, set.rows.iter().map(|(_, row)| row.get(&g.field)));
                 rows.level = g.level;
             }
-            rows.rows = set.rows.iter().map(|(id, row)| (id.clone(), show_row(site, &repeat.collection, row))).collect();
+            rows.rows = set.rows.iter().map(|(id, row)| (id.clone(), show_row(site, dates, &repeat.collection, row))).collect();
             let read = set.rows.iter().map(|(_, row)| row).zip(rows.rows.iter_mut().map(|(_, shows)| shows));
             follow(st, fields_of(site, &repeat.collection), &repeat.follows, read).await?;
         }
@@ -489,7 +492,7 @@ async fn gather(
     for (path, SelectRows { collection, label }) in &plan.choices {
         let query = RowQuery { collection, filter: &[], between: None, order: None, after: None, limit: st.data.max_rows };
         let read = db_of(st, collection)?.read_rows(&query).await?.rows;
-        let words = |row| show_row(site, collection, row).remove(label).map(|s| s.text).unwrap_or_default();
+        let words = |row| show_row(site, dates, collection, row).remove(label).map(|s| s.read().to_owned()).unwrap_or_default();
         let mut options: Vec<(String, String)> = read.iter().map(|(id, row)| (id.clone(), words(row))).collect();
         // As a person looks for a name: capitals don't count.
         options.sort_by_cached_key(|(id, words)| (words.to_lowercase(), id.clone()));
@@ -572,7 +575,7 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &Db) -
             return None;
         }
         let name = match row.get(&g.title) {
-            Some(v) => shown(&title_kind, v).text,
+            Some(v) => shown(months, &title_kind, v).read().to_owned(),
             None if g.title == "id" => id.clone(),
             None => String::new(),
         };
@@ -739,7 +742,7 @@ pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
     };
     let text = |row: &BTreeMap<String, Value>, field: &str| {
         let kind = c.field(field).map_or(FieldKind::Text { max: 0 }, |f| f.kind.clone());
-        row.get(field).map(|v| shown(&kind, v).text)
+        row.get(field).map(|v| shown(&st.data.months, &kind, v).text)
     };
     // Each row with a date, as its address, its values and its date (RFC 3339). A row with no date can't be put in order or dated: it
     // isn't an entry.
@@ -938,6 +941,17 @@ mod tests {
 
     #[test]
     fn a_hole_value_is_shown_by_its_kind() {
+        let mut site = webcraft_model::file::from_json(include_str!("../../../docs/examples/wc28a/blog.webcraft")).expect("opens");
+        (site.lang, site.time_zone) = ("en".to_owned(), Some("America/New_York".to_owned()));
+        let dates = SiteMonths::new(&site).expect("dates");
+        let shown = |kind: &FieldKind, value: &Value| shown(&dates, kind, value);
+        // A date reads as people write it, on the site's own clock, and keeps what was stored for machines.
+        let text = |t: &str| Value::Text(t.to_owned());
+        let at = shown(&FieldKind::DateTime, &text("2027-01-09T02:05:00Z"));
+        assert_eq!((at.text.as_str(), at.read()), ("2027-01-09T02:05:00Z", "January 8, 2027 at 9:05\u{202f}PM"));
+        assert_eq!(shown(&FieldKind::Date, &text("2027-01-08")).read(), "January 8, 2027");
+        assert_eq!(shown(&FieldKind::Date, &text("soon")).read(), "soon", "what isn't a date is shown as it is");
+        assert_eq!(shown(&FieldKind::Text { max: 10 }, &text("2027-01-08")).date, None, "a text that looks like one is a text");
         assert_eq!(shown(&FieldKind::Number { min: None, max: None, whole: false }, &Value::Number(12.0)).text, "12");
         assert_eq!(shown(&FieldKind::Number { min: None, max: None, whole: false }, &Value::Number(1.5)).text, "1.5");
         assert_eq!(shown(&FieldKind::Bool, &Value::Bool(true)).text, "yes");

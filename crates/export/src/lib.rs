@@ -369,11 +369,11 @@ fn plain_ir(site: &Site, build: Build, fill: bool) -> Result<ir::SiteIr, ExportE
         for (index, el) in page.body.iter().enumerate() {
             body.extend(build.node(el, None, 1, index)?);
         }
-        let title = if page.title.is_empty() { &site.name } else { &page.title };
+        let title = webcraft_model::page_title(site, page, |_| None);
         let content = 0..body.len();
         pages.push(ir::PageIr {
             slug: page.slug.clone(),
-            title: title.clone(),
+            title,
             file: format!("{}.html", page.slug),
             body,
             content,

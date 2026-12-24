@@ -199,9 +199,12 @@ impl<'a> Run<'a> {
         self
     }
 
-    /// Says which day it is for the site.
-    pub fn on(mut self, today: Option<chrono::NaiveDate>) -> Self {
+    /// Says when it is: the moment, in seconds since 1970, and the day that is for the site.
+    pub fn at(mut self, unix: i64, today: Option<chrono::NaiveDate>) -> Self {
         self.today = today;
+        let now = chrono::DateTime::from_timestamp(unix, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        let day = today.map(|d| d.format("%Y-%m-%d").to_string());
+        self.request.extend([("time.now", now), ("time.today", day)].into_iter().filter_map(|(name, v)| Some((name.to_owned(), Value::Text(v?)))));
         self
     }
 

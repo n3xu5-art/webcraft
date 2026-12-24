@@ -211,7 +211,11 @@ async fn run(st: &AppState, service: &str, db: &Db, scheduled: &Scheduled<'_>, e
     }
     let counters = st.status.flow(index);
     counters.inspect(|c| c.ran());
-    let run = Run::new(&st.site, flow, Some(db), BTreeMap::new()).begun(tx).sealing(&st.sealing).within(&st.limits).on(st.data.today((st.clock)()));
+    let run = Run::new(&st.site, flow, Some(db), BTreeMap::new())
+        .begun(tx)
+        .sealing(&st.sealing)
+        .within(&st.limits)
+        .at((st.clock)(), st.data.today((st.clock)()));
     let run = match st.wakes.get(service) {
         Some(wake) => run.here(Here { service, clock: &st.clock, wake }),
         None => run,
