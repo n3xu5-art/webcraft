@@ -28,7 +28,7 @@ use webcraft_model::{Backend, Every, Flow, SITE_SERVICE, Trigger};
 
 use crate::app::AppState;
 use crate::flow::{Here, Run, Stop};
-use crate::messages::{BACKOFF_CAP, FLOW_TIME, backoff, take};
+use crate::messages::{BACKOFF_CAP, backoff, take};
 use crate::store::{Db, DbFault, fault};
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS _webcraft_schedules (
@@ -211,12 +211,12 @@ async fn run(st: &AppState, service: &str, db: &Db, scheduled: &Scheduled<'_>, e
     }
     let counters = st.status.flow(index);
     counters.inspect(|c| c.ran());
-    let run = Run::new(&st.site, flow, Some(db), BTreeMap::new()).begun(tx).sealing(&st.sealing);
+    let run = Run::new(&st.site, flow, Some(db), BTreeMap::new()).begun(tx).sealing(&st.sealing).within(&st.limits);
     let run = match st.wakes.get(service) {
         Some(wake) => run.here(Here { service, clock: &st.clock, wake }),
         None => run,
     };
-    let missed = match tokio::time::timeout(FLOW_TIME, run.run()).await {
+    let missed = match crate::limits::within(crate::Limits::time(st.limits.flow_seconds), run.run()).await.ok_or(()) {
         Ok(Ok(done)) => {
             st.write_notifications(&flow.id, &done.outbox);
             return Ok(());

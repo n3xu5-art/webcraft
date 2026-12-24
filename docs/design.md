@@ -3446,7 +3446,8 @@ builds, outside standards, and abuse guards.
   - A carousel may have any number of slides from 2; it was 30. Two stays, because one slide is a box, not a carousel.
   - The canary may be called stale after any number of days from 1; it was 365.
   - The month grid shows every event on a day, and reads every row of its month in batches of 500.
-- **The operator's setting:** `webcraft-cli serve --max-rows N` limits the rows one repeat or month grid reads for a request.
+- **The operator's setting:** `pages.rows` in `limits.toml` (below) limits the rows one repeat or month grid reads for a request.
+  The first slice had it as `--max-rows N`; the settings slice folded it into the file, so there is one way to set a limit.
   - Past it, a repeat's other rows are a "More" link away, and a month grid logs that it stopped.
   - Left out, there is no limit: a page with an unlimited repeat over a large collection reads all of it on every request. That
     is the site's and the operator's choice. A filled page is still cut short at 1 MiB of output, with a "More" link, which is the
@@ -3467,7 +3468,24 @@ builds, outside standards, and abuse guards.
       read from Netlify (5) and n3xu5 (50 and 100), against a host that lists forever; and `MAX_COMMANDS` (500 commands per
       agent call), which bounds one request. Each becomes an operator setting.
     - **Kept as it is:** `MAX_QUOTED` (240 characters of outside text in an error), which also limits leaking.
-- **Next:** the operator settings for the abuse limits: `limits.toml` in `--data`, and `[limits]` in `config.toml`.
+- **The server's settings (D1):** `limits.toml` in the `--data` folder holds every limit against abuse that the server keeps.
+  - Each line is `key = whole number`. A key left out keeps today's value, and 0 means no limit, so only the machine bounds that
+    work. An unknown key, a key given twice or a value that isn't a whole number stops the start, with the line's number.
+  - `webcraft-cli serve --print-limits` prints the file with every key explained: today's values, or what the folder's file sets.
+  - The keys: `posts.burst`, `posts.per_hour`, `posts.peers_remembered`; `requests.at_once`, `requests.body_bytes`,
+    `requests.fields`, `requests.seconds`; `onion.waiting`; `sign_in.form_bytes`, `sign_in.param_chars`,
+    `sign_in.failures_remembered`; `pages.bytes`, `pages.rows`; `flows.steps`, `flows.each`, `flows.depth`, `flows.seals`,
+    `flows.seconds`; `outbox.messages`; `messages.waiting`, `messages.wait_seconds`; `outside.answer_bytes`.
+  - The post limit is per hour, a whole number, where the code had a fraction per second: 3600 an hour is the old one a second.
+    Either `posts.burst` or `posts.per_hour` at 0 turns the post limit off.
+  - A message's data between services may be twice `requests.body_bytes`, as before, since sealing makes it larger.
+  - `alerts.toml` takes `per_hour` (alerts a channel sends in an hour; 10 by default, 0 for no limit).
+  - **Kept fixed:** the limits that are a standard's or that keep a promise, not a guard against load. These are the PROXY
+    line's 107 bytes, the time skew a signed event may have, the sign-in wait's doubling, a key's least length, and the
+    passphrase's least 12 characters. The rest of these are in the caps list kept with the DevOps notes.
+  - Every change to these limits changes how much work one visitor can cause, so a server's `limits.toml` is reviewed on
+    deploy day like code.
+- **Next:** `[limits]` in the app's `config.toml`, for the limits the desktop app and the command line keep (D2).
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
 

@@ -13,7 +13,7 @@ use serde_json::json;
 use webcraft_model::file::from_json;
 use webcraft_model::{Provider, ProviderKind, SignUp, Site};
 use webcraft_serve::admin::{self, CodeFor};
-use webcraft_serve::{Options, RateLimit, Running, start};
+use webcraft_serve::{Options, Running, start};
 
 const MEMBERS: &str = include_str!("../../../docs/examples/wc24a/members.webcraft");
 const PASSWORD: &str = "correct horse battery staple";
@@ -81,7 +81,7 @@ async fn launch(name: &str, sign_up: SignUp) -> Server {
     let log = Arc::new(Mutex::new(Vec::new()));
     let sink = log.clone();
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
-    options.rate = RateLimit { burst: 100_000, per_second: 100_000.0 };
+    options.limits.set_posts(0, 0);
     options.log = Arc::new(move |line: &str| {
         if let Ok(mut l) = sink.lock() {
             l.push(line.to_owned());

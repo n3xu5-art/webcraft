@@ -435,7 +435,7 @@ impl Writer<'_> {
     }
 
     /// Writes the children of a repeat once for each of its rows, then the link to the rows after them (WC-28b). Stops at
-    /// [`fill::MAX_OUTPUT`] bytes: the rows left are a "More" link away.
+    /// the judge's [`fill::Judge::most_bytes`] (by default [`fill::MAX_OUTPUT`]): the rows left are a "More" link away.
     fn repeat(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
         let rows = {
             let Some(fill) = self.fill.as_mut() else { return Ok(()) };
@@ -448,7 +448,7 @@ impl Writer<'_> {
         let mut heads = rows.heads.iter().peekable();
         let level = rows.level.clamp(2, 6);
         for (index, (id, row)) in rows.rows.iter().enumerate() {
-            if self.html.len() >= fill::MAX_OUTPUT {
+            if self.fill.as_ref().is_some_and(|f| self.html.len() >= f.judge.most_bytes()) {
                 cut = true;
                 break;
             }

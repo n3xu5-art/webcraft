@@ -26,11 +26,19 @@ const SEND_TIME: Duration = Duration::from_secs(10);
 const MAX_SETTINGS: u64 = 16 * 1024;
 
 /// What `alerts.toml` sets.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Config {
     pub ntfy: Option<Topic>,
     pub mail: bool,
     pub db_alert_mb: Option<u64>,
+    /// `per_hour`: alerts a channel sends in an hour before the rest are held back; `None` (0) is no limit.
+    pub per_hour: Option<u32>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { ntfy: None, mail: false, db_alert_mb: None, per_hour: Some(crate::alerts::MAX_PER_HOUR) }
+    }
 }
 
 /// An ntfy topic: its whole address, its host (the only one its token goes to), and the token's file.
@@ -53,7 +61,7 @@ pub(crate) fn read_config(data: &Path, onion: bool) -> Result<Option<Config>, Se
     parse_config(&text, data, onion).map(Some)
 }
 
-fn read_small(path: &Path) -> std::io::Result<String> {
+pub(crate) fn read_small(path: &Path) -> std::io::Result<String> {
     use std::io::Read as _;
     let file = std::fs::File::open(path)?;
     let mut text = String::new();
@@ -66,7 +74,7 @@ fn read_small(path: &Path) -> std::io::Result<String> {
 
 /// A value in `alerts.toml`: the small part of TOML the file needs (a string, true or false, a whole number), each key once.
 #[derive(Debug, PartialEq, Eq)]
-enum TomlValue {
+pub(crate) enum TomlValue {
     Text(String),
     Bool(bool),
     Number(u64),
@@ -95,10 +103,12 @@ fn parse_config(text: &str, data: &Path, onion: bool) -> Result<Config, ServeErr
             ("ntfy_token_file", TomlValue::Text(file)) => token_file = Some(file),
             ("mail", TomlValue::Bool(on)) => config.mail = on,
             ("db_alert_mb", TomlValue::Number(mb)) if mb > 0 => config.db_alert_mb = Some(mb),
+            ("per_hour", TomlValue::Number(n)) => config.per_hour = (n > 0).then(|| u32::try_from(n).unwrap_or(u32::MAX)),
             ("ntfy" | "ntfy_token_file", _) => return Err(fail(line, &format!("{key} is text in quotes"))),
             ("mail", _) => return Err(fail(line, "mail is true or false")),
             ("db_alert_mb", _) => return Err(fail(line, "db_alert_mb is a whole number of megabytes, 1 or more")),
-            _ => return Err(fail(line, &format!("{key} isn't a setting; the settings are ntfy, ntfy_token_file, mail and db_alert_mb"))),
+            ("per_hour", _) => return Err(fail(line, "per_hour is a whole number of alerts an hour; 0 is no limit")),
+            _ => return Err(fail(line, &format!("{key} isn't a setting; the settings are ntfy, ntfy_token_file, mail, db_alert_mb and per_hour"))),
         }
     }
     if token_file.is_some() && ntfy.is_none() {
@@ -119,7 +129,7 @@ fn parse_config(text: &str, data: &Path, onion: bool) -> Result<Config, ServeErr
 }
 
 /// The line without a `#` comment that is outside quotes.
-fn strip_comment(line: &str) -> &str {
+pub(crate) fn strip_comment(line: &str) -> &str {
     let mut quoted = false;
     let mut escaped = false;
     for (i, c) in line.char_indices() {
@@ -134,7 +144,7 @@ fn strip_comment(line: &str) -> &str {
     line
 }
 
-fn parse_value(value: &str) -> Option<TomlValue> {
+pub(crate) fn parse_value(value: &str) -> Option<TomlValue> {
     match value {
         "true" => return Some(TomlValue::Bool(true)),
         "false" => return Some(TomlValue::Bool(false)),
@@ -363,11 +373,12 @@ pub(crate) async fn runner(state: Weak<AppState>, config: Config, every: Duratio
     let site = st.site.name.clone();
     let counts = st.alerts.clone();
     let clock = st.clock.clone();
+    let waiting = st.limits.messages_waiting;
     drop(st);
-    let mut checker = Checker::new(&site, config.db_alert_mb);
+    let mut checker = Checker::new(&site, config.db_alert_mb).outboxes_hold(waiting);
     let channels = Arc::new(tokio::sync::Mutex::new(Channels {
-        ntfy: config.ntfy.clone().map(|topic| (Ntfy::new(topic), Cap::default())),
-        mail: config.mail.then(Cap::default),
+        ntfy: config.ntfy.clone().map(|topic| (Ntfy::new(topic), Cap::holding(config.per_hour))),
+        mail: config.mail.then(|| Cap::holding(config.per_hour)),
     }));
     counts.ntfy.on.store(config.ntfy.is_some(), Ordering::Relaxed);
     counts.mail.on.store(config.mail, Ordering::Relaxed);

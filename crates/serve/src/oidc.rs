@@ -25,8 +25,6 @@ use crate::ServeError;
 
 /// How long one request to a provider may take.
 const REQUEST_TIME: Duration = Duration::from_secs(10);
-/// The most bytes of a provider's answer that are read.
-const MAX_ANSWER: u64 = 1024 * 1024;
 /// How soon after the last refresh the key set is fetched again for a key it doesn't have.
 const KEYS_REFRESH: Duration = Duration::from_secs(60);
 /// The longest `sub` taken (OpenID Connect Core §2: at most 255 characters).
@@ -78,9 +76,17 @@ pub struct Http {
     /// `(from, to)` origins: a request to `from` is sent to `to`. Empty in production. The tests' stand-in provider has an `https://`
     /// issuer (the model refuses anything else) and listens on a loopback port, and this is how a request finds it.
     rewrite: Vec<(String, String)>,
+    /// The largest answer read from a provider (`outside.answer_bytes` in `limits.toml`); `u64::MAX` for no limit.
+    answer_bytes: u64,
 }
 
 impl Http {
+    /// Reads at most `most` bytes of a provider's answer; `None` is no limit.
+    pub fn answering(mut self, most: crate::limits::Most) -> Self {
+        self.answer_bytes = most.unwrap_or(u64::MAX);
+        self
+    }
+
     pub fn new(rewrite: Vec<(String, String)>) -> Result<Self, ServeError> {
         let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
         let config = ureq::Agent::config_builder()
@@ -91,7 +97,7 @@ impl Http {
             // The token endpoint answers a refused code with a 400 and a body the crate reads.
             .http_status_as_error(false)
             .build();
-        Ok(Self { agent: ureq::Agent::new_with_config(config), rewrite })
+        Ok(Self { agent: ureq::Agent::new_with_config(config), rewrite, answer_bytes: crate::Limits::default().answer_bytes.unwrap_or(u64::MAX) })
     }
 
     fn origin_of(uri: &str) -> &str {
@@ -125,7 +131,7 @@ impl SyncHttpClient for Http {
         parts.uri = target.parse().map_err(|_| HttpFault("a provider's address isn't one"))?;
         let response = self.agent.run(ureq::http::Request::from_parts(parts, body)).map_err(|_| HttpFault("the provider didn't answer"))?;
         let (parts, mut body) = response.into_parts();
-        let bytes = body.with_config().limit(MAX_ANSWER).read_to_vec().map_err(|_| HttpFault("the provider's answer couldn't be read"))?;
+        let bytes = body.with_config().limit(self.answer_bytes).read_to_vec().map_err(|_| HttpFault("the provider's answer couldn't be read"))?;
         Ok(ureq::http::Response::from_parts(parts, bytes))
     }
 }
@@ -331,7 +337,11 @@ mod tests {
     fn an_origin_is_found_in_an_address() {
         assert_eq!(Http::origin_of("https://idp.test/a/b?c=d"), "https://idp.test");
         assert_eq!(Http::origin_of("https://idp.test:8443"), "https://idp.test:8443");
-        let http = Http { agent: ureq::Agent::new_with_defaults(), rewrite: vec![("https://idp.test".into(), "http://127.0.0.1:9".into())] };
+        let http = Http {
+            agent: ureq::Agent::new_with_defaults(),
+            rewrite: vec![("https://idp.test".into(), "http://127.0.0.1:9".into())],
+            answer_bytes: 1024 * 1024,
+        };
         assert_eq!(http.target("https://idp.test/jwks?x=1"), ("http://127.0.0.1:9/jwks?x=1".to_owned(), true));
         assert_eq!(http.target("https://other.test/jwks"), ("https://other.test/jwks".to_owned(), false));
         assert_eq!(http.target("http://127.0.0.1:9/jwks"), ("http://127.0.0.1:9/jwks".to_owned(), true));

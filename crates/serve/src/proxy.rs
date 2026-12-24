@@ -29,9 +29,6 @@ use crate::rate::Peer;
 pub const MAX_LINE: usize = 107;
 /// How long a connection has to send the line before it is closed.
 pub const HEADER_WAIT: Duration = Duration::from_secs(5);
-/// The most connections waiting to send their line at once; the rest are closed unread, so a flood of idle connections can't
-/// hold more than this many tasks.
-const MAX_WAITING: usize = 256;
 /// The connections that have sent a good line and wait for the server to take them.
 const READY_QUEUE: usize = 64;
 
@@ -112,9 +109,12 @@ pub struct OnionListener {
 impl OnionListener {
     /// Starts accepting on `listener`. `wait` is how long a connection has for its line ([`HEADER_WAIT`] in the command line). The
     /// first connection that is refused is logged, once, as a hint about `torrc`; none after it, and never with a circuit.
-    pub fn new(listener: TcpListener, wait: Duration, log: Log) -> Self {
+    ///
+    /// At most `most_waiting` connections wait to send their line at once (`onion.waiting` in `limits.toml`; `None` is no limit); the
+    /// rest are closed unread, so a flood of idle connections can't hold more tasks than the operator allows.
+    pub fn new(listener: TcpListener, wait: Duration, most_waiting: crate::limits::Most, log: Log) -> Self {
         let (tx, ready) = mpsc::channel(READY_QUEUE);
-        let waiting = Arc::new(Semaphore::new(MAX_WAITING));
+        let waiting = Arc::new(Semaphore::new(crate::Limits::count(most_waiting).min(Semaphore::MAX_PERMITS)));
         let told = Arc::new(AtomicBool::new(false));
         let accepting = tokio::spawn(async move {
             loop {

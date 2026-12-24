@@ -2,8 +2,8 @@
 //!
 //! Nothing here runs code from a site file: a node is one of a fixed set, and what it does is written below. A node sees only
 //! what is wired to its inputs (by name, from [`Node::inputs`]); the request itself is reached only through a wire from
-//! `trigger` or a `Value` node that names a field. The whole run is bounded: nodes run at most [`MAX_STEPS`] times in all, a
-//! `ForEach` goes round at most [`MAX_EACH`] times, and loops nest at most [`MAX_DEPTH`] deep.
+//! `trigger` or a `Value` node that names a field. The whole run is bounded by the operator's limits (`limits.toml`): `flows.steps`
+//! nodes in all, `flows.each` times round one `ForEach`, `flows.depth` loops deep and `flows.seals` seals.
 //!
 //! A run is one transaction: if anything fails, nothing it stored stays. A `Notify` is not sent as it runs: the messages are
 //! handed back with the answer, and the caller writes them once the transaction has been committed. A `Send` (WC-26b) writes a row
@@ -21,20 +21,11 @@ use webcraft_model::{
 };
 
 use crate::canary::Clock;
-use crate::messages::{self, MAX_DATA, Push};
+use crate::messages::{self, Push};
 use crate::sealing::Sealing;
 use crate::store::{Db, DbFault, Tx};
 use crate::value::{Refusal, Value, expect, fits, to_json};
 use webcraft_seal::{self as seal, SealFault};
-
-/// The most times a node runs in one request, all loops together.
-pub const MAX_STEPS: usize = 10_000;
-/// The most times one `ForEach` goes round.
-pub const MAX_EACH: usize = 1000;
-/// The deepest `ForEach` inside `ForEach`.
-pub const MAX_DEPTH: usize = 16;
-/// The most times a run seals: each is work a visitor's one request asks for, and a `ForEach` could ask for a thousand.
-pub const MAX_SEALS: usize = 32;
 
 /// What a flow answers with.
 #[derive(Debug, PartialEq)]
@@ -72,7 +63,7 @@ pub enum Stop {
     NotFound,
     /// A node couldn't do its work: a 500. Never holds a value of the request.
     Fault { node: String, what: &'static str },
-    /// A `Send` found the outbox of this service full (`crate::messages::MAX_WAITING`): the flow fails, and nothing is dropped.
+    /// A `Send` found the outbox of this service full (`messages.waiting` in `limits.toml`): the flow fails, and nothing is dropped.
     OutboxFull(String),
     /// The database was busy: a 503.
     Busy,
@@ -151,6 +142,8 @@ pub struct Run<'a> {
     sealing: Option<&'a Arc<Sealing>>,
     /// Whether a `Send` wrote a row.
     sent: bool,
+    /// The operator's limits on a run (`flows.*`) and on a message's data.
+    limits: crate::Limits,
 }
 
 fn literal(l: &Literal) -> Value {
@@ -177,7 +170,14 @@ impl<'a> Run<'a> {
             here: None,
             sealing: None,
             sent: false,
+            limits: crate::Limits::default(),
         }
+    }
+
+    /// Keeps the run to the operator's limits (`limits.toml`); without this, to the defaults.
+    pub fn within(mut self, limits: &crate::Limits) -> Self {
+        self.limits = limits.clone();
+        self
     }
 
     /// Says which service the run is in and how to wake its dispatcher, which a `Send` needs.
@@ -270,7 +270,7 @@ impl<'a> Run<'a> {
             let mut at = start;
             while let Some(id) = at {
                 self.steps += 1;
-                if self.steps > MAX_STEPS {
+                if self.steps > crate::Limits::count(self.limits.flow_steps) {
                     return Err(fault(&id, "the flow ran too many steps"));
                 }
                 let Some(node) = self.flow.node(&id) else {
@@ -279,7 +279,7 @@ impl<'a> Run<'a> {
                 let port = match &node.kind {
                     NodeKind::Respond { response } => return Ok(End::Answered(self.respond(node, response)?)),
                     NodeKind::ForEach => {
-                        if depth >= MAX_DEPTH {
+                        if depth >= crate::Limits::count(self.limits.flow_depth) {
                             return Err(fault(&id, "loops are nested too deep"));
                         }
                         let items = match self.input(node, "items") {
@@ -287,7 +287,7 @@ impl<'a> Run<'a> {
                             None => Vec::new(),
                             Some(_) => return Err(fault(&id, "the items aren't a list")),
                         };
-                        for item in items.into_iter().take(MAX_EACH) {
+                        for item in items.into_iter().take(crate::Limits::count(self.limits.flow_each)) {
                             self.put(&id, "item", item);
                             if let End::Answered(a) = self.chain(node.next.get(&Port::Each).cloned(), depth + 1).await? {
                                 return Ok(End::Answered(a));
@@ -396,13 +396,14 @@ impl<'a> Run<'a> {
                     }
                 }
                 let data = serde_json::Value::Object(data).to_string();
-                if data.len() > MAX_DATA {
+                if data.len() > self.limits.data_bytes() {
                     // It is made of what was sent, so trying again can't help: the sender is told, and a message is given up.
                     return Err(Stop::Refused(Refusal::new("", "What you sent is too long.")));
                 }
+                let most = self.limits.messages_waiting;
                 let (_, tx) = self.tx(id).await?;
                 let now = (here.clock)();
-                messages::push(tx, message, &data, now).await.map_err(|e| match e {
+                messages::push(tx, message, &data, now, most).await.map_err(|e| match e {
                     Push::Full => Stop::OutboxFull(here.service.to_owned()),
                     Push::Db(f) => db_stop(id, f),
                 })?;
@@ -410,7 +411,7 @@ impl<'a> Run<'a> {
             }
             NodeKind::Seal { to, fields } => {
                 self.seals += 1;
-                if self.seals > MAX_SEALS {
+                if self.seals > crate::Limits::count(self.limits.flow_seals) {
                     // It will ask for as many again, so it isn't tried again.
                     return Err(Stop::Refused(Refusal::new("", "What you sent is too much at once.")));
                 }

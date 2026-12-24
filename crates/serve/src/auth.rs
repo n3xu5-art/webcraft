@@ -48,10 +48,6 @@ const SIGNIN_LOOPBACK: &str = "webcraft-signin";
 const SIGNIN_SECONDS: u64 = 600;
 /// The length of a session id, a state, and a PKCE verifier as base64url of 32 bytes.
 const TOKEN_CHARS: usize = 43;
-/// The longest `next` taken.
-const MAX_NEXT: usize = 2048;
-/// The longest `code` taken.
-const MAX_CODE: usize = 2048;
 
 /// Everything sign-in needs, built at start.
 pub struct Auth {
@@ -99,7 +95,14 @@ pub fn public_origin(public_url: Option<&str>, listen: SocketAddr) -> Result<(St
 }
 
 /// Finds every provider of the site. Every variable is checked before any provider is asked for anything.
-pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite: Vec<(String, String)>) -> Result<Auth, ServeError> {
+pub async fn setup(
+    site: &Site,
+    origin: String,
+    secure: bool,
+    env: Env,
+    rewrite: Vec<(String, String)>,
+    limits: &crate::Limits,
+) -> Result<Auth, ServeError> {
     let get = |name: &str| env(name);
     let mut credentials = Vec::new();
     // Local accounts need no credentials and no discovery: they are this site's own.
@@ -107,7 +110,7 @@ pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite:
     for declared in &remote {
         credentials.push(Provider::credentials(declared, &get)?);
     }
-    let http = Arc::new(Http::new(rewrite)?);
+    let http = Arc::new(Http::new(rewrite)?.answering(limits.answer_bytes));
     let mut providers = Vec::new();
     for (declared, creds) in remote.into_iter().zip(credentials) {
         let redirect = format!("{origin}{PREFIX}callback/{}", declared.id);
@@ -118,7 +121,8 @@ pub async fn setup(site: &Site, origin: String, secure: bool, env: Env, rewrite:
         providers.push(Arc::new(found));
     }
     let auth_list = site.backend.auth.clone();
-    let local = tokio::task::spawn_blocking(move || crate::local::Local::new(&auth_list))
+    let local_limits = limits.clone();
+    let local = tokio::task::spawn_blocking(move || crate::local::Local::new(&auth_list, &local_limits))
         .await
         .map_err(|_| ServeError::new("local accounts couldn't be set up"))?
         .map_err(|e| ServeError::new(format!("local accounts couldn't be set up: {e}")))?
@@ -156,9 +160,9 @@ pub async fn set_owners(auth: &Auth, db: &crate::store::Db, roles: &[String], ow
 /// `next` as a path on this site, or `/`. It must start with `/` and not `//`, have no backslash, and nothing a browser strips or
 /// reads as another character (a control character or a space: a tab or a newline in `//evil.test` would make it one). Anything else
 /// is `/`.
-pub fn safe_next(next: Option<&str>) -> String {
+pub fn safe_next(next: Option<&str>, limits: &crate::Limits) -> String {
     match next {
-        Some(n) if n.len() <= MAX_NEXT && webcraft_export::fill::path_on_site(n) => n.to_owned(),
+        Some(n) if n.len() <= crate::Limits::count(limits.sign_in_param_chars) && webcraft_export::fill::path_on_site(n) => n.to_owned(),
         _ => "/".to_owned(),
     }
 }
@@ -326,8 +330,10 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, re
     let path = req.uri().path().to_owned();
     let rest = path.strip_prefix(PREFIX).unwrap_or_default();
     let (name, id) = rest.split_once('/').map_or((rest, ""), |(a, b)| (a, b));
-    let query: Vec<(String, String)> =
-        form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes()).take(16).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let query: Vec<(String, String)> = form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes())
+        .take(crate::Limits::count(st.limits.request_fields))
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     let param = |key: &str| query.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
     let reads = method == Method::GET || method == Method::HEAD;
     if name == "local" {
@@ -357,7 +363,7 @@ pub async fn handle(st: &Arc<AppState>, auth: &Auth, peer: crate::rate::Peer, re
 }
 
 fn sign_in_page(st: &AppState, auth: &Auth, next: Option<&str>) -> Response {
-    let next = safe_next(next);
+    let next = safe_next(next, &st.limits);
     let encoded: String = form_urlencoded::byte_serialize(next.as_bytes()).collect();
     let mut links = String::new();
     if let Some(local) = &auth.local {
@@ -392,7 +398,7 @@ async fn start(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::Pee
         st.log("sign-in: it couldn't be started");
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
     };
-    let next = safe_next(next);
+    let next = safe_next(next, &st.limits);
     if people::pending_add(
         db,
         &people::NewPending {
@@ -478,7 +484,7 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::
             &format!("The provider didn't sign you in. {again}"),
         );
     }
-    let Some(code) = get("code").filter(|c| !c.is_empty() && c.len() <= MAX_CODE) else {
+    let Some(code) = get("code").filter(|c| !c.is_empty() && c.len() <= crate::Limits::count(st.limits.sign_in_param_chars)) else {
         return refuse(
             st,
             &provider,
@@ -512,7 +518,7 @@ async fn callback(st: &Arc<AppState>, auth: &Auth, id: &str, peer: crate::rate::
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Try again", "Signing in isn't available just now. Please try again in a moment.");
     }
     provider.sign_ins.fetch_add(1, Ordering::Relaxed);
-    let mut r = redirect(&safe_next(Some(&pending.next)));
+    let mut r = redirect(&safe_next(Some(&pending.next), &st.limits));
     r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(auth.cookie, &session, people::SESSION_SECONDS.unsigned_abs()));
     r.headers_mut().append(header::SET_COOKIE, auth.cookie_value(auth.signin_cookie, "", 0));
     r
@@ -543,12 +549,12 @@ mod tests {
     #[test]
     fn next_is_a_path_on_this_site_or_slash() {
         for bad in ["//evil.test", "https://evil.test", "/\\evil.test", "javascript:alert(1)", "evil", "", "/\t/evil.test", "/a\nb", "/a b", "/\\"] {
-            assert_eq!(safe_next(Some(bad)), "/", "{bad:?}");
+            assert_eq!(safe_next(Some(bad), &crate::Limits::default()), "/", "{bad:?}");
         }
-        assert_eq!(safe_next(None), "/");
-        assert_eq!(safe_next(Some("/members?x=1")), "/members?x=1");
-        assert_eq!(safe_next(Some("/a/b.html")), "/a/b.html");
-        assert_eq!(safe_next(Some(&format!("/{}", "a".repeat(3000)))), "/");
+        assert_eq!(safe_next(None, &crate::Limits::default()), "/");
+        assert_eq!(safe_next(Some("/members?x=1"), &crate::Limits::default()), "/members?x=1");
+        assert_eq!(safe_next(Some("/a/b.html"), &crate::Limits::default()), "/a/b.html");
+        assert_eq!(safe_next(Some(&format!("/{}", "a".repeat(3000))), &crate::Limits::default()), "/");
     }
 
     fn listen(text: &str) -> SocketAddr {

@@ -16,7 +16,7 @@ const WINDOW: Duration = Duration::minutes(10);
 const AGAIN: Duration = Duration::hours(6);
 /// The canary's condition is said again once a day, as its log line is.
 const CANARY_AGAIN: Duration = Duration::hours(24);
-/// Alerts sent in an hour, per channel, before the rest are held back.
+/// Alerts sent in an hour, per channel, before the rest are held back, unless `alerts.toml` sets `per_hour` (0 is no limit).
 pub(crate) const MAX_PER_HOUR: u32 = 10;
 /// The failures of one flow within the window that make it "failing".
 const FLOW_FAILURES: u64 = 5;
@@ -26,8 +26,6 @@ const SCHEDULE_TRIES: u64 = 3;
 const PEER_FAILURES: u64 = 5;
 /// Requests the rate limit refused within the window that are "a lot".
 const RATE_REFUSED: u64 = 100;
-/// How many messages may wait in a service's outbox (`crate::messages::MAX_WAITING`).
-const OUTBOX_LIMIT: u64 = crate::messages::MAX_WAITING.unsigned_abs();
 /// The two levels a folder or an outbox is "filling" at, in percent.
 const LEVELS: [u8; 2] = [80, 95];
 /// A sealing key that stops being usable within this is "ending".
@@ -159,6 +157,8 @@ pub(crate) struct Checker {
     samples: VecDeque<(DateTime<Utc>, Reading)>,
     /// Each condition that holds, and when it was last said.
     active: BTreeMap<Condition, DateTime<Utc>>,
+    /// How many messages may wait in a service's outbox (`messages.waiting` in `limits.toml`); `None` is no limit, so never "filling".
+    outbox_limit: Option<u64>,
 }
 
 impl Checker {
@@ -168,7 +168,14 @@ impl Checker {
             db_alert: db_alert_mb.map(|mb| mb.saturating_mul(1_000_000)),
             samples: VecDeque::new(),
             active: BTreeMap::new(),
+            outbox_limit: crate::Limits::default().messages_waiting,
         }
+    }
+
+    /// Says how many messages may wait in a service's outbox (`messages.waiting`).
+    pub(crate) fn outboxes_hold(mut self, most: crate::limits::Most) -> Self {
+        self.outbox_limit = most;
+        self
     }
 
     /// The alerts due at `now` given `reading`, in the order of their conditions.
@@ -233,7 +240,7 @@ impl Checker {
         };
         filling(None, now_reading.mail.0, now_reading.mail.1);
         for (service, (waiting, _)) in &now_reading.outboxes {
-            filling(Some(service), *waiting, OUTBOX_LIMIT);
+            filling(Some(service), *waiting, self.outbox_limit.unwrap_or(0));
         }
         for (service, (_, dead)) in &now_reading.outboxes {
             let n = up(*dead, then.outboxes.get(service).map_or(0, |o| o.1));
@@ -322,8 +329,9 @@ pub(crate) enum Admit {
 }
 
 /// At most [`MAX_PER_HOUR`] alerts an hour on one channel (§30.1, "No flood").
-#[derive(Default)]
 pub(crate) struct Cap {
+    /// The most alerts an hour (`per_hour` in `alerts.toml`); `None` is no limit.
+    most: Option<u32>,
     hour_began: Option<DateTime<Utc>>,
     sent: u32,
     paused: bool,
@@ -331,7 +339,18 @@ pub(crate) struct Cap {
     pub held_back: u64,
 }
 
+impl Default for Cap {
+    fn default() -> Self {
+        Self::holding(Some(MAX_PER_HOUR))
+    }
+}
+
 impl Cap {
+    /// At most `most` alerts an hour; `None` is no limit.
+    pub(crate) fn holding(most: Option<u32>) -> Self {
+        Self { most, hour_began: None, sent: 0, paused: false, held_back: 0 }
+    }
+
     pub(crate) fn admit(&mut self, site: &str, now: DateTime<Utc>) -> Admit {
         let began = match self.hour_began {
             Some(began) if now - began < Duration::hours(1) => began,
@@ -342,7 +361,8 @@ impl Cap {
                 now
             }
         };
-        if self.sent < MAX_PER_HOUR {
+        let most = self.most.unwrap_or(u32::MAX);
+        if self.sent < most {
             self.sent = self.sent.saturating_add(1);
             return Admit::Send;
         }
@@ -353,7 +373,7 @@ impl Cap {
         self.paused = true;
         let until = began + Duration::hours(1);
         Admit::Pause(format!(
-            "{site}: more than {MAX_PER_HOUR} alerts this hour, so alerts are paused until {} UTC; status counts the ones held back.",
+            "{site}: more than {most} alerts this hour, so alerts are paused until {} UTC; status counts the ones held back.",
             until.format("%H:%M")
         ))
     }

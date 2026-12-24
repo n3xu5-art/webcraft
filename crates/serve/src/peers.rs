@@ -45,8 +45,8 @@ pub const KEY_VARIABLE: &str = "WEBCRAFT_CLUSTER_KEY";
 pub const MIN_KEY: usize = 32;
 /// How far a timestamp may be from now, in seconds, either way.
 pub const SKEW: i64 = 300;
-/// The most bytes of an event's body.
-pub const MAX_EVENT: usize = crate::messages::MAX_DATA + 4096;
+/// The most bytes of an event's body with the default limits (`Limits::event_bytes` is the operator's).
+pub const MAX_EVENT: usize = 2 * 64 * 1024 + 4096;
 /// The header the timestamp (unix seconds, in decimal) is in.
 pub const TIMESTAMP_HEADER: &str = "X-WebCraft-Timestamp";
 /// The header the signature (`v1=` and the hex of the MAC) is in.
@@ -57,10 +57,6 @@ pub const CONTENT_TYPE: &str = "application/cloudevents+json";
 const TYPE_PREFIX: &str = "webcraft.message.";
 /// How long one POST to a peer may take.
 const SEND_TIME: Duration = Duration::from_secs(10);
-/// The most bytes of a peer's answer that are read.
-const MAX_ANSWER: u64 = 1024 * 1024;
-/// How long a peer has to send its body.
-const BODY_TIME: Duration = Duration::from_secs(10);
 /// The longest `id` or `source` taken, in characters.
 const MAX_ATTRIBUTE: usize = 256;
 
@@ -380,12 +376,13 @@ impl Cluster {
             "data": data,
         });
         let body = event.to_string().into_bytes();
-        if body.len() > MAX_EVENT {
-            return Sent::Dead(format!("the event is over {} KiB", MAX_EVENT / 1024));
+        if body.len() > st.limits.event_bytes() {
+            return Sent::Dead(format!("the event is over {} KiB", st.limits.event_bytes() / 1024));
         }
         let timestamp = now.to_string();
         let Some(signature) = self.key.sign(&timestamp, &body) else { return Sent::Dead("the event couldn't be signed".to_owned()) };
         let (agent, url) = (self.agent.clone(), peer.url.clone());
+        let answer_bytes = st.limits.answer_bytes.unwrap_or(u64::MAX);
         let answer = tokio::task::spawn_blocking(move || {
             let sent = agent
                 .post(&url)
@@ -401,7 +398,7 @@ impl Cluster {
                         && response
                             .body_mut()
                             .with_config()
-                            .limit(MAX_ANSWER)
+                            .limit(answer_bytes)
                             .read_to_vec()
                             .ok()
                             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
@@ -513,19 +510,20 @@ pub async fn receive(st: &AppState, peer: Peer, req: Request) -> Response {
     let (parts, body) = req.into_parts();
     // 1. Size and content type.
     let declared = declared_length(&parts.headers);
-    if declared.is_some_and(|n| n > MAX_EVENT) {
+    let most = st.limits.event_bytes();
+    if declared.is_some_and(|n| n > most) {
         return refuse(cluster, Kind::Format, StatusCode::PAYLOAD_TOO_LARGE, "the event is too big");
     }
     if media_type(&parts.headers) != CONTENT_TYPE {
         return refuse(cluster, Kind::Format, StatusCode::UNSUPPORTED_MEDIA_TYPE, "an event is application/cloudevents+json");
     }
-    let bytes = match tokio::time::timeout(BODY_TIME, to_bytes(body, MAX_EVENT)).await {
-        Ok(Ok(b)) => b,
-        Ok(Err(_)) if declared.is_none_or(|n| n > MAX_EVENT) => {
+    let bytes = match crate::limits::within(crate::Limits::time(st.limits.request_seconds), to_bytes(body, most)).await {
+        Some(Ok(b)) => b,
+        Some(Err(_)) if declared.is_none_or(|n| n > most) => {
             return refuse(cluster, Kind::Format, StatusCode::PAYLOAD_TOO_LARGE, "the event is too big");
         }
-        Ok(Err(_)) => return refuse(cluster, Kind::Format, StatusCode::BAD_REQUEST, "the event couldn't be read"),
-        Err(_) => return refuse(cluster, Kind::Format, StatusCode::REQUEST_TIMEOUT, "the event took too long to arrive"),
+        Some(Err(_)) => return refuse(cluster, Kind::Format, StatusCode::BAD_REQUEST, "the event couldn't be read"),
+        None => return refuse(cluster, Kind::Format, StatusCode::REQUEST_TIMEOUT, "the event took too long to arrive"),
     };
     // 2. The timestamp: decimal digits, within SKEW seconds of now (the clock seam applies).
     let stamp = parts

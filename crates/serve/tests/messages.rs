@@ -83,7 +83,7 @@ async fn launch(site: Site, name: &str) -> Fx {
     let data = folder(name);
     let mut options = Options::new("127.0.0.1:0".parse().expect("an address"), data.clone());
     options.status = Some("127.0.0.1:0".parse().expect("an address"));
-    options.rate = webcraft_serve::RateLimit { burst: 1000, per_second: 1000.0 };
+    options.limits.set_posts(0, 0);
     options.clock = Arc::new(move || ticking.load(Ordering::SeqCst));
     options.log = Arc::new(move |line| {
         if let Ok(mut lines) = sink.lock() {

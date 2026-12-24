@@ -11,8 +11,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// The most peers remembered at once. Past it, full buckets are dropped and, if that isn't enough, the table is emptied: a flood of
-/// peers can't use more memory than this.
+/// The most peers remembered at once in the tests. A server keeps to `posts.peers_remembered` in `limits.toml`: past it, full buckets
+/// are dropped and, if that isn't enough, the table is emptied, so a flood of peers can't use more memory than the operator allows.
+#[cfg(test)]
 const MAX_BUCKETS: usize = 10_000;
 /// How often at most the buckets that have filled up again are dropped.
 const SWEEP_EVERY: Duration = Duration::from_secs(1);
@@ -59,7 +60,10 @@ struct Bucket {
 
 /// The buckets of every address seen.
 pub struct Limiter {
-    limit: RateLimit,
+    /// `None` when the operator set no post limit (`posts.burst` or `posts.per_hour` 0): every post is let through.
+    limit: Option<RateLimit>,
+    /// The most peers remembered at once (`posts.peers_remembered`).
+    most_peers: usize,
     buckets: Mutex<Table>,
     /// Posts refused since the start.
     limited: AtomicU64,
@@ -82,8 +86,19 @@ fn key(peer: Peer) -> Peer {
 }
 
 impl Limiter {
-    pub fn new(limit: RateLimit) -> Self {
-        Self { limit, buckets: Mutex::new(Table { map: HashMap::new(), swept: None }), limited: AtomicU64::new(0) }
+    /// The limiter the operator's limits say: `posts.burst`, `posts.per_hour` and `posts.peers_remembered`.
+    pub fn new(limits: &crate::Limits) -> Self {
+        let limit = match (limits.post_burst, limits.post_per_hour) {
+            (Some(burst), Some(per_hour)) => {
+                Some(RateLimit { burst: u32::try_from(burst).unwrap_or(u32::MAX), per_second: per_hour as f64 / 3600.0 })
+            }
+            _ => None,
+        };
+        Self::with(limit, crate::Limits::count(limits.peers_remembered))
+    }
+
+    fn with(limit: Option<RateLimit>, most_peers: usize) -> Self {
+        Self { limit, most_peers, buckets: Mutex::new(Table { map: HashMap::new(), swept: None }), limited: AtomicU64::new(0) }
     }
 
     /// Drops every bucket that has filled up again, at most once a second: a full bucket is the same as no bucket, so nothing is kept
@@ -98,24 +113,26 @@ impl Limiter {
             return;
         }
         table.swept = Some(now);
-        let burst = f64::from(self.limit.burst);
-        let rate = self.limit.per_second;
+        let Some(limit) = self.limit else { return };
+        let burst = f64::from(limit.burst);
+        let rate = limit.per_second;
         table.map.retain(|_, b| b.tokens + now.saturating_duration_since(b.at).as_secs_f64() * rate < burst);
     }
 
     /// Whether `peer` may post at `now`; takes a token when it may.
     pub fn allow(&self, peer: Peer, now: Instant) -> bool {
-        let burst = f64::from(self.limit.burst);
+        let Some(limit) = self.limit else { return true };
+        let burst = f64::from(limit.burst);
         // A panic elsewhere can't have left the table half-written: take it back as it is.
         let mut table = self.buckets.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.sweep_table(&mut table, now);
         let peer = key(peer);
-        if table.map.len() >= MAX_BUCKETS && !table.map.contains_key(&peer) {
+        if table.map.len() >= self.most_peers && !table.map.contains_key(&peer) {
             table.map.clear();
         }
         let bucket = table.map.entry(peer).or_insert(Bucket { tokens: burst, at: now });
         let waited = now.saturating_duration_since(bucket.at);
-        bucket.tokens = (bucket.tokens + waited.as_secs_f64() * self.limit.per_second).min(burst);
+        bucket.tokens = (bucket.tokens + waited.as_secs_f64() * limit.per_second).min(burst);
         bucket.at = now;
         if bucket.tokens >= 1.0 {
             bucket.tokens -= 1.0;
@@ -139,10 +156,11 @@ impl Limiter {
 
     /// How long until a peer has a token again, rounded up to whole seconds, for `Retry-After`.
     pub fn retry_after(&self) -> Duration {
-        if self.limit.per_second <= 0.0 {
+        let Some(limit) = self.limit else { return Duration::from_secs(1) };
+        if limit.per_second <= 0.0 {
             return Duration::from_secs(60);
         }
-        Duration::from_secs_f64((1.0 / self.limit.per_second).ceil().clamp(1.0, 3600.0))
+        Duration::from_secs_f64((1.0 / limit.per_second).ceil().clamp(1.0, 3600.0))
     }
 }
 
@@ -157,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_bucket_runs_dry_and_fills_again() {
-        let limiter = Limiter::new(RateLimit { burst: 2, per_second: 1.0 });
+        let limiter = Limiter::with(Some(RateLimit { burst: 2, per_second: 1.0 }), MAX_BUCKETS);
         let peer = ip("192.0.2.1");
         let t = Instant::now();
         assert!(limiter.allow(peer, t));
@@ -169,7 +187,7 @@ mod tests {
 
     #[test]
     fn addresses_have_their_own_and_a_v6_block_shares_one() {
-        let limiter = Limiter::new(RateLimit { burst: 1, per_second: 0.001 });
+        let limiter = Limiter::with(Some(RateLimit { burst: 1, per_second: 0.001 }), MAX_BUCKETS);
         let t = Instant::now();
         assert!(limiter.allow(ip("192.0.2.1"), t));
         assert!(limiter.allow(ip("192.0.2.2"), t));
@@ -179,7 +197,7 @@ mod tests {
 
     #[test]
     fn circuits_have_their_own_buckets() {
-        let limiter = Limiter::new(RateLimit { burst: 1, per_second: 0.001 });
+        let limiter = Limiter::with(Some(RateLimit { burst: 1, per_second: 0.001 }), MAX_BUCKETS);
         let t = Instant::now();
         assert!(limiter.allow(Peer::Circuit(1), t));
         assert!(!limiter.allow(Peer::Circuit(1), t));
@@ -189,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_peer_is_dropped_once_its_bucket_is_full_again() {
-        let limiter = Limiter::new(RateLimit { burst: 2, per_second: 1.0 });
+        let limiter = Limiter::with(Some(RateLimit { burst: 2, per_second: 1.0 }), MAX_BUCKETS);
         let t = Instant::now();
         assert!(limiter.allow(Peer::Circuit(7), t));
         assert!(limiter.allow(Peer::Circuit(8), t));
@@ -208,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_table_is_bounded() {
-        let limiter = Limiter::new(RateLimit { burst: 1, per_second: 0.0001 });
+        let limiter = Limiter::with(Some(RateLimit { burst: 1, per_second: 0.0001 }), MAX_BUCKETS);
         let t = Instant::now();
         for n in 0..(MAX_BUCKETS as u32 + 50) {
             assert!(limiter.allow(Peer::Circuit(n), t));

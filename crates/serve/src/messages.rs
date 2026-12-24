@@ -8,7 +8,7 @@
 //! that peer by `crate::peers`, which runs the same [`run_message`] on the receiving side, so the inbox works the same way.
 //!
 //! - **The outbox, `_webcraft_outbox_events`:** `id` (128 random bits, base64url), `message` (the name), `data` (the wired fields as JSON),
-//!   `created`, `attempts`, `next_try` and `dead_reason` (null while the row is waiting). At most [`MAX_WAITING`] rows wait; past that a
+//!   `created`, `attempts`, `next_try` and `dead_reason` (null while the row is waiting). At most `messages.waiting` (`limits.toml`) rows wait; past that a
 //!   `Send` fails its flow, and never drops a message.
 //! - **The inbox, `_webcraft_inbox`:** the ids that have run, with the day. Rows older than [`INBOX_KEPT`] are dropped: a row is dead
 //!   after [`GIVE_UP`], so none can come back after that.
@@ -38,10 +38,6 @@ use crate::peers::Sent;
 use crate::store::{Db, DbFault, Tx, fault};
 use crate::value::{Refusal, from_json};
 
-/// The most rows waiting in one service's outbox.
-pub const MAX_WAITING: i64 = 10_000;
-/// The most bytes of one message's `data`: twice a request's body, since what a request carries is larger once it is sealed (WC-35a).
-pub const MAX_DATA: usize = 2 * crate::MAX_BODY;
 /// How long a row is tried, in seconds, before it is dead: 7 days.
 pub const GIVE_UP: i64 = 7 * 24 * 60 * 60;
 /// The longest wait between two tries of one row, in seconds.
@@ -56,8 +52,6 @@ pub const POLL: Duration = Duration::from_secs(5);
 const BATCH: i64 = 100;
 /// The longest reason kept for a dead row, in characters.
 const REASON_CHARS: usize = 200;
-/// How long a flow run from a message or a schedule has to finish.
-pub(crate) const FLOW_TIME: Duration = Duration::from_secs(15);
 /// How often the inbox is trimmed, in seconds.
 const TRIM_EVERY: i64 = 60 * 60;
 const DAY: i64 = 24 * 60 * 60;
@@ -112,21 +106,24 @@ pub(crate) fn take(counter: &AtomicU32) -> bool {
 /// Why a row wasn't written.
 #[derive(Debug)]
 pub enum Push {
-    /// [`MAX_WAITING`] rows wait already.
+    /// As many rows as the operator allows (`messages.waiting`) wait already.
     Full,
     Db(DbFault),
 }
 
 /// Writes one row into the outbox, in the sending flow's transaction `tx`. `data` is the fields as JSON.
-pub async fn push(tx: &mut Tx, message: &str, data: &str, now: i64) -> Result<(), Push> {
-    let waiting: i64 = sqlx::query("SELECT COUNT(*) FROM (SELECT 1 FROM _webcraft_outbox_events WHERE dead_reason IS NULL LIMIT ?1)")
-        .bind(MAX_WAITING)
-        .fetch_one(&mut **tx)
-        .await
-        .and_then(|r| r.try_get(0))
-        .map_err(|e| Push::Db(fault(&e)))?;
-    if waiting >= MAX_WAITING {
-        return Err(Push::Full);
+/// At most `most` rows wait (`messages.waiting`); `None` is no limit, and then nothing is counted.
+pub async fn push(tx: &mut Tx, message: &str, data: &str, now: i64, most: crate::limits::Most) -> Result<(), Push> {
+    if let Some(most) = most.map(|m| i64::try_from(m).unwrap_or(i64::MAX)) {
+        let waiting: i64 = sqlx::query("SELECT COUNT(*) FROM (SELECT 1 FROM _webcraft_outbox_events WHERE dead_reason IS NULL LIMIT ?1)")
+            .bind(most)
+            .fetch_one(&mut **tx)
+            .await
+            .and_then(|r| r.try_get(0))
+            .map_err(|e| Push::Db(fault(&e)))?;
+        if waiting >= most {
+            return Err(Push::Full);
+        }
     }
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| Push::Db(DbFault::Other))?;
@@ -257,8 +254,8 @@ pub(crate) fn taker<'a>(st: &'a AppState, message: &str) -> Option<(&'a str, &'a
 /// CloudEvents (WC-26c, `crate::peers`).
 async fn deliver(st: &AppState, sender: &str, row: &Due, slots: &BTreeMap<String, Arc<Semaphore>>) -> Outcome {
     let Some((receiver, flow)) = taker(st, &row.message) else { return Outcome::Dead("no flow takes it".to_owned()) };
-    if row.data.len() > MAX_DATA {
-        return Outcome::Dead(format!("the data is over {} KiB", MAX_DATA / 1024));
+    if row.data.len() > st.limits.data_bytes() {
+        return Outcome::Dead(format!("the data is over {} KiB", st.limits.data_bytes() / 1024));
     }
     let object = match serde_json::from_str::<serde_json::Value>(&row.data) {
         Ok(serde_json::Value::Object(o)) => o,
@@ -321,12 +318,12 @@ pub(crate) async fn run_message(
     let counters = st.site.backend.flows.iter().position(|f| f.id == flow.id).and_then(|index| st.status.flow(index));
     counters.inspect(|c| c.ran());
     let failed = || counters.inspect(|c| c.failed());
-    let run = Run::new(&st.site, flow, Some(db), request).begun(tx).sealing(&st.sealing);
+    let run = Run::new(&st.site, flow, Some(db), request).begun(tx).sealing(&st.sealing).within(&st.limits);
     let run = match st.wakes.get(receiver) {
         Some(wake) => run.here(Here { service: receiver, clock: &st.clock, wake }),
         None => run,
     };
-    match tokio::time::timeout(FLOW_TIME, run.run()).await {
+    match crate::limits::within(crate::Limits::time(st.limits.flow_seconds), run.run()).await.ok_or(()) {
         // A message-run flow has no one to answer: its `Respond` is ignored, and its `Notify` is written now that it has committed.
         Ok(Ok(done)) => {
             st.write_notifications(&flow.id, &done.outbox);

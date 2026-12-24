@@ -136,7 +136,6 @@ pub fn serve(
     peers: &[String],
     private_network: bool,
     mirror: Option<&str>,
-    max_rows: Option<u32>,
 ) -> Outcome {
     let text = read_limited(site_file)?;
     let site = version(&from_json(&text).map_err(|e| format!("{}: {e}", site_file.display()))?, mirror)?;
@@ -157,7 +156,6 @@ pub fn serve(
     options.onion = onion;
     options.service = service;
     options.private_network = private_network;
-    options.max_rows = max_rows;
     options.peers = peers.iter().map(|p| webcraft_serve::parse_peer(p)).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     webcraft_serve::run_blocking(site, options).map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)
@@ -178,6 +176,13 @@ pub fn alerts_test(site_file: &Path, data: &Path, onion: bool, mirror: Option<&s
 }
 
 /// `serve --onion --print-torrc DIR`: the lines to add to Tor's `torrc`, on standard output. Starts nothing and reads no site.
+/// Prints the limits a server on `data` keeps to, as a `limits.toml` (design §38).
+pub fn print_limits(data: &Path) -> Outcome {
+    let limits = webcraft_serve::read_limits(data, webcraft_serve::Limits::default()).map_err(|e| e.to_string())?;
+    print!("{}", limits.to_file());
+    Ok(ExitCode::SUCCESS)
+}
+
 pub fn print_torrc(dir: &Path, listen: std::net::SocketAddr) -> Outcome {
     let lines = webcraft_serve::torrc(dir, listen).map_err(|e| e.to_string())?;
     print!("{lines}");
