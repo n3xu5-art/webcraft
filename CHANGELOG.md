@@ -3,6 +3,11 @@
 Each release says what changed for people who use WebCraft, in plain words. Versions follow [SemVer](https://semver.org). Until 1.0,
 a minor version can change the site file or the command line, and when it does, the entry says how.
 
+## Unreleased
+
+**Nightly builds.** Every night that something changed and every check passed, the newest code is built for every system and published
+as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft says which version you have.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:

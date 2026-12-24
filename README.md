@@ -31,6 +31,7 @@ Compose files. You can leave WebCraft at any time and keep what you made.
 ### Download
 
 Builds are on the [releases page](https://github.com/n3xu5-art/webcraft/releases); if there are none there yet, build from source (below).
+The ones named "nightly" are the newest code, built every night and tried by no one: read [what that means for your files](docs/nightly.md) first.
 Each release has a `.dmg` for macOS (Apple silicon and Intel in one), a `.AppImage`, a `.flatpak` and a `.tar.gz` for Linux (x86_64 and aarch64), a `.zip`
 for Windows (x64 and arm64), and a `.zip` of the web build, with `SHA256SUMS.txt` beside them. Each desktop download holds the editor,
 `webcraft`, and the command line, `webcraft-cli`.
