@@ -181,7 +181,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
 - **Who sees it.** A page is gated like any page. The model also refuses a site whose page is less strict than the collection it shows (the
   collection's `shown_to`, a designer's choice), and `serve` checks that again on every request: a page that fails is a 500 and one log line.
 - **A list.** A repeat draws its children once for each row, newest first unless it is ordered by a field (ties go by id). At most its `limit`
-  rows (1 to 100) are drawn; with more, the repeat ends with a "More" link, `?after=<id of the last row>`. A second repeat on a page uses
+  rows are drawn (any number; left out, every row); with more, the repeat ends with a "More" link, `?after=<id of the last row>`. A second repeat on a page uses
   `?after2=…`, and so on. A new row never moves the rows after a cursor. A filter compares a field with a page input; a page asked for with
   no value for it shows no rows.
 - **Events by month.** A repeat can group its rows by the month of a required date or date-and-time field (`group`, #206e). The rows
@@ -206,7 +206,7 @@ script runs, so it works without JavaScript and under the onion profile. A stati
   logs one line (without the value). An image whose source is a hole shows only a path to a file the site serves (a file some page names, in
   the `--assets` folder); anything else draws no `src`.
 - **Limits.** A page is cut short at 1 MiB and says so; the rows left are behind the More link. A request has 2 seconds to read its rows
-  (a 503 after). At most 16 repeats a page (the start is refused past that).
+  (a 503 after). A page may have any number of repeats. Whoever runs the site may limit the rows one repeat or month grid reads for a request with `--max-rows N`; past it a repeat's other rows are a "More" link away, and a month grid logs that it stopped.
 - **Services.** With `--service`, a page that shows another service's data is refused at start until WC-28d; in one process every
   service's data is read.
 - **Status** has a `pages` entry for each such page (`renders`, `refused`).

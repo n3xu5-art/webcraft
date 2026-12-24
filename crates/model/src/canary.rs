@@ -9,8 +9,9 @@ use crate::Site;
 pub const DEFAULT_CANARY_DAYS: u16 = 14;
 /// The fewest days a canary may be allowed to age.
 pub const MIN_CANARY_DAYS: u16 = 1;
-/// The most days a canary may be allowed to age.
-pub const MAX_CANARY_DAYS: u16 = 365;
+/// The most days a canary may be allowed to age: as many as the number holds. It was 365, a ceiling of taste; how long the operator
+/// lets their canary go unsigned is theirs to choose (Nova, 2026-12-23).
+pub const MAX_CANARY_DAYS: u16 = u16::MAX;
 
 /// Why a number of days can't be used; holds the sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,12 +25,12 @@ impl fmt::Display for CanaryError {
 
 impl std::error::Error for CanaryError {}
 
-/// `days` when it is a number of days a canary may age: 1 to 365.
+/// `days` when it is a number of days a canary may age: at least 1.
 pub fn canary_days_ok(days: u16) -> Result<(), CanaryError> {
-    if (MIN_CANARY_DAYS..=MAX_CANARY_DAYS).contains(&days) {
+    if days >= MIN_CANARY_DAYS {
         Ok(())
     } else {
-        Err(CanaryError(format!("the canary can be called stale after {MIN_CANARY_DAYS} to {MAX_CANARY_DAYS} days, not {days}")))
+        Err(CanaryError(format!("the canary can be called stale after at least {MIN_CANARY_DAYS} day, not {days}")))
     }
 }
 

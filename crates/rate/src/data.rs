@@ -172,7 +172,7 @@ fn page_fill(page: &Page, format: &DateFormat) -> PageFill {
             Tag::Repeat { limit, group, .. } => {
                 let param = if n == 0 { "after".to_owned() } else { format!("after{}", n + 1) };
                 n += 1;
-                let take = usize::try_from(*limit).unwrap_or(0).min(SAMPLE.len());
+                let take = limit.map_or(SAMPLE.len(), |l| usize::try_from(l).unwrap_or(0)).min(SAMPLE.len());
                 let rows = (0..take).filter_map(|i| Some((id(i + 1), row(i)?))).collect();
                 let (heads, level) = match group {
                     Some(g) => (heads(format), g.level),

@@ -2039,7 +2039,7 @@ that carries values: an order's code, or where to pay. Both are one idea, **a pa
     and only paths on the site or `https://` addresses pass.
   - **`Repeat { collection, filter, order, limit }`**, a container whose children are drawn once for each row, newest first by
     default. Inside a repeat, a hole names a field of the row (`title`, `stars`), or `id`. `filter` is one field equal to a page
-    value, as `List` does. `limit` is 1 to 100, and a page asks for the next rows with `?after=<id>`, a link the repeat draws itself.
+    value, as `List` does. `limit`, when set, is at least 1; left out, every row is drawn (§38). A page asks for the next rows with `?after=<id>`, a link the repeat draws itself.
   - **Page inputs.** A page may declare `inputs: Vec<Field>`. Two things fill them:
     - **an item page:** a page with `item: { collection }` is reached at `/<slug>/<id>`, and its holes read that row's fields. A
       missing id gets the site's not-found answer;
@@ -3249,7 +3249,7 @@ have no licence, and the calendar's has no standard licence and is written for o
 
 ### 36.3 Decided: carousels
 
-- **A new element, `Tag::Carousel`.** Its children are the slides, 2 to 30 of them, each any element that a `div` may hold. Its text
+- **A new element, `Tag::Carousel`.** Its children are the slides, at least 2 (no upper limit since §38), each any element that a `div` may hold. Its text
   is its label ("Projects", "This week's photos"), which is required. A new tag means file version 2, as `Tag::Media` did.
 - **It follows the WAI-ARIA carousel pattern** (APG), in its simplest form, and **never moves on its own**. There is no autoplay field,
   so a rotation control is never needed (WCAG 2.2.2).
@@ -3320,7 +3320,7 @@ have no licence, and the calendar's has no standard licence and is written for o
   field by keyboard. A good first slice.
 - **#206c, the carousel element (built 2026-12-23):**
   - `Tag::Carousel` in the model, with `carousel_ok` (`crates/model/src/carousel.rs`), run where `media_ok` is. A label of up to 200
-    characters, and 2 to 30 slides. The content model refuses one in a link, a button or another carousel. File version 2.
+    characters, and at least 2 slides (the ceiling of 30 was lifted, §38). The content model refuses one in a link, a button or another carousel. File version 2.
   - Export (`crates/export/src/carousel.rs`) writes the markup of §36.3. The hooks the rules and the script use are data attributes
     (`data-carousel`, `data-slides`, `data-slide`) rather than classes, as `video.js`'s are, so a designer's own classes stay
     theirs. `CAROUSEL_RULES` is written only for a site with a carousel. `carousel.js` is written only when the site may also run
@@ -3423,6 +3423,34 @@ have no licence, and the calendar's has no standard licence and is written for o
       (written only for a site with a grid, on its `data-month-grid` hook) now makes seven equal columns that fit, with long names
       wrapping inside their day. Both failures went.
 - **#206g, the calendar file:** `/<slug>.ics` through `craft-ical`, tested against a calendar program's reading of it.
+
+## 38. Limits are the machine's and the operator's (Nova, 2026-12-23)
+
+Nova's rule: "We should always seek in all pursuits for the only limits to be hardware capacity", and "Abuse limits are by operator".
+`docs/webcraft-caps-2026-12-23.md` in DevOps sorts every fixed limit found in the code into four groups: taste, what a designer
+builds, outside standards, and abuse guards.
+
+- **Decided:**
+  - A limit chosen for taste or convenience is lifted.
+  - Where a limit is a design choice, the designer may set one, and none is the default.
+  - A limit against abuse belongs to whoever runs the server. It becomes a setting of theirs, with today's value as the default,
+    and with none at all where the machine already bounds the work.
+  - A limit a standard or format sets stays.
+- **Lifted in the first slice (A1):**
+  - A repeat's `limit` is optional (`Option<u32>`): left out, every row is drawn, and set, it is at least 1. It was 1 to 100, and
+    required.
+  - A page may have any number of repeats; it was 16.
+  - A carousel may have any number of slides from 2; it was 30. Two stays, because one slide is a box, not a carousel.
+  - The canary may be called stale after any number of days from 1; it was 365.
+  - The month grid shows every event on a day, and reads every row of its month in batches of 500.
+- **The operator's setting:** `webcraft-cli serve --max-rows N` limits the rows one repeat or month grid reads for a request.
+  - Past it, a repeat's other rows are a "More" link away, and a month grid logs that it stopped.
+  - Left out, there is no limit: a page with an unlimited repeat over a large collection reads all of it on every request. That
+    is the site's and the operator's choice. A filled page is still cut short at 1 MiB of output, with a "More" link, which is the
+    abuse guard that remains.
+- **Next:** the second slice (A2) lifts the lists cut short in dialogs and reports, the quotes shortened in import reports, and the
+  pages of history the host adapters stop reading. After it, the operator settings for the abuse limits (`limits.toml` in
+  `--data`, and `[limits]` in `config.toml`).
 
 ## 37. Math, LaTeX pages and XML languages (issue #203, designed 2026-12-23 by C, not built)
 

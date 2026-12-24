@@ -1,5 +1,5 @@
 //! WC-25c: `SetCanaryDays`. It applies and undoes as one step, reads and writes as data, is open to agents (it has no designer
-//! flag), keeps to 1 to 365, changes nothing else, and while the site is handed over it is the designer's, as the profile is.
+//! flag), keeps to at least 1 day, changes nothing else, and while the site is handed over it is the designer's, as the profile is.
 
 use webcraft_edit::{Command, Document, EditError};
 use webcraft_model::{DEFAULT_CANARY_DAYS, Element, Page, Site, Tag, Theme};
@@ -52,18 +52,18 @@ fn the_days_are_set_and_one_undo_takes_them_back() {
 }
 
 #[test]
-fn a_number_outside_one_to_365_is_refused_and_nothing_is_changed() {
-    for days in [0u16, 366, 1000, u16::MAX] {
-        let mut doc = Document::new(site());
-        let before = doc.site().clone();
-        let err = doc.apply(Command::SetCanaryDays { days }).expect_err("refused");
-        assert!(matches!(err, EditError::Canary(_)), "{err:?}");
-        assert!(err.to_string().contains("1 to 365"), "{err}");
-        assert_eq!(*doc.site(), before);
-        assert!(!doc.can_undo(), "no history was made");
-    }
-    for days in [1u16, 14, 365] {
-        Document::new(site()).apply(Command::SetCanaryDays { days }).expect("the edges are allowed");
+fn zero_days_is_refused_and_nothing_is_changed() {
+    let days = 0u16;
+    let mut doc = Document::new(site());
+    let before = doc.site().clone();
+    let err = doc.apply(Command::SetCanaryDays { days }).expect_err("refused");
+    assert!(matches!(err, EditError::Canary(_)), "{err:?}");
+    assert!(err.to_string().contains("at least 1"), "{err}");
+    assert_eq!(*doc.site(), before);
+    assert!(!doc.can_undo(), "no history was made");
+    // No ceiling of taste: how long a canary may go unsigned is the operator's choice (Nova, 2026-12-23).
+    for days in [1u16, 14, 365, 366, 1000, u16::MAX] {
+        Document::new(site()).apply(Command::SetCanaryDays { days }).expect("any number of days the number holds");
     }
 }
 

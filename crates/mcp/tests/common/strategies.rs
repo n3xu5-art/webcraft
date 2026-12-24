@@ -138,7 +138,7 @@ pub fn tag() -> impl Strategy<Value = Tag> {
             name(),
             prop::option::of((name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter { field, value })),
             prop::option::of((name(), any::<bool>()).prop_map(|(field, desc)| webcraft_model::RepeatOrder { field, desc })),
-            1..=webcraft_model::MAX_REPEAT_LIMIT,
+            prop::option::of(1..=u32::MAX),
             prop::option::of((name(), 2u8..=6).prop_map(|(field, level)| webcraft_model::RepeatGroup {
                 field,
                 by: webcraft_model::GroupBy::Month,
@@ -363,7 +363,7 @@ pub fn site() -> impl Strategy<Value = Site> {
         prop::option::of(host()),
         prop_oneof![Just(webcraft_model::Profile::None), Just(webcraft_model::Profile::Onion)],
         (
-            prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=365],
+            prop_oneof![Just(webcraft_model::DEFAULT_CANARY_DAYS), 1u16..=u16::MAX],
             prop::collection::vec(mirror(), 0..3),
             island_scripts(),
             prop::option::of(prop::sample::select(vec!["UTC".to_owned(), "America/New_York".to_owned(), "Etc/GMT+5".to_owned()])),
@@ -453,7 +453,7 @@ pub fn command() -> impl Strategy<Value = Command> {
             .prop_map(|profile| Command::SetProfile { profile })
             .boxed(),
     );
-    all.push((1u16..=365).prop_map(|days| Command::SetCanaryDays { days }).boxed());
+    all.push((1u16..=u16::MAX).prop_map(|days| Command::SetCanaryDays { days }).boxed());
     all.push(island_scripts().prop_map(|scripts| Command::SetIslandScripts { scripts }).boxed());
     all.push(mirror().prop_map(|mirror| Command::AddMirror { mirror }).boxed());
     all.push(("[a-z0-9-]{1,32}", mirror()).prop_map(|(id, mirror)| Command::EditMirror { id, mirror }).boxed());

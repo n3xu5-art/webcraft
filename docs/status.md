@@ -108,7 +108,7 @@ served exactly as written**, so a reader can check it themselves; status says `"
 (for example "signed by another key than the operator's", "the text was changed after it was signed", "no operator.pub.asc to check it
 against"). It never says what the file holds.
 
-`stale` is true when the file was signed more than `canaryDays` ago (the site's setting, 14 unless set, 1 to 365; the editor's Site
+`stale` is true when the file was signed more than `canaryDays` ago (the site's setting, 14 unless set, at least 1; the editor's Site
 settings has it as "Canary is stale after (days)"). A file that is there but isn't verified is also stale, because it assures nothing (its `reason` says why); a missing file isn't (`present` is false). While a verified canary is stale `serve` logs "the canary is N days old", once a day. The key's fingerprint is logged at
 start and whenever the key file changes. No log line has the text of a file.
 

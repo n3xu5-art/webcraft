@@ -93,10 +93,9 @@ fn the_designer_opens_a_collection_to_a_page_and_each_step_is_one_undo() {
         Command::Add {
             parent: vec![0],
             index: 0,
-            element: el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: 10, group: None }, "Rows").with_children(vec![
-                el(Tag::P, "").with_children(vec![hole("title")]),
-                el(Tag::A { href: Href::Hole("title".into()) }, "Link").with_text("Open"),
-            ]),
+            element: el(Tag::Repeat { collection: "posts".into(), filter: None, order: None, limit: Some(10), group: None }, "Rows").with_children(
+                vec![el(Tag::P, "").with_children(vec![hole("title")]), el(Tag::A { href: Href::Hole("title".into()) }, "Link").with_text("Open")],
+            ),
         },
     );
     // A hole is made with the ordinary tag commands.
@@ -213,7 +212,7 @@ fn a_repeat_with_a_filter_is_added_like_any_element() {
             collection: "posts".into(),
             filter: Some(RepeatFilter { field: "title".into(), value: "wanted".into() }),
             order: None,
-            limit: 5,
+            limit: Some(5),
             group: None,
         },
         "Rows",

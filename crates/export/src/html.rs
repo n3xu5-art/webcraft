@@ -439,10 +439,6 @@ impl Writer<'_> {
     fn repeat(&mut self, el: &ElementIr, depth: usize, page: &str) -> Result<(), ExportError> {
         let rows = {
             let Some(fill) = self.fill.as_mut() else { return Ok(()) };
-            fill.repeats_seen = fill.repeats_seen.saturating_add(1);
-            if fill.repeats_seen > fill::MAX_REPEATS {
-                return Ok(());
-            }
             fill.fill.repeats.get(&el.path)
         };
         let Some(rows) = rows else { return Ok(()) };

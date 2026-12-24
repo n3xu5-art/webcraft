@@ -93,7 +93,7 @@ impl Document {
             // And for the backend: no command can leave a node wired to a kind it can't fill, a loop that isn't a forEach, a
             // collection a node still uses, or a form naming a flow that isn't there.
             .and_then(|()| backend_ok(&self.site).map_err(EditError::Backend))
-            // And for the canary's age: no command can leave a number of days outside 1 to 365.
+            // And for the canary's age: no command can leave a number of days below 1.
             .and_then(|()| webcraft_model::site_canary_ok(&self.site).map_err(|e| EditError::Canary(e.to_string())))
             // And for mirrors: no command can leave two with one id, or an element shown on one the site doesn't have.
             .and_then(|()| webcraft_model::mirrors_ok(&self.site).map_err(|e| EditError::Mirror(e.to_string())))

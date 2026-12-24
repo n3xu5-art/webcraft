@@ -7,7 +7,7 @@ use webcraft_export::carousel::{CAROUSEL_JS, CAROUSEL_SCRIPT};
 use webcraft_export::targets::{Target, export_target};
 use webcraft_export::{ExportError, Problem, check, export};
 use webcraft_model::file::{FileError, file_version, from_json, to_json};
-use webcraft_model::{Element, Href, MAX_SLIDES, Profile, Site, Tag, carousel_ok, content_ok};
+use webcraft_model::{Element, Href, Profile, Site, Tag, carousel_ok, content_ok};
 
 fn slide(words: &str) -> Element {
     Element::new(Tag::Figure, "Slide").with_children(vec![Element::new(Tag::Figcaption, "Caption").with_text(words)])
@@ -98,9 +98,9 @@ fn the_model_asks_for_a_label_and_two_to_thirty_slides() {
     };
     assert!(refused(carousel("  ", 3)).contains("needs a label"));
     assert!(refused(carousel("Our projects", 1)).contains("at least 2"));
-    assert!(refused(carousel("Our projects", MAX_SLIDES + 1)).contains("at most 30"));
     assert!(refused(carousel(&"x".repeat(201), 2)).contains("at most 200"));
-    assert!(carousel_ok(&site_with(carousel("Our projects", MAX_SLIDES))).is_ok());
+    // No ceiling of taste on slides (Nova, 2026-12-23): a long carousel is the designer's choice.
+    assert!(carousel_ok(&site_with(carousel("Our projects", 200))).is_ok());
 }
 
 #[test]

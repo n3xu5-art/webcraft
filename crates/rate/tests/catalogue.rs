@@ -122,7 +122,7 @@ fn events_calendar() -> Element {
         el(Tag::P, "Event place").with_children(vec![hole("place")]),
     ]);
     let group = webcraft_model::RepeatGroup { field: "start".into(), by: webcraft_model::GroupBy::Month, level: 3 };
-    let list = el(Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: 20, group: Some(group) }, "Events by month")
+    let list = el(Tag::Repeat { collection: "events".into(), filter: None, order: None, limit: Some(20), group: Some(group) }, "Events by month")
         .with_children(vec![event]);
     let grid = el(Tag::MonthGrid { collection: "events".into(), field: "start".into(), title: "title".into() }, "Calendar");
     el(Tag::Section, "Events").with_children(vec![text(Tag::Heading(2), "Events heading", "Events"), grid, list])

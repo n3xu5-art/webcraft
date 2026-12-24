@@ -1,4 +1,4 @@
-//! `Site::canary_days` (WC-25c): 14 unless set and then left out of the file, 1 to 365 judged by one function that the file reader
+//! `Site::canary_days` (WC-25c): 14 unless set and then left out of the file, at least 1, judged by one function that the file reader
 //! uses, and an older file opens unchanged.
 
 use webcraft_model::file::{FileError, from_json, to_json};
@@ -53,21 +53,20 @@ fn the_default_is_fourteen_and_is_left_out_of_the_file() {
 }
 
 #[test]
-fn one_to_365_is_allowed_and_the_edges_are_in() {
-    assert_eq!((MIN_CANARY_DAYS, MAX_CANARY_DAYS), (1, 365));
-    for days in [1, 2, 14, 364, 365] {
+fn any_number_of_days_from_one_is_allowed_and_zero_is_refused() {
+    // No ceiling of taste: how long the operator lets their canary go unsigned is theirs to choose (Nova, 2026-12-23).
+    assert_eq!((MIN_CANARY_DAYS, MAX_CANARY_DAYS), (1, u16::MAX));
+    for days in [1, 2, 14, 365, 366, 1000, u16::MAX] {
         assert_eq!(canary_days_ok(days), Ok(()), "{days}");
         assert_eq!(site_canary_ok(&site(days)), Ok(()), "{days}");
         assert_eq!(from_json(&to_json(&site(days)).unwrap()).unwrap().canary_days, days);
     }
-    for days in [0, 366, 1000, u16::MAX] {
-        let why = canary_days_ok(days).expect_err("refused").to_string();
-        assert!(why.contains("1 to 365 days") && why.contains(&days.to_string()), "{why}");
-        assert!(site_canary_ok(&site(days)).is_err(), "{days}");
-        match from_json(&raw(&site(days))) {
-            Err(FileError::BadCanary(why)) => assert!(why.contains("1 to 365"), "{why}"),
-            other => panic!("{days}: {other:?}"),
-        }
+    let why = canary_days_ok(0).expect_err("refused").to_string();
+    assert!(why.contains("at least 1 day") && why.contains('0'), "{why}");
+    assert!(site_canary_ok(&site(0)).is_err());
+    match from_json(&raw(&site(0))) {
+        Err(FileError::BadCanary(why)) => assert!(why.contains("at least 1"), "{why}"),
+        other => panic!("{other:?}"),
     }
 }
 

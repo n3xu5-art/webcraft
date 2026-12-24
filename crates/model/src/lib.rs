@@ -90,7 +90,7 @@ pub use seal::{SEALED_HEAD, SEALED_MAX_CHARS, SEALED_TAIL, SealFault, SealWhy, s
 
 pub use content::{ContentError, Place, content_ok, may_follow, may_have_text, may_hold, page_content_ok, tag_phrase, why_not_here};
 
-pub use carousel::{MAX_CAROUSEL_LABEL_CHARS, MAX_SLIDES, MIN_SLIDES, carousel_error, carousel_ok, has_carousel};
+pub use carousel::{MAX_CAROUSEL_LABEL_CHARS, MIN_SLIDES, carousel_error, carousel_ok, has_carousel};
 
 pub use media::{
     MAX_MEDIA_PATH_BYTES, MAX_MEDIA_SOURCES, MAX_MEDIA_TITLE_CHARS, MAX_MEDIA_TRACKS, MAX_TRACK_LABEL_CHARS, MediaError, MediaFormat, MediaKind,
@@ -104,8 +104,8 @@ pub use video::{
 };
 
 pub use data::{
-    GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_REPEAT_LIMIT, MAX_TIME_ZONE_CHARS, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict,
-    data_pages_ok, hole_of_src, page_has_data, site_has_data, time_zone_ok,
+    GroupBy, HOLE_SRC_PREFIX, MAX_PAGE_INPUTS, MAX_TIME_ZONE_CHARS, RepeatFilter, RepeatGroup, RepeatOrder, at_least_as_strict, data_pages_ok,
+    hole_of_src, page_has_data, site_has_data, time_zone_ok,
 };
 
 pub use drawing::{DrawingError, MAX_DRAWN, drawing_ok, element_drawing_ok, rect_ok};
@@ -421,7 +421,7 @@ pub enum Tag {
         speech: bool,
     },
     /// Slides seen one at a time, moved by the visitor and never by themselves (issue #206, `docs/design.md` §36.3). Its text is its
-    /// label, spoken and never drawn; its children are the slides, [`MIN_SLIDES`] to [`MAX_SLIDES`] of them. It stands where a `div`
+    /// label, spoken and never drawn; its children are the slides, at least [`MIN_SLIDES`] of them. It stands where a `div`
     /// may, never in a link or button and never in another carousel. [`carousel_ok`] judges it.
     Carousel,
     /// A video from another party, the only tag that brings a request to another origin into a page
@@ -521,15 +521,18 @@ pub enum Tag {
         name: String,
     },
     /// A container drawn once for each row of `collection`, newest first unless `order` says otherwise (WC-28a). It holds what a
-    /// `div` holds; inside it a hole names a field of the row. `filter` keeps the rows whose field equals a page input; `limit` is
-    /// 1 to [`MAX_REPEAT_LIMIT`]. A static export draws its children once, with the holes empty.
+    /// `div` holds; inside it a hole names a field of the row. `filter` keeps the rows whose field equals a page input; `limit`, when
+    /// the designer sets one, is the most rows drawn at once (at least 1); left out, every row is drawn. A static export draws its children once, with the holes empty.
     Repeat {
         collection: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         filter: Option<RepeatFilter>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         order: Option<RepeatOrder>,
-        limit: u32,
+        /// The most rows drawn at once, the rest a "More" link away; left out, no limit (Nova, 2026-12-23: the only limits are the
+        /// machine's). Whoever runs the site may set a limit of their own (`webcraft-cli serve --max-rows`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
         /// Groups the rows by the month of a date field, each group under a heading with the month and year (#206e, `docs/design.md`
         /// §36.4). Judged by [`data_pages_ok`].
         #[serde(default, skip_serializing_if = "Option::is_none")]

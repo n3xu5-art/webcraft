@@ -308,7 +308,7 @@ impl App {
                     commits.push(Commit::Canary(dialog.canary.clone()));
                 }
             });
-            ui.label(tr("The server's status says when the signed canary the operator keeps with it is older than this, 1 to 365 days."));
+            ui.label(tr("The server's status says when the signed canary the operator keeps with it is older than this, in days (at least 1)."));
             under(ui, &dialog.error, &Field::Canary);
 
             ui.add_space(6.0);
@@ -579,7 +579,7 @@ impl App {
                         dialog.canary = days.to_string();
                     }
                 }
-                Err(_) => dialog.error = Some((Field::Canary, tr("A number of days, from 1 to 365.").to_owned())),
+                Err(_) => dialog.error = Some((Field::Canary, tr("A whole number of days, at least 1.").to_owned())),
             },
             Commit::Style(source) => {
                 let command = Command::SetStyleIsland { source, group: Some(dialog.style_group) };

@@ -42,7 +42,7 @@ Run `webcraft-cli serve site.webcraft --onion`. `--onion` and the profile always
 - the signed canary and mirrors list, served at `/canary.txt` and `/mirrors.txt` from files you sign yourself;
 - local accounts and the codes for them.
 
-In Site settings, Canary is stale after (days) sets when the status report calls the canary old (1 to 365 days). The setting is there
+In Site settings, Canary is stale after (days) sets when the status report calls the canary old (at least 1 day; no upper limit). The setting is there
 with the onion profile and without it.
 
 ## An ordinary site with an onion mirror

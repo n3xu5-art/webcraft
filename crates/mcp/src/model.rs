@@ -202,7 +202,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
             "tag",
             one_of(vec![
                 json!({"type": "object", "properties": {"type": {"type": "string", "enum": ["header", "nav", "main", "section", "article", "aside", "footer", "div", "p", "ul", "ol", "li", "button", "figure", "figcaption", "blockquote", "table", "caption", "thead", "tbody", "tr", "td", "details", "summary", "submit", "signOut"]}}, "required": ["type"], "additionalProperties": false}),
-                json!({"type": "object", "properties": {"type": {"const": "carousel"}}, "required": ["type"], "additionalProperties": false, "description": format!("Slides seen one at a time, moved by the visitor and never by themselves. The element's text is its label, spoken and never drawn (one line, at most {} characters). Its children are the slides, {} to {}, each anything a div may hold. Never inside a link, a button or another carousel.", webcraft_model::MAX_CAROUSEL_LABEL_CHARS, webcraft_model::MIN_SLIDES, webcraft_model::MAX_SLIDES)}),
+                json!({"type": "object", "properties": {"type": {"const": "carousel"}}, "required": ["type"], "additionalProperties": false, "description": format!("Slides seen one at a time, moved by the visitor and never by themselves. The element's text is its label, spoken and never drawn (one line, at most {} characters). Its children are the slides, at least {}, each anything a div may hold. Never inside a link, a button or another carousel.", webcraft_model::MAX_CAROUSEL_LABEL_CHARS, webcraft_model::MIN_SLIDES)}),
                 variant(
                     "heading",
                     json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "1 to 6; others are written as the nearest."}),
@@ -367,7 +367,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                                 &["field"],
                                 "Orders the rows by a field; newest first when left out.",
                             )),
-                            "limit": json!({"type": "integer", "minimum": 1, "maximum": webcraft_model::MAX_REPEAT_LIMIT, "description": "The most rows it draws."}),
+                            "limit": json!({"type": "integer", "minimum": 1, "description": "The most rows it draws at once, the rest a More link away. Left out: every row."}),
                             "group": nullable(obj(
                                 json!({
                                     "field": backend_name("A required date or date-and-time field of the collection."),
@@ -378,7 +378,7 @@ fn base_defs() -> Vec<(&'static str, Value)> {
                                 "Groups the rows by the month of a date field, each group under a heading with the month and year in the site's language and time zone. A grouped repeat is ordered by that field, earliest first unless order says desc.",
                             )),
                         }),
-                        &["collection", "limit"],
+                        &["collection"],
                         "A container drawn once for each row of a collection by webcraft-cli serve; it holds what a div holds, and a hole inside it names a field of the row. A static export draws its children once with the holes empty. Not inside another repeat.",
                     ),
                 ),

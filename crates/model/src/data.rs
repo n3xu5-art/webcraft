@@ -4,7 +4,7 @@
 //!   ([`Href::Hole`]) and an image's source (`src` written `hole:<name>`, see [`hole_of_src`]); the model only checks that the name
 //!   resolves, since the value is known when the page is drawn, and `serve` checks the address then.
 //! - **A repeat** ([`Tag::Repeat`]) is a container drawn once for each row of a collection, optionally filtered by a page input
-//!   and ordered by a field, at most [`MAX_REPEAT_LIMIT`] rows.
+//!   and ordered by a field, every row unless the designer sets a limit.
 //! - **Page inputs** ([`Page::inputs`], at most [`MAX_PAGE_INPUTS`]) are filled by a flow's answer ([`crate::Response::Page`]'s
 //!   `values`). **An item page** ([`Page::item`]) is reached at `/<slug>/<id>` and shows one row of its collection.
 //!
@@ -13,7 +13,7 @@
 //! - **What a hole names, by place:** inside a repeat, a field of that repeat's collection or `id`; on an item page, a field of the
 //!   item collection or `id`; elsewhere, an input of the page. A hole that names none of these is refused, saying where it is.
 //! - **Repeats:** the collection exists; a filter names a field of it and an input of the page, of a kind that fits the field; an
-//!   order names a field; the limit is 1 to [`MAX_REPEAT_LIMIT`]; no repeat stands inside another. A group ([`RepeatGroup`], #206e) is
+//!   order names a field; a limit, when set, is at least 1; no repeat stands inside another. A group ([`RepeatGroup`], #206e) is
 //!   by a required date or date-and-time field, the order (if any) is by that field, and the heading level is 2 to 6.
 //! - **The site's time zone** ([`crate::Site::time_zone`]) is shaped like an IANA name ([`time_zone_ok`]).
 //! - **Who may see it:** the collection of a repeat or an item page has a `shown_to` ([`crate::Collection::shown_to`]), and the
@@ -31,8 +31,6 @@ use crate::{Access, Collection, Element, Field, Href, NodeKind, Page, Response, 
 
 /// The most inputs a page declares.
 pub const MAX_PAGE_INPUTS: usize = 16;
-/// The most rows a repeat draws, and the largest [`Tag::Repeat`] `limit`.
-pub const MAX_REPEAT_LIMIT: u32 = 100;
 /// What an image's `src` starts with when it names a hole: `hole:title`.
 pub const HOLE_SRC_PREFIX: &str = "hole:";
 
@@ -299,8 +297,8 @@ fn page_data_ok(site: &Site, page: &Page) -> Result<(), BackendError> {
             let Some(c) = backend.collection(collection) else {
                 return fail(place, format!("the repeat shows rows of the collection {collection:?}, which the site doesn't have"));
             };
-            if !(1..=MAX_REPEAT_LIMIT).contains(limit) {
-                return fail(place, format!("a repeat draws 1 to {MAX_REPEAT_LIMIT} rows, not {limit}"));
+            if *limit == Some(0) {
+                return fail(place, "a repeat's limit is at least 1 row; leave it out to draw every row");
             }
             if let Some(f) = filter {
                 let Some(field) = c.field(&f.field) else {

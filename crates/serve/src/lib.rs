@@ -219,6 +219,9 @@ pub struct Options {
     /// anyone who can read that network can read them, so the operator says it keeps it private. Only with `service`, and refused under
     /// the onion profile.
     pub private_network: bool,
+    /// The operator's limit on the rows one repeat or month grid reads for a request (`--max-rows`). `None`, the default, sets none:
+    /// only the machine bounds it (Nova, 2026-12-23: limits against abuse are the operator's, not the software's).
+    pub max_rows: Option<u32>,
     /// For tests: how often alerts are checked (WC-22e2). [`ALERTS_EVERY`] in the command line.
     #[doc(hidden)]
     pub alerts_every: Duration,
@@ -250,6 +253,7 @@ impl Options {
             peers: Vec::new(),
             private_network: false,
             alerts_every: ALERTS_EVERY,
+            max_rows: None,
         }
     }
 }
@@ -500,6 +504,7 @@ pub async fn start(site: Site, options: Options) -> Result<Running, ServeError> 
         sealing.clone(),
         options.service.clone(),
     )?;
+    app.data.set_max_rows(options.max_rows);
     app.cluster = cluster;
     app.auth = auth;
     app.others = dbs;
