@@ -1,0 +1,1807 @@
+{
+  "format": "webcraft",
+  "version": 1,
+  "site": {
+    "name": "Mending Night",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Mending Night: bring something broken",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Opening",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  56.0,
+                  20.0,
+                  56.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "ink"
+              },
+              "color": {
+                "token": "paper"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Opening words",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 16.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 720.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Where, in short",
+                    "text": "At the Thimble Street library",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": {
+                        "token": "straw"
+                      },
+                      "fontSize": 18.0
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Mending Night",
+                    "text": "Mending Night",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 52.0,
+                      "font": "display",
+                      "lineHeight": 1.05
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "In a sentence",
+                    "text": "Bring something broken. Leave with it working, or at least knowing why it isn't.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 22.0,
+                      "lineHeight": 1.35
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  40.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 48.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 720.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "The facts",
+                    "text": null,
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1.0
+                          }
+                        ],
+                        "gap": 24.0,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ]
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              }
+                            ],
+                            "gap": 24.0,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ]
+                          }
+                        },
+                        "width": null
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "div"
+                        },
+                        "name": "When",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "When",
+                            "text": "When",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "rust"
+                              },
+                              "fontSize": 16.0,
+                              "weight": 700,
+                              "letterSpacing": 0.04,
+                              "case": "upper"
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "First Friday of the month",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "6 PM to 9 PM",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "div"
+                        },
+                        "name": "Where",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "Where",
+                            "text": "Where",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "rust"
+                              },
+                              "fontSize": 16.0,
+                              "weight": 700,
+                              "letterSpacing": 0.04,
+                              "case": "upper"
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Thimble Street library, the back room",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "div"
+                        },
+                        "name": "Cost",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 4.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "Cost",
+                            "text": "Cost",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": {
+                                "token": "rust"
+                              },
+                              "fontSize": 16.0,
+                              "weight": 700,
+                              "letterSpacing": 0.04,
+                              "case": "upper"
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Nothing, though the tea tin likes coins",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "What to bring",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "What to bring",
+                        "text": "What to bring",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "ul"
+                        },
+                        "name": "Things we mend",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "Lamps, toasters and radios with a plug",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "Coats, zips, and jeans gone at the knee",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "Chairs that wobble",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "li"
+                            },
+                            "name": "Item",
+                            "text": "Bikes, if you can carry them through the door",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Warning",
+                        "text": "No microwaves, please. They hold a charge that can kill, even unplugged.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null,
+                          "weight": 600
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "How the evening goes",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "How the evening goes",
+                        "text": "How the evening goes",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "table"
+                        },
+                        "name": "Programme",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "caption"
+                            },
+                            "name": "Caption",
+                            "text": "The evening, hour by hour",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "tbody"
+                            },
+                            "name": "Hours",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "tr"
+                                },
+                                "name": "Row",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "th",
+                                      "value": {
+                                        "scope": "row"
+                                      }
+                                    },
+                                    "name": "Time",
+                                    "text": "6 PM",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": {
+                                        "token": "rust"
+                                      },
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "td"
+                                    },
+                                    "name": "What happens",
+                                    "text": "Doors open. Put your name and your broken thing on the list.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "tr"
+                                },
+                                "name": "Row",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "th",
+                                      "value": {
+                                        "scope": "row"
+                                      }
+                                    },
+                                    "name": "Time",
+                                    "text": "6:30 PM",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": {
+                                        "token": "rust"
+                                      },
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "td"
+                                    },
+                                    "name": "What happens",
+                                    "text": "Menders sit down with the first six.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "tr"
+                                },
+                                "name": "Row",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "th",
+                                      "value": {
+                                        "scope": "row"
+                                      }
+                                    },
+                                    "name": "Time",
+                                    "text": "8 PM",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": {
+                                        "token": "rust"
+                                      },
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "td"
+                                    },
+                                    "name": "What happens",
+                                    "text": "A short lesson: how to sew on a button that stays.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              },
+                              {
+                                "tag": {
+                                  "type": "tr"
+                                },
+                                "name": "Row",
+                                "text": null,
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null
+                                },
+                                "at": {},
+                                "children": [
+                                  {
+                                    "tag": {
+                                      "type": "th",
+                                      "value": {
+                                        "scope": "row"
+                                      }
+                                    },
+                                    "name": "Time",
+                                    "text": "9 PM",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": {
+                                        "token": "rust"
+                                      },
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  },
+                                  {
+                                    "tag": {
+                                      "type": "td"
+                                    },
+                                    "name": "What happens",
+                                    "text": "Lights out. Anything unfinished can come back next month.",
+                                    "layout": {
+                                      "type": "flow"
+                                    },
+                                    "width": {
+                                      "type": "auto"
+                                    },
+                                    "height": {
+                                      "type": "auto"
+                                    },
+                                    "style": {
+                                      "background": null,
+                                      "color": null,
+                                      "fontSize": null
+                                    },
+                                    "at": {},
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Questions",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Questions people ask",
+                        "text": "Questions people ask",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "details"
+                        },
+                        "name": "Question",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              2.0,
+                              0.0,
+                              2.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "summary"
+                            },
+                            "name": "Question asked",
+                            "text": "Do I have to know how to mend?",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0,
+                              "weight": 600
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Answer",
+                            "text": "No. Sit beside someone who does, hold the torch, and you will next time.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "details"
+                        },
+                        "name": "Question",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              2.0,
+                              0.0,
+                              2.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "summary"
+                            },
+                            "name": "Question asked",
+                            "text": "Can I get in with a wheelchair?",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0,
+                              "weight": 600
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Answer",
+                            "text": "Yes. The back room has a level door on Pin Lane, and there is a toilet with rails beside it.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "details"
+                        },
+                        "name": "Question",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              2.0,
+                              0.0,
+                              2.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "summary"
+                            },
+                            "name": "Question asked",
+                            "text": "Can my children come?",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 18.0,
+                              "weight": 600
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Answer",
+                            "text": "Yes, with you. There is a table of wool and cardboard for them.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Ask us something",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 16.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Ask us something",
+                        "text": "Ask us something",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Address",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "url",
+                                  "value": "mailto:mending@example.org"
+                                }
+                              }
+                            },
+                            "name": "Mail link",
+                            "text": "mending@example.org",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  6.0,
+                                  0.0,
+                                  6.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  24.0,
+                  20.0,
+                  24.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": {
+                "token": "straw"
+              },
+              "color": {
+                "token": "ink"
+              },
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "Mending Night is made up. Put your own evening here.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 720.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "id": "wide",
+        "minWidth": 640.0
+      }
+    ],
+    "tokens": [
+      {
+        "id": "ink",
+        "name": "Ink",
+        "light": "#1f2a2e",
+        "dark": null
+      },
+      {
+        "id": "paper",
+        "name": "Paper",
+        "light": "#fbf6ea",
+        "dark": null
+      },
+      {
+        "id": "rust",
+        "name": "Rust",
+        "light": "#9a3412",
+        "dark": null
+      },
+      {
+        "id": "straw",
+        "name": "Straw",
+        "light": "#efd9a0",
+        "dark": null
+      }
+    ],
+    "fonts": [
+      {
+        "id": "display",
+        "name": "Display",
+        "families": [
+          "Rockwell",
+          "Roboto Slab"
+        ],
+        "generic": "serif"
+      }
+    ],
+    "theme": {
+      "page": {
+        "token": "paper"
+      },
+      "text": {
+        "token": "ink"
+      },
+      "lineHeight": 1.5
+    }
+  }
+}

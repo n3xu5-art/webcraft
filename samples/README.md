@@ -6,6 +6,9 @@ one page to a platform, is in [`docs/design.md`](../docs/design.md) §39.
 | Sample | What it is | What it shows |
 |---|---|---|
 | [`links/`](links/links.webcraft) | A band's page of links | One page: headings, a list of links, colours and a font by name |
+| [`event/`](event/event.webcraft) | An evening of mending at a library | One page in sections: a grid that grows columns, a table, questions that open and close |
+| [`zine/`](zine/zine.webcraft) | A zine about waiting for the bus | Three pages, day and night colours, a layout that widens, a carousel, pictures from the site's folder |
+| [`cycles/`](cycles/cycles.webcraft) | A bike repair shop | A contact form that is kept and read on the site, a price table, a page for the people who work there |
 | [`crm/`](crm/crm.webcraft) | A print shop's customers and deals, for a few people selling | A public form, pages for one role, rows found by a code, a list by month, a calendar |
 
 The people and businesses in them are made up, and every address in them is at `example.org`.
@@ -19,6 +22,32 @@ also be written out as plain files for any host: `webcraft-cli export samples/li
 One page and nothing else, so it is the one to read first. Its four colours are tokens, so changing
 a token under Colours changes it everywhere. The links are a real list in a `nav`, which a screen reader announces with its length.
 Each link fills its row, so the whole bar can be tapped.
+
+## The event
+
+One page about one evening. The three facts (when, where, cost) are a grid with one column on a phone and three from 640 pixels up: the
+only breakpoint in the file. The programme is a real table whose times head their rows, and the questions are `details`, which open with
+the keyboard and need no script.
+
+## The zine
+
+Three pages that share a masthead. Each colour has a night value, so the site follows the reader's system, and the button in the masthead
+changes it and remembers. Issue one is a carousel: it never moves by itself, and it works with its buttons, a finger, or the arrow keys
+once it has focus. The drawings are SVG files in `art/`, each with words for people who can't see it. The masthead is repeated on every
+page of the file, because pages can't share a part yet.
+
+## The repair shop
+
+Two pages anyone could make, and a contact form that does something: it checks what was sent, keeps it, tells the owner that something
+came, and says thank you. The people who work in the shop read the messages on the site.
+
+1. Run it: `webcraft-cli serve samples/cycles/cycles.webcraft --data cycles-data`.
+2. Send a message from Contact.
+3. Make a code for yourself: `webcraft-cli people samples/cycles/cycles.webcraft --data cycles-data add kit --role shop`.
+4. Choose "For the shop: read messages" at the foot of a page, and make an account with that name and code.
+
+What people send is in `cycles-data/site.db`, on the machine that runs it. A message can't be removed on the site yet, so don't use it with
+real people's details until it can (WC-38c in [`docs/design.md`](../docs/design.md) §39.7).
 
 ## The CRM
 

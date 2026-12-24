@@ -575,7 +575,10 @@ impl App {
             }
             commands::HELP_TOUR => self.take_the_tour(ctx),
             commands::HELP_TOUR_SKIP => self.skip_the_tour(),
-            commands::HELP_ABOUT => self.files.tell(tr("WebCraft writes plain HTML and CSS files that you own.")),
+            commands::HELP_ABOUT => {
+                let what = tr("WebCraft writes plain HTML and CSS files that you own.");
+                self.files.tell(&format!("WebCraft {}. {what}", env!("CARGO_PKG_VERSION")));
+            }
             commands::APP_QUIT => self.guard(ctx, After::Quit),
             id if id.starts_with(commands::INSERT) => {
                 if let Some(index) = id.strip_prefix(commands::INSERT).and_then(|n| n.parse::<usize>().ok()) {
@@ -1168,6 +1171,11 @@ impl App {
         if let Some(catalog) = catalog {
             commands = commands.catalog(catalog);
         }
+        // The menu bar and the lists draw in the runtime's own light or dark, so it is told the window's; its default is light.
+        let mode = match ctx.theme() {
+            egui::Theme::Dark => craft_theme::Mode::Dark,
+            egui::Theme::Light => craft_theme::Mode::Light,
+        };
         let held = std::mem::replace(&mut self.menu_holds_keys, craft_ui::menu::bar::is_open(ctx) || craft_ui::menu::bar::is_focused(ctx));
         let fired = &mut self.fired;
         let picked = &mut self.picked;
@@ -1179,7 +1187,7 @@ impl App {
             // While the menu bar has the keyboard the app's shortcuts wait, as they did before the runtime.
             let fired_now = output.fired.into_iter().chain(declined).filter(|f| !(held && f.source == FireSource::Key));
             fired.extend(fired_now.filter(|f| f.phase == FirePhase::Press).map(|f| f.command));
-            FrameInput::new(RootEnv::default()).commands(commands)
+            FrameInput::new(RootEnv::default().mode(mode)).commands(commands)
         });
     }
 

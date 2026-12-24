@@ -1,0 +1,2954 @@
+{
+  "format": "webcraft",
+  "version": 2,
+  "site": {
+    "name": "Slow Weather",
+    "lang": "en",
+    "pages": [
+      {
+        "slug": "index",
+        "title": "Slow Weather: a zine about waiting for the bus",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Masthead",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  20.0,
+                  20.0,
+                  20.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Masthead row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {
+                  "wide": {
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 24.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "spaceBetween",
+                        "cross": "center"
+                      }
+                    },
+                    "width": null
+                  }
+                },
+                "children": [
+                  {
+                    "tag": {
+                      "type": "nav"
+                    },
+                    "name": "Pages",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 20.0,
+                        "wrap": true,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "index"
+                            }
+                          }
+                        },
+                        "name": "Slow Weather link",
+                        "text": "Slow Weather",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null,
+                          "weight": 700
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "issue-one"
+                            }
+                          }
+                        },
+                        "name": "Issue one link",
+                        "text": "Issue one",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "get-one"
+                            }
+                          }
+                        },
+                        "name": "Get a copy link",
+                        "text": "Get a copy",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "modeSwitch",
+                      "value": {
+                        "toDark": "Night colours",
+                        "toLight": "Day colours"
+                      }
+                    },
+                    "name": "Day or night",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          14.0,
+                          8.0,
+                          14.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "card"
+                      },
+                      "color": {
+                        "token": "ink"
+                      },
+                      "fontSize": 16.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  16.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 48.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "Cover",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 24.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              }
+                            ],
+                            "gap": 48.0,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ]
+                          }
+                        },
+                        "width": null
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "img",
+                          "value": {
+                            "src": "art/cover.svg",
+                            "alt": {
+                              "type": "text",
+                              "value": "The cover: a bus shelter under a huge orange sun, with one small person waiting"
+                            }
+                          }
+                        },
+                        "name": "Cover",
+                        "text": null,
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "max",
+                          "value": 460.0
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "div"
+                        },
+                        "name": "Cover words",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ],
+                            "main": "center",
+                            "cross": "start"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 1
+                            },
+                            "name": "Slow Weather",
+                            "text": "Slow Weather",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 56.0,
+                              "font": "display",
+                              "lineHeight": 1
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "A zine about waiting for the bus, and what the sky does in the meantime.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 20.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "a",
+                              "value": {
+                                "href": {
+                                  "type": "page",
+                                  "value": "issue-one"
+                                }
+                              }
+                            },
+                            "name": "Look inside issue one link",
+                            "text": "Look inside issue one",
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 0.0,
+                                "wrap": false,
+                                "padding": [
+                                  14.0,
+                                  20.0,
+                                  14.0,
+                                  20.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": {
+                                "token": "sun"
+                              },
+                              "color": {
+                                "token": "night"
+                              },
+                              "fontSize": null,
+                              "weight": 700
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "section"
+                    },
+                    "name": "What it is",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 12.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 640.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "heading",
+                          "value": 2
+                        },
+                        "name": "Four stops, one afternoon",
+                        "text": "Four stops, one afternoon",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "p"
+                        },
+                        "name": "Text",
+                        "text": "Each issue is one bus line, drawn from the bench. Nobody in it is in a hurry. It is sixteen pages, folded from two sheets and stapled by hand.",
+                        "layout": {
+                          "type": "flow"
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null,
+                          "lineHeight": 1.6
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  32.0,
+                  20.0,
+                  32.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "Slow Weather is a made-up zine, and its drawings were made for this sample.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": {
+                    "token": "quiet"
+                  },
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "issue-one",
+        "title": "Issue one, line 9: Slow Weather",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Masthead",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  20.0,
+                  20.0,
+                  20.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Masthead row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {
+                  "wide": {
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 24.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "spaceBetween",
+                        "cross": "center"
+                      }
+                    },
+                    "width": null
+                  }
+                },
+                "children": [
+                  {
+                    "tag": {
+                      "type": "nav"
+                    },
+                    "name": "Pages",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 20.0,
+                        "wrap": true,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "index"
+                            }
+                          }
+                        },
+                        "name": "Slow Weather link",
+                        "text": "Slow Weather",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "issue-one"
+                            }
+                          }
+                        },
+                        "name": "Issue one link",
+                        "text": "Issue one",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null,
+                          "weight": 700
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "get-one"
+                            }
+                          }
+                        },
+                        "name": "Get a copy link",
+                        "text": "Get a copy",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "modeSwitch",
+                      "value": {
+                        "toDark": "Night colours",
+                        "toLight": "Day colours"
+                      }
+                    },
+                    "name": "Day or night",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          14.0,
+                          8.0,
+                          14.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "card"
+                      },
+                      "color": {
+                        "token": "ink"
+                      },
+                      "fontSize": 16.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  16.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 24.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Issue one: line 9",
+                    "text": "Issue one: line 9",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 40.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Text",
+                    "text": "Four of the sixteen pages. Move through them with the buttons, by swiping, or with the arrow keys.",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "max",
+                      "value": 640.0
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "carousel"
+                    },
+                    "name": "Pages",
+                    "text": "Pages from issue one",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spread 1",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              16.0,
+                              16.0,
+                              16.0,
+                              16.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {
+                          "wide": {
+                            "layout": {
+                              "type": "grid",
+                              "value": {
+                                "columns": [
+                                  {
+                                    "type": "fr",
+                                    "value": 3.0
+                                  },
+                                  {
+                                    "type": "fr",
+                                    "value": 2.0
+                                  }
+                                ],
+                                "gap": 32.0,
+                                "padding": [
+                                  24.0,
+                                  24.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            },
+                            "width": null
+                          }
+                        },
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "img",
+                              "value": {
+                                "src": "art/mist.svg",
+                                "alt": {
+                                  "type": "text",
+                                  "value": "A bus stop sign standing alone in pale bands of mist"
+                                }
+                              }
+                            },
+                            "name": "Drawing",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "div"
+                            },
+                            "name": "Words",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 12.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 2
+                                },
+                                "name": "Harbour Road, 7:10",
+                                "text": "Harbour Road, 7:10",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 28.0,
+                                  "font": "display",
+                                  "lineHeight": 1.1
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Text",
+                                "text": "The sign comes first and the street comes later. Someone has tied a glove to the pole, in case the hand comes back.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "lineHeight": 1.6
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spread 2",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              16.0,
+                              16.0,
+                              16.0,
+                              16.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {
+                          "wide": {
+                            "layout": {
+                              "type": "grid",
+                              "value": {
+                                "columns": [
+                                  {
+                                    "type": "fr",
+                                    "value": 3.0
+                                  },
+                                  {
+                                    "type": "fr",
+                                    "value": 2.0
+                                  }
+                                ],
+                                "gap": 32.0,
+                                "padding": [
+                                  24.0,
+                                  24.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            },
+                            "width": null
+                          }
+                        },
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "img",
+                              "value": {
+                                "src": "art/rain.svg",
+                                "alt": {
+                                  "type": "text",
+                                  "value": "Rain falling in slanted lines on two umbrellas, one large and one small"
+                                }
+                              }
+                            },
+                            "name": "Drawing",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "div"
+                            },
+                            "name": "Words",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 12.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 2
+                                },
+                                "name": "Mill Bridge, 11:45",
+                                "text": "Mill Bridge, 11:45",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 28.0,
+                                  "font": "display",
+                                  "lineHeight": 1.1
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Text",
+                                "text": "Two umbrellas, one conversation. The small one asks how rain knows when to stop.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "lineHeight": 1.6
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spread 3",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              16.0,
+                              16.0,
+                              16.0,
+                              16.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {
+                          "wide": {
+                            "layout": {
+                              "type": "grid",
+                              "value": {
+                                "columns": [
+                                  {
+                                    "type": "fr",
+                                    "value": 3.0
+                                  },
+                                  {
+                                    "type": "fr",
+                                    "value": 2.0
+                                  }
+                                ],
+                                "gap": 32.0,
+                                "padding": [
+                                  24.0,
+                                  24.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            },
+                            "width": null
+                          }
+                        },
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "img",
+                              "value": {
+                                "src": "art/wind.svg",
+                                "alt": {
+                                  "type": "text",
+                                  "value": "Leaves blowing sideways past a leaning tree and an empty bench"
+                                }
+                              }
+                            },
+                            "name": "Drawing",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "div"
+                            },
+                            "name": "Words",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 12.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 2
+                                },
+                                "name": "Chapel Green, 3:20",
+                                "text": "Chapel Green, 3:20",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 28.0,
+                                  "font": "display",
+                                  "lineHeight": 1.1
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Text",
+                                "text": "The bench is free because the wind is sitting on it.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "lineHeight": 1.6
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "article"
+                        },
+                        "name": "Spread 4",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 16.0,
+                            "wrap": false,
+                            "padding": [
+                              16.0,
+                              16.0,
+                              16.0,
+                              16.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "fill"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {
+                          "wide": {
+                            "layout": {
+                              "type": "grid",
+                              "value": {
+                                "columns": [
+                                  {
+                                    "type": "fr",
+                                    "value": 3.0
+                                  },
+                                  {
+                                    "type": "fr",
+                                    "value": 2.0
+                                  }
+                                ],
+                                "gap": 32.0,
+                                "padding": [
+                                  24.0,
+                                  24.0,
+                                  24.0,
+                                  24.0
+                                ]
+                              }
+                            },
+                            "width": null
+                          }
+                        },
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "img",
+                              "value": {
+                                "src": "art/night.svg",
+                                "alt": {
+                                  "type": "text",
+                                  "value": "A lit bus crossing a dark hill under a thin moon"
+                                }
+                              }
+                            },
+                            "name": "Drawing",
+                            "text": null,
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "div"
+                            },
+                            "name": "Words",
+                            "text": null,
+                            "layout": {
+                              "type": "stack",
+                              "value": {
+                                "direction": "column",
+                                "gap": 12.0,
+                                "wrap": false,
+                                "padding": [
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                  0.0
+                                ],
+                                "main": "start",
+                                "cross": "stretch"
+                              }
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null
+                            },
+                            "at": {},
+                            "children": [
+                              {
+                                "tag": {
+                                  "type": "heading",
+                                  "value": 2
+                                },
+                                "name": "Last stop, 10:58",
+                                "text": "Last stop, 10:58",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": 28.0,
+                                  "font": "display",
+                                  "lineHeight": 1.1
+                                },
+                                "at": {},
+                                "children": []
+                              },
+                              {
+                                "tag": {
+                                  "type": "p"
+                                },
+                                "name": "Text",
+                                "text": "It comes round the hill like a kitchen with wheels. Everyone stands up at once.",
+                                "layout": {
+                                  "type": "flow"
+                                },
+                                "width": {
+                                  "type": "auto"
+                                },
+                                "height": {
+                                  "type": "auto"
+                                },
+                                "style": {
+                                  "background": null,
+                                  "color": null,
+                                  "fontSize": null,
+                                  "lineHeight": 1.6
+                                },
+                                "at": {},
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  32.0,
+                  20.0,
+                  32.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "Slow Weather is a made-up zine, and its drawings were made for this sample.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": {
+                    "token": "quiet"
+                  },
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "slug": "get-one",
+        "title": "Get a copy: Slow Weather",
+        "body": [
+          {
+            "tag": {
+              "type": "header"
+            },
+            "name": "Masthead",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  20.0,
+                  20.0,
+                  20.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "div"
+                },
+                "name": "Masthead row",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 12.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "start"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {
+                  "wide": {
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 24.0,
+                        "wrap": false,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "spaceBetween",
+                        "cross": "center"
+                      }
+                    },
+                    "width": null
+                  }
+                },
+                "children": [
+                  {
+                    "tag": {
+                      "type": "nav"
+                    },
+                    "name": "Pages",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "row",
+                        "gap": 20.0,
+                        "wrap": true,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "index"
+                            }
+                          }
+                        },
+                        "name": "Slow Weather link",
+                        "text": "Slow Weather",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "issue-one"
+                            }
+                          }
+                        },
+                        "name": "Issue one link",
+                        "text": "Issue one",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      },
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "page",
+                              "value": "get-one"
+                            }
+                          }
+                        },
+                        "name": "Get a copy link",
+                        "text": "Get a copy",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null,
+                          "weight": 700
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "modeSwitch",
+                      "value": {
+                        "toDark": "Night colours",
+                        "toLight": "Day colours"
+                      }
+                    },
+                    "name": "Day or night",
+                    "text": null,
+                    "layout": {
+                      "type": "stack",
+                      "value": {
+                        "direction": "column",
+                        "gap": 0.0,
+                        "wrap": false,
+                        "padding": [
+                          8.0,
+                          14.0,
+                          8.0,
+                          14.0
+                        ],
+                        "main": "start",
+                        "cross": "stretch"
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": {
+                        "token": "card"
+                      },
+                      "color": {
+                        "token": "ink"
+                      },
+                      "fontSize": 16.0
+                    },
+                    "at": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "div"
+            },
+            "name": "Page",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  16.0,
+                  20.0,
+                  40.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "main"
+                },
+                "name": "Content",
+                "text": null,
+                "layout": {
+                  "type": "stack",
+                  "value": {
+                    "direction": "column",
+                    "gap": 32.0,
+                    "wrap": false,
+                    "padding": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "main": "start",
+                    "cross": "stretch"
+                  }
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": null,
+                  "fontSize": null
+                },
+                "at": {},
+                "children": [
+                  {
+                    "tag": {
+                      "type": "heading",
+                      "value": 1
+                    },
+                    "name": "Get a copy",
+                    "text": "Get a copy",
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 40.0,
+                      "font": "display",
+                      "lineHeight": 1.1
+                    },
+                    "at": {},
+                    "children": []
+                  },
+                  {
+                    "tag": {
+                      "type": "div"
+                    },
+                    "name": "Ways",
+                    "text": null,
+                    "layout": {
+                      "type": "grid",
+                      "value": {
+                        "columns": [
+                          {
+                            "type": "fr",
+                            "value": 1.0
+                          }
+                        ],
+                        "gap": 16.0,
+                        "padding": [
+                          0.0,
+                          0.0,
+                          0.0,
+                          0.0
+                        ]
+                      }
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": null
+                    },
+                    "at": {
+                      "wide": {
+                        "layout": {
+                          "type": "grid",
+                          "value": {
+                            "columns": [
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              },
+                              {
+                                "type": "fr",
+                                "value": 1.0
+                              }
+                            ],
+                            "gap": 16.0,
+                            "padding": [
+                              0.0,
+                              0.0,
+                              0.0,
+                              0.0
+                            ]
+                          }
+                        },
+                        "width": null
+                      }
+                    },
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "By post",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              20.0,
+                              20.0,
+                              20.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "By post",
+                            "text": "By post",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 20.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Write to us with your address and we'll send one. Pay what the stamp cost you to read this.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null,
+                              "lineHeight": 1.5
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "In person",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              20.0,
+                              20.0,
+                              20.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "In person",
+                            "text": "In person",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 20.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "A pile sits by the desk at the Thimble Street library. Take one and leave one.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null,
+                              "lineHeight": 1.5
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "tag": {
+                          "type": "section"
+                        },
+                        "name": "Print your own",
+                        "text": null,
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 8.0,
+                            "wrap": false,
+                            "padding": [
+                              20.0,
+                              20.0,
+                              20.0,
+                              20.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": {
+                            "token": "card"
+                          },
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": [
+                          {
+                            "tag": {
+                              "type": "heading",
+                              "value": 2
+                            },
+                            "name": "Print your own",
+                            "text": "Print your own",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": 20.0
+                            },
+                            "at": {},
+                            "children": []
+                          },
+                          {
+                            "tag": {
+                              "type": "p"
+                            },
+                            "name": "Text",
+                            "text": "Ask for the file. Two sheets, both sides, short edge. You'll need a long stapler or a friend with one.",
+                            "layout": {
+                              "type": "flow"
+                            },
+                            "width": {
+                              "type": "auto"
+                            },
+                            "height": {
+                              "type": "auto"
+                            },
+                            "style": {
+                              "background": null,
+                              "color": null,
+                              "fontSize": null,
+                              "lineHeight": 1.5
+                            },
+                            "at": {},
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "tag": {
+                      "type": "p"
+                    },
+                    "name": "Address",
+                    "text": null,
+                    "layout": {
+                      "type": "flow"
+                    },
+                    "width": {
+                      "type": "auto"
+                    },
+                    "height": {
+                      "type": "auto"
+                    },
+                    "style": {
+                      "background": null,
+                      "color": null,
+                      "fontSize": 18.0
+                    },
+                    "at": {},
+                    "children": [
+                      {
+                        "tag": {
+                          "type": "a",
+                          "value": {
+                            "href": {
+                              "type": "url",
+                              "value": "mailto:slow@example.org"
+                            }
+                          }
+                        },
+                        "name": "Mail link",
+                        "text": "slow@example.org",
+                        "layout": {
+                          "type": "stack",
+                          "value": {
+                            "direction": "column",
+                            "gap": 0.0,
+                            "wrap": false,
+                            "padding": [
+                              6.0,
+                              0.0,
+                              6.0,
+                              0.0
+                            ],
+                            "main": "start",
+                            "cross": "stretch"
+                          }
+                        },
+                        "width": {
+                          "type": "auto"
+                        },
+                        "height": {
+                          "type": "auto"
+                        },
+                        "style": {
+                          "background": null,
+                          "color": null,
+                          "fontSize": null
+                        },
+                        "at": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tag": {
+              "type": "footer"
+            },
+            "name": "Footer",
+            "text": null,
+            "layout": {
+              "type": "stack",
+              "value": {
+                "direction": "column",
+                "gap": 0.0,
+                "wrap": false,
+                "padding": [
+                  32.0,
+                  20.0,
+                  32.0,
+                  20.0
+                ],
+                "main": "start",
+                "cross": "center"
+              }
+            },
+            "width": {
+              "type": "auto"
+            },
+            "height": {
+              "type": "auto"
+            },
+            "style": {
+              "background": null,
+              "color": null,
+              "fontSize": null
+            },
+            "at": {},
+            "children": [
+              {
+                "tag": {
+                  "type": "p"
+                },
+                "name": "Note",
+                "text": "Slow Weather is a made-up zine, and its drawings were made for this sample.",
+                "layout": {
+                  "type": "flow"
+                },
+                "width": {
+                  "type": "max",
+                  "value": 960.0
+                },
+                "height": {
+                  "type": "auto"
+                },
+                "style": {
+                  "background": null,
+                  "color": {
+                    "token": "quiet"
+                  },
+                  "fontSize": 14.0
+                },
+                "at": {},
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "id": "wide",
+        "minWidth": 760.0
+      }
+    ],
+    "tokens": [
+      {
+        "id": "ground",
+        "name": "Ground",
+        "light": "#f4efe4",
+        "dark": "#1b1e2b"
+      },
+      {
+        "id": "ink",
+        "name": "Ink",
+        "light": "#23263a",
+        "dark": "#f1ead9"
+      },
+      {
+        "id": "card",
+        "name": "Card",
+        "light": "#e6dcc6",
+        "dark": "#2a2f42"
+      },
+      {
+        "id": "quiet",
+        "name": "Quiet ink",
+        "light": "#5a5a63",
+        "dark": "#b9b5ab"
+      },
+      {
+        "id": "sun",
+        "name": "Sun",
+        "light": "#f08a3c",
+        "dark": null
+      },
+      {
+        "id": "night",
+        "name": "Night",
+        "light": "#1b1e2b",
+        "dark": null
+      }
+    ],
+    "fonts": [
+      {
+        "id": "display",
+        "name": "Display",
+        "families": [
+          "Futura",
+          "Century Gothic",
+          "Avenir Next"
+        ],
+        "generic": "sans-serif"
+      }
+    ],
+    "theme": {
+      "page": {
+        "token": "ground"
+      },
+      "text": {
+        "token": "ink"
+      },
+      "lineHeight": 1.4,
+      "remember": "slow-weather:theme"
+    }
+  }
+}

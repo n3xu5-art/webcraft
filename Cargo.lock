@@ -9287,6 +9287,7 @@ dependencies = [
  "craft-keymap",
  "craft-menu",
  "craft-settings",
+ "craft-theme",
  "craft-ui",
  "craft-window",
  "eframe",

@@ -14,7 +14,7 @@ export default function Index() {
           <input type="email" name="email" id="email" />
           <label>
             Guests
-            <input type="number" name="guests" value="2" min="1" max="12" />
+            <input type="number" name="guests" value="2" min="1" max="12" step="any" />
           </label>
           <label>
             Day
