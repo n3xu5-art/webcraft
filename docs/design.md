@@ -3690,7 +3690,7 @@ Each one teaches one step past the one before. "Now" means it can be built with 
 | 3 | A small business, with a contact form | A form, a flow, a collection, a page for the people who work there | 2, and 3 for that page | Built (`samples/cycles`) |
 | 4 | A blog with a feed | Lists, item pages, Atom | 2 | Now; linking the list to each post needs WC-38b |
 | 5 | A venue's events | The month grid, lists by month, a sign-up form, a page for the crew | 2, and 3 for the crew's page | Built (`samples/venue`) |
-| 6 | A members' club | Accounts, roles, pages for some people | 3 | Now |
+| 6 | A members' club | Accounts, roles, pages for some people | 3 | Built (`samples/club`) |
 | 7 | **A CRM** | Records that belong to each other, a team's work | 3 | Begun (WC-38a); §39.6 is the rest |
 | 8 | A help desk | A queue, a state that changes, who has what | 3 | After WC-38c and WC-38g |
 | 9 | A tipline | The onion profile, sealing, the offline machine | 4 | Now |
