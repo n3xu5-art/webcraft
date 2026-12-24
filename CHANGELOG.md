@@ -12,6 +12,12 @@ as a pre-release named "nightly" (`docs/nightly.md`). Help › About WebCraft sa
 an event opened from the calendar, and a form's answer when its address has a folder in it, such as `/contacts/add`. Served pages now
 write the site's own addresses from the root. What `export` writes is unchanged.
 
+**Fixed:** a number field on a page refused `6.5`, and any other number with a part after the point. The browser takes them now, as the
+flow behind the form always did.
+
+**The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
+a phone. They still take the site's own colours and letters.
+
 ## 0.1.0-alpha.1 (2026-12-24)
 
 **Limits lifted.** WebCraft's only limits should be the machine's, and limits against abuse belong to whoever runs the server:
