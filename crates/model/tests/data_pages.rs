@@ -619,7 +619,7 @@ fn repeat_tag(collection: &str, filter: Option<(&str, &str)>, order: Option<(&st
     el(
         Tag::Repeat {
             collection: collection.into(),
-            filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), by: webcraft_model::FilterBy::Value(value.into()) }),
+            filter: filter.map(|(field, value)| RepeatFilter { field: field.into(), by: webcraft_model::FilterBy::Value(value.into()), and: None }),
             order: order.map(|(field, desc)| RepeatOrder { field: field.into(), desc }),
             limit: limit.into(),
             group: None,
@@ -662,7 +662,7 @@ fn rows_are_kept_by_a_value_of_the_filters_own_when_their_field_can_hold_it() {
     let of = |field: &str, value: Literal| {
         let mut row = repeat_tag("posts", None, None, None);
         if let Tag::Repeat { filter, .. } = &mut row.tag {
-            *filter = Some(RepeatFilter { field: field.into(), by: FilterBy::Is(value) });
+            *filter = Some(RepeatFilter { field: field.into(), by: FilterBy::Is(value), and: None });
         }
         let mut site = repeating(row, vec![]);
         site.backend.collections[0].fields.push(Field::new("stage", FieldKind::Choice { options: vec!["New".into()] }));
@@ -679,10 +679,36 @@ fn rows_are_kept_by_a_value_of_the_filters_own_when_their_field_can_hold_it() {
 }
 
 #[test]
+fn rows_are_kept_for_whoever_is_signed_in_and_by_more_than_one_thing() {
+    use webcraft_model::{ASKING, FilterBy, Literal};
+    let site = |access: Access, field: &str, and: Option<RepeatFilter>| {
+        let mut row = repeat_tag("posts", None, None, None);
+        if let Tag::Repeat { filter, .. } = &mut row.tag {
+            *filter = Some(RepeatFilter { field: field.into(), by: FilterBy::Value(ASKING.into()), and: and.map(Box::new) });
+        }
+        let mut site = repeating(row, vec![]);
+        site.pages[0].access = access;
+        site.backend.collections[0].fields.push(Field::new("owner", FieldKind::Person));
+        site
+    };
+    let by_title = |value| Some(RepeatFilter { field: "title".into(), by: FilterBy::Is(value), and: None });
+    let good = site(Access::SignedIn, "owner", None);
+    backend_ok(&good).expect("mine");
+    assert_eq!(file_version(&good), 2, "an older build refuses it by itself");
+    assert!(refused(&site(Access::Anyone, "owner", None)).contains("the page is for anyone"));
+    assert!(refused(&site(Access::SignedIn, "title", None)).contains("not a person"));
+
+    let both = site(Access::SignedIn, "owner", by_title(Literal::Text("a".into())));
+    backend_ok(&both).expect("mine, and with that title");
+    assert_eq!((file_version(&both), from_json(&to_json(&both).expect("saves")).expect("opens")), (3, both));
+    assert!(refused(&site(Access::SignedIn, "owner", by_title(Literal::Bool(true)))).contains("a value it can't have"));
+}
+
+#[test]
 fn a_total_counts_or_adds_up_what_its_page_may_show_outside_every_repeat() {
     use webcraft_model::{FilterBy, Literal};
     let total = |collection: &str, by: Option<FilterBy>, sum: Option<&str>| {
-        let filter = by.map(|by| RepeatFilter { field: "title".into(), by });
+        let filter = by.map(|by| RepeatFilter { field: "title".into(), by, and: None });
         el(Tag::Total { collection: collection.into(), filter, sum: sum.map(str::to_owned) }, "")
     };
     let site = |total: Element| {

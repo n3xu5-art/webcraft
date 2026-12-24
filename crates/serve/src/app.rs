@@ -579,16 +579,17 @@ async fn read_file(st: &AppState, method: &Method, path: &str, query: Option<&st
     }
     // A page that shows data is never in the table of files: it is drawn for each request, after the same gate as any page.
     if let Some(target) = data_target(st, path) {
+        let mut who = None;
         if let (Some(auth), Some(page)) = (&st.auth, st.site.pages.iter().find(|p| p.slug == target.slug)) {
             match auth.gate(st, headers, &page.access).await {
-                Gate::Open(_) => {}
+                Gate::Open(person) => who = person.map(|p| p.id),
                 refused => {
                     st.status.page(&target.slug).inspect(|c| c.refused());
                     return auth::turn_away(&refused, false, path);
                 }
             }
         }
-        return crate::render::page(st, &target.slug, target.id.as_deref(), query, &BTreeMap::new(), *method == Method::HEAD).await;
+        return crate::render::page(st, &target, query, &BTreeMap::new(), who.as_deref(), *method == Method::HEAD).await;
     }
     // A file of `media/` that only a podcast's episode names (#203h): sent while a row names it, and nothing else of the folder.
     if st.data.any()
@@ -763,15 +764,16 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
         Ok(done) => {
             st.write_notifications(&flow.id, &done.outbox);
             // A flow for anyone may not hand out a page that isn't for anyone.
+            let mut who = None;
             if let (Answer::Page { page: slug, .. }, Some(auth)) = (&done.answer, &st.auth)
                 && let Some(access) = st.page_access.get(&format!("{slug}.html"))
             {
-                let gate = auth.gate(st, &headers, access).await;
-                if !matches!(gate, Gate::Open(_)) {
-                    return auth::turn_away(&gate, json, "/");
+                match auth.gate(st, &headers, access).await {
+                    Gate::Open(person) => who = person.map(|p| p.id),
+                    refused => return auth::turn_away(&refused, json, "/"),
                 }
             }
-            answer(st, flow, done.answer).await
+            answer(st, flow, done.answer, who.as_deref()).await
         }
         Err(Stop::Refused(r)) => refused(json, &r),
         Err(Stop::NotFound) => {
@@ -821,10 +823,12 @@ async fn flow_request(st: &Arc<AppState>, index: usize, peer: Peer, req: Request
     }
 }
 
-async fn answer(st: &AppState, flow: &Flow, answer: Answer) -> Response {
+async fn answer(st: &AppState, flow: &Flow, answer: Answer, who: Option<&str>) -> Response {
     let mut r = match answer {
         // A page that shows data is drawn with what the flow gave it (WC-28b); any other is the page as exported.
-        Answer::Page { page, values } if st.data.has(&page) => return crate::render::page(st, &page, None, None, &values, false).await,
+        Answer::Page { page, values } if st.data.has(&page) => {
+            return crate::render::page(st, &crate::render::Target { slug: page, id: None }, None, &values, who, false).await;
+        }
         Answer::Page { page: slug, .. } => match st.files.page(&slug).and_then(|f| f.bytes().map(|b| (f.content_type, b))) {
             Some((content_type, bytes)) => respond(StatusCode::OK, content_type, Body::from(bytes.clone())),
             None => {

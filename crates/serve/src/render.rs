@@ -25,8 +25,8 @@ use openidconnect::url::Url;
 use webcraft_export::fill::{self, Grid, Judge, PageFill, Row, Rows, Shown};
 use webcraft_export::ir::SiteIr;
 use webcraft_model::{
-    Element, Field, FieldKind, FilterBy, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, Site, Tag, collections_shown,
-    followed, hole_in, page_has_data,
+    ASKING, Element, Field, FieldKind, FilterBy, Page, RepeatFilter, RepeatGroup, RepeatOrder, SITE_SERVICE, SelectRows, Site, Tag,
+    collections_shown, followed, hole_in, page_has_data,
 };
 
 use crate::ServeError;
@@ -377,15 +377,18 @@ async fn follow<'a>(
     Ok(())
 }
 
-/// What a filter asks for here: `Some(None)` for every row, and `None` for no row at all, when it asks for an input the page wasn't given or a
+/// What a filter asks for here: each field with its value, none for every row, and `None` for no row at all, when it asks for an input the page wasn't given or a
 /// value its row doesn't have. So the rows are never all of them by mistake.
-fn wanted<'a>(filter: Option<&'a RepeatFilter>, given: &BTreeMap<String, Value>) -> Option<Option<(&'a str, Value)>> {
-    let Some(f) = filter else { return Some(None) };
-    let value = match &f.by {
-        FilterBy::Value(name) => given.get(name)?.clone(),
-        FilterBy::Is(value) => literal(value),
+fn wanted<'a>(filter: Option<&'a RepeatFilter>, given: &BTreeMap<String, Value>, who: Option<&str>) -> Option<Vec<(&'a str, Value)>> {
+    let one = |f: &'a RepeatFilter| {
+        let value = match &f.by {
+            FilterBy::Value(name) if name == ASKING => Value::Text(who?.to_owned()),
+            FilterBy::Value(name) => given.get(name)?.clone(),
+            FilterBy::Is(value) => literal(value),
+        };
+        Some((f.field.as_str(), value))
     };
-    Some(Some((f.field.as_str(), value)))
+    filter.into_iter().flat_map(RepeatFilter::each).map(one).collect()
 }
 
 /// Everything a page reads, or why it can't: the item's row, and the rows of each repeat.
@@ -396,6 +399,7 @@ async fn gather(
     id: Option<&str>,
     query: Option<&str>,
     values: &BTreeMap<String, Value>,
+    who: Option<&str>,
 ) -> Result<PageFill, Fault> {
     let site = &st.site;
     let mut fill = PageFill::default();
@@ -421,12 +425,12 @@ async fn gather(
     }
     for repeat in &plan.repeats {
         let mut rows = Rows { param: repeat.param.clone(), empty: repeat.empty.clone(), ..Rows::default() };
-        if let Some(wanted) = wanted(repeat.filter.as_ref(), given) {
+        if let Some(wanted) = wanted(repeat.filter.as_ref(), given, who) {
             let after = cursor(query, &repeat.param);
             let set = db_of(st, &repeat.collection)?
                 .read_rows(&RowQuery {
                     collection: &repeat.collection,
-                    filter: wanted.as_ref().map(|(field, value)| (*field, value)),
+                    filter: &wanted,
                     between: None,
                     order: repeat.read_order(),
                     after: after.as_deref(),
@@ -450,14 +454,14 @@ async fn gather(
         fill.repeats.insert(repeat.path.clone(), rows);
     }
     for Total { path, collection, filter, sum } in &plan.totals {
-        let total = match wanted(filter.as_ref(), given) {
-            Some(wanted) => db_of(st, collection)?.read_total(collection, wanted.as_ref().map(|(f, v)| (*f, v)), sum.as_deref()).await?,
+        let total = match wanted(filter.as_ref(), given, who) {
+            Some(wanted) => db_of(st, collection)?.read_total(collection, &wanted, sum.as_deref()).await?,
             None => 0.0,
         };
         fill.totals.insert(path.clone(), fill::show_number(total));
     }
     for (path, SelectRows { collection, label }) in &plan.choices {
-        let query = RowQuery { collection, filter: None, between: None, order: None, after: None, limit: st.data.max_rows };
+        let query = RowQuery { collection, filter: &[], between: None, order: None, after: None, limit: st.data.max_rows };
         let read = db_of(st, collection)?.read_rows(&query).await?.rows;
         let words = |row| show_row(site, collection, row).remove(label).map(|s| s.text).unwrap_or_default();
         let mut options: Vec<(String, String)> = read.iter().map(|(id, row)| (id.clone(), words(row))).collect();
@@ -515,7 +519,7 @@ async fn month_grid(st: &AppState, g: &GridPlan, query: Option<&str>, db: &Db) -
         let set = db
             .read_rows(&RowQuery {
                 collection: &g.collection,
-                filter: None,
+                filter: &[],
                 between: Some((&g.field, &from, &below)),
                 order: Some((&g.field, false)),
                 after: after.as_deref(),
@@ -579,8 +583,10 @@ pub fn may_show(site: &Site, page: &Page) -> Result<(), String> {
 }
 
 /// The answer for the page `slug`, filled: the id of its row when it is an item page, the request's query for the cursors, and the values
-/// a flow's answer gave its inputs. The caller has judged who may see the page. `head` leaves the body out.
-pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&str>, values: &BTreeMap<String, Value>, head: bool) -> Response {
+/// a flow's answer gave its inputs. The caller has judged who may see the page, and says who is asking (`who`, their id) when someone is
+/// signed in. `head` leaves the body out.
+pub async fn page(st: &AppState, target: &Target, query: Option<&str>, values: &BTreeMap<String, Value>, who: Option<&str>, head: bool) -> Response {
+    let slug = target.slug.as_str();
     let (Some(plan), Some(ir)) = (st.data.plans.get(slug), st.data.ir.as_ref()) else {
         return crate::app::not_found();
     };
@@ -592,7 +598,7 @@ pub async fn page(st: &AppState, slug: &str, id: Option<&str>, query: Option<&st
         st.log(&format!("page {slug}: refused: {why}"));
         return sorry();
     }
-    let gathered = match tokio::time::timeout(READ_TIME, gather(st, plan, page, id, query, values)).await {
+    let gathered = match tokio::time::timeout(READ_TIME, gather(st, plan, page, target.id.as_deref(), query, values, who)).await {
         Ok(Ok(fill)) => fill,
         Ok(Err(Fault::NotFound)) => return crate::app::not_found(),
         Ok(Err(Fault::Busy)) | Err(_) => {
@@ -684,7 +690,7 @@ pub async fn feed(st: &AppState, slug: &str, head: bool) -> Response {
         let db = st.db_of(service).ok_or(Fault::Other("the collection's database isn't here"))?;
         let query = RowQuery {
             collection: &feed.collection,
-            filter: None,
+            filter: &[],
             between: None,
             order: Some((feed.date.as_str(), true)),
             after: None,
@@ -821,14 +827,8 @@ pub async fn episode_file(st: &AppState, path: &str, method: &axum::http::Method
             // A row may name the file with or without the leading slash.
             for value in [rel.to_owned(), format!("/{rel}")] {
                 let wanted = Value::Text(value);
-                let query = RowQuery {
-                    collection: &feed.collection,
-                    filter: Some((field, &wanted)),
-                    between: None,
-                    order: None,
-                    after: None,
-                    limit: Some(1),
-                };
+                let query =
+                    RowQuery { collection: &feed.collection, filter: &[(field, wanted)], between: None, order: None, after: None, limit: Some(1) };
                 let found = tokio::time::timeout(READ_TIME, db.read_rows(&query)).await;
                 if matches!(&found, Ok(Ok(set)) if !set.rows.is_empty()) {
                     return Some(crate::ranges::from_disk(root, rel, crate::files::content_type(rel), method, headers).await);

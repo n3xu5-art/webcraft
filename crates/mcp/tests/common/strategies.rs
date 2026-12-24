@@ -142,9 +142,11 @@ pub fn tag() -> impl Strategy<Value = Tag> {
         (text(), any::<bool>()).prop_map(|(name, needed)| Tag::Hole { name, needed }),
         (
             name(),
-            prop::option::of(
-                (name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter { field, by: webcraft_model::FilterBy::Value(value) })
-            ),
+            prop::option::of((name(), name()).prop_map(|(field, value)| webcraft_model::RepeatFilter {
+                field,
+                by: webcraft_model::FilterBy::Value(value),
+                and: None
+            })),
             prop::option::of((name(), any::<bool>()).prop_map(|(field, desc)| webcraft_model::RepeatOrder { field, desc })),
             prop::option::of(1..=u32::MAX),
             prop::option::of((name(), 2u8..=6).prop_map(|(field, level)| webcraft_model::RepeatGroup {
