@@ -25,6 +25,7 @@ eframe = { workspace = true }
 craft-menu = { workspace = true }
 craft-keymap = { workspace = true }
 craft-ui = { workspace = true }
+craft-theme = { workspace = true }
 # The platform the window's runtime is told it runs on, and its OS services (`window_spec`).
 craft-host = { workspace = true }
 craft-window = { workspace = true }
