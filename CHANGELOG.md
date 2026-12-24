@@ -7,6 +7,16 @@ a minor version can change the site file or the command line, and when it does, 
 
 ## 0.1.0-alpha.2 (2026-12-24)
 
+**Rows that know each other.** On pages that show data, a list can link each row to its own page, and to the page of a row it refers
+to. A row's page can list what refers to it, and hold a form that says which row it is about. A value can come from the row a
+reference names (`contact.name`). A flow can answer with a row's own page. A build before this one refuses a site that uses these.
+
+**Changing and removing what was saved.** Two new nodes: Update changes a row's fields, and Delete removes a row, with what refers to it if
+you say so. A form on a row's page can start with what the row holds. The CRM sample uses them for contacts, deals and requests, and asks
+before it removes. A file with such a form is version 3, which a build before this one refuses.
+
+**Fixed:** renaming a page now renames it in the flows that answer with it, instead of being refused.
+
 **The server's own pages:** signing in, making an account and being refused have margins now, and fields and buttons big enough to press on
 a phone. They still take the site's own colours and letters.
 
@@ -26,7 +36,7 @@ write the site's own addresses from the root. What `export` writes is unchanged.
 - A long word a visitor sent, such as a web address, breaks where it has to. It made the whole page scroll sideways on a phone.
 
 **Sample sites.** `samples/` has whole sites to open and start from: a page of links, an evening's event, a zine, a repair shop with a
-contact form, a venue with a calendar, a members' club, and a CRM.
+contact form, a venue with a calendar, a members' club, a tipline, and a CRM.
 
 ## 0.1.0-alpha.1 (2026-12-24)
 
