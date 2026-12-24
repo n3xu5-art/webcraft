@@ -74,7 +74,7 @@ fn a_header_is_shared_added_to_another_page_and_changed_on_both() {
 
     // What is in it says where it stands, and has nothing to press; a change of it is on both pages.
     select(&mut harness, vec![0, 0]);
-    assert!(says(&harness, "In the shared part top-bar. Places that have it: 2."));
+    assert!(says(&harness, "In the shared part top-bar, which 2 places have."));
     assert!(!has(&harness, Role::Button, "Stop sharing here") && !has(&harness, Role::Button, "Share with other pages"));
     let name = harness.get_by_role_and_label(Role::TextInput, "Name");
     name.focus();
